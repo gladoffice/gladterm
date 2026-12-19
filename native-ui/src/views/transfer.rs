@@ -1,6 +1,7 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{Entry, Kind, UiColors, Views, button, data, msg, note, tr};
 use crate::platform::{files, process::CancelOnDrop};
+use crate::tabs::dialog::Dialog;
 use gpui::{Context, Div, Stateful, Task, div, prelude::*, rgb};
 use std::{
     io,
@@ -150,6 +151,7 @@ impl Views {
                 v.change_entry(
                     item.clone(),
                     Change::Transfer(Transfer::Move, folder.clone()),
+                    None,
                     cx,
                 );
             }
@@ -166,7 +168,13 @@ impl Views {
         true
     }
 
-    pub(super) fn change_entry(&mut self, item: Entry, change: Change, cx: &mut Context<Self>) {
+    pub(super) fn change_entry(
+        &mut self,
+        item: Entry,
+        change: Change,
+        dialog: Option<gpui::WeakEntity<Dialog>>,
+        cx: &mut Context<Self>,
+    ) {
         let rename = matches!(change, Change::Rename(_));
         let remove = !matches!(change, Change::Transfer(Transfer::Copy, _));
         if self.changing.is_some() || remove && !self.can_remove(&item.path, cx) {
@@ -196,13 +204,19 @@ impl Views {
                         dest
                     }
                     Err(error) => {
-                        v.notice = (!canceled).then_some(error);
+                        if let Some(dialog) = dialog {
+                            Dialog::finish(dialog, Err(error), cx);
+                        } else {
+                            v.notice = (!canceled).then_some(error);
+                        }
                         cx.notify();
                         return;
                     }
                 };
+                if let Some(dialog) = dialog {
+                    Dialog::finish(dialog, Ok(()), cx);
+                }
                 if remove {
-                    v.finish_move(&item, cx);
                     if v.clipboard
                         .as_ref()
                         .is_some_and(|clip| clip.entry.path.starts_with(&item.path))

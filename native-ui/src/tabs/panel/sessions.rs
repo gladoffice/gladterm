@@ -1,6 +1,7 @@
 //! Search and marks refer to stable indexes in one picker snapshot. A filtered
 //! batch never reaches hidden rows, even when all marked rows are hidden.
-use super::{Batch, Panel, Route, Sessions, Tabs, wire};
+use super::{Batch, Route, Sessions, Tabs, wire};
+use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
@@ -8,8 +9,8 @@ use crate::{
     theme::Theme,
 };
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, Stateful, Subscription,
-    Window, div, prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, Subscription, Window,
+    div, prelude::*, px, rgb,
 };
 use std::collections::HashSet;
 
@@ -49,18 +50,6 @@ pub(in crate::tabs) struct Picker {
     // remove the last marked session, leaving an empty selection.
     pub(super) marked: Option<HashSet<usize>>,
     pub scroll: ScrollHandle,
-    pub(super) rename: Option<Rename>,
-}
-
-pub(super) struct Rename {
-    index: usize,
-    pub(super) name: Entity<Draft>,
-    _subscription: Subscription,
-    error: Option<String>,
-}
-
-fn field(placeholder: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
-    cx.new(|cx| Draft::pane_field(placeholder, cx))
 }
 
 // Scrolling counts project headings, but selection and batch actions only see rows.
@@ -71,7 +60,8 @@ enum Item {
 
 impl Picker {
     pub(super) fn new(list: &wire::SessionList, selected: usize, cx: &mut Context<Tabs>) -> Self {
-        let search = field(tr("Name, project, program or ID    Ctrl+F").into(), cx);
+        let search =
+            cx.new(|cx| Draft::pane_field(tr("Name, project, program or ID    Ctrl+F"), cx));
         let subscription = cx.observe(&search, |tabs, field, cx| {
             let query = field.read(cx).text().trim().to_lowercase();
             if let Some(Sessions { list, picker, .. }) = &mut tabs.sessions
@@ -96,7 +86,6 @@ impl Picker {
             cursor: selected,
             marked: None,
             scroll,
-            rename: None,
         };
         picker.filter_rows(list);
         picker.select(selected);
@@ -104,11 +93,7 @@ impl Picker {
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        self.rename
-            .as_ref()
-            .map_or(&self.search, |r| &r.name)
-            .read(cx)
-            .composing()
+        self.search.read(cx).composing()
     }
 
     pub(super) fn filtered(&self) -> bool {
@@ -523,19 +508,6 @@ impl Tabs {
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
         let plain = mods == Modifiers::default();
-        if picker.rename.is_some() {
-            if plain && matches!(key, "escape" | "enter") {
-                cx.stop_propagation();
-                if !e.is_held {
-                    if key == "escape" {
-                        self.cancel_rename(w, cx)
-                    } else {
-                        self.save_session_name(w, cx)
-                    }
-                }
-            }
-            return;
-        }
         if let Some(menu) = &mut picker.menu {
             cx.stop_propagation();
             let field = menu.field;
@@ -931,13 +903,6 @@ impl Tabs {
     }
 }
 
-impl Rename {
-    fn valid(&self, cx: &App) -> bool {
-        let name = self.name.read(cx).text();
-        name.trim().len() <= 128 && !name.chars().any(char::is_control)
-    }
-}
-
 impl Tabs {
     fn rename_session(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
         let Some(Sessions {
@@ -960,55 +925,61 @@ impl Tabs {
         {
             return;
         }
-        let input = field(session_title(entry.id), cx);
-        input.update(cx, |field, cx| {
-            field.set_text(entry.name.clone().unwrap_or_default(), cx);
-            field.edit(TextEdit::SelectAll, w, cx);
-        });
-        w.focus(&input.read(cx).focus.clone(), cx);
-        let subscription = cx.observe(&input, |_, _, cx| cx.notify());
-        if let Some(Sessions { picker, .. }) = &mut self.sessions {
-            picker.rename = Some(Rename {
-                index,
-                name: input,
-                _subscription: subscription,
-                error: None,
-            });
-        }
-        w.set_window_title(tr("GladTerm · Rename session"));
-        cx.notify();
-    }
-
-    pub(super) fn cancel_rename(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Sessions { picker, .. }) = &mut self.sessions {
-            picker.rename = None;
-            w.focus(&self.session_focus, cx);
-            w.set_window_title(tr("GladTerm · Sessions"));
-            cx.notify();
-        }
-    }
-
-    fn save_session_name(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Sessions {
-            route,
-            list,
-            picker,
-            ..
-        }) = &self.sessions
-        else {
-            return;
-        };
-        let Some(rename) = &picker.rename else { return };
-        if picker.composing(cx) || !rename.valid(cx) {
-            return;
-        }
-        let name = rename.name.read(cx).text().trim().to_owned();
-        let index = rename.index;
-        let id = list.entries[index].id;
-        let path = route.path().to_owned();
+        let id = entry.id;
         let instance = list.instance.clone();
+        let route = route.clone();
+        let value = entry.name.clone().unwrap_or_default();
+        let parent = cx.weak_entity();
+        w.focus(&self.session_focus, cx);
+        w.set_window_title(tr("GladTerm · Rename session"));
+        Dialog::open(
+            tr("Rename session"),
+            format!(
+                "{}   ·   {}",
+                session_title(id),
+                tr("Leave blank to restore the default name.")
+            ),
+            Prompt::Input {
+                label: tr("Name"),
+                action: tr("Save"),
+                select: value.len(),
+                value,
+            },
+            w,
+            cx,
+            move |input, dialog, _, cx| {
+                let name = input.unwrap();
+                anyhow::ensure!(
+                    name.trim().len() <= 128 && !name.chars().any(char::is_control),
+                    tr("Use one line of up to 128 UTF-8 bytes.")
+                );
+                parent.update(cx, |tabs, cx| {
+                    tabs.save_session_name(
+                        &route,
+                        instance.clone(),
+                        id,
+                        name.trim().to_owned(),
+                        dialog,
+                        cx,
+                    )
+                })?;
+                Ok(Outcome::Pending)
+            },
+        );
+    }
+
+    fn save_session_name(
+        &self,
+        route: &Route,
+        instance: String,
+        id: u64,
+        name: String,
+        dialog: gpui::WeakEntity<Dialog>,
+        cx: &mut Context<Self>,
+    ) {
+        let path = route.path().to_owned();
         let attached = self
-            .session_index(route, &list.instance, id, cx)
+            .session_index(route, &instance, id, cx)
             .map(|i| self.pages[i].1.read(cx).view.rename(&name));
         let updated = (!name.is_empty()).then(|| name.clone());
         let job = cx.background_spawn(async move {
@@ -1024,96 +995,27 @@ impl Tabs {
                     .map_err(|e| e.to_string())
             }
         });
-        let mut panel = self.sessions.take().unwrap();
-        self.present(Panel::Busy, w, cx);
-        cx.spawn_in(w, async move |this, cx| {
-            let result = job.await;
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                let Sessions { list, picker, .. } = &mut panel;
-                match result {
-                    Ok(()) => {
-                        list.entries[index].name = updated;
-                        picker.rename = None;
-                        picker.rebuild(list);
-                        picker.select(index);
-                    }
-                    Err(reason) => {
-                        picker.rename.as_mut().unwrap().error = Some(msg(
-                            "Cannot rename this session. Press Esc and refresh with F5. {}",
-                            &[&tr(&reason)],
-                        ));
-                    }
+        cx.spawn(async move |this, cx| {
+            let result = job.await.map_err(|reason| {
+                msg(
+                    "Cannot rename this session. Press Esc and refresh with F5. {}",
+                    &[&tr(&reason)],
+                )
+            });
+            let _ = this.update(cx, |tabs, cx| {
+                if result.is_ok()
+                    && let Some(Sessions { list, picker, .. }) = &mut tabs.sessions
+                    && let Some(index) = list.index_of(id)
+                {
+                    list.entries[index].name = updated;
+                    picker.rebuild(list);
+                    picker.select(index);
                 }
-                tabs.finish_sessions(panel, w, cx);
+                Dialog::finish(dialog, result, cx);
+                cx.notify();
             });
         })
         .detach();
-    }
-
-    pub(super) fn render_session_rename(
-        &self,
-        r: &Rename,
-        list: &wire::SessionList,
-        card: Stateful<Div>,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let ui = Theme::get(cx).ui();
-        let valid = r.valid(cx);
-        let button = |label| {
-            crate::tabs::picker::button(ui, label)
-                .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-        };
-        card.child(
-            div()
-                .flex()
-                .gap_3()
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(crate::theme::pane_text(cx))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child(tr("Rename session")),
-                )
-                .child(session_title(list.entries[r.index].id)),
-        )
-        .child(r.name.clone())
-        .when_some(r.error.as_ref(), |s, error| {
-            s.child(div().text_color(rgb(ui.error)).child(error.clone()))
-        })
-        .child(
-            div()
-                .flex()
-                .gap_2()
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(crate::theme::pane_text(cx))
-                        .text_color(rgb(if valid { ui.muted } else { ui.warning }))
-                        .child(tr(if valid {
-                            "Leave blank to restore the default name."
-                        } else {
-                            "Use one line of up to 128 UTF-8 bytes."
-                        })),
-                )
-                .child(
-                    button("Cancel")
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.cancel_rename(w, cx))),
-                )
-                .child(
-                    button("Save")
-                        .when(!valid, |s| s.opacity(0.5).cursor_default())
-                        .when(valid, |s| {
-                            s.bg(rgb(ui.accent))
-                                .text_color(rgb(ui.on_accent))
-                                .hover(|s| s.bg(rgb(ui.accent_hover)))
-                                .on_click(
-                                    cx.listener(|tabs, _, w, cx| tabs.save_session_name(w, cx)),
-                                )
-                        }),
-                ),
-        )
     }
 }
 

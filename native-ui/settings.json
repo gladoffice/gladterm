@@ -42,7 +42,9 @@
       "id": "terminal", "title": "Terminal", "icon": "terminal",
       "rows": [
         { "items": ["right_click_copy_paste"] },
-        { "items": ["wheel_lines"], "top": 8 }
+        { "items": ["wheel_lines"], "top": 8 },
+        { "items": ["cursor_shape"], "top": 8 },
+        { "items": ["always_blink"], "top": 8 }
       ]
     }
   ],
@@ -85,6 +87,15 @@
     "right_click_copy_paste": {
       "title": "Right-click to copy or paste", "description": "Copy the selection and clear it, or paste when nothing is selected. Shift+right-click opens the menu.",
       "type": "checkbox", "value": "right_click_copy_paste", "keywords": "mouse clipboard context menu right click 鼠标 右键 菜单 剪贴板"
+    },
+    "cursor_shape": {
+      "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",
+      "type": "dropdown", "value": "cursor_shape", "options": ["Solid block", "Hollow block", "Vertical bar"],
+      "keywords": "caret beam hollow solid block vertical bar cursor 光标 竖线 方块 空心 实心"
+    },
+    "always_blink": {
+      "title": "Always blink", "description": "Blink while the terminal has focus. Programs can still hide the cursor.",
+      "type": "checkbox", "value": "always_blink", "keywords": "cursor blink caret 光标 闪烁"
     },
     "wheel_lines": {
       "title": "Wheel lines", "description": "Lines to scroll per wheel step.",

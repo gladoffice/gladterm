@@ -35,6 +35,14 @@ from primary import put
 from tests.test_daemon import visible
 
 
+def dialog_error():
+    area = screen().crop((240, 380, 700, 545))
+    return (
+        sum(n for n, (r, g, b) in area.getcolors(100000) if r - g > 60 and r - b > 40)
+        > 20
+    )
+
+
 def choose(row, command, *, folder=False):
     y = file_row(row)
     groups = [
@@ -144,8 +152,11 @@ class FileBrowser(ProjectDesktop):
             choose(1, "rename")
             keys("ctrl+a")
             put("clipboard", "renamed.rs")
-            menu()
-            click(172, 228)
+            x("mousemove", 330, 440, "click", 3, "mousemove", 800, 600)
+            wait(
+                "rename menu", lambda: screen().getpixel((342, 450)) == classic.TOOLBAR
+            )
+            click(362, 525)
             check_draft("renamed.rs")
             self.assertTrue(self.source.exists())
             keys("Return")
@@ -328,11 +339,11 @@ class FileBrowser(ProjectDesktop):
             keys("Return")
             wait(
                 "name collision keeps the form open",
-                lambda: text_at((12, 267, 225, 370)),
+                dialog_error,
             )
             self.assertEqual(self.source.read_bytes(), original)
             keys("Escape")
-            wait("tree restored after cancel", lambda: not text_at((12, 267, 225, 370)))
+            wait("tree restored after cancel", lambda: not dialog_error())
             choose(1, "mkdir")  # New folder next to main.rs.
             paste(folder.name)
             keys("Return")
@@ -367,9 +378,7 @@ class FileBrowser(ProjectDesktop):
             keys("Up", "Return")  # New folder
             paste("../outside")
             keys("Return")
-            wait(
-                "invalid name above empty message", lambda: text_at((12, 223, 225, 300))
-            )
+            wait("invalid name in modal", dialog_error)
             self.assertFalse((empty.parent / "outside").exists())
             paste("child")
             keys("Return")

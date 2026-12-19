@@ -75,6 +75,8 @@ def detached_window(sid):
     with window(cli=[*CLI, "attach", "--watch", str(sid)]) as wid:
         title(wid, f"Watching {sid}")
         x("key", "ctrl+shift+w")
+        wait("blank workspace", lambda: x("getwindowname", wid) == "GladTerm")
+        x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         yield wid
 

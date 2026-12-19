@@ -9,14 +9,13 @@ from contextlib import closing
 from pathlib import Path
 from time import monotonic, sleep
 
-import classic
 from crash import serve, shell, window
 from flow import (
     CLI,
     SOCKET,
     Connection,
     capture,
-    count,
+    screen,
     terminal_active,
     title,
     wait,
@@ -192,13 +191,16 @@ def failures(api, saved):
         x("key", "ctrl+shift+w")
         title(wid, "Session 1")
         x("key", "ctrl+shift+w")
-        title(wid, "Sessions")
+        wait("empty workspace", lambda: x("getwindowname", wid) == "GladTerm")
         close_window(wid)
         wait("saved empty window", lambda: not json.loads(saved.read_bytes())["tabs"])
     with window() as wid:
         wait(
-            "empty window with Sessions on the left",
-            lambda: count(classic.SELECTED, (0, 237, 375, 540)) > 2000,
+            "restored empty window without an automatic Sessions dock",
+            lambda: (
+                x("getwindowname", wid) == "GladTerm"
+                and screen().crop((15, 95, 900, 815)).getcolors(1)
+            ),
         )
         sessions = api.call("list")["sessions"]
         assert len(sessions) == 2 and not any(s["controlled"] for s in sessions)

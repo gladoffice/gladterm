@@ -135,6 +135,7 @@ pub struct Grid {
     last_motion: Option<(Cell, Modifiers)>,
     wheel: f32,
     pub mark: String,
+    cursor_off: bool,
 }
 
 impl Frame {
@@ -473,6 +474,7 @@ impl Grid {
         let prefs = cx.global::<Preferences>();
         let family = crate::fonts::Face::Terminal.font(prefs);
         let theme = prefs.terminal();
+        let default_shape = prefs.cursor_shape;
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
@@ -571,26 +573,46 @@ impl Grid {
                 rgb(Theme::get(cx).ui().link),
             ));
         }
-        if let Some((x, y)) = frame.cursor {
-            let area = rect(x, y, 1);
+        if let Some((x, y)) = frame.cursor
+            && (!active || !self.cursor_off)
+        {
+            use crate::theme::CursorShape;
+            // Non-ASCII runs describe a whole grapheme, including its continuation cells.
+            let line = &frame.lines[y];
+            let i = line.partition_point(|run| run.0 + run.5 <= x);
+            let range = match line.get(i) {
+                Some(Run(start, text, _, _, _, width, _)) if *start <= x && !text.is_ascii() => {
+                    *start..*start + width
+                }
+                _ => x..x + 1,
+            };
+            let area = rect(range.start, y, range.len());
             let ink = rgb(theme.cursor.0);
+            let block = |fg, window: &mut Window, cx: &mut App| {
+                overlay(y, range, theme.cursor.0, fg, window, cx)
+            };
+            let hollow = outline(area, ink, Default::default());
+            let beam = fill(Bounds::new(area.origin, size(px(2.), px(m.ch))), ink);
             if !active {
-                window.paint_quad(outline(area, ink, Default::default()));
+                window.paint_quad(hollow);
             } else if frame.mode("cursor_underline") {
                 window.paint_quad(fill(
                     Bounds::new(
                         area.origin + point(px(0.), px(m.ch - 2.)),
-                        size(px(m.cw), px(2.)),
+                        size(area.size.width, px(2.)),
                     ),
                     ink,
                 ));
             } else if frame.mode("cursor_block") {
-                overlay(y, x..x + 1, theme.cursor.0, theme.cursor_text.0, window, cx)?;
+                block(theme.cursor_text.0, window, cx)?;
+            } else if frame.mode("cursor_beam") {
+                window.paint_quad(beam);
             } else {
-                if !frame.mode("cursor_beam") {
-                    window.paint_quad(outline(area, ink, Default::default()));
+                match default_shape {
+                    CursorShape::HollowBlock => window.paint_quad(hollow),
+                    CursorShape::VerticalBar => window.paint_quad(beam),
+                    CursorShape::SolidBlock => block(theme.background.0, window, cx)?,
                 }
-                window.paint_quad(fill(Bounds::new(area.origin, size(px(2.), px(m.ch))), ink));
             }
         }
         if !self.mark.is_empty() {
@@ -625,6 +647,33 @@ impl Client {
         self.grid
             .metrics
             .cell(&self.frame, self.local_position(position))
+    }
+
+    pub(super) fn stop_blink(&mut self) {
+        self.cursor_timer = None;
+        self.grid.cursor_off = false;
+    }
+
+    pub(super) fn update_blink(&mut self, w: &Window, cx: &mut Context<Self>) {
+        if !cx.global::<Preferences>().always_blink
+            || !self.active
+            || !w.is_window_active()
+            || !self.focus.is_focused(w)
+            || !matches!(self.mode, Mode::Terminal)
+            || self.frame.cursor.is_none()
+            || self.frame.exit.is_some()
+        {
+            self.stop_blink();
+        } else if self.cursor_timer.is_none() {
+            self.cursor_timer = Some(cx.spawn(async |this, cx| {
+                async_io::Timer::after(std::time::Duration::from_millis(500)).await;
+                let _ = this.update(cx, |page, cx| {
+                    page.cursor_timer = None;
+                    page.grid.cursor_off = !page.grid.cursor_off;
+                    cx.notify();
+                });
+            }));
+        }
     }
 
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {

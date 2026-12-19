@@ -114,6 +114,7 @@ struct Client {
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
     size_hint: Option<Task<()>>,
+    cursor_timer: Option<Task<()>>,
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
@@ -682,7 +683,8 @@ impl Client {
 }
 
 impl Render for Client {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.update_blink(window, cx);
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();
         let root = div()
@@ -849,20 +851,32 @@ fn main() -> Result<()> {
             ))
         })
         .transpose()?;
+    let saved = if session.is_none() {
+        tabs::Workspace::read()
+    } else {
+        Ok(None)
+    };
     let app_id = gladterm_control::app_id()?;
     platform::text::application().run(move |cx: &mut App| {
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }
         cx.set_global(preferences);
-        let bounds = Bounds::centered(None, grid::initial_size(), cx);
+        let bounds = saved
+            .as_ref()
+            .ok()
+            .and_then(|saved| saved.as_ref()?.window)
+            .map_or_else(
+                || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
+                |placement| placement.restore(cx),
+            );
         cx.open_window(
             WindowOptions {
                 window_background: cx.global::<theme::Preferences>().window_background(),
                 app_id: Some(app_id.into()),
                 window_decorations: Some(gpui::WindowDecorations::Client),
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(540.), px(360.))),
+                window_bounds: Some(bounds),
+                window_min_size: Some(platform::window::minimum_size()),
                 ..Default::default()
             },
             move |window, cx| {
@@ -881,6 +895,7 @@ fn main() -> Result<()> {
                         path,
                         project,
                         session,
+                        saved,
                         Settings {
                             rich: false,
                             metrics: grid::Metrics::configured(cx, None),

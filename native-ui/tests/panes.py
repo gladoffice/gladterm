@@ -82,6 +82,43 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def test_title_bar_close_reopens_size_split_tabs_and_pinned_files(self):
+        with window() as wid:
+            title(wid, "Session 2")
+            x("windowsize", wid, 1190, 805)
+            wait("larger window", lambda: "1190x805" in x("getwindowgeometry", wid))
+            click(99, 68)
+            wait("pinned Files", src_folder)
+            click(610, 415)
+            palette(wid, "pane.split_right", "Session 3")
+            wait(
+                "split beside Files",
+                lambda: self.size(2) == self.size(3) and self.size(2)[0] < 42,
+            )
+            cells = self.size(2)
+            keys("ctrl+shift+t")
+            title(wid, "Session 4")
+            click(1170, 26)
+            wait(
+                "window saved",
+                lambda: (
+                    self.saved.is_file()
+                    and not any(
+                        s["controlled"] for s in self.api.call("list")["sessions"]
+                    )
+                ),
+            )
+        with window() as wid:
+            title(wid, "Session 4")
+            self.assertIn("1190x805", x("getwindowgeometry", wid))
+            wait("restored pinned Files", src_folder)
+            keys("ctrl+Page_Up")
+            title(wid, "Session 3")
+            wait("same split size", lambda: self.size(2) == self.size(3) == cells)
+            self.assertEqual(len(self.api.call("list")["sessions"]), 4)
+            send("echo $((7*8))")
+            wait("same focused shell", lambda: "\n56\n" in self.output(3))
+
     def test_drag_one_tool_out_of_a_pinned_stack_and_back(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -154,7 +191,10 @@ class Panes(unittest.TestCase):
             wait("Files docked from the title bar", src_folder)
             click(470, 450)
             keys("ctrl+shift+w")
-            title(wid, "Sessions")
+            wait(
+                "empty workspace keeps Files selected",
+                lambda: x("getwindowname", wid) == "GladTerm" and src_folder(),
+            )
             drag(99, 68, 665, 420)
             title(wid, "Files")
             wait("Files in the empty workspace", lambda: src_folder(386))

@@ -235,12 +235,7 @@ impl Tabs {
 
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         self.remove_pages(keys, w, cx);
-        if self.groups.is_empty() && !matches!(self.panel, Some(Panel::Closing)) {
-            self.panel = None;
-            self.browse(w, cx);
-        } else {
-            self.finish_pending(None, w, cx);
-        }
+        self.finish_pending(None, w, cx);
     }
 
     // Work in window keys throughout. Even a hidden tab can have the same PTY
@@ -290,8 +285,8 @@ impl Tabs {
         if self.groups.is_empty() {
             self.current = None;
             self.group = 0;
-            self.geometry = Default::default();
             self.board = None;
+            self.reflow(w, cx);
             return;
         }
         self.group = active.min(self.groups.len() - 1);
@@ -300,6 +295,7 @@ impl Tabs {
         if !self.can_zoom() {
             self.zoomed = None;
         }
+        self.reflow(w, cx);
     }
 
     pub(super) fn render_detach(&self, panel: &Panel, card: Div, cx: &Context<Self>) -> Div {

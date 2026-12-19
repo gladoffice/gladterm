@@ -34,8 +34,7 @@ def exercise(api, wid):
             and image.crop((15, 95, 350, 815)).getcolors(1) is None
         )
 
-    def dismiss_sessions():
-        x("key", "Escape")
+    def empty_workspace():
         wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
         wait("blank workspace", lambda: screen().crop((15, 95, 900, 815)).getcolors(1))
         attached()
@@ -118,6 +117,8 @@ def exercise(api, wid):
     wait("focus follows the retained tab", lambda: "\n56\n" in visible(frame(10)))
 
     x("key", "ctrl+shift+w")
+    empty_workspace()
+    x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     wait(
         "Sessions on the left beside a blank workspace",
@@ -125,14 +126,16 @@ def exercise(api, wid):
     )
     attached()
     before = {s["pid"] for s in api.call("list")["sessions"]}
-    dismiss_sessions()
+    x("key", "Escape")
+    empty_workspace()
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     click(28, 26)
     title(wid, "Settings")
     x("key", "Escape")
     title(wid, "Sessions")
-    dismiss_sessions()
+    x("key", "Escape")
+    empty_workspace()
     assert {s["pid"] for s in api.call("list")["sessions"]} == before
     click(146, 26)
     title(wid, "Command palette")
@@ -144,6 +147,8 @@ def exercise(api, wid):
     send("n=13; echo $((n*2))")
     wait("new shell takes input", lambda: "\n26\n" in visible(frame(12)))
     x("mousemove", 110, 30, "click", 2)
+    empty_workspace()
+    x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     attached()
     x("key", "End", "Return")
@@ -154,7 +159,8 @@ def exercise(api, wid):
 
     x("key", "ctrl+shift+w")
     title(wid, "Sessions")
-    dismiss_sessions()
+    x("key", "Escape")
+    empty_workspace()
 
     pid = x("getwindowpid", wid)
     close_window(wid)

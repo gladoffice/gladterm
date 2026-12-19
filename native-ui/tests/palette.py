@@ -16,8 +16,8 @@ def selected_row(color=classic.SELECTED):
     return count(color, (160, 240, 780, 640)) > 8000
 
 
-def conflict_warning():
-    footer = screen().crop((220, 616, 912, 746))
+def conflict_warning(region=(220, 616, 912, 746)):
+    footer = screen().crop(region)
     return sum(n for n, (r, _, b) in footer.getcolors(100000) if r - b > 80) > 40
 
 
@@ -44,7 +44,7 @@ def exercise(api):
 
         def recording():
             # Both horizontal edges of the keycap are two pixels thick.
-            box = screen().crop((790, 270, 920, 325))
+            box = screen().crop((360, 390, 580, 480))
             edges = [
                 y
                 for y in range(box.height)
@@ -56,7 +56,7 @@ def exercise(api):
         wait("recording shortcut", recording)
         assert count(classic.ACCENT, (235, 295, 245, 325)) == 0
         screen().save("native-ui/target/shortcut-recording.png")
-        click(884, 667)
+        click(668, 506)
         wait("Cancel restored the normal keycap", lambda: not recording())
         x("mousemove", 414, 296)
         wait(
@@ -71,7 +71,7 @@ def exercise(api):
         click(414, 296)
         wait("record after Escape", recording)
         x("key", "ctrl+shift+f")
-        wait("Find shortcut conflict", conflict_warning)
+        wait("Find shortcut conflict", lambda: conflict_warning((234, 460, 711, 530)))
         assert not keys.exists()
         x("key", "ctrl+shift+l")
         wait("saved binding", keys.is_file)
@@ -133,7 +133,7 @@ def exercise(api):
         send("pane.balance")
         wait(
             "an unassigned action also gets a highlighted keycap",
-            lambda: count((197, 165, 255), (850, 270, 920, 325)) > 110,
+            lambda: count((197, 165, 255), (355, 390, 590, 480)) > 110,
         )
         x("key", "ctrl+alt+b")
         saved = {
@@ -155,7 +155,7 @@ def exercise(api):
         x("type", "pane.balance")
 
         def confirming():
-            return count((197, 165, 255), (812, 706, 920, 744)) > 700
+            return count((197, 165, 255), (490, 400, 720, 590)) > 700
 
         click(260, 725)
         wait("confirm resetting all bindings", confirming)
@@ -164,7 +164,7 @@ def exercise(api):
         assert json.loads(keys.read_text()) == saved
         x("key", "alt+r")
         wait("confirm by keyboard", confirming)
-        click(871, 725)
+        x("key", "Tab", "Return")
         wait("all overrides removed", lambda: json.loads(keys.read_text()) == {})
         assert prefs.read_bytes() == appearance
         x("key", "Escape")

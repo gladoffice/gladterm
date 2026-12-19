@@ -40,6 +40,16 @@ def keep_button():
     )
 
 
+def show_detached_sessions(wid):
+    wait(
+        "last tab closed",
+        lambda: x("getwindowname", wid) in ("GladTerm", "GladTerm · Sessions"),
+    )
+    if x("getwindowname", wid) == "GladTerm":
+        keys("ctrl+shift+o")
+    title(wid, "Sessions")
+
+
 def exercise(api, wid):
     def detached():
         return not api.call("list")["sessions"][0]["controlled"]
@@ -53,7 +63,7 @@ def exercise(api, wid):
             click(*target)
         else:
             keys("k")
-        title(wid, "Sessions")
+        show_detached_sessions(wid)
         wait("Chat detached", detached)
 
     def resumed():
@@ -88,7 +98,7 @@ def exercise(api, wid):
     title(wid, "Watching 1")
     # Watch must have no hidden draft, so detach needs no confirmation.
     keys("ctrl+shift+w")
-    title(wid, "Sessions")
+    show_detached_sessions(wid)
     keys("alt+Delete", "alt+a")
     resumed()
     check_draft(text)
@@ -161,7 +171,7 @@ def other_agent(api, wid):
         keys("ctrl+shift+w")
         title(wid, "Unsaved drafts")
         keys("k")
-        title(wid, "Sessions")
+        show_detached_sessions(wid)
         kill(group)
         wait("agent gone", lambda: at_prompt(api))
 

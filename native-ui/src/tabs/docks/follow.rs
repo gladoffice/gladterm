@@ -88,9 +88,7 @@ impl Tabs {
             return false;
         }
         let key = &e.keystroke.key;
-        if views.update(cx, |v, cx| {
-            v.files_menu_key(e, w, cx) || v.trash_key(key, cx)
-        }) {
+        if views.update(cx, |v, cx| v.files_menu_key(e, w, cx)) {
             w.prevent_default();
             return true;
         }

@@ -86,15 +86,22 @@ impl Tabs {
         self.view_menu = None;
         self.launcher = Default::default();
         if self.panel.is_none() {
-            self.suspend(cx);
+            self.drag = None;
+            if let Some((_, page)) = self.active_page() {
+                page.update(cx, |p, cx| p.blur(cx));
+            }
         }
         window.set_window_title(tr(panel.title()));
+        self.panel_motion = Default::default();
         self.panel = Some(panel);
         window.focus(&self.panel_focus, cx);
         cx.notify();
     }
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.dialog.is_some() {
+            return false;
+        }
         // A pending claim, release or new tab can change the layout we're
         // about to save. Keep input suspended until the service responds.
         if matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
@@ -182,17 +189,8 @@ impl Tabs {
     }
 
     pub(super) fn focus_sessions(&self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(rename) = self
-            .sessions
-            .as_ref()
-            .and_then(|s| s.picker.rename.as_ref())
-        {
-            w.focus(&rename.name.read(cx).focus.clone(), cx);
-            w.set_window_title(tr("GladTerm · Rename session"));
-        } else {
-            w.focus(&self.session_focus, cx);
-            w.set_window_title(tr("GladTerm · Sessions"));
-        }
+        w.focus(&self.session_focus, cx);
+        w.set_window_title(tr("GladTerm · Sessions"));
         cx.notify();
     }
 
@@ -224,11 +222,14 @@ impl Tabs {
     }
 
     fn session_refresh_allowed(&self, cx: &gpui::App) -> bool {
-        self.panel.is_none()
-            && self
-                .sessions
-                .as_ref()
-                .is_none_or(|s| s.picker.rename.is_none() && !s.picker.composing(cx))
+        // The confirmation refers to the displayed list, including its selected row.
+        !matches!(
+            self.panel,
+            Some(Panel::ConfirmSessions(..) | Panel::Busy | Panel::Closing)
+        ) && self
+            .sessions
+            .as_ref()
+            .is_none_or(|s| !s.picker.composing(cx))
     }
 
     pub(super) fn update_sessions(&mut self, manual: bool, cx: &mut Context<Self>) {
@@ -824,7 +825,7 @@ impl Tabs {
                     )
             }
         };
-        root.child(content)
+        self.panel_motion.wrap(root, content, cx)
     }
 
     pub(super) fn render_sessions(&self, cx: &Context<Self>) -> Stateful<Div> {
@@ -882,9 +883,6 @@ impl Tabs {
         };
         let button = |label| super::picker::button(ui, label).px_2();
         let actions = || div().flex().justify_end().items_center().gap_1();
-        if let Some(rename) = &picker.rename {
-            return self.render_session_rename(rename, list, card, cx);
-        }
         card.py_2().gap_1()
                 .child(
                     div()

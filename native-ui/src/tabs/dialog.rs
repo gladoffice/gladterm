@@ -1,0 +1,490 @@
+//! Window-local modal prompts and draggable panels.
+use super::{Tabs, palette::keycap, preferences::button, settings_window::SettingsWindow};
+use crate::{
+    chat_view::Draft,
+    fonts::Face,
+    i18n::tr,
+    theme::{Preferences, Theme, ui_text},
+};
+use gpui::{
+    AnyWindowHandle, App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, OperatingSystem, Pixels, Point, Role,
+    Stateful, WeakEntity, Window, div, point, prelude::*, px, rgb, rgba,
+};
+use std::{cell::Cell, rc::Rc};
+
+#[derive(Default, Clone)]
+pub(crate) struct Motion(Rc<Cell<Position>>);
+
+#[derive(Default, Clone, Copy)]
+struct Position {
+    offset: Point<Pixels>,
+    start: Option<Point<Pixels>>,
+    bounds: Bounds<Pixels>,
+}
+
+impl Position {
+    fn clamp(&self, delta: Point<Pixels>, w: &Window) -> Point<Pixels> {
+        let size = w.viewport_size();
+        let limit_x = ((size.width - self.bounds.size.width) / 2. - px(6.)).max(px(0.));
+        let limit_y = ((size.height - self.bounds.size.height) / 2. - px(6.)).max(px(0.));
+        point(
+            delta.x.clamp(-limit_x, limit_x),
+            delta.y.clamp(-limit_y, limit_y),
+        )
+    }
+}
+
+impl Motion {
+    pub(in crate::tabs) fn wrap<T: 'static>(
+        &self,
+        root: Stateful<Div>,
+        card: Div,
+        cx: &Context<T>,
+    ) -> Stateful<Div> {
+        let measure = self.clone();
+        let drag = self.clone();
+        let movement = self.clone();
+        let release = self.clone();
+        let offset = self.0.get().offset;
+        let owner = cx.entity_id();
+        let card = card
+            .relative()
+            .left(offset.x)
+            .top(offset.y)
+            .child(
+                gpui::canvas(
+                    move |bounds, w, _| {
+                        let mut pos = measure.0.get();
+                        pos.bounds = bounds;
+                        let clamped = pos.clamp(pos.offset, w);
+                        if clamped != pos.offset {
+                            pos.offset = clamped;
+                            w.on_next_frame(|w, _| w.refresh());
+                        }
+                        measure.0.set(pos);
+                    },
+                    move |_, _, w, _| {
+                        // Lists inside the card occlude normal mouse-move handlers.
+                        w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                            if phase != gpui::DispatchPhase::Capture {
+                                return;
+                            }
+                            let mut pos = movement.0.get();
+                            let Some(start) = pos.start else {
+                                return;
+                            };
+                            if e.pressed_button == Some(MouseButton::Left) {
+                                pos.offset = pos.clamp(e.position - start, w);
+                                cx.notify(owner);
+                                cx.stop_propagation();
+                            } else {
+                                pos.start = None;
+                            }
+                            movement.0.set(pos);
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_grab()
+                    .text_color(rgb(Theme::get(cx).ui().muted))
+                    .child(crate::icon!("grip-vertical", 14.)),
+            )
+            .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, w, _| {
+                let mut pos = drag.0.get();
+                if !w.default_prevented() && event.position.y < pos.bounds.top() + px(48.) {
+                    pos.start = Some(event.position - pos.offset);
+                    drag.0.set(pos);
+                    w.prevent_default();
+                }
+            });
+        root.child(card).capture_any_mouse_up(move |_, _, _| {
+            let mut pos = release.0.get();
+            pos.start = None;
+            release.0.set(pos);
+        })
+    }
+}
+pub(crate) enum Prompt {
+    Confirm {
+        action: &'static str,
+        warning: Option<String>,
+    },
+    Input {
+        action: &'static str,
+        label: &'static str,
+        value: String,
+        select: usize,
+    },
+    Shortcut {
+        current: String,
+        os: OperatingSystem,
+    },
+}
+
+pub(crate) enum Outcome {
+    Done,
+    Pending,
+}
+
+type Submit =
+    dyn Fn(Option<String>, WeakEntity<Dialog>, &mut Window, &mut App) -> anyhow::Result<Outcome>;
+
+pub(crate) struct Dialog {
+    parent: AnyWindowHandle,
+    title: String,
+    detail: String,
+    prompt: Prompt,
+    submit: Box<Submit>,
+    focus: FocusHandle,
+    input: Option<Entity<Draft>>,
+    previous: Option<FocusHandle>,
+    motion: Motion,
+    confirm: bool,
+    busy: bool,
+    error: Option<String>,
+}
+
+impl Dialog {
+    fn install(dialog: Option<Entity<Self>>, w: &mut Window, cx: &mut App) {
+        if let Some(parent) = w.root::<Tabs>().flatten() {
+            parent.update(cx, |tabs, cx| {
+                if dialog.is_none() && tabs.session_focus.is_focused(w) {
+                    tabs.focus_sessions(w, cx);
+                }
+                tabs.dialog = dialog;
+                cx.notify();
+            });
+        } else if let Some(parent) = w.root::<SettingsWindow>().flatten() {
+            parent.update(cx, |s, cx| {
+                s.dialog = dialog;
+                cx.notify();
+            });
+        }
+    }
+
+    pub(crate) fn open(
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        prompt: Prompt,
+        w: &Window,
+        cx: &mut App,
+        submit: impl Fn(
+            Option<String>,
+            WeakEntity<Self>,
+            &mut Window,
+            &mut App,
+        ) -> anyhow::Result<Outcome>
+        + 'static,
+    ) {
+        let title = title.into();
+        let detail = detail.into();
+        w.defer(cx, move |w, cx| {
+            let previous = w.focused(cx);
+            let entity = cx.new(|cx| {
+                let focus = cx.focus_handle();
+                let input = if let Prompt::Input {
+                    label,
+                    value,
+                    select,
+                    ..
+                } = &prompt
+                {
+                    Some(cx.new(|cx| {
+                        let mut field = Draft::field(*label, *label, cx);
+                        field.single_line = true;
+                        field.set_text(value.clone(), cx);
+                        w.focus(&field.focus, cx);
+                        field.select_prefix(*select, w, cx);
+                        field
+                    }))
+                } else {
+                    w.focus(&focus, cx);
+                    None
+                };
+                Self {
+                    parent: w.window_handle(),
+                    previous,
+                    title,
+                    detail,
+                    prompt,
+                    submit: Box::new(submit),
+                    focus,
+                    input,
+                    motion: Motion::default(),
+                    confirm: false,
+                    busy: false,
+                    error: None,
+                }
+            });
+            Self::install(Some(entity), w, cx);
+        });
+    }
+
+    fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        if self.focus.contains_focused(w, cx)
+            && let Some(previous) = &self.previous
+        {
+            w.focus(previous, cx);
+        }
+        Self::install(None, w, cx);
+    }
+
+    pub(crate) fn finish(handle: WeakEntity<Self>, result: Result<(), String>, cx: &mut App) {
+        let _ = handle.update(cx, |dialog, cx| {
+            dialog.busy = false;
+            match result {
+                Ok(()) => {
+                    let parent = dialog.parent;
+                    let this = cx.weak_entity();
+                    cx.defer(move |cx| {
+                        let _ = parent.update(cx, |_, w, cx| {
+                            let _ = this.update(cx, |dialog, cx| dialog.close(w, cx));
+                        });
+                    });
+                }
+                Err(message) => {
+                    dialog.error = Some(message);
+                    dialog.confirm = false;
+                    cx.notify();
+                }
+            }
+        });
+    }
+
+    fn accept(&mut self, binding: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
+        if self.busy
+            || self
+                .input
+                .as_ref()
+                .is_some_and(|field| field.read(cx).canceling_composition())
+        {
+            return;
+        }
+        let value = self
+            .input
+            .as_ref()
+            .map(|field| field.read(cx).text().to_owned())
+            .or(binding);
+        let handle = cx.weak_entity();
+        self.error = None;
+        match (self.submit)(value, handle, w, cx) {
+            Ok(Outcome::Done) => self.close(w, cx),
+            Ok(Outcome::Pending) => self.busy = true,
+            Err(error) => {
+                self.error = Some(format!("{error:#}"));
+                self.confirm = false;
+            }
+        }
+        cx.notify();
+    }
+
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if !w.is_window_active()
+            || self
+                .input
+                .as_ref()
+                .is_some_and(|d| d.read(cx).canceling_composition())
+        {
+            return;
+        }
+        let k = &e.keystroke;
+        let plain = k.modifiers == Modifiers::default();
+        if self.busy
+            || e.is_held && (self.input.is_none() || matches!(k.key.as_str(), "enter" | "escape"))
+        {
+            // Held keys cannot accept a newly opened prompt.
+        } else if k.key == "escape" {
+            self.close(w, cx);
+        } else if let Prompt::Shortcut { os, .. } = self.prompt {
+            let value = match k.key.as_str() {
+                "delete" if plain => Some(String::new()),
+                "backspace" if plain => None,
+                _ => Some(k.unparse(os)),
+            };
+            self.accept(value, w, cx);
+        } else if self.input.is_some() {
+            if k.key != "enter" || !plain {
+                return;
+            }
+            self.accept(None, w, cx);
+        } else if plain || k.key == "tab" && k.modifiers == Modifiers::shift() {
+            match k.key.as_str() {
+                "tab" | "left" | "right" => {
+                    self.confirm = !self.confirm;
+                    cx.notify();
+                }
+                "enter" | "space" if self.confirm => self.accept(None, w, cx),
+                "enter" | "space" => self.close(w, cx),
+                _ => {}
+            }
+        }
+        w.prevent_default();
+        cx.stop_propagation();
+    }
+}
+
+impl Render for Dialog {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = Theme::get(cx).ui();
+        let overlay = div()
+            .id("dialog")
+            .role(Role::Dialog)
+            .aria_label(self.title.clone())
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(rgba(0x050c184d))
+            .p_3()
+            .flex()
+            .items_center()
+            .justify_center()
+            .track_focus(&self.focus)
+            .capture_key_down(cx.listener(Self::key))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        let root = div()
+            .flex()
+            .flex_col()
+            .p_5()
+            .gap_3()
+            .w((ui_text(cx) * 34.).max(px(500.)))
+            .max_w_full()
+            .max_h_full()
+            .font(Face::Interface.font(cx.global::<Preferences>()))
+            .text_size(ui_text(cx))
+            .line_height(ui_text(cx) + px(6.))
+            .text_color(rgb(ui.text))
+            .bg(rgb(ui.panel))
+            .rounded_xl()
+            .shadow_lg()
+            .border_1()
+            .border_color(rgb(ui.border));
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .flex_none()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.title.clone()),
+            )
+            .child(
+                div()
+                    .id("close-dialog")
+                    .role(Role::Button)
+                    .aria_label(tr("Close"))
+                    .cursor_pointer()
+                    .rounded_md()
+                    .p_1()
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .child(crate::icon!("x", 16.))
+                    .on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
+            );
+        let mut content = div()
+            .id("dialog-content")
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(div().text_color(rgb(ui.muted)).child(self.detail.clone()));
+        let mut buttons = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_end()
+            .gap_2()
+            .flex_wrap();
+        let cancel = button(cx, ui, tr("Cancel"))
+            .py_1()
+            .border_2()
+            .border_color(
+                if matches!(self.prompt, Prompt::Confirm { .. }) && !self.confirm {
+                    rgb(ui.link)
+                } else {
+                    rgba(0)
+                },
+            )
+            .on_click(cx.listener(|d, _, w, cx| d.close(w, cx)));
+        if let Prompt::Shortcut { current, .. } = &self.prompt {
+            content = content.child(
+                div()
+                    .flex()
+                    .justify_center()
+                    .my_3()
+                    .child(keycap(cx, ui, current.clone(), true).px_4().py_2()),
+            );
+            buttons = buttons
+                .child(
+                    button(cx, ui, tr("Clear"))
+                        .on_click(cx.listener(|d, _, w, cx| d.accept(Some(String::new()), w, cx))),
+                )
+                .child(
+                    button(cx, ui, tr("Reset"))
+                        .on_click(cx.listener(|d, _, w, cx| d.accept(None, w, cx))),
+                )
+                .child(cancel);
+        } else {
+            let action = match &self.prompt {
+                Prompt::Confirm {
+                    action, warning, ..
+                } => {
+                    if let Some(warning) = warning {
+                        content = content.child(
+                            div()
+                                .mt_2()
+                                .text_color(rgb(ui.warning))
+                                .child(warning.clone()),
+                        );
+                    }
+                    action
+                }
+                Prompt::Input { action, .. } => {
+                    content = content.child(div().mt_3().child(self.input.clone().unwrap()));
+                    action
+                }
+                Prompt::Shortcut { .. } => unreachable!(),
+            };
+            buttons = buttons.child(cancel).child(
+                button(cx, ui, action)
+                    .py_1()
+                    .border_2()
+                    .border_color(if self.confirm { rgb(ui.text) } else { rgba(0) })
+                    .bg(rgb(ui.accent))
+                    .text_color(rgb(ui.on_accent))
+                    .hover(|s| s.bg(rgb(ui.accent_hover)))
+                    .on_click(cx.listener(|d, _, w, cx| d.accept(None, w, cx))),
+            );
+        }
+        let card = root
+            .child(header)
+            .child(content)
+            .when_some(self.error.clone(), |s, error| {
+                s.child(
+                    div()
+                        .id("dialog-error")
+                        .text_color(rgb(ui.error))
+                        .max_h(ui_text(cx) * 4.)
+                        .overflow_y_scroll()
+                        .child(error),
+                )
+            })
+            .child(buttons.when(self.busy, |s| s.opacity(0.5)));
+        self.motion.wrap(overlay, card, cx)
+    }
+}

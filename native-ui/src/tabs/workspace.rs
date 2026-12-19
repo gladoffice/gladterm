@@ -23,7 +23,8 @@ struct Tab {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Workspace {
+pub(crate) struct Workspace {
+    pub(crate) window: Option<crate::platform::window::Placement>,
     instance: String,
     active: Option<u64>,
     tabs: Vec<Tab>,
@@ -38,23 +39,26 @@ fn location() -> io::Result<PathBuf> {
 }
 
 impl Workspace {
-    fn load(list: &wire::SessionList) -> io::Result<Option<Self>> {
+    pub(crate) fn read() -> io::Result<Option<Self>> {
         let path = location()?;
         let file = match fs::File::open(&path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
-        let mut layout: Self = serde_json::from_reader(io::BufReader::new(file))?;
+        Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
+    }
+
+    fn retain_sessions(&mut self, list: &wire::SessionList) -> bool {
         // Built-in tools are local. A replacement daemon may reuse PTY numbers.
-        let same_service = layout.instance == list.instance;
+        let same_service = self.instance == list.instance;
+        let had_sessions = !self.tabs.is_empty();
         if !same_service {
-            layout.tabs.clear();
-            layout.instance.clone_from(&list.instance);
+            self.tabs.clear();
+            self.instance.clone_from(&list.instance);
         }
-        let was_empty = same_service && layout.tabs.is_empty();
         let mut seen = HashSet::new();
-        layout.tabs.retain_mut(|tab| {
+        self.tabs.retain_mut(|tab| {
             let Ok(i) = list.entries.binary_search_by_key(&tab.id, |s| s.id) else {
                 return false;
             };
@@ -64,10 +68,7 @@ impl Workspace {
             }
             seen.insert(tab.id)
         });
-        if !was_empty && layout.tabs.is_empty() && layout.tools.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(layout))
+        had_sessions && self.tabs.is_empty() && self.tools.is_empty()
     }
 
     fn save(&self) -> io::Result<()> {
@@ -142,7 +143,7 @@ fn mapped_groups(
 }
 
 impl Tabs {
-    fn layout(&self, cx: &App) -> Option<Workspace> {
+    fn layout(&self, window: &Window, cx: &App) -> Option<Workspace> {
         let instance = self.primary_instance.clone()?;
         let local: Vec<_> = self
             .pages
@@ -166,6 +167,7 @@ impl Tabs {
             &ids,
         );
         Some(Workspace {
+            window: Some(crate::platform::window::Placement::capture(window, cx)),
             instance,
             active,
             groups,
@@ -188,34 +190,35 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if let Some(layout) = self.layout(cx)
+        if let Some(layout) = self.layout(window, cx)
             && let Err(e) = layout.save()
         {
-            if self.panel.is_none()
-                && let Some((_, page)) = self.active_page()
-            {
-                page.update(cx, |page, cx| page.hide(window, cx));
-            }
             self.present(Panel::SaveFailed(e.to_string()), window, cx);
             return false;
         }
         !self.stop_transfer(window, cx)
     }
 
-    pub(super) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reopen(
+        &mut self,
+        saved: io::Result<Option<Workspace>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.present(Panel::Busy, window, cx);
         let path = self.primary.path().to_owned();
         let job = cx.background_spawn(async move {
             let list = wire::SessionList::load(&path).await?;
-            let layout = Workspace::load(&list).map_err(|error| {
+            let layout = saved.map_err(|error| {
                 io::Error::other(msg(
                     "Cannot read last-window.json ({}). Open Sessions or repair the file and reopen GladTerm.",
                     &[&error],
                 ))
             })?;
-            let saved = if let Some(layout) = layout {
+            let saved = if let Some(mut layout) = layout {
+                let needs_shell = layout.retain_sessions(&list);
                 let sessions = layout.connect(&path).await?;
-                Some((layout, sessions))
+                Some((layout, sessions, needs_shell))
             } else {
                 None
             };
@@ -227,7 +230,7 @@ impl Tabs {
                 if matches!(this.panel, Some(Panel::Closing)) {
                     return this.finish_pending(None, window, cx);
                 }
-                let (layout, sessions) = match result {
+                let (layout, sessions, needs_shell) = match result {
                     Ok((_, Some(saved))) => saved,
                     Ok((instance, None)) => {
                         this.default_sidebar();
@@ -238,6 +241,10 @@ impl Tabs {
                         return this.present(Panel::Error(e.to_string()), window, cx);
                     }
                 };
+                this.restore_docks(layout.docks);
+                if needs_shell {
+                    return this.connect(None, Placement::First(layout.instance), window, cx);
+                }
                 this.primary_instance = Some(layout.instance);
                 let mut keys = HashMap::with_capacity(sessions.len() + layout.tools.len());
                 for (tab, session) in layout.tabs.into_iter().zip(sessions) {
@@ -255,7 +262,6 @@ impl Tabs {
                         cx,
                     );
                 }
-                this.restore_docks(layout.docks);
                 for (id, item) in layout.tools {
                     if keys.contains_key(&id)
                         || this.docks.edge(&item).is_some()

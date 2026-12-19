@@ -19,7 +19,6 @@ pub(super) enum Drag {
 
 #[derive(Default)]
 pub(super) struct Geometry {
-    suspended: bool,
     empty_center: Option<Rect>,
     panes: Vec<(u64, Rect)>,
     docks: Vec<(Side, Rect)>,
@@ -70,6 +69,7 @@ impl Client {
             self.report_focus(false, cx);
             self.active = false;
             self.program_watch = None;
+            self.stop_blink();
             self.acp_offer = None;
             self.grid.cancel_gesture();
             self.ime_check = None;
@@ -106,10 +106,8 @@ impl Tabs {
             .is_some_and(|group| matches!(group.tree, Tile::Split { .. }))
     }
 
-    // Sessions can change the active tab while the panel keeps the old layout
-    // suspended. Leave the painted geometry intact until reflow resumes it.
     fn unzoomed_panes(&self, w: &Window) -> Cow<'_, [(u64, Rect)]> {
-        if self.zoomed.is_some() || self.geometry.suspended {
+        if self.zoomed.is_some() {
             Cow::Owned(self.arrange(w, None).panes)
         } else {
             Cow::Borrowed(&self.geometry.panes)
@@ -294,21 +292,6 @@ impl Tabs {
             .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
         geo
     }
-    pub(super) fn suspend(&mut self, cx: &mut Context<Self>) {
-        self.drag = None;
-        self.geometry.suspended = true;
-        // Keep the visible projection, including any Chat display filters.
-        // Hidden tabs remain asleep and the panel owns input.
-        for (_, page) in &self.pages {
-            if page.read(cx).area.is_some() {
-                page.update(cx, |p, cx| {
-                    p.blur(cx);
-                    p.view.set_pacing(false, None);
-                });
-            }
-        }
-    }
-
     // Refresh subscriptions on visibility changes, not on divider motion.
     pub(super) fn refresh_layout(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_sessions(cx);
@@ -317,7 +300,6 @@ impl Tabs {
     }
 
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let resume = self.geometry.suspended;
         self.geometry = self.arrange(w, self.zoomed);
         for (i, (id, client)) in self.pages.iter().enumerate() {
             let area = self
@@ -327,9 +309,7 @@ impl Tabs {
                 .find(|p| p.0 == *id)
                 .map(|p| self.content_area(*id, p.1));
             let page = client.read(cx);
-            if page.area == area
-                && !(page.active && Some(i) != self.current || resume && area.is_some())
-            {
+            if page.area == area && !(page.active && Some(i) != self.current) {
                 continue;
             }
             client.update(cx, |p, cx| {
@@ -339,7 +319,7 @@ impl Tabs {
                 if Some(i) != self.current {
                     p.blur(cx);
                 }
-                if resume || p.area.is_none() {
+                if p.area.is_none() {
                     p.view.set_pacing(w.is_visible(), w.refresh_interval(cx));
                 }
                 p.area = Some(rect);
@@ -355,7 +335,11 @@ impl Tabs {
     }
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if self.view_menu.is_some() || self.input_menu.is_some() {
+        if self.dialog.is_some()
+            || self.panel.is_some()
+            || self.view_menu.is_some()
+            || self.input_menu.is_some()
+        {
             return;
         }
         let Some((id, rect)) = self
@@ -490,35 +474,19 @@ impl Render for Tabs {
             .capture_any_mouse_up(cx.listener(Self::end_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
         let root = self.with_input_menu(root, cx);
-        if let Some(panel) = &self.panel {
-            // Session actions can remove panes before the next layout.
-            // Draw only surviving visible clients, without pane hit testing.
-            let mut backdrop = root;
-            for (id, client) in &self.pages {
-                if let Some(rect) = client.read(cx).area {
-                    backdrop = backdrop.child(
-                        rect.element().id(("pane", *id)).child(
-                            client
-                                .clone()
-                                .cached(gpui::StyleRefinement::default().size_full()),
-                        ),
-                    );
-                }
-            }
-            return backdrop
-                .child(self.render_panel(panel, cx))
-                .child(self.toolbar(window, cx))
-                .children(super::toolbar::resize_handles(window));
-        }
         let toolbar = self.toolbar(window, cx);
         let mut root = root
-            .when(self.active_page().is_none(), |root| {
-                root.track_focus(&self.panel_focus)
-            })
+            .when(
+                self.panel.is_none() && self.active_page().is_none(),
+                |root| root.track_focus(&self.panel_focus),
+            )
             .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
+                if tabs.dialog.is_some() || tabs.panel.is_some() {
+                    return;
+                }
                 if tabs.files_key(e, w, cx) || tabs.tool_key(e, w, cx) {
                     return cx.stop_propagation();
                 }
@@ -541,8 +509,7 @@ impl Render for Tabs {
                     cx.stop_propagation();
                 }
             }))
-            .capture_any_mouse_down(cx.listener(Self::pointer))
-            .child(toolbar);
+            .capture_any_mouse_down(cx.listener(Self::pointer));
         for &(side, rect) in &self.geometry.docks {
             root = root.child(self.render_dock(side, rect, cx));
         }
@@ -639,12 +606,18 @@ impl Render for Tabs {
                     ),
             );
         }
-        root.children(super::toolbar::resize_handles(window))
+        // An overlay owns input above the same live workspace as a normal frame.
+        root.child(toolbar)
+            .children(super::toolbar::resize_handles(window))
             .when_some(self.launcher.anchor, |root, anchor| {
                 root.child(self.render_launcher(anchor, window, cx))
             })
             .when_some(self.view_menu.as_ref(), |root, menu| {
                 root.child(self.render_view_menu(menu, window, cx))
             })
+            .when_some(self.panel.as_ref(), |root, panel| {
+                root.child(self.render_panel(panel, cx))
+            })
+            .children(self.dialog.clone())
     }
 }

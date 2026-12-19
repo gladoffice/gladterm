@@ -82,3 +82,65 @@ impl FullscreenRestore {
         false
     }
 }
+
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct Placement {
+    bounds: gpui::Bounds<Pixels>,
+    maximized: bool,
+}
+
+pub fn minimum_size() -> Size<Pixels> {
+    gpui::size(gpui::px(540.), gpui::px(360.))
+}
+
+impl Placement {
+    pub fn capture(w: &Window, cx: &App) -> Self {
+        let state = w.window_bounds();
+        let mut bounds = state.get_bounds();
+        // GPUI 0.3 adds two device pixels to CreateWindow's x coordinate.
+        // Undo that offset so repeated launches don't drift across the desktop.
+        if cx.compositor_name() == "X11" {
+            bounds.origin.x -= gpui::px(2. / w.scale_factor());
+        }
+        Self {
+            bounds,
+            maximized: matches!(state, WindowBounds::Maximized(_)),
+        }
+    }
+
+    pub fn restore(self, cx: &App) -> WindowBounds {
+        let mut bounds = self.bounds;
+        let display = cx
+            .displays()
+            .into_iter()
+            .find(|d| d.bounds().contains(&bounds.center()));
+        let relocate = display.is_none();
+        // Wayland supplies no global window origin. Clamping to the monitor
+        // at (0, 0) could shrink a window last used on a larger second screen.
+        if cx.compositor_name() != "Wayland"
+            && let Some(display) = display.or_else(|| cx.primary_display())
+        {
+            let area = display.visible_bounds();
+            let min = minimum_size();
+            bounds.size.width = bounds.size.width.max(min.width).min(area.size.width);
+            bounds.size.height = bounds.size.height.max(min.height).min(area.size.height);
+            if relocate {
+                bounds = gpui::Bounds::centered_at(area.center(), bounds.size);
+            } else {
+                bounds.origin.x = bounds
+                    .left()
+                    .max(area.left())
+                    .min(area.right() - bounds.size.width);
+                bounds.origin.y = bounds
+                    .top()
+                    .max(area.top())
+                    .min(area.bottom() - bounds.size.height);
+            }
+        }
+        if self.maximized {
+            WindowBounds::Maximized(bounds)
+        } else {
+            WindowBounds::Windowed(bounds)
+        }
+    }
+}

@@ -63,6 +63,8 @@ def retained_draft():
         x("key", "ctrl+shift+w")
         title(wid, "Unsaved drafts")
         x("key", "k")
+        wait("blank workspace", lambda: x("getwindowname", wid) == "GladTerm")
+        x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         x("key", "w")
         title(wid, "Watching 1")

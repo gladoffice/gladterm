@@ -1,5 +1,6 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod board;
+pub(crate) mod dialog;
 pub(crate) mod input_menu;
 pub(crate) use board::status as activity_badge;
 mod close;
@@ -34,6 +35,7 @@ use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(super) use remote::Route;
+pub(crate) use workspace::Workspace;
 
 #[derive(Clone)]
 pub enum Action {
@@ -133,6 +135,8 @@ pub struct Tabs {
     session_load: Option<gpui::Task<()>>,
     session_error: Option<String>,
     panel: Option<Panel>,
+    panel_motion: dialog::Motion,
+    dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
 }
 
@@ -141,6 +145,7 @@ impl Tabs {
         path: String,
         project: PathBuf,
         first: Option<wire::Session>,
+        saved: std::io::Result<Option<Workspace>>,
         options: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -181,12 +186,14 @@ impl Tabs {
             session_load: None,
             session_error: None,
             panel: None,
+            panel_motion: Default::default(),
+            dialog: None,
             panel_focus: cx.focus_handle(),
         };
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
-            if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
+            if !fullscreen.pending(w, cx) {
                 tabs.scroll.scroll_to_item(tabs.group);
                 tabs.reflow(w, cx);
                 tabs.update_window_events(w, cx);
@@ -225,7 +232,7 @@ impl Tabs {
                 );
                 tabs.start_window_script(cx);
             }
-            None => tabs.reopen(window, cx),
+            None => tabs.reopen(saved, window, cx),
         }
         tabs
     }
@@ -709,7 +716,7 @@ impl Tabs {
                     }
                     // ChatView chooses its editor and foreground target by access.
                     if matches!(page.mode, Mode::Chat(_)) {
-                        page.switch(Mode::Sleeping, window, cx);
+                        page.enable(window, cx);
                     }
                     // Another controller may have resized behind the picker
                     // while frame polling was suspended.
@@ -969,6 +976,7 @@ impl Client {
             view,
             viewport: Some((frame.cols, frame.rows)),
             size_hint: None,
+            cursor_timer: None,
             frame: frame.into(),
             chat: None,
             acp_offer: None,
@@ -998,12 +1006,7 @@ impl Client {
 
     fn update_pacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.view.set_pacing(
-            self.area.is_some()
-                && window.is_visible()
-                && self
-                    .tabs
-                    .upgrade()
-                    .is_some_and(|tabs| tabs.read(cx).panel.is_none()),
+            self.area.is_some() && window.is_visible(),
             window.refresh_interval(cx),
         )
     }

@@ -142,6 +142,18 @@ pub enum Appearance {
     Dark,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorShape {
+    SolidBlock,
+    HollowBlock,
+    VerticalBar,
+}
+
+impl CursorShape {
+    pub const ALL: [Self; 3] = [Self::SolidBlock, Self::HollowBlock, Self::VerticalBar];
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
@@ -185,6 +197,8 @@ pub struct Preferences {
     pub status_ligatures: bool,
     pub full_width: bool,
     pub editor_wrap: bool,
+    pub cursor_shape: CursorShape,
+    pub always_blink: bool,
     pub right_click_copy_paste: bool,
     pub wheel_lines: u8,
     pub vertical_scrollbars: bool,
@@ -244,6 +258,8 @@ impl Default for Preferences {
             status_size: DEFAULT_FONT_SIZE,
             full_width: true,
             editor_wrap: true,
+            cursor_shape: CursorShape::SolidBlock,
+            always_blink: false,
             right_click_copy_paste: false,
             wheel_lines: 3,
             vertical_scrollbars: true,

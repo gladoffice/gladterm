@@ -176,7 +176,7 @@ impl Draft {
         let code = self.code.as_mut().unwrap();
         code.language = language;
         code.spans.clear();
-        code.schedule(cx);
+        code.schedule(false, cx);
         cx.notify();
     }
 }
@@ -229,17 +229,20 @@ impl Code {
         self.header = header.into_owned();
         self.base = base;
         self.source = Arc::from(source.as_ref());
-        self.schedule(cx);
+        self.schedule(self.task.is_some(), cx);
     }
 
-    fn schedule(&mut self, cx: &mut Context<Draft>) {
+    fn schedule(&mut self, debounce: bool, cx: &mut Context<Draft>) {
         // Replacing the task cancels delivery of spans for a previous revision.
         let source = self.source.clone();
         let filename = self.filename.clone();
         let language = self.language;
         let header = self.header.clone();
         let job = cx.background_spawn(async move {
-            async_io::Timer::after(Duration::from_millis(70)).await;
+            // Opening a file and explicitly changing its language need no typing delay.
+            if debounce {
+                async_io::Timer::after(Duration::from_millis(70)).await;
+            }
             let active = language.unwrap_or_else(|| syntax::detect(&filename, &header));
             (active, syntax::highlight(active, &source))
         });

@@ -244,14 +244,7 @@ impl Tabs {
                     )
                 })
         };
-        let bar = if self.panel.is_some() {
-            bar.child(logo()).child(
-                div()
-                    .flex_1()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("GladTerm"),
-            )
-        } else {
+        let bar = {
             let client = self.active_page().map(|(_, client)| client);
             let bar = if client.is_some_and(|c| {
                 matches!(c.read(cx).mode, Mode::Sending { .. } | Mode::Review { .. })

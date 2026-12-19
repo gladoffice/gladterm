@@ -113,14 +113,19 @@ impl Tabs {
     }
 
     fn run_sessions(&mut self, action: Confirm, w: &mut Window, cx: &mut Context<Self>) {
-        let Sessions { route, list, .. } = self.sessions.take().unwrap();
+        let Sessions { route, list, .. } = self.sessions.as_ref().unwrap();
+        let route = route.clone();
+        let instance = list.instance.clone();
+        let (attach, ids) = match action {
+            Confirm::Attach(ids) => (true, ids),
+            Confirm::EndAll(targets) => (false, targets.end),
+            Confirm::End(i) => (false, vec![list.entries[i].id]),
+        };
         self.present(Panel::Busy, w, cx);
-        match action {
-            Confirm::Attach(ids) => self.attach_sessions(route, list.instance, ids, w, cx),
-            Confirm::EndAll(targets) => self.end_sessions(route, list.instance, targets.end, w, cx),
-            Confirm::End(i) => {
-                self.end_sessions(route, list.instance, vec![list.entries[i].id], w, cx)
-            }
+        if attach {
+            self.attach_sessions(route, instance, ids, w, cx);
+        } else {
+            self.end_sessions(route, instance, ids, w, cx);
         }
     }
 

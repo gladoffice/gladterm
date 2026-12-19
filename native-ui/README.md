@@ -124,7 +124,7 @@ Press **Ctrl+Shift+W** to close the selected view. Terminals detach and keep run
 
 To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its terminal sessions and explicit confirmation. It stops the programs and removes their terminal history.
 
-Closing the last tab opens **Sessions** beside the empty workspace. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
+Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
 
 **Attach available** opens a tab for each available running session on the host. A [confirmation](../docs/guide/workspace.md#attach-available-sessions) appears before opening five or more. **End all** asks first, protects local drafts and skips sessions controlled elsewhere or watched in this window. It also deletes eligible finished sessions and their history.
 
@@ -144,9 +144,9 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 ## Restore the last window
 
-Close the whole window with your tabs open. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window). Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a window closed after removing every tab reopens with its docks and no tabs.
+Close the whole window with your tabs open. The next launch restores the window size and maximized state. Window placement depends on the compositor. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window). Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a window closed after removing every tab reopens with its docks and no tabs.
 
-Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. If the focused view is gone, GladTerm keeps the same tab when possible. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
+Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. The window keeps its saved docks even if all sessions are gone. If the focused view is gone, GladTerm keeps the same tab when possible. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
 
 The client atomically replaces `last-window.json` using a private temporary file. The layout can include local folder and file paths. It excludes terminal contents, drafts, arguments and plugin paths. A close during handoff waits for confirmation of access changes. If saving fails, press **Esc** to continue or **Close without saving**. If the file is damaged, attach individual sessions or repair the file and reopen GladTerm.
 

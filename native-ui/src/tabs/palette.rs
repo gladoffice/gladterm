@@ -1,4 +1,5 @@
 //! Commands, shortcut recording and contextual help use the same search field.
+use super::dialog::{Dialog, Outcome, Prompt};
 use super::{Panel, Tabs, settings_window::SettingsWindow};
 use crate::chat_view::Draft;
 use crate::i18n::{msg, tr};
@@ -298,12 +299,6 @@ enum Row {
     View(usize),
 }
 
-#[derive(Clone, Copy)]
-enum ShortcutEdit {
-    Record(Cmd),
-    ResetAll,
-}
-
 pub(super) struct Palette {
     mode: Cmd,
     chat_commands: bool,
@@ -314,14 +309,13 @@ pub(super) struct Palette {
     selected: usize,
     keyboard_cursor: bool,
     scroll: ScrollHandle,
-    edit: Option<ShortcutEdit>,
     feedback: Option<Result<Cmd, String>>,
     disabled: HashMap<Cmd, &'static str>,
 }
 
 impl Palette {
     pub(super) fn can_navigate(&self, cx: &App) -> bool {
-        self.edit.is_none() && !self.input.read(cx).composing()
+        !self.input.read(cx).composing()
     }
 
     pub(super) fn title(&self) -> &'static str {
@@ -437,7 +431,6 @@ impl Tabs {
             selected: 0,
             keyboard_cursor: false,
             scroll: ScrollHandle::new(),
-            edit: None,
             feedback,
         };
         p.update(&self.keys, cx);
@@ -551,7 +544,7 @@ impl Tabs {
             .h(px(566.))
             .gap_3()
             .child(bar.child(Self::panel_close(cx)));
-        p.results(card, &self.keys, cx, Self::pick_command, None)
+        p.results(card, &self.keys, cx, Self::pick_command)
     }
 }
 
@@ -569,7 +562,6 @@ impl Palette {
         keys: &Bindings,
         cx: &Context<T>,
         pick: fn(&mut T, usize, &mut Window, &mut Context<T>),
-        recording: Option<Div>,
     ) -> Div {
         let p = self;
         let ui = crate::theme::Theme::get(cx).ui();
@@ -629,8 +621,7 @@ impl Palette {
             };
             let cursor = p.selected == i;
             let shortcuts = p.mode == Cmd::Keys;
-            let listening = cursor && matches!(p.edit, Some(ShortcutEdit::Record(_)));
-            let active = if shortcuts { listening } else { cursor };
+            let active = cursor && (!shortcuts || p.keyboard_cursor);
             let info = div()
                 .flex_1()
                 .min_w_0()
@@ -685,9 +676,7 @@ impl Palette {
                     .when(reason.is_some(), |d| d.opacity(0.58))
                     .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
-                    .when(listening || !key.is_empty(), |d| {
-                        d.child(keycap(cx, ui, key, listening))
-                    })
+                    .when(!key.is_empty(), |d| d.child(keycap(cx, ui, key, false)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
             );
@@ -703,7 +692,6 @@ impl Palette {
             .border_t_1()
             .border_color(rgb(ui.border))
             .text_color(rgb(ui.muted));
-        footer = footer.children(recording);
         if let Some(result) = &p.feedback {
             let feedback = div()
                 .id("command-feedback")
@@ -716,10 +704,6 @@ impl Palette {
                     .child(msg("Saved  ·  {}", &[&tr(cmd.spec().title)])),
                 Err(message) => feedback.text_color(rgb(ui.warning)).child(message.clone()),
             });
-        } else if matches!(p.edit, Some(ShortcutEdit::Record(_))) {
-            footer = footer.child(tr(
-                "Ctrl or Alt + key    ·    Delete clears    ·    Backspace resets    ·    Esc cancels",
-            ));
         } else if p.mode == Cmd::Help {
             footer = footer.child(tr(
                 "Ctrl+Tab   Switch section       Up/Down   Browse       Esc   Close",
@@ -786,7 +770,6 @@ impl SettingsWindow {
             selected: 0,
             keyboard_cursor: false,
             scroll: ScrollHandle::new(),
-            edit: None,
             feedback: keys.error.clone().map(Err),
             disabled: HashMap::new(),
         };
@@ -801,60 +784,78 @@ impl SettingsWindow {
     pub(super) fn focus_shortcuts(&self, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.shortcuts.input.read(cx).focus.clone(), cx);
     }
-    fn record(&mut self, i: usize, _: &mut Window, cx: &mut Context<Self>) {
+    fn record(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         let p = &mut self.shortcuts;
-        if p.can_navigate(cx)
-            && let Some(Row::Command(cmd)) = p.rows.get(i)
-        {
-            p.selected = i;
-            p.keyboard_cursor = false;
-            p.edit = Some(ShortcutEdit::Record(*cmd));
-            p.feedback = None;
-            cx.notify();
+        if !p.can_navigate(cx) {
+            return;
         }
-    }
-    fn confirm_reset(&mut self, cx: &mut Context<Self>) {
-        if self.shortcuts.can_navigate(cx) {
-            self.shortcuts.edit = Some(ShortcutEdit::ResetAll);
-            self.shortcuts.feedback = None;
-            cx.notify();
-        }
-    }
-
-    fn cancel_edit(&mut self, cx: &mut Context<Self>) {
-        self.shortcuts.edit = None;
-        self.shortcuts.feedback = None;
+        let Some(&Row::Command(cmd)) = p.rows.get(i) else {
+            return;
+        };
+        p.selected = i;
+        p.keyboard_cursor = false;
+        p.feedback = None;
+        let keys = &self.main.read(cx).unwrap().keys;
+        let parent = cx.weak_entity();
+        Dialog::open(
+            msg("Press keys for {}", &[&tr(cmd.spec().title)]),
+            tr(
+                "Ctrl or Alt + key    ·    Delete clears    ·    Backspace resets    ·    Esc cancels",
+            ),
+            Prompt::Shortcut {
+                current: keys.label(cmd),
+                os: keys.os,
+            },
+            w,
+            cx,
+            move |value, _, _, cx| {
+                parent.update(cx, |s, cx| s.bind(Some(cmd), value, cx))??;
+                Ok(Outcome::Done)
+            },
+        );
         cx.notify();
     }
 
-    fn bind(&mut self, value: Option<String>, cx: &mut Context<Self>) {
-        let p = &mut self.shortcuts;
-        let Some(edit) = p.edit else { return };
-        let saved = self
-            .main
-            .update(cx, |tabs, _, cx| {
-                match edit {
-                    ShortcutEdit::Record(cmd) => tabs.keys.save(cmd, value)?,
-                    ShortcutEdit::ResetAll => tabs.keys.reset()?,
-                }
-                cx.notify();
-                Ok(())
-            })
-            .and_then(|result| result);
-        p.feedback = Some(match saved {
-            Ok(()) => {
-                p.edit = None;
-                match edit {
-                    ShortcutEdit::Record(cmd) => Ok(cmd),
-                    ShortcutEdit::ResetAll => {
-                        p.update(&self.main.read(cx).unwrap().keys, cx);
-                        Ok(Cmd::Keys)
-                    }
-                }
+    fn confirm_reset(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.shortcuts.can_navigate(cx) {
+            return;
+        }
+        let parent = cx.weak_entity();
+        Dialog::open(
+            tr("Reset all keyboard shortcuts?"),
+            tr("Keyboard shortcuts"),
+            Prompt::Confirm {
+                action: tr("Reset all keys"),
+                warning: None,
+            },
+            w,
+            cx,
+            move |_, _, _, cx| {
+                parent.update(cx, |s, cx| s.bind(None, None, cx))??;
+                Ok(Outcome::Done)
+            },
+        );
+    }
+
+    fn bind(
+        &mut self,
+        cmd: Option<Cmd>,
+        value: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        self.main.update(cx, |tabs, _, cx| -> Result<()> {
+            if let Some(cmd) = cmd {
+                tabs.keys.save(cmd, value)?;
+            } else {
+                tabs.keys.reset()?;
             }
-            Err(e) => Err(e.to_string()),
-        });
+            cx.notify();
+            Ok(())
+        })??;
+        self.shortcuts.update(&self.main.read(cx)?.keys, cx);
+        self.shortcuts.feedback = Some(Ok(cmd.unwrap_or(Cmd::Keys)));
         cx.notify();
+        Ok(())
     }
     pub(super) fn shortcut_key(
         &mut self,
@@ -867,29 +868,10 @@ impl SettingsWindow {
             return;
         }
         let k = &e.keystroke;
-        if let Some(edit) = p.edit {
-            cx.stop_propagation();
-            if e.is_held {
-                return;
-            }
-            match k.key.as_str() {
-                "escape" => self.cancel_edit(cx),
-                _ if matches!(edit, ShortcutEdit::ResetAll) => {
-                    if k.key == "enter" && k.modifiers == Modifiers::default() {
-                        self.bind(None, cx);
-                    }
-                }
-                "delete" if k.modifiers == Modifiers::default() => {
-                    self.bind(Some(String::new()), cx)
-                }
-                "backspace" if k.modifiers == Modifiers::default() => self.bind(None, cx),
-                _ => self.bind(Some(k.unparse(self.main.read(cx).unwrap().keys.os)), cx),
-            }
-            return;
-        }
-
         if k.modifiers == Modifiers::alt() && k.key == "r" {
-            self.confirm_reset(cx);
+            if !e.is_held {
+                self.confirm_reset(w, cx);
+            }
             cx.stop_propagation();
             return;
         }
@@ -913,73 +895,29 @@ impl SettingsWindow {
     pub(super) fn render_shortcuts(&self, card: Div, cx: &Context<Self>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let p = &self.shortcuts;
-        let button = |label| super::preferences::button(cx, ui, tr(label));
-        let cancel = || {
-            button("Cancel")
-                .tooltip(super::toolbar::tip("Esc"))
-                .on_click(cx.listener(|t, _, _, cx| t.cancel_edit(cx)))
-        };
-        let recording = if let Some(ShortcutEdit::Record(cmd)) = p.edit {
-            Some(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(rgb(ui.link))
-                            .child(msg("Press keys for {}", &[&tr(cmd.spec().title)])),
-                    )
-                    .child(
-                        button("Clear")
-                            .on_click(cx.listener(|t, _, _, cx| t.bind(Some(String::new()), cx))),
-                    )
-                    .child(button("Reset").on_click(cx.listener(|t, _, _, cx| t.bind(None, cx))))
-                    .child(cancel()),
-            )
-        } else {
-            None
-        };
         let card = card.child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(crate::theme::ui_text(cx))
                 .child(tr("Keyboard shortcuts")),
         );
-        let card = p.results(
-            card,
-            &self.main.read(cx).unwrap().keys,
-            cx,
-            Self::record,
-            recording,
-        );
-        let row = div().flex().flex_none().items_center().gap_2();
-        card.child(match p.edit {
-            Some(ShortcutEdit::ResetAll) => row
-                .child(div().flex_1().child(tr("Reset all keyboard shortcuts?")))
-                .child(cancel())
-                .child(
-                    button("Reset all keys")
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
-                        .tooltip(super::toolbar::tip(tr("Enter")))
-                        .on_click(cx.listener(|t, _, _, cx| t.bind(None, cx))),
-                ),
-            _ => row.child(
-                button("Reset all keys")
+        let card = p.results(card, &self.main.read(cx).unwrap().keys, cx, Self::record);
+        card.child(
+            div().flex().flex_none().child(
+                super::preferences::button(cx, ui, tr("Reset all keys"))
                     .tooltip(super::toolbar::tip("Alt+R"))
-                    .when(p.edit.is_some(), |b| b.opacity(0.5).cursor_default())
-                    .on_click(cx.listener(|t, _, _, cx| t.confirm_reset(cx))),
+                    .on_click(cx.listener(|t, _, w, cx| t.confirm_reset(w, cx))),
             ),
-        })
+        )
     }
 }
 
-fn keycap(cx: &gpui::App, ui: crate::theme::UiColors, text: String, listening: bool) -> Div {
+pub(super) fn keycap(
+    cx: &gpui::App,
+    ui: crate::theme::UiColors,
+    text: String,
+    listening: bool,
+) -> Div {
     div()
         .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.text))

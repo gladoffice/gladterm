@@ -257,6 +257,8 @@ def reattach_after_detach(api):
         pid = int(x("getwindowpid", wid))
         (old,) = panes(pid)
         x("key", "ctrl+shift+w")
+        wait("blank workspace", lambda: x("getwindowname", wid) == "GladTerm")
+        x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         x("key", "Home", "Return")
         title(wid, "Session 1")

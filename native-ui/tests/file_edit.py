@@ -63,10 +63,12 @@ class FileEdit(ProjectDesktop):
         click(380, 380)
 
     def discard(self):
-        dirty = toolbar()
         click(907, 104)  # Discard
-        wait("discard confirmation", lambda: toolbar() != dirty)
-        click(830, 104)  # Discard edits
+        wait(
+            "discard confirmation",
+            lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700,
+        )
+        keys("Tab", "Return")
         wait(
             "discarded changes",
             lambda: text_at((611, 137, 807, 165)) and not error_message(),

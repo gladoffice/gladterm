@@ -1,6 +1,8 @@
 """Switch panels over a real Bash and verify input while Sessions is docked."""
 
+import os
 import unittest
+from contextlib import chdir
 from pathlib import Path
 
 from daily import title
@@ -19,6 +21,93 @@ from workspace import palette, send
 
 
 class FloatingPanels(Desktop):
+    def test_dragging_panels_keeps_both_docks_and_live_output(self):
+        fd = self.output_trigger()
+        self.enterContext(chdir(Path.home()))
+        self.start(
+            "sh",
+            "-c",
+            r"""
+            exec 3<"$HOME/trigger"
+            while read color <&3; do
+                printf '\033[H\033[48;5;%sm              \033[0m' "$color"
+            done""",
+        )
+        with self.window():
+            parent = x("getwindowfocus")
+            x("key", "ctrl+shift+o")
+            title("Sessions")
+            x("mousemove", 316, 69, "click", 3, "key", "Home", "Return")
+            wait(
+                "Sessions moved right",
+                lambda: (
+                    screen().crop((595, 60, 670, 77)).getchannel("G").getextrema()[1]
+                    > 170
+                ),
+            )
+            click(390, 360)
+            x("key", "ctrl+shift+b")
+            wait("two docks and a terminal", lambda: self.frame()["cols"] == 20)
+            click(415, 360)
+            os.write(fd, b"9\n")
+            wait("red stripe", lambda: screen().getpixel((432, 72))[0] > 220)
+            x("key", "ctrl+shift+p")
+            title("Command palette")
+            wait(
+                "palette painted", lambda: screen().getpixel((470, 150)) == (47, 47, 47)
+            )
+            before = screen()
+            for rect in [(9, 60, 55, 80), (594, 60, 674, 80)]:
+                self.assertGreater(
+                    before.crop(rect).getchannel("G").getextrema()[1], 120
+                )
+            os.write(fd, b"10\n")
+            wait(
+                "live output behind palette",
+                lambda: screen().getpixel((432, 72))[1] > 145,
+            )
+            x(
+                "mousemove",
+                470,
+                158,
+                "mousedown",
+                1,
+                "sleep",
+                0.1,
+                "mousemove",
+                570,
+                248,
+                "sleep",
+                0.2,
+                "mouseup",
+                1,
+            )
+            wait("moved palette", lambda: screen().getpixel((570, 240)) == (47, 47, 47))
+            self.assertEqual(visible_windows(parent), [parent])
+            click(20, 69)
+            title("Command palette")
+            x("key", "Escape")
+            title(f"Session {self.sid}")
+            self.assertEqual(self.frame()["cols"], 20)
+
+            click(681, 675)
+            title("Sessions")
+            for key, label in [("Delete", "End session"), ("alt+Delete", "End all")]:
+                x("key", key)
+                title(label)
+                wait(
+                    "end confirmation",
+                    lambda: count((67, 39, 51), (480, 400, 720, 590)) > 700,
+                )
+                image = screen()
+                for rect in [(9, 60, 55, 80), (594, 60, 674, 80)]:
+                    self.assertGreater(
+                        image.crop(rect).getchannel("G").getextrema()[1], 120
+                    )
+                self.assertGreater(image.getpixel((432, 72))[1], 145)
+                x("key", "Escape")
+                title("Sessions")
+
     def test_palette_uses_surviving_tab_after_ending_current_session(self):
         def end_new_tab_and_open_palette(sid):
             x("key", "ctrl+shift+t")

@@ -14,7 +14,7 @@ from tests.test_daemon import visible
 def corner():
     # Panels have different widths and heights. Locate their outside border.
     image = screen()
-    border = (48, 58, 71)
+    border = (47, 47, 47)
     top = next((y for y in range(52, 420) if image.getpixel((470, y)) == border), None)
     if top:
         right = next(

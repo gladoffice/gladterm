@@ -78,7 +78,7 @@ pub(super) struct SettingsWindow {
     pub(super) focus: FocusHandle,
     help: bool,
     pub(super) input_menu: Option<Box<super::input_menu::InputMenu>>,
-    reset: Option<reset::Confirmation>,
+    pub(super) dialog: Option<gpui::Entity<super::dialog::Dialog>>,
     search: search::Search,
     drag: TitleDrag,
 }
@@ -164,7 +164,7 @@ impl Tabs {
                             focus: cx.focus_handle(),
                             help: false,
                             input_menu: None,
-                            reset: None,
+                            dialog: None,
                             search: search::Search::new(cx),
                             drag: TitleDrag::Idle,
                         };
@@ -217,7 +217,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
-        if self.reset.is_some()
+        if self.dialog.is_some()
             || self.editor.composing(cx)
             || self.hosts.composing(cx)
             || !self.shortcuts.can_navigate(cx)
@@ -251,17 +251,13 @@ impl SettingsWindow {
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !w.is_window_active() {
+        if self.dialog.is_some() || !w.is_window_active() {
             return;
         }
         if self.theme_key(e, w, cx) {
             return;
         }
         let k = &e.keystroke;
-        if self.reset.is_some() {
-            self.reset_key(e, w, cx);
-            return;
-        }
         if k.modifiers == (Modifiers::alt() | Modifiers::shift())
             && k.key == "r"
             && self.shortcuts.can_navigate(cx)
@@ -561,13 +557,6 @@ impl Render for SettingsWindow {
                         .child(gpui::deferred(dialog).priority(3)),
                 )
             })
-            .when_some(self.reset.as_ref(), |root, reset| {
-                root.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .child(gpui::deferred(reset.render(cx)).priority(3)),
-                )
-            })
+            .children(self.dialog.clone())
     }
 }

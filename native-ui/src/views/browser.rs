@@ -242,7 +242,12 @@ impl Views {
                 if let Action::Create(is_dir) = action {
                     self.start_create(parent, is_dir, w, cx);
                 } else if let Some(clip) = self.clipboard.clone() {
-                    self.change_entry(clip.entry, Change::Transfer(clip.transfer, parent), cx);
+                    self.change_entry(
+                        clip.entry,
+                        Change::Transfer(clip.transfer, parent),
+                        None,
+                        cx,
+                    );
                 }
             }
             (_, None) => unreachable!("only creation and paste target the root folder"),
@@ -260,9 +265,15 @@ impl Views {
                     None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
                 }
             }
-            (Action::Move, Some(item)) => self.start_move(item, w, cx),
-            (Action::Rename, Some(item)) => self.start_rename(item, w, cx),
-            (Action::Trash, Some(item)) => self.start_trash(item, cx),
+            (Action::Move, Some(item)) => {
+                self.ask_change(item, super::navigation::Operation::Move, w, cx)
+            }
+            (Action::Rename, Some(item)) => {
+                self.ask_change(item, super::navigation::Operation::Rename, w, cx)
+            }
+            (Action::Trash, Some(item)) => {
+                self.ask_change(item, super::navigation::Operation::Trash, w, cx)
+            }
             (Action::Store(transfer), Some(entry)) => {
                 self.clipboard = Some(Clip { entry, transfer })
             }
@@ -295,9 +306,6 @@ impl Views {
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
-        if let Some(form) = self.operation_bar(ui, cx) {
-            return form;
-        }
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(

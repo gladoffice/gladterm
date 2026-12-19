@@ -18,7 +18,7 @@ use crate::{
     fonts::Cjk,
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
-    theme::{Appearance, Color, Preferences, Theme, UiColors},
+    theme::{Appearance, Color, CursorShape, Preferences, Theme, UiColors},
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
@@ -42,6 +42,7 @@ enum Preview {
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
     Theme(Layer),
+    Cursor,
     Color,
 }
 
@@ -61,6 +62,8 @@ pub(super) enum Control {
     Blur,
     Opacity,
     WheelLines,
+    CursorShape,
+    AlwaysBlink,
     RightClickCopyPaste,
     Mode,
     Scrollbars,
@@ -164,12 +167,14 @@ impl Menu {
     fn control(self) -> Control {
         match self {
             Self::Theme(l) => l.control(),
+            Self::Cursor => Control::CursorShape,
             Self::Color => Control::Target,
         }
     }
     fn len(self, p: &Editor) -> usize {
         match self {
             Self::Theme(l) => p.library.list(l).count() + usize::from(l == Layer::Editor),
+            Self::Cursor => CursorShape::ALL.len(),
             Self::Color => p.layer.len(),
         }
     }
@@ -185,6 +190,7 @@ impl Menu {
                     .position(|(key, _)| key == id)
                     .map(|i| i + usize::from(l == Layer::Editor))
             }
+            Self::Cursor => Some(p.options.cursor_shape as usize),
             Self::Color => Some(p.selected),
         }
     }
@@ -345,6 +351,7 @@ impl Editor {
             Control::AutoSpacing => (p.auto_spacing.into(), 2),
             Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
+            Control::AlwaysBlink => (p.always_blink.into(), 2),
             Control::RightClickCopyPaste => (p.right_click_copy_paste.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
@@ -382,6 +389,7 @@ impl Editor {
             Control::AutoSpacing => self.options.auto_spacing = i == 1,
             Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
+            Control::AlwaysBlink => self.options.always_blink = i == 1,
             Control::RightClickCopyPaste => self.options.right_click_copy_paste = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
@@ -711,12 +719,13 @@ impl SettingsWindow {
         match control {
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
+            Control::CursorShape => self.open_dropdown(Menu::Cursor, w, cx),
             Control::Language => self.open_languages(w, cx),
-            Control::EditorTheme => self.open_color_menu(Menu::Theme(Layer::Editor), w, cx),
-            Control::TerminalTheme => self.open_color_menu(Menu::Theme(Layer::Terminal), w, cx),
+            Control::EditorTheme => self.open_dropdown(Menu::Theme(Layer::Editor), w, cx),
+            Control::TerminalTheme => self.open_dropdown(Menu::Theme(Layer::Terminal), w, cx),
             Control::ThemeActions => self.show_themes(w, cx),
-            Control::Scheme => self.open_color_menu(Menu::Theme(Layer::Ui), w, cx),
-            Control::Target => self.open_color_menu(Menu::Color, w, cx),
+            Control::Scheme => self.open_dropdown(Menu::Theme(Layer::Ui), w, cx),
+            Control::Target => self.open_dropdown(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
             Control::FontList | Control::SecondList | Control::ThirdList => {
                 let slot = Control::LISTS.iter().position(|&id| id == control).unwrap();
@@ -791,7 +800,7 @@ impl SettingsWindow {
         true
     }
 
-    fn open_color_menu(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
+    fn open_dropdown(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.focus, cx);
         self.edit_preferences(w, cx, |p, _, cx| {
             p.spectrum = None;
@@ -800,7 +809,9 @@ impl SettingsWindow {
                 p.edit_layer(l, cx);
             }
             let i = menu.current(p).unwrap_or(0);
-            p.scroll.scroll_to_item(0);
+            if menu != Menu::Cursor {
+                p.scroll.scroll_to_item(0);
+            }
             p.menu = Some((menu, i));
             p.menu_scroll = gpui::ScrollHandle::new();
             p.menu_scroll.scroll_to_item(i);
@@ -885,9 +896,9 @@ impl SettingsWindow {
             } else if index == 7 {
                 self.show_themes(w, cx);
             } else if index == 6 {
-                self.open_color_menu(Menu::Theme(Layer::Terminal), w, cx);
+                self.open_dropdown(Menu::Theme(Layer::Terminal), w, cx);
             } else if index == 5 {
-                self.open_color_menu(Menu::Theme(Layer::Editor), w, cx);
+                self.open_dropdown(Menu::Theme(Layer::Editor), w, cx);
             } else if index == 4 {
                 p.options.background_blur = !p.options.background_blur;
                 cx.notify();
@@ -901,7 +912,7 @@ impl SettingsWindow {
             } else if index == 2 {
                 self.open_spectrum(w, cx);
             } else if let Some(&menu) = [Menu::Theme(Layer::Ui), Menu::Color].get(index) {
-                self.open_color_menu(menu, w, cx);
+                self.open_dropdown(menu, w, cx);
             }
         } else if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
@@ -1377,6 +1388,7 @@ impl Editor {
                 self.edit_layer(l, cx);
                 self.choose(0, w, cx);
             }
+            Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
             Menu::Color => {
                 self.preview = self.layer.preview(index);
                 self.choose(index, w, cx);
@@ -1390,22 +1402,39 @@ impl Editor {
             Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
+            Menu::Cursor => ("Cursor shape", ""),
             Menu::Color => ("Color target", "Alt+2"),
         };
-        let item = |name: String, color: Color| {
+        let item = |name: String, color: Color, index: Option<usize>| {
+            let swatch = div().size(px(15.));
+            let preview = match (menu, index) {
+                (Menu::Cursor, Some(i)) => {
+                    let block = div().h_full().w(px(9.));
+                    swatch
+                        .flex()
+                        .justify_center()
+                        .child(match CursorShape::ALL[i] {
+                            CursorShape::SolidBlock => block.bg(rgb(color.0)),
+                            CursorShape::HollowBlock => block.border_1().border_color(rgb(color.0)),
+                            CursorShape::VerticalBar => block.w(px(2.)).bg(rgb(color.0)),
+                        })
+                }
+                _ => swatch
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(rgb(ui.border))
+                    .bg(rgb(color.0)),
+            };
             row()
-                .child(
-                    div()
-                        .size(px(15.))
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(rgb(ui.border))
-                        .bg(rgb(color.0)),
-                )
+                .child(preview)
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let option = |i: usize| match menu {
             Menu::Theme(l) => self.theme_option(l, i),
+            Menu::Cursor => (
+                tr(&Control::CursorShape.spec().options[i]).to_owned(),
+                Color(ui.text),
+            ),
             Menu::Color => {
                 let mut p = self.options.raw();
                 let (name, c) = self.layer.slot(&mut p, i);
@@ -1436,8 +1465,10 @@ impl Editor {
             .when(open, |s| s.border_color(rgb(ui.accent)))
             .rounded_md()
             .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-            .tooltip(tip(format!("{name}    {shortcut}")))
-            .child(item(name, color).flex_1().min_w_0())
+            .when(!shortcut.is_empty(), |s| {
+                s.tooltip(tip(format!("{name}    {shortcut}")))
+            })
+            .child(item(name, color, current).flex_1().min_w_0())
             .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         let mut field = div()
@@ -1471,7 +1502,7 @@ impl Editor {
             for i in 0..menu.len(self) {
                 let (name, color) = option(i);
                 list = list.child(
-                    item(name.clone(), color)
+                    item(name.clone(), color, Some(i))
                         .id(("color-option", i))
                         .role(Role::ListBoxOption)
                         .tooltip(tip(name.clone()))
@@ -1526,6 +1557,9 @@ impl Editor {
         let name = tr(&spec.title);
         match spec.widget {
             Widget::Colors => self.theme_field(c, cx),
+            Widget::Dropdown => self
+                .dropdown(Menu::Cursor, cx)
+                .max_w(crate::theme::ui_width(cx, 260.)),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
             Widget::Checkbox => {

@@ -7,7 +7,7 @@ import classic
 from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
 from crash import title, window
 from editor import check_draft, clipboard, keys
-from file_browser import choose, copy_path
+from file_browser import choose, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
 from flow import click, count, screen, terminal_active, wait, x
 from launch_menu import hover_panes
@@ -19,10 +19,14 @@ def navigation_buttons():
     return screen().crop((4, 126, 87, 161))
 
 
+def trash_dialog():
+    return count(classic.ACCENT, (500, 430, 700, 600)) > 800
+
+
 def review_trash(row, *, folder=False):
     before = navigation_buttons()
     choose(row, "trash", folder=folder)
-    wait("Trash confirmation", lambda: navigation_buttons() != before)
+    wait("Trash confirmation", trash_dialog)
     return before
 
 
@@ -46,7 +50,7 @@ class FileMoves(ProjectDesktop):
             keys("Home", "Down")
             before = navigation_buttons()
             keys("Delete")
-            wait("delete requests confirmation", lambda: navigation_buttons() != before)
+            wait("delete requests confirmation", trash_dialog)
             keys("Escape")
             wait("cancel trash", lambda: navigation_buttons() == before)
             self.assertEqual(self.source.read_bytes(), original)
@@ -98,12 +102,12 @@ class FileMoves(ProjectDesktop):
             choose(1, "rename")
             replace_selection("other")
             keys("Return")
-            wait("collision warning", lambda: not src_folder())
+            wait("collision warning", dialog_error)
             self.assertEqual(other.read_text(), "unchanged")
             self.assertTrue(self.source.exists())
             paste("../escape.rs")
             keys("Return")
-            wait("cannot leave the parent folder", lambda: text_at((20, 180, 185, 208)))
+            wait("cannot leave the parent folder", dialog_error)
             self.assertFalse(Path("escape.rs").exists())
             paste("fixed.rs")
             keys("Return")
@@ -130,7 +134,7 @@ class FileMoves(ProjectDesktop):
             )
             paste(str(Path.cwd()))
             keys("Return")
-            wait("collision warning above the tree", lambda: not src_folder())
+            wait("collision warning in dialog", dialog_error)
             self.assertEqual(self.source.read_bytes(), original)
             self.assertEqual(existing.read_text(), "already here")
 
@@ -153,7 +157,7 @@ class FileMoves(ProjectDesktop):
             choose(0, "move", folder=True)  # Move the src folder.
             paste(str(nested))
             keys("Return")
-            wait("invalid destination above the tree", lambda: not src_folder())
+            wait("invalid destination in dialog", dialog_error)
             self.assertTrue(self.source.exists())
             paste(str(target))
             keys("Return")
@@ -309,14 +313,14 @@ class FileMoves(ProjectDesktop):
             self.assertEqual(self.source.read_bytes(), original)
 
             review_trash(1)
-            click(194, 142)  # Move to Trash
+            keys("Tab", "Return")  # Move to Trash
             wait("file removed from tree", lambda: src_folder() and not file_visible(2))
             self.assertFalse(self.source.exists())
             self.assertEqual((trash / "main.rs").read_bytes(), original)
             copy_path(1, Path.cwd() / "src/z.bin")
 
             review_trash(0, folder=True)
-            click(194, 142)
+            keys("Tab", "Return")
             wait(
                 "folder removed from tree",
                 lambda: not Path("src").exists() and not src_folder(),
@@ -356,7 +360,7 @@ class FileMoves(ProjectDesktop):
 
             save(moved, "fn second() {}")
             review_trash(2)
-            click(194, 142)  # Move to Trash
+            keys("Tab", "Return")  # Move to Trash
             wait("saved file in Trash", lambda: trashed.exists() and not moved.exists())
             self.assertEqual(trashed.read_text(), "fn second() {}")
             click(370, 340)

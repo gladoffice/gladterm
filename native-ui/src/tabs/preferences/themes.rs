@@ -246,7 +246,7 @@ impl Editor {
                             }
                         }
                         s.editor.edit_layer(layer, cx);
-                        s.open_color_menu(Menu::Color, w, cx)
+                        s.open_dropdown(Menu::Color, w, cx)
                     })),
             )
     }
@@ -316,6 +316,7 @@ impl Action {
     }
 }
 pub(super) struct Dialog {
+    motion: crate::tabs::dialog::Motion,
     action: Action,
     input: Entity<Draft>,
     error: Option<String>,
@@ -384,6 +385,7 @@ impl SettingsWindow {
             input.update(cx, |v, cx| v.edit(TextEdit::SelectAll, w, cx));
         }
         p.dialog = Some(Dialog {
+            motion: Default::default(),
             action: a,
             input,
             error: None,
@@ -562,9 +564,7 @@ impl SettingsWindow {
             a.label()
         };
         let mut card = div()
-            .id("theme-dialog")
-            .role(Role::Dialog)
-            .aria_label(caption)
+            .max_w_full()
             .flex()
             .flex_col()
             .gap_2()
@@ -669,15 +669,20 @@ impl SettingsWindow {
             })
             .child(cancel);
         Some(
-            div()
-                .id("theme-overlay")
-                .occlude()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(gpui::rgba(0x00000077))
-                .child(card),
+            d.motion.wrap(
+                div()
+                    .id("theme-overlay")
+                    .role(Role::Dialog)
+                    .aria_label(caption)
+                    .occlude()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::rgba(0x00000077)),
+                card,
+                cx,
+            ),
         )
     }
 }

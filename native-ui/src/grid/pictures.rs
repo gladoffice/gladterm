@@ -90,7 +90,13 @@ impl Grid {
                 bounds.origin + point(px(p.x as f32 * m.cw), px(p.y as f32 * m.ch)),
                 size(px(p.cols as f32 * m.cw), px(p.rows as f32 * m.ch)),
             );
-            w.paint_image(bounds, image, Default::default(), data.clone(), 0, false)?;
+            // A stretched single texel would sample its neighbors in the sprite atlas.
+            if let Some(&[b, g, r, a]) = data.as_bytes(0) {
+                let color = gpui::rgba(u32::from_be_bytes([r, g, b, a]));
+                w.paint_quad(gpui::fill(image.intersect(&bounds), color));
+            } else {
+                w.paint_image(bounds, image, Default::default(), data.clone(), 0, false)?;
+            }
         }
         Ok(())
     }

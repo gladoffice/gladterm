@@ -121,6 +121,8 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "terminal_theme": "gladterm",
   "editor_theme": "follow_terminal",
   "use_scheme_background": true,
+  "cursor_shape": "solid_block",
+  "always_blink": false,
   "right_click_copy_paste": false,
   "language": "en",
   "cjk": "auto",

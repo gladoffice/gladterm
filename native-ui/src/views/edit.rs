@@ -13,6 +13,7 @@ use super::{
     strip,
 };
 use crate::context_menu::Actions as Menu;
+use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{chat_view::Draft, i18n::tr, theme::UiColors};
 use gpui::{
     App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, Window,
@@ -38,7 +39,6 @@ pub(super) struct Edit {
     menu: Option<Menu<context::Command>>,
     _updates: Subscription,
     saving: Option<Task<()>>,
-    confirm: bool,
     pub(super) error: Option<String>,
 }
 
@@ -74,29 +74,33 @@ impl Edit {
         self.saving.is_some() || self.dirty(cx)
     }
 
-    pub(super) fn toolbar(&self, kind: Kind, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+    pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
         if self.saving.is_some() {
             return bar.child(tr("Saving…"));
         }
-        if self.confirm {
-            return bar
-                .child(
-                    button(ui, "Discard edits", false)
-                        .on_click(cx.listener(move |v, _, _, cx| v.refresh(kind, cx))),
-                )
-                .child(button(ui, "Cancel", false).on_click(Self::listener(
-                    cx,
-                    |edit, _, _, cx| {
-                        edit.confirm = false;
-                        cx.notify();
-                    },
-                )));
-        }
         bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, _, cx| v.save(cx))))
             .child(
-                button(ui, "Discard", false).on_click(Self::listener(cx, |edit, _, _, cx| {
-                    edit.confirm = true;
-                    cx.notify();
+                button(ui, "Discard", false).on_click(cx.listener(move |v, _, w, cx| {
+                    let Some(path) = &v.file else {
+                        return;
+                    };
+                    let parent = cx.weak_entity();
+                    Dialog::open(
+                        tr("Discard edits"),
+                        path.display().to_string(),
+                        Prompt::Confirm {
+                            action: tr("Discard"),
+                            warning: Some(
+                                tr("Changes you haven’t saved will be discarded.").into(),
+                            ),
+                        },
+                        w,
+                        cx,
+                        move |_, _, _, cx| {
+                            parent.update(cx, |v, cx| v.refresh(Kind::Editor, cx))?;
+                            Ok(Outcome::Done)
+                        },
+                    );
                 })),
             )
     }
@@ -214,7 +218,7 @@ impl Views {
             if let Page::Editor(edit) = page
                 && edit.protected(cx)
             {
-                return edit.toolbar(Kind::Editor, bar, ui, cx);
+                return edit.toolbar(bar, ui, cx);
             }
             if let Some(preview) = page.inspection()
                 && !matches!(preview, Inspection::Description(_))
@@ -300,7 +304,6 @@ impl Views {
             _updates: updates,
             saving: None,
             error: None,
-            confirm: false,
         }
     }
 
@@ -321,7 +324,6 @@ impl Views {
             cx.notify();
             return;
         }
-        edit.confirm = false;
         edit.error = None;
         let original = edit.original.clone();
         let saved_path = path.clone();

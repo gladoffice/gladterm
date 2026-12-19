@@ -15,7 +15,6 @@ pub(super) struct Form {
     svg: String,
     notice: String,
     error: bool,
-    removing: bool,
     check: Option<Task<()>>,
     highlighted: Option<usize>,
     scroll: gpui::ScrollHandle,
@@ -90,7 +89,6 @@ impl Form {
             preview: item.icon,
             svg: item.svg,
             notice: String::new(),
-            removing: false,
             error: false,
             check: None,
             highlighted: None,
@@ -281,9 +279,7 @@ impl Form {
             .filter(|key| agents::get(key).is_some());
         let actions = row()
             .when_some(reset, |s, id| {
-                let title = if self.removing {
-                    tr("Y   Confirm     Esc   Cancel")
-                } else if acp::AGENTS.iter().any(|a| a.program == id) {
+                let title = if acp::AGENTS.iter().any(|a| a.program == id) {
                     tr("Reset")
                 } else {
                     tr("Remove")
@@ -291,7 +287,7 @@ impl Form {
                 s.child(
                     button(cx, ui, title)
                         .text_color(rgb(ui.error))
-                        .on_click(cx.listener(|t, _, w, cx| t.remove_acp(w, cx))),
+                        .on_click(cx.listener(move |t, _, w, cx| t.remove_acp(title, w, cx))),
                 )
             })
             .child(div().flex_1())
@@ -413,19 +409,29 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn remove_acp(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(f) = self.current_acp() else { return };
-        if !f.removing {
-            f.removing = true;
-            cx.notify();
+    fn remove_acp(&mut self, action: &'static str, w: &mut Window, cx: &mut Context<Self>) {
+        use crate::tabs::dialog::{Dialog, Outcome, Prompt};
+        let Some(id) = self.current_acp().and_then(|f| f.selected.clone()) else {
             return;
-        }
-        let Some(id) = f.selected.clone() else { return };
-        match agents::update(&id, None) {
-            Ok(()) => self.acp_form(acp::known(&id).then_some(id), w, cx),
-            Err(e) => f.report(Err(e)),
-        }
-        cx.notify();
+        };
+        let parent = cx.weak_entity();
+        Dialog::open(
+            format!("ACP · {action}"),
+            id.clone(),
+            Prompt::Confirm {
+                action,
+                warning: None,
+            },
+            w,
+            cx,
+            move |_, _, w, cx| {
+                agents::update(&id, None)?;
+                parent.update(cx, |s, cx| {
+                    s.acp_form(acp::known(&id).then(|| id.clone()), w, cx)
+                })?;
+                Ok(Outcome::Done)
+            },
+        );
     }
 
     fn check_acp(&mut self, cx: &mut Context<Self>) {
@@ -495,12 +501,7 @@ impl SettingsWindow {
             return false;
         };
         match key {
-            "escape" if f.removing => {
-                f.removing = false;
-                cx.notify();
-            }
             "escape" => self.close(w, cx),
-            "y" if f.removing => self.remove_acp(w, cx),
             "s" if mods.control => self.save_acp(w, cx),
             "enter" if mods.control => self.check_acp(cx),
             "n" if mods.control => self.acp_form(None, w, cx),

@@ -314,6 +314,7 @@ impl Draft {
                 .styled(text, self.buffer.selection(), base, colors)
         };
         let layout = styled.layout().clone();
+        let background = self.line_background(&layout, base..base + len);
         let frames = view.frames.clone();
         let rows = view.rows.clone();
         let width = view.width.clone();
@@ -392,6 +393,7 @@ impl Draft {
             .pl(gutter)
             .when(nowrap, |d| d.whitespace_nowrap())
             .when(!nowrap, |d| d.whitespace_normal())
+            .children(background)
             .child(styled)
             .child(cursor)
             .into_any_element()

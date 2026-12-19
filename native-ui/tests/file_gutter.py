@@ -17,6 +17,49 @@ def number_width(top, bottom):
 
 
 class FileGutter(ProjectDesktop):
+    def test_current_line_fills_blank_space_and_follows_clicks_and_wrapping(self):
+        self.source.write_text("fn main() {}\n\n" + "// wrapped " * 10 + "\nend")
+        with self.project_window():
+            click(58, file_row(1))
+            wait(
+                "highlighted Rust function",
+                lambda: count(classic.FUNCTION, (624, 138, 816, 165)),
+            )
+
+            def highlighted(*rows):
+                frame = screen()
+                return all(
+                    (frame.getpixel((930, 155 + row * 21)) == classic.CURRENT_LINE)
+                    == (row in rows)
+                    for row in range(4)
+                )
+
+            wait("short first line reaches the right edge", lambda: highlighted(0))
+            click(831, 176)
+            wait("empty second line spans the editor", lambda: highlighted(1))
+            self.assertEqual(count(classic.CURRENT_LINE, (653, 171, 930, 180)), 277 * 9)
+            click(681, 218)
+            wait("both wrapped rows share the highlight", lambda: highlighted(2, 3))
+            keys("shift+Right")
+            wait("selection replaces the current line highlight", lambda: highlighted())
+            click(380, 380)
+
+    def test_current_line_tracks_scrolling_to_the_end_of_a_large_file(self):
+        self.source.write_text("// short\n" * 16000 + "end")
+        with self.project_window():
+            click(58, file_row(1))
+            wait(
+                "first line highlighted",
+                lambda: screen().getpixel((930, 155)) == classic.CURRENT_LINE,
+            )
+            keys("ctrl+End")
+            wait(
+                "only the final row is highlighted at the right edge",
+                lambda: count(classic.CURRENT_LINE, (930, 800, 931, 840)) >= 19,
+            )
+            self.assertNotEqual(screen().getpixel((930, 155)), classic.CURRENT_LINE)
+            click(380, 380)
+
     def test_wrap_button_and_menu_keep_long_lines_intact(self):
         source = "fn main() {}\n\n" + "// wrapped " * 15 + "\n" * 97
         self.source.write_text(source)

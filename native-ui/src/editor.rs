@@ -810,6 +810,7 @@ impl Render for Draft {
             }
         };
         let layout = styled.layout().clone();
+        let background = self.line_background(&layout, 0..buf.text.len());
         self.layout = Some(layout.clone());
         let index = buf.head;
         let focus = self.focus.clone();
@@ -945,6 +946,7 @@ impl Render for Draft {
                     .relative()
                     .map(|s| if nowrap { s.flex_none() } else { s.w_full() })
                     .when_some(gutter, |s, width| s.pl(width))
+                    .children(background)
                     .child(styled)
                     .when(
                         buf.text.is_empty() && (self.searching() || editor.is_some()),

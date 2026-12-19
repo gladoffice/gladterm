@@ -2,8 +2,9 @@
 use super::{Buffer, Draft};
 use crate::views::data::syntax;
 use gpui::{
-    App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, StyledText, Task,
-    TextAlign, TextLayout, Window, combine_highlights, fill, font, point, px, rgb, size,
+    App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, Styled, StyledText,
+    Task, TextAlign, TextLayout, Window, canvas, combine_highlights, fill, font, point, px, rgb,
+    size,
 };
 use std::{ops::Range, sync::Arc, time::Duration};
 
@@ -86,6 +87,54 @@ pub(super) fn paint_gutter(
 }
 
 impl Draft {
+    // Paint behind the glyphs so empty lines and the space after the last
+    // character get the same background, independent of the text's width.
+    pub(super) fn line_background(
+        &self,
+        layout: &TextLayout,
+        block: Range<usize>,
+    ) -> Option<gpui::Canvas<()>> {
+        if self.code.is_none() || self.has_selection() {
+            return None;
+        }
+        let text = self.file();
+        let row = text.line_of_byte(self.buffer.head);
+        let start = text.byte_of_line(row);
+        // A very long logical line can continue across virtualized blocks.
+        if start > block.end || (start < block.start && text.line_of_byte(block.start) != row) {
+            return None;
+        }
+        let index = start.saturating_sub(block.start);
+        let scroll = self.scroll.clone();
+        let layout = layout.clone();
+        Some(
+            canvas(
+                |_, _, _| (),
+                move |_, (), window, cx| {
+                    let Some(origin) = layout.position_for_index(index) else {
+                        return;
+                    };
+                    let Some(line) = layout.line_layout_for_index(index) else {
+                        return;
+                    };
+                    let view = scroll.bounds();
+                    let left = layout.bounds().left() - scroll.offset().x;
+                    let height = line.size(layout.line_height()).height;
+                    let width = view.right() - left - px(1.);
+                    if width > px(0.) {
+                        let band = Bounds::new(point(left, origin.y), size(width, height));
+                        let color = cx.global::<crate::theme::Preferences>().code().current_line;
+                        window.paint_quad(fill(band.intersect(&view), rgb(color.0)));
+                    }
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+    }
+
     pub fn code(
         text: crop::Rope,
         filename: String,
@@ -226,33 +275,18 @@ impl Code {
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )
             });
-        if selected.start >= end_byte || selected.end < start_byte {
+        let selection = selected.start.max(start_byte)..selected.end.min(end_byte);
+        if selection.is_empty() {
             return StyledText::new(text).with_highlights(runs);
         }
-        let selected =
-            selected.start.saturating_sub(start_byte)..selected.end.min(end_byte) - start_byte;
-        let overlay = if selected.is_empty() {
-            let start = text[..selected.start].rfind('\n').map_or(0, |i| i + 1);
-            let end = text[selected.start..]
-                .find('\n')
-                .map_or(text.len(), |i| selected.start + i);
-            (
-                start..end,
-                HighlightStyle {
-                    background_color: Some(rgb(colors.current_line.0).into()),
-                    ..Default::default()
-                },
-            )
-        } else {
-            (
-                selected,
-                HighlightStyle {
-                    color: Some(rgb(colors.selected_text.0).into()),
-                    background_color: Some(rgb(colors.selection.0).into()),
-                    ..Default::default()
-                },
-            )
-        };
+        let overlay = (
+            selection.start - start_byte..selection.end - start_byte,
+            HighlightStyle {
+                color: Some(rgb(colors.selected_text.0).into()),
+                background_color: Some(rgb(colors.selection.0).into()),
+                ..Default::default()
+            },
+        );
         StyledText::new(text).with_highlights(combine_highlights(runs, [overlay]))
     }
 }

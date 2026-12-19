@@ -15,6 +15,7 @@ Build a fast general-purpose terminal people can use every day. Prioritize Linux
 
 - `src/main.rs` and `src/session.rs` own the daemon, PTYs and control. Sessions can outlive the GUI. A session number is scoped to a daemon instance. Many observers share one controller. The remote host resolves its own paths and programs.
 - `native-ui/src/` contains the Rust and GPUI desktop. Keep OS integration in `platform/`. The original grid owns cursor, selection and mouse coordinates. Chat has an independent layout. Preserve a route back to the original program on failure. Watch IME composition, wide characters and focus transfers.
+- Keep web pages in the system browser. Do not add web page previews or embed a browser in GladTerm. Open local HTML files as source in the text editor.
 - Leave authentication, communication, context and execution with the original CLI or TUI. Adapt using exposed events and capabilities. When uncertain, show the uncertainty, keep the draft and let the user review. Never submit, approve or retry writes automatically based on screen text, replay or notifications.
 - For each built-in ACP launcher, share a local logo across the launcher, tab and Chat. Check redistribution rights and record the source in NOTICE.md.
 - Prefer the public Lua, Rust and declarative extension interfaces. Keep harness rules out of the PTY hot path. Keep user sessions, tokens and private paths out of logs, fixtures and screenshots.

@@ -78,11 +78,21 @@ def exercise(api):
             if role == Atspi.Role.FRAME
             else descendants(under or desktop)
         )
-        for node in nodes:
-            if node.get_role() != role or node.get_name() != name:
-                continue
-            if state is None or node.get_state_set().contains(state):
-                return node
+        try:
+            for node in nodes:
+                if node.get_role() != role or node.get_name() != name:
+                    continue
+                if state is None or node.get_state_set().contains(state):
+                    return node
+        except GLib.Error as error:
+            # A Settings page can replace a node mid-traversal. Let the next
+            # wait poll drain removal events and search the updated tree.
+            if (
+                error.domain != "atspi_error"
+                or "/org/a11y/atspi/accessible/" not in error.message
+            ):
+                raise
+            return None
 
     def activate(name, role=Atspi.Role.BUTTON, under=None):
         node = wait(f"AT-SPI {name}", lambda: find(role, name, under=under))

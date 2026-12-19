@@ -174,7 +174,16 @@ cargo test --locked --manifest-path pair/Cargo.toml
 
 The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that closing the host panel ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
 
-On two separate devices, use a test account containing only disposable sessions. Run `echo first` on the host. Scan a read-only invitation with the phone camera and look for that output. Run `echo second` on the host and verify the phone updates. Choose **Stop sharing** and check that another line no longer appears. Reusing the code must fail. For a tunnel, repeat over cellular data with Wi-Fi off, then disable the test route. The single-machine tests cannot verify camera scanning, network isolation or the public Cloudflare route.
+### Check pairing on two devices
+
+Use matching builds and a test account with only disposable sessions. Keep the host terminal visible in a separate window while the sharing panel is open. Do not record the QR code or invitation.
+
+1. **View over Wi-Fi.** Run `echo first` on the host. Create a **Read only** invitation and scan it in the phone app, or join privately on another Linux desktop. Open the session and look for `first`. Run `echo second` on the host. The viewer should show the new output without letting you take control.
+2. **Revoke access.** Choose **Stop sharing** on the host. The viewer should disconnect. Run `echo third` on the host and check that the viewer does not update. The original code should no longer connect.
+3. **Check control and recovery.** On a trusted device, use a fresh **Allow control** invitation after releasing the host terminal with **Ctrl+Shift+O → Release**. Choose **Take control** on the viewer. Send `echo 你好`, verify the typed line, then press **Enter**. Check that the output appears once on both devices. Disconnect the viewer. Reclaim the original terminal on the host and verify that the shell still accepts input.
+4. **Check a public tunnel separately.** With a [test tunnel](#use-your-own-cloudflare-tunnel) running, turn off Wi-Fi on the phone and repeat the read-only and revocation checks over cellular data. Stop sharing and disable the test route afterward.
+
+Local simulations cannot verify camera scanning, Wi-Fi reachability or the public Cloudflare route.
 
 ### SSH
 

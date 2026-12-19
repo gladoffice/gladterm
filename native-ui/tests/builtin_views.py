@@ -244,7 +244,7 @@ class BuiltinViews(ProjectDesktop):
             third = (10, 783, 215, 822)
             second = (10, 730, 215, 775)
             wait("three project commits", lambda: text_at(third))
-            click(268, 658)  # File
+            click(245, 658)  # File
             wait(
                 "just two file commits", lambda: not text_at(third) and text_at(second)
             )

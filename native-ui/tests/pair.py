@@ -11,6 +11,8 @@ from editor import clipboard
 from flow import CLI, click, count, screen, wait, x
 from hosts import local_service
 
+ACTION_ROW = 228
+
 
 def open_hosts(wid, sid):
     title(wid, f"Session {sid}")
@@ -18,7 +20,7 @@ def open_hosts(wid, sid):
     child = title(wid, "Hosts")
     wait(
         "local connection options",
-        lambda: count(classic.CONTROL, (226, 230, 530, 257)) > 3000,
+        lambda: count(classic.CONTROL, (228, 216, 510, 241)) > 4500,
     )
 
     return child
@@ -29,13 +31,13 @@ def exercise():
         shell(api)
         with window(1, cli=[CLI[0]]) as host:
             sharing = open_hosts(host, 1)
-            click(307, 244)
+            click(307, ACTION_ROW)
 
             def create():
                 image = screen()
                 for y in range(600, 380, -2):
                     if all(
-                        image.getpixel((x, y)) == classic.ACCENT for x in (239, 380)
+                        image.getpixel((x, y)) == classic.ACCENT for x in (239, 330)
                     ):
                         return y - 10
 
@@ -65,20 +67,23 @@ def exercise():
             shell(api)
             with window(2, cli=[CLI[0]]) as viewer:
                 joining = open_hosts(viewer, 2)
-                click(462, 244)
+                click(462, ACTION_ROW)
                 wait(
                     "paste",
                     lambda: (
-                        count(classic.CONTROL, (226, 228, 450, 260)) > 4000
-                        and count(classic.CONTROL, (448, 228, 530, 260)) < 300
+                        count(classic.CONTROL, (228, 216, 435, 241)) > 3500
+                        and count(classic.CONTROL, (448, 216, 510, 241)) < 300
                     ),
                 )
-                click(298, 244)
+                click(298, ACTION_ROW)
                 wait(
                     "two sessions",
-                    lambda: count(classic.CONTROL, (846, 264, 920, 345)) > 2000,
+                    lambda: all(
+                        count(classic.CONTROL, (855, y, 920, y + 24)) > 900
+                        for y in (252, 288)
+                    ),
                 )
-                click(888, 284)
+                click(888, 264)
                 wait(
                     "terminal preview",
                     lambda: count(classic.CONTROL, (227, 268, 870, 368)) > 34000,

@@ -82,7 +82,11 @@ pub(crate) enum Follow {
 }
 
 pub(crate) struct Cd(pub PathBuf);
-pub(crate) struct OpenFile(pub PathBuf);
+#[derive(Clone)]
+pub(crate) struct OpenFile {
+    path: PathBuf,
+    root: Option<PathBuf>,
+}
 impl EventEmitter<OpenFile> for Views {}
 
 pub(crate) struct ReturnFocus;
@@ -281,7 +285,7 @@ impl Views {
             if self.file.as_ref() == Some(&path) {
                 return cx.emit(Kind::Editor);
             }
-            return cx.emit(OpenFile(path));
+            return cx.emit(OpenFile { path, root: None });
         }
         self.restore_file(path, cx);
         cx.emit(Kind::Editor);

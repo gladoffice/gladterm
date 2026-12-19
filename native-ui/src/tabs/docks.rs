@@ -531,10 +531,10 @@ impl Tabs {
             .detach();
             cx.subscribe_in(&views, w, |tabs, views, file: &OpenFile, w, cx| {
                 if tabs.panel.is_none() {
-                    let path = file.0.clone();
+                    let file = file.clone();
                     let views = views.clone();
                     tabs.ask_save(w, cx, move |tabs, w, cx| {
-                        views.update(cx, |v, cx| v.restore_file(path, cx));
+                        views.update(cx, |v, cx| v.confirm_open(file, cx));
                         tabs.open_tool(Item::Builtin(Kind::Editor), w, cx);
                     });
                 }

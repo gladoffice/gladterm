@@ -22,7 +22,7 @@ def exercise(api, backdrop):
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((667, 580)) == classic.CONTROL
+        return count(classic.CONTROL, (652, 559, 698, 592)) > 750
 
     def check(background, opacity):
         expected = [

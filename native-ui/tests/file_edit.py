@@ -12,7 +12,9 @@ from builtin_views import (
     capture_view,
     check_hex,
     file_row,
+    file_visible,
     hex_address,
+    src_folder,
     text_at,
 )
 from crash import title
@@ -515,7 +517,7 @@ class FileEdit(ProjectDesktop):
             x("key", "ctrl+comma")
             title(wid, "Settings")
             appearance = (232, 404, 686, 483)
-            fonts = (232, 524, 805, 622)
+            fonts = (232, 499, 805, 580)
             default = classic.FUNCTION
             mocha = (137, 180, 250)
             wait(
@@ -541,7 +543,7 @@ class FileEdit(ProjectDesktop):
             )
             keys("ctrl+3", "alt+2")
             wait("Editor font in code example", lambda: count(mocha, fonts) > 1)
-            click(348, 501)
+            click(348, 484)
             wait(
                 "Chat without changing font role",
                 lambda: count(classic.COMPOSER, fonts) > 1000,
@@ -601,9 +603,9 @@ class FileEdit(ProjectDesktop):
             change("alt+2", *(["Tab"] * 6), *(["Right"] * 7))
             wait(
                 "larger offset and first byte",
-                lambda: count(classic.ACCENT, (678, 128, 718, 170)) > 475,
+                lambda: count(classic.ACCENT, (668, 128, 710, 170)) > 475,
             )
-            click(731, 147)
+            click(722, 147)
             keys("ctrl+c")
             wait("second byte after resizing", lambda: clipboard() == "FF")
             click(380, 380)
@@ -736,6 +738,59 @@ class FileEdit(ProjectDesktop):
             keys("Return")
             wait("next file opened", hex_address)
             self.assertEqual(self.source.read_text(), "fn saved() {}")
+            click(380, 380)
+
+    def test_file_addresses_wait_for_save_before_changing_folders(self):
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn pending() {}")
+            keys("ctrl+l")
+            paste("src/z.bin")
+            keys("Return")
+            title(wid, "Unsaved changes")
+            keys("Escape")
+            title(wid, f"Session {self.sid}")
+            check_draft("fn pending() {}")
+            self.assertTrue(src_folder())
+
+            click(138, 143)  # Files address
+            paste("src/z.bin")
+            keys("Return")
+            title(wid, "Unsaved changes")
+            keys("Return")
+            wait(
+                "binary opened in its folder",
+                lambda: hex_address() and not src_folder(),
+            )
+            check_hex("00 FF 47 6C 61 64 21 21")
+            self.assertEqual(self.source.read_text(), "fn pending() {}")
+            wait("saved source listed", lambda: file_visible(0))
+            click(115, 396)
+            keys("Home", "68", "ctrl+c")  # Physical F2
+            wait("rename the saved source", lambda: clipboard() == "main")
+            paste("renamed.rs")
+            keys("Return")
+            renamed = Path("src/renamed.rs")
+            wait("rename after saving", renamed.exists)
+            self.assertEqual(renamed.read_text(), "fn pending() {}")
+            click(380, 380)
+
+    def test_editor_address_discards_edits_and_opens_file_in_subfolder(self):
+        original = self.source.read_text()
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn discard_me() {}")
+            keys("ctrl+l")
+            paste("src/z.bin")
+            keys("Return")
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")
+            wait(
+                "binary opened in its folder",
+                lambda: hex_address() and not src_folder(),
+            )
+            check_hex("00 FF 47 6C 61 64 21 21")
+            self.assertEqual(self.source.read_text(), original)
             click(380, 380)
 
     def test_save_refuses_to_drop_extended_attributes(self):

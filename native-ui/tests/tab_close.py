@@ -6,9 +6,9 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
-from flow import click, count, keep_sessions, screen, wait, x
+from flow import click, keep_sessions, screen, wait, x
 from sessions import close_window
-from workspace import palette, send, title
+from workspace import palette, send, title, welcome
 
 from tests.test_daemon import visible
 
@@ -35,11 +35,7 @@ def exercise(api, wid):
         )
 
     def empty_workspace():
-        wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
-        wait(
-            "GladTerm smile in the empty workspace",
-            lambda: count((255, 90, 95), (320, 351, 390, 427)) > 60,
-        )
+        welcome(wid)
         attached()
 
     def tab_menu(left, *keys):

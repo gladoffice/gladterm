@@ -4,9 +4,10 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard
-from flow import click, return_to_main, screen, wait, x
+from flow import click, count, return_to_main, screen, wait, x
 from tab_titles import paste
 from workspace import title
 
@@ -14,6 +15,15 @@ from workspace import title
 def copy_json():
     x("key", "ctrl+a", "ctrl+c")
     return clipboard().strip()
+
+
+def wait_for_form(number):
+    # The sidebar highlights the active page only outside the JSON editor.
+    y = 239 + 37 * (int(number) - 1)
+    wait(
+        f"Settings page {number} selected",
+        lambda: count(classic.SELECTED, (12, y - 10, 196, y + 10)) > 1500,
+    )
 
 
 def exercise(api):
@@ -26,9 +36,11 @@ def exercise(api):
         title(wid, "Settings")
         original = settings.read_bytes()
         x("key", "ctrl+3")
+        wait_for_form("3")
         click(804, 131)
         wait("Fonts edits the common settings", lambda: '"editor_wrap"' in copy_json())
         x("key", "Escape")
+        wait_for_form("3")
         files = [
             (
                 "4",
@@ -54,6 +66,7 @@ def exercise(api):
         for number, name, data, invalid in files:
             path = config / name
             x("key", "ctrl+" + number)
+            wait_for_form(number)
             click(804, 131)
             empty = "{}" if number == "7" else "[]"
             wait(
@@ -67,11 +80,13 @@ def exercise(api):
             x("key", "ctrl+s")
             wait(name + " saved", path.is_file)
             assert settings.read_bytes() == original
+            wait_for_form(number)
             click(804, 131)
             saved = path.read_text().strip()
             wait(name + " reopened", lambda expected=saved: copy_json() == expected)
             paste(empty)
             x("key", "Escape")
+            wait_for_form(number)
             assert path.read_text().strip() == saved
         x("key", "Escape")
         return_to_main(wid)

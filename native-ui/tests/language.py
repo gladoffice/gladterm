@@ -33,7 +33,7 @@ def open_settings(wid):
 
 
 def language_page():
-    return count(classic.SELECTED, (375, 232, 805, 268)) > 500
+    return count(classic.SELECTED, (375, 226, 920, 260)) > 500
 
 
 def search(query):

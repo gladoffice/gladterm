@@ -1,7 +1,9 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, data, msg, strip, tip, tr};
+use super::{
+    Entry, Follow, Kind, Load, OpenFile, ReturnFocus, UiColors, Views, data, msg, strip, tip, tr,
+};
 use crate::chat_view::{Draft, TextEdit};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
@@ -471,6 +473,18 @@ impl Views {
     }
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
+        if matches!(visit, Visit::Manual | Visit::File)
+            && folder.file != self.file
+            && self.editor_protected(cx)
+            && let Some(path) = folder.file
+        {
+            self.restore_address(cx);
+            self.restore_file_address(cx);
+            return cx.emit(OpenFile {
+                path,
+                root: Some(folder.root),
+            });
+        }
         if self.root != folder.root
             && let Some(kind) = self.guard_edit(cx)
         {
@@ -482,13 +496,33 @@ impl Views {
             }
             return;
         }
+        self.set_folder(folder.root, visit, cx);
+        self.dirs
+            .insert(self.root.clone(), Load::Ready(folder.entries));
+        self.rebuild_tree();
+        if let Some(path) = folder.file {
+            self.open_file(path, cx);
+        } else {
+            self.load_visible(cx);
+        }
+    }
+
+    pub(crate) fn confirm_open(&mut self, file: OpenFile, cx: &mut Context<Self>) {
+        if let Some(root) = file.root {
+            // Saving replaces the file. Reload the tree with the new inode.
+            self.set_folder(root, Visit::Manual, cx);
+        }
+        self.restore_file(file.path, cx);
+    }
+
+    fn set_folder(&mut self, root: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         if visit != Visit::Follow {
             self.pin_directory(cx);
         }
         self.menu = None;
-        self.nav.history.record(&folder.root, visit);
-        if self.root != folder.root {
-            self.root = folder.root;
+        self.nav.history.record(&root, visit);
+        if self.root != root {
+            self.root = root;
             self.selection = None;
             self.file = None;
             self.restore_file_address(cx);
@@ -498,15 +532,8 @@ impl Views {
         }
         self.restore_address(cx);
         self.dirs.clear();
-        self.dirs
-            .insert(self.root.clone(), Load::Ready(folder.entries));
+        self.tree.clear();
         self.tree_scroll = Default::default();
-        self.rebuild_tree();
-        if let Some(path) = folder.file {
-            self.open_file(path, cx);
-        } else {
-            self.load_visible(cx);
-        }
     }
 
     fn address_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {

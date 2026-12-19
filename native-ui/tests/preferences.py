@@ -194,7 +194,7 @@ def exercise(api):
         x("key", "Return")
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
-        increase(313, 410)  # Terminal size
+        increase(313, 392)  # Terminal size
         x("key", "ctrl+1")
         wait("terminal preview", lambda: count(classic.RED, (230, 420, 565, 490)) > 100)
         x("key", "alt+1", "Home", "Down", "Down", "Down", "Return")
@@ -264,7 +264,7 @@ def exercise(api):
         assert saved["full_width"] and count((23, 20, 32), outer_edge) > 500
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
-        click(356, 455)  # Reading width
+        click(356, 437)  # Reading width
         x("key", "ctrl+s")
         wait_for_chat()
         assert not json.loads(config.read_bytes())["full_width"]
@@ -274,11 +274,11 @@ def exercise(api):
         x("key", "alt+5")  # Chat
         paste("DejaVu Sans")
         x("key", *(["Tab"] * 6), "Right")  # Chat size
-        click(480, 455)  # Full width
+        click(480, 437)  # Full width
         x("mousemove", 565, 470)  # Move off the button to see its selected color.
         wait(
             "full width selected",
-            lambda: count((69, 57, 94), (439, 441, 521, 469)) > 900,
+            lambda: count((69, 57, 94), (439, 423, 521, 451)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-fonts.png")
         x("key", "ctrl+s")

@@ -15,8 +15,8 @@ from flow import (
     SOCKET,
     Connection,
     capture,
+    count,
     keep_sessions,
-    screen,
     terminal_active,
     title,
     wait,
@@ -147,6 +147,14 @@ def scale(api, saved):
         )
 
 
+def welcome(wid):
+    wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
+    wait(
+        "GladTerm smile in the empty workspace",
+        lambda: count((255, 90, 95), (320, 351, 390, 427)) > 60,
+    )
+
+
 def failures(api, saved):
     shell(api)
     saved.mkdir(parents=True)
@@ -196,13 +204,7 @@ def failures(api, saved):
         close_window(wid)
         wait("saved empty window", lambda: not json.loads(saved.read_bytes())["tabs"])
     with window() as wid:
-        wait(
-            "restored empty window without an automatic Sessions dock",
-            lambda: (
-                x("getwindowname", wid) == "GladTerm"
-                and screen().crop((15, 95, 900, 815)).getcolors(1)
-            ),
-        )
+        welcome(wid)
         sessions = api.call("list")["sessions"]
         assert len(sessions) == 2 and not any(s["controlled"] for s in sessions)
         x("key", "ctrl+shift+t")

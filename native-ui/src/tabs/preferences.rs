@@ -1628,7 +1628,7 @@ impl Editor {
                     .py(px(3.))
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .child(crate::icons::checkbox(on, ui))
-                    .child(name)
+                    .child(div().min_w_0().whitespace_normal().child(name))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.pick_preference(c, usize::from(!on), w, cx)
                     }));

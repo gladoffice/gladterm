@@ -43,7 +43,11 @@ To see which build each one uses, compare `gladterm-daily --version` with
 `./gladterm --version`. Builds from a Git checkout include the commit. Uncommitted
 changes are not marked. A running service can be older than the installed files.
 
-In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments to use Chat in the current pane. Keep **Match foreground app** selected. Press **F6** to return to Terminal and exit the agent normally to resume the same shell. If the agent exits while Chat is open, typing pauses and your draft stays in the tab. Click the terminal to continue. The `opencode` shortcut starts ACP instead. Choose **Exit ACP** with an empty draft when idle. Existing aliases and functions take priority. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
+In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments. The original interface appears first. Press **F6** to switch to Chat in the same pane. Press **F6** again to return to Terminal and exit the agent normally to resume the same shell. If the agent exits while Chat is open, typing pauses and your draft stays in the tab. Click the terminal to continue.
+
+For `opencode` and other recognized ACP programs, click **Chat** to open a separate conversation in a new tab. To launch ACP directly in the current shell, run `gladterm-daily inline opencode`. Choose **Exit ACP** with an empty draft when idle.
+
+Existing aliases and functions take priority for Claude Code and Codex. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
 
 ## What stays separate
 

@@ -55,7 +55,7 @@ Both built-in adapters use Rust to check the [prompt line and conditions for sen
 
 After installation with `scripts/install.sh`, `~/.local/bin/gladterm` points to a separate copy under `~/.local/lib/gladterm/`. Run `./gladterm` in the repository to use the development build. Rebuilding leaves the installed files untouched. Both builds connect to the same daemon by default, so use the separate socket described below when testing daemon changes. Use `./gladterm` for both the program under test and the launcher.
 
-Closing the window leaves the original PTY running. Find it with `gladterm list` and reconnect with `gladterm attach ID`. To resume a saved conversation after the original Codex process exits, run `gladterm open -- codex resume` as the same user in the same project directory. You can append a specific session ID. [Codex manages its own conversation history](https://learn.chatgpt.com/docs/codex/cli). This command opens a regular terminal. Handle the environment, unsent drafts, and in-process state separately. Let the original session finish its work first so two clients do not modify the same project at once.
+Choose **Keep running** when closing the window to leave the original PTY running. Find it with `gladterm list` and reconnect with `gladterm attach ID`. To resume a saved conversation after the original Codex process exits, run `gladterm open -- codex resume` as the same user in the same project directory. You can append a specific session ID. [Codex manages its own conversation history](https://learn.chatgpt.com/docs/codex/cli). This command opens a regular terminal. Handle the environment, unsent drafts, and in-process state separately. Let the original session finish its work first so two clients do not modify the same project at once.
 
 ### Trying a new version while keeping the old daemon running
 
@@ -85,7 +85,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 ```
 
 1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Press **F6** for approvals or cancellation.
-2. After closing the window, run `./gladterm` to resume the last window or `./gladterm attach ID` to open just this session. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
+2. When closing the window, choose **Keep running**. Run `./gladterm attach ID` to reopen this session. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
 3. To delete the session's event log, save your work in the program, find the ID with `./gladterm list`, and run `./gladterm close ID`. This ends the entire session. To leave only the reading view, press F6.
 
 **What gets saved**
@@ -125,7 +125,7 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
 2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Return to the original screen for approvals and cancellation.
-3. After closing the window, reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
+3. Choose **Keep running** when closing the window, then reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
 ### Native commands in Chat
 
@@ -218,7 +218,7 @@ Reattaching restores the latest reported values. Missing data stays absent. Thes
 - When a [permission request](https://agentclientprotocol.com/protocol/v1/tool-calls) arrives, review the command, directory, and full request before choosing **Reject** or **Allow once**. Approval requires a clear description of the action and exactly one option for a one-time grant. **Reject** uses a one-time rejection if available and otherwise cancels the request. Stopping cancels all pending approvals. An agent may act without asking GladTerm if it already has permission.
 - Click the Chat status strip to see the event source, foreground program, sending method, hooks, and reason for any current pause. **Copy details** omits drafts and chat text. Press **F6** for read-only diagnostics and again to return to Chat. ACP servers communicate over standard streams and have no original TUI. If sign-in fails, resolve it in a regular terminal and reopen the session.
 - [Chat hooks](worker.md#add-lua-hooks-to-built-in-chat) can process messages before submission and before display. `event.harness` is the NAME from the launch command. If a hook rewrites your input, submit it again to confirm. **F5** rebuilds the Chat view and hooks without starting a second agent or resending messages.
-- Use `--cd DIR` to set the working directory and `--detach` to start in the background. After closing the window, use `gladterm attach ID` to reattach to the same running session. Resolved approvals never reappear as actionable requests. End the session with `gladterm close ID`. This launch method does not support `--socket` forwarding.
+- Use `--cd DIR` to set the working directory and `--detach` to start in the background. Choose **Keep running** when closing the window, then use `gladterm attach ID` to reattach to the same running session. Resolved approvals never reappear as actionable requests. End the session with `gladterm close ID`. This launch method does not support `--socket` forwarding.
 
 ### Lifecycle and data
 

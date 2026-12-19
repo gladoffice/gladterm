@@ -21,7 +21,7 @@ After [installation](#build-and-install), choose **GladTerm** in the desktop lau
 
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 
-1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
+1. Run `gladterm` in a project directory. Type `pwd` in the shell. Use the main window for this tour because `gladterm open` leaves the saved layout untouched.
 2. Hover over **+**, select **Split right**, then click **Terminal** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+P** to find a command by name.
 3. Click the top-right **×** and choose **Keep running**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
@@ -46,7 +46,7 @@ Choose a graphics driver for your system, for example `mesa-vulkan-drivers` on h
 rustup toolchain install
 cargo build --release --locked
 ./native-ui/build.sh
-./gladterm open
+./gladterm
 ```
 
 To keep a copy separate from the build directory, run the installer as your usual user.

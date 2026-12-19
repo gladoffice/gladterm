@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "gladterm-control"
-version = "1.0.0-alpha.0.dev.3"
+version = "1.0.0-alpha.0.dev.4"
 dependencies = [
  "rustix",
  "serde",

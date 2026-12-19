@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x86-64·`v1.0.0-alpha.0.dev.3`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x86-64·`v1.0.0-alpha.0.dev.4`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -10,18 +10,20 @@ GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看�
 
 ## 试用Linux预览版
 
-[下载Linux x86-64预发布版](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3)。仅为当前用户安装可选**tar.gz**，Ubuntu或Debian可选**deb**，Fedora可选**rpm**。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x86-64安装包，按对应版本的说明安装。仅为当前用户安装可选**tar.gz**，Ubuntu或Debian可选**deb**，Fedora可选**rpm**。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+
+**使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
 如遇安全问题，请[私密报告](https://github.com/gladoffice/gladterm/security/advisories/new)。反馈其他问题时，请附上`gladterm --version`的输出和使用示例数据复现问题的步骤。
 
 ## 首次启动
 
-按[桌面端构建说明](native-ui/README.md)安装显示依赖和GPUI所需的Rust 1.100.1。以下命令在Linux上的仓库根目录执行。构建已在Ubuntu 26.04.1 x86-64上验证。
+按[桌面端构建说明](native-ui/README.md)安装显示依赖和GPUI所需的Rust 1.100.1。以下命令在Linux上的仓库根目录执行。参考系统为Ubuntu 26.04.1 x86-64。
 
 ```sh
 cargo build --release --locked
 ./native-ui/build.sh
-./gladterm open
+./gladterm
 ```
 
 1. 运行`cat tests/guide.txt`，选中一行，按**Ctrl+Shift+C**复制。
@@ -87,7 +89,7 @@ cargo build --release --locked
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
 
-工具窗格默认15像素，状态栏默认12像素，其他六类字体默认14像素。终端和编辑器默认使用JetBrains Mono，对话状态行默认使用Geist Mono，仅控制对话中CLI和ACP提供的信息。这三项的字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、工具窗格、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。状态栏控制各窗格底栏。工具窗格控制固定栏和分屏中的标题、列表和地址栏。终端默认关闭连字，其余七项默认开启。
+[八类字体](docs/theme.md#fonts--layout)中，状态栏默认12像素，其余均为14像素。终端和编辑器默认使用JetBrains Mono，对话状态行默认使用Geist Mono，仅控制对话中CLI和ACP提供的信息。这三项的字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、工具窗格、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。状态栏控制各窗格底栏。工具窗格控制固定栏和分屏中的标题、列表和地址栏。终端默认关闭连字，其余七项默认开启。
 
 **设置→语言**默认在CJK文字和西文字母或数字之间留出1/8个全角字符的间距，交界处原有的单个普通空格也显示为同样的宽度。复制时保留原文。终端和代码块保留各自的间距。编辑器使用等宽字体时，可勾选**编辑器中CJK字符占两列**。
 
@@ -188,7 +190,7 @@ print("Starting " .. argv[1])
 
 在**设置→终端→启动**中，可以分别选择是否恢复上次布局、记住窗口大小和位置，以及默认显示会话和文件。**恢复默认布局**会保留一个终端，其他会话继续在后台运行。
 
-在[设置→终端→关闭](docs/guide/configuration.md#closing)中，可分别设置关闭标签页或窗格、关闭整个窗口时的行为。**记住我的选择**只更改对应的设置。请先查看风险提示，点击**结束会话**会立即停止程序并删除终端历史记录。如果选择自动结束会话，检测到可能仍有程序在运行时，GladTerm默认仍会请你确认。
+在[设置→终端→关闭](docs/guide/configuration.md#closing)中，可分别设置关闭标签页或窗格、关闭整个窗口时的行为。**记住我的选择**只更改对应的设置。请先核对红色按钮上的会话总数。即使警告中只列出部分会话，点击**结束会话**也会立即停止所有受影响的程序并删除对应的终端历史记录。如果选择自动结束会话，检测到可能仍有程序在运行时，GladTerm默认仍会请你确认。
 
 要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
 

@@ -136,7 +136,7 @@ Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor,
 
 Editor opens text in **Text**, binary data in **Hex** and supported pictures in **Image**. Each window edits one file at a time. Press **Ctrl+S** or click **Save** to write changes. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
-When you close Editor or the window with unsaved edits, GladTerm shows the filename and full path. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
+When you switch files, close Editor or close the window with unsaved edits, GladTerm shows the filename and full path. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
 
 #### Work with text
 

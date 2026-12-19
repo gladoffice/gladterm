@@ -134,7 +134,7 @@ jobs:
 
           GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
 
-          Choose **one** package. The source archives do not include binaries.
+          Read [what changed and known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) before upgrading. Choose **one** package. The source archives do not include binaries.
 
           | File | Installation |
           | --- | --- |
@@ -150,7 +150,7 @@ jobs:
 
           Built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
 
-          [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
+          [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
           gh release create "$tag" --verify-tag --prerelease --latest=false \
             --title "GladTerm $tag · Linux x86-64 $stage" --notes-file "$RUNNER_TEMP/notes.md" \

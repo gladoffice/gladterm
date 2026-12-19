@@ -3,7 +3,7 @@ members = ["plugin-api"]
 
 [package]
 name = "gladterm-ui"
-version = "1.0.0-alpha.0.dev.3"
+version = "1.0.0-alpha.0.dev.4"
 edition = "2024"
 publish = false
 license = "Apache-2.0"

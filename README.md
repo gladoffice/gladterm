@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x86-64 · `v1.0.0-alpha.0.dev.3` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x86-64 · `v1.0.0-alpha.0.dev.4` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -10,18 +10,20 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 ## Try the Linux preview
 
-[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+[Find Linux x86-64 packages on GitHub Releases](https://github.com/gladoffice/gladterm/releases). Use the installation instructions for the tag you download. Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+
+**Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 
 Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.
 
 ## First launch
 
-Install the [desktop dependencies and Rust 1.100.1](native-ui/README.md) for GPUI. Run these commands from the repository root on Linux. The build was tested on Ubuntu 26.04.1 x86-64.
+Install the [desktop dependencies and Rust 1.100.1](native-ui/README.md) for GPUI. Run these commands from the repository root on Linux. The reference system is Ubuntu 26.04.1 x86-64.
 
 ```sh
 cargo build --release --locked
 ./native-ui/build.sh
-./gladterm open
+./gladterm
 ```
 
 1. Run `cat tests/guide.txt`. Select a line and press **Ctrl+Shift+C** to copy it.
@@ -87,7 +89,7 @@ The code button opens the current page’s [configuration file](docs/guide/confi
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
-The default size is 15 px for Tool panes and 12 px for Status bar. The other six font roles default to 14 px. Terminal and Editor default to JetBrains Mono. Chat statusline defaults to Geist Mono and applies only to CLI and ACP status in Chat. All three font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Tool panes, Chat, Input and Status bar default to Inter and list Inter, IBM Plex Sans and Geist first. Status bar controls the bottom bars across panes. The Tool panes font applies to titles, lists and address bars in docked and split views. Ligatures are off by default in Terminal and on in the other seven roles.
+All eight [font roles](docs/theme.md#fonts--layout) default to 14 px except Status bar, which defaults to 12 px. Terminal and Editor default to JetBrains Mono. Chat statusline defaults to Geist Mono and applies only to CLI and ACP status in Chat. All three font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Tool panes, Chat, Input and Status bar default to Inter and list Inter, IBM Plex Sans and Geist first. Status bar controls the bottom bars across panes. The Tool panes font applies to titles, lists and address bars in docked and split views. Ligatures are off by default in Terminal and on in the other seven roles.
 
 **Settings → Language** adds a narrow gap between CJK text and letters or digits by default. A single ordinary space at the same boundary displays at the same width. Copying preserves the original text. Terminal and code blocks keep their own spacing. To align CJK characters in a monospaced editor, enable **Align CJK characters to two columns in Editor**.
 
@@ -188,7 +190,7 @@ Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on deman
 
 In **Settings → Terminal → Startup**, choose whether to restore the previous layout, remember the window size and position, or open Sessions and Files by default. **Reset layout** keeps one terminal and leaves the other sessions running.
 
-In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set separate defaults for tabs and windows. **Remember my choice** changes only the corresponding setting. Review the warning before choosing **End session**. It stops the program and deletes its history immediately. If you choose automatic termination, GladTerm still asks by default when a program may be running.
+In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set separate defaults for tabs and windows. **Remember my choice** changes only the corresponding setting. Check the total on the red button. **End sessions** immediately stops all affected programs and deletes their terminal history, even if the warning lists only some of them. If you choose automatic termination, GladTerm still asks by default when a program may be running.
 
 To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 

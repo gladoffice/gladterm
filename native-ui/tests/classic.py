@@ -12,6 +12,8 @@ COMPOSER = (24, 24, 24)
 # The GladTerm terminal and editor are independent of the window colors.
 TERMINAL = (17, 21, 31)
 RED = (255, 115, 125)
+BRIGHT_WHITE = (245, 250, 255)
+STRING = (185, 224, 142)
 CURSOR = (82, 200, 255)
 FUNCTION = (107, 198, 255)
 COMMENT = (144, 162, 189)

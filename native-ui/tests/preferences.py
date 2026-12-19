@@ -159,7 +159,10 @@ def exercise(api):
         screen().save(ROOT / "native-ui/target/settings.png")
         click(268, 467)  # ANSI 1 in the Terminal preview.
         x("key", "ctrl+c")
-        wait("red swatch selected for editing", lambda: clipboard() == "#ea4a5a")
+        wait(
+            "red swatch selected for editing",
+            lambda: clipboard() == "#" + bytes(classic.RED).hex(),
+        )
         paste("invalid")
         x("key", "Return")
 
@@ -202,7 +205,8 @@ def exercise(api):
         wait("color targets", lambda: count((48, 42, 67), (232, 361, 416, 575)) > 10000)
         x("key", "End")
         wait(
-            "ANSI 15 visible", lambda: count((250, 251, 252), (226, 535, 268, 595)) > 90
+            "ANSI 15 visible",
+            lambda: count(classic.BRIGHT_WHITE, (226, 535, 268, 595)) > 90,
         )
         x("key", "Home", *(["Down"] * 7))
         wait("ANSI 1 visible", lambda: count(classic.RED, (226, 358, 268, 594)) > 90)

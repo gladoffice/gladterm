@@ -36,7 +36,7 @@ class FileGutter(ProjectDesktop):
             keys("ctrl+Home", "Down", "Down", "End")
             wait(
                 "caret at right edge",
-                lambda: count((230, 237, 243), (900, 179, 939, 201)),
+                lambda: count(classic.CURSOR, (900, 179, 939, 201)),
             )
             self.assertTrue(0 < number_width(189, 206) < 10)
             keys("x")

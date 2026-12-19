@@ -87,7 +87,7 @@ class Scrollbars(Desktop):
 
                 wait(
                     "JSON editor",
-                    lambda: count((165, 214, 255), (295, 250, 650, 607)) > 200,
+                    lambda: count(classic.STRING, (295, 250, 650, 607)) > 200,
                 )
                 if enabled:
                     wait("JSON thumb at the top", lambda: thumb(234) and not thumb(680))

@@ -6,7 +6,7 @@ import { translator } from '../lib/locales';
 
 const { page, locale } = Astro.props;
 const t = translator(locale);
-const ogLocales = { en:'en_US', fr:'fr_FR', es:'es_ES', 'zh-CN':'zh_CN', 'zh-TW':'zh_TW', ja:'ja_JP', ko:'ko_KR' };
+const ogLocales = { en:'en_US', fr:'fr_FR', es:'es_ES', zh:'zh_CN', 'zh-Hant':'zh_TW', ja:'ja_JP', ko:'ko_KR' };
 const absolute = (path) => new URL(path, Astro.site).href;
 const canonical = absolute(page.href);
 const isDoc = Boolean(page.group);

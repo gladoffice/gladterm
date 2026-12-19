@@ -39,13 +39,14 @@ function look() {
       createRobot = null;
       return;
     }
-    model = createRobot(canvas);
+    model = createRobot(canvas, () => {
+      if (pointer?.tap && !release) release = setTimeout(leave, 1200);
+    });
     model.resize();
     if (!pointer.tap && canvas.matches(':hover')) model.smile();
   }
   const rect = canvas.getBoundingClientRect();
   model.aim({ x: (x - rect.left) / rect.width - 0.51, y: (y - rect.top) / rect.height - 0.395 });
-  if (pointer.tap && !release) release = setTimeout(leave, 1200);
 }
 
 function follow() {

@@ -631,10 +631,15 @@ test('change the homepage language while keeping documentation in English', asyn
     '한국어',
   ]);
   const headings = new Set();
-  for (const locale of ['fr', 'es', 'zh-CN', 'zh-TW', 'ja', 'ko', 'en']) {
+  for (const locale of ['fr', 'es', 'zh', 'zh-Hant', 'ja', 'ko', 'en']) {
     if (locale !== 'fr') await page.locator('header summary').click();
     await page.locator('.language-list a[lang="' + locale + '"]').click();
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    const path = locale === 'en' ? '/' : '/' + locale + '/';
+    expect(new URL(page.url()).pathname).toBe(path);
+    const canonical = 'https://gladterm.com' + path;
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', canonical);
+    await expect(page.locator('link[hreflang="' + locale + '"]')).toHaveAttribute('href', canonical);
     const heading = await page.locator('h1').innerText();
     expect(headings.has(heading)).toBe(false);
     headings.add(heading);
@@ -644,7 +649,7 @@ test('change the homepage language while keeping documentation in English', asyn
     await page.locator('#theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
-    if (locale === 'zh-TW') {
+    if (locale === 'zh-Hant') {
       await expect(page.locator('h1')).toContainText('終端');
       await expect(page.locator('#fonts')).toContainText('字型');
     }

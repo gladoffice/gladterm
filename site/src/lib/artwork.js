@@ -61,7 +61,7 @@ const portrait = sharp(robot).resize(580).png().toBuffer();
 export async function card(page) {
   const docs = Boolean(page.group);
   const t = translator(page.locale);
-  const region = { 'zh-CN': 'SC', 'zh-TW': 'TC', ja: '', ko: 'K' }[page.locale];
+  const region = { zh: 'SC', 'zh-Hant': 'TC', ja: '', ko: 'K' }[page.locale];
   const cjk =
     region === undefined
       ? null

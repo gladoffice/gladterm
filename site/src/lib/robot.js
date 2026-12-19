@@ -19,7 +19,7 @@ import {
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export function robot(canvas) {
+export function robot(canvas, onTarget) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -204,6 +204,7 @@ export function robot(canvas) {
     }
     tracking = Boolean(pointer);
     if (resized || returnStart >= 0 || !pose.equals(target)) update();
+    else if (tracking) onTarget();
   }
 
   function draw(now) {
@@ -240,7 +241,10 @@ export function robot(canvas) {
     resized = false;
     if (time < 1) update();
     else smileStart = -1;
-    if (!frame) previous = 0;
+    if (!frame) {
+      previous = 0;
+      if (tracking) onTarget();
+    }
   }
   function update() {
     if (!frame) frame = requestAnimationFrame(draw);

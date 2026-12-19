@@ -9,7 +9,7 @@ bun run dev --host 127.0.0.1 --port 4391
 
 ## Translate the homepage
 
-The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh-cn/`, `/zh-tw/`, `/ja/` and `/ko/`. All documentation links open the English guides.
+The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. All documentation links open the English guides.
 
 Use Sol for bulk translations. The catalogs in `src/i18n/` map English text to French, Spanish, Simplified Chinese, Japanese and Korean, in that order. Keep placeholders unchanged. The build generates Traditional Chinese from Simplified Chinese with OpenCC’s `s2twp.json` Taiwan phrase dictionary. Each locale has its own HTML, Markdown and social preview image.
 
@@ -19,7 +19,7 @@ Add the English Markdown file under `docs/` at the repository root. Add its sour
 
 A guide published at `/docs/theme/` has a text version at `/docs/theme/index.md` and a sharing image at `/share/docs/theme.png`. Only the canonical HTML pages belong in the sitemap. The homepage uses `/share/gladterm.png`. The images use the bundled Geist fonts and a transparent render of the homepage robot in `src/assets/robot.webp`. This image is also the homepage poster. Update it when changing the model in `src/lib/robot.js`.
 
-The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. The robot looks toward a tap for 1.2 seconds, then returns to its resting pose. Scrolling alone leaves the poster in place. Visitors who prefer reduced motion always see the poster. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
+The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. After turning toward a tap, the robot holds its pose for 1.2 seconds before returning to rest. Scrolling alone leaves the poster in place. Visitors who prefer reduced motion always see the poster. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
 
 ## Check the static site
 

@@ -5,7 +5,7 @@ import { defaultLocale } from './languages';
 // Convert values together so English keys, examples and markup never enter OpenCC.
 const catalogs = import.meta.glob('../i18n/*.json', { eager: true, import: 'default' });
 const rows = new Map();
-const columns = ['fr', 'es', 'zh-CN', 'ja', 'ko'];
+const columns = ['fr', 'es', 'zh', 'ja', 'ko'];
 const tokens = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
 for (const catalog of Object.values(catalogs)) {
   for (const [source, translations] of Object.entries(catalog)) {
@@ -19,14 +19,14 @@ for (const catalog of Object.values(catalogs)) {
     rows.set(source, translations);
   }
 }
-const simplified = Array.from(rows.values(), (row) => row[columns.indexOf('zh-CN')]);
+const simplified = Array.from(rows.values(), (row) => row[columns.indexOf('zh')]);
 const traditional = JSON.parse(
   execFileSync('opencc', ['-c', 's2twp.json'], {
     input: JSON.stringify(simplified),
     encoding: 'utf8',
   }),
 );
-columns.push('zh-TW');
+columns.push('zh-Hant');
 let index = 0;
 for (const [key, row] of rows) rows.set(key, [...row, traditional[index++]]);
 

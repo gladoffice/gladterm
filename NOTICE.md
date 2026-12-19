@@ -29,6 +29,8 @@ The [license collector](scripts/license_texts.py) reads downloaded Cargo sources
 
 ## Editor and terminal palettes
 
+The default GladTerm palette is an original design based on the blue and red in the project logo.
+
 [Bundled color data](native-ui/src/theme/builtins.json) adapts foreground, background, syntax and ANSI colors. GladTerm maps syntax to seven roles, pairs light and dark variants, and supplies cursor, gutter, current-line and selection colors. [Theme licenses and per-variant source links](licenses/theme-licenses.txt) ship with the application. The themed samples use no upstream rendering code.
 
 | Themes | Source and license |

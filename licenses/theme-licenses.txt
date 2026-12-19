@@ -2,6 +2,10 @@ GladTerm terminal and editor palette credits
 
 GladTerm contributors adapted color values for seven syntax roles, cursor, selection, gutter and current line. Themes are paired for light and dark modes. No upstream code or renderer is bundled.
 
+GladTerm light
+  https://github.com/gladoffice/gladterm/blob/main/native-ui/src/theme/builtins.json
+GladTerm dark
+  https://github.com/gladoffice/gladterm/blob/main/native-ui/src/theme/builtins.json
 GitHub light
   https://raw.githubusercontent.com/alecthomas/chroma/master/styles/github.xml
   https://raw.githubusercontent.com/primer/github-vscode-theme/main/themes/light.json

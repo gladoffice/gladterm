@@ -9,13 +9,13 @@ BACKGROUND = (0, 0, 0)
 PANEL = (17, 17, 17)
 COMPOSER = (24, 24, 24)
 
-# The GitHub terminal and editor are independent of the window colors.
-TERMINAL = (13, 17, 23)
-RED = (234, 74, 90)
-CURSOR = (209, 213, 218)
-FUNCTION = (210, 168, 255)
-COMMENT = (139, 148, 158)
-KEYWORD = (255, 123, 114)
+# The GladTerm terminal and editor are independent of the window colors.
+TERMINAL = (17, 21, 31)
+RED = (255, 115, 125)
+CURSOR = (82, 200, 255)
+FUNCTION = (107, 198, 255)
+COMMENT = (144, 162, 189)
+KEYWORD = (250, 132, 144)
 
 
 def theme(config, key):
@@ -34,7 +34,7 @@ def custom(config, ui, editor):
     palettes = dict(
         json.loads((Path(__file__).parents[1] / "src/theme/builtins.json").read_bytes())
     )
-    pair = palettes["github"]
+    pair = palettes["gladterm"]
     pair["name"] = "Example"
     for mode in ("light", "dark"):
         pair[mode]["ui"] = palettes["classic"][mode]["ui"]

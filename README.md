@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x86-64 · `v1.0.0-alpha.0.dev.2` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x86-64 · `v1.0.0-alpha.0.dev.3` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -10,7 +10,7 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 ## Try the Linux preview
 
-[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.2). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
 Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.
 
@@ -72,8 +72,8 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 
 | Task | Where to start |
 |---|---|
-| Choose colors | **Settings → Appearance** starts with **Classic Black**, **GitHub** and **Follow terminal**. Each of the 16 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
-| Match pane backgrounds | **Always use scheme background** is on by default. Turn it off to see each theme’s own background. GitHub keeps the terminal and editor backgrounds identical in both modes. |
+| Choose colors | **Settings → Appearance** starts with **Classic Black**, **GladTerm** and **Follow terminal**. Each of the 17 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
+| Match pane backgrounds | **Always use scheme background** is on by default. Turn it off to see each theme’s own background. GladTerm keeps the terminal and editor backgrounds identical in both modes. |
 | Share a palette | Use **Edit colors** to save, import or export a [custom palette](docs/theme.md). |
 | Copy or paste by right-clicking | In **Settings → Terminal**, enable **Right-click to copy or paste**. Right-click copies selected text or pastes when nothing is selected. **Shift+right-click** opens the menu. |
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |

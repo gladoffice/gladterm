@@ -4,7 +4,7 @@ On Linux, install a `NAME.chat.lua` file to use the built-in conversation list, 
 
 | What you have or need | Where to start |
 |---|---|
-| Only the text on screen | Use [`PROGRAM.auto.lua`](worker.md#select-an-adapter-by-foreground-program) to build a view from the screen. |
+| Only the text on screen | Stay in Terminal until the program exposes a reliable [event source](#minimal-interface). |
 | A separate event source for each session and a ready-made conversation view | Use `NAME.chat.lua` as described below. |
 | Changes to prompts or replies in an existing Chat | Use [send and display hooks](worker.md#add-lua-hooks-to-built-in-chat). |
 

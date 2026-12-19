@@ -240,9 +240,9 @@ impl Default for Preferences {
             background_opacity: 100,
             background_blur: false,
             appearance: Appearance::default(),
-            color_scheme: "classic".into(),
-            terminal_theme: "github".into(),
-            editor_theme: library::FOLLOW.into(),
+            color_scheme: library::Layer::Ui.default_id().into(),
+            terminal_theme: library::Layer::Terminal.default_id().into(),
+            editor_theme: library::Layer::Editor.default_id().into(),
             use_scheme_background: true,
             paint: library::defaults(),
         }
@@ -406,14 +406,20 @@ mod tests {
     }
 
     #[test]
-    fn github_matches_the_editor_background_in_both_modes() {
+    fn gladterm_and_github_match_the_editor_background_in_both_modes() {
         let mut p = Preferences {
             use_scheme_background: false,
             ..Preferences::default()
         };
-        for mode in [Appearance::Dark, Appearance::Light] {
-            p.appearance = mode;
-            assert_eq!(p.terminal().background, p.code().background);
+        assert_eq!(p.terminal_theme, "gladterm");
+        assert_eq!(p.editor_theme, library::FOLLOW);
+        let lib = library::Library::default();
+        for id in ["gladterm", "github"] {
+            p.select_family(library::Layer::Terminal, id, &lib).unwrap();
+            for mode in [Appearance::Dark, Appearance::Light] {
+                p.appearance = mode;
+                assert_eq!(p.terminal().background, p.code().background);
+            }
         }
     }
 
@@ -432,7 +438,7 @@ mod tests {
         assert_eq!(p.code().background, Color(0x1e1e2e));
         p.appearance = Appearance::Light;
         assert_eq!(p.code().background, Color(0xeff1f5));
-        assert_eq!(p.terminal().background, Color(0xf7f7f7));
+        assert_eq!(p.terminal().background, Color(0xf8fbff));
         p.select_family(library::Layer::Ui, "sky", &library::Library::default())
             .unwrap();
         p.use_scheme_background = true;

@@ -23,10 +23,18 @@ pub enum Layer {
 }
 impl Layer {
     pub const ALL: [Self; 3] = [Self::Ui, Self::Terminal, Self::Editor];
+    pub fn default_family(self) -> &'static Family {
+        let layer = if self == Self::Editor {
+            Self::Terminal
+        } else {
+            self
+        };
+        builtin(layer.default_id()).unwrap()
+    }
     pub fn default_id(self) -> &'static str {
         match self {
             Self::Ui => "classic",
-            Self::Terminal => "github",
+            Self::Terminal => "gladterm",
             Self::Editor => FOLLOW,
         }
     }
@@ -168,8 +176,8 @@ pub fn builtin(id: &str) -> Option<&'static Family> {
     BUILTINS.iter().find(|(k, _)| k == id).map(|(_, f)| f)
 }
 pub fn defaults() -> [Parts; 2] {
-    let ui = builtin("classic").unwrap();
-    let code = builtin("github").unwrap();
+    let ui = Layer::Ui.default_family();
+    let code = Layer::Terminal.default_family();
     [false, true].map(|light| Parts {
         ui: ui.parts(light).ui,
         ..code.parts(light)
@@ -239,7 +247,7 @@ impl Preferences {
             let pair = lib
                 .get(&self.terminal_theme)
                 .filter(|f| f.has(l))
-                .unwrap_or_else(|| builtin("github").unwrap());
+                .unwrap_or_else(|| l.default_family());
             self.set_layer(l, pair);
         } else {
             let f = family
@@ -384,7 +392,10 @@ mod tests {
         let mut p = Preferences::default();
         let lib = Library::default();
         let dir = tempfile::tempdir()?;
-        assert_eq!(lib.list(Layer::Terminal).count(), 16);
+        assert_eq!(lib.list(Layer::Terminal).count(), 17);
+        for layer in [Layer::Terminal, Layer::Editor] {
+            assert_eq!(lib.list(layer).next().unwrap().0, "gladterm");
+        }
         assert_eq!(lib.list(Layer::Ui).count(), 10);
         for (id, pair) in BUILTINS.iter() {
             let file = dir.path().join(format!("{id}{SUFFIX}"));

@@ -2,7 +2,7 @@
 
 [English](README.md) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x86-64·`v1.0.0-alpha.0.dev.2`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x86-64·`v1.0.0-alpha.0.dev.3`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -10,7 +10,7 @@ GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看�
 
 ## 试用Linux预览版
 
-[下载Linux x86-64预发布版](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.2)。仅为当前用户安装可选**tar.gz**，Ubuntu或Debian可选**deb**，Fedora可选**rpm**。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+[下载Linux x86-64预发布版](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3)。仅为当前用户安装可选**tar.gz**，Ubuntu或Debian可选**deb**，Fedora可选**rpm**。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
 
 如遇安全问题，请[私密报告](https://github.com/gladoffice/gladterm/security/advisories/new)。反馈其他问题时，请附上`gladterm --version`的输出和使用示例数据复现问题的步骤。
 
@@ -72,8 +72,8 @@ cargo build --release --locked
 
 | 操作 | 用法 |
 |---|---|
-| 选择颜色 | **设置→外观**默认使用**经典黑**、**GitHub**和**跟随终端**。16组主题都有深浅两种版本，切换模式会保留已选的主题组合。 |
-| 统一背景 | 默认勾选**始终使用配色方案背景**。取消勾选后，终端和编辑器恢复各自的主题背景。GitHub主题下两者的背景在深浅模式中都保持一致。 |
+| 选择颜色 | **设置→外观**默认使用**经典黑**、**GladTerm**和**跟随终端**。17组主题都有深浅两种版本，切换模式会保留已选的主题组合。 |
+| 统一背景 | 默认勾选**始终使用配色方案背景**。取消勾选后，终端和编辑器恢复各自的主题背景。GladTerm主题下两者的背景在深浅模式中都保持一致。 |
 | 分享配色 | 通过**编辑颜色**保存、导入或导出[自定义主题](docs/theme.md)。 |
 | 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |

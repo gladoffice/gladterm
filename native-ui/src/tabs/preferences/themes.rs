@@ -1,6 +1,6 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
-use crate::theme::library::{Family, builtin};
+use crate::theme::library::Family;
 use anyhow::Result;
 use std::path::Path;
 
@@ -114,7 +114,7 @@ impl Editor {
         self.library
             .get(id)
             .filter(|f| f.has(l))
-            .unwrap_or_else(|| builtin(if l == Layer::Ui { "classic" } else { "github" }).unwrap())
+            .unwrap_or_else(|| l.default_family())
     }
     pub(super) fn modified(&self, l: Layer) -> bool {
         let f = self.base(l);

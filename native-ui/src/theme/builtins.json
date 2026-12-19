@@ -350,6 +350,73 @@
     }
   ],
   [
+    "gladterm",
+    {
+      "version": 1,
+      "name": "GladTerm",
+      "light": {
+        "terminal": {
+          "background": "#f8fbff",
+          "foreground": "#20344a",
+          "cursor": "#0066be",
+          "cursor_text": "#f8fbff",
+          "selection": "#c4e1fc",
+          "selected_text": "#20344a",
+          "ansi": ["#17273d", "#b91c39", "#116a42", "#844e06", "#0058ae", "#7034ac", "#006976", "#45576d", "#5d6e84", "#d02643", "#007847", "#905903", "#0069cb", "#8841bb", "#007683", "#263950"]
+        },
+        "editor": {
+          "background": "#f8fbff",
+          "foreground": "#1b283c",
+          "cursor": "#0066be",
+          "selection": "#c4e1fc",
+          "selected_text": "#1b283c",
+          "line_number": "#596d87",
+          "active_line_number": "#1b283c",
+          "current_line": "#e8f2fe",
+          "syntax": {
+            "keyword": "#bc2740",
+            "function": "#005cb4",
+            "type": "#006862",
+            "string": "#274371",
+            "number": "#9a420e",
+            "comment": "#586a82",
+            "property": "#6d3aa0"
+          }
+        }
+      },
+      "dark": {
+        "terminal": {
+          "background": "#11151f",
+          "foreground": "#dbe4f3",
+          "cursor": "#52c8ff",
+          "cursor_text": "#11151f",
+          "selection": "#1e405e",
+          "selected_text": "#dbe4f3",
+          "ansi": ["#1e2534", "#ff737d", "#6dd398", "#f6ca74", "#54b6ff", "#c59bfa", "#5cd4da", "#dbe4f3", "#879cb8", "#ff969d", "#97edae", "#ffdd89", "#82d4ff", "#dec1ff", "#82ecec", "#f5faff"]
+        },
+        "editor": {
+          "background": "#11151f",
+          "foreground": "#e1e8f4",
+          "cursor": "#52c8ff",
+          "selection": "#1e405e",
+          "selected_text": "#e1e8f4",
+          "line_number": "#8696b0",
+          "active_line_number": "#e1e8f4",
+          "current_line": "#1a2231",
+          "syntax": {
+            "keyword": "#fa8490",
+            "function": "#6bc6ff",
+            "type": "#5adac8",
+            "string": "#b9e08e",
+            "number": "#ffbd78",
+            "comment": "#90a2bd",
+            "property": "#c6aaff"
+          }
+        }
+      }
+    }
+  ],
+  [
     "github",
     {
       "version": 1,

@@ -356,7 +356,7 @@ class FileEdit(ProjectDesktop):
                 "Terminal preview restored",
                 lambda: count(classic.RED, appearance) > 100,
             )
-            keys("alt+6", "Home", "Down", "Down", "Return")
+            keys("alt+6", "Home", "Down", "Down", "Down", "Return")
             wait(
                 "Mocha function in editor preview", lambda: count(mocha, appearance) > 1
             )
@@ -388,7 +388,7 @@ class FileEdit(ProjectDesktop):
             keys("alt+6", "Home", "Return", "ctrl+s")
             return_to_main(wid)
             wait(
-                "paged file follows interface again",
+                "paged file follows terminal again",
                 lambda: count(default, (612, 158, 818, 177)) > 1,
             )
             click(400, 400)

@@ -1,6 +1,8 @@
-# GladTerm v1.0.0-alpha.0.dev.2 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.3 pre-alpha for Linux
 
 This x86-64 build is for testing. [Verify the signed build provenance](linux-release.md#verify-the-download) before installing. Keep a working terminal available. Read the [installation and rollback instructions](linux-release.md) before upgrading. Save your work outside GladTerm before switching daemon versions.
+
+The new **GladTerm** light and dark theme pair is the default for new terminal and editor preferences. Open **Settings → Appearance** to try all 17 pairs. Existing theme choices are preserved.
 
 ## Try these workflows
 

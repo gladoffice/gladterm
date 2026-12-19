@@ -28,17 +28,17 @@ def exercise(api):
     def paired_preview(background, function, red):
         sample = (232, 402, 686, 480)
         click(411, 387)
-        wait("GitHub editor preview", lambda: count(function, sample) > 1)
+        wait("GladTerm editor preview", lambda: count(function, sample) > 1)
         assert screen().getpixel((780, 430)) == background
         click(275, 387)
-        wait("GitHub terminal preview", lambda: count(red, sample) > 100)
+        wait("GladTerm terminal preview", lambda: count(red, sample) > 100)
         assert screen().getpixel((780, 430)) == background
         x("mousemove", 1200, 980)
 
     def grid(rgb):
         wait("terminal repainted", lambda: count(rgb, (60, 200, 860, 620)) > 300000)
 
-    dark, light = classic.TERMINAL, (247, 247, 247)
+    dark, light = classic.TERMINAL, (248, 251, 255)
     custom = (118, 47, 156)
     with window(1) as wid:
         title(wid, "Session 1")
@@ -57,7 +57,7 @@ def exercise(api):
             "Classic White toolbar",
             lambda: count((238, 238, 238), (470, 370, 666, 399)) > 2500,
         )
-        paired_preview(light, (102, 57, 186), (215, 58, 73))
+        paired_preview(light, (0, 92, 180), (185, 28, 57))
         screen().save(ROOT / "native-ui/target/settings-light.png")
         x("key", "Escape")
         title(wid, "Session 1")
@@ -143,7 +143,7 @@ def switch_presets():
         )
         click(411, 387)
         wait(
-            "GitHub syntax on Ember",
+            "GladTerm syntax on Ember",
             lambda: count(classic.FUNCTION, (232, 402, 686, 480)) > 1,
         )
         assert screen().getpixel((780, 430)) == (35, 28, 26)
@@ -182,8 +182,8 @@ def transfer_themes():
     with window(1) as wid:
         title(wid, "Session 1")
         settings(wid)
-        keys("alt+7", "Home", "Down", "Return")
-        keys("alt+6", "Home", "Down", "Return")
+        keys("alt+7", "Home", "Down", "Down", "Return")
+        keys("alt+6", "Home", "Down", "Down", "Return")
         keys("alt+8", "Down", "Down", "Down", "Return", "ctrl+a")
         paste(str(exported))
         keys("Return")
@@ -237,7 +237,7 @@ def manage_theme():
     with window(1) as wid:
         title(wid, "Session 1")
         settings(wid)
-        keys("alt+7", "Home", "Down", "Return", "alt+8", "Return", "ctrl+a")
+        keys("alt+7", "Home", "Down", "Down", "Return", "alt+8", "Return", "ctrl+a")
         paste("First")
         keys("Return", "ctrl+s")
         title(wid, "Session 1")
@@ -260,7 +260,7 @@ def manage_theme():
             keys("alt+7", "Escape", "alt+8", "Up", "Return", "Return", key)
             title(wid, "Session 1")
             assert after.exists() == (key == "Escape")
-        assert json.loads(config.read_text())["terminal_theme"] == "github"
+        assert json.loads(config.read_text())["terminal_theme"] == "gladterm"
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ android {
         applicationId = "dev.gladterm.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.0-alpha.0.dev.2"
+        versionCode = 4
+        versionName = "1.0.0-alpha.0.dev.3"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildFeatures { compose = true }

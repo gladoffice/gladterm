@@ -60,7 +60,7 @@ function handle(row)
 end
 ```
 
-Install with `./gladterm plugin install /path/to/NAME.chat.lua` and use `./gladterm run NAME`. The [launch contract](startup.md#two-entry-points) includes `ctx.cwd`, `ctx.args`, `ctx.events` and `ctx.plugin_dir`. The mapper runs in its own [restricted Lua](README.md#lua-environment-and-trust) state and receives **one source record** per call. **F5** reloads the mapping and replays the file from its first line. Use a new session for launch or upstream observer changes. Auto-entry needs a controlled local tab and for a Lua TUI can wait for bracketed paste. If the view stays empty, inspect startup or login on the grid.
+Install with `./gladterm plugin install /path/to/NAME.chat.lua` and use `./gladterm run NAME`. The [launch contract](../chat-adapters.md#minimal-interface) includes `ctx.cwd`, `ctx.args`, `ctx.events` and `ctx.plugin_dir`. The mapper runs in its own [restricted Lua](README.md#lua-environment-and-trust) state and receives **one source record** per call. **F5** reloads the mapping and replays the file from its first line. Use a new session for launch or upstream observer changes. Auto-entry needs a controlled local tab and for a Lua TUI can wait for bracketed paste. If the view stays empty, inspect startup or login on the grid.
 
 ### Semantic events
 

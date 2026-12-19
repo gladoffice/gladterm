@@ -11,6 +11,7 @@ from pathlib import Path
 
 from crash import window
 from flow import ROOT, Connection, terminal_active, wait, x
+from gi.repository import Gio
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -117,6 +118,62 @@ def exercise():
                 x("type", "echo $((n*8))")
                 x("key", "Return")
                 wait("original shell state", lambda: "\n48\n" in frame())
+            wait("released shell", lambda: "running detached" in run(client, "list"))
+            # A desktop may still have the icon's bare "open" command cached.
+            cached = home / "gladterm.desktop"
+            cached.write_text(
+                f'[Desktop Entry]\nType=Application\nName=GladTerm\nExec="{client}" open\n'
+            )
+            sp.run(["gio", "launch", cached], cwd=home, timeout=10, check=True)
+            wid = x(
+                "search", "--sync", "--onlyvisible", "--name", "GladTerm"
+            ).splitlines()[0]
+            x("windowfocus", wid)
+            wait(
+                "icon resumes the saved shell",
+                lambda: x("getwindowname", wid) == "GladTerm · Session 1",
+            )
+            x("type", "echo $((n*9))")
+            x("key", "Return")
+            wait("same Bash through the icon", lambda: "\n54\n" in frame())
+            x("key", "ctrl+shift+t")
+            wait("two tabs", lambda: x("getwindowname", wid) == "GladTerm · Session 2")
+            close_window(wid)
+
+            def controllers():
+                return [
+                    s["id"] for s in api.call("list")["sessions"] if s["controlled"]
+                ]
+
+            wait("two detached shells", lambda: not controllers())
+            sp.run(["gio", "launch", cached], cwd=home, timeout=10, check=True)
+            wait("both saved tabs reattached", lambda: sorted(controllers()) == [1, 2])
+            wid = x(
+                "search", "--sync", "--onlyvisible", "--name", "GladTerm"
+            ).splitlines()[0]
+            wait(
+                "second tab selected",
+                lambda: x("getwindowname", wid) == "GladTerm · Session 2",
+            )
+            close_window(wid)
+            wait("tabs released", lambda: not controllers())
+            Gio.DesktopAppInfo.new_from_filename(str(desktop)).launch_action(
+                "New", None
+            )
+            wait(
+                "explicit new window starts another shell", lambda: controllers() == [3]
+            )
+            wid = x(
+                "search", "--sync", "--onlyvisible", "--name", "GladTerm"
+            ).splitlines()[0]
+            wait(
+                "new terminal",
+                lambda: x("getwindowname", wid) == "GladTerm · Session 3",
+            )
+            close_window(wid)
+            wait("new shell released", lambda: not controllers())
+            for tab in (2, 3):
+                run(client, "close", str(tab))
             run(client, "close", "1")
             gtk = [client, "open", "--ui", "gtk"]
             with window(cli=[*gtk, "--", "/bin/echo", "Installed GTK"]):

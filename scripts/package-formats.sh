@@ -18,7 +18,7 @@ HOME="$work/home" XDG_DATA_HOME="$work/home/.local/share" "$src/scripts/install.
 mkdir -p "$pkg"/{DEBIAN,usr/{bin,lib,share/applications,share/icons/hicolor/scalable/apps}} "$docs"
 mv home/.local/lib/gladterm "$lib"
 ln -s ../lib/gladterm/gladterm "$pkg/usr/bin/gladterm"
-sed -i 's|^Exec=.* open$|Exec=/usr/bin/gladterm open|; s|^Exec=.*"$|Exec=/usr/bin/gladterm|' "$lib/gladterm.desktop"
+sed -i 's|^Exec=".*"|Exec=/usr/bin/gladterm|' "$lib/gladterm.desktop"
 mv "$lib/gladterm.desktop" "$pkg/usr/share/applications/"
 install -m644 "$lib/gladterm.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/"
 cp -R "$src"/{NOTICE.md,SECURITY.md,THIRD-PARTY-LICENSES.txt,docs,licenses} "$docs/"

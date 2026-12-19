@@ -535,6 +535,26 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     .into())
 }
 
+// A running desktop can keep invoking the default icon with a bare "open".
+// Match only the direct GIO launch of our own desktop entry. Terminals
+// inherit the launcher environment but have a different process ID.
+fn desktop_icon() -> bool {
+    if env::var("GIO_LAUNCHED_DESKTOP_FILE_PID")
+        .ok()
+        .and_then(|pid| pid.parse::<u32>().ok())
+        != Some(std::process::id())
+    {
+        return false;
+    }
+    let Some(file) = env::var_os("GIO_LAUNCHED_DESKTOP_FILE") else {
+        return false;
+    };
+    Path::new(&file)
+        .extension()
+        .is_some_and(|ext| ext == "desktop")
+        && Path::new(&file).file_stem() == gladterm_control::app_id().ok().map(std::ffi::OsStr::new)
+}
+
 fn run(args: &[String]) -> Result<()> {
     if matches!(args, [flag] if flag == "--version" || flag == "-V") {
         println!("GladTerm {}", env!("GLADTERM_VERSION"));
@@ -555,6 +575,11 @@ fn run(args: &[String]) -> Result<()> {
     let (socket, args, local) = match args {
         [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),
         _ => (default, args, true),
+    };
+    let args = if local && args == ["open"] && desktop_icon() {
+        &[]
+    } else {
+        args
     };
     let Some((action, rest)) = args.split_first() else {
         let mut window = client(bin, "gpui")?;

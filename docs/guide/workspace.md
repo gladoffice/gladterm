@@ -282,7 +282,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the entire window normally while your tabs are open. Run `gladterm` again on the same desktop to resume the last window automatically, even if it had only one pane. Use `gladterm open` for a new shell.
+Close the entire window normally while your tabs are open. Click the GladTerm icon or run `gladterm` to resume the last window, even if it had only one pane. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`. Closing that new window also saves its layout.
 
 - GladTerm restores the window size and maximized state. On X11 it also requests the saved position. Wayland chooses the position.
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.

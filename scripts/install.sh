@@ -89,7 +89,7 @@ Actions=New;
 [Desktop Action New]
 Name=New terminal window
 Name[zh_CN]=新建终端窗口
-Exec="$exe" open
+Exec="$exe" open --ui gpui
 DESKTOP
 
 if [[ -d $dir ]]; then

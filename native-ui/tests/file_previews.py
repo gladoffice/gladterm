@@ -26,7 +26,7 @@ class FilePreviews(ProjectDesktop):
         path.write_text(text)
         with self.project_window():
             click(58, file_row(1))
-            wait("first JSON row", lambda: text_at((640, 136, 764, 158)))
+            wait("wrapped JSON value", lambda: text_at((766, 168, 890, 191)))
             keys("ctrl+End", "Left", *(["shift+Left"] * 4), "ctrl+c")
             wait("last property selected", lambda: clipboard() == "true")
             keys("0", "shift+Left", "ctrl+c")

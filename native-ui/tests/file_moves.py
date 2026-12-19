@@ -362,6 +362,7 @@ class FileMoves(ProjectDesktop):
             review_trash(2)
             keys("Tab", "Return")  # Move to Trash
             wait("saved file in Trash", lambda: trashed.exists() and not moved.exists())
+            wait("Trash dialog closed", lambda: not trash_dialog())
             self.assertEqual(trashed.read_text(), "fn second() {}")
             click(370, 340)
 

@@ -173,6 +173,7 @@ class Scrollbars(Desktop):
             wid = x("getwindowfocus")
             keys("ctrl+comma")
             config = Path.home() / ".config/gladterm/settings.json"
+            self.addCleanup(config.unlink, missing_ok=True)
             title(wid, "Settings")
             keys(*(["Tab"] * 5), "Left")
             keys("ctrl+s")

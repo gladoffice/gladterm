@@ -22,6 +22,7 @@ mkdir -p .config/gladterm .local/state/gladterm
 echo keep > .config/gladterm/example.lua
 echo saved > .local/state/gladterm/example.txt
 test -s "$preview/THIRD-PARTY-LICENSES.txt"
+test -s "$preview/NOTICE.md"
 test -s "$preview/LICENSE"
 "$old/scripts/install.sh"
 check_shell() {

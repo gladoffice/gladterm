@@ -25,6 +25,7 @@ for format in deb rpm; do
     desktop-file-validate "$desktop"
     grep -Fxq 'Exec=/usr/bin/gladterm' "$desktop"
     test -s "$usr/share/doc/gladterm/THIRD-PARTY-LICENSES.txt"
+    test -s "$usr/share/doc/gladterm/NOTICE.md"
     test -x "$usr/lib/gladterm/gladterm-ui"
     mkdir -m700 "$work/$format/home"
     env -i PATH=/usr/bin:/bin HOME="$work/$format/home" XDG_RUNTIME_DIR="$work/$format/home" \

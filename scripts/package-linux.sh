@@ -30,7 +30,7 @@ stage=$work/$name
 mkdir "$stage"
 scripts/install.sh --payload > "$work/files"
 printf '%s\n' scripts/install.sh LICENSE NOTICE.md SECURITY.md docs/linux-release.md \
-    docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md CREDITS.md \
+    docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md \
     assets/lucide/LICENSE >> "$work/files"
 while IFS= read -r file; do
     cp --parents -- "$file" "$stage/"

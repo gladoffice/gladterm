@@ -2,6 +2,8 @@
 
 Copyright 2026 GladTerm contributors. Original GladTerm code and documentation are available under the [Apache License, Version 2.0](LICENSE). Third-party works retain their own licenses and copyright notices. Product names and trademarks belong to their respective owners.
 
+See the [dependency inventory](#dependency-inventory), [palette credits](#editor-and-terminal-palettes), [artwork and font sources](#artwork-fonts-and-screenshots), and [launcher icon inventory](#product-names-trademarks-and-fair-use).
+
 ## Dependency inventory
 
 The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The [Linux packaging script](scripts/package-linux.sh) enables the desktop's `distribution` feature. The [icon renderer](native-ui/src/icons.rs) uses Lucide symbols for agent launchers. The [Files panel](native-ui/src/views/distribution_icons.rs) uses Lucide file categories. The archive excludes the launcher artwork in `assets/harness`, the Material file theme and screenshots. Default development builds and Daily copies installed from them contain third-party artwork.

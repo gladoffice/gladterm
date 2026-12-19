@@ -62,6 +62,7 @@ impl Picker {
         let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div()
             .id("plugin-list")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .min_h_0()
             .flex_1()
             .overflow_y_scroll()

@@ -1034,6 +1034,12 @@ fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
         .child(text.into())
 }
 
+pub(super) fn help_text(cx: &App, ui: UiColors) -> Div {
+    let size = (crate::theme::ui_text(cx) - px(1.)).max(px(10.));
+    let tint = Color(ui.muted).mix(Color(ui.link), 35);
+    div().text_size(size).text_color(rgb(tint.0))
+}
+
 impl Editor {
     fn mark(&self, control: Control, el: Stateful<Div>) -> Stateful<Div> {
         el.when(self.cursor == Some(control), |s| {
@@ -1585,6 +1591,7 @@ impl Editor {
     pub(super) fn scroll_page(&self) -> Stateful<Div> {
         div()
             .id("settings-scroll")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .track_scroll(&self.scroll)
             .min_h_0()
             .overflow_y_scroll()
@@ -1769,12 +1776,9 @@ impl Editor {
                 div().child(line).when(help, |d| {
                     d.children(items.map(|id| {
                         let spec = id.spec();
-                        label(
-                            cx,
-                            ui,
-                            format!("{} · {}", tr(&spec.title), tr(&spec.description)),
-                        )
-                        .mt_1()
+                        help_text(cx, ui)
+                            .child(format!("{} · {}", tr(&spec.title), tr(&spec.description)))
+                            .mt_1()
                     }))
                 })
             };

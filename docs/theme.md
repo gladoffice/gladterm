@@ -66,7 +66,7 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 ## Fonts & layout
 
-**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
+**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. Descriptions shown by **Help** in Settings use a subtle accent tint and appear 1 px smaller than Global UI, with a minimum size of 10 px. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
 
 Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All eight roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 

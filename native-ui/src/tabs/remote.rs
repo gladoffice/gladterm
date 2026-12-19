@@ -228,6 +228,7 @@ impl Hosts {
                 .child(crate::scrollbar::Panel(
                     div()
                         .id("pair-scroll")
+                        .map(crate::tabs::settings_window::scroll_gutter)
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
@@ -236,6 +237,7 @@ impl Hosts {
         }
         let mut content = div()
             .id("ssh-scroll")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .track_scroll(&self.scroll)
             .flex_1()
             .min_h_0()

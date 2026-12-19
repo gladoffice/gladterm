@@ -59,6 +59,45 @@ class Scrollbars(Desktop):
             keys("e", "c", "h", "o", "space", "4", "2", "Return")
             wait("menu dismissed", lambda: "42" in self.raw().splitlines())
 
+    def test_settings_help_leaves_room_to_drag_past_right_aligned_fields(self):
+        self.shell()
+        with self.window():
+            wid = x("getwindowfocus")
+            keys("ctrl+comma")
+            child = title(wid, "Settings")
+            keys("ctrl+2")
+            x("windowsize", child, 936, 480)
+            wait(
+                "language selector",
+                lambda: count(classic.CONTROL, (680, 186, 860, 200)) > 1500,
+            )
+            click(761, 132)
+
+            def tinted_help():
+                return count((154, 189, 207), (226, 210, 560, 239)) > 0
+
+            def thumb(y):
+                return screen().getpixel((930, y))[1] > 80
+
+            wait("tinted language help", tinted_help)
+            wait("scrollbar beside the form", lambda: thumb(205) and not thumb(500))
+            # Hover expands the thumb, but the field stays unobstructed.
+            selector = (866, 180, 920, 208)
+            before = screen().crop(selector)
+            x("mousemove", 930, 205)
+            wait("wider thumb", lambda: screen().getpixel((925, 205))[1] > 100)
+            self.assertEqual(before, screen().crop(selector))
+            drag(930, 205, 502)
+            wait("lower settings visible", lambda: not thumb(205) and thumb(500))
+            drag(930, 502, 185)
+            wait("first description restored", tinted_help)
+            click(761, 132)
+            wait(
+                "help hidden and no scrollbar",
+                lambda: not tinted_help() and not thumb(205),
+            )
+            keys("Escape")
+
     def test_settings_json_scrolls_by_wheel_and_thumb_without_changing_text(self):
         self.shell()
         config = Path.home() / ".config/gladterm/settings.json"

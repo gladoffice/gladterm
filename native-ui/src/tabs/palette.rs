@@ -567,6 +567,10 @@ impl Palette {
         let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div()
             .id("command-rows")
+            .when(
+                p.mode == Cmd::Keys,
+                crate::tabs::settings_window::scroll_gutter,
+            )
             .role(Role::ListBox)
             .aria_label(tr(p.title()))
             .track_scroll(&p.scroll)

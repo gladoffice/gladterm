@@ -176,6 +176,7 @@ impl Form {
             );
         let mut list = div()
             .id("agents")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -268,6 +269,7 @@ impl Form {
         }
         let details = div()
             .id("agent-fields")
+            .map(crate::tabs::settings_window::scroll_gutter)
             .flex_1()
             .min_w_0()
             .h_full()

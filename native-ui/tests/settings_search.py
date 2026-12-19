@@ -104,11 +104,18 @@ def exercise(api):
         filter_by("文本编辑器自动换行")
         x("key", "Return", "Left")
         filter_by("Editor font size")
+        wait(
+            "editor font stepper",
+            lambda: count(classic.CONTROL, (229, 270, 340, 310)) > 850,
+        )
         x("key", "Return", "Right")
-        filter_by("Editor ligatures")
-        x("key", "Return", "space")
-        filter_by("Global UI ligatures")
-        x("key", "Return", "space")
+        for role in ("Editor", "Global UI"):
+            filter_by(f"{role} ligatures")
+            wait(
+                f"{role} ligatures checkbox",
+                lambda: count(classic.ACCENT, (225, 251, 245, 274)) > 120,
+            )
+            x("key", "Return", "space")
         filter_by("全局界面 字号")
         wait(
             "matching localized stepper",

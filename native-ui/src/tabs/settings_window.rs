@@ -68,6 +68,13 @@ impl Page {
     }
 }
 
+// Extend the scroll area into the card padding without narrowing the form.
+// The 11 px thumb hitbox then clears even right-aligned controls.
+pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+    let gutter = px(14.);
+    area.mr(-gutter).pr(gutter)
+}
+
 pub(super) struct SettingsWindow {
     pub(super) main: WindowHandle<Tabs>,
     pub(super) page: Page,
@@ -542,12 +549,7 @@ impl Render for SettingsWindow {
             let section = self.page.section();
             let card = card.when(self.help && section.editor().is_some(), |card| {
                 let id = section.fields().next().unwrap().0;
-                card.child(
-                    div()
-                        .text_size(crate::theme::ui_text(cx))
-                        .text_color(rgb(ui.muted))
-                        .child(tr(&id.spec().description)),
-                )
+                card.child(super::preferences::help_text(cx, ui).child(tr(&id.spec().description)))
             });
             match section.editor() {
                 Some(Widget::Hosts) => self.hosts.render(card, self.launchers.is_some(), cx),

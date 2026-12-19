@@ -164,18 +164,18 @@ class Composer(unittest.TestCase):
             keys("Down", "Return")
 
             def centered():
-                # At this size the two-row input spans y=718..779. The
+                # At this size the two-row input spans y=722..779. The
                 # 14 px input uses a 20 px caret centered inside the border.
                 frame = screen()
                 caret = [
                     y
-                    for y in range(719, 779)
+                    for y in range(723, 779)
                     if any(
                         frame.getpixel((x, y)) == classic.ACCENT for x in range(53, 200)
                     )
                 ]
                 return (
-                    len(caret) == 20 and abs((caret[0] - 719) - (778 - caret[-1])) <= 1
+                    len(caret) == 20 and abs((caret[0] - 723) - (778 - caret[-1])) <= 1
                 )
 
             wait("centered 14 px draft", centered)

@@ -521,8 +521,12 @@ test('compare regional glyphs and toggle programming ligatures on a phone', asyn
   await expect(operators).toHaveCSS('font-feature-settings', /ss11/);
   await specimen.getByLabel('Ligatures').uncheck();
   await expect(operators).toHaveCSS('font-feature-settings', /calt.*0/);
+  await expect(specimen).toContainText('eight parts of GladTerm');
   await specimen.getByRole('link', { name: 'Explore typography settings' }).click();
   await expect(page.locator('article #fonts--layout')).toBeInViewport();
+  const roles = page.getByRole('table').filter({ hasText: 'Font role' }).locator('tbody tr');
+  await expect(roles).toHaveCount(8);
+  await expect(roles.filter({ hasText: 'Tool panes' })).toHaveCount(1);
 });
 
 test('follow the system until a visitor chooses a site theme, independently of the palette demo', async ({
@@ -649,9 +653,20 @@ test('change the homepage language while keeping documentation in English', asyn
     await page.locator('#theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
-    if (locale === 'zh-Hant') {
-      await expect(page.locator('h1')).toContainText('終端');
-      await expect(page.locator('#fonts')).toContainText('字型');
+    if (locale === 'zh' || locale === 'zh-Hant') {
+      const term = locale === 'zh' ? '定制' : '自訂';
+      const headline = locale === 'zh' ? '可定制终端' : '可自訂終端';
+      await expect(page.locator('h1')).toContainText(headline);
+      await expect(page.locator('#primary a[href$="#customize"]')).toHaveText(term);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+        'content',
+        new RegExp(term + 'Linux'),
+      );
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+        'content',
+        new RegExp(headline),
+      );
+      if (locale === 'zh-Hant') await expect(page.locator('#fonts')).toContainText('字型');
     }
   }
   await page.locator('header summary').click();

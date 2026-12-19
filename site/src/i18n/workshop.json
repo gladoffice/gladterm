@@ -154,12 +154,12 @@
     "端末では演算子の文字を分けて表示し、エディターではつなげて表示できます。合字を切り替えて、各フォントで!=と=>がどう見えるか確認できます。コピーすると元の文字が保たれます。",
     "터미널에서는 연산자 문자를 따로 표시하고 편집기에서는 연결해 표시할 수 있습니다. 합자를 켜고 끄면서 글꼴마다 !=와 =>가 어떻게 보이는지 확인하세요. 복사하면 원래 문자가 그대로 유지됩니다."
   ],
-  "Choose a font, two ordered fallbacks, size and ligatures independently for seven parts of GladTerm, from Chat to the status bar.": [
-    "Du Chat à la barre d’état, réglez séparément la police, les deux polices de secours dans l’ordre souhaité, la taille et les ligatures pour sept zones de GladTerm.",
-    "Elige la fuente, dos fuentes alternativas en orden de preferencia, el tamaño y las ligaduras para cada una de las siete áreas de GladTerm, desde Chat hasta la barra de estado.",
-    "从对话到状态栏，GladTerm的七个区域都可以单独设置字体、两种依次使用的备用字体、字号和连字。",
-    "チャットからステータスバーまで、GladTermの7つの領域ごとに、フォント、優先順を指定した2つの代替フォント、文字サイズ、合字を設定できます。",
-    "채팅부터 상태 표시줄까지 GladTerm의 일곱 영역에서 글꼴, 두 대체 글꼴의 우선순위, 글자 크기, 합자 사용 여부를 각각 설정할 수 있습니다."
+  "Choose a font, two ordered fallbacks, size and ligatures independently for eight parts of GladTerm, from Chat to the status bar.": [
+    "Du Chat à la barre d’état, réglez séparément la police, les deux polices de secours dans l’ordre souhaité, la taille et les ligatures pour huit zones de GladTerm.",
+    "Elige la fuente, dos fuentes alternativas en orden de preferencia, el tamaño y las ligaduras para cada una de las ocho áreas de GladTerm, desde Chat hasta la barra de estado.",
+    "从对话到状态栏，GladTerm的八个区域都可以单独设置字体、两种依次使用的备用字体、字号和连字。",
+    "チャットからステータスバーまで、GladTermの8つの領域ごとに、フォント、優先順を指定した2つの代替フォント、文字サイズ、合字を設定できます。",
+    "채팅부터 상태 표시줄까지 GladTerm의 여덟 영역에서 글꼴, 두 대체 글꼴의 우선순위, 글자 크기, 합자 사용 여부를 각각 설정할 수 있습니다."
   ],
   "For CJK text, choose from five regional forms of Source Han Sans and fine-tune spacing and two-column alignment.": [
     "Pour les textes en chinois, japonais et coréen, choisissez l’une des cinq variantes régionales de Source Han Sans et ajustez l’espacement et l’alignement sur deux colonnes.",

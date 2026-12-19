@@ -19,7 +19,10 @@ for (const catalog of Object.values(catalogs)) {
     rows.set(source, translations);
   }
 }
-const simplified = Array.from(rows.values(), (row) => row[columns.indexOf('zh')]);
+// Use the Taiwan software term for “customize” before OpenCC converts the text.
+const simplified = Array.from(rows.values(), (row) =>
+  row[columns.indexOf('zh')].replaceAll('定制', '自订'),
+);
 const traditional = JSON.parse(
   execFileSync('opencc', ['-c', 's2twp.json'], {
     input: JSON.stringify(simplified),

@@ -9,6 +9,7 @@ on:
       - assets/command-palette.svg
       - LICENSE
       - assets/gladterm.svg
+      - assets/gladterm-horizontal.svg
       - licenses/theme-licenses.txt
       - native-ui/src/theme/builtins.json
       - examples/window.lua
@@ -17,17 +18,22 @@ on:
   push:
     branches: [main]
     paths: *inputs
+  workflow_run:
+    workflows: ['Linux preview packages']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: website-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   site:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    concurrency:
+      group: website-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -37,6 +43,7 @@ jobs:
       ASTRO_TELEMETRY_DISABLED: '1'
       WRANGLER_SEND_METRICS: 'false'
     steps:
+      # On workflow_run, checkout uses the default branch, not the package tag.
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -51,8 +58,24 @@ jobs:
       - run: bun run build
       - run: bun run playwright install --with-deps --only-shell chromium
       - run: bun run test
-      - name: Deploy the tested site to Cloudflare Pages
+      - name: Check that the Linux downloads are public
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        id: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          links=$(grep -oE 'https://github.com/[^"]+/releases/download/[^"]+' dist/index.html)
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .assets[] | select(.state == "uploaded") | .browser_download_url')
+          while read -r link; do
+            if ! grep -Fxq "$link" <<< "$published"; then
+              echo "::notice::Keeping the current site live until $link is published."
+              exit 0
+            fi
+          done <<< "$links"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Deploy the tested site to Cloudflare Pages
+        if: steps.downloads.outputs.ready == 'true'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

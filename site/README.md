@@ -31,7 +31,9 @@ bun run test
 
 The tests serve `dist/` locally on port 4392. They check navigation, keyboard controls, offline assets, the interactive previews and the metadata and links that readers and crawlers receive. Check the home and guide sharing images at thumbnail size when editing the layout.
 
-The [website workflow](../.github/workflows/site.yml) tests pull requests and deploys a passing main build to the GladTerm Cloudflare Pages project. It reads the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN`. Set the public origin in `astro.config.mjs` so previews and production use the same canonical URLs.
+The [website workflow](../.github/workflows/site.yml) tests pull requests and changes to `main`. Before deploying to Cloudflare Pages, it checks that all three download links on the built homepage match public GitHub release assets. When a version bump lands before the packages, the current site stays live. A successful [tagged Linux release](../.github/workflows/preview.yml) automatically triggers a new build and test of `main`. To retry a deployment, run **Website** manually on `main`.
+
+Deployment reads the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN`. Set the public origin in `astro.config.mjs` so previews and production use the same canonical URLs.
 
 ## Update the interactive workspace
 

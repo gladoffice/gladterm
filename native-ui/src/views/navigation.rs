@@ -471,7 +471,7 @@ impl Views {
     }
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
-        if (self.root != folder.root || folder.file.is_some())
+        if self.root != folder.root
             && let Some(kind) = self.guard_edit(cx)
         {
             if visit == Visit::Follow {

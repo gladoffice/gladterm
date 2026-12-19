@@ -1,0 +1,212 @@
+//! Hold the requested operation until the editor is safe to leave.
+use super::{Item, Panel, Tabs, msg, tr};
+use crate::{
+    theme::Theme,
+    views::{Kind, Views},
+};
+use gpui::{
+    Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Window, div,
+    prelude::*, rgb,
+};
+
+type Continue = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
+
+pub(in crate::tabs) struct Unsaved {
+    next: Continue,
+    views: Entity<Views>,
+    focus: usize,
+    saving: Option<Subscription>,
+}
+
+const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];
+
+impl Tabs {
+    pub(in crate::tabs) fn unsaved_editor(&self, cx: &gpui::App) -> bool {
+        self.docks
+            .views
+            .as_ref()
+            .is_some_and(|v| v.read(cx).editor_protected(cx))
+    }
+
+    pub(in crate::tabs) fn ask_save(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let views = self.docks.views.clone().unwrap();
+        if views.read(cx).editor_composing(cx) {
+            self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+            return;
+        }
+        let saving = views.read(cx).editor_saving();
+        self.present(
+            Panel::Unsaved(Unsaved {
+                next: Box::new(next),
+                views,
+                focus: 2,
+                saving: None,
+            }),
+            w,
+            cx,
+        );
+        if saving {
+            self.resolve_edits(2, w, cx);
+        }
+    }
+
+    pub(super) fn resolve_edits(&mut self, action: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Unsaved(prompt)) = &mut self.panel else {
+            return;
+        };
+        if prompt.saving.is_some() {
+            return;
+        }
+        if action == 0 {
+            self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+            return;
+        }
+        if action == 2 {
+            prompt.saving = Some(cx.observe_in(&prompt.views, w, |tabs, views, w, cx| {
+                if views.read(cx).editor_saving() {
+                    return;
+                }
+                if let Some(Panel::Unsaved(prompt)) = &mut tabs.panel {
+                    prompt.saving = None;
+                    if views.read(cx).editor_protected(cx) {
+                        cx.notify();
+                    } else {
+                        tabs.continue_close(w, cx);
+                    }
+                }
+            }));
+            prompt.views.update(cx, |v, cx| v.save(cx));
+            cx.notify();
+            return;
+        }
+        self.continue_close(w, cx);
+    }
+
+    fn continue_close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Panel::Unsaved(prompt)) = self.panel.take() {
+            (prompt.next)(self, w, cx);
+        }
+    }
+
+    pub(super) fn edits_key(
+        &mut self,
+        event: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        w.prevent_default();
+        let Some(Panel::Unsaved(prompt)) = &mut self.panel else {
+            return;
+        };
+        if !w.is_window_active() || event.is_held || prompt.saving.is_some() {
+            return;
+        }
+        let key = &event.keystroke;
+        if key.key == "s" && key.modifiers == Modifiers::secondary_key(cx) {
+            return self.resolve_edits(2, w, cx);
+        }
+        if key.modifiers != Modifiers::none()
+            && !(key.key == "tab" && key.modifiers == Modifiers::shift())
+        {
+            return;
+        }
+        match key.key.as_str() {
+            "escape" => self.resolve_edits(0, w, cx),
+            "tab" | "left" | "right" => {
+                let step = if key.modifiers.shift || key.key == "left" {
+                    ACTIONS.len() - 1
+                } else {
+                    1
+                };
+                prompt.focus = (prompt.focus + step) % ACTIONS.len();
+                cx.notify();
+            }
+            "enter" | "space" => {
+                let action = prompt.focus;
+                self.resolve_edits(action, w, cx);
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn render_unsaved(&self, prompt: &Unsaved, card: Div, cx: &Context<Self>) -> Div {
+        let ui = Theme::get(cx).ui();
+        let views = prompt.views.read(cx);
+        let path = views.file().unwrap();
+        let heading = msg("Save changes to {}?", &[&crate::views::filename(path)]);
+        let busy = prompt.saving.is_some();
+        let mut detail = div().id("save-detail").min_h_0().overflow_y_scroll().child(
+            div()
+                .text_color(rgb(ui.muted))
+                .child(crate::views::display_path(path)),
+        );
+        if busy {
+            detail = detail.child(div().mt_2().child(tr("Saving…")));
+        } else {
+            detail = detail
+                .child(
+                    div()
+                        .mt_2()
+                        .child(tr("Changes you haven’t saved will be discarded.")),
+                )
+                .when_some(views.editor_error(), |div, error| {
+                    div.child(
+                        gpui::div()
+                            .mt_2()
+                            .text_color(rgb(ui.error))
+                            .child(error.to_owned()),
+                    )
+                });
+        }
+        card.child(
+            div()
+                .flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(heading),
+                )
+                .when(!busy, |row| row.child(Self::panel_close(cx))),
+        )
+        .child(detail)
+        .when(!busy, |card| {
+            card.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .items_center()
+                    .gap_2()
+                    .children(ACTIONS.into_iter().enumerate().map(|(i, label)| {
+                        super::super::picker::button(ui, label)
+                            .border_2()
+                            .border_color(if prompt.focus == i {
+                                rgb(ui.link)
+                            } else {
+                                gpui::rgba(0)
+                            })
+                            .when(i == 1, |b| b.text_color(rgb(ui.error)))
+                            .when(i == 2, |b| {
+                                b.bg(rgb(ui.accent))
+                                    .text_color(rgb(ui.on_accent))
+                                    .hover(|s| s.bg(rgb(ui.accent_hover)))
+                            })
+                            .on_click(
+                                cx.listener(move |tabs, _, w, cx| tabs.resolve_edits(i, w, cx)),
+                            )
+                    })),
+            )
+        })
+    }
+}

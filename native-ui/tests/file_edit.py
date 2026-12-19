@@ -580,34 +580,115 @@ class FileEdit(ProjectDesktop):
             check_hex("00 41 47 6C 61 64 21 21")
             self.done()
 
-    def save_guarded_file(self):
-        wait("unsaved edit warning", error_message)
-        keys("ctrl+s")  # The editor must regain keyboard focus.
-        wait("protected edits saved", lambda: self.source.read_text() == "fn kept() {}")
+    def cancel_close_and_save(self, wid):
+        title(wid, "Unsaved changes")
+        keys("Escape")
+        title(wid, f"Session {self.sid}")
         check_draft("fn kept() {}")
+        keys("ctrl+s")
+        wait("protected edits saved", lambda: self.source.read_text() == "fn kept() {}")
         self.done()
 
     def test_dirty_file_survives_file_change_and_last_tab_close(self):
-        with self.project_window():
+        with self.project_window() as wid:
             self.edit_code()
             paste("fn kept() {}")
-            click(58, file_row(2))  # A different file
-            wait("blocked file change", error_message)
-            click(185, 31)  # Last tab's close button
-            self.save_guarded_file()
+            click(58, file_row(2))
+            title(wid, "Unsaved changes")
+            keys("Escape")
+            title(wid, f"Session {self.sid}")
+            click(185, 31)
+            self.cancel_close_and_save(wid)
 
     def test_dirty_file_survives_end_all(self):
         with self.project_window() as wid:
             self.edit_code()
             paste("fn kept() {}")
-            click(407, 323)  # Use terminal shortcuts while the draft is open.
+            click(407, 323)
             keys("ctrl+shift+o")
             title(wid, "Sessions")
             keys("alt+Delete")
             title(wid, "End all")
             keys("y")
+            self.cancel_close_and_save(wid)
+
+    def test_editor_close_saves_or_discards_before_reopening(self):
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn saved() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            capture_view("unsaved-editor")
+            keys("Return")
+            wait("saved file", lambda: self.source.read_text() == "fn saved() {}")
             title(wid, f"Session {self.sid}")
-            self.save_guarded_file()
+            click(58, file_row(1))
+            wait("editor reopened", lambda: text_at((640, 140, 733, 162)))
+            check_draft("fn saved() {}")
+            paste("fn discard_me() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")
+            title(wid, f"Session {self.sid}")
+            click(58, file_row(1))
+            wait("editor reopened again", lambda: text_at((640, 140, 733, 162)))
+            check_draft("fn saved() {}")
+            self.assertEqual(self.source.read_text(), "fn saved() {}")
+            click(380, 380)
+
+    def test_window_close_asks_about_file_before_terminal_sessions(self):
+        from sessions import close_window
+
+        original = self.source.read_text()
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn pending() {}")
+            close_window(wid)
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")
+            title(wid, "Close window")
+            keys("Escape")
+            title(wid, f"Session {self.sid}")
+            self.assertEqual(self.source.read_text(), original)
+            click(660, 148)
+            check_draft("fn pending() {}")
+            close_window(wid)
+            title(wid, "Unsaved changes")
+            keys("Return")
+            title(wid, "Close window")
+            self.assertEqual(self.source.read_text(), "fn pending() {}")
+            keys("Escape")
+            click(380, 380)
+
+    def test_failed_save_during_close_keeps_local_and_external_versions(self):
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn local() {}")
+            self.source.write_text("fn external() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            keys("Return")
+            wait(
+                "save error inside prompt",
+                lambda: count((255, 178, 181), (195, 365, 740, 520)) > 2,
+            )
+            capture_view("unsaved-conflict")
+            keys("Escape")
+            title(wid, f"Session {self.sid}")
+            check_draft("fn local() {}")
+            self.assertEqual(self.source.read_text(), "fn external() {}")
+            click(380, 380)
+
+    def test_opening_another_file_waits_for_editor_save(self):
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn saved() {}")
+            click(58, file_row(2))
+            title(wid, "Unsaved changes")
+            keys("Return")
+            wait("next file opened", hex_address)
+            self.assertEqual(self.source.read_text(), "fn saved() {}")
+            click(380, 380)
 
     def test_save_refuses_to_drop_extended_attributes(self):
         original = self.source.read_bytes()

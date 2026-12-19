@@ -121,8 +121,8 @@ impl Tabs {
             Confirm::EndAll(targets) => (false, targets.end),
             Confirm::End(i) => (false, vec![list.entries[i].id]),
         };
-        self.present(Panel::Busy, w, cx);
         if attach {
+            self.present(Panel::Busy, w, cx);
             self.attach_sessions(route, instance, ids, w, cx);
         } else {
             self.end_sessions(route, instance, ids, w, cx);
@@ -206,10 +206,14 @@ impl Tabs {
                 let page = page.read(cx);
                 page.route == route && ids.contains(&page.view.id)
             })
-            && self.guard_editor(w, cx)
+            && self.unsaved_editor(cx)
         {
-            return;
+            return self.ask_save(w, cx, move |tabs, w, cx| {
+                tabs.discard_editor(cx);
+                tabs.end_sessions(route, instance, ids, w, cx);
+            });
         }
+        self.present(Panel::Busy, w, cx);
         let commands = ids
             .into_iter()
             .map(|id| {

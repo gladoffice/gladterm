@@ -155,6 +155,29 @@ class Panes(unittest.TestCase):
                 lambda: "\n133\n" in self.output(2),
             )
 
+    def test_end_all_waits_for_the_file_save(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files in the left dock", src_folder)
+            path = Path("README.md")
+            click(58, file_row(1))
+            check_draft(path.read_text())
+            x("type", "changed")
+            check_draft("changed")
+            click(407, 323)
+            keys("ctrl+shift+o")
+            title(wid, "Sessions")
+            keys("alt+Delete")
+            title(wid, "End all")
+            keys("y")
+            title(wid, "Unsaved changes")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+            self.assertEqual(path.read_text(), "# GladTerm\n")
+            keys("Return")
+            wait("all sessions ended", lambda: not self.api.call("list")["sessions"])
+            self.assertEqual(path.read_text(), "changed")
+
     def test_drag_editor_across_docks_and_into_a_split_keeps_draft(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -404,7 +427,9 @@ class Panes(unittest.TestCase):
             wait("only the shell visible", lambda: self.size(1) == (90, 38))
             keys("ctrl+shift+z")
             wait("tools restored", lambda: src_folder(473))
-            click(924, 480)  # Closing the unsaved Editor returns focus to it.
+            click(924, 480)
+            title(wid, "Unsaved changes")
+            keys("Escape")
             title(wid, "Editor")
             self.assertEqual(path.read_text(), "# GladTerm\n")
             keys("ctrl+s")

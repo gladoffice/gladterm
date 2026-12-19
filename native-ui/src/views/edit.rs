@@ -313,7 +313,24 @@ impl Views {
         }
     }
 
-    fn save(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn editor_saving(&self) -> bool {
+        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit))) if edit.saving.is_some())
+    }
+
+    pub(crate) fn editor_error(&self) -> Option<&str> {
+        match self.pages.get(&Kind::Editor) {
+            Some(Load::Ready(Page::Editor(edit))) => edit.error.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn discard_editor(&mut self, cx: &mut Context<Self>) {
+        if self.editor_protected(cx) {
+            self.refresh(Kind::Editor, cx);
+        }
+    }
+
+    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
         let root = self.root.clone();
         let Some(path) = self.file.clone() else {
             return;

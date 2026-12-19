@@ -1,5 +1,6 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
 mod batch;
+mod edits;
 mod sessions;
 use super::{Access, Close, Route, Tabs, docks::Item, wire};
 use crate::i18n::{msg, tr};
@@ -19,6 +20,7 @@ pub(super) enum Panel {
     SaveFailed(String),
     ConfirmSessions(Confirm, &'static str),
     ChooseClose(super::close::Choice),
+    Unsaved(edits::Unsaved),
     DiscardWindow(usize),
     Detach(super::close::Detach),
     EndTab(std::collections::HashSet<u64>),
@@ -38,6 +40,7 @@ impl Panel {
             Self::SaveFailed(_) => "GladTerm · Save failed",
             Self::ConfirmSessions(_, title) => title,
             Self::ChooseClose(choice) => choice.title(),
+            Self::Unsaved(_) => "GladTerm · Unsaved changes",
             Self::EndTab(_) => "GladTerm · End session",
             Self::Detach(request) if request.drafts == 0 => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
@@ -79,6 +82,7 @@ impl Tabs {
             .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, w, cx| match &tabs.panel {
                 Some(Panel::ConfirmSessions(..)) => tabs.cancel_confirmation(w, cx),
+                Some(Panel::Unsaved(_)) => tabs.resolve_edits(0, w, cx),
                 _ => tabs.show(w, cx),
             }))
             .child(crate::icon!("x", 16.))
@@ -101,7 +105,9 @@ impl Tabs {
     }
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.dialog.is_some() || matches!(self.panel, Some(Panel::ChooseClose(_))) {
+        if self.dialog.is_some()
+            || matches!(self.panel, Some(Panel::ChooseClose(_) | Panel::Unsaved(_)))
+        {
             return false;
         }
         // A pending claim, release or new tab can change the layout we're
@@ -110,9 +116,18 @@ impl Tabs {
             self.present(Panel::Closing, window, cx);
             return false;
         }
-        if self.guard_editor(window, cx) {
+        if self.unsaved_editor(cx) {
+            self.ask_save(window, cx, |tabs, w, cx| {
+                if tabs.close_after_edits(w, cx) {
+                    w.remove_window();
+                }
+            });
             return false;
         }
+        self.close_after_edits(window, cx)
+    }
+
+    fn close_after_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
         {
@@ -528,6 +543,9 @@ impl Tabs {
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::Unsaved(_))) {
+            return self.edits_key(key, window, cx);
+        }
         if matches!(self.panel, Some(Panel::ChooseClose(_))) {
             return self.close_choice_key(key, window, cx);
         }
@@ -671,6 +689,7 @@ impl Tabs {
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
             Panel::ChooseClose(choice) => self.render_close_choice(choice, card, cx),
+            Panel::Unsaved(prompt) => self.render_unsaved(prompt, card, cx),
             Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
             Panel::ConfirmSessions(kind, _) => {

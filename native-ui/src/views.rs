@@ -82,6 +82,9 @@ pub(crate) enum Follow {
 }
 
 pub(crate) struct Cd(pub PathBuf);
+pub(crate) struct OpenFile(pub PathBuf);
+impl EventEmitter<OpenFile> for Views {}
+
 pub(crate) struct ReturnFocus;
 impl EventEmitter<Cd> for Views {}
 impl EventEmitter<ReturnFocus> for Views {}
@@ -273,8 +276,12 @@ impl Views {
 
     fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.cancel_navigation();
-        if let Some(active) = self.guard_edit(cx) {
-            return cx.emit(active);
+        if self.editor_protected(cx) {
+            self.restore_file_address(cx);
+            if self.file.as_ref() == Some(&path) {
+                return cx.emit(Kind::Editor);
+            }
+            return cx.emit(OpenFile(path));
         }
         self.restore_file(path, cx);
         cx.emit(Kind::Editor);
@@ -704,11 +711,11 @@ fn widest_row(rows: &[Row]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
-fn filename(path: &Path) -> String {
+pub(crate) fn filename(path: &Path) -> String {
     display_path(Path::new(path.file_name().unwrap_or(path.as_os_str())))
 }
 
-fn display_path(path: &Path) -> String {
+pub(crate) fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "�")
 }
 

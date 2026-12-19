@@ -10,7 +10,7 @@ use super::{
 use crate::{
     dock_plugin::PluginView,
     i18n::tr,
-    views::{Cd, Kind, ReturnFocus, Views},
+    views::{Cd, Kind, OpenFile, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
 use std::{collections::HashMap, path::PathBuf};
@@ -127,7 +127,7 @@ pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
     reopen: Option<PathBuf>,
-    views: Option<Entity<Views>>,
+    pub(super) views: Option<Entity<Views>>,
     files_focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
@@ -483,8 +483,11 @@ impl Tabs {
             }
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
-                if view == Item::Builtin(Kind::Editor) && self.guard_editor(w, cx) {
-                    return;
+                if view == Item::Builtin(Kind::Editor) && self.unsaved_editor(cx) {
+                    return self.ask_save(w, cx, move |tabs, w, cx| {
+                        tabs.discard_editor(cx);
+                        tabs.change_dock(Change::Close(side, i), w, cx);
+                    });
                 }
                 let dock = &mut self.docks.slots[side as usize];
                 if let Item::Plugin(name) = &view {
@@ -524,6 +527,17 @@ impl Tabs {
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, cd: &Cd, w, cx| {
                 tabs.change_terminal_directory(&cd.0, w, cx)
+            })
+            .detach();
+            cx.subscribe_in(&views, w, |tabs, views, file: &OpenFile, w, cx| {
+                if tabs.panel.is_none() {
+                    let path = file.0.clone();
+                    let views = views.clone();
+                    tabs.ask_save(w, cx, move |tabs, w, cx| {
+                        views.update(cx, |v, cx| v.restore_file(path, cx));
+                        tabs.open_tool(Item::Builtin(Kind::Editor), w, cx);
+                    });
+                }
             })
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, kind: &Kind, w, cx| {
@@ -820,17 +834,10 @@ impl Tabs {
         }
     }
 
-    pub(super) fn guard_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(kind) = self
-            .docks
-            .views
-            .as_ref()
-            .and_then(|v| v.update(cx, |v, cx| v.guard_edit(cx)))
-        else {
-            return false;
-        };
-        self.open_tool(Item::Builtin(kind), w, cx);
-        true
+    pub(super) fn discard_editor(&self, cx: &mut Context<Self>) {
+        if let Some(views) = &self.docks.views {
+            views.update(cx, |v, cx| v.discard_editor(cx));
+        }
     }
 
     /// Give a canceled copy time to remove its partial files. A hung network

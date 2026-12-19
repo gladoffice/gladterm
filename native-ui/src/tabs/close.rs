@@ -199,14 +199,22 @@ impl Tabs {
                 keys.insert(id);
             });
         }
-        let closes_editor = keys
-            .iter()
-            .any(|key| matches!(self.tools.get(key), Some(Item::Builtin(Kind::Editor))));
-        if (closes_editor || keys.len() == self.pages.len() + self.tools.len())
-            && self.guard_editor(w, cx)
-        {
-            return;
+        if self.closes_editor(&keys) && self.unsaved_editor(cx) {
+            return self.ask_save(w, cx, move |this, w, cx| {
+                this.close_after_editor(target, tabs, keys, w, cx)
+            });
         }
+        self.close_after_editor(target, tabs, keys, w, cx);
+    }
+
+    fn close_after_editor(
+        &mut self,
+        target: Close,
+        tabs: Vec<usize>,
+        keys: HashSet<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if matches!(target, Close::EndTab(_)) {
             return self.present(Panel::EndTab(keys), w, cx);
         }
@@ -256,7 +264,19 @@ impl Tabs {
         );
     }
 
+    fn closes_editor(&self, keys: &HashSet<u64>) -> bool {
+        keys.len() == self.pages.len() + self.tools.len()
+            || keys
+                .iter()
+                .any(|key| matches!(self.tools.get(key), Some(Item::Builtin(Kind::Editor))))
+    }
+
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        // A later session prompt can still be canceled. Discard only once
+        // the user has committed to closing the affected views.
+        if self.closes_editor(keys) {
+            self.discard_editor(cx);
+        }
         self.remove_pages(keys, w, cx);
         self.finish_pending(None, w, cx);
     }

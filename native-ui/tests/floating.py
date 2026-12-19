@@ -21,6 +21,37 @@ from workspace import palette, send
 
 
 class FloatingPanels(Desktop):
+    def test_about_actions_target_the_original_workspace(self):
+        self.shell()
+        with self.window():
+            parent = x("getwindowfocus")
+
+            def about(*, search):
+                x("key", "ctrl+comma")
+                settings = settings_window(parent)
+                x("windowmove", settings, 0, 0)
+                if search:
+                    x("key", "ctrl+f")
+                    x("type", "documentation")
+                    x("key", "Return")
+                else:
+                    x("key", "ctrl+9")
+                wait(
+                    "About shows the welcome logo",
+                    lambda: count((255, 90, 95), (420, 248, 490, 318)) > 60,
+                )
+
+            about(search=False)
+            click(490, 362)
+            return_to_main(parent)
+            title(f"Session {self.sid + 1}")
+            self.addCleanup(self.api.call, "close", id=self.sid + 1)
+            about(search=True)
+            click(641, 362)
+            return_to_main(parent)
+            title("Sessions")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+
     def test_dragging_panels_keeps_both_docks_and_live_output(self):
         fd = self.output_trigger()
         self.enterContext(chdir(Path.home()))

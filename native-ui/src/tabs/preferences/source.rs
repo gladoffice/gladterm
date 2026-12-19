@@ -13,11 +13,11 @@ pub(in crate::tabs) struct Source {
 impl Page {
     pub(in crate::tabs) fn source_name(self) -> &'static str {
         match self {
-            Self::Appearance | Self::Language | Self::Terminal | Self::Fonts => "settings.json",
             Self::Keys => "keys.json",
             Self::Hosts => "hosts.json",
             Self::Acp => "acp.json",
             Self::Plugins => "plugins/",
+            _ => "settings.json",
         }
     }
 }

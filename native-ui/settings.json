@@ -56,7 +56,8 @@
         { "items": ["close_tab", "close_window"], "top": 8, "wrap": true },
         { "items": ["confirm_running"], "top": 8 }
       ]
-    }
+    },
+    { "id": "about", "title": "About", "icon": "info", "rows": [{ "items": ["about"] }] }
   ],
   "fields": {
     "mode": {
@@ -259,6 +260,10 @@
       "title": "Plugins", "description": "Install or launch a Chat adapter.",
       "type": "plugins", "value": "plugins", "keywords": "extensions adapters 插件 扩展",
       "parts": ["Install / update…", "Paste path", "Open Chat tab", "Install plugin", "Update plugin"]
+    },
+    "about": {
+      "title": "GladTerm", "description": "Visit the homepage, read the documentation or check for new releases.",
+      "type": "about", "value": "", "keywords": "version releases homepage documentation github 版本 发行 主页 文档"
     },
     "bindings": {
       "title": "Keyboard shortcuts", "description": "Find a command and change its shortcut.",

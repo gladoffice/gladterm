@@ -44,6 +44,7 @@ pub enum Icon {
     Plug,
     Keyboard,
     Terminal,
+    Info,
 }
 
 #[derive(Deserialize, Default)]
@@ -75,6 +76,7 @@ pub enum Widget {
     Hosts,
     Plugins,
     Shortcuts,
+    About,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -125,9 +127,11 @@ impl Section {
     pub fn editor(&self) -> Option<Widget> {
         let (id, _) = self.fields().next()?;
         match id.spec().widget {
-            kind @ (Widget::Acp | Widget::Hosts | Widget::Plugins | Widget::Shortcuts) => {
-                Some(kind)
-            }
+            kind @ (Widget::Acp
+            | Widget::Hosts
+            | Widget::Plugins
+            | Widget::Shortcuts
+            | Widget::About) => Some(kind),
             _ => None,
         }
     }

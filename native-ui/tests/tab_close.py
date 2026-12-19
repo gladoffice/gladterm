@@ -38,7 +38,7 @@ def exercise(api, wid):
         wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
         wait(
             "GladTerm smile in the empty workspace",
-            lambda: count((255, 90, 95), (320, 390, 390, 465)) > 60,
+            lambda: count((255, 90, 95), (320, 351, 390, 427)) > 60,
         )
         attached()
 
@@ -63,6 +63,13 @@ def exercise(api, wid):
         click(720, wait("confirm close tabs", confirm_y) + 10)
 
     title(wid, "Session 1")
+
+    # Partial coverage along the small smile should survive scaling to 24 px.
+    def smooth_smile():
+        pixels = screen().crop((21, 24, 35, 36)).getcolors()
+        return sum(n for n, (r, g, b) in pixels if 50 < r < 215 and r > g and r > b) > 5
+
+    wait("antialiased toolbar smile", smooth_smile)
     palette(wid, "pane.split_right", "Session 2")
     events = Path.home() / "focus"
     wait("focus left the first pane", lambda: events.read_bytes().endswith(b"\x1b[O"))
@@ -165,14 +172,14 @@ def exercise(api, wid):
     x("key", "Escape")
     empty_workspace()
 
-    click(390, 507)  # New terminal
+    click(390, 469)  # New terminal
     title(wid, "Session 13")
     attached(13)
     send("echo $((4*11))")
     wait("new terminal accepts input", lambda: "\n44\n" in visible(frame(13)))
     x("key", "ctrl+shift+w")
     empty_workspace()
-    click(545, 507)  # Show sidebar
+    click(545, 469)  # Show sidebar
     title(wid, "Sessions")
     wait("sidebar hides the welcome screen", sessions_beside_blank_workspace)
     click(103, 68)

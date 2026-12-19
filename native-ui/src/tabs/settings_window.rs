@@ -37,6 +37,7 @@ pub(super) enum Page {
     Plugins,
     Keys,
     Terminal,
+    About,
 }
 
 impl Page {
@@ -61,6 +62,7 @@ impl Page {
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
             Icon::Terminal => crate::icon!("terminal", 18.),
+            Icon::Info => crate::icon!("info", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
         }
     }
@@ -81,6 +83,7 @@ pub(super) struct SettingsWindow {
     pub(super) dialog: Option<gpui::Entity<super::dialog::Dialog>>,
     search: search::Search,
     drag: TitleDrag,
+    wordmark: super::welcome::Logo,
 }
 
 impl Tabs {
@@ -167,6 +170,7 @@ impl Tabs {
                             dialog: None,
                             search: search::Search::new(cx),
                             drag: TitleDrag::Idle,
+                            wordmark: Default::default(),
                         };
                         open(&mut s, w, cx);
                         s
@@ -241,7 +245,7 @@ impl SettingsWindow {
         match page {
             Page::Hosts => self.hosts.focus(w, cx),
             Page::Keys => self.focus_shortcuts(w, cx),
-            Page::Appearance | Page::Language | Page::Terminal | Page::Plugins => {
+            Page::Appearance | Page::Language | Page::Terminal | Page::Plugins | Page::About => {
                 w.focus(&self.focus, cx)
             }
             _ => {}
@@ -321,6 +325,12 @@ impl SettingsWindow {
         match self.page {
             Page::Keys => self.shortcut_key(e, w, cx),
             Page::Hosts => self.host_key(e, w, cx),
+            Page::About => {
+                if k.modifiers == Modifiers::default() && k.key == "escape" {
+                    self.close(w, cx);
+                    cx.stop_propagation();
+                }
+            }
             Page::Plugins => {
                 if k.modifiers == Modifiers::default() {
                     if k.key == "escape" {
@@ -404,29 +414,31 @@ impl Render for SettingsWindow {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("GladTerm · Settings")),
             )
-            .when(self.editor.source.is_none(), |bar| {
-                bar.child(
-                    action("help", tr("Help"), self.help)
-                        .child(crate::icon!("info", 18.))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.help = !s.help;
-                            cx.notify();
-                        })),
-                )
-            })
-            .child(
-                action(
-                    "source",
-                    self.page.source_name(),
-                    self.editor.source.is_some(),
-                )
-                .child(if self.page == Page::Plugins {
-                    crate::icon!("folder-open", 19.)
-                } else {
-                    crate::icon!("code-xml", 19.)
+            .when(self.page != Page::About, |bar| {
+                bar.when(self.editor.source.is_none(), |bar| {
+                    bar.child(
+                        action("help", tr("Help"), self.help)
+                            .child(crate::icon!("info", 18.))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.help = !s.help;
+                                cx.notify();
+                            })),
+                    )
                 })
-                .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
-            );
+                .child(
+                    action(
+                        "source",
+                        self.page.source_name(),
+                        self.editor.source.is_some(),
+                    )
+                    .child(if self.page == Page::Plugins {
+                        crate::icon!("folder-open", 19.)
+                    } else {
+                        crate::icon!("code-xml", 19.)
+                    })
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
+                )
+            });
         let title =
             toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
         let sidebar = div()
@@ -518,6 +530,14 @@ impl Render for SettingsWindow {
             self.editor.source_card(self.page, card, cx)
         } else if filtering {
             self.results(card, hits, cx)
+        } else if self.page == Page::About {
+            card.child(self.wordmark.welcome(
+                super::layout::Rect::from_window(w.viewport_size()),
+                crate::theme::Color(ui.panel),
+                w,
+                cx,
+                |settings, w, cx, action| settings.workspace(w, cx, action),
+            ))
         } else {
             let section = self.page.section();
             let card = card.when(self.help && section.editor().is_some(), |card| {

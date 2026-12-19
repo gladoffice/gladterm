@@ -436,90 +436,6 @@ impl Tabs {
         self.reflow(w, cx);
     }
 
-    fn welcome(&self, rect: Rect, cx: &Context<Self>) -> gpui::Div {
-        use gpui::{Image, ImageFormat, Role, img};
-        use std::sync::{Arc, LazyLock};
-
-        const SVG: &str = include_str!("../../../assets/gladterm-horizontal.svg");
-        static BLACK: LazyLock<Arc<Image>> = LazyLock::new(|| {
-            Arc::new(Image::from_bytes(ImageFormat::Svg, SVG.as_bytes().to_vec()))
-        });
-        static WHITE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-            Arc::new(Image::from_bytes(
-                ImageFormat::Svg,
-                SVG.replace("#000000", "#FFFFFF").into_bytes(),
-            ))
-        });
-
-        let theme = crate::theme::Theme::get(cx);
-        let logo = if theme.background.is_light() {
-            &BLACK
-        } else {
-            &WHITE
-        };
-        let height = 68_f32.min(rect.w * 0.18).min(rect.h * 0.25);
-        let ui = theme.ui();
-        let button = |id: &'static str, label: &'static str, icon: gpui::Div| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded_lg()
-                .px_4()
-                .py_2()
-                .line_height(crate::theme::ui_text(cx) + px(6.))
-                .cursor_pointer()
-                .child(icon)
-                .child(label)
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(28.))
-            .child(
-                img(Arc::clone(logo))
-                    .w(px(height * 147.46 / 34.))
-                    .h(px(height)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_3()
-                    .child(
-                        button(
-                            "welcome-new",
-                            tr("New terminal"),
-                            crate::icon!("terminal", 18.),
-                        )
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
-                        .on_click(
-                            cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Open, w, cx)),
-                        ),
-                    )
-                    .child(
-                        button(
-                            "welcome-sidebar",
-                            tr("Show sidebar"),
-                            crate::icon!("panel-left", 18.),
-                        )
-                        .bg(rgb(ui.control))
-                        .text_color(rgb(ui.text))
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
-                    ),
-            )
-    }
-
     fn end_drag(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
         self.drag = None;
         self.title_drag = Default::default();
@@ -544,7 +460,15 @@ impl Render for Tabs {
                         .when(
                             self.groups.is_empty()
                                 && self.docks.slots.iter().all(|slot| slot.active().is_none()),
-                            |s| s.child(self.welcome(rect, cx)),
+                            |s| {
+                                s.child(self.wordmark.welcome(
+                                    rect,
+                                    theme.background,
+                                    window,
+                                    cx,
+                                    |tabs, w, cx, action| action(tabs, w, cx),
+                                ))
+                            },
                         )
                         .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {
                             s.bg(gpui::rgba(

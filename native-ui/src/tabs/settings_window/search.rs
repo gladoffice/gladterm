@@ -151,6 +151,15 @@ impl SettingsWindow {
                 };
                 let focus = Target::Preference(control, i);
                 match spec.widget {
+                    Widget::About => {
+                        let text = format!(
+                            "{context} {} {} {}",
+                            tr("Homepage"),
+                            tr("Documentation"),
+                            env!("CARGO_PKG_VERSION")
+                        );
+                        add(&spec.title, &text, Target::Section);
+                    }
                     Widget::Acp | Widget::Hosts | Widget::Plugins | Widget::Shortcuts => {
                         add(&spec.title, &context, Target::Section);
                         for (index, part) in spec.parts.iter().enumerate() {

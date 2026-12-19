@@ -2,7 +2,7 @@
 
 Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Language** and **Ctrl+3** opens **Fonts & layout**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
-Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+8** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
+Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+9** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
 
 On the appearance and font pages, **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
 

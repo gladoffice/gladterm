@@ -80,6 +80,7 @@ pub(super) enum Control {
     Connections,
     Adapters,
     Bindings,
+    About,
     Face,
     Font,
     FontList,

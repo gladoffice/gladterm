@@ -18,6 +18,7 @@ mod settings_window;
 mod surface;
 mod titles;
 mod toolbar;
+mod welcome;
 use super::chat::Harness;
 use docks::Docks;
 use layout::{Axis, Group};
@@ -99,7 +100,8 @@ pub struct Settings {
 }
 
 pub struct Tabs {
-    logo: std::sync::Arc<gpui::Image>,
+    logo: welcome::Logo,
+    wordmark: welcome::Logo,
     launchers: Option<PathBuf>,
     primary: Route,
     temporary: bool,
@@ -153,10 +155,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut tabs = Self {
-            logo: std::sync::Arc::new(gpui::Image::from_bytes(
-                gpui::ImageFormat::Svg,
-                include_bytes!("../../assets/gladterm.svg").to_vec(),
-            )),
+            logo: Default::default(),
+            wordmark: Default::default(),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
             temporary,

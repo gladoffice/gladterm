@@ -186,7 +186,7 @@ pub(super) fn target_tab(
 }
 
 impl Tabs {
-    pub(super) fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         self.title_drag.resume(window, cx, |s| &mut s.title_drag);
         let theme = Theme::get(cx);
         let strip = theme.toolbar;
@@ -209,6 +209,9 @@ impl Tabs {
                 MouseButton::Left,
                 cx.listener(|tabs, event, w, cx| tabs.title_drag.press(event, w, cx)),
             );
+        let mark = self
+            .logo
+            .render(super::welcome::Artwork::Mark, 24., window, cx);
         let logo = || {
             let label = tr("GladTerm settings");
             div()
@@ -227,7 +230,7 @@ impl Tabs {
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(cx.listener(|this, _, w, cx| this.open_settings(Cmd::Settings, w, cx)))
                 .relative()
-                .child(gpui::img(self.logo.clone()).size(px(24.)))
+                .child(mark)
                 .when(self.board.as_ref().is_some_and(|b| b.unread() > 0), |b| {
                     b.child(
                         div()

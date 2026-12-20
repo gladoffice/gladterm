@@ -182,6 +182,7 @@ export function robot(canvas, antenna, onTarget) {
   }
   head.position.set(0.06, 0.35, 0);
   const rest = new Vector3(0.075, -0.34, 0.13);
+  const asleep = new Vector3(-0.49, -0.26, 0.13);
   const pose = rest.clone();
   const target = rest.clone();
   const release = rest.clone();
@@ -192,6 +193,44 @@ export function robot(canvas, antenna, onTarget) {
   let signalStart = -1;
   let screen;
   let cursor;
+  let sleepFace;
+
+  function faceVisible(visible) {
+    mouth.visible = visible;
+    for (const eye of eyes) eye.visible = visible;
+  }
+
+  function sleepDisplay() {
+    const display = group(head, 0, 0, 1.03);
+    const glass = material(0x0644ba, 0.72);
+    glass.emissive.setHex(0x002986);
+    plate(display, glass, 2.82, 2.63, 0.43, 0, 0.02, 0.01);
+    // Three rounded Z strokes in the same style as the chest prompt.
+    for (const [x, y, size] of [[-0.64, -0.08, 1], [0.19, 0.02, 0.7], [0.83, 0.2, 0.52]]) {
+      const z = group(display, x, y, 0.085);
+      z.scale.setScalar(size);
+      const points = [new Vector3(-0.33, 0.45), new Vector3(0.33, 0.45),
+        new Vector3(-0.33, -0.45), new Vector3(0.33, -0.45)];
+      for (let i = 1; i < points.length; i++) bar(z, white, points[i - 1], points[i], 0.088);
+    }
+    return display;
+  }
+
+  function setSleeping(sleeping) {
+    if (sleeping && !sleepFace) sleepFace = sleepDisplay();
+    if (sleepFace) sleepFace.visible = sleeping;
+    faceVisible(!sleeping);
+    if (screen) screen.visible = false;
+    signalStart = -1;
+    spring.rotation.z = 0;
+    head.position.y = 0.35;
+    tracking = false;
+    release.copy(pose);
+    target.copy(sleeping ? asleep : rest);
+    returnStart = performance.now();
+    smileStart = sleeping ? -1 : returnStart;
+    update();
+  }
 
   function signal() {
     if (!screen) {
@@ -237,12 +276,14 @@ export function robot(canvas, antenna, onTarget) {
       if (pose.distanceToSquared(target) < 1e-6) pose.copy(target);
       else update();
     } else if (returnStart >= 0) {
-      // A quick return with one small overshoot, then settle exactly at rest.
-      const t = MathUtils.clamp((now - returnStart) / 460, 0, 1) - 1;
-      pose.lerpVectors(release, rest, 1 + t * t * (2.6 * t + 1.6));
-      if (t < 0) update();
+      // Lean back gently to sleep. Spring back with a small overshoot on waking.
+      const sleeping = sleepFace?.visible;
+      const t = MathUtils.clamp((now - returnStart) / (sleeping ? 690 : 460), 0, 1);
+      const progress = sleeping ? MathUtils.smootherstep(t, 0, 1) : 1 + (t - 1) ** 2 * (2.6 * t - 1);
+      pose.lerpVectors(release, target, progress);
+      if (t < 1) update();
       else {
-        pose.copy(rest);
+        pose.copy(target);
         returnStart = -1;
       }
     }
@@ -255,8 +296,7 @@ export function robot(canvas, antenna, onTarget) {
       head.position.y = 0.35 - 0.16 * wave;
       screen.visible = elapsed >= 130 && elapsed < 1410;
       cursor.visible = elapsed % 530 < 320;
-      mouth.visible = !screen.visible;
-      for (const eye of eyes) eye.visible = !screen.visible;
+      faceVisible(!screen.visible);
       if (elapsed < 1410) update();
       else {
         spring.rotation.z = 0;
@@ -310,8 +350,8 @@ export function robot(canvas, antenna, onTarget) {
     spring.rotation.z = 0;
     head.position.y = 0.35;
     if (screen) screen.visible = false;
-    mouth.visible = true;
-    for (const eye of eyes) eye.visible = true;
+    if (sleepFace) sleepFace.visible = false;
+    faceVisible(true);
     pose.copy(rest);
     target.copy(rest);
     canvas.classList.remove('ready');
@@ -321,5 +361,5 @@ export function robot(canvas, antenna, onTarget) {
     smileStart = performance.now();
     update();
   }
-  return { aim, resize, stop, smile, signal };
+  return { aim, resize, stop, smile, signal, setSleeping };
 }

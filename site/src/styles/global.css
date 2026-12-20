@@ -113,10 +113,8 @@ svg {
   margin-inline: auto;
 }
 .row,
-nav,
 .brand,
-.btn,
-nav a {
+.btn {
   display: flex;
   align-items: center;
 }
@@ -144,7 +142,7 @@ nav a {
 .mast .brand {
   margin-right: auto;
 }
-.tools {
+#primary {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -153,7 +151,7 @@ nav a {
   position: relative;
 }
 .language summary,
-.github,
+#primary > a,
 #theme {
   display: grid;
   place-items: center;
@@ -168,7 +166,8 @@ nav a {
 }
 .language[open] summary,
 .language summary:hover,
-.github:hover,
+#primary > a:hover,
+#primary > a[aria-current],
 #theme:hover {
   color: var(--blue);
   background: var(--active);
@@ -212,34 +211,21 @@ html:not([data-theme='dark']) #theme svg:last-child {
 html[data-theme='dark'] .brand .wordmark {
   fill: #fff;
 }
-nav {
-  gap: 36px;
-  font-size: 16px;
-  font-weight: 550;
-}
-nav a,
-.menu,
 footer a {
   min-height: 44px;
   display: flex;
   align-items: center;
 }
-nav a:hover,
-nav a[aria-current],
 footer a:hover {
   color: var(--blue);
 }
 .github svg {
   width: 23px;
   height: 23px;
-  fill: currentColor;
+  fill: #000;
 }
-.menu,
-.menu[aria-expanded='false'] svg:last-child,
-.menu[aria-expanded='true'] svg:first-child,
-nav .menu-download,
-nav svg {
-  display: none;
+html[data-theme='dark'] .github svg {
+  fill: #fff;
 }
 .btn {
   justify-content: center;
@@ -290,72 +276,8 @@ footer .brand svg {
   .mast .brand svg {
     height: 29px;
   }
-  .menu {
-    display: flex;
-    order: 1;
-    justify-content: center;
-    width: 44px;
-  }
-  .tools {
+  #primary {
     gap: 0;
-  }
-  .menu {
-    border-radius: 8px;
-  }
-  .menu[aria-expanded='true'] {
-    color: var(--blue);
-    background: var(--active);
-  }
-  nav {
-    display: none;
-    position: absolute;
-    top: calc(100% - 6px);
-    right: 5.5%;
-    width: min(304px, 89%);
-    max-height: calc(100dvh - 78px);
-    overflow: auto;
-    border-radius: 14px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: 0 12px 40px #04122622;
-    padding: 8px;
-  }
-  .menu[aria-expanded='true'] + nav {
-    display: block;
-  }
-  nav svg {
-    display: block;
-    color: var(--muted);
-  }
-  nav a svg + svg {
-    margin-left: auto;
-  }
-  nav a {
-    padding: 0 14px;
-    gap: 14px;
-    min-height: 48px;
-    border-radius: 8px;
-  }
-  nav a:is(:hover, :focus-visible, [aria-current]) {
-    color: var(--blue);
-    background: var(--active);
-  }
-  nav a:is(:hover, :focus-visible, [aria-current]) svg,
-  nav .menu-download svg {
-    color: inherit;
-  }
-  nav .menu-download {
-    display: flex;
-    margin-top: 6px;
-    justify-content: center;
-    color: var(--on-blue);
-    background: var(--blue);
-    font-weight: 600;
-    gap: 9px;
-  }
-  nav .menu-download:is(:hover, :focus-visible) {
-    background: var(--hover);
-    color: var(--on-blue);
   }
   footer.row {
     gap: 6px 21px;
@@ -396,25 +318,14 @@ footer .brand svg {
     stroke-dashoffset: 0;
   }
 }
-@media (min-width: 861px) and (max-width: 1080px) {
-  nav {
-    gap: 18px;
-    font-size: 15px;
-  }
-  .mast .row {
-    gap: 15px;
-  }
-}
-
 @media (max-width: 355px) {
   .mast .brand svg {
-    height: 26px;
+    height: min(26px, 8vw);
   }
-  .tools > a,
-  .tools #theme,
-  .language summary,
-  .menu {
-    width: 39px;
+  #primary > a,
+  #theme,
+  .language summary {
+    width: min(39px, 12vw);
   }
   .mast .row {
     width: 94%;

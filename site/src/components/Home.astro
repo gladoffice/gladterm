@@ -7,7 +7,7 @@ import Demo from './Demo.astro';
 import Workshop from './Workshop.astro';
 import Downloads from './Downloads.astro';
 import linux from '../assets/linux.svg?raw';
-import { Download, BookOpen, Terminal } from 'lucide';
+import { Download, Terminal } from 'lucide';
 import { url, release, version, phase } from '../lib/links';
 import { translator } from '../lib/locales';
 const { page: home } = Astro.props;
@@ -30,6 +30,7 @@ import '../styles/landing.css';
         alt={t('GladTerm’s square-faced robot with a red smile')}
       />
       <canvas aria-hidden="true"></canvas>
+      <div class="sleep-poster" role="img" aria-label="Zzz"></div>
       <div class="antenna">
         <button type="button" aria-label={t('Tap the robot’s antenna')}>
           <Icon icon={Terminal} size={24} />
@@ -52,12 +53,10 @@ import '../styles/landing.css';
         <a class="btn" id="all-downloads" href="#download">
           <Icon icon={Download} size={18} /> {t('All platforms')}
         </a>
-        <a class="docs-link" href={url('docs/')}>
-          <Icon icon={BookOpen} size={16} /> {t('Docs')}
-        </a>
       </div>
       <div class="release-info">
         <a class="version" href={release}>v{version} ({t(phase)})</a>
+        <a href={url('docs/')}>{t('Documentation')}</a>
       </div>
     </div>
   </section>
@@ -66,6 +65,5 @@ import '../styles/landing.css';
   <Downloads locale={locale} />
 </Shell>
 <script>
-  import '../lib/mascot.js';
   import '../lib/download.js';
 </script>

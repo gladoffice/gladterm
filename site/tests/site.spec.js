@@ -111,6 +111,52 @@ test('tap the antenna to see a terminal face and the returning red smile', async
   expect((await smilePosition(page)).y).toBeGreaterThan(0);
 });
 
+test('closing the demo puts the robot to sleep until the window reopens', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: start });
+  await page.goto('/');
+  const mascot = page.locator('.mascot');
+  const antenna = mascot.getByRole('button');
+  await page.mouse.move(110, 190);
+  await expect(mascot.locator('canvas.ready')).toBeVisible({ timeout: 15000 });
+  await page.clock.pauseAt(new Date(start.getTime() + 60000));
+  // Closing during the antenna animation must also stop the blinking cursor.
+  await antenna.click();
+  await page.clock.fastForward(250);
+  await page.getByLabel('Close demo window').click();
+  const reopen = page.getByRole('button', { name: 'Reopen window' });
+  await expect(reopen).toBeInViewport();
+  await expect(antenna).toBeHidden();
+  await page.clock.fastForward(900);
+  const asleep = await mascot.screenshot();
+  const { width, height } = await sharp(asleep).metadata();
+  const size = Math.floor(width / 4);
+  const center = await sharp(asleep)
+    .extract({
+      left: Math.floor((width - size) / 2),
+      top: Math.floor(height * 0.26),
+      width: size,
+      height: size,
+    })
+    .png()
+    .toBuffer();
+  const face = await sharp(center).stats();
+  expect(face.channels[2].mean).toBeGreaterThan(face.channels[0].mean + 50);
+  await page.mouse.move(80, 450);
+  await page.clock.fastForward(1800);
+  expect((await mascot.screenshot()).equals(asleep)).toBe(true);
+  await reopen.click();
+  await page.clock.fastForward(650);
+  await expect(antenna).toBeVisible();
+  const awake = await smilePosition(page);
+  expect(awake.y).toBeGreaterThan(0);
+  await page.mouse.move(1320, 245);
+  await page.clock.runFor(240);
+  expect((await smilePosition(page)).x).toBeGreaterThan(awake.x + 30);
+});
+
 test('scroll past the robot without loading 3D, then tap to look and return on a phone', async ({
   browser,
 }) => {
@@ -166,6 +212,13 @@ test('tap through the demo with reduced motion without loading 3D or unused font
   const antenna = page.getByRole('button', { name: 'Tap the robot’s antenna' });
   await antenna.tap();
   await expect(antenna.locator('svg')).toBeVisible();
+  await page.getByLabel('Close demo window').tap();
+  const sleep = page.getByRole('img', { name: 'Zzz' });
+  await expect(sleep).toBeVisible();
+  await expect(sleep).toHaveCSS('background-image', /robot-sleep/);
+  await page.getByText('Reopen window').tap();
+  await expect(sleep).toBeHidden();
+  await expect(antenna).toBeVisible();
   await page.locator('.switch-pane [data-pane=files]').tap();
   await page.locator('.tree [data-path="src/city.rs"]').tap();
   await expect(page.getByLabel('Demo editor')).toHaveValue(/struct City/);
@@ -392,6 +445,7 @@ test('choose the current Linux packages and open their verification guide', asyn
   const release = await page.locator('.pitch .version').getAttribute('href');
   const tag = release.split('/').pop();
   await page.getByRole('link', { name: 'All platforms' }).click();
+  await expect(page.locator('#download table')).toHaveCount(1);
   const phase = readFileSync('../Cargo.toml', 'utf8').match(/^release-phase = "([^"]+)"/m)[1];
   await expect(page.locator('.pitch .version')).toHaveText(tag + ' (' + phase + ')');
   await expect(page.locator('#download .version')).toHaveText(tag + ' (' + phase + ')');
@@ -440,19 +494,23 @@ test('recommend a published Linux build only for a recognized 64-bit platform', 
     const column = page.locator('td.matched');
     await expect(column).toHaveCount(5);
     await expect(column.first()).toHaveAttribute('data-arch', arch);
+    for (const [colorScheme, tint, ink] of [
+      ['light', 'rgb(211, 248, 223)', 'rgb(16, 104, 60)'],
+      ['dark', 'rgb(20, 59, 46)', 'rgb(133, 236, 173)'],
+    ]) {
+      await page.emulateMedia({ colorScheme });
+      await expect(column.first()).toHaveCSS('background-color', tint);
+      await expect(column.first().locator('svg')).toHaveCSS('color', ink);
+      await expect(page.locator('.package td:not(.matched)').first()).not.toHaveCSS('background-color', tint);
+    }
     await expect(primary).toHaveAttribute('href', await column.first().locator('a').getAttribute('href'));
-    const docs = page.locator('.docs-link');
-    const [downloadBox, allBox, docsBox] = await Promise.all([primary, all, docs].map(link => link.boundingBox()));
-    expect(downloadBox.y).toBe(allBox.y);
-    expect(docsBox.y).toBe(allBox.y);
-    expect(docsBox.x).toBeGreaterThan(allBox.x);
-    await docs.click({ trial: true });
+    await expect(page.locator('.actions').getByRole('link')).toHaveCount(2);
+    expect((await primary.boundingBox()).y).toBe((await all.boundingBox()).y);
   }
   for (const platform of ['Linux,,', 'Linux,arm,32', 'macOS,arm,64', 'Windows,x86,64', 'Android,arm,64']) {
     await page.goto('/?' + platform);
     await expect(primary).toBeHidden();
-    await expect(page.locator('.docs-link')).toBeVisible();
-    await expect(page.locator('.actions .btn:visible')).toHaveCount(1);
+    await expect(page.locator('.actions').getByRole('link')).toHaveCount(1);
     await expect(all).toHaveAttribute('href', '#download');
     await expect(page.locator('td.matched')).toHaveCount(0);
   }
@@ -461,8 +519,7 @@ test('recommend a published Linux build only for a recognized 64-bit platform', 
 test('search the guides from a phone and jump to a specific heading', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
-  await page.getByLabel('Toggle navigation').click();
-  await page.locator('#primary').getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.locator('#primary').getByRole('link', { name: 'Documentation' }).click();
   await page.waitForURL('**/docs/', { waitUntil: 'load' });
   await page.keyboard.press('/');
   const search = page.getByRole('searchbox');
@@ -482,6 +539,7 @@ test('all generated pages and section links resolve on narrow screens', async ({
   const targets = new Set(),
     links = new Set();
   targets.add('/licenses.txt');
+  targets.add('/GladTerm-logo-kit.zip');
   for (const url of pages) {
     const res = await page.goto(url);
     expect(res.status()).toBe(200);
@@ -647,7 +705,7 @@ test('follow the system until a visitor chooses a site theme, independently of t
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(root).toHaveCSS('background-color', 'rgb(12, 19, 30)');
   await expect(studio.locator('.sample')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await page.locator('.docs-link').click();
+  await page.locator('#primary a[href="/docs/"]').click();
   await page.locator('#chapters').getByText('Appearance and themes', { exact: true }).click();
   await expect(page.locator('article')).toHaveCSS('color', 'rgb(201, 214, 232)');
   await page.reload();
@@ -675,10 +733,8 @@ test('open the English menu from mobile docs and keep the current section and th
   await expect(english).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(english).toBeHidden();
-  await page.getByLabel('Toggle navigation').click();
-  await expect(page.locator('header nav')).toBeVisible();
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-  await expect(page.locator('header nav')).toBeHidden();
+  await expect(page.locator('#primary a[href="/docs/"]')).toBeInViewport();
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await expect(page.locator('article code').first()).toHaveCSS(
     'background-color',
@@ -742,7 +798,8 @@ test('change the homepage language while keeping documentation in English', asyn
     headings.add(heading);
     await expect(page.locator('.language-list [aria-current]')).toHaveAttribute('lang', locale);
     await expect(page.locator('link[hreflang]')).toHaveCount(8);
-    await expect(page.locator('.docs-link')).toHaveAttribute('href', '/docs/');
+    const label = await page.locator('#primary a[href="/docs/"]').getAttribute('title');
+    await expect(page.locator('.release-info a[href="/docs/"]')).toHaveText(label);
     await page.locator('#theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
@@ -750,7 +807,6 @@ test('change the homepage language while keeping documentation in English', asyn
       const term = locale === 'zh' ? '定制' : '自訂';
       const headline = locale === 'zh' ? '可定制终端' : '可自訂終端';
       await expect(page.locator('h1')).toContainText(headline);
-      await expect(page.locator('#primary a[href$="#customize"]')).toHaveText(term);
       await expect(page.locator('meta[name="description"]')).toHaveAttribute(
         'content',
         new RegExp(term + 'Linux'),
@@ -764,7 +820,7 @@ test('change the homepage language while keeping documentation in English', asyn
   }
   await page.locator('header summary').click();
   await page.locator('.language-list a[lang="es"]').click();
-  await page.locator('.docs-link').click();
+  await page.locator('.release-info a[href="/docs/"]').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('article h1')).toBeVisible();
 });
@@ -822,23 +878,33 @@ test('tap the language icon on a phone and read the selected homepage', async ({
   await page.close();
 });
 
-test('navigate the compact menu without covering the language picker or losing the locale', async ({
+test('use the header and version links to read the docs on narrow and wide screens', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 680 });
-  await page.goto('/fr/');
-  const nav = page.locator('#primary');
-  const menu = page.locator('.menu');
-  await menu.click();
-  await expect(nav.getByRole('link')).toHaveCount(4);
-  await expect(nav.locator('a').last()).toBeInViewport();
-  await page.locator('.language summary').hover();
-  await expect(nav).toBeHidden();
-  await expect(page.locator('.language-list')).toBeInViewport();
-  await menu.click();
-  await expect(page.locator('.language-list')).toBeHidden();
-  await nav.locator('.menu-download').click();
-  await expect(page).toHaveURL(/fr\/#download$/);
-  await expect(page.locator('#download')).toBeInViewport();
-  await expect(nav).toBeHidden();
+  for (const width of [320, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const nav = page.locator('#primary');
+    const book = nav.getByRole('link', { name: 'Documentation', exact: true });
+    await expect(book).toHaveAttribute('title', 'Documentation');
+    await expect(book.locator('svg')).toBeVisible();
+    for (const control of [book, nav.locator('summary'), nav.locator('#theme'), nav.locator('.github')]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    const info = page.locator('.release-info');
+    const version = info.locator('.version');
+    const docs = info.getByRole('link', { name: 'Documentation', exact: true });
+    const first = await version.boundingBox();
+    const second = await docs.boundingBox();
+    expect(second.x).toBeCloseTo(first.x);
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
+    for (const key of ['font-size', 'color']) {
+      const expected = await version.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), key);
+      await expect(docs).toHaveCSS(key, expected);
+    }
+    await docs.click();
+    await expect(page).toHaveURL(/\/docs\/$/);
+    await expect(page.locator('article h1')).toBeVisible();
+  }
 });

@@ -4,7 +4,7 @@ import themeScript from '../lib/theme.js?raw';
 import Brand from './Brand.astro';
 import Icon from './Icon.astro';
 import github from '../assets/mark-github.svg?raw';
-import { Menu, X, Moon, Sun, Languages, Check, PanelsTopLeft, SlidersHorizontal, BookOpen, Download } from 'lucide';
+import { Moon, Sun, Languages, Check, BookOpen } from 'lucide';
 import { translator } from '../lib/locales';
 import { defaultLocale, homePath, languages } from '../lib/languages';
 import { url, repo } from '../lib/links';
@@ -48,26 +48,15 @@ const docs = Boolean(page?.group);
     <header class="mast">
       <div class="wrap row">
         <Brand href={root} />
-        <button
-          class="menu"
-          aria-label={t('Toggle navigation')}
-          aria-expanded="false"
-          aria-controls="primary"
-        >
-          <Icon icon={Menu} />
-          <Icon icon={X} />
-        </button>
         <nav id="primary" aria-label={t('Main')}>
-          <a href={root + '#tour'}><Icon icon={PanelsTopLeft} />{t('Features')}</a>
-          <a href={root + '#customize'}><Icon icon={SlidersHorizontal} />{t('Customize')}</a>
-          <a href={url('docs/')} aria-current={docs ? 'true' : undefined}>
-            <Icon icon={BookOpen} />{t('Docs')}
+          <a
+            href={url('docs/')}
+            aria-current={docs ? 'true' : undefined}
+            aria-label={t('Documentation')}
+            title={t('Documentation')}
+          >
+            <Icon icon={BookOpen} size={22} />
           </a>
-          <a class="menu-download" href={root + '#download'}>
-            <Icon icon={Download} />{t('All platforms')}
-          </a>
-        </nav>
-        <div class="tools">
           <details class="language">
             <summary title={languageLabel} aria-label={languageLabel}>
               <Icon icon={Languages} size={21} />
@@ -94,7 +83,7 @@ const docs = Boolean(page?.group);
           <a class="github" href={repo} target="_blank" rel="noopener" title="GitHub" aria-label="GitHub">
             <Fragment set:html={github} />
           </a>
-        </div>
+        </nav>
       </div>
     </header>
     <main id="main">
@@ -105,32 +94,26 @@ const docs = Boolean(page?.group);
       <a href={repo + '/blob/main/LICENSE'}>Apache 2.0</a>
       <a href={repo + '/issues'}>{t('Issues')}</a>
       <a href={repo + '/security/policy'}>{t('Security')}</a>
+      <a href={url('GladTerm-logo-kit.zip')} download>{t('Logo kit')} (ZIP)</a>
       <a href={url('licenses.txt')}>{t('Site licenses')}</a>
     </footer>
 
     <script>
       const language = document.querySelector<HTMLDetailsElement>('.language')!;
-      const menu = document.querySelector<HTMLButtonElement>('.menu')!;
-      const setOpen = (open: boolean) => menu.setAttribute('aria-expanded', String(open));
-      menu.addEventListener('click', () => setOpen(menu.getAttribute('aria-expanded') !== 'true'));
       const trigger = language.querySelector('summary')!;
-      const showLanguage = () => {
-        setOpen(false);
-        language.open = true;
-      };
       const options = [...language.querySelectorAll('a')];
       const closeLanguage = () => {
         if (language.contains(document.activeElement)) trigger.focus();
         language.open = false;
       };
       language.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse') showLanguage();
+        if (e.pointerType === 'mouse') language.open = true;
       });
       language.addEventListener('pointerleave', (e) => {
         if (e.pointerType === 'mouse' && !language.querySelector('a:focus-visible')) language.open = false;
       });
       trigger.addEventListener('focus', () => {
-        if (trigger.matches(':focus-visible')) showLanguage();
+        if (trigger.matches(':focus-visible')) language.open = true;
       });
       trigger.addEventListener('click', (e) => {
         // A mouse click follows hover. Keep the menu open for the selection.
@@ -155,20 +138,11 @@ const docs = Boolean(page?.group);
         e.preventDefault();
         closeLanguage();
       });
-      document.addEventListener('focusin', (e) => {
-        if (!(e.target as Element).closest('.menu, #primary')) setOpen(false);
-      });
       document.addEventListener('click', (e) => {
         if (!language.contains(e.target as Node)) language.open = false;
-        if (!menu.contains(e.target as Node)) setOpen(false);
       });
       document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        if (language.open) closeLanguage();
-        if (menu.getAttribute('aria-expanded') === 'true') {
-          setOpen(false);
-          menu.focus();
-        }
+        if (e.key === 'Escape' && language.open) closeLanguage();
       });
     </script>
   </body>

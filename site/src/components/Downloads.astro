@@ -1,12 +1,14 @@
 ---
 import { Image } from 'astro:assets';
-import { ArrowRight, ArrowUpRight, Download } from 'lucide';
+import { ArrowRight, ArrowUpRight } from 'lucide';
 import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
+import PackageTable from './PackageTable.astro';
 import { release, url, version, phase } from '../lib/links';
 import { translator } from '../lib/locales';
 
-const t = translator(Astro.props.locale);
+const { locale } = Astro.props;
+const t = translator(locale);
 const base = release.replace('/tag/', '/download/') + '/gladterm-';
 const packages = [
   ['.AppImage', t('Portable')],
@@ -15,53 +17,33 @@ const packages = [
   ['.pacman', 'Arch Linux'],
   ['.tar.gz', t('Portable archive')],
 ];
-const platforms = [
+const columns = [
   ['x64', 'x86_64', 'amd64'],
   ['ARM64', 'aarch64', 'arm64'],
-];
-
-function filename(type, arch, deb) {
-  if (type === '.pacman') return version.replace('-', '') + '-1-' + arch + '.pkg.tar.zst';
-  return version + '-linux-' + (type === '.deb' ? deb : arch) + type;
-}
+].map(([name, arch, deb]) => ({
+  name,
+  href(type: string) {
+    if (type === '.pacman') return base + version.replace('-', '') + '-1-' + arch + '.pkg.tar.zst';
+    return base + version + '-linux-' + (type === '.deb' ? deb : arch) + type;
+  },
+}));
 ---
 <section class="wrap downloads" id="download">
   <div>
     <h2>{t('Get GladTerm')}</h2>
     <p><a class="version" href={release}>v{version} ({t(phase)})</a></p>
-    <p class="muted">{t('Pick one package. The archive installs in your home directory without sudo.')}</p>
-    <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
-      {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
-    </a>
+    <slot name="instructions">
+      <p class="muted">{t('Pick one package. The archive installs in your home directory without sudo.')}</p>
+      <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
+        {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
+      </a>
+    </slot>
   </div>
   <div class="packages">
-    <table data-system="Linux" aria-label="Linux">
-      <thead>
-        <tr>
-          <th scope="col">
-            <span class="system"><Image src={tux} width={30} height={36} alt="" /> Linux</span>
-          </th>
-          {platforms.map(([name]) => <th scope="col" data-arch={name}>{name}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {packages.map(([type, hint]) => (
-          <tr class="package">
-            <th scope="row"><code>{type}</code><small>{hint}</small></th>
-            {platforms.map(([name, arch, deb]) => {
-              const label = t('Download ({package})').replace('{package}', 'Linux ' + type + ' ' + name);
-              return (
-                <td data-arch={name}>
-                  <a href={base + filename(type, arch, deb)} aria-label={label} title={label}>
-                    <Icon icon={Download} size={20} />
-                  </a>
-                </td>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <PackageTable system="Linux" {locale} {columns} {packages}>
+      <Image src={tux} width={30} height={36} alt="" />
+    </PackageTable>
+    <slot />
     <a href={url('docs/#build-and-install')}>
       {t('Build from source')} <Icon icon={ArrowUpRight} />
     </a>

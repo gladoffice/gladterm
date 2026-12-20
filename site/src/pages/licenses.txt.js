@@ -25,7 +25,7 @@ const sections = [
       ['Lucide', lucide],
       [
         'Monochrome Linux icon · https://github.com/simple-icons/simple-icons/blob/develop/icons/linux.svg',
-        'Simple Icons, CC0 1.0. Linux is a registered trademark of Linus Torvalds.',
+        'Simple Icons dedicates its collection to the public domain under CC0 1.0. Linux is a registered trademark of Linus Torvalds.',
       ],
       [
         'Tux · https://commons.wikimedia.org/wiki/File:Tux.png',
@@ -33,9 +33,20 @@ const sections = [
       ],
       [
         'GitHub mark · https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg',
-        octicons,
+        'The GitHub mark links to the GladTerm repository. GitHub is a trademark of GitHub, Inc.\n\n' +
+          octicons,
       ],
       ['Material Icon Theme 5.41.0', material],
+      [
+        'Material Icon Theme file associations',
+        [
+          'The Git and HTML5 file icons adapt these works under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).',
+          'Git Logo by Jason Long — https://git-scm.com/community/logos',
+          'HTML5 Logo by W3C — https://www.w3.org/html/logo/',
+          'Lua logo © 1998 Lua.org. Graphic design by Alexandre Nakonechnyj — https://www.lua.org/images/',
+          'Product marks identify file types and belong to their respective owners. No endorsement is implied.',
+        ].join('\n'),
+      ],
       ['Material Design Icons and Google Material Symbols', apache],
     ],
   ],

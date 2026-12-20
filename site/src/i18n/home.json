@@ -104,17 +104,7 @@
     "本文へ移動",
     "본문으로 건너뛰기"
   ],
-  "Toggle navigation": [
-    "Afficher ou masquer la navigation",
-    "Mostrar u ocultar la navegación",
-    "展开或收起导航",
-    "ナビゲーションの表示を切り替える",
-    "탐색 메뉴 열기 또는 닫기"
-  ],
   "Main": ["Principale", "Principal", "主导航", "メイン", "기본 탐색"],
-  "Features": ["Fonctions", "Funciones", "功能", "機能", "기능"],
-  "Customize": ["Personnaliser", "Personalizar", "定制", "カスタマイズ", "맞춤 설정"],
-  "Docs": ["Docs (EN)", "Docs (EN)", "文档（EN）", "文書（英語）", "문서 (영어)"],
   "Switch to dark mode": [
     "Passer au mode sombre",
     "Cambiar al modo oscuro",
@@ -131,6 +121,7 @@
   ],
   "Issues": ["Tickets", "Incidencias", "问题反馈", "イシュー", "이슈"],
   "Security": ["Sécurité", "Seguridad", "安全", "セキュリティ", "보안"],
+  "Logo kit": ["Kit de logos", "Kit de logotipos", "标志素材", "ロゴ素材", "로고 모음"],
   "Site licenses": [
     "Licences du site",
     "Licencias del sitio",

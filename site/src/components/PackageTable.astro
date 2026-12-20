@@ -1,0 +1,48 @@
+---
+import { Download } from 'lucide';
+import Icon from './Icon.astro';
+import { translator } from '../lib/locales';
+
+interface Props {
+  system: string;
+  locale?: string;
+  columns: { name: string; href?: (type: string) => string }[];
+  packages: string[][];
+}
+
+const { system, locale, columns, packages } = Astro.props;
+const t = translator(locale);
+---
+<table data-system={system} aria-label={system}>
+  <thead>
+    <tr>
+      <th scope="col">
+        <span class="system"><slot /> {system}</span>
+      </th>
+      {columns.map(({ name }) => <th scope="col" data-arch={name}>{name}</th>)}
+    </tr>
+  </thead>
+  <tbody>
+    {packages.map(([type, hint]) => (
+      <tr class="package">
+        <th scope="row"><code>{type}</code><small>{hint}</small></th>
+        {columns.map(({ name, href }) => {
+          const label = t('Download ({package})').replace('{package}', [system, type, name].join(' '));
+          return (
+            <td data-arch={name}>
+              {href ? (
+                <a href={href(type)} aria-label={label} title={label}>
+                  <Icon icon={Download} size={20} />
+                </a>
+              ) : (
+                <button disabled aria-label={label} title="Preview only">
+                  <Icon icon={Download} size={20} />
+                </button>
+              )}
+            </td>
+          );
+        })}
+      </tr>
+    ))}
+  </tbody>
+</table>

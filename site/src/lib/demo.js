@@ -1,5 +1,6 @@
 import library from '../../../native-ui/src/theme/builtins.json';
 import { setupEditor } from './demo-editor.js';
+import { setSleeping } from './mascot.js';
 
 const tour = document.querySelector('#tour');
 const messages = JSON.parse(tour.dataset.messages);
@@ -419,8 +420,9 @@ function closeWindow() {
   if (screen.classList.contains('minimized')) $('#demo-min').click();
   if (screen.classList.contains('maximized')) maximize();
   $('.window').hidden = true;
+  setSleeping(true);
   $('.restore').hidden = false;
-  $('.restore p').textContent = messages.sessionRunning.replace(
+  $('.restore span').textContent = messages.sessionRunning.replace(
     '{number}',
     state.session === 'agent' ? '1' : '2',
   );
@@ -428,6 +430,7 @@ function closeWindow() {
 }
 $('.restore button').onclick = () => {
   $('.window').hidden = false;
+  setSleeping(false);
   $('.restore').hidden = true;
   focus($('#demo-close'));
 };

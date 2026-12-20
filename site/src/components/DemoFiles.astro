@@ -21,6 +21,13 @@ const [names, extensions, folders, open] = index
         }),
       ),
   );
+// Use generic file types where a composited or recolored logo needs separate permission.
+for (const key of ['.github', '.vscode']) {
+  folders.delete(key);
+  open.delete(key);
+}
+names.set('dockerfile', ['container']);
+extensions.set('svg', ['image']);
 const svg = new Map(
   material
     .trim()

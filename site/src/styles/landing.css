@@ -32,6 +32,16 @@
 .mascot canvas:not(.ready) {
   opacity: 0;
 }
+.mascot.sleeping .antenna,
+.mascot:not(.sleeping) .sleep-poster {
+  display: none;
+}
+.mascot.sleeping:not(:has(canvas.ready)) .sleep-poster {
+  position: absolute;
+  inset: 1px 0 -1px;
+  background: url(../assets/robot-sleep.webp) center / contain no-repeat;
+}
+.mascot.sleeping img,
 .mascot:has(canvas.ready) img {
   visibility: hidden;
 }
@@ -77,32 +87,19 @@
 }
 .release-info {
   display: flex;
-  align-items: center;
-  margin-top: 3px;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 8px;
   font-size: 14px;
   color: var(--muted);
 }
 .release-info a {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 26px;
 }
 .version {
   font-variant-numeric: tabular-nums;
-}
-.docs-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  font-weight: 600;
-  padding-inline: 5px;
-  white-space: nowrap;
-}
-.docs-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 #direct-download i {
   display: flex;
@@ -113,10 +110,9 @@
 #direct-download i svg {
   width: 100%;
 }
-.docs-link, .version:hover {
-  color: var(--blue);
-}
+.release-info a:hover,
 .version:hover {
+  color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -212,6 +208,16 @@ h2 {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.packages {
+  --match-bg: #d3f8df;
+  --match-ink: #10683c;
+  --match-active: #b6f0cb;
+}
+html[data-theme='dark'] .packages {
+  --match-bg: #143b2e;
+  --match-ink: #85ecad;
+  --match-active: #1d503b;
+}
 .packages table {
   width: 100%;
   border-spacing: 0;
@@ -236,6 +242,7 @@ h2 {
 }
 .packages .system {
   display: flex;
+  min-height: 36px;
   align-items: center;
   gap: 10px;
   font-size: 21px;
@@ -246,9 +253,17 @@ h2 {
 .packages [data-arch] {
   border-left: 1px solid var(--line);
 }
-.packages .matched {
+.package td {
+  position: relative;
   color: var(--blue);
-  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.packages .matched {
+  color: var(--match-ink);
+  background: var(--match-bg);
+}
+.packages th.matched {
+  background: var(--match-active);
+  box-shadow: inset 0 3px var(--match-ink);
 }
 .package code {
   font: 600 17px/1.35 var(--mono);
@@ -259,15 +274,18 @@ h2 {
   font-size: 14px;
   color: var(--muted);
 }
-.package a {
+.package :is(a, button) {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  min-height: 68px;
-  color: var(--blue);
 }
 .package a:is(:hover, :focus-visible) {
   background: var(--active);
   outline-offset: -3px;
+}
+.package .matched a:is(:hover, :focus-visible) {
+  background: var(--match-active);
 }
 .packages > a {
   display: flex;
@@ -333,7 +351,7 @@ h2 {
   .packages {
     margin-top: 24px;
   }
-  .version {
+  .release-info {
     font-size: 13px;
   }
 }
@@ -415,9 +433,6 @@ h2 {
   .actions .btn {
     padding-inline: 9px;
     font-size: 14px;
-  }
-  .docs-link svg {
-    display: none;
   }
   .packages thead {
     font-size: 14px;

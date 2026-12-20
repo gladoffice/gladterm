@@ -1,0 +1,138 @@
+---
+import { Laptop, Monitor } from 'lucide';
+import Shell from '../../components/Shell.astro';
+import Downloads from '../../components/Downloads.astro';
+import Icon from '../../components/Icon.astro';
+import PackageTable from '../../components/PackageTable.astro';
+import { home } from '../../lib/pages';
+import '../../styles/landing.css';
+
+// Only the local Astro development server should serve unreleased formats.
+export function getStaticPaths() {
+  return import.meta.env.DEV ? [{ params: { design: 'downloads' } }] : [];
+}
+---
+<Shell page={home}>
+  <div class="preview">
+    <Downloads locale="en">
+      <div slot="instructions" class="controls">
+        <label for="platform">Preview for</label>
+        <select id="platform">
+          <option>Linux · x64</option>
+          <option>Linux · ARM64</option>
+          <option selected>macOS · Apple Silicon</option>
+          <option>macOS · Intel</option>
+          <option>Windows · x64</option>
+        </select>
+        <small>Only the Linux packages are available to download.</small>
+      </div>
+      <div class="other">
+        <PackageTable
+          system="macOS"
+          columns={[{ name: 'Apple Silicon' }, { name: 'Intel' }]}
+          packages={[['.dmg', 'Disk image']]}
+        >
+          <Icon icon={Laptop} size={28} />
+        </PackageTable>
+        <PackageTable
+          system="Windows"
+          columns={[{ name: 'x64' }]}
+          packages={[['.exe', 'Windows installer'], ['.zip', 'Portable archive']]}
+        >
+          <Icon icon={Monitor} size={28} />
+        </PackageTable>
+      </div>
+    </Downloads>
+  </div>
+</Shell>
+
+<script>
+  const picker = document.querySelector<HTMLSelectElement>('#platform')!;
+  function highlight() {
+    for (const cell of document.querySelectorAll<HTMLElement>('.packages [data-arch]')) {
+      const system = cell.closest('table')!.dataset.system;
+      cell.classList.toggle('matched', picker.value === system + ' · ' + cell.dataset.arch);
+    }
+  }
+  picker.onchange = highlight;
+  highlight();
+</script>
+
+<style>
+  .preview :global(.downloads) {
+    display: block;
+    padding-block: 48px;
+    border: 0;
+  }
+  .preview :global(.downloads > div:first-child),
+  .preview :global(.packages) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    align-items: start;
+  }
+  .preview :global(.downloads > div:first-child) {
+    margin-bottom: 32px;
+  }
+  .preview :global(.downloads p) {
+    margin-top: 10px;
+    color: var(--muted);
+  }
+  .controls {
+    grid-area: 1 / 2 / span 2;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .controls label {
+    font-weight: 600;
+  }
+  select {
+    border: 1px solid var(--control);
+    background-color: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .controls small {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .other :global([data-system="Windows"] .system svg) {
+    color: #1687e8;
+  }
+  .other {
+    display: grid;
+    gap: 24px;
+    align-self: stretch;
+  }
+  .other :global(button:disabled) {
+    color: inherit;
+    cursor: not-allowed;
+  }
+  @media (max-width: 930px) {
+    .preview :global(.downloads > div:first-child),
+    .preview :global(.packages) {
+      display: block;
+    }
+    .controls, .other {
+      margin-top: 24px;
+    }
+  }
+  @media (max-width: 480px) {
+    .controls {
+      grid-template-columns: 1fr;
+    }
+    .other :global(.system) {
+      gap: 7px;
+      font-size: 17px;
+    }
+    .other :global(.system svg) {
+      width: 22px;
+      height: 22px;
+    }
+  }
+</style>

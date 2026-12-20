@@ -439,7 +439,10 @@ const previews = [
       </div>
     </div>
     <div class="restore" hidden>
-      <p>{messages.sessionRunning.replace('{number}', '1')}</p>
+      <p role="status">
+        <Icon icon={Terminal} size={20} />
+        <span>{messages.sessionRunning.replace('{number}', '1')}</span>
+      </p>
       <button class="btn">
         <Icon icon={RotateCcw} size={18} />
         {t('Reopen window')}

@@ -1,3 +1,4 @@
+import { line } from './graphics.js';
 import { translator } from './locales';
 import { openSync } from 'fontkit';
 import { readFileSync } from 'node:fs';
@@ -9,41 +10,6 @@ const font = (name) => openSync(resolve('../assets/fonts/' + name + '.ttf'));
 const title = font('Geist-SemiBold');
 const mono = font('GeistMono-Regular');
 const robot = readFileSync(resolve('src/assets/robot.webp'));
-
-// Draw the bundled glyphs directly so local and CI builds use the same type.
-function line(text, face, size, x, y, color, limit = 670) {
-  const run = face.layout(text);
-  const scale = Math.min(size / face.unitsPerEm, limit / run.advanceWidth);
-  let pen = 0;
-  const paths = run.glyphs.map((g, i) => {
-    const { xOffset, yOffset, xAdvance } = run.positions[i];
-    const path =
-      '<path transform="translate(' +
-      (pen + xOffset) +
-      ' ' +
-      yOffset +
-      ')" d="' +
-      g.path.toSVG() +
-      '"/>';
-    pen += xAdvance;
-    return path;
-  });
-  return (
-    '<g transform="translate(' +
-    x +
-    ' ' +
-    y +
-    ') scale(' +
-    scale +
-    ' ' +
-    -scale +
-    ')" fill="' +
-    color +
-    '">' +
-    paths.join('') +
-    '</g>'
-  );
-}
 
 function wrap(text) {
   const lines = [''];

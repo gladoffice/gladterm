@@ -4,6 +4,7 @@ const demo = document.querySelector('#tour .screen');
 const intro = canvas.closest('.intro');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let visible = false;
+let sleeping = false;
 let pointer = null;
 let overFace = false;
 let touchStart = null;
@@ -14,6 +15,21 @@ let createRobot;
 let model;
 let pendingSignal = false;
 let badgeTimer;
+
+export function setSleeping(value) {
+  sleeping = value;
+  canvas.parentElement.classList.toggle('sleeping', sleeping);
+  clearTimeout(badgeTimer);
+  clearTimeout(release);
+  release = 0;
+  antenna.classList.remove('signal');
+  pointer = touchStart = null;
+  pendingSignal = overFace = false;
+  if (visible && !reduce.matches && model) {
+    model.resize();
+    model.setSleeping(sleeping);
+  }
+}
 
 function badge() {
   clearTimeout(badgeTimer);
@@ -35,7 +51,7 @@ function rest() {
 
 function look() {
   frame = 0;
-  if (!visible || reduce.matches) return;
+  if (sleeping || !visible || reduce.matches) return;
   if (!pointer && !pendingSignal) return rest();
   if (demo.classList.contains('maximized')) return rest();
   const { x, y } = pointer ?? {};
@@ -86,7 +102,7 @@ function look() {
 }
 
 function follow() {
-  if (visible && !reduce.matches && !frame) frame = requestAnimationFrame(look);
+  if (!sleeping && visible && !reduce.matches && !frame) frame = requestAnimationFrame(look);
 }
 function point(next) {
   clearTimeout(release);
@@ -102,7 +118,7 @@ function sync() {
     if (pointer?.tap) leave();
     overFace = pendingSignal = false;
     model?.stop();
-  } else {
+  } else if (!sleeping || canvas.classList.contains('ready')) {
     model?.resize();
     if (pointer) follow();
   }
@@ -121,7 +137,7 @@ window.addEventListener(
   (event) => {
     if (event.pointerType !== 'touch') return;
     touchStart =
-      event.isPrimary && visible && !reduce.matches ? { x: event.clientX, y: event.clientY } : null;
+      event.isPrimary && visible && !reduce.matches && !sleeping ? { x: event.clientX, y: event.clientY } : null;
   },
   listen,
 );
@@ -138,7 +154,7 @@ window.addEventListener(
 window.addEventListener(
   'pointermove',
   (event) => {
-    if (event.pointerType === 'touch' || reduce.matches) return;
+    if (sleeping || event.pointerType === 'touch' || reduce.matches) return;
     point({ x: event.clientX, y: event.clientY });
   },
   listen,

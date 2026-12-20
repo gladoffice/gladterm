@@ -5,6 +5,7 @@ on:
       - site/**
       - docs/**/*.md
       - assets/fonts/**
+      - assets/brand/**
       - assets/files/**
       - assets/command-palette.svg
       - LICENSE
@@ -15,6 +16,7 @@ on:
       - examples/window.lua
       - Cargo.toml
       - scripts/version.py
+      - scripts/logo-kit.mjs
       - .github/workflows/site.yml
   push:
     branches: [main]

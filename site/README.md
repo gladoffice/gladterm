@@ -7,11 +7,19 @@ bun install --frozen-lockfile
 bun run dev --host 127.0.0.1 --port 4391
 ```
 
-The version and localized phase next to both download buttons come from the root Cargo manifest. Use the [version command](../CONTRIBUTING.md#prepare-a-version) before publishing. The browser only recommends an AppImage when it recognizes a supported Linux architecture and finds a matching download in the table.
+The version and localized phase below the homepage download buttons and in the download section come from the root Cargo manifest. Use the [version command](../CONTRIBUTING.md#prepare-a-version) before publishing. The browser only recommends an AppImage when it recognizes a supported Linux architecture and finds a matching download in the table.
+
+On the development server, open [the download preview](http://127.0.0.1:4391/preview/downloads/) to compare Linux, macOS and Windows tables. Choose a system and architecture to see the highlight in either theme. Only the Linux links are live. The production build omits the preview route.
+
+## Export the logo kit
+
+The footer links to [Logo kit (ZIP)](https://gladterm.com/GladTerm-logo-kit.zip). Astro builds this archive from the desktop [robot](../assets/gladterm.svg), [horizontal logo](../assets/gladterm-horizontal.svg), [palette and usage guide](../assets/brand/README.md) and bundled Geist font. All lettering in the logo files is outlined.
+
+After installing the site dependencies, run `node scripts/logo-kit.mjs` from the repository root to write `target/GladTerm-logo-kit/` and `target/GladTerm-logo-kit.zip`. Open `preview-sheet.png` in the generated folder to inspect the designs. Keep the generated files out of Git.
 
 ## Translate the homepage
 
-The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. All documentation links open the English guides.
+The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. The book icon in the header and the Documentation link below the version both open the English guides.
 
 Use Sol for bulk translations. The catalogs in `src/i18n/` map English text to French, Spanish, Simplified Chinese, Japanese and Korean, in that order. Keep placeholders unchanged. The build generates Traditional Chinese from Simplified Chinese with OpenCC’s `s2twp.json` Taiwan phrase dictionary. Each locale has its own HTML, Markdown and social preview image.
 
@@ -21,7 +29,7 @@ Add the English Markdown file under `docs/` at the repository root. Add its sour
 
 A guide published at `/docs/theme/` has a text version at `/docs/theme/index.md` and a sharing image at `/share/docs/theme.png`. Only the canonical HTML pages belong in the sitemap. The homepage uses `/share/gladterm.png`. The images use the bundled Geist fonts and a transparent render of the homepage robot in `src/assets/robot.webp`. This image is also the homepage poster. Update it when changing the model in `src/lib/robot.js`.
 
-The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. After turning toward a tap, the robot holds its pose for 1.2 seconds before returning to rest. Scrolling alone leaves the poster in place. Visitors who prefer reduced motion always see the poster. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
+The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. After turning toward a tap, the robot holds its pose for 1.2 seconds before returning to rest. Scrolling alone leaves the poster in place. Closing the demo tilts the robot back and shows a blue sleeping face. The robot ignores pointer movement until the demo reopens. Visitors who prefer reduced motion, have no WebGL or close the demo before the 3D renderer starts see a static rendering of the same pose. The sleeping poster loads only when needed. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
 
 ## Check the static site
 

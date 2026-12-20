@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x86-64·`v1.0.0-alpha.0.dev.4`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64·`v1.0.0-alpha.0.dev.5`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -10,7 +10,7 @@ GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看�
 
 ## 试用Linux预览版
 
-在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x86-64安装包，按对应版本的说明安装。仅为当前用户安装可选**tar.gz**，Ubuntu或Debian可选**deb**，Fedora可选**rpm**。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)中选择Linux x64或ARM64安装包，按对应版本的说明安装。Ubuntu或Debian选**deb**，Fedora选**rpm**，Arch Linux选**pkg.tar.zst**。无须管理员权限即可运行**AppImage**，也可以用**tar.gz**安装到个人目录。安装前请按[安装指南](docs/linux-release.md#verify-the-download)验证下载文件的构建来源签名。安装包包含桌面端、命令行工具、Shell集成、字体和主题。也可以[从源码构建](#首次启动)。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 

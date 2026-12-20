@@ -12,11 +12,23 @@ const { page: home } = Astro.props;
 const { locale } = home;
 const t = translator(locale);
 import '../styles/landing.css';
+const download = release.replace('/tag/', '/download/') + '/gladterm-';
 const packages = [
-  ['Debian / Ubuntu', 'amd64.deb', '.deb'],
-  ['Fedora / RPM', 'x86_64.rpm', '.rpm'],
-  [t('Portable archive'), 'x86_64.tar.gz', '.tar.gz'],
+  ['Debian / Ubuntu', '.deb'],
+  ['Fedora', '.rpm'],
+  ['Arch Linux', '.pkg.tar.zst'],
+  ['Linux', '.AppImage'],
+  [t('Portable archive'), '.tar.gz'],
 ];
+const platforms = [
+  ['x64', 'x86_64', 'amd64'],
+  ['ARM64', 'aarch64', 'arm64'],
+];
+
+function filename(type, arch, deb) {
+  if (type === '.pkg.tar.zst') return version.replace('-', '') + '-1-' + arch + type;
+  return version + '-linux-' + (type === '.deb' ? deb : arch) + type;
+}
 ---
 
 <Shell page={home}>
@@ -64,7 +76,7 @@ const packages = [
   <section class="wrap downloads" id="download">
     <div>
       <h2>{t('Get GladTerm')}</h2>
-      <p>{t('Linux x86-64 · Pre-alpha')}</p>
+      <p>{t('Linux x64 / ARM64 · Pre-alpha')}</p>
       <p class="muted">
         {t('Pick one package. The archive installs in your home directory without sudo.')}
       </p>
@@ -73,15 +85,15 @@ const packages = [
       </a>
     </div>
     <div class="packages">
-      {packages.map(([label, suffix, type]) => (
-        <a
-          href={
-            release.replace('/tag/', '/download/') + '/gladterm-' + version + '-linux-' + suffix
-          }
-        >
-          {label} <code>{type}</code>
-          <Icon icon={Download} />
-        </a>
+      {packages.map(([label, type]) => (
+        <div class="package">
+          <div>{label} <code>{type}</code></div>
+          {platforms.map(([name, arch, deb]) => (
+            <a href={download + filename(type, arch, deb)} aria-label={label + ' ' + type + ' ' + name}>
+              <Icon icon={Download} size={16} /> {name}
+            </a>
+          ))}
+        </div>
       ))}
       <a href={url('docs/#build-and-install')}>
         {t('Build from source')} <Icon icon={ArrowUpRight} />

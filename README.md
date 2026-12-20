@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x86-64 · `v1.0.0-alpha.0.dev.4` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.5` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -10,7 +10,7 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 ## Try the Linux preview
 
-[Find Linux x86-64 packages on GitHub Releases](https://github.com/gladoffice/gladterm/releases). Use the installation instructions for the tag you download. Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+[Find Linux x64 and ARM64 packages on GitHub Releases](https://github.com/gladoffice/gladterm/releases). Use the installation instructions for the tag you download. Choose **deb** for Ubuntu or Debian, **rpm** for Fedora or **pkg.tar.zst** for Arch Linux. To run without sudo, launch the **AppImage** or install the **tar.gz** archive in your home directory. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 

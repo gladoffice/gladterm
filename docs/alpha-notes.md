@@ -1,8 +1,12 @@
-# GladTerm v1.0.0-alpha.0.dev.4 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.5 pre-alpha for Linux
 
-This x86-64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
+This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-## What changed since dev.3
+## What changed since dev.4
+
+Linux downloads now cover x64 and ARM64. Both architectures offer DEB, RPM, pacman, AppImage and tar.gz. Run `uname -m` and use the [package guide](linux-release.md#choose-a-package) to pick one. Existing x64 installations can stay on their current format. The AppImage keeps a local copy of its tools so a background session can continue when the last window closes.
+
+## Changes in dev.4
 
 ### Launch a system installation
 
@@ -48,7 +52,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 ## Known limits
 
 - Existing aliases or functions take precedence. Options, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
-- A desktop upgraded to dev.4 cannot use **End sessions** in the close dialog with an older daemon. Choose **Keep running** and manage individual sessions in **Sessions** until you can stop the old service.
+- The dev.4 and dev.5 desktops cannot use **End sessions** in the close dialog with a daemon older than dev.4. Choose **Keep running** and manage individual sessions in **Sessions** until you can stop the old service.
 - A session survives only while its daemon runs. Rebooting ends sessions. The layout file cannot restart an exited program or recover unsaved drafts.
 - The packages use Lucide symbols for third-party agents and file categories. Install shells and agent CLIs separately. Additional scripts and emoji may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
 

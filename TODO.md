@@ -2,7 +2,7 @@
 
 GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first planned Linux alpha release is `v1.0.0-alpha.1`. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
-Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. Windows and macOS desktop releases have separate schedules.
+Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. All planned desktop formats cover both x64 and ARM64. On macOS these correspond to Intel and Apple silicon.
 
 ## Before the first public alpha
 
@@ -20,11 +20,16 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Verify one-time LAN pairing, disconnect and revocation across isolated Linux network namespaces.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
+- [ ] Verify the five Linux formats on both architectures. Test AppImage session continuity after closing the window and check pacman installation and removal.
 - [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
+
+## After alpha
+
+- [ ] Port the desktop and host service to macOS on Intel and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 
 ## Before beta
 
-- [ ] Test AppImage session continuity after the window closes and verify Flatpak access to host shells, files, SSH and agent CLIs.
+- [ ] Package Flatpak and Snap for Linux x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs under each permission model.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Replay sanitized Claude Code and Codex recordings in CI against reviewed expectations. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Beta terminal protocols include SIXEL, optional OSC 52 with explicit clipboard consent, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.
@@ -41,6 +46,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before the first stable release
 
+- [ ] Port GladTerm to Windows x64 and ARM64. Ship an EXE installer and a portable ZIP for each architecture and publish the installers through WinGet.
 - [ ] Resolve outstanding data loss, unintended input, accessibility and stability blockers. Revisit the independent review after changes to trust boundaries.
 - [ ] Document supported platforms, upgrade policy, public API scope and compatibility guarantees for CLI, automation, configuration, plugins and the daemon protocol. Reserve `1.0.0` for a stable public contract.
 - [ ] Verify backup, upgrade and rollback across supported versions, including older clients and retained sessions. Exercise clean installs and long daily-use sessions on the supported hardware matrix.

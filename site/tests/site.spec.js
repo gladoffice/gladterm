@@ -355,11 +355,29 @@ test('choose the current Linux packages and open their verification guide', asyn
   const release = await page.locator('.version').getAttribute('href');
   const tag = release.split('/').pop();
   await page.getByRole('link', { name: 'Download for Linux' }).click();
-  for (const suffix of ['amd64.deb', 'x86_64.rpm', 'x86_64.tar.gz']) {
-    await expect(page.locator('.packages a[href$="' + suffix + '"]')).toHaveAttribute(
-      'href',
-      release.replace('/tag/', '/download/') + '/gladterm-' + tag.slice(1) + '-linux-' + suffix,
-    );
+  const prefix = release.replace('/tag/', '/download/') + '/gladterm-';
+  const version = tag.slice(1);
+  for (const [name, arch, deb] of [['x64', 'x86_64', 'amd64'], ['ARM64', 'aarch64', 'arm64']]) {
+    const links = page.locator('.package').getByRole('link', { name: new RegExp(name + '$') });
+    const files = [
+      version + '-linux-' + deb + '.deb',
+      version + '-linux-' + arch + '.rpm',
+      version.replace('-', '') + '-1-' + arch + '.pkg.tar.zst',
+      version + '-linux-' + arch + '.AppImage',
+      version + '-linux-' + arch + '.tar.gz',
+    ];
+    await expect(links).toHaveCount(files.length);
+    for (const [i, file] of files.entries()) {
+      await expect(links.nth(i)).toHaveAttribute('href', prefix + file);
+      await expect(links.nth(i)).toHaveText(name);
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const row of await page.locator('.package').all()) {
+    const [x64, arm] = await Promise.all((await row.getByRole('link').all()).map((link) => link.boundingBox()));
+    expect(x64.x + x64.width).toBeLessThan(arm.x);
+    expect(arm.x + arm.width).toBeLessThanOrEqual(320);
+    expect(arm.height).toBeGreaterThanOrEqual(44);
   }
   await page.getByText('Verify and install').click();
   await expect(page.locator('article')).toContainText('refs/tags/' + tag);

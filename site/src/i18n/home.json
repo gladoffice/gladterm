@@ -56,12 +56,12 @@
     "GladTermを入手",
     "GladTerm을 받아 보세요"
   ],
-  "Linux x86-64 · Pre-alpha": [
-    "Linux x86-64 · Pré-alpha",
-    "Linux x86-64 · Prealfa",
-    "Linux x86-64·预览版（Pre-alpha）",
-    "Linux x86-64・プレアルファ",
-    "Linux x86-64 · 프리알파"
+  "Linux x64 / ARM64 · Pre-alpha": [
+    "Linux x64 / ARM64 · Pré-alpha",
+    "Linux x64 / ARM64 · Prealfa",
+    "Linux x64 / ARM64·预览版（Pre-alpha）",
+    "Linux x64 / ARM64・プレアルファ",
+    "Linux x64 / ARM64 · 프리알파"
   ],
   "Pick one package. The archive installs in your home directory without sudo.": [
     "Choisissez un paquet. L’archive s’installe dans votre dossier personnel sans sudo.",
@@ -155,12 +155,12 @@
     "GladTermはRustとGPUIで開発されたLinux向けターミナルエミュレーターです。ウィンドウを閉じても、バックグラウンドサービスがセッションを維持します。サービスを停止すると、それらのセッションは終了します。",
     "GladTerm은 Rust와 GPUI로 만든 Linux 터미널 에뮬레이터입니다. 창을 닫아도 백그라운드 서비스가 세션을 유지합니다. 서비스를 중지하면 해당 세션이 종료됩니다."
   ],
-  "The current Linux x86-64 preview is v{version}. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
-    "La version de prévisualisation actuelle pour Linux x86-64 est la v{version}. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
-    "La versión preliminar actual para Linux x86-64 es la v{version}. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
-    "当前Linux x86-64预览版为v{version}。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
-    "現在のLinux x86-64向けプレビュー版はv{version}です。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
-    "현재 Linux x86-64 미리 보기 버전은 v{version}입니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
+  "The current Linux x64 / ARM64 preview is v{version}. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
+    "La version de prévisualisation actuelle pour Linux x64 / ARM64 est la v{version}. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
+    "La versión preliminar actual para Linux x64 / ARM64 es la v{version}. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
+    "当前Linux x64 / ARM64预览版为v{version}。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
+    "現在のLinux x64 / ARM64向けプレビュー版はv{version}です。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
+    "현재 Linux x64 / ARM64 미리 보기 버전은 v{version}입니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
   ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
   "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],

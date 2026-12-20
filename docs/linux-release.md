@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.0.dev.4 pre-alpha
+# GladTerm for Linux · v1.0.0-alpha.0.dev.5 pre-alpha
 
-These instructions target **v1.0.0-alpha.0.dev.4** on x86-64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+These instructions target **v1.0.0-alpha.0.dev.5** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -11,54 +11,82 @@ These instructions target **v1.0.0-alpha.0.dev.4** on x86-64 Linux. Check [GitHu
 
 ## Choose a package
 
-The release workflow builds the executables once on Ubuntu 24.04 and uses them for all three packages.
+The release workflow builds the executables once per architecture on native Ubuntu 24.04 runners. All five formats use the same binaries for a given CPU. Run `uname -m` before downloading.
+
+| Output | Download label | DEB suffix | Other formats |
+| --- | --- | --- | --- |
+| `x86_64` | x64 | `amd64` | `x86_64` |
+| `aarch64` | ARM64 | `arm64` | `aarch64` |
+
+The commands below show x64 filenames. For ARM64, substitute the suffix from the second row. All formats require compatible system libraries, a graphics driver and an X11 or Wayland desktop. An AppImage still needs a compatible glibc and the XCB and xkbcommon runtime libraries.
 
 - **tar.gz** installs into your home directory without administrator privileges. It also supports [Daily](daily.md).
-- **deb** and **rpm** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. Both methods share the regular profile.
+- **AppImage** runs without sudo or a desktop entry. It shares the regular profile.
+- **deb**, **rpm** and **pkg.tar.zst** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. All regular installations share settings and sessions.
 
 ## Verify the download
 
-Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for all three packages. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of the archive or RPM if you chose a different format.
+Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.0.dev.4-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-alpha.0.dev.5-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.0.dev.4
+  --source-ref refs/tags/v1.0.0-alpha.0.dev.5
 ```
 
-This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt` or `dnf` does not run this check.
+This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt`, `dnf` or `pacman` does not run this check.
 
 You can also compare the output of `sha256sum` with the SHA-256 digest under **Assets** on the release page. The earlier **v1.0.0-alpha.0.dev.1** release only supports this digest check.
 
 ## Install a system package
 
-**Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. The dev.4 system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.
+**Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. The dev.4 and dev.5 system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.
 
 Verify the download and save your work. For a working installation, [stop the daemon](#switch-the-daemon) before upgrading. Run the command for your distribution from the download directory.
 
 ### Ubuntu and Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.4-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.0.dev.5-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.4-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.0.dev.5-linux-x86_64.rpm
 ```
+
+### Arch Linux and Arch Linux ARM
+
+```bash
+sudo pacman -U ./gladterm-1.0.0alpha.0.dev.5-1-x86_64.pkg.tar.zst
+```
+
+The package version omits the dash before `alpha` because pacman reserves a dash for the package release number. The CLI still displays the original version. GitHub provides a build attestation instead of a pacman signature. If your local policy requires signed packages, use the verified tar.gz archive or AppImage.
 
 Start `/usr/bin/gladterm` as your regular user. Find notices and licenses in `/usr/share/doc/gladterm/`.
 
+## Run an AppImage
+
+After [verifying the download](#verify-the-download), run these commands from its directory as a regular user.
+
+```bash
+image=./gladterm-1.0.0-alpha.0.dev.5-linux-x86_64.AppImage
+chmod +x "$image"
+"$image"
+```
+
+If FUSE is unavailable, run `"$image" --appimage-extract-and-run`. To list sessions, run `"$image" list`. Each build caches its programs under `${XDG_CACHE_HOME:-$HOME/.cache}/gladterm/appimage/` so the daemon can use them after the image unmounts. Keep that directory while any AppImage sessions are running. To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the appimage cache directory once no builds are running.
+
 ## Install a preview archive
 
-Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
+Choose the archive for your CPU. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
 
 [Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.4-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0.dev.5-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm
@@ -66,28 +94,28 @@ tar -xzf "$bundle.tar.gz" &&
 
 After installation, open a shell with **Ctrl+Shift+T** and type `pwd`. Close its tab and choose **Keep running**. Press **Ctrl+Shift+O** to open Sessions, select that shell and press **Enter** to return to the same process.
 
-Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The dev.4 installer also puts the license and third-party notices in `~/.local/lib/gladterm/` or `~/.local/lib/gladterm-daily/`. Source and development guide links in these documents refer to the full repository.
+Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The installer also puts the license and third-party notices in `~/.local/lib/gladterm/` or `~/.local/lib/gladterm-daily/`. Source and development guide links in these documents refer to the full repository.
 
 ## Build a preview archive
 
-From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The script stops if Git reports local changes, then records the commit that `gladterm --version` prints. For a source tree without Git, set `GLADTERM_BUILD_COMMIT` to the commit it came from. The test needs Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe.
+From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The script stops if Git reports local changes, then records the commit that `gladterm --version` prints. For a source tree without Git, set `GLADTERM_BUILD_COMMIT` to the commit it came from. The packaging tests need Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe. To build the other four formats, install the tools from the [release workflow](../.github/workflows/preview.yml), including makepkg, pacman, fakeroot, libarchive-tools, zstd and squashfs-tools. The AppImage step fetches a pinned Type 2 runtime and checks its SHA-256 digest.
 
 ```bash
 scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.0.dev.4-linux-x86_64.tar.gz
+archive=target/dist/gladterm-1.0.0-alpha.0.dev.5-linux-$(uname -m).tar.gz
 tests/linux-preview.sh "$archive"
 ```
 
-Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh "$archive" /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. To build both system packages from this archive on Ubuntu, install `dpkg-dev rpm rpm2cpio cpio desktop-file-utils` and run the following.
+Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh "$archive" /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. To build and test the remaining four formats, run the following commands.
 
 ```bash
 scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.4
+tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.5
 ```
 
-The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
+The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all five formats on each architecture. A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
 
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all three files. The checksum files stay in Actions. Regular branch pushes do not publish downloads.
+To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all ten files. The checksum files stay in Actions. Regular branch pushes do not publish downloads.
 
 ## Install from source
 
@@ -113,7 +141,7 @@ Extract the new archive in a separate directory or build both components in a se
 
 ### Switch the daemon
 
-For a system package, use `/usr/bin/gladterm` in place of `~/.local/bin/gladterm` below.
+Substitute `/usr/bin/gladterm` for system packages or the path to your AppImage for `~/.local/bin/gladterm` below.
 
 1. From another terminal, run `~/.local/bin/gladterm list --details`. Check with anyone using these sessions remotely.
 2. Save your work, exit programs normally and copy any output you need. Remove each finished session from **Sessions**. **Ending a session discards its history and can terminate running programs.**
@@ -122,7 +150,7 @@ For a system package, use `/usr/bin/gladterm` in place of `~/.local/bin/gladterm
 
 ## Remove or roll back
 
-[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm` or `sudo dnf remove gladterm`. User configuration stays in your home directory.
+[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm`, `sudo dnf remove gladterm` or `sudo pacman -R gladterm`. User configuration stays in your home directory.
 
 For a per-user install, run the uninstaller from the extracted directory or checkout that installed the **current** build.
 

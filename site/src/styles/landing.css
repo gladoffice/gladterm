@@ -136,25 +136,60 @@ h2 {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.packages a {
-  font-size: 19px;
+.package,
+.packages > a {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 20px 4px;
+  font-size: 18px;
   font-weight: 600;
+  gap: 8px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.packages a:hover {
+.package > div {
+  margin-right: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.package code {
+  display: block;
+  font: 14px/1.5 var(--mono);
+  color: var(--muted);
+}
+.package a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 92px;
+  min-height: 44px;
+  background: var(--soft);
+  color: var(--blue);
+  border-radius: 9px;
+  font-size: 15px;
+}
+.package a:hover,
+.package a:focus-visible {
+  background: var(--active);
+}
+.packages > a {
+  justify-content: space-between;
+}
+.packages > a:hover {
   color: var(--blue);
 }
-.packages a code {
-  margin-left: auto;
-  color: var(--muted);
-  font: 15px var(--mono);
-}
-.packages a:last-child {
-  justify-content: space-between;
+@media (max-width: 460px), (min-width: 801px) and (max-width: 950px) {
+  .package,
+  .packages > a {
+    font-size: 16px;
+  }
+  .package a {
+    min-width: 68px;
+    font-size: 14px;
+  }
+  .package a svg {
+    display: none;
+  }
 }
 @media (max-width: 1140px) and (min-width: 801px) {
   .pitch p {
@@ -210,10 +245,6 @@ h2 {
   }
   .packages {
     margin-top: 24px;
-  }
-  .packages a {
-    font-size: 16px;
-    gap: 15px;
   }
   .version {
     font-size: 13px;
@@ -306,10 +337,6 @@ h2 {
 @media (max-width: 449px) {
   :is(:lang(fr), :lang(es), :lang(ja)) .actions .btn {
     width: 100%;
-  }
-  html:not(:lang(en)) .packages a {
-    font-size: 16px;
-    gap: 12px;
   }
 }
 @media (max-width: 355px) {

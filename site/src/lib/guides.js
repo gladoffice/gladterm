@@ -20,7 +20,7 @@ export const sections = [
       [
         'linux-release',
         'Install and update',
-        'Choose a Linux x86-64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.',
+        'Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.',
       ],
       [
         'alpha-notes',

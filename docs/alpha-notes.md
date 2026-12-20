@@ -1,8 +1,32 @@
-# GladTerm v1.0.0-alpha.0.dev.5 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.6 pre-alpha for Linux
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-## What changed since dev.4
+## What changed since dev.5
+
+### Move a running shell to a second window
+
+Start a build in one pane and keep editing in another. Drag the build pane’s header or the six-dot grip beside its PTY number to **Drop to new window** in the title bar. The same shell keeps running in a separate window. Drag the top-level tab instead to take the whole split layout with you. Moving an Editor pane carries its unsaved text.
+
+To start fresh, hover over **+** for a program or **New pane** for a tool. Choose **New window** at the end of the bottom row, then click what you want to open. You can position the new window independently, give it its own tabs and docks, and keep it open after closing the original window.
+
+Only the main window saves its layout for the next launch. Save your edits before closing a window. To reconnect to a shell left running in another window, choose **Keep running** when closing it, then use **Ctrl+Shift+O** in the remaining window.
+
+For automation, run `gladterm cli list-windows` and use the listed window ID with `--window ID`. The first window in a process uses its process ID. Additional windows have their own IDs. The list includes workspaces with only tools or no tabs.
+
+### Split a pinned dock
+
+Click **New pane** to add **Files** and **Sessions** on the left. When both open together, Files is selected. It follows the working directory of the selected local session, even when you change tabs. With no terminal selected, Files opens at `/`.
+
+Open a text file and drag the **Editor** header to the right edge of **Files**. The two tools stay side by side when you switch terminal tabs. Drop on the bottom edge to stack panes vertically, or in the center to share the same space as tabs. The main window restores dock splits on its next launch when layout restoration is enabled.
+
+### Search tabs, output and commands
+
+Hover over the magnifying glass to pick **Tab search**, **Terminal search**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. Inside the panel, **Ctrl+Tab** cycles through available sections. In Tab search, press **Alt+2** to search the same text in retained terminal output across this window.
+
+In narrow windows the tabs shrink to icons. Hover for the title or press **Ctrl+Alt+P** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
+
+## Changes in dev.5
 
 Linux downloads now cover x64 and ARM64. Both architectures offer DEB, RPM, pacman, AppImage and tar.gz. Run `uname -m` and use the [package guide](linux-release.md#choose-a-package) to pick one. Existing x64 installations can stay on their current format. The AppImage keeps a local copy of its tools so a background session can continue when the last window closes.
 

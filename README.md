@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.5` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.6` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -40,9 +40,10 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 ## Everyday controls
 
-Click the logo to open **Settings** in a separate, resizable window. The button to the right of **Search** opens the command palette in the current window. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Drag the top of a dialog, search panel or command palette to see the workspace behind it. The panes stay visible and continue to update while the panel takes keyboard and mouse input.
+Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog or search panel to see the live panes behind it.
 
-Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, below or above. Then click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. The first row of destinations pins a tool to the left (default), right or bottom of the window. Both menus offer four splits, **New tab** and **New window**. Click **New pane** to add missing tools to the left dock. When both open together, **Files** comes first and follows the focused local session, with **Sessions** beside it. **Esc** cancels.
+- Click **+** for a new shell tab. Click **New pane** to add **Files** and **Sessions** to the left dock. It opens only the missing tools. When both open together, Files comes first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`.
+- Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Tools can also stay pinned to the left, right or bottom across tabs. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
@@ -62,9 +63,11 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+F | Search in terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
-Left-click the magnifying glass beside **New pane** to open **Search**. Hover over the magnifying glass to pick **Tab search**, **Terminal search**, **Commands** or **Help**. In the panel, **Ctrl+Tab** cycles through available sections. **Tab** switches between the two searches. Tab search matches titles and PTY numbers. To look for the same query in retained output across the window, press **Alt+2**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
+Click the magnifying glass for **Tab search**, or **Commands** when no tabs are open. Hover to choose **Tab search**, **Terminal search**, **Commands** or **Help**. Inside the panel, **Ctrl+Tab** cycles through available sections. **Tab** switches between the two searches and keeps your query. In Tab search, type a title or PTY number, or press **Alt+2** to look for the same text in retained output across the window. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Drag onto **Drop to new window** in the title bar to move a whole tab with its splits, or drag an individual pane or dock tab there to move just that view. Terminal sessions keep running. Each window has its own tabs, splits and docks. Only the main window saves its layout for the next launch. Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the terminal sessions running or end them. Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Files** and **Sessions** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a row and press **Enter** to reconnect.
+Drag a tab to reorder its panes as a group. During the drag, **Drop to new window** replaces the three title bar buttons beside the tabs. Drop a top-level tab there to [move all its splits](docs/guide/workspace.md#move-work-to-another-window), or drag a pane header, terminal grip or dock tab to move just that view. The running shells and unsaved editor text move with their views. Each window has its own tabs, splits and docks. Only the main window saves its layout for the next launch.
+
+Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the sessions running or end them. Closing the last tab leaves pinned docks in place. If the window is empty, choose **New terminal** or **Show sidebar**. To reconnect, press **Ctrl+Shift+O** for **Sessions**, select a row and press **Enter**.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
@@ -95,7 +98,7 @@ All eight [font roles](docs/theme.md#fonts--layout) default to 14 px except Stat
 
 Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. Selecting Arabic, Hebrew or Persian shows a warning about limited right-to-left layout support. See Language help for the font lookup order. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
-For a terminal without a header next to a split tool, use the six-dot grip to the left of the PTY number. Drag the grip or a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). Drag one tool tab out of a pinned dock the same way, or drop it on another dock to share it across tabs. Unpin the dock before stacking a terminal or Chat with its tools. Use the pin in a tool pane’s header to share the whole stack across tabs or keep it in the current tab. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
+Drag a pane header or the six-dot grip to the left of a terminal’s PTY number onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). In a pinned dock, drag a tool tab to an edge to split the dock horizontally or vertically. For example, [keep Files and Editor side by side](docs/guide/workspace.md#split-a-pinned-dock) across terminal tabs. Use the pin to unpin a tool stack before combining it with Terminal or Chat. Each tool has one location per window. Its shortcut focuses it or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
 Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.
 
@@ -121,9 +124,9 @@ With one local window open, run these commands from another terminal in the chec
 
 To open several projects side by side, run `./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"`. The [multi-project script](docs/automation.md#open-several-projects-together) opens a tab with two shells per directory.
 
-Run `./gladterm actions` for available commands and `./gladterm cli perform pane.rotate` to rotate the panes. With several windows open, put `--window PID` after `cli` or `lua` to target the PID from `list-windows`, as in `./gladterm cli --window PID list`. See [CLI and Lua](docs/cli.md) for startup layouts with `window.lua`.
+Run `./gladterm actions` for available commands and `./gladterm cli perform pane.rotate` to rotate the panes. With several windows open, use `./gladterm cli list-windows` to find the window ID. Several windows can share a process. Put `--window ID` after `cli` or `lua`, as in `./gladterm cli --window ID list`. See [CLI and Lua](docs/cli.md) for startup layouts with `window.lua`.
 
-The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `--window PID --layout` also allows focus and layout changes in that window. See [automation](docs/automation.md) for scope and permissions.
+The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `--window ID --layout` also allows focus and layout changes in that window. See [automation](docs/automation.md) for scope and permissions.
 
 ## Chat and agent tools
 
@@ -150,7 +153,7 @@ To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** 
 The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. When launched from **+**, Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
-- **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). **Search in terminal** searches the screen and retained scrollback.
+- **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). For the underlying screen and retained scrollback, hover over the magnifying glass and choose **Terminal search**.
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
 - Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.

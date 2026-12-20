@@ -1,8 +1,9 @@
-"""Close the AppImage, reconnect to the original PTY and start another shell."""
+"""Exercise a private AppImage copy, including replacement and removal."""
 
+import argparse
 import os
+import shutil
 import subprocess as sp
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -10,14 +11,35 @@ from flow import keep_sessions, wait, x
 from sessions import close_window
 
 
-def exercise(image):
+def exercise(current, previous):
     keep_sessions()
     # Hosted runners need not have FUSE. Exercise the real runtime in either mode.
     os.chdir(Path.home())
     os.environ["SHELL"] = "/bin/bash"
+    sandbox = Path.home() / "appimage-test"
+    sandbox.mkdir()
+    os.environ["XDG_CACHE_HOME"] = str(sandbox / "cache")
+    image = sandbox / "GladTerm.AppImage"
+    cache = sandbox / "cache/gladterm/appimage"
+    settings = Path.home() / ".config/gladterm/settings.json"
+    saved = settings.read_bytes()
 
     def run(*args):
         return sp.check_output([image, *args], text=True, timeout=30).strip()
+
+    def install(source):
+        shutil.copyfile(source, image)
+        image.chmod(0o755)
+        before = set(cache.glob("*"))
+        if source == current:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first, second = pool.map(run, ["--version", "--version"])
+            assert first == second
+        else:
+            first = run("--version")
+        assert first.startswith("GladTerm ")
+        assert len(set(cache.iterdir()) - before) == 1
+        return first
 
     def attach(command, result):
         with sp.Popen([image, "attach", session]) as window:
@@ -57,14 +79,12 @@ def exercise(image):
                 if window.poll() is None:
                     window.kill()
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first, second = pool.map(run, ["--version", "--version"])
-    assert first.startswith("GladTerm ") and first == second
-    assert len(list((Path.home() / ".cache/gladterm/appimage").iterdir())) == 1
-
+    first = install(previous or current)
     session = run("open", "--detach")
     try:
         attach("n=157; echo $((n*3))", "471")
+        if previous:
+            assert install(current) != first
         attach("echo $((n*7))", "1099")
         other = run("open", "--detach")
         assert other != session
@@ -72,10 +92,18 @@ def exercise(image):
     finally:
         run("close", session)
         run("stop")
-    print("AppImage restored the shell variable across windows and opened another PTY.")
+    image.unlink()
+    shutil.rmtree(cache)
+    assert settings.read_bytes() == saved
+    print("AppImage restored the shell variable, opened another PTY and kept settings after removal.")
 
 
 if __name__ == "__main__":
-    if "--extract" in sys.argv:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--previous", type=Path)
+    parser.add_argument("--extract", action="store_true")
+    args = parser.parse_args()
+    if args.extract:
         os.environ["APPIMAGE_EXTRACT_AND_RUN"] = "1"
-    exercise(Path(sys.argv[1]).resolve())
+    exercise(args.image.resolve(), args.previous.resolve() if args.previous else None)

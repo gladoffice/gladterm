@@ -69,7 +69,7 @@ To reuse a customization, copy just the files you trust into its config director
 Use `gladterm-daily` for [plugins](worker.md) and [automation](automation.md),
 including Lua and MCP. Even inside a Daily shell, `./gladterm` in the checkout
 still addresses development. For automation across profiles, select an explicit
-window with `--window PID` from the target profile's window list.
+window with `--window ID` from the target profile's window list.
 
 Shells and programs keep your usual home and XDG environment. Both profiles
 run as you and can access the same projects, shell configuration and CLI logins.

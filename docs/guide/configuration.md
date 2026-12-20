@@ -27,9 +27,9 @@ Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save yo
 | Remember window size and position | On | `remember_window` |
 | Show Sessions and Files by default | Off | `default_sidebar` |
 
-By default, the first launch opens one terminal. Enable the sidebar to add Sessions and Files on the left when starting fresh. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
+By default, the first launch opens one terminal. Enable the sidebar to add Files and Sessions on the left when starting fresh, with Files selected. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
 
-Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. An explicit `gladterm open` or **New terminal window** always leaves this state untouched.
+Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. A separate window opened with `gladterm open`, **New terminal window**, **New window** or **Drop to new window** leaves this state untouched.
 
 **Reset layout** asks for confirmation, then immediately returns the current window to one terminal and the optional sidebar. It keeps the active terminal when possible. Other sessions keep running and can be reopened from **Sessions**. Save editor changes and drafts in other tabs first. Resetting the layout leaves your preferences unchanged.
 
@@ -100,7 +100,7 @@ In a terminal or Chat, pressing a shortcut that is unavailable shows the reason 
 
 To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. The dialog selects **Cancel** first. Press **Tab** then **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 
-In the command palette, **Ctrl+Tab** switches between Commands and Help. In Commands, a dimmed row explains the missing condition in the footer. For example, split a pane before running **Balance splits**.
+In the search panel, **Ctrl+Tab** cycles through Tab search, Terminal search when available, Commands and Help. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
 To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
 

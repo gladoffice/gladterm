@@ -7,7 +7,7 @@ Use Quick Select to copy a URL, path or commit ID from terminal output. If a bui
 1. Press **Ctrl+Shift+F** in Terminal, then **Alt+Q** or click **Quick Select**. To open it directly, choose `terminal.quick_select` in the command palette or bind it with **Ctrl+Alt+K**.
 2. Leave the search empty to see all candidates, or type part of the item you want. **Match case** and **Regex** apply to each item. For example, turn on Regex with **Alt+R** and enter `^https://` to see HTTPS links.
 3. Use **↑** and **↓** or click a row. Check the highlighted text, then press **Enter**, press **Ctrl+Shift+C** or click **Copy match**. The panel stays open so you can copy another item.
-4. Press **Alt+Q** again to return to **Search in terminal** for whole-line copying or jumping to a result. Press **Esc** to close the panel and return to the program.
+4. Press **Alt+Q** again to return to **Terminal search** for whole-line copying or jumping to a result. Press **Esc** to close the panel and return to the program.
 
 Quick Select scans the same [snapshot as terminal search](terminal.md#scroll-and-find). Multiple items on a line get separate rows. Within each terminal, repeated items appear once, with their most recent context. Press **F5** to include new output while keeping your filter.
 
@@ -17,9 +17,9 @@ Copying works in read-only sessions too. It leaves the terminal position unchang
 
 ## Choose terminals
 
-Hover over the magnifying glass to pick **Tab search**, **Terminal search**, **Commands** or **Help**. In the panel, **Ctrl+Tab** cycles through available sections. **Tab** switches between the two searches. Use **Ctrl+Alt+P** for tab search or **Ctrl+Shift+F** in Terminal for terminal search.
+Hover over the magnifying glass and choose **Terminal search**, or press **Ctrl+Shift+F** in Terminal. If you have already entered a query in **Tab search**, press **Alt+2** to look for it in output across this window.
 
-| Shortcut in Search in terminal | Where to search |
+| Shortcut in Terminal search | Where to search |
 |---|---|
 | **Alt+1** | The current terminal |
 | **Alt+2** | All terminals in this window, including split panes and SSH tabs |

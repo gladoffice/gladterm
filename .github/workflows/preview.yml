@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   preview:
@@ -47,21 +48,41 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
-            dpkg-dev rpm rpm2cpio cpio desktop-file-utils squashfs-tools \
+            dpkg-dev rpm desktop-file-utils squashfs-tools \
             pacman-package-manager makepkg fakeroot libarchive-tools zstd gettext \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji xvfb xauth xdotool xclip python3-pil
+
+      - name: Fetch the first dual-architecture release for upgrade and rollback tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE: v1.0.0-alpha.0.dev.5
+          BASELINE_COMMIT: 73e6f263a90884b66b37c2710a683fc882276a3c
+        run: |
+          previous="$RUNNER_TEMP/previous"
+          mkdir "$previous"
+          gh release download "$BASELINE" --repo gladoffice/gladterm --dir "$previous" \
+            --pattern "*-$(uname -m).*" --pattern "*-$(dpkg --print-architecture).deb"
+          for file in "$previous"/*; do
+            gh attestation verify "$file" --repo gladoffice/gladterm \
+              --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+              --source-ref "refs/tags/$BASELINE" --source-digest "$BASELINE_COMMIT" \
+              --deny-self-hosted-runners
+          done
+          tar -xzf "$previous"/*.tar.gz -C "$previous"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "OLD_PREVIEW=$previous/gladterm-${BASELINE#v}-linux-$(uname -m)" >> "$GITHUB_ENV"
 
       - name: Build and exercise the installed preview
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           scripts/package-linux.sh
           native-ui/tests/run.sh native-ui/tests/builtin_views.py BuiltinViews.test_move_and_reopen_docked_files
-          tests/linux-preview.sh target/dist/*.tar.gz
+          tests/linux-preview.sh target/dist/*.tar.gz "$OLD_PREVIEW"
 
       - name: Build and test DEB, RPM, pacman and AppImage packages
         run: |
           scripts/package-formats.sh target/dist/*.tar.gz
-          tests/linux-packages.sh target/dist "$VERSION"
+          tests/linux-packages.sh target/dist "$VERSION" "$PREVIOUS"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

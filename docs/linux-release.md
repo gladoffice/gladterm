@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.0.dev.5 pre-alpha
+# GladTerm for Linux · v1.0.0-alpha.0.dev.6 pre-alpha
 
-These instructions target **v1.0.0-alpha.0.dev.5** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+These instructions target **v1.0.0-alpha.0.dev.6** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -29,10 +29,10 @@ The commands below show x64 filenames. For ARM64, substitute the suffix from the
 Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.0.dev.5-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-alpha.0.dev.6-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.0.dev.5
+  --source-ref refs/tags/v1.0.0-alpha.0.dev.6
 ```
 
 This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt`, `dnf` or `pacman` does not run this check.
@@ -48,19 +48,19 @@ Verify the download and save your work. For a working installation, [stop the da
 ### Ubuntu and Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.5-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.0.dev.6-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.5-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.0.dev.6-linux-x86_64.rpm
 ```
 
 ### Arch Linux and Arch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.0.dev.5-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0alpha.0.dev.6-1-x86_64.pkg.tar.zst
 ```
 
 The package version omits the dash before `alpha` because pacman reserves a dash for the package release number. The CLI still displays the original version. GitHub provides a build attestation instead of a pacman signature. If your local policy requires signed packages, use the verified tar.gz archive or AppImage.
@@ -72,7 +72,7 @@ Start `/usr/bin/gladterm` as your regular user. Find notices and licenses in `/u
 After [verifying the download](#verify-the-download), run these commands from its directory as a regular user.
 
 ```bash
-image=./gladterm-1.0.0-alpha.0.dev.5-linux-x86_64.AppImage
+image=./gladterm-1.0.0-alpha.0.dev.6-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -86,7 +86,7 @@ Choose the archive for your CPU. You need Bash, a graphical session, a working g
 [Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.5-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0.dev.6-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm
@@ -102,7 +102,7 @@ From a clean source checkout with the desktop dependencies and Rust 1.100.1 acti
 
 ```bash
 scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.0.dev.5-linux-$(uname -m).tar.gz
+archive=target/dist/gladterm-1.0.0-alpha.0.dev.6-linux-$(uname -m).tar.gz
 tests/linux-preview.sh "$archive"
 ```
 
@@ -110,10 +110,14 @@ Pass a previous extracted build directory as the second test argument to verify 
 
 ```bash
 scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.5
+tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.6
 ```
 
-The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all five formats on each architecture. A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
+To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
+
+Run the tests as an ordinary user. Local package transactions require unprivileged user namespaces. The [Linux preview packages workflow](../.github/workflows/preview.yml) tests all five formats on each native architecture. Its Ubuntu runners provide the runtime libraries and check Debian dependencies. The isolated RPM and pacman databases skip dependency resolution, so check dependency installation on Fedora and Arch separately.
+
+A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
 
 To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all ten files. The checksum files stay in Actions. Regular branch pushes do not publish downloads.
 

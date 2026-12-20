@@ -7,7 +7,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
 | Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
-| Split the window or edit local files | [Tabs, panes and docks](workspace.md) · [Editor](workspace.md#edit-a-local-file) · [Git](workspace.md#inspect-git-changes) |
+| Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
 | Change colors, fonts, shortcuts or startup | [Customize GladTerm Daily](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
@@ -17,7 +17,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 
 ## First launch
 
-After [installation](#build-and-install), choose **GladTerm** in the desktop launcher or run `gladterm`. The first launch opens a single terminal. Click **New pane** for **Sessions** and **Files**, or enable the left dock in [Startup](configuration.md#startup). Later launches [restore your last window](workspace.md#restore-a-window) when possible. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`.
+After [installation](#build-and-install), choose **GladTerm** in the desktop launcher or run `gladterm`. The first launch opens a single terminal. Click **New pane** for **Files** and **Sessions**, or enable the left dock in [Startup](configuration.md#startup). Later launches [restore the main window](workspace.md#restore-a-window) when possible. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`.
 
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 

@@ -76,19 +76,6 @@ mod brands {
     use gpui::{Image, ImageFormat, img};
     use std::sync::{Arc, LazyLock};
 
-    static CLAUDE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Svg,
-            include_bytes!("../../assets/harness/claude-code.svg").to_vec(),
-        ))
-    });
-    static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        Arc::new(Image::from_bytes(
-            ImageFormat::Svg,
-            include_bytes!("../../assets/harness/codex.svg").to_vec(),
-        ))
-    });
-
     static OPENCODE: LazyLock<Arc<Image>> = LazyLock::new(|| {
         Arc::new(Image::from_bytes(
             ImageFormat::Svg,
@@ -112,6 +99,8 @@ mod brands {
             ),
             "claude-agent-acp" => Some(Harness::Claude.mark(size)),
             "codex-acp" => Some(Harness::Codex.mark(size)),
+            "copilot" => Some(crate::icon!("bot", size).text_color(rgb(0x9670eb))),
+            "freehand" => Some(crate::icon!("pencil", size).text_color(rgb(0xdc8d28))),
             _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
                 let icon = acp_icon(name)?;
                 Some(
@@ -119,11 +108,7 @@ mod brands {
                         .flex_none()
                         .size(px(size))
                         .rounded(px(3.))
-                        .bg(rgb(if name == "copilot" {
-                            0x18202d
-                        } else {
-                            0xf5f7fa
-                        }))
+                        .bg(rgb(0xf5f7fa))
                         .p(px(1.))
                         .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
                 )
@@ -161,9 +146,7 @@ mod brands {
             "dirac" => icon!("dirac"),
             "droid" => icon!("factory-droid"),
             "fast-agent-acp" => icon!("fast-agent"),
-            "freehand" => icon!("freehand"),
             "gemini" => icon!("gemini"),
-            "copilot" => icon!("github-copilot-cli"),
             "duo-linux-x64" => icon!("gitlab-duo"),
             "glm-acp-agent" => icon!("glm-acp-agent"),
             "goose" => icon!("goose"),
@@ -192,14 +175,10 @@ mod brands {
 
     impl Harness {
         pub fn mark(self, size: f32) -> Div {
-            let handle = match self {
-                Self::Claude => CLAUDE.clone(),
-                Self::Codex => CODEX.clone(),
-            };
-            div()
-                .flex_none()
-                .size(px(size))
-                .child(img(handle).object_fit(gpui::ObjectFit::Contain).size_full())
+            match self {
+                Self::Claude => crate::icon!("sparkles", size).text_color(rgb(0xd97757)),
+                Self::Codex => crate::icon!("code-xml", size).text_color(rgb(0x3989f5)),
+            }
         }
     }
 }

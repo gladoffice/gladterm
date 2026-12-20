@@ -89,7 +89,9 @@ cp -a "%{_topdir}/$pkg/usr" "%{buildroot}/"
 /usr/share/icons/hicolor/scalable/apps/gladterm.svg
 /usr/share/doc/gladterm
 SPEC
-rpmbuild -bb --dbpath "$work/rpmdb" --define "_topdir $work" --define '_binary_payload w6.xzdio' gladterm.spec
+# The package header is public, including RPM's default build machine hostname.
+rpmbuild -bb --dbpath "$work/rpmdb" --define "_topdir $work" --define '_buildhost builder' \
+    --define '_binary_payload w6.xzdio' gladterm.spec
 rpm=gladterm-$version-linux-$arch.rpm
 mv RPMS/"$arch"/*.rpm "$out/$rpm"
 # Arch sorts 1.0.0alpha before 1.0.0 and reserves the dash for pkgrel.

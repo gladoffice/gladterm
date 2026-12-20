@@ -77,7 +77,11 @@ chmod +x "$image"
 "$image"
 ```
 
-If FUSE is unavailable, run `"$image" --appimage-extract-and-run`. To list sessions, run `"$image" list`. Each build caches its programs under `${XDG_CACHE_HOME:-$HOME/.cache}/gladterm/appimage/` so the daemon can use them after the image unmounts. Keep that directory while any AppImage sessions are running. To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the appimage cache directory once no builds are running.
+If FUSE is unavailable, run `"$image" --appimage-extract-and-run`. To list sessions, run `"$image" list`. Each build caches its programs under `${XDG_CACHE_HOME:-$HOME/.cache}/gladterm/appimage/` so the daemon can use them after the image unmounts.
+
+To upgrade, download and verify the new file under its own name, make it executable and launch it. If you use a fixed filename, rename the new file over the old one in the same directory. Writing directly to a mounted image can fail with `Text file busy`. Keep the cache while any AppImage sessions are running.
+
+To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
 
 ## Install a preview archive
 

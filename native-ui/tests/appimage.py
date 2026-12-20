@@ -28,8 +28,11 @@ def exercise(current, previous):
         return sp.check_output([image, *args], text=True, timeout=30).strip()
 
     def install(source):
-        shutil.copyfile(source, image)
-        image.chmod(0o755)
+        # A FUSE mount can still have the old inode open after its window exits.
+        download = sandbox / source.name
+        shutil.copyfile(source, download)
+        download.chmod(0o755)
+        download.replace(image)
         before = set(cache.glob("*"))
         if source == current:
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -60,8 +63,6 @@ def exercise(current, previous):
                 pid = x("getwindowpid", wid)
                 cli = Path(f"/proc/{pid}/exe").resolve().with_name("gladterm")
                 x("windowfocus", wid)
-                x("type", "--delay", "25", command)
-                x("key", "Return")
 
                 def output():
                     return sp.run(
@@ -69,9 +70,16 @@ def exercise(current, previous):
                         capture_output=True,
                         check=False,
                         text=True,
-                        timeout=5,
+                        timeout=10,
                     ).stdout.splitlines()
 
+                wait(
+                    "attached Bash prompt",
+                    lambda: any(s.strip() for s in output()),
+                    timeout=30,
+                )
+                x("type", "--delay", "25", command)
+                x("key", "Return")
                 wait(f"Expected {result} in the terminal", lambda: result in output())
                 close_window(wid)
                 assert window.wait(timeout=20) == 0
@@ -95,7 +103,9 @@ def exercise(current, previous):
     image.unlink()
     shutil.rmtree(cache)
     assert settings.read_bytes() == saved
-    print("AppImage restored the shell variable, opened another PTY and kept settings after removal.")
+    print(
+        "AppImage restored the shell variable, opened another PTY and kept settings after removal."
+    )
 
 
 if __name__ == "__main__":

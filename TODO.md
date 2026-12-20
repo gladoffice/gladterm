@@ -12,7 +12,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
-- [ ] Verify rights for source assets and product marks or replace them. Resolve remaining attribution questions in [NOTICE.md](NOTICE.md) and review the public archive for private material.
+- [ ] Resolve any remaining redistribution questions for the [third-party marks in the public source tree](NOTICE.md#product-names-trademarks-and-fair-use) before alpha. The reviewed Linux packages exclude those marks and screenshots. Recheck the final alpha archive for private material.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
 - [x] Verify normal shell behavior with custom startup, aliases and flags. Test Claude Code and Codex with the original programs. Switching back to Terminal must preserve input, approvals and the running process.
 - [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
@@ -20,7 +20,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Verify one-time LAN pairing, disconnect and revocation across isolated Linux network namespaces.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
-- [ ] Verify the five Linux formats on both architectures. Test AppImage session continuity after closing the window and check pacman installation and removal.
+- [x] Verify installation, live upgrades and removal for all five [Linux formats](docs/linux-release.md#choose-a-package) on x64 and ARM64, including AppImage reconnection and pacman removal.
 - [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## After alpha

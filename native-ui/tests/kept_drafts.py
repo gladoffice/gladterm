@@ -16,6 +16,7 @@ from flow import (
     paste,
     screen,
     terminal_active,
+    terminal_selected,
     wait,
     x,
 )
@@ -118,7 +119,11 @@ def exercise(api, wid):
     assert not ready()
     change_access()
     title(wid, "Session 1")
-    if terminal_active():
+    wait(
+        "local adapter offered after claim",
+        lambda: terminal_selected() or chat_active(),
+    )
+    if terminal_selected():
         keys("F6")
     resumed()
     check_draft(text + "xy")

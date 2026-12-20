@@ -339,6 +339,10 @@ if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     keep_sessions()
+    # Reach the missing-directory error even on machines without Claude.
+    # The executable should never start because chdir fails first.
+    (HOME / "claude").symlink_to("/usr/bin/false")
+    os.environ["PATH"] = f"{HOME}:{ROOT}/target/x11/usr/bin:/usr/bin:/bin"
     control = HOME / f"gladterm-{os.getuid()}/control"
     env = os.environ | {
         "SHELL": "/bin/bash",

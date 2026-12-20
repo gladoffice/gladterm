@@ -156,8 +156,12 @@ def _mode_active(button, other, left, top):
     return selected(button) and not selected(other)
 
 
+def terminal_selected(left=0, top=0):
+    return _mode_active(TERMINAL_X, CHAT_X, left, top)
+
+
 def terminal_active(left=0, top=0):
-    if _mode_active(TERMINAL_X, CHAT_X, left, top):
+    if terminal_selected(left, top):
         return True
     # Plain shells have no mode switch. Pasting replaces the logo and tabs,
     # while Reconnect appears on the right of an otherwise normal toolbar.
@@ -166,9 +170,16 @@ def terminal_active(left=0, top=0):
         bbox=(left, top + 16, left + 930, top + 37),
     )
     logo = bar.crop((13, 0, 44, 21)).getcolors(1024)
+    # Take control and Copy draft can occupy the same space as the pink
+    # Reconnect label while the original screen remains visible.
+    actions = bar.crop((708, 0, 811, 21)).getcolors(4096)
+    reconnect = sum(
+        n for n, (r, g, b) in actions if r > 200 and r - g > 60 and b > g
+    )
     return (
         sum(n for n, rgb in logo if rgb == (14, 165, 233)) > 100
-        and bar.crop((769, 0, 806, 21)).getcolors() == [(37 * 21, classic.TOOLBAR)]
+        and reconnect < 5
+        and sum(n for n, rgb in actions if rgb == classic.ACCENT) < 100
         and bar.crop((913, 0, 930, 21)).getextrema()[1][1] > 110
     )
 

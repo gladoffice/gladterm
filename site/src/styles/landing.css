@@ -238,9 +238,6 @@ h2 {
   color: var(--blue);
   font-size: 13px;
 }
-.downloads .textlink + .textlink {
-  margin-inline-start: 22px;
-}
 .textlink {
   display: inline-flex;
   align-items: center;

@@ -41,7 +41,7 @@ You can also compare the output of `sha256sum` with the SHA-256 digest under **A
 
 ## Install with the website script
 
-The [installer](https://gladterm.com/install.sh) detects x64 or ARM64, downloads the published Linux tarball, checks its SHA-256 digest and runs the installer in the archive. It needs Bash, curl, tar, gzip and GNU core utilities. Run it as your regular user.
+The installer detects x64 or ARM64, downloads the published Linux tarball, checks its SHA-256 digest and runs the installer in the archive. It needs Bash, curl, tar, gzip and GNU core utilities. Run it as your regular user.
 
 ```sh
 curl -fsSL https://gladterm.com/install.sh | sh

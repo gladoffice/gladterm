@@ -478,7 +478,7 @@ test('choose the current Linux packages and open their verification guide', asyn
   await expect(page.locator('article')).toContainText('refs/tags/' + tag);
 });
 
-test('copy installation commands and review the Linux installer before running it', async ({ page, context }) => {
+test('copy installation commands and verify the script at the URL in the command', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/#download');
@@ -490,9 +490,7 @@ test('copy installation commands and review the Linux installer before running i
     await expect(page.locator('.install-commands [role=status]')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
   }
-  // The local static server downloads .sh files. Pages displays them as plain text.
-  const link = page.getByRole('link', { name: 'install.sh', exact: true });
-  const response = await page.request.get(await link.getAttribute('href'));
+  const response = await page.request.get('/install.sh');
   expect(response.ok()).toBe(true);
   const pins = JSON.parse(readFileSync('../packaging/linux.json', 'utf8'));
   const source = await response.text();
@@ -580,12 +578,12 @@ test('all generated pages and section links resolve on narrow screens', async ({
   const targets = new Set(),
     links = new Set();
   targets.add('/licenses.txt');
-  targets.add('/install.sh');
   targets.add('/GladTerm-logo-kit.zip');
   for (const url of pages) {
     const res = await page.goto(url);
     expect(res.status()).toBe(200);
     expect(await page.evaluate(() => document.body.scrollWidth), url).toBeLessThanOrEqual(320);
+    await expect(page.locator('a[href$="/install.sh"]')).toHaveCount(0);
     targets.add(url);
     for (const id of await page.locator('[id]').evaluateAll((nodes) => nodes.map((el) => el.id)))
       targets.add(url + '#' + id);

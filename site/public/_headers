@@ -5,5 +5,10 @@
   X-Robots-Tag: noindex
 /docs/search.json
   X-Robots-Tag: noindex
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
 /llms-full.txt
   X-Robots-Tag: noindex

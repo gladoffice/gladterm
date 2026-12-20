@@ -39,6 +39,43 @@ This checks that the downloaded file came from GladTerm's packaging workflow for
 
 You can also compare the output of `sha256sum` with the SHA-256 digest under **Assets** on the release page. The earlier **v1.0.0-alpha.0.dev.1** release only supports this digest check.
 
+## Install with the website script
+
+The [installer](https://gladterm.com/install.sh) detects x64 or ARM64, downloads the published Linux tarball, checks its SHA-256 digest and runs the installer in the archive. It needs Bash, curl, tar, gzip and GNU core utilities. Run it as your regular user.
+
+```sh
+curl -fsSL https://gladterm.com/install.sh | sh
+```
+
+The pipe executes code from the website. To read the exact script before running it, save it with `curl -fsSL https://gladterm.com/install.sh -o install.sh`, inspect it and run `sh install.sh`. For an independent check of the signed build provenance, [verify the archive yourself](#verify-the-download) and use the manual archive instructions.
+
+Open **GladTerm** from the app menu or run `~/.local/bin/gladterm`. The installer leaves your shell configuration, running sessions and Daily installation alone. If `gladterm` starts a different build, check `command -v gladterm` and your `PATH`.
+
+To update, [switch the daemon](#switch-the-daemon) and run the website command again. To uninstall, stop the daemon and run `sh install.sh --uninstall` with the saved script or use the following command. Removal downloads the verified archive to run its uninstaller. Your settings and layouts stay in place.
+
+```sh
+curl -fsSL https://gladterm.com/install.sh | sh -s -- --uninstall
+```
+
+## Run or install with Nix
+
+With [Nix](https://nixos.org/download/) and the `nix-command` and `flakes` features enabled, run GladTerm without adding it to your profile.
+
+```sh
+nix run github:gladoffice/gladterm
+```
+
+To keep the launcher in your profile, use [nix profile add](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-profile-add.html). You can then use `gladterm` directly.
+
+```sh
+nix profile add github:gladoffice/gladterm
+gladterm --version
+```
+
+The flake uses the same published x64 or ARM64 archive as the website installer. Nix checks the archive and adjusts the executables to find libraries in the Nix store. First use may also download graphics libraries. A graphical desktop is required to open a window. On a headless machine, `nix run github:gladoffice/gladterm -- --version` checks the CLI.
+
+Before upgrading or removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
+
 ## Install a system package
 
 **Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. Starting with dev.4, system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.

@@ -2,7 +2,7 @@ name: Linux preview packages
 on:
   workflow_dispatch:
   push:
-    tags: ['v*-alpha.*', 'v*-beta.*', 'v*-rc.*']
+    tags: ['v*-alpha.*', 'v*-beta.*', 'v*-rc.*', 'v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -149,7 +149,7 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Publish the tested Linux pre-release
+      - name: Publish the tested Linux release
         working-directory: dist
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
@@ -170,7 +170,7 @@ jobs:
                  "gladterm-${version/-/}-1-"{x86_64,aarch64}.pkg.tar.zst)
           sha256sum -c "${files[@]/%/.sha256}"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Linux x64 and ARM64 $stage for testing** · $tag
+          **Linux x64 and ARM64** · $tag ($stage)
 
           GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
 
@@ -196,6 +196,34 @@ jobs:
 
           [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
-          gh release create "$tag" --verify-tag --prerelease --latest=false \
-            --title "GladTerm $tag · Linux x64 and ARM64 $stage" --notes-file "$RUNNER_TEMP/notes.md" \
+          flags=(--prerelease --latest=false)
+          if [[ $stage == Stable ]]; then flags=(--latest); fi
+          gh release create "$tag" --verify-tag "${flags[@]}" \
+            --title "GladTerm $tag ($stage)" --notes-file "$RUNNER_TEMP/notes.md" \
             "${files[@]}"
+
+      - name: Update the Nix and website installer downloads on main
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          name=gladterm-$version-linux
+          jq -n --arg version "$version" \
+            --arg x86_64 "$(cut -d' ' -f1 "$name-x86_64.tar.gz.sha256")" \
+            --arg aarch64 "$(cut -d' ' -f1 "$name-aarch64.tar.gz.sha256")" \
+            '{version: $version, sha256: {$x86_64, $aarch64}}' > "$RUNNER_TEMP/linux.json"
+          # An older tag cannot overwrite a newer release's pins.
+          path="repos/$GITHUB_REPOSITORY/contents/packaging/linux.json"
+          base=$(gh api "$path?ref=$GITHUB_SHA" --jq .sha)
+          message=$(cat <<MESSAGE
+          Point Linux installers at $GITHUB_REF_NAME
+
+          Select the published x64 and ARM64 archives for Nix and install.sh.
+          Both native runners tested installation, upgrades and removal.
+          Verified all 10 Linux packages before publishing the release.
+          MESSAGE
+          )
+          gh api --method PUT "$path" --silent -f branch=main -f sha="$base" \
+            -f message="$message" \
+            -f content="$(base64 -w0 "$RUNNER_TEMP/linux.json")"

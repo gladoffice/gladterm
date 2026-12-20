@@ -12,6 +12,14 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 [Find Linux x64 and ARM64 packages on GitHub Releases](https://github.com/gladoffice/gladterm/releases). Use the installation instructions for the tag you download. Choose **deb** for Ubuntu or Debian, **rpm** for Fedora or **pkg.tar.zst** for Arch Linux. To run without sudo, launch the **AppImage** or install the **tar.gz** archive in your home directory. Before installing, [verify the signed build provenance](docs/linux-release.md#verify-the-download) for your download. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
+For a per-user installation, [review the installer](https://gladterm.com/install.sh) and run the following command. It verifies the archive for your CPU and installs GladTerm in `~/.local` without sudo.
+
+```sh
+curl -fsSL https://gladterm.com/install.sh | sh
+```
+
+With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
+
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 
 Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.

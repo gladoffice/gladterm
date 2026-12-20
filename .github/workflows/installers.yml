@@ -1,0 +1,53 @@
+name: Linux installation commands
+on:
+  push:
+    branches: ['**']
+    paths: &inputs
+      - flake.nix
+      - flake.lock
+      - packaging/linux.json
+      - scripts/install-web.sh
+      - site/src/pages/install.sh.js
+      - tests/install-web.sh
+      - tests/nix.sh
+      - .github/workflows/installers.yml
+  pull_request:
+    paths: *inputs
+  workflow_run:
+    workflows: ['Linux preview packages']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends desktop-file-utils xvfb xauth xdotool fonts-dejavu-core
+          shellcheck scripts/install-web.sh tests/install-web.sh tests/nix.sh
+      - name: Install from the website script, run a shell and remove it
+        run: |
+          (cd site && node --input-type=module -e 'import { GET } from "./src/pages/install.sh.js"; process.stdout.write(await GET().text())') > "$RUNNER_TEMP/install.sh"
+          tests/install-web.sh "$RUNNER_TEMP/install.sh"
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+      - name: Run the Nix desktop and test a private profile
+        run: |
+          nix flake check
+          xvfb-run -a -s '-screen 0 1280x900x24' tests/nix.sh

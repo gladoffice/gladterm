@@ -195,6 +195,52 @@ h2 {
   font-size: 16px;
   margin-top: 10px;
 }
+.install-commands {
+  position: relative;
+  margin: 22px 0 6px;
+  max-width: 500px;
+}
+.install-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 9px;
+  padding-left: 14px;
+}
+.install-command code {
+  font: clamp(12px, 3.2vw, 13px)/1.6 var(--mono);
+  padding: 9px 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.install-command button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  color: var(--muted);
+}
+.install-command button:hover, .install-command .copied {
+  color: var(--blue);
+}
+.install-command button:not(.copied) svg:last-child,
+.install-command .copied svg:first-child {
+  display: none;
+}
+.install-commands [role=status] {
+  position: absolute;
+  right: 0;
+  color: var(--blue);
+  font-size: 13px;
+}
+.downloads .textlink + .textlink {
+  margin-inline-start: 22px;
+}
 .textlink {
   display: inline-flex;
   align-items: center;

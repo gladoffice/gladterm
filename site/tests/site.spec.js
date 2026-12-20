@@ -478,6 +478,31 @@ test('choose the current Linux packages and open their verification guide', asyn
   await expect(page.locator('article')).toContainText('refs/tags/' + tag);
 });
 
+test('copy installation commands and review the Linux installer before running it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/#download');
+  for (const [label, command] of [
+    ['Copy install.sh', 'curl -fsSL https://gladterm.com/install.sh | sh'],
+    ['Copy Nix', 'nix profile add github:gladoffice/gladterm'],
+  ]) {
+    await page.getByRole('button', { name: label }).click();
+    await expect(page.locator('.install-commands [role=status]')).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
+  }
+  // The local static server downloads .sh files. Pages displays them as plain text.
+  const link = page.getByRole('link', { name: 'install.sh', exact: true });
+  const response = await page.request.get(await link.getAttribute('href'));
+  expect(response.ok()).toBe(true);
+  const pins = JSON.parse(readFileSync('../packaging/linux.json', 'utf8'));
+  const source = await response.text();
+  expect(source).toMatch(/^#!\/bin\/sh\n/);
+  expect(source).toContain(`version='${pins.version}'`);
+  for (const [arch, digest] of Object.entries(pins.sha256)) {
+    expect(source).toContain(`Linux/${arch}) digest='${digest}'`);
+  }
+});
+
 test('recommend a published Linux build only for a recognized 64-bit platform', async ({ page }) => {
   await page.addInitScript(() => {
     const [platform, architecture, bitness] = location.search.slice(1).split(',');
@@ -555,6 +580,7 @@ test('all generated pages and section links resolve on narrow screens', async ({
   const targets = new Set(),
     links = new Set();
   targets.add('/licenses.txt');
+  targets.add('/install.sh');
   targets.add('/GladTerm-logo-kit.zip');
   for (const url of pages) {
     const res = await page.goto(url);

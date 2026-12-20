@@ -32,6 +32,8 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
+To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package).
+
 Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. On Ubuntu, common build and font packages include the following.
 
 ```bash

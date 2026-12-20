@@ -89,6 +89,7 @@ test('discover every public page through robots.txt and the sitemap and read its
 });
 
 test('read every guide from the AI index and follow its absolute links', async ({ request }) => {
+  const targets = [...paths, '/install.sh'];
   const index = await (await request.get('/llms.txt')).text();
   const full = await (await request.get('/llms-full.txt')).text();
   const parser = new Marked();
@@ -109,7 +110,7 @@ test('read every guide from the AI index and follow its absolute links', async (
     parser.walkTokens(parser.lexer(text), (token) => {
       if (token.type !== 'link') return;
       const link = new URL(token.href);
-      if (link.origin === origin) expect(paths).toContain(link.pathname);
+      if (link.origin === origin) expect(targets).toContain(link.pathname);
     });
   }
   expect(await (await request.get('/index.md')).text()).toContain(origin + '/llms.txt');

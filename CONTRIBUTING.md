@@ -30,6 +30,10 @@ Run `python3 scripts/version.py --next-dev` from the repository root to advance 
 
 The root Cargo package owns the version and mobile build number. The script advances the build number once per version change and synchronizes the Rust manifests, lockfiles, mobile metadata, README headers and current Linux examples. It leaves historical notes and rollback commands alone. The website and release workflow use the generated phase. Alpha sequence zero is Pre-alpha. Higher alpha sequences, beta, rc and unsuffixed versions map to Alpha, Beta, RC and Stable. The release workflow still requires a matching Git tag, and the website waits for public packages.
 
+Only prepare or publish a new version on an explicit release request. A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Pre-alpha, Alpha, Beta and RC builds are prereleases and never become Latest.
+
+After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and all ten download links.
+
 ## Check and submit
 
 Keep checks focused while developing. Before committing code, run the affected package’s tests and lint, then the relevant interaction tests.

@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import { ArrowRight, ArrowUpRight } from 'lucide';
+import { ArrowRight, ArrowUpRight, Check, Copy } from 'lucide';
 import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
 import PackageTable from './PackageTable.astro';
@@ -10,6 +10,10 @@ import { translator } from '../lib/locales';
 const { locale } = Astro.props;
 const t = translator(locale);
 const base = release.replace('/tag/', '/download/') + '/gladterm-';
+const commands = [
+  ['install.sh', 'curl -fsSL https://gladterm.com/install.sh | sh'],
+  ['Nix', 'nix profile add github:gladoffice/gladterm'],
+];
 const packages = [
   ['.AppImage', t('Portable')],
   ['.deb', 'Ubuntu, Debian'],
@@ -34,9 +38,22 @@ const columns = [
     <p><a class="version" href={release}>v{version} ({t(phase)})</a></p>
     <slot name="instructions">
       <p class="muted">{t('Pick one package. The archive installs in your home directory without sudo.')}</p>
+      <div class="install-commands">
+        {commands.map(([name, command]) => (
+          <div class="install-command">
+            <code dir="ltr">{command}</code>
+            <button type="button" aria-label={t('Copy') + ' ' + name} title={t('Copy')}>
+              <Icon icon={Copy} size={17} />
+              <Icon icon={Check} size={18} />
+            </button>
+          </div>
+        ))}
+        <span role="status" data-copied={t('Copied')} data-error={t('Select the code to copy it.')}></span>
+      </div>
       <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
         {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
       </a>
+      <a class="textlink" href={url('install.sh')}>install.sh <Icon icon={ArrowUpRight} size={16} /></a>
     </slot>
   </div>
   <div class="packages">
@@ -49,3 +66,28 @@ const columns = [
     </a>
   </div>
 </section>
+<script>
+  const commands = document.querySelector<HTMLElement>('.install-commands');
+  if (commands) {
+    const feedback = commands.querySelector<HTMLElement>('[role=status]')!;
+    let timer: ReturnType<typeof setTimeout>;
+    for (const row of commands.querySelectorAll('.install-command')) {
+      const button = row.querySelector('button')!;
+      button.onclick = async () => {
+        clearTimeout(timer);
+        commands.querySelector('.copied')?.classList.remove('copied');
+        try {
+          await navigator.clipboard.writeText(row.querySelector('code')!.textContent!);
+          button.classList.add('copied');
+          feedback.textContent = feedback.dataset.copied!;
+        } catch {
+          feedback.textContent = feedback.dataset.error!;
+        }
+        timer = setTimeout(() => {
+          button.classList.remove('copied');
+          feedback.textContent = '';
+        }, 2000);
+      };
+    }
+  }
+</script>

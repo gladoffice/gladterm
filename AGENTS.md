@@ -22,6 +22,7 @@ Build a fast general-purpose terminal people can use every day. Prioritize Linux
 
 ## Work and verification
 
+- Change the version, create a release tag or publish a new version only when explicitly requested.
 - For an authorized milestone, continue through every locally actionable checklist item. A progress report or a blocked external check is not a stopping point. Review changes since the last pass and distinguish local verification from external sign-off.
 
 - From the root, run `cargo build --release --locked`, `./native-ui/build.sh`, then `./gladterm open`. The daemon and desktop have separate Cargo projects. See the [desktop guide](native-ui/README.md) for the toolchain and dependencies.

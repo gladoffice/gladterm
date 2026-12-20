@@ -56,6 +56,7 @@ live_upgrade() (
         sleep 0.05
     done
     test -S "gladterm-$EUID/control"
+    # shellcheck disable=SC2016 # Record the child shell's PID and private HOME inside its PTY.
     id=$("${cli[@]}" open --detach -- /bin/bash -c 'test -t 0 && echo "$$" > "$HOME/pty"; exec cat')
     for _ in {1..100}; do
         [[ -s pty ]] && break

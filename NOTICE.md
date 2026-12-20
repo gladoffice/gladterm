@@ -6,6 +6,8 @@ See the [dependency inventory](#dependency-inventory), [palette credits](#editor
 
 ## Dependency inventory
 
+The Linux AppImage includes the unmodified [AppImage Type 2 runtime, release 20251108](https://github.com/AppImage/type2-runtime/releases/tag/20251108). The [runtime notice](licenses/appimage-runtime.txt) covers the MIT-licensed launcher and lists its linked libraries. The image includes that notice in `usr/share/doc/gladterm/`. See the [runtime source and build instructions](https://github.com/AppImage/type2-runtime/tree/20251108) to rebuild the launcher. The other formats omit this runtime.
+
 The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The [Linux packaging script](scripts/package-linux.sh) enables the desktop's `distribution` feature. The [icon renderer](native-ui/src/icons.rs) uses Lucide symbols for agent launchers. The [Files panel](native-ui/src/views/distribution_icons.rs) uses Lucide file categories. The archive excludes the launcher artwork in `assets/harness`, the Material file theme and screenshots. Default development builds and Daily copies installed from them contain third-party artwork.
 
 The [license collector](scripts/license_texts.py) reads downloaded Cargo sources and uses [supplementary texts](licenses/rust) for crates without a top-level license file. The [SeaHash supplement](licenses/rust/seahash-4.1.0.txt) credits ticki and Tom Almeida as listed in the [4.1.0 manifest](https://docs.rs/crate/seahash/4.1.0/source/Cargo.toml) and reproduces the MIT license [added by upstream immediately after that release](https://gitlab.redox-os.org/redox-os/seahash/-/commit/3088c5c912b70b586d27bf553fbe964e025a2c89).

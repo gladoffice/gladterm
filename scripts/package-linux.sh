@@ -2,7 +2,11 @@
 # Build on an isolated Linux checkout with the Rust toolchain used by CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Build on x86-64 Linux.' >&2; exit 1; }
+arch=$(uname -m)
+[[ $(uname -s) == Linux && ( $arch == x86_64 || $arch == aarch64 ) ]] || {
+    echo 'Build on native x86-64 or ARM64 Linux.' >&2
+    exit 1
+}
 
 # Name the commit in --version. Sources without Git must supply it themselves.
 if [[ -e .git ]]; then
@@ -21,7 +25,7 @@ cargo build --release --locked
 cargo build --manifest-path native-ui/Cargo.toml --release --locked --features distribution
 
 read -r _ version _ < <(target/release/gladterm --version)
-name=gladterm-$version-linux-x86_64
+name=gladterm-$version-linux-$arch
 out=$PWD/target/dist
 mkdir -p "$out"
 work=$(mktemp -d "$out/build.XXXXXXXX")

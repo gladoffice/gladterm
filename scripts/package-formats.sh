@@ -2,7 +2,8 @@
 # Package the same binaries and shell integration as the tested user installer.
 set -euo pipefail
 umask 022
-archive=$(realpath "${1:?Pass a GladTerm Linux x86-64 preview tar.gz}")
+scripts=$(dirname "$(realpath "$0")")
+archive=$(realpath "${1:?Pass a GladTerm Linux preview tar.gz}")
 out=$(dirname "$archive")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -10,7 +11,9 @@ cd "$work"
 tar -xzf "$archive"
 src=$work/$(basename "$archive" .tar.gz)
 read -r _ version _ < <("$src/target/release/gladterm" --version)
-[[ $src == "$work/gladterm-$version-linux-x86_64" && $(dpkg --print-architecture) == amd64 ]]
+arch=$(uname -m)
+debarch=$(dpkg --print-architecture)
+[[ $src == "$work/gladterm-$version-linux-$arch" ]]
 pkg=debian/gladterm
 lib=$pkg/usr/libexec/gladterm
 docs=$pkg/usr/share/doc/gladterm
@@ -28,14 +31,14 @@ cp -R "$src"/{SECURITY.md,docs,licenses} "$docs/"
 mv "$lib/LICENSE" "$docs/copyright"
 mv "$lib"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,lucide-license,*-OFL.txt} "$docs/"
 rm "$lib/theme-licenses.txt"
-cat > debian/control <<'CONTROL'
+cat > debian/control <<CONTROL
 Source: gladterm
 Section: utils
 Priority: optional
 Maintainer: GladTerm contributors <gladoffice@users.noreply.github.com>
 
 Package: gladterm
-Architecture: amd64
+Architecture: $debarch
 CONTROL
 mapfile -t binaries < <(find "$lib" -maxdepth 1 -type f -executable)
 deps=$(dpkg-shlibdeps -O "${binaries[@]}")
@@ -44,7 +47,7 @@ revision=${version/-/\~}
 cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: gladterm
 Version: $revision
-Architecture: amd64
+Architecture: $debarch
 Section: utils
 Priority: optional
 Maintainer: GladTerm contributors <gladoffice@users.noreply.github.com>
@@ -56,10 +59,10 @@ Description: GPU-accelerated terminal with persistent sessions
  Arrange terminals, files and Git changes side by side and reconnect
  to running shells after closing the desktop.
 CONTROL
-deb=gladterm-$version-linux-amd64.deb
+deb=gladterm-$version-linux-$debarch.deb
 dpkg-deb --build --root-owner-group -Zxz -z4 "$pkg" "$out/$deb"
 
-# Preserve the tested Rust executables byte for byte in both packages.
+# Preserve the tested Rust executables byte for byte in every package.
 cat > gladterm.spec <<SPEC
 %global __os_install_post %{nil}
 %global _build_id_links none
@@ -87,7 +90,29 @@ cp -a "%{_topdir}/$pkg/usr" "%{buildroot}/"
 /usr/share/doc/gladterm
 SPEC
 rpmbuild -bb --dbpath "$work/rpmdb" --define "_topdir $work" --define '_binary_payload w6.xzdio' gladterm.spec
-rpm=gladterm-$version-linux-x86_64.rpm
-mv RPMS/x86_64/*.rpm "$out/$rpm"
+rpm=gladterm-$version-linux-$arch.rpm
+mv RPMS/"$arch"/*.rpm "$out/$rpm"
+# Arch sorts 1.0.0alpha before 1.0.0 and reserves the dash for pkgrel.
+pkgver=${version/-/}
+cat > PKGBUILD <<PKG
+pkgname=gladterm
+pkgver=$pkgver
+pkgrel=1
+pkgdesc='GPU-accelerated terminal with persistent sessions'
+url='https://gladterm.com'
+arch=('$arch')
+license=('Apache-2.0')
+depends=(bash glibc gcc-libs libxcb libxkbcommon libxkbcommon-x11 fontconfig vulkan-icd-loader wayland)
+options=(!strip !debug)
+package() {
+    cp -a "$work/$pkg/usr" "\$pkgdir/"
+}
+PKG
+CARCH="$arch" PKGEXT=.pkg.tar.zst PACKAGER='GladTerm contributors <gladoffice@users.noreply.github.com>' \
+    makepkg --nodeps --nosign --noconfirm
+pacman=gladterm-$pkgver-1-$arch.pkg.tar.zst
+mv "$pacman" "$out/"
+image=gladterm-$version-linux-$arch.AppImage
+"$scripts/package-appimage.sh" "$pkg/usr" "$out/$image"
 cd "$out"
-for file in "$deb" "$rpm"; do sha256sum "$file" > "$file.sha256"; done
+for file in "$deb" "$rpm" "$pacman" "$image"; do sha256sum "$file" > "$file.sha256"; done

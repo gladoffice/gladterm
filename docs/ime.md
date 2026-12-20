@@ -2,12 +2,18 @@
 
 Run these checks as a regular user from a [built checkout](../native-ui/README.md). Each launcher creates a temporary home and Xvfb display. The composition tests run Fcitx5 with Rime on a private session bus. Do not run the Python files directly in your desktop session.
 
-Install Xvfb, xauth, xdotool, xclip, dbus-run-session, Fcitx5 with Rime and the Luna Pinyin schema. The tests use the system Python with Pillow, NumPy and the [desktop test dependencies](../native-ui/README.md). For Wayland, add Sway with the wlroots X11 backend and wl-clipboard. Keep these tools on PATH.
+Install Xvfb, xauth, xdotool, xwininfo, xclip, dbus-run-session, Fcitx5 with Rime and the Luna Pinyin schema. The tests use the system Python with Pillow, NumPy and the [desktop test dependencies](../native-ui/README.md). For Wayland, add Sway with the wlroots X11 backend and wl-clipboard. Keep these tools on PATH.
 
 ## X11
 
 ```sh
+research/ime/native.sh --on-the-spot startup
+research/ime/native.sh flow
+research/ime/native.sh focus
+research/ime/native.sh --on-the-spot boundaries
 research/ime/native.sh --on-the-spot inline-switch
+research/ime/native.sh --on-the-spot chat-send
+research/ime/native.sh control-queued
 research/ime/native.sh sessions
 research/ime/native.sh --on-the-spot sessions
 research/ime/native.sh tab
@@ -16,6 +22,8 @@ research/ime/native.sh pane
 research/ime/native.sh --on-the-spot split
 native-ui/tests/run.sh native-ui/tests/ime_paste.py
 ```
+
+The startup check pauses the test's private Fcitx5 until the terminal has focus, then requires a confirmed `你好` on the same connection. No test changes your desktop's input method. Chat runs the included [length adapter](../plugins/length.chat.lua) locally. The Send test clicks during composition and checks that only a later, deliberate Enter submits a single message.
 
 The [XIM cases](../research/ime/native.md) check committing Chinese, changing tabs without an extra Escape after a commit, keeping a pending candidate in the original pane, and resizing the draft during composition. The Sessions and tab cases check both hidden and inline XIM candidates. Hidden XIM defers the switch until Escape confirms the handoff. Inline XIM refuses the switch while composing so the user can repeat the shortcut after committing the candidate. The separate clipboard case uses a raw PTY with bracketed paste enabled. It expects two Chinese lines with a single LF between them, no implicit Enter and a normal next keystroke. That case runs without XIM.
 

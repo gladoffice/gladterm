@@ -1,0 +1,21 @@
+[package]
+name = "zed-xim"
+version = "0.3.0"
+license = "MIT"
+edition = "2018"
+publish = false
+description = "X11 input method client for GladTerm's GPUI desktop"
+
+[features]
+default = ["std"]
+std = ["xim-parser/std", "xim-ctext/std", "ahash/std"]
+x11rb-client = ["std"]
+x11rb-xcb = ["x11rb/allow-unsafe-code", "std"]
+
+[dependencies]
+xim-parser = { version = "=0.3.0", default-features = false, package = "zed-xim-parser" }
+xim-ctext = { version = "=0.3.0", default-features = false, package = "zed-xim-ctext" }
+log = { version = "0.4", default-features = false }
+ahash = { version = "0.8", default-features = false, features = ["compile-time-rng"] }
+x11rb = "0.13"
+hashbrown = { version = "0.14.0", default-features = false }

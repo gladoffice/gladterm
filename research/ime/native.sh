@@ -6,6 +6,11 @@ if [[ ${1:-} == --on-the-spot ]]; then
     options+=("$1")
     shift
 fi
+icd=/usr/share/vulkan/icd.d/lvp_icd
+if [[ ! -f $icd.json ]]; then
+    icd="$icd.$(uname -m)"
+fi
 PATH="$PWD/target/x11/usr/bin:$PATH" research/ime/isolated.sh "${options[@]}" env \
-    LP_NUM_THREADS=3 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
+    GLADTERM_ENGINE="${GLADTERM_ENGINE:-alacritty}" \
+    LP_NUM_THREADS=3 VK_DRIVER_FILES="${VK_DRIVER_FILES:-$icd.json}" \
     /usr/bin/python3 -m research.ime.native "$@"

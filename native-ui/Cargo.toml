@@ -62,3 +62,7 @@ debug = 0
 opt-level = 2
 codegen-units = 16
 strip = "debuginfo"
+
+# Prevent early X11 focus events from interrupting the XIM handshake.
+[patch.crates-io]
+zed-xim = { path = "../vendor/zed-xim" }

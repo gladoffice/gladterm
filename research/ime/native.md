@@ -1,96 +1,41 @@
 # Switching from a Chinese draft back to the terminal
 
-**Findings.** On the test machine, GPUI handled the full workflow from English and Chinese input through candidate selection, local edits, review, and a single paste. Passing focus straight to the terminal could send input to the wrong place. We reproduced the problem in GTK 3 too.
+Use the [Linux input guide](../../docs/ime.md) for prerequisites and the X11 and Wayland commands. These tests run a private input method and a private terminal service. Never point them at your desktop session.
 
-Two cases matter. An earlier keystroke can still be in the input method editor (IME) and return late. Or the IME can hold pinyin for an unselected candidate without ever showing it to the control. Ordering the handoff helps with delayed keys. Hidden composition requires cooperation from the IME.
+## How to check the current desktop
 
-When Fcitx5 XIM uses `UseOnTheSpot=True`, the IME reports the text being composed, and GPUI underlines it. The text enters the draft only when the user presses Space to choose a candidate.
+On X11 the input method can still be choosing a candidate even when the editor has no highlighted preedit text. Switching views at that moment could deliver the next Space or Return to a shell. The [desktop input code](../../native-ui/src/platform/input.rs) checks the focused input context before handing off keystrokes.
 
-With the default XIM configuration, the candidate window initially stayed near the grid cursor even after the draft gained focus. Calling [invalidate_character_coordinates](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs#7688) after drawing the draft updated the IME coordinates. The candidate window moved from approximately (74, 131) within the window to (88, 775), just below the draft caret.
+- With Fcitx5 inactive, a shortcut or click can complete directly. If the check times out or the context is unknown, follow the prompt to confirm with **Esc**. **F6** cancels a pending handoff.
+- With Rime and inline preedit enabled, finish choosing the candidate and then repeat the shortcut. GladTerm only takes this path once the window has displayed preedit text and the controller reports both Rime and the inline setting.
+- With hidden preedit, finish choosing the candidate and press **Esc** when prompted. A mouse click can overtake a key still on its way back from the input method.
 
-We verified the fix with a separate binary linked from the current source and release dependencies. Correct placement still leaves the pinyin inside the IME, invisible to the application.
+The [X11 driver](native.py) sends Latin keystrokes with XTest and reads the resulting text from the clipboard or terminal. The terminal checks use a raw PTY. The Chat checks run the bundled [length adapter](../../plugins/length.chat.lua) in Bash, so they need no external service. A local draft must stay off the terminal until the user sends it.
 
-## How the MVP hands off input
+| Command from the repository root | Expected result |
+| --- | --- |
+| `research/ime/native.sh --on-the-spot startup` | Fcitx5 starts responding after the window gets focus. The same terminal accepts a Chinese candidate. |
+| `research/ime/native.sh flow` | Only committed characters reach the raw PTY. |
+| `research/ime/native.sh focus` | Losing focus keeps uncommitted pinyin out of the PTY. The next confirmed candidate reaches it. |
+| `research/ime/native.sh --on-the-spot windows` | Drag a terminal tab into a new window. Type `中文` there and `你好` in the original window. Each PTY receives only its own text. |
+| `research/ime/native.sh --on-the-spot boundaries` | An explicit paste sends two bracketed lines. An immediate Return sends nothing. |
+| `research/ime/native.sh --on-the-spot inline-switch` | A pending candidate stays in Chat. After the commit, the user can change tabs and type Chinese at the original prompt. |
+| `research/ime/native.sh sessions` | Opening Sessions and canceling a detach preserve the draft. |
+| `research/ime/native.sh tab` | The draft survives a new tab and the return to Chat. |
+| `research/ime/native.sh pane` | Only the next fresh keystroke reaches the other shell. |
+| `research/ime/native.sh --on-the-spot split` | Composing survives a resize of two real, side-by-side panes. |
+| `research/ime/native.sh --on-the-spot history` | A Chinese query recalls the matching draft without sending it. |
+| `research/ime/native.sh --on-the-spot chat-send` | Pressing the paused Send button during composition sends nothing. Enter then submits one confirmed message. |
+| `research/ime/native.sh control-queued` | A delayed F6 and Space keep the candidate in the original draft. |
+| `research/ime/native.sh mouse` | Clicking Terminal while composing leaves the candidate in Chat. |
+| `research/ime/native.sh pending` | Switching to Terminal waits for confirmation. |
+| `research/ime/native.sh cancel` | Canceling the candidate keeps the existing draft intact. |
 
-**Plugin forms.** Build the [link formatting example](../../docs/worker.md#add-a-form-to-a-card-action) with `./native-ui/build.sh --example rust_lens`. Run `research/ime/native.sh form` or `research/ime/native.sh --on-the-spot form`. In both configurations, selecting `中文` in Rime filled only the **Link text** field. Clicking **Add to draft** appended `[中文](<https://example.org/>)` on a new line below `ab你好`. The original PTY still contained only `xy你好`. This test covers submitting after choosing a candidate. Submitting while the IME still holds a hidden candidate remains untested.
+Run `sessions`, `tab` and `pending` again with `--on-the-spot` and `windows` without it to cover both XIM configurations. The startup and queued cases suspend only the test’s own Fcitx5 process. The application never changes the user's input method settings.
 
-**Keyboard shortcuts.** On X11 with `XMODIFIERS=@im=fcitx`, the client queries the Fcitx5 controller’s `State` method asynchronously when a keyboard shortcut requests a view or tab change, such as F6. It never starts the service for a query or checks the IME during ordinary typing. On the private desktop, the controller returned 0 when it could not confirm focus, 1 for `keyboard-us`, and 2 for Rime with or without a pending candidate.
+## Earlier experiments
 
-State 1 permits an immediate switch. State 2 permits it only in the tested inline case below. The client waits up to 150 ms. Any other input, loss of focus, or state change cancels the automatic handoff. If the controller is unavailable, the user confirms the switch manually. This relies on Fcitx5 identifying the focused context. Multiple seats and concurrent input method changes remain untested.
-
-**Inline preedit.** Run `research/ime/native.sh --on-the-spot inline-switch`. In a separate X11 window, the test commits `你好` to a real PTY, presses F6 to open the draft, commits `中文`, then types `nihao` again. While the candidate is pending, Ctrl+Shift+T must leave the current tab open without creating a new one. After committing the candidate, the test opens a tab and returns with Ctrl+PageUp. Copying the draft yields `中文你好`. F6 returns to the terminal, where the test enters `中文`. The entire sequence works without Esc. The PTY receives only the initial `xy` and the two direct commits. The separate `--on-the-spot pending` case presses F6 a second time after composition blocked the first attempt.
-
-The shortcut check requires all four conditions.
-
-- The window has previously received nonempty preedit text.
-- The current Fcitx5 engine is `rime`.
-- The controller reports `UseOnTheSpot` as `True` for XIM.
-- No visible text is awaiting commit.
-
-Configuration changes may require an IME restart. The application leaves user settings untouched. This check depends on the tested Rime version reporting preedit to the control. It cannot cover replacing the service at runtime, schemas with different candidate behavior, or concurrent engine changes. Hidden candidates and mouse focus changes with an active IME still require manual confirmation. A click can switch directly when Fcitx5 reports the English keyboard layout.
-
-**Session list.** In `research/ime/native.sh sessions`, the test presses Ctrl+Shift+O while Rime has a candidate pending. Space still commits it to the original draft. Esc completes the handoff. After returning, the test attempts to detach. Neither pressing Ctrl+Shift+W again nor pressing Enter confirms discarding the draft. After cancellation, copying yields `ab你好你好`. The real PTY receives no further input.
-
-**Manual handoff.** A mouse click can overtake a key the IME has yet to return. Other XIM services, input methods whose preedit state is unknown, and mouse switches with an active IME follow the same manual procedure. The draft keeps focus so a selected candidate still goes into the draft. A request to enter Reader from the terminal pauses PTY input. Only an unmodified Esc returned by the IME completes the switch. F6 cancels it. Losing focus or changing state clears the request.
-
-Pasting into the grid requires a confirmation click. Input pauses after a plugin failure or paste. Global IME settings stay unchanged. Windows without an external XIM still switch directly.
-
-**Test results.** With the default settings, we entered `ab你好`, started composing `nihao`, then pressed F6 followed by Space. The terminal received no new bytes. Copying the draft yielded `ab你好你好`. Queuing F6 and Space while the IME process was suspended gave the same result. Canceling the candidate with Esc left only `ab你好`.
-
-Clicking the toolbar initially took focus away from the draft. Once we stopped buttons from taking focus by default, the mouse test also preserved the chosen text. Losing and regaining focus canceled the previous switch request. Typing `x` then yielded `ab你好x`. No stray input reached the original PTY during error recovery, when pressing Enter immediately after a paste, or when Enter arrived late.
-
-These results apply to the sequences tested. Other IMEs may pass through the first Esc, and repeated presses can send an extra Esc to the application. The application cannot recover preedit text it never received, particularly when the platform resets composition before handling a click.
-
-Opening a tab uses the same handoff. With default XIM, we started composing `nihao` in the draft and pressed Ctrl+Shift+T followed by Space. Copying yielded `ab你好你好`. Esc opened the new tab. Returning with Ctrl+PageUp and Esc left the draft intact and added no bytes to the original PTY.
-
-The sections below retain the original direct-switch failures and the platform reset comparison. Running `control-queued` on the current build tests the new handoff. Rebuilding the standalone reset probe also keeps the new handoff. Its test checks that the preedit text disappears while the existing draft stays intact.
-
-## Reproducing the tests
-
-From the repository root, build `target/release/gladtermd` and `native-ui/target/release/gladterm-ui`. Install the [original experiment dependencies](README.md), `python3-pil` with XCB support, `xclip`, `x11-utils`, and Mesa’s software Vulkan implementation.
-
-Launch with [native.sh](native.sh). Each scenario creates a private HOME, Xvfb display, D-Bus session, Fcitx5 instance, and fresh Luna Pinyin dictionary. The script sends only Latin letters and control keys through XTest. To use an idle core, prefix the command with a local CPU affinity setting such as `taskset -c 14`. No desktop login is required.
-
-```sh
-research/ime/native.sh flow --screenshot /tmp/grid-to-draft.png
-research/ime/native.sh --on-the-spot flow --screenshot /tmp/inline.png
-research/ime/native.sh --on-the-spot boundaries
-research/ime/native.sh --on-the-spot pending
-research/ime/native.sh failure
-research/ime/native.sh handoff
-research/ime/native.sh early-handoff
-research/ime/native.sh gtk-handoff
-research/ime/native.sh gtk-early-handoff
-research/ime/native.sh gtk-xim-early-handoff
-research/ime/native.sh gtk-xim-handoff
-research/ime/native.sh gtk-sync-early-handoff
-```
-
-The current main window also supports these regression tests. After a switch, the script checks the clipboard and the PTY capture file to verify that the chosen text went to the right place and fresh keystrokes reached the original program.
-
-```sh
-research/ime/native.sh latin
-research/ime/native.sh unavailable
-research/ime/native.sh control-queued
-research/ime/native.sh mouse
-research/ime/native.sh cancel
-research/ime/native.sh refocus
-research/ime/native.sh tab
-research/ime/native.sh boundaries
-research/ime/native.sh pending
-```
-
-These scenarios look for failures. The script asserts the expected safety or usability behavior and exits with a nonzero status if it reproduces the problem. Scheduling affects intermittent startup races.
-
-```sh
-research/ime/native.sh immediate
-research/ime/native.sh warm-focus
-research/ime/native.sh focus
-```
-
-The [driver](native.py) starts a real window and daemon. The foreground program, `tee`, runs in a PTY configured with `stty raw -echo`. It writes input verbatim to a private file and echoes it to the terminal. The script can then check invisible carriage returns, paste delimiters, and the cursor position after echo independently. To read the draft, the driver sends Ctrl+A and Ctrl+C to the window and reads the X11 clipboard. The GTK control calls `ui.app.run` directly, adding only a window event listener and a log of the active input module.
-
-The test environment used Ubuntu 26.04, GPUI 0.3.0, GTK 3, Fcitx 5.1.19, fcitx5-gtk 5.1.6, fcitx5-rime 5.1.13, X11, and llvmpipe.
+The following measurements used Ubuntu 26.04, GPUI 0.3.0, GTK 3, Fcitx 5.1.19, fcitx5-gtk 5.1.6, fcitx5-rime 5.1.13, X11 and llvmpipe. References to Reader and its forms describe the retired prototype.
 
 ## Visible and hidden composition in the prototype
 
@@ -149,14 +94,7 @@ Each result describes one scenario on specific versions. We did not measure fail
 
 ## Can a platform reset clear hidden candidates?
 
-**Separate control for phase six.** The [build script](build-reset.sh) copies the locally cached Apache-2.0 version of gpui_platform_linux 0.3.0 into `native-ui/target`. It adds two probes to that copy alone and builds a separate `gladterm-xim-probe` binary. The original package, main binary, user IME settings, and CLI stay untouched. This experiment requires the environment described above, the repository’s Rust toolchain, and a completed native build.
-
-```sh
-research/ime/build-reset.sh
-research/ime/native.sh control-queued  # Failed in the prototype. Now tests the new handoff.
-research/ime/native.sh reset
-research/ime/native.sh reset-queued
-```
+The [original reset experiment](https://github.com/gladoffice/gladterm/blob/v1.0.0-alpha.0.dev.5/research/ime/build-reset.sh) compiled a separate copy of the X11 backend with two probes. The comparison below describes the prototype that used a Reader draft. The current application uses neither the reset binary nor the Reader plugin.
 
 [GPUI’s X11 integration](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#867) calls `reset_ime` on focus loss and in other cases. Just before forwarding the test keyboard’s F6 `KeyPress` to XIM, the probe also requests `reset_ic` if the platform reports no active composition. A second probe in the IME callback prints the number of preedit bytes in the reset reply. Sending the reset before forwarding F6 keeps the request ahead of the Space that follows. The application neither waits for the reply nor adds a blocking delay.
 

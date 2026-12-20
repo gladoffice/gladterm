@@ -26,6 +26,10 @@ Hover over the magnifying glass to pick **Tab search**, **Terminal search**, **C
 
 In narrow windows the tabs shrink to icons. Hover for the title or press **Ctrl+Alt+P** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
 
+### Type Chinese after opening an X11 window
+
+An early focus event could interrupt the X11 input method connection and leave the terminal typing literal pinyin. GladTerm now waits for the relevant input method replies before sending focus and caret requests. This change does not delay opening the window. See the [Linux input checks](https://gladterm.com/docs/ime/) for the Fcitx5 and Rime cases.
+
 ## Changes in dev.5
 
 Linux downloads now cover x64 and ARM64. Both architectures offer DEB, RPM, pacman, AppImage and tar.gz. Run `uname -m` and use the [package guide](linux-release.md#choose-a-package) to pick one. Existing x64 installations can stay on their current format. The AppImage keeps a local copy of its tools so a background session can continue when the last window closes.

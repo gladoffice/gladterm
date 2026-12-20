@@ -21,6 +21,7 @@ lib=$HOME/.local/lib/gladterm
 mkdir -p .config/gladterm .local/state/gladterm
 echo keep > .config/gladterm/example.lua
 echo saved > .local/state/gladterm/example.txt
+grep -Fq 'https://crates.io/crates/zed-xim/0.3.0  (MIT)  LICENSE-zed-xim' "$preview/THIRD-PARTY-LICENSES.txt"
 grep -Fq 'Syntax definitions curated by bat' "$preview/THIRD-PARTY-LICENSES.txt"
 "$old/scripts/install.sh"
 check_shell() {

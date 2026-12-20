@@ -1,5 +1,7 @@
 # When a Chinese input method commits text
 
+For the GPUI desktop, see the [current terminal and Chat tests](native.md). This page describes the GTK experiment.
+
 **Switching views before you choose a candidate can cause the input method to commit the pinyin.** A terminal grid that forwards every GTK `commit` to the PTY can send unconfirmed text to the foreground application. We reproduced and fixed this in [Grid](../../ui/grid.py). Acceptance tests for other UI frameworks should cover focus changes too.
 
 In this test window, the `你好` to the left of the cursor is a real PTY echo. The `ni hao` on a white background and the candidate window belong to a second composition. Below them is a separate native GTK editor. The widget test used the actual Grid, a release build of `gladtermd`, the system `cat`, and a synchronous test client. It did not cover main window shortcuts, plugins, or queuing on the UI thread.
@@ -11,7 +13,6 @@ Run these commands from the repository root on Ubuntu 26.04. In addition to the 
 ```sh
 cargo build --release --locked
 research/ime/isolated.sh /usr/bin/python3 -m research.ime.check --screenshot /tmp/rime.png
-research/ime/isolated.sh /usr/bin/python3 -m research.ime.window
 ```
 
 [isolated.sh](isolated.sh) starts Xvfb and Fcitx5 with a temporary `HOME`, private Xauthority, and isolated D-Bus. Candidates come from a fresh Luna Pinyin dictionary with no user history. On the first run, `fcitx5-remote -n` showed `rime` one second after the switch, yet `nihao` reached the PTY verbatim. Rime was still building the dictionary. The script now waits for this version of Rime to create its user configuration before typing. If startup times out on a slower machine, check the dictionary and Fcitx logs first.

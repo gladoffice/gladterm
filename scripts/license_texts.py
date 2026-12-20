@@ -8,7 +8,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
-from notices import ROOT
+from notices import ROOT, VENDOR
 
 
 def packages():
@@ -31,9 +31,9 @@ def packages():
         )
         for line in lines.splitlines():
             package, license = line.removesuffix(" (*)").split("|")
-            if " (/" in package:  # GladTerm workspace and local path crates
-                continue
             name, version, *_ = package.split()
+            if " (/" in package and not (VENDOR / name).is_dir():
+                continue
             yield name, version.removeprefix("v"), license
 
 
@@ -77,7 +77,9 @@ def collect(output):
     groups = defaultdict(list)
     crates = sorted(set(packages()))
     for name, version, license in crates:
-        directory = next(registry.glob(f"index.crates.io-*/{name}-{version}"), None)
+        directory = VENDOR / name
+        if not directory.is_dir():
+            directory = next(registry.glob(f"index.crates.io-*/{name}-{version}"), None)
         if directory is None:
             raise SystemExit(
                 f"Run cargo fetch --locked for {name} {version} before packaging."
@@ -93,7 +95,7 @@ def collect(output):
             file=file,
         )
         print(
-            "Unmodified Rust crate sources are available at the versioned links below.",
+            "The links below point to upstream Rust sources. See NOTICE.md for local changes.",
             file=file,
         )
         for body, sources in groups.items():

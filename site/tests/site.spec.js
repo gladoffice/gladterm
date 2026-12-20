@@ -531,6 +531,22 @@ test('search the guides from a phone and jump to a specific heading', async ({ p
   await expect(page.getByText('Attach available sessions', { exact: true }).first()).toBeVisible();
 });
 
+test('guide search takes readers directly to nested instructions', async ({ page }) => {
+  for (const [heading, anchor] of [
+    ['Move work to another window', 'move-work-to-another-window'],
+    ['Files shortcuts', 'files-shortcuts'],
+    ['Fonts & layout', 'fonts--layout'],
+  ]) {
+    await page.goto('/docs/');
+    const search = page.getByRole('searchbox');
+    await search.fill(heading);
+    await expect(page.locator('#results a').first()).toContainText(heading);
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp('#' + anchor + '$'));
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeInViewport();
+  }
+});
+
 test('all generated pages and section links resolve on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const pages = readdirSync('dist', { recursive: true })

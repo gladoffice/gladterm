@@ -264,13 +264,18 @@ function restoreLayout() {
   for (const prop of ['--files', '--editor', '--zoom']) screen.style.removeProperty(prop);
   $('.panes').classList.remove('reverse');
   press($('[data-pin="files"]'), true);
-  press($('[data-pin="editor"]'), false);
+  press($('[data-pin="editor"]'), true);
   showDemo('split');
   layouts = initialLayouts();
   $('.bash-tab').hidden = true;
   showPane('running');
 }
 click('restore-layout', restoreLayout);
+click('explore-files', () => {
+  restoreLayout();
+  if (narrow.matches) showPane('files');
+  screen.scrollIntoView({ block: 'nearest' });
+});
 function append(parent, text, className = '') {
   const block = document.createElement('div');
   block.className = className;

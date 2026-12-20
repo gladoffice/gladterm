@@ -148,7 +148,7 @@ test('tap through the demo with reduced motion without loading 3D or unused font
   await page.close();
 });
 
-test('try all six features from the homepage and return to the Lua source', async ({ page }) => {
+test('try all eight features from the homepage and return to the Lua source', async ({ page }) => {
   await page.goto('/');
   const headline = 'Customizable terminal for the AI era';
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(headline);
@@ -167,6 +167,13 @@ test('try all six features from the homepage and return to the Lua source', asyn
   await expect(page.locator('.command .bash-prompt')).toBeInViewport();
   await features.getByText('Split panes').click();
   await expect(page.getByLabel('Demo editor')).toBeInViewport();
+  await page.getByLabel('Close left pane').click();
+  await page.getByLabel('Close Editor').click();
+  await features.getByText('Files and Editor').click();
+  await expect(page.getByLabel('Demo editor')).toBeInViewport();
+  await expect(page.locator('.files .explorer')).toBeInViewport();
+  await features.getByText('GPU acceleration').click();
+  await expect(page.locator('#performance')).toBeInViewport();
   await features.getByText('Typography').click();
   await expect(page.getByLabel('Sample font')).toBeInViewport();
   await features.getByText('Themes', { exact: true }).click();
@@ -198,11 +205,12 @@ test('restore the original demo layout without losing edits or session drafts', 
     (await files.boundingBox()).x,
   );
   await grip.click();
-  await demo.getByLabel('Pin Editor across sessions').click();
+  await expect(demo.getByLabel('Pin Editor across sessions')).toHaveAttribute('aria-pressed', 'true');
   await demo.getByLabel('Chat mode').click();
   await demo.getByLabel('Chat message').fill('Explain my edits');
   await demo.getByLabel('Open Bash session').click();
   await demo.getByLabel('Demo command').fill('ls src');
+  await demo.getByLabel('Pin Editor across sessions').click();
   await demo.getByLabel('Close Editor').click();
   await demo.getByLabel('Close left pane').click();
   await demo.getByLabel('Close demo window').click();
@@ -214,7 +222,7 @@ test('restore the original demo layout without losing edits or session drafts', 
   expect(restored.width).toBe(initial.width);
   await expect(demo.getByLabel('Pin Editor across sessions')).toHaveAttribute(
     'aria-pressed',
-    'false',
+    'true',
   );
   await expect(demo.getByLabel('Terminal mode')).toHaveAttribute('aria-pressed', 'true');
   await demo.getByLabel('Chat mode').click();

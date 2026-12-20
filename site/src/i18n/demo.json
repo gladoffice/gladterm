@@ -35,6 +35,34 @@
     "lsを入力し、デモウィンドウを閉じてから開き直してください。シェルの出力は残ります。",
     "ls를 입력하고 데모 창을 닫은 뒤 다시 열어 보세요. 셸 출력은 그대로 남습니다."
   ],
+  "GPU acceleration": [
+    "Accélération GPU",
+    "Aceleración por GPU",
+    "GPU加速",
+    "GPUアクセラレーション",
+    "GPU 가속"
+  ],
+  "Keep fast-moving output smooth.": [
+    "La sortie reste fluide même quand elle défile vite.",
+    "La salida se desplaza con fluidez incluso a gran velocidad.",
+    "输出高速滚动时依然流畅。",
+    "高速で流れる出力もなめらかに表示します。",
+    "출력이 빠르게 스크롤되어도 부드럽게 표시합니다."
+  ],
+  "Files and Editor": [
+    "Fichiers et éditeur",
+    "Archivos y editor",
+    "文件与编辑器",
+    "ファイルとエディター",
+    "파일 및 편집기"
+  ],
+  "Browse with Material icons. Edit with syntax highlighting.": [
+    "Parcourez vos fichiers avec les icônes Material. Modifiez-les avec la coloration syntaxique.",
+    "Explore sus archivos con iconos de Material. Edítelos con resaltado de sintaxis.",
+    "借助Material图标浏览文件，使用语法高亮编辑。",
+    "Materialアイコンでファイルを探し、シンタックスハイライト付きで編集できます。",
+    "Material 아이콘으로 파일을 둘러보고, 구문 강조를 사용해 편집하세요."
+  ],
   "Split panes": ["Volets fractionnés", "Paneles divididos", "分屏", "分割ペイン", "분할 창"],
   "Edit files alongside your shell.": [
     "Modifiez vos fichiers à côté du shell.",

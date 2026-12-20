@@ -28,6 +28,8 @@ import {
   Sparkles,
   ChevronRight,
   Folder,
+  FolderCode,
+  Zap,
   GitBranch,
 } from 'lucide';
 import Button from './DemoButton.astro';
@@ -129,6 +131,12 @@ const demos = [
 ];
 const previews = [
   {
+    icon: Zap,
+    title: 'GPU acceleration',
+    summary: 'Keep fast-moving output smooth.',
+    href: '#performance',
+  },
+  {
     icon: Type,
     title: 'Typography',
     summary: 'Fine-tune fonts, ligatures and CJK forms.',
@@ -221,11 +229,11 @@ const previews = [
       <div class="panes">
         <div class="files pane">
           <div class="pane-head">
-            <button data-side="sessions" aria-pressed="false">
-              {t('Sessions')}
-            </button>
             <button data-side="files" aria-pressed="true">
               {t('Files')}
+            </button>
+            <button data-side="sessions" aria-pressed="false">
+              {t('Sessions')}
             </button>
             <span class="space"></span>
             <Button
@@ -288,7 +296,7 @@ const previews = [
               label={t('Pin Editor across sessions')}
               icon={Pin}
               data-pin="editor"
-              aria-pressed="false"
+              aria-pressed="true"
             />
             <Button label={t('Close Editor')} icon={X} data-hide="editor" />
           </div>
@@ -464,6 +472,11 @@ const previews = [
           <span>{t(summary)}</span>
         </button>
       ))}
+      <button id="explore-files" aria-controls="tour">
+        <Icon icon={FolderCode} size={24} />
+        <strong>{t('Files and Editor')}</strong>
+        <span>{t('Browse with Material icons. Edit with syntax highlighting.')}</span>
+      </button>
       {previews.map(({ icon, title, summary, href }) => (
         <a href={href}>
           <Icon icon={icon} size={24} />
@@ -524,12 +537,13 @@ const previews = [
   }
   .choices {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 4%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 2.5%;
   }
   .choices > * {
     display: grid;
-    grid-template-columns: 24px auto;
+    grid-template-columns: 24px minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: 5px 15px;
     text-align: left;
     border-top: 1px solid var(--line);
@@ -554,7 +568,7 @@ const previews = [
     border-color: currentColor;
     box-shadow: inset 0 1px currentColor;
   }
-  @media (max-width: 980px) {
+  @media (max-width: 1060px) {
     .choices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

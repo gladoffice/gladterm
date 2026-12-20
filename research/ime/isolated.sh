@@ -34,6 +34,8 @@ Layout=
 0=Default
 PROFILE
 sed "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$base/bus.conf"
+# Expand $HOME, $! and "$@" only in the child shell on the private bus.
+# shellcheck disable=SC2016
 env -i HOME="$base" XDG_RUNTIME_DIR="$base" TMPDIR="$base" \
     PATH="$(dirname "$xvfb"):/usr/bin:/bin" LANG=C.UTF-8 \
     GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx GDK_BACKEND=x11 NO_AT_BRIDGE=1 \

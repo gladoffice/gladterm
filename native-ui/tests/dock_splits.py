@@ -53,7 +53,21 @@ def exercise(api):
         wait("Editor saved from the moved pane", lambda: readme.read_text() == "edited")
         drag(87, 68, 123, 784)  # Sessions below Files, alongside Editor.
         title(wid, "Sessions")
-        drag(280, 340, 213, 322)
+        # The window title can change before the new split has hit targets.
+        wait(
+            "Sessions controls below Files",
+            lambda: count(classic.CONTROL, (0, 478, 208, 650)) > 2400,
+        )
+        x("mousemove", 280, 340)
+        wait(
+            "vertical divider highlighted",
+            lambda: count(classic.ACCENT, (276, 300, 284, 380)) > 240,
+        )
+        x("mousedown", 1, "mousemove", 213, 322)
+        try:
+            wait("Editor widening during drag", lambda: editor_beside_files(216))
+        finally:
+            x("mouseup", 1, "mousemove", 1200, 980)
         wait("Editor widened", lambda: editor_beside_files(216))
         click(763, 432)
         keys("ctrl+shift+t")

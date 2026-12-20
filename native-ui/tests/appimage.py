@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flow import keep_sessions, wait, x
@@ -55,6 +56,11 @@ def exercise(image):
             finally:
                 if window.poll() is None:
                     window.kill()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(run, ["--version", "--version"])
+    assert first.startswith("GladTerm ") and first == second
+    assert len(list((Path.home() / ".cache/gladterm/appimage").iterdir())) == 1
 
     session = run("open", "--detach")
     try:

@@ -41,7 +41,7 @@ You can also compare the output of `sha256sum` with the SHA-256 digest under **A
 
 ## Install a system package
 
-**Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. The dev.4 and dev.5 system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.
+**Upgrading from dev.3?** Its deb and rpm packages installed `/usr/lib/gladterm` with permissions `0700` and owner `root`, blocking ordinary users. Starting with dev.4, system packages use `/usr/libexec/gladterm` with permissions `0755`. The launcher stays at `/usr/bin/gladterm`. Use the usual package upgrade command below. Never run the desktop with sudo.
 
 Verify the download and save your work. For a working installation, [stop the daemon](#switch-the-daemon) before upgrading. Run the command for your distribution from the download directory.
 

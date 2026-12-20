@@ -21,7 +21,7 @@ targets:
       properties:
         CFBundleDisplayName: GladTerm
         CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "4"
+        CFBundleVersion: "6"
         UILaunchScreen: {}
         NSCameraUsageDescription: Scan a GladTerm QR code to connect to your computer.
         NSLocalNetworkUsageDescription: Connect to the GladTerm host you choose on your local network to view and control terminal sessions.

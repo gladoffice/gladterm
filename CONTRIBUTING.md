@@ -24,6 +24,12 @@ For Android and iOS, see the [mobile build and test guide](mobile/README.md#buil
 - Test a user action and its visible result. For example, set a shell variable, detach, reattach and print its value. Use temporary home directories, private sockets and test programs.
 - Update the relevant guide in American English. Keep [README.zh.md](README.zh.md) in sync with [README.md](README.md). After editing source translations, run `python3 scripts/localize.py` with upstream OpenCC to generate Traditional Chinese from Simplified Chinese.
 
+## Prepare a version
+
+Run `python3 scripts/version.py --next-dev` from the repository root to advance the current development series. Use `python3 scripts/version.py --set 1.0.0-alpha.1` for a specific milestone. Neither command creates a tag or publishes anything. Review the changes, update the release notes and run `python3 scripts/version.py --check` before committing.
+
+The root Cargo package owns the version and mobile build number. The script advances the build number once per version change and synchronizes the Rust manifests, lockfiles, mobile metadata, README headers and current Linux examples. It leaves historical notes and rollback commands alone. The website and release workflow use the generated phase. Alpha sequence zero is Pre-alpha. Higher alpha sequences, beta, rc and unsuffixed versions map to Alpha, Beta, RC and Stable. The release workflow still requires a matching Git tag, and the website waits for public packages.
+
 ## Check and submit
 
 Keep checks focused while developing. Before committing code, run the affected package’s tests and lint, then the relevant interaction tests.

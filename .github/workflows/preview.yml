@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   preview:
+    outputs:
+      phase: ${{ steps.version.outputs.phase }}
     strategy:
       fail-fast: false
       matrix:
@@ -27,8 +29,11 @@ jobs:
           persist-credentials: false
 
       - name: Check preview version
+        id: version
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          python3 scripts/version.py --check
+          read -r version phase < <(python3 -c 'import tomllib; p=tomllib.load(open("Cargo.toml","rb"))["package"]; print(p["version"], p["metadata"]["gladterm"]["release-phase"])')
+          echo "phase=$phase" >> "$GITHUB_OUTPUT"
           if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
             echo "Expected tag v$version for this checkout." >&2
             exit 1
@@ -110,7 +115,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: attest
+    needs: [preview, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -126,6 +131,7 @@ jobs:
       - name: Publish the tested Linux pre-release
         working-directory: dist
         env:
+          PHASE: ${{ needs.preview.outputs.phase }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -137,8 +143,7 @@ jobs:
           fi
           tag=$GITHUB_REF_NAME
           name=gladterm-${tag#v}-linux
-          stage=preview
-          if [[ $tag == *-alpha.0.* ]]; then stage=pre-alpha; fi
+          stage=${PHASE:?Missing release phase}
           version=${tag#v}
           files=("$name"-{x86_64,aarch64}.{tar.gz,rpm,AppImage} "$name"-{amd64,arm64}.deb
                  "gladterm-${version/-/}-1-"{x86_64,aarch64}.pkg.tar.zst)

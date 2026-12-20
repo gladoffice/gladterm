@@ -14,6 +14,7 @@ on:
       - native-ui/src/theme/builtins.json
       - examples/window.lua
       - Cargo.toml
+      - scripts/version.py
       - .github/workflows/site.yml
   push:
     branches: [main]
@@ -55,6 +56,7 @@ jobs:
           bun-version: 1.4.2
       - run: pipx install OpenCC==1.4.1
       - run: bun install --frozen-lockfile
+      - run: python3 ../scripts/version.py --check
       - run: bun run build
       - run: bun run playwright install --with-deps --only-shell chromium
       - run: bun run test

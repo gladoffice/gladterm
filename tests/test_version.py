@@ -1,0 +1,90 @@
+"""Exercise release preparation on real manifests without changing the checkout."""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+from scripts.version import CRATES, ROOT, phase
+
+
+class ReleaseVersion(unittest.TestCase):
+    def test_release_phases(self):
+        for suffix, label in [
+            ("-alpha.0", "Pre-alpha"),
+            ("-alpha.0.dev.4", "Pre-alpha"),
+            ("-alpha.1", "Alpha"),
+            ("-alpha.10.dev.3", "Alpha"),
+            ("-beta.0", "Beta"),
+            ("-rc.2", "RC"),
+            ("", "Stable"),
+        ]:
+            self.assertEqual(phase("1.2.3" + suffix), label)
+        with self.assertRaises(SystemExit):
+            phase("1.2.3-alpha.01")
+
+    def test_prepare_and_verify_install_instructions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = [
+                "scripts/version.py",
+                "docs/linux-release.md",
+                "docs/alpha-notes.md",
+                "README.md",
+                "README.zh.md",
+                "mobile/ios/project.yml",
+                "mobile/android/app/build.gradle.kts",
+            ]
+            for crate in CRATES:
+                paths.extend(
+                    path.relative_to(ROOT) for path in (ROOT / crate).glob("Cargo.*")
+                )
+            for path in paths:
+                (root / path).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(ROOT / path, root / path)
+
+            def run(*args, check=True):
+                return subprocess.run(
+                    [sys.executable, "scripts/version.py", *args],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=check,
+                )
+
+            def metadata():
+                return tomllib.loads((root / "Cargo.toml").read_text())["package"][
+                    "metadata"
+                ]["gladterm"]
+
+            guide = root / "docs/linux-release.md"
+            rollback = guide.read_text().split("## Remove or roll back")[1]
+            build = metadata()["build-number"]
+            run("--set", "7.8.9-beta.2.dev.8")
+            run("--next-dev")
+            run("--set", "7.8.9-beta.2.dev.9")
+            run("--check")
+            self.assertEqual(metadata()["build-number"], build + 2)
+            self.assertEqual(metadata()["release-phase"], "Beta")
+            self.assertIn(
+                "v7.8.9-beta.2.dev.9`Beta", (root / "README.zh.md").read_text()
+            )
+            self.assertIn(
+                "gladterm-7.8.9beta.2.dev.9-1-x86_64.pkg.tar.zst", guide.read_text()
+            )
+            self.assertIn(
+                "--source-ref refs/tags/v7.8.9-beta.2.dev.9", guide.read_text()
+            )
+            self.assertTrue(guide.read_text().endswith(rollback))
+            self.assertIn(
+                'CFBundleShortVersionString: "7.8.9"',
+                (root / "mobile/ios/project.yml").read_text(),
+            )
+            guide.write_text(guide.read_text().replace("7.8.9", "7.8.8", 1))
+            failure = run("--check", check=False)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn("docs/linux-release.md", failure.stderr)
+            self.assertIn("7.8.8", guide.read_text())

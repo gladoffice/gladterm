@@ -70,9 +70,9 @@ def exercise(api, wid, command):
     keys("Escape")
     title(wid, "Session 1")
     x("mousemove", 224, 26)
-    wait("saved launcher in New", lambda: count(pink, (208, 98, 240, 132)) > 150)
+    wait("saved launcher in New", lambda: count(pink, (228, 98, 260, 132)) > 150)
     assert calls.read_text().splitlines() == ["initialize"]
-    click(224, 115)
+    click(244, 115)
     wait("custom ACP", ready, timeout=30)
     assert calls.read_text().splitlines() == ["initialize", "initialize", "session/new"]
     for rect in [(204, 12, 262, 42), (8, 52, 54, 112)]:

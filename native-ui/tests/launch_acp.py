@@ -34,7 +34,8 @@ elif "--agy" in sys.argv or "--dsh" in sys.argv:
 else:
     commands = {"codebuddy": ["--acp"], "qwen": ["--acp", "--experimental-skills"]}
 
-centers = (224,) if len(commands) == 1 else (204, 244)
+# The ACP row is centered across all six destination columns.
+centers = (244,) if len(commands) == 1 else (224, 264)
 
 
 def exercise(api, wid):

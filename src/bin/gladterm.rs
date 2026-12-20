@@ -53,10 +53,10 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
 
 Local desktop commands (omit --socket):
-  cli [--window PID] COMMAND            See gladterm cli --help
+  cli [--window ID] COMMAND            See gladterm cli --help
   actions [--json|--markdown]           List actions and default shortcuts
-  lua [--window PID] FILE [ARG ...]     Run a trusted Lua script
-  mcp [--window PID] [--layout]         Start a stdio MCP server, read-only by default
+  lua [--window ID] FILE [ARG ...]     Run a trusted Lua script
+  mcp [--window ID] [--layout]         Start a stdio MCP server, read-only by default
 
 Options for new sessions: --workspace NAME  Group sessions across launch directories
 Options: --ui gpui|gtk (default gpui), --watch (read-only GPUI tab)";

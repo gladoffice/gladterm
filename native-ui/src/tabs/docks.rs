@@ -761,7 +761,7 @@ impl Tabs {
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
-        root.child(self.render_tool(item, cx))
+        root.child(self.render_tool(item, rect, cx))
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
             })
@@ -940,7 +940,12 @@ impl Tabs {
             )
     }
 
-    pub(super) fn render_tool(&self, item: &Item, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(super) fn render_tool(
+        &self,
+        item: &Item,
+        rect: Rect,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<crate::theme::Preferences>();
         let theme = prefs.colors();
         let background = match item {
@@ -963,7 +968,7 @@ impl Tabs {
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
             Item::Inbox => body.child(self.render_inbox(cx)),
-            Item::Sessions => body.child(self.render_sessions(cx)),
+            Item::Sessions => body.child(self.render_sessions(rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
             Item::Builtin(kind) => body.child(
                 self.docks

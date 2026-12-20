@@ -10,14 +10,14 @@ Use `gladterm` after installing the application, or `./gladterm` from a [built c
 | Start a shell in a new window | `gladterm open` | Prints a new session ID |
 | Find existing sessions, including detached ones | `gladterm list --details` | Session ID on a service instance |
 | Open an existing session | `gladterm attach 5` | Session ID |
-| Find desktop windows | `gladterm cli list-windows` | Window PID |
+| Find desktop windows | `gladterm cli list-windows` | Window ID |
 | Open a tab in an existing window | `gladterm cli spawn` | Prints a pane ID |
 | See the current layout | `gladterm cli list` | Pane IDs and tab positions in one window |
 | Customize a shortcut or invoke an action | `gladterm actions` | Action ID |
 | Build a layout in Lua | `gladterm lua examples/window.lua "$PWD"` | Local window |
-| Give an MCP client limited access | [`gladterm mcp`](mcp.md) | All windows for metadata or one explicit PID for layout |
+| Give an MCP client limited access | [`gladterm mcp`](mcp.md) | All windows for metadata or one explicit window ID for layout |
 
-A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **terminal pane** displays one session. Its number belongs to one window and stays with the pane as you move it. The CLI lists local terminals. [Tool panes](guide/workspace.md#docks-and-project-tools) have no session and do not appear in that list. A **tab number** is a one-based position in the title bar. It counts tabs containing only tools, so numbers in the terminal list can have gaps. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
+A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **terminal pane** displays one session. Its number belongs to one window and stays with the pane as you move it. The CLI lists local terminals. [Tool panes](guide/workspace.md#docks-and-project-tools) have no session and do not appear in that list. A **tab number** is a one-based position in the title bar. It counts tabs containing only tools, so numbers in the terminal list can have gaps. Refresh the list after rearranging tabs. Window IDs and pane numbers are temporary.
 
 Session IDs start at 1 and increase within a running service. Choose **Keep running** when closing a tab to detach its sessions. **End sessions** stops the affected programs and deletes their terminal history. See [Closing settings](guide/configuration.md#closing). Even after `gladterm close ID` removes the session, the service keeps its counter in memory. An old request for that ID cannot reach a new PTY on the same service. Once `gladterm list` shows no sessions, `gladterm stop` shuts down the idle service. The next launch starts a new service with a new instance identifier and fresh numbering.
 
@@ -59,7 +59,7 @@ gladterm cli list
 gladterm cli perform pane.balance
 ```
 
-To target a window from another terminal, run `gladterm cli list-windows` first. Use its PID in place of `12345`.
+To target a window from another terminal, run `gladterm cli list-windows` first. Use its window ID in place of `12345`. A process’s first window uses its process ID. A window opened from a menu or by dragging has a separate ID and stays reachable after the first window closes.
 
 ```sh
 gladterm cli --window 12345 list --json
@@ -68,11 +68,11 @@ gladterm cli --window 12345 split-pane --bottom --cwd "$PWD" -- /bin/bash -i
 gladterm cli --window 12345 activate-tab --tab-index 1
 ```
 
-Place `--window PID` before the command. Explicit selection takes precedence over `GLADTERM_WINDOW` and the session hint `GLADTERM_SESSION`. If selection is ambiguous, choose a PID explicitly. `list-windows` discovers all local desktop windows and takes no PID. Desktop commands and scripts run locally. The global `--socket` option selects a session service and does not apply to them.
+Place `--window ID` before the command. Explicit selection takes precedence over `GLADTERM_WINDOW` and the session hint `GLADTERM_SESSION`. If selection is ambiguous, choose a window ID explicitly. `list-windows` discovers all local desktop windows and takes no window ID. Desktop commands and scripts run locally. The global `--socket` option selects a session service and does not apply to them.
 
 ### Window commands
 
-Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` and `down`.
+Use `gladterm cli [--window ID] COMMAND`. Directions are `left`, `right`, `up` and `down`.
 
 | Command | Result |
 |---|---|
@@ -98,7 +98,7 @@ For `spawn` and `split-pane`, place all GladTerm options before `--`. The words 
 
 **Titles.** Use a single line of up to 80 characters. GladTerm trims leading and trailing whitespace. A custom window title lasts until you clear it or close the window. GladTerm still shows the SSH destination and watch status when applicable. Dialogs temporarily display their own titles. Tab labels remain independent.
 
-**JSON fields.** Each window has `window` (PID), `title` (custom window title or null when automatic) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (one-based position), `title` (tab label), `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
+**JSON fields.** Each window has `window` (numeric window ID), `title` (custom window title or null when automatic) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (one-based position), `title` (tab label), `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
 
 **Scope.** Clipboard actions, `terminal.clear_scrollback`, `tab.close`, `tab.close_others` and `tab.close_right` require desktop interaction. `terminal.quick_select` opens the picker. You choose the text to copy in the window. Named desktop actions that can rearrange or select other panes require a local-only window. In mixed SSH windows use explicit local pane IDs and select a local session first. A failed directional selection or an unavailable divider returns an error.
 
@@ -134,7 +134,7 @@ Each entry replaces all default shortcuts for that action with one binding. An e
 
 ## Trusted Lua scripts
 
-Run `gladterm lua [--window PID] FILE [ARG ...]`. GladTerm loads the file as Lua 5.4 source in the launcher. `arg[0]` is the filename and `arg[1]` is the first extra argument. The global `gladterm` table addresses one chosen window throughout the script. Use dot calls.
+Run `gladterm lua [--window ID] FILE [ARG ...]`. GladTerm loads the file as Lua 5.4 source in the launcher. `arg[0]` is the filename and `arg[1]` is the first extra argument. The global `gladterm` table addresses one chosen window throughout the script. Use dot calls.
 
 For example, save this to `project.lua`, then run `gladterm lua project.lua "$PWD"` with a local window open.
 

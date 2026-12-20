@@ -96,6 +96,38 @@ def title(wid, expected):
     return wid
 
 
+def drag(x1, y1, x2, y2):
+    x(
+        "mousemove",
+        x1,
+        y1,
+        "mousedown",
+        1,
+        "sleep",
+        0.1,
+        "mousemove",
+        x2,
+        y2,
+        "sleep",
+        0.15,
+        "mouseup",
+        1,
+        "mousemove",
+        1200,
+        980,
+    )
+
+
+def child_window(wid, name):
+    child = wait(
+        "second desktop window",
+        lambda: next((v for v in visible_windows(wid) if v != wid), None),
+    )
+    x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
+    title(child, name)
+    return child
+
+
 def screen():
     return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 940, 866))
 

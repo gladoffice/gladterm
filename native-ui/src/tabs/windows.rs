@@ -1,6 +1,8 @@
 //! Open a desktop before moving its contents. A failed window creation
 //! leaves the source layout and all live connections untouched.
-use super::{Client, Group, Panel, Tabs, docks::Item, pane_drag::Source};
+use super::{
+    Client, Group, Panel, Placement, Tabs, control::Launch, docks::Item, pane_drag::Source,
+};
 use crate::views::Kind;
 use gpui::{Bounds, Context, Window, WindowBounds, prelude::*};
 use std::collections::HashSet;
@@ -65,12 +67,10 @@ impl Tabs {
             || self.docks.project.clone(),
             |v| v.read(cx).root().to_owned(),
         );
-        let route = if matches!(action, Open::Program(_)) {
-            self.active_page()
-                .map_or_else(|| self.primary.clone(), |(_, p)| p.read(cx).route.clone())
-        } else {
-            self.primary.clone()
-        };
+        // The new desktop has no active page. Capture the selected session
+        // before opening it so the host can inherit the directory and workspace.
+        let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
+        let route = origin.as_ref().map_or(&self.primary, |o| &o.route).clone();
         let link = self
             .active_page()
             .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
@@ -91,7 +91,16 @@ impl Tabs {
             };
             let _ = child.update(cx, |dest, w, cx| {
                 match action {
-                    Open::Program(reader) => dest.launch_at(reader.as_deref(), None, w, cx),
+                    Open::Program(reader) => dest.connect_with(
+                        None,
+                        reader.map_or(Placement::Tab, Placement::Chat),
+                        Some(Launch {
+                            origin,
+                            ..Default::default()
+                        }),
+                        w,
+                        cx,
+                    ),
                     Open::Tool(item) => {
                         if item == Item::Builtin(Kind::Files)
                             && let Some((id, page)) = link
@@ -182,22 +191,28 @@ impl Tabs {
             );
             return None;
         }
-        if tools.clone().any(|t| *t == Item::Builtin(Kind::Files))
-            && let Some(v) = &self.docks.views
-        {
+        if let Some(v) = &self.docks.views {
             use crate::views::Follow;
+            let files_moving = tools.clone().any(|t| *t == Item::Builtin(Kind::Files));
             let mode = v.read(cx).follow;
+            // Either side of the Files/terminal pair can move. Keep following
+            // across windows without extending the lifetime of the shell.
             if let Follow::Session(key) = mode
-                && !keys.contains(&key)
+                && files_moving != keys.contains(&key)
             {
-                dest.docks.linked = self
+                let link = self
                     .pages
                     .iter()
                     .find(|(k, _)| *k == key)
                     .map(|(_, p)| (key, p.downgrade()))
                     .or_else(|| self.docks.linked.clone());
+                if files_moving {
+                    dest.docks.linked = link;
+                } else {
+                    self.docks.linked = link;
+                }
             }
-            if mode != Follow::Fixed {
+            if files_moving && mode != Follow::Fixed {
                 dest.docks.initial_folder = Some(mode);
             }
         }

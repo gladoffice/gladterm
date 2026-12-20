@@ -40,18 +40,30 @@ def exercise(api, wid):
     # The grouped row for PTY 4 uses one digit, leaving room before the actions.
     def compact_name():
         image = screen()
+        top = next(
+            (
+                y
+                for y in range(ROWS[1], ROWS[3])
+                if image.getpixel((180, y)) == classic.SELECTED
+            ),
+            None,
+        )
+        if top is None:
+            return False
+        line = image.crop((0, top + 6, 185, top + 22))
         return (
-            image.crop((33, 325, 45, 338)).getextrema()[0][1] > 170
-            and 100 < image.crop((49, 325, 111, 338)).getextrema()[0][1] < 190
-            and image.crop((125, 325, 168, 338)).getextrema()[0][1] < 90
+            line.crop((33, 0, 45, 16)).getextrema()[0][1] > 190
+            and 100 < line.crop((49, 0, 111, 16)).getextrema()[0][1] < 190
+            and line.crop((125, 0, 168, 16)).getextrema()[0][1] < 90
+            and top
         )
 
-    wait("number and muted status on the first line", compact_name)
+    row = wait("number and muted status on the first line", compact_name)
     capture("session-picker")
-    x("mousemove", 84, 334, "sleep", 0.3, "mousemove", 88, 335)
+    x("mousemove", 84, row + 24, "sleep", 0.3, "mousemove", 88, row + 25)
     wait(
         "session details extend beyond the pane on hover",
-        lambda: screen().crop((395, 342, 488, 392)).getextrema()[0][1] > 170,
+        lambda: screen().crop((395, row + 32, 488, row + 82)).getextrema()[0][1] > 170,
     )
     x("mousemove", 520, 450)
     x("key", "68")  # Physical F2. xdotool sends Alt+F2 for the XKB name here.

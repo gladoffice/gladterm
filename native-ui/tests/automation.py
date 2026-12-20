@@ -7,7 +7,16 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import window
-from flow import ROOT, Connection, keep_sessions, wait, x
+from flow import (
+    ROOT,
+    Connection,
+    child_window,
+    drag,
+    keep_sessions,
+    visible_windows,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import send, title
 
@@ -278,6 +287,54 @@ def reattach_after_detach(api):
         )
 
 
+def detached_workspace(api):
+    sid = api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"]
+    with window(sid, cli=[APP]) as parent:
+        title(parent, f"Session {sid}")
+        pid = int(x("getwindowpid", parent))
+        (original,) = panes(pid)
+        drag(106, 26, 254, 26)
+        child = child_window(parent, f"Session {sid}")
+        assert int(x("getwindowpid", child)) == pid
+        windows = json.loads(run("cli", "list-windows", "--json"))
+        (moved,) = [w for w in windows if w["window"] != pid]
+        target = moved["window"]
+        assert not panes(pid) and panes(target)[0]["session"] == sid
+        listing = run("cli", "list-windows")
+        for wid in (pid, target):
+            assert f"\n{wid}\t" in listing
+        run("cli", "set-window-title", "Ambiguous", reject=True)
+        run(
+            "cli",
+            "--window",
+            pid,
+            "get-text",
+            "--pane-id",
+            original["pane"],
+            reject=True,
+        )
+        send("gladterm cli set-window-title Child")
+        wait(
+            "session selects its new window",
+            lambda: x("getwindowname", child) == "Child",
+        )
+        assert x("getwindowname", parent) == "GladTerm"
+        close_window(parent)
+        wait("only the child remains", lambda: visible_windows(child) == [child])
+        run("cli", "--window", pid, "list", reject=True)
+        script = HOME / "child.lua"
+        script.write_text('gladterm.set_window_title("Still here")\n')
+        run("lua", "--window", target, script)
+        wait("Lua after detach", lambda: x("getwindowname", child) == "Still here")
+        _, (reply,) = mcp(target, ("gladterm_list_windows", {}))
+        (info,) = reply["result"]["structuredContent"]["windows"]
+        assert info["window"] == target and info["panes"][0]["active"]
+        socket = HOME / f"gladterm-{os.getuid()}/windows/{target}"
+        assert socket.is_socket()
+        close_window(child)
+        wait("last window releases its endpoint", lambda: not socket.exists())
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
@@ -302,6 +359,7 @@ if __name__ == "__main__":
             ):
                 exercise(api, first_window)
                 reattach_after_detach(api)
-            print("CLI, Lua, MCP permissions and two-window routing passed")
+                detached_workspace(api)
+            print("CLI, Lua, MCP permissions and detached window routing passed")
         finally:
             daemon.terminate()

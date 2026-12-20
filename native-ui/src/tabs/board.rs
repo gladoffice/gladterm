@@ -471,19 +471,6 @@ impl Tabs {
         }
         changed
     }
-
-    pub(super) fn agent_status(&self, cx: &gpui::App, state: State, ui: UiColors) -> Div {
-        let (text, color) = status(state, ui);
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_1()
-            .text_size(crate::theme::pane_text(cx))
-            .text_color(rgb(color))
-            .child(crate::icon!("circle-fill", 7.))
-            .child(text)
-    }
 }
 #[cfg(test)]
 mod tests {

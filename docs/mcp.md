@@ -27,11 +27,11 @@ Ask the client to list windows and show the active pane in each. The default con
 MCP
 ```
 
-Read `result.structuredContent.windows` in reply 3. Each `window` is the PID of a local desktop process. Each entry in `panes` reports a window-local `pane` ID, current one-based `tab` position (or `null` outside a tab), `active`, `watching`, `rows` and `cols`. The same JSON is available as text for clients that only display `content`. Treat window and pane IDs as temporary. Refresh the list after rearranging tabs.
+Read `result.structuredContent.windows` in reply 3. Each `window` is a numeric ID for a local workspace. Two workspaces in the same process have distinct IDs. Each entry in `panes` reports a window-local `pane` ID, current one-based `tab` position (or `null` outside a tab), `active`, `watching`, `rows` and `cols`. The same JSON is available as text for clients that only display `content`. Treat window and pane IDs as temporary. Refresh the list after rearranging tabs.
 
 ## Grant layout access
 
-Replace `12345` with a current window PID and restart the MCP server through your client.
+Replace `12345` with a current window ID and restart the MCP server through your client.
 
 | Server arguments | Access |
 | --- | --- |
@@ -39,7 +39,7 @@ Replace `12345` with a current window PID and restart the MCP server through you
 | `["mcp","--window","12345"]` | Read metadata for this window only |
 | `["mcp","--window","12345","--layout"]` | Read metadata and adjust layout in this window only |
 
-The client cannot change scope in a tool call. Use a fresh PID when reopening a window. Avoid saving a PID permanently because the OS can reuse it. **Focus changes affect where your next keystroke goes.** Enable client-side confirmation if a person will be typing in the same window. Layout changes can resize a running TUI.
+The client cannot change scope in a tool call. Look up the current ID after reopening a window. The same number may be reused after a process exits. **Focus changes affect where your next keystroke goes.** Enable client-side confirmation if a person will be typing in the same window. Layout changes can resize a running TUI.
 
 | Tool | Example arguments | Effect |
 | --- | --- | --- |

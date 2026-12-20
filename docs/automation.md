@@ -14,7 +14,7 @@ gladterm cli split-pane --right --cwd "$PWD"
 gladterm cli perform pane.balance
 ```
 
-The first launch starts `top` in a new tab. The split opens a shell on the right. Run `gladterm cli list-windows --json` to see which window owns the new panes. Use `gladterm cli --window PID list` to disambiguate from outside a terminal. The names of actions and their arguments are stable across the desktop's interface languages.
+The first launch starts `top` in a new tab. The split opens a shell on the right. Run `gladterm cli list-windows --json` to see which window owns the new panes. Use `gladterm cli --window ID list` to disambiguate from outside a terminal. The names of actions and their arguments are stable across the desktop's interface languages.
 
 To recognize this window in the desktop switcher even when you change tabs, run `gladterm cli set-window-title "Monitoring"` or call `gladterm.set_window_title("Monitoring")` in Lua. The window's `title` in `list-windows --json` holds the custom name. Run `gladterm cli set-window-title ""` to restore the automatic session title.
 
@@ -34,7 +34,7 @@ Use [project.lua](../examples/project.lua) with one or more existing absolute di
 
 Each directory gets a named tab with two equal panes running the host shell. Focus returns to the first project's left pane. Switch back to your original tab to finish any pending command. The script passes literal paths and never sends input to the shells.
 
-With multiple windows, place `--window PID` after `lua`. Leave the window focused on its new tabs until the script exits. Title and split commands target the active pane. If a folder is missing or a pane is too small to split, check `./gladterm cli list` before rerunning. Tabs already created stay open.
+With multiple windows, place `--window ID` after `lua`. Leave the window focused on its new tabs until the script exits. Title and split commands target the active pane. If a folder is missing or a pane is too small to split, check `./gladterm cli list` before rerunning. Tabs already created stay open.
 
 ## Start sessions without a window
 
@@ -57,7 +57,7 @@ gladterm list --json
 | User input | [Keyboard shortcuts and palette](actions.md) | Assign a key or search for a command. Context checks still apply. |
 | Explicit local automation | [CLI and Lua](cli.md) or the Rust client | Focus a pane, run a program, read a grid snapshot or paste a single line. |
 | Chat and docks | [Plugin APIs](extensions/README.md) | Render a document, handle button clicks, transform a local draft or filter a supported Chat event. |
-| An MCP client | [Local standard I/O](mcp.md) | List limited window metadata. Opt in to a fixed set of layout actions for a single PID. |
+| An MCP client | [Local standard I/O](mcp.md) | List limited window metadata. Opt in to a fixed set of layout actions for a single window ID. |
 
 ## Format a running window with Lua
 
@@ -115,7 +115,7 @@ Each request uses a short-lived Unix connection to a [window handler](../native-
 ## Identity and trust
 
 - The service owns PTY state. Use its instance identifier together with the session number. The window owns pane numbers and one-based tab positions. Position changes after reordering.
-- An explicit PID takes priority, then the window script's `GLADTERM_WINDOW`, then the controlling window for the calling PTY's `GLADTERM_SESSION`. Without a hint, a single local window can be selected. Specify a PID for ambiguous targets. The client pins the socket inode for a script's lifetime.
+- An explicit window ID takes priority, then the window script's `GLADTERM_WINDOW`, then the controlling window for the calling PTY's `GLADTERM_SESSION`. Without a hint, a single local window can be selected. Specify a window ID for ambiguous targets. The client pins the socket inode for a script's lifetime.
 - Local desktops publish an endpoint below the user's private runtime directory. A process running as the same user can access this API. Treat CLI callers, local plugins with process access and layout scripts as trusted code. The MCP process exposes a narrower set of operations. Its restrictions apply only to calls through MCP.
 - Windows launched with explicit `--socket` skip window automation. The local API omits SSH panes from metadata and grid reads. Use an entirely local window for relative actions such as moving to the next tab. In a mixed window, select local panes explicitly. Operate remote services through the [remote workflow](remote.md).
 - Screen reads return terminal text, including potentially sensitive data. Hidden panes can lag. Clipboard actions require desktop interaction. `send-text` requires the active local terminal and refuses control characters, composition and review states. Even one printable key can answer a TUI prompt. Never authorize operations based on screen text, replay or notifications.

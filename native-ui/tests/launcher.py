@@ -10,8 +10,7 @@ from board import ROWS
 from builtin_views import file_row, file_visible, text_at
 from crash import window
 from editor import check_draft
-from flow import CLI, Connection, click, count, keep_sessions, screen, wait, x
-from panes import drag
+from flow import CLI, Connection, click, count, drag, keep_sessions, screen, wait, x
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -77,16 +76,12 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             "first launch uses the full width",
                             lambda: frame()["cols"] == 112,
                         )
-                        click(296, 26)
+                        click(296, 26)  # New pane after the wider renamed tab.
+                        wait("left project tree", lambda: file_visible(0))
+                        click(90, 68)
+                        title("Sessions")
                         wait(
                             "left Sessions row",
-                            lambda: count(classic.SELECTED, ROWS) > 2000,
-                        )
-                        click(100, 67)  # New pane adds both tools.
-                        wait("project tree", lambda: file_visible(0))
-                        click(38, 67)
-                        wait(
-                            "back to Sessions",
                             lambda: count(classic.SELECTED, ROWS) > 2000,
                         )
                         click(650, 310)

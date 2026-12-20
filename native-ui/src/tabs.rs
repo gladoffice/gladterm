@@ -73,6 +73,12 @@ pub enum Close {
 
 impl EventEmitter<Action> for Client {}
 
+struct LaunchOrigin {
+    route: Route,
+    instance: Option<String>,
+    parent: Option<u64>,
+}
+
 #[derive(Clone)]
 enum Placement {
     First(String),
@@ -112,7 +118,7 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
-    control: Option<gpui::Task<()>>,
+    control: Option<control::Listener>,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
@@ -158,12 +164,6 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut tabs = Self::blank(Route::Primary(path), project, temporary, window, cx);
-        if tabs.launchers.is_some() {
-            match Self::listen(window, cx) {
-                Ok(task) => tabs.control = Some(task),
-                Err(e) => eprintln!("Window automation unavailable. {e}"),
-            }
-        }
         match first {
             Some(session) => {
                 if temporary && cx.global::<crate::theme::Preferences>().default_sidebar {
@@ -233,6 +233,12 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
         };
+        if tabs.launchers.is_some() {
+            match Self::listen(window, cx) {
+                Ok(listener) => tabs.control = Some(listener),
+                Err(e) => eprintln!("Window automation unavailable. {e}"),
+            }
+        }
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
@@ -496,6 +502,27 @@ impl Tabs {
         self.connect_with(resume, placement, None, window, cx);
     }
 
+    fn launch_origin(&self, cx: &App) -> LaunchOrigin {
+        if let Some((_, page)) = self.active_page() {
+            let page = page.read(cx);
+            return LaunchOrigin {
+                route: page.route.clone(),
+                instance: Some(page.view.instance.clone()),
+                parent: Some(page.view.id),
+            };
+        }
+        // A tool has no session to inherit from. Stay on the same service
+        // while this window holds any of its session IDs.
+        LaunchOrigin {
+            route: self.primary.clone(),
+            instance: self.pages.iter().find_map(|(_, page)| {
+                let page = page.read(cx);
+                (page.route == self.primary).then(|| page.view.instance.clone())
+            }),
+            parent: None,
+        }
+    }
+
     fn connect_with(
         &mut self,
         resume: Option<(u64, Access)>,
@@ -508,40 +535,31 @@ impl Tabs {
             cwd,
             argv: mut args,
             reply,
+            origin,
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
-        let page = self.active_page().map(|(_, p)| p.read(cx));
-        let (route, instance, attach) = if let Placement::First(instance) = &placement {
-            (self.primary.clone(), Some(instance.clone()), None)
+        let origin = origin.unwrap_or_else(|| self.launch_origin(cx));
+        let (route, instance, parent, attach) = if let Placement::First(instance) = &placement {
+            (self.primary.clone(), Some(instance.clone()), None, None)
         } else if matches!(placement, Placement::FromSessions) {
             let Some(sessions) = self.sessions.take() else {
                 return;
             };
+            let parent = origin.parent.filter(|&id| {
+                origin.route == sessions.route
+                    && origin.instance.as_ref() == Some(&sessions.list.instance)
+                    && sessions.list.index_of(id).is_some()
+            });
             (
                 sessions.route,
                 Some(sessions.list.instance.clone()),
+                parent,
                 Some(sessions.list),
             )
-        } else if let Some(page) = page {
-            (page.route.clone(), Some(page.view.instance.clone()), None)
         } else {
-            // Tools have no session to inherit from. Bind new shells to the same
-            // service while this window still holds any of its session IDs.
-            let expected = self.pages.iter().find_map(|(_, page)| {
-                let page = page.read(cx);
-                (page.route == self.primary).then(|| page.view.instance.clone())
-            });
-            (self.primary.clone(), expected, None)
+            (origin.route, origin.instance, origin.parent, None)
         };
-        let parent = page
-            .filter(|p| p.route == route)
-            .map(|p| p.view.id)
-            .filter(|&id| {
-                attach
-                    .as_ref()
-                    .is_none_or(|list| list.index_of(id).is_some())
-            });
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let cwd = if matches!(placement, Placement::First(_)) && launchers.is_some() {
             Some(self.docks.project.to_string_lossy().into_owned())

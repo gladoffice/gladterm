@@ -36,7 +36,7 @@ gladterm cli perform pane.balance
 gladterm cli list --json
 ```
 
-You should see a shell and `top` side by side in **Build**. Press `q` in `top` to exit it. With several windows, pick a PID from `list-windows` and add `--window PID` immediately after `cli` on the remaining commands. Each command uses the pane focused when it runs. Avoid switching panes mid-script.
+You should see a shell and `top` side by side in **Build**. Press `q` in `top` to exit it. With several windows, pick a window ID from `list-windows` and add `--window ID` immediately after `cli` on the remaining commands. Each command uses the pane focused when it runs. Avoid switching panes mid-script.
 
 To group these operations, save the following as `layout.lua` and run `gladterm lua layout.lua` once with a local window open. The [three-shell example](../examples/window.lua) uses the same API without starting `top`.
 
@@ -116,7 +116,7 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 
 | WezTerm assignment | GladTerm workflow |
 |---|---|
-| [`ActivateWindow`](https://wezterm.org/config/lua/keyassignment/ActivateWindow.html), [`ActivateWindowRelative`](https://wezterm.org/config/lua/keyassignment/ActivateWindowRelative.html), [`ActivateWindowRelativeNoWrap`](https://wezterm.org/config/lua/keyassignment/ActivateWindowRelativeNoWrap.html) | Switch windows with the desktop. `cli --window PID` selects where to act without serving as a desktop focus shortcut. |
+| [`ActivateWindow`](https://wezterm.org/config/lua/keyassignment/ActivateWindow.html), [`ActivateWindowRelative`](https://wezterm.org/config/lua/keyassignment/ActivateWindowRelative.html), [`ActivateWindowRelativeNoWrap`](https://wezterm.org/config/lua/keyassignment/ActivateWindowRelativeNoWrap.html) | Switch windows with the desktop. `cli --window ID` selects where to act without serving as a desktop focus shortcut. |
 | [`ToggleFullScreen`](https://wezterm.org/config/lua/keyassignment/ToggleFullScreen.html), [`StartWindowDrag`](https://wezterm.org/config/lua/keyassignment/StartWindowDrag.html) | Use `window.fullscreen` for full screen. Drag an empty part of the title bar to move the window. |
 | [`SetWindowLevel`](https://wezterm.org/config/lua/keyassignment/SetWindowLevel.html), [`ToggleAlwaysOnBottom`](https://wezterm.org/config/lua/keyassignment/ToggleAlwaysOnBottom.html), [`ToggleAlwaysOnTop`](https://wezterm.org/config/lua/keyassignment/ToggleAlwaysOnTop.html) | Use your window manager's stacking controls where supported. |
 | [`Hide`](https://wezterm.org/config/lua/keyassignment/Hide.html), [`HideApplication`](https://wezterm.org/config/lua/keyassignment/HideApplication.html), [`Show`](https://wezterm.org/config/lua/keyassignment/Show.html), [`QuitApplication`](https://wezterm.org/config/lua/keyassignment/QuitApplication.html) | Use `window.minimize` or `window.maximize` for the current desktop window. Closing a window leaves sessions running. There is no global application hide or quit binding. |
@@ -125,7 +125,7 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 
 ## Control a window from the shell
 
-The [WezTerm CLI index](https://wezterm.org/cli/cli/index.html) lists 17 subcommands under `wezterm cli`. In the table, append code starting with a subcommand to `gladterm cli --window PID`. Commands starting with `gladterm` run independently. Query `gladterm cli list-windows --json` for targets before copying a script across windows.
+The [WezTerm CLI index](https://wezterm.org/cli/cli/index.html) lists 17 subcommands under `wezterm cli`. In the table, append code starting with a subcommand to `gladterm cli --window ID`. Commands starting with `gladterm` run independently. Query `gladterm cli list-windows --json` for targets before copying a script across windows.
 
 | WezTerm subcommand | GladTerm equivalent or alternative |
 |---|---|
@@ -147,7 +147,7 @@ The [WezTerm CLI index](https://wezterm.org/cli/cli/index.html) lists 17 subcomm
 | [`send-text`](https://wezterm.org/cli/cli/send-text.html) | `send-text --pane-id N "hello"` targets the active pane. Newlines are rejected. No Enter is appended. Even one character can trigger a command in a TUI. Check the target before sending. |
 | [`kill-pane`](https://wezterm.org/cli/cli/kill-pane.html) | `perform pane.detach` keeps the program. To intentionally end a host session, check `gladterm list --details` on that host and use `gladterm close ID` with its **session ID**. This affects every attached client. |
 
-For a local AI client, [`gladterm mcp`](mcp.md) exposes a narrower interface over stdio. Its default tool lists window and pane metadata without titles or terminal text. `gladterm mcp --window PID --layout` also permits selected layout and focus changes. Those tools cannot type, launch programs or end sessions.
+For a local AI client, [`gladterm mcp`](mcp.md) exposes a narrower interface over stdio. Its default tool lists window and pane metadata without titles or terminal text. `gladterm mcp --window ID --layout` also permits selected layout and focus changes. Those tools cannot type, launch programs or end sessions.
 
 ## Replace window event handlers
 

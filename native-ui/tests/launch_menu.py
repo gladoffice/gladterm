@@ -10,8 +10,10 @@ from crash import window
 from editor import clipboard
 from flow import (
     Connection,
+    child_window,
     click,
     count,
+    drag,
     keep_sessions,
     screen,
     wait,
@@ -52,7 +54,7 @@ def exercise(api, wid):
     def icons(*centers):
         image = screen()
         return all(
-            image.crop((x - 11, 59, x + 11, 84)).getextrema()[0][1] > 120
+            any(hi > 120 for _, hi in image.crop((x - 11, 59, x + 11, 84)).getextrema())
             for x in centers
         )
 
@@ -89,7 +91,7 @@ def exercise(api, wid):
     click(260, 26)
 
     def at(folder):
-        x("key", "ctrl+l", "ctrl+c")
+        x("key", "ctrl+l", "ctrl+a", "ctrl+c")
         return clipboard() == str(HOME / folder)
 
     wait("Files starts at the active shell", lambda: at("first"))
@@ -131,6 +133,19 @@ def exercise(api, wid):
     send("echo $((8*9))")
     wait("original shell on the right", lambda: "\n72\n" in visible(frame(1)))
     assert "72" not in visible(frame(3))
+
+    # A pinned Files pane follows its shell even after the tab containing
+    # that shell moves to a separate window.
+    click(260, 26)
+    wait("Files follows the original shell", lambda: at("second"))
+    click(775, 355)
+    title(wid, "Session 1")
+    drag(106, 26, 254, 26)
+    child_window(wid, "Session 1")
+    send("cd ../first")
+    x("windowraise", wid, "windowfocus", wid)
+    click(153, 143)
+    wait("Files follows the moved shell", lambda: at("first"))
 
 
 def main():

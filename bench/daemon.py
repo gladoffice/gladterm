@@ -122,7 +122,8 @@ def memory(pid):
     lines = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
     return {
         row.split(":")[0]: int(row.split()[1])
-        for row in lines if row.startswith(("Pss:", "Rss:", "SwapPss:"))
+        for row in lines
+        if row.startswith(("Pss:", "Rss:", "SwapPss:", "Pss_Anon:", "Pss_Shmem:", "Pss_File:"))
     }
 
 

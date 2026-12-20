@@ -16,8 +16,10 @@ from flow import (
     SOCKET,
     Connection,
     capture,
+    child_window,
     click,
     count,
+    drag,
     screen,
     visible_windows,
     wait,
@@ -31,26 +33,11 @@ from workspace import palette, send, title
 from tests.test_daemon import visible
 
 
-def drag(x1, y1, x2, y2):
-    x(
-        "mousemove",
-        x1,
-        y1,
-        "mousedown",
-        1,
-        "sleep",
-        0.1,
-        "mousemove",
-        x2,
-        y2,
-        "sleep",
-        0.15,
-        "mouseup",
-        1,
-        "mousemove",
-        1200,
-        980,
-    )
+def new_terminal_window(wid, name):
+    hover_plus()
+    click(344, 122)
+    click(224, 73)
+    return child_window(wid, name)
 
 
 class Panes(unittest.TestCase):
@@ -95,15 +82,6 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
-    def child_window(self, wid, name):
-        child = wait(
-            "second desktop window",
-            lambda: next((v for v in visible_windows(wid) if v != wid), None),
-        )
-        x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
-        title(child, name)
-        return child
-
     def test_move_group_then_pane_to_real_windows(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -112,7 +90,7 @@ class Panes(unittest.TestCase):
             send("n=17")
             wait("both panes", lambda: self.size(1) == self.size(2) == (42, 36))
             drag(106, 26, 254, 26)
-            child = self.child_window(wid, "Session 2")
+            child = child_window(wid, "Session 2")
             wait("source welcome", lambda: x("getwindowname", wid) == "GladTerm")
             keys("ctrl+shift+space")
             title(child, "Session 1")
@@ -125,7 +103,7 @@ class Panes(unittest.TestCase):
             )
             x("windowfocus", child)
             drag(538, 68, 254, 26)
-            other = self.child_window(child, "Session 2")
+            other = child_window(child, "Session 2")
             wait("two full windows", lambda: self.size(1) == self.size(2) == (90, 38))
             send("echo $((n*9))")
             wait("same second shell", lambda: "\n153\n" in self.output(2))
@@ -134,33 +112,94 @@ class Panes(unittest.TestCase):
             title(other, "Session 3")
             self.assertEqual(x("getwindowname", child), "GladTerm · Session 1")
 
-    def test_new_window_from_both_launchers(self):
+    def test_move_background_tab_and_restore_only_the_main_workspace(self):
+        def controlled():
+            return {
+                r["id"] for r in self.api.call("list")["sessions"] if r["controlled"]
+            }
+
+        with window() as wid:
+            title(wid, "Session 2")
+            send("n=14")
+            keys("ctrl+shift+t")
+            title(wid, "Session 3")
+            send("n=17")
+            drag(106, 26, 407, 26)
+            child = child_window(wid, "Session 2")
+            self.assertEqual(x("getwindowname", wid), "GladTerm · Session 3")
+            send("echo $((n*9))")
+            wait("previously hidden shell", lambda: "\n126\n" in self.output(2))
+            close_window(wid)
+            wait(
+                "main saved and child in control",
+                lambda: self.saved.is_file() and controlled() == {2},
+            )
+            x("windowfocus", child)
+            keys("ctrl+shift+t")
+            title(child, "Session 4")
+            close_window(child)
+            wait("all controllers released", lambda: not controlled())
+        with window() as wid:
+            title(wid, "Session 3")
+            send("echo $((n*8))")
+            wait("main shell restored", lambda: "\n136\n" in self.output(3))
+            self.assertEqual(controlled(), {3})
+
+    def test_end_window_excludes_moved_pane(self):
+        (Path.home() / ".config/gladterm/settings.json").write_text(
+            '{"font_size":16,"bar_size":16,"close_window":"ask"}'
+        )
         with window(1) as wid:
             title(wid, "Session 1")
-            hover_plus()
-            click(344, 122)
-            click(224, 73)
-            child = self.child_window(wid, "Session 2")
-            send("echo $((7*11))")
-            wait("new interactive terminal", lambda: "\n77\n" in self.output(2))
+            palette(wid, "pane.split_right", "Session 2")
+            send("n=19")
+            drag(530, 68, 263, 26)
+            child = child_window(wid, "Session 2")
+            x("windowraise", wid, "windowfocus", wid)
+            close_window(wid)
+            title(wid, "Close window")
+            keys("Left", "Return")  # End sessions in the original window.
+            wait("only child open", lambda: visible_windows(child) == [child])
+            x("windowfocus", child)
+            send("echo $((n*9))")
+            wait("moved shell still responds", lambda: "\n171\n" in self.output(2))
+            self.assertEqual([r["id"] for r in self.api.call("list")["sessions"]], [2])
+
+    def test_new_window_from_both_launchers(self):
+        # A shell attached outside the daemon's working directory should pass
+        # its project to another window just as it would to another tab.
+        self.api.call(
+            "spawn",
+            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+            cwd=str(Path.cwd() / "src"),
+            workspace="sample",
+            cols=100,
+            rows=40,
+        )
+        with window(2) as wid:
+            title(wid, "Session 2")
+            child = new_terminal_window(wid, "Session 3")
+            send("echo cwd=${PWD##*/}")
+            wait("shell in project directory", lambda: "\ncwd=src\n" in self.output(3))
+            sessions = self.api.call("list", agents=True)["sessions"]
+            self.assertEqual(
+                next(s for s in sessions if s["id"] == 3)["workspace"], "sample"
+            )
             close_window(child)
             wait("launcher window closed", lambda: visible_windows(wid) == [wid])
             x("windowfocus", wid)
             hover_panes()
             click(380, 164)
             click(180, 73)
-            child = self.child_window(wid, "Sessions")
-            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+            child = child_window(wid, "Sessions")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
             keys("ctrl+shift+t")
-            title(child, "Session 3")
+            title(child, "Session 4")
 
     def test_settings_survives_closing_its_workspace(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            hover_plus()
-            click(344, 122)
-            click(224, 73)
-            child = self.child_window(wid, "Session 2")
+            child = new_terminal_window(wid, "Session 2")
             keys("ctrl+comma")
             settings = title(child, "Settings")
             close_window(child)
@@ -184,11 +223,18 @@ class Panes(unittest.TestCase):
             x("type", "draft")
             check_draft("draft")
             drag(616, 68, 257, 26)
-            self.child_window(wid, "Editor")
-            check_draft("draft")
+            child = child_window(wid, "Editor")
+            close_window(wid)
+            wait("only editor remains", lambda: visible_windows(child) == [child])
+            x("windowfocus", child, "key", "End", "type", " in child")
+            close_window(child)
+            title(child, "Unsaved changes")
+            keys("Escape")
+            title(child, "Editor")
+            check_draft("draft in child")
             self.assertEqual(path.read_text(), "# GladTerm\n")
             keys("ctrl+s")
-            wait("save in new window", lambda: path.read_text() == "draft")
+            wait("save in new window", lambda: path.read_text() == "draft in child")
 
     def test_split_dock_in_both_directions_and_restore(self):
         with window(1) as wid:
@@ -579,7 +625,7 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             hover_panes()
-            click(340, 164)  # New tab
+            click(220, 164)  # Split right
             click(220, 73)
             title(wid, "Files")
             self.daemon.terminate()
@@ -587,6 +633,10 @@ class Panes(unittest.TestCase):
             Path(SOCKET).unlink(missing_ok=True)
             with serve() as (_, replacement):
                 self.assertEqual(shell(replacement)["id"], 1)
+                child = new_terminal_window(wid, "Connection failed")
+                close_window(child)
+                wait("failed launch closed", lambda: visible_windows(wid) == [wid])
+                x("windowfocus", wid)
                 x("key", "ctrl+shift+t")
                 title(wid, "Connection failed")
                 sessions = replacement.call("list")["sessions"]

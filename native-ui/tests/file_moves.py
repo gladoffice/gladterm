@@ -9,9 +9,8 @@ from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
-from flow import click, count, screen, terminal_active, wait, x
+from flow import click, count, drag, screen, terminal_active, wait, x
 from launch_menu import hover_panes
-from panes import drag
 from tab_titles import paste as replace_selection
 
 

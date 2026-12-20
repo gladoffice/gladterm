@@ -161,7 +161,7 @@ impl Direction {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct WindowInfo {
-    pub window: u32,
+    pub window: u64,
     /// User-supplied title, or None when following the active session.
     pub title: Option<String>,
     pub panes: Vec<PaneInfo>,
@@ -326,9 +326,15 @@ impl Drop for WindowGuard {
     }
 }
 
-/// Listen on the private socket for the current desktop process.
-pub fn bind_window() -> io::Result<(UnixListener, WindowGuard)> {
-    bind(window_dir()?.join(std::process::id().to_string()))
+/// The first workspace uses the desktop PID. Detached workspaces share that
+/// process, so give each a distinct number that survives closing its siblings.
+pub fn bind_window() -> io::Result<(u64, UnixListener, WindowGuard)> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = (u64::from(serial) << 32) | u64::from(std::process::id());
+    let (listener, guard) = bind(window_dir()?.join(id.to_string()))?;
+    Ok((id, listener, guard))
 }
 
 fn bind(path: PathBuf) -> io::Result<(UnixListener, WindowGuard)> {
@@ -377,26 +383,26 @@ impl Client {
             .collect())
     }
 
-    /// Choose an explicit PID, GLADTERM_WINDOW, or the owner of GLADTERM_SESSION.
+    /// Choose an explicit window ID, GLADTERM_WINDOW, or the owner of GLADTERM_SESSION.
     /// Without a hint, exactly one window must be running.
-    pub fn connect(window: Option<u32>) -> io::Result<Self> {
+    pub fn connect(window: Option<u64>) -> io::Result<Self> {
         let dir = window_dir()?;
-        let pid = if let Some(pid) = window {
-            pid
+        let id = if let Some(id) = window {
+            id
         } else if let Some(value) = env::var_os("GLADTERM_WINDOW") {
             value.to_str().and_then(|s| s.parse().ok()).ok_or_else(|| {
                 io::Error::new(
                     ErrorKind::InvalidInput,
-                    "Invalid GLADTERM_WINDOW. Use --window PID from gladterm cli list-windows.",
+                    "Invalid GLADTERM_WINDOW. Use --window ID from gladterm cli list-windows.",
                 )
             })?
         } else {
             return select(discover(&dir)?, env::var_os("GLADTERM_SESSION").as_deref());
         };
-        Self::pin(dir.join(pid.to_string())).map_err(|e| {
+        Self::pin(dir.join(id.to_string())).map_err(|e| {
             io::Error::new(
                 e.kind(),
-                format!("Cannot select window {pid} ({e}). Check gladterm cli list-windows."),
+                format!("Cannot select window {id} ({e}). Check gladterm cli list-windows."),
             )
         })
     }
@@ -417,10 +423,10 @@ impl Client {
                 format!("Cannot reach the selected window ({e}). Check gladterm cli list-windows."),
             )
         })?;
-        // Check after connect and before sending anything to a possibly reused PID.
+        // Check after connect and before sending anything to a possibly reused window ID.
         if !self.is_current() {
             return Err(io::Error::other(
-                "The selected window changed. Choose a new PID from gladterm cli list-windows.",
+                "The selected window changed. Choose a new ID from gladterm cli list-windows.",
             ));
         }
         let timeout = Some(Duration::from_secs(5));
@@ -454,10 +460,10 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
     let mut windows = Vec::new();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        let Some(pid) = entry
+        let Some(id) = entry
             .file_name()
             .to_str()
-            .and_then(|s| s.parse::<u32>().ok())
+            .and_then(|s| s.parse::<u64>().ok())
         else {
             continue;
         };
@@ -477,9 +483,9 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
             result => result?,
         };
         let info: WindowInfo = serde_json::from_value(reply)?;
-        if info.window != pid {
+        if info.window != id {
             return Err(io::Error::other(
-                "Unexpected window PID. Reopen the affected desktop window.",
+                "Unexpected window ID. Reopen the affected desktop window.",
             ));
         }
         windows.push((client, info));
@@ -500,7 +506,7 @@ fn select(windows: Vec<(Client, WindowInfo)>, session: Option<&OsStr>) -> io::Re
         return Err(io::Error::new(
             ErrorKind::NotFound,
             if session.is_some() {
-                "No window controls GLADTERM_SESSION. Use --window PID from gladterm cli list-windows."
+                "No window controls GLADTERM_SESSION. Use --window ID from gladterm cli list-windows."
             } else {
                 "No desktop windows found. Start one with gladterm open."
             },
@@ -508,7 +514,7 @@ fn select(windows: Vec<(Client, WindowInfo)>, session: Option<&OsStr>) -> io::Re
     };
     if matches.next().is_some() {
         return Err(io::Error::other(
-            "Multiple windows match. Use --window PID from gladterm cli list-windows.",
+            "Multiple windows match. Use --window ID from gladterm cli list-windows.",
         ));
     }
     Ok(client)

@@ -4,7 +4,7 @@ use gladterm_control::{Action, Client, Request, WindowInfo};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
 
-const USAGE: &str = "Usage: gladterm mcp [--window PID] [--layout]\nRead-only metadata by default. --layout requires an explicit --window PID.";
+const USAGE: &str = "Usage: gladterm mcp [--window ID] [--layout]\nRead-only metadata by default. --layout requires an explicit --window ID.";
 const LIMIT: usize = 1024 * 1024;
 const VERSION: &str = "2026-07-28";
 const HANDSHAKE: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -44,18 +44,18 @@ impl Scope {
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--window" if window.is_none() => {
-                    let pid = args
+                    let id = args
                         .next()
-                        .and_then(|s| s.parse::<u32>().ok())
+                        .and_then(|s| s.parse::<u64>().ok())
                         .filter(|p| *p > 0);
-                    window = Some(pid.ok_or(USAGE)?);
+                    window = Some(id.ok_or(USAGE)?);
                 }
                 "--layout" if !layout => layout = true,
                 _ => return Err(USAGE.into()),
             }
         }
         // Keep the original socket identity even if the OS later reuses a PID.
-        let client = window.map(|pid| Client::connect(Some(pid))).transpose()?;
+        let client = window.map(|id| Client::connect(Some(id))).transpose()?;
         if layout {
             Ok(Self::Layout(client.ok_or(USAGE)?))
         } else {
@@ -66,7 +66,7 @@ impl Scope {
     fn tools(&self) -> Value {
         let mut tools = vec![json!({
             "name":"gladterm_list_windows",
-            "description":"List local window PIDs and panes with tab number, active and watching flags, rows and columns. No titles or terminal text.",
+            "description":"List local window IDs and panes with tab number, active and watching flags, rows and columns. No titles or terminal text.",
             "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
             "annotations":{"readOnlyHint":true,"openWorldHint":false}
         })];
@@ -373,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn layout_requires_explicit_positive_window_pid() {
+    fn layout_requires_explicit_positive_window_id() {
         assert!(Scope::parse(&["--layout".into()]).is_err());
         assert!(Scope::parse(&["--layout".into(), "--window".into(), "0".into()]).is_err());
     }

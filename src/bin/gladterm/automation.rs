@@ -5,7 +5,7 @@ use mlua::{Lua, LuaSerdeExt, Table, chunk::ChunkMode, serde::SerializeOptions};
 use serde::Deserialize;
 use std::path::{Path, absolute};
 
-const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
+const HELP: &str = "Usage: gladterm cli [--window ID] COMMAND
   list-windows [--json]               Discover all local desktop windows
   list [--json]                       Show this window's tabs, panes and sessions
   chat claude|codex|opencode          Open Chat in a new tab in the current directory
@@ -25,8 +25,8 @@ const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
   perform ACTION                      See gladterm actions
 
 Spawn, chat and split print a pane number. Split defaults to below.
-Use --window PID before the command to target a specific window.";
-const LUA_HELP: &str = "Usage: gladterm lua [--window PID] FILE [ARG ...]
+Use --window ID before the command to target a specific window.";
+const LUA_HELP: &str = "Usage: gladterm lua [--window ID] FILE [ARG ...]
 Run a trusted Lua 5.4 script against a local window. See examples/window.lua.
 The gladterm table exposes list_windows, list, spawn, split_pane, activate_pane,
 activate_tab, set_tab_title, set_window_title, get_text, send_text,
@@ -39,14 +39,16 @@ pub fn run(args: &[String]) -> Result<()> {
         ["actions", rest @ ..] => actions(rest),
         [cmd @ ("cli" | "lua"), rest @ ..] => {
             let (window, rest) = match rest {
-                ["--window", pid, rest @ ..] => (
+                ["--window", id, rest @ ..] => (
                     Some(
-                        pid.parse()
-                            .map_err(|_| "Use --window PID from gladterm cli list-windows.")?,
+                        id.parse()
+                            .map_err(|_| "Use --window ID from gladterm cli list-windows.")?,
                     ),
                     rest,
                 ),
-                ["--window"] => return Err("Missing PID. Run gladterm cli list-windows.".into()),
+                ["--window"] => {
+                    return Err("Missing window ID. Run gladterm cli list-windows.".into());
+                }
                 _ => (None, rest),
             };
             match (*cmd, rest) {
@@ -88,6 +90,10 @@ fn show_windows(windows: &[WindowInfo]) {
     }
     println!("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE\tWINDOW_TITLE");
     for w in windows {
+        let title = w.title.as_deref().unwrap_or("-").escape_debug();
+        if w.panes.is_empty() {
+            println!("{}\t-\t-\t-\t-\t-\t-\t{title}", w.window);
+        }
         for p in &w.panes {
             let tab = p.tab;
             let mode = if p.watching { "watch" } else { "control" };
@@ -100,17 +106,17 @@ fn show_windows(windows: &[WindowInfo]) {
                 p.cols,
                 p.rows,
                 p.title.escape_debug(),
-                w.title.as_deref().unwrap_or("-").escape_debug()
+                title
             );
         }
     }
 }
 
-fn cli(window: Option<u32>, args: &[&str]) -> Result<()> {
+fn cli(window: Option<u64>, args: &[&str]) -> Result<()> {
     if let ["list-windows", opts @ ..] = args {
         if window.is_some() {
             return Err(
-                "list-windows shows every window. Use --window PID list to select one.".into(),
+                "list-windows shows every window. Use --window ID list to select one.".into(),
             );
         }
         let json = list_json(opts)?;
@@ -297,7 +303,7 @@ fn lua_launch(lua: &Lua, opts: Option<Table>, split: bool) -> mlua::Result<Reque
     options.request(split).map_err(mlua::Error::runtime)
 }
 
-fn run_lua(window: Option<u32>, file: &str, args: &[&str]) -> Result<()> {
+fn run_lua(window: Option<u64>, file: &str, args: &[&str]) -> Result<()> {
     let lua = Lua::new();
     let argv = lua.create_sequence_from(args.iter().copied())?;
     argv.set(0, file)?;

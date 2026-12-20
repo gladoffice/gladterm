@@ -1,4 +1,4 @@
-//! One local endpoint per desktop process. The UI thread owns pane identity
+//! One local endpoint per workspace window. The UI thread owns pane identity
 //! and focus. Clients wait for a new pane or a guarded paste to complete.
 use super::{Axis, Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
@@ -14,11 +14,19 @@ use std::{io, path::PathBuf, process, time::Duration};
 
 type Reply = Result<Value, String>;
 
+// Unlink the socket when its workspace drops. The last window can quit GPUI
+// before its canceled async listener gets another turn.
+pub(super) struct Listener {
+    _guard: gladterm_control::WindowGuard,
+    _task: Task<()>,
+}
+
 #[derive(Default)]
 pub(super) struct Launch {
     pub cwd: Option<String>,
     pub argv: Vec<String>,
     pub reply: Option<async_channel::Sender<Reply>>,
+    pub origin: Option<super::LaunchOrigin>,
 }
 
 fn split(direction: Direction) -> Placement {
@@ -51,11 +59,10 @@ async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result
 }
 
 impl Tabs {
-    pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Task<()>> {
-        let (socket, guard) = gladterm_control::bind_window()?;
+    pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Listener> {
+        let (window_id, socket, guard) = gladterm_control::bind_window()?;
         let socket = Async::new(socket)?;
-        Ok(cx.spawn_in(w, async move |this, cx| {
-            let _guard = guard;
+        let task = cx.spawn_in(w, async move |this, cx| {
             loop {
                 let (mut client, _) = match socket.accept().await {
                     Ok(c) => c,
@@ -68,7 +75,9 @@ impl Tabs {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
                         Ok(req) => {
-                            match this.update_in(cx, |tabs, w, cx| tabs.handle(req, w, cx)) {
+                            match this
+                                .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
+                            {
                                 Ok(Ok(reply)) => reply.await,
                                 Ok(Err(e)) | Err(e) => Err(e.to_string()),
                             }
@@ -89,7 +98,11 @@ impl Tabs {
                 })
                 .await;
             }
-        }))
+        });
+        Ok(Listener {
+            _guard: guard,
+            _task: task,
+        })
     }
 
     pub(super) fn startup(bin: PathBuf, cx: &mut Context<Self>) {
@@ -151,6 +164,7 @@ impl Tabs {
 
     fn handle(
         &mut self,
+        window_id: u64,
         req: Request,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -162,7 +176,7 @@ impl Tabs {
                 .map(|i| self.pane_info(i, cx))
                 .collect();
             return Ok(Task::ready(Ok(json!(WindowInfo {
-                window: process::id(),
+                window: window_id,
                 title: self.window_title.clone(),
                 panes
             }))));
@@ -367,6 +381,7 @@ impl Tabs {
                 cwd,
                 argv,
                 reply: Some(tx),
+                origin: None,
             }),
             w,
             cx,

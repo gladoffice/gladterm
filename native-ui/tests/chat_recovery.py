@@ -11,8 +11,9 @@ from time import sleep
 from codex_chat import ready
 from crash import serve
 from editor import check_draft
-from flow import ROOT, chat_active, screen, wait, x
+from flow import ROOT, chat_active, child_window, drag, screen, visible_windows, wait, x
 from long_chat import PTY, chat_window
+from sessions import close_window
 from workspace import title
 
 DRAFT = "keep this message"
@@ -72,8 +73,8 @@ def exercise(daemon, api):
 
     hook("SessionStart")
     ask()
-    with chat_window() as wid:
-        title(wid, "Session 1")
+    with chat_window() as parent:
+        title(parent, "Session 1")
         wait("Chat with an earlier request", chat_active)
         sleep(1)
         assert chat_active(), "Replaying a request left Chat"
@@ -81,6 +82,17 @@ def exercise(daemon, api):
         blocked()
         finish()
         wait("request settled", ready)
+
+        # A detached Chat must keep its draft and process approvals in the new
+        # window even after the original window and its listeners are gone.
+        drag(105, 26, 254, 26)
+        wid = child_window(parent, "Session 1")
+        close_window(parent)
+        wait("only the moved Chat remains", lambda: visible_windows(wid) == [wid])
+        x("windowfocus", wid)
+        wait("Chat ready in the new window", ready)
+        check_draft(DRAFT)
+        assert controlled() and received.read_bytes() == b""
 
         # The same request now arrives live. Only this one leaves Chat.
         ask()

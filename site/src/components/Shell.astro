@@ -4,7 +4,7 @@ import themeScript from '../lib/theme.js?raw';
 import Brand from './Brand.astro';
 import Icon from './Icon.astro';
 import github from '../assets/mark-github.svg?raw';
-import { Menu, X, Moon, Sun, Languages, Check, PanelsTopLeft, SlidersHorizontal, BookOpen, Tag, ArrowUpRight, Download } from 'lucide';
+import { Menu, X, Moon, Sun, Languages, Check, PanelsTopLeft, SlidersHorizontal, BookOpen, Download } from 'lucide';
 import { translator } from '../lib/locales';
 import { defaultLocale, homePath, languages } from '../lib/languages';
 import { url, repo } from '../lib/links';
@@ -63,11 +63,8 @@ const docs = Boolean(page?.group);
           <a href={url('docs/')} aria-current={docs ? 'true' : undefined}>
             <Icon icon={BookOpen} />{t('Docs')}
           </a>
-          <a href={repo + '/releases'} target="_blank" rel="noopener">
-            <Icon icon={Tag} />{t('Releases')}<Icon icon={ArrowUpRight} size={16} />
-          </a>
           <a class="menu-download" href={root + '#download'}>
-            <Icon icon={Download} />{t('Download for Linux')}
+            <Icon icon={Download} />{t('All platforms')}
           </a>
         </nav>
         <div class="tools">

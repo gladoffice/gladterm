@@ -19,7 +19,7 @@ import {
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export function robot(canvas, onTarget) {
+export function robot(canvas, antenna, onTarget) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -139,10 +139,12 @@ export function robot(canvas, onTarget) {
     middle = new Vector3(0, -0.43, 0),
     right = new Vector3(0.44, 0, 0);
   const lines = [bar(mouth, lip, left, middle, 0.137), bar(mouth, lip, middle, right, 0.137)];
-  const tip = new Vector3(1.46, 1.98, -0.45);
-  bar(shell, chrome, new Vector3(1.07, 1.48, -0.45), tip, 0.048);
+  const spring = group(head, 1.14, 1.58, -0.45);
+  const tip = new Vector3(0.32, 0.4, 0);
+  const projected = new Vector3();
+  bar(spring, chrome, new Vector3(), tip, 0.048);
   ball(shell, trim, 1.14, 1.58, -0.45, 0.14);
-  ball(shell, lip, tip.x, tip.y, tip.z, 0.192);
+  ball(spring, lip, tip.x, tip.y, tip.z, 0.192);
   const body = group(scene, 0, 0, 0);
   const chest = group(body, 0.21, -2.28, -0.35);
   chest.rotation.y = -0.23;
@@ -187,6 +189,25 @@ export function robot(canvas, onTarget) {
   let tracking = false;
   let returnStart = -1;
   let smileStart = -1;
+  let signalStart = -1;
+  let screen;
+  let cursor;
+
+  function signal() {
+    if (!screen) {
+      screen = group(head, 0, 0, 1.03);
+      const glass = material(0x05162f, 0.8);
+      const cyan = material(0x35ccff);
+      cyan.emissive.setHex(0x1699ff);
+      plate(screen, glass, 2.82, 2.63, 0.43, 0, 0.02, 0.01);
+      const joint = new Vector3(-0.2, 0, 0.08);
+      for (const sign of [-1, 1])
+        bar(screen, cyan, new Vector3(-0.7, sign * 0.45, 0.08), joint, 0.086);
+      cursor = bar(screen, white, new Vector3(0.08, -0.45, 0.08), new Vector3(0.67, -0.45, 0.08), 0.078);
+    }
+    signalStart = performance.now();
+    update();
+  }
   let previous = 0;
   let frame = 0;
 
@@ -226,6 +247,24 @@ export function robot(canvas, onTarget) {
       }
     }
     head.rotation.set(pose.x, pose.y, pose.z);
+    if (signalStart >= 0) {
+      const elapsed = Math.max(0, now - signalStart);
+      const wave = Math.sin(elapsed / 64) * Math.exp(-elapsed / 315);
+      spring.rotation.z = -0.88 * wave;
+      head.rotation.z -= 0.13 * wave;
+      head.position.y = 0.35 - 0.16 * wave;
+      screen.visible = elapsed >= 130 && elapsed < 1410;
+      cursor.visible = elapsed % 530 < 320;
+      mouth.visible = !screen.visible;
+      for (const eye of eyes) eye.visible = !screen.visible;
+      if (elapsed < 1410) update();
+      else {
+        spring.rotation.z = 0;
+        head.position.y = 0.35;
+        signalStart = -1;
+        smileStart = now;
+      }
+    }
     const time = smileStart < 0 ? 1 : MathUtils.clamp((now - smileStart) / 550, 0, 1);
     for (const eye of eyes) eye.scale.y = 1 - 0.94 * Math.sin(Math.PI * Math.min(time * 2.7, 1));
     const progress = 2 * (1 - (1 - time) ** 3);
@@ -237,6 +276,9 @@ export function robot(canvas, onTarget) {
       lines[i].scale.y = t;
     }
     renderer.render(scene, camera);
+    // Keep the focusable target on the moving tip without a second hit-test render.
+    projected.copy(tip).applyMatrix4(spring.matrixWorld).project(camera);
+    antenna.style.transform = `translate(${(projected.x + 1) * 50}%, ${(1 - projected.y) * 50}%)`;
     if (resized) canvas.classList.add('ready');
     resized = false;
     if (time < 1) update();
@@ -263,7 +305,13 @@ export function robot(canvas, onTarget) {
     cancelAnimationFrame(frame);
     frame = previous = 0;
     tracking = false;
-    returnStart = smileStart = -1;
+    returnStart = smileStart = signalStart = -1;
+    antenna.style.removeProperty('transform');
+    spring.rotation.z = 0;
+    head.position.y = 0.35;
+    if (screen) screen.visible = false;
+    mouth.visible = true;
+    for (const eye of eyes) eye.visible = true;
     pose.copy(rest);
     target.copy(rest);
     canvas.classList.remove('ready');
@@ -273,5 +321,5 @@ export function robot(canvas, onTarget) {
     smileStart = performance.now();
     update();
   }
-  return { aim, resize, stop, smile };
+  return { aim, resize, stop, smile, signal };
 }

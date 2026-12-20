@@ -24,6 +24,14 @@ const sections = [
     [
       ['Lucide', lucide],
       [
+        'Monochrome Linux icon · https://github.com/simple-icons/simple-icons/blob/develop/icons/linux.svg',
+        'Simple Icons, CC0 1.0. Linux is a registered trademark of Linus Torvalds.',
+      ],
+      [
+        'Tux · https://commons.wikimedia.org/wiki/File:Tux.png',
+        'The Linux mascot was created by Larry Ewing (lewing@isc.tamu.edu) using The GIMP. Used with attribution.',
+      ],
+      [
         'GitHub mark · https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg',
         octicons,
       ],

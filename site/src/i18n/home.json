@@ -27,7 +27,18 @@
     "四角い顔で赤い口を開けてほほ笑むGladTermのロボット",
     "네모난 얼굴에 빨간 미소를 띤 GladTerm 로봇"
   ],
-  "Pre-alpha": ["Pré-alpha", "Prealfa", "预览版（Pre-alpha）", "プレアルファ", "프리알파"],
+  "Tap the robot’s antenna": [
+    "Touchez l’antenne du robot",
+    "Toca la antena del robot",
+    "轻触机器人的天线",
+    "ロボットのアンテナをタップ",
+    "로봇 안테나를 탭하세요"
+  ],
+  "Pre-alpha": ["Pré-alpha", "Prealfa", "预览版", "プレアルファ", "프리알파"],
+  "Alpha": ["Alpha", "Alfa", "Alpha", "アルファ", "알파"],
+  "Beta": ["Bêta", "Beta", "Beta", "ベータ", "베타"],
+  "RC": ["RC", "RC", "候选版", "リリース候補", "릴리스 후보"],
+  "Stable": ["Stable", "Estable", "正式版", "安定版", "안정판"],
   "GPU-accelerated, scriptable with Lua, and built for both traditional shells and AI coding agents.": [
     "Accéléré par le GPU et programmable en Lua, pour les shells classiques et les agents de programmation IA.",
     "Con aceleración por GPU y scripts de Lua, pensado para shells tradicionales y agentes de programación con IA.",
@@ -35,19 +46,19 @@
     "GPUアクセラレーションとLuaスクリプトに対応し、従来のシェルとAIコーディングエージェントの両方に使えます。",
     "GPU 가속과 Lua 스크립트를 지원하며, 기존 셸과 AI 코딩 에이전트를 모두 사용할 수 있습니다."
   ],
-  "Download for Linux": [
-    "Télécharger pour Linux",
-    "Descargar para Linux",
-    "下载Linux版",
-    "Linux版をダウンロード",
-    "Linux용 다운로드"
+  "Download ({package})": [
+    "Télécharger ({package})",
+    "Descargar ({package})",
+    "下载（{package}）",
+    "ダウンロード（{package}）",
+    "다운로드 ({package})"
   ],
-  "Read docs": [
-    "Voir la doc (EN)",
-    "Ver docs (EN)",
-    "阅读文档（EN）",
-    "ドキュメント（英語）",
-    "문서 읽기 (영어)"
+  "All platforms": [
+    "Toutes les plateformes",
+    "Todas las plataformas",
+    "所有系统版本",
+    "すべてのプラットフォーム",
+    "모든 플랫폼"
   ],
   "Get GladTerm": [
     "Obtenir GladTerm",
@@ -55,13 +66,6 @@
     "获取GladTerm",
     "GladTermを入手",
     "GladTerm을 받아 보세요"
-  ],
-  "Linux x64 / ARM64 · Pre-alpha": [
-    "Linux x64 / ARM64 · Pré-alpha",
-    "Linux x64 / ARM64 · Prealfa",
-    "Linux x64 / ARM64·预览版（Pre-alpha）",
-    "Linux x64 / ARM64・プレアルファ",
-    "Linux x64 / ARM64 · 프리알파"
   ],
   "Pick one package. The archive installs in your home directory without sudo.": [
     "Choisissez un paquet. L’archive s’installe dans votre dossier personnel sans sudo.",
@@ -77,6 +81,7 @@
     "検証してインストール",
     "검증 및 설치"
   ],
+  "Portable": ["Portable", "Portátil", "便携版", "ポータブル版", "포터블"],
   "Portable archive": [
     "Archive portable",
     "Archivo portátil",
@@ -110,7 +115,6 @@
   "Features": ["Fonctions", "Funciones", "功能", "機能", "기능"],
   "Customize": ["Personnaliser", "Personalizar", "定制", "カスタマイズ", "맞춤 설정"],
   "Docs": ["Docs (EN)", "Docs (EN)", "文档（EN）", "文書（英語）", "문서 (영어)"],
-  "Releases": ["Versions", "Versiones", "版本", "リリース", "릴리스"],
   "Switch to dark mode": [
     "Passer au mode sombre",
     "Cambiar al modo oscuro",
@@ -155,21 +159,21 @@
     "GladTermはRustとGPUIで開発されたLinux向けターミナルエミュレーターです。ウィンドウを閉じても、バックグラウンドサービスがセッションを維持します。サービスを停止すると、それらのセッションは終了します。",
     "GladTerm은 Rust와 GPUI로 만든 Linux 터미널 에뮬레이터입니다. 창을 닫아도 백그라운드 서비스가 세션을 유지합니다. 서비스를 중지하면 해당 세션이 종료됩니다."
   ],
-  "The current Linux x64 / ARM64 preview is v{version}. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
-    "La version de prévisualisation actuelle pour Linux x64 / ARM64 est la v{version}. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
-    "La versión preliminar actual para Linux x64 / ARM64 es la v{version}. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
-    "当前Linux x64 / ARM64预览版为v{version}。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
-    "現在のLinux x64 / ARM64向けプレビュー版はv{version}です。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
-    "현재 Linux x64 / ARM64 미리 보기 버전은 v{version}입니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
+  "The current Linux x64 / ARM64 release is v{version}. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
+    "La version actuelle pour Linux x64 / ARM64 est la v{version}. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
+    "La versión actual para Linux x64 / ARM64 es la v{version}. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
+    "当前Linux x64 / ARM64版本为v{version}。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
+    "現在のLinux x64 / ARM64向けのリリースはv{version}です。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
+    "현재 Linux x64 / ARM64 버전은 v{version}입니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
   ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
   "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],
-  "Download the Linux preview": [
-    "Télécharger l’aperçu Linux",
-    "Descargar la versión preliminar para Linux",
-    "下载Linux预览版",
-    "Linuxプレビュー版をダウンロード",
-    "Linux 미리 보기 다운로드"
+  "Download for Linux": [
+    "Télécharger pour Linux",
+    "Descargar para Linux",
+    "下载Linux版",
+    "Linux版をダウンロード",
+    "Linux용 다운로드"
   ],
   "Source code": ["Code source", "Código fuente", "源代码", "ソースコード", "소스 코드"],
   "Apache 2.0 license": [

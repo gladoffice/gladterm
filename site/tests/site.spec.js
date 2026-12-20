@@ -86,6 +86,31 @@ test('the robot follows the pointer across the intro and demo and returns at bot
   await expect(poster).toBeVisible();
 });
 
+test('tap the antenna to see a terminal face and the returning red smile', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: start });
+  await page.goto('/');
+  await page.mouse.move(100, 230);
+  await expect(page.locator('.mascot canvas.ready')).toBeVisible({ timeout: 15000 });
+  await page.clock.pauseAt(new Date(start.getTime() + 60000));
+  const tip = page.getByRole('button', { name: 'Tap the robot’s antenna' });
+  await tip.click();
+  await page.clock.fastForward(250);
+  const center = async () => {
+    const { width, height, x, y } = await page.locator('.mascot').boundingBox();
+    const clip = { x: x + width * 0.41, y: y + height * 0.35, width: 50, height: 55 };
+    const { channels } = await sharp(await page.screenshot({ clip })).stats();
+    return channels[0].mean;
+  };
+  expect(await center()).toBeLessThan(110);
+  await page.clock.fastForward(1600);
+  await page.clock.fastForward(600);
+  expect(await center()).toBeGreaterThan(170);
+  expect((await smilePosition(page)).y).toBeGreaterThan(0);
+});
+
 test('scroll past the robot without loading 3D, then tap to look and return on a phone', async ({
   browser,
 }) => {
@@ -136,7 +161,11 @@ test('tap through the demo with reduced motion without loading 3D or unused font
   const requests = [];
   page.on('request', (req) => requests.push(new URL(req.url()).pathname));
   await page.goto('/');
-  await page.locator('.mascot canvas').tap();
+  const face = await page.locator('.mascot canvas').boundingBox();
+  await page.touchscreen.tap(face.x + face.width / 2, face.y + face.height / 2);
+  const antenna = page.getByRole('button', { name: 'Tap the robot’s antenna' });
+  await antenna.tap();
+  await expect(antenna.locator('svg')).toBeVisible();
   await page.locator('.switch-pane [data-pane=files]').tap();
   await page.locator('.tree [data-path="src/city.rs"]').tap();
   await expect(page.getByLabel('Demo editor')).toHaveValue(/struct City/);
@@ -360,24 +389,28 @@ test('show the two specific performance measurements and respect reduced motion'
 
 test('choose the current Linux packages and open their verification guide', async ({ page }) => {
   await page.goto('/');
-  const release = await page.locator('.version').getAttribute('href');
+  const release = await page.locator('.pitch .version').getAttribute('href');
   const tag = release.split('/').pop();
-  await page.getByRole('link', { name: 'Download for Linux' }).click();
+  await page.getByRole('link', { name: 'All platforms' }).click();
+  const phase = readFileSync('../Cargo.toml', 'utf8').match(/^release-phase = "([^"]+)"/m)[1];
+  await expect(page.locator('.pitch .version')).toHaveText(tag + ' (' + phase + ')');
+  await expect(page.locator('#download .version')).toHaveText(tag + ' (' + phase + ')');
+  await expect(page.locator('#download .version')).toHaveAttribute('href', release);
   const prefix = release.replace('/tag/', '/download/') + '/gladterm-';
   const version = tag.slice(1);
   for (const [name, arch, deb] of [['x64', 'x86_64', 'amd64'], ['ARM64', 'aarch64', 'arm64']]) {
-    const links = page.locator('.package').getByRole('link', { name: new RegExp(name + '$') });
+    const links = page.locator('.package [data-arch="' + name + '"] a');
     const files = [
+      version + '-linux-' + arch + '.AppImage',
       version + '-linux-' + deb + '.deb',
       version + '-linux-' + arch + '.rpm',
       version.replace('-', '') + '-1-' + arch + '.pkg.tar.zst',
-      version + '-linux-' + arch + '.AppImage',
       version + '-linux-' + arch + '.tar.gz',
     ];
     await expect(links).toHaveCount(files.length);
     for (const [i, file] of files.entries()) {
       await expect(links.nth(i)).toHaveAttribute('href', prefix + file);
-      await expect(links.nth(i)).toHaveText(name);
+      await expect(links.nth(i)).toHaveAccessibleName(new RegExp('Linux .* ' + name));
     }
   }
   await page.setViewportSize({ width: 320, height: 640 });
@@ -391,11 +424,45 @@ test('choose the current Linux packages and open their verification guide', asyn
   await expect(page.locator('article')).toContainText('refs/tags/' + tag);
 });
 
+test('recommend a published Linux build only for a recognized 64-bit platform', async ({ page }) => {
+  await page.addInitScript(() => {
+    const [platform, architecture, bitness] = location.search.slice(1).split(',');
+    Object.defineProperty(navigator, 'userAgentData', { value: {
+      platform,
+      getHighEntropyValues: async () => ({ architecture, bitness }),
+    } });
+  });
+  const primary = page.locator('#direct-download');
+  const all = page.locator('#all-downloads');
+  for (const [platform, arch] of [['Linux,x86,64', 'x64'], ['Linux,arm,64', 'ARM64']]) {
+    await page.goto('/?' + platform);
+    await expect(primary).toHaveAccessibleName('Download (Linux .AppImage ' + arch + ')');
+    const column = page.locator('td.matched');
+    await expect(column).toHaveCount(5);
+    await expect(column.first()).toHaveAttribute('data-arch', arch);
+    await expect(primary).toHaveAttribute('href', await column.first().locator('a').getAttribute('href'));
+    const docs = page.locator('.docs-link');
+    const [downloadBox, allBox, docsBox] = await Promise.all([primary, all, docs].map(link => link.boundingBox()));
+    expect(downloadBox.y).toBe(allBox.y);
+    expect(docsBox.y).toBe(allBox.y);
+    expect(docsBox.x).toBeGreaterThan(allBox.x);
+    await docs.click({ trial: true });
+  }
+  for (const platform of ['Linux,,', 'Linux,arm,32', 'macOS,arm,64', 'Windows,x86,64', 'Android,arm,64']) {
+    await page.goto('/?' + platform);
+    await expect(primary).toBeHidden();
+    await expect(page.locator('.docs-link')).toBeVisible();
+    await expect(page.locator('.actions .btn:visible')).toHaveCount(1);
+    await expect(all).toHaveAttribute('href', '#download');
+    await expect(page.locator('td.matched')).toHaveCount(0);
+  }
+});
+
 test('search the guides from a phone and jump to a specific heading', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   await page.getByLabel('Toggle navigation').click();
-  await page.getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.locator('#primary').getByRole('link', { name: 'Docs', exact: true }).click();
   await page.waitForURL('**/docs/', { waitUntil: 'load' });
   await page.keyboard.press('/');
   const search = page.getByRole('searchbox');
@@ -580,7 +647,7 @@ test('follow the system until a visitor chooses a site theme, independently of t
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(root).toHaveCSS('background-color', 'rgb(12, 19, 30)');
   await expect(studio.locator('.sample')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await page.getByRole('link', { name: 'Read docs' }).click();
+  await page.locator('.docs-link').click();
   await page.locator('#chapters').getByText('Appearance and themes', { exact: true }).click();
   await expect(page.locator('article')).toHaveCSS('color', 'rgb(201, 214, 232)');
   await page.reload();
@@ -675,7 +742,7 @@ test('change the homepage language while keeping documentation in English', asyn
     headings.add(heading);
     await expect(page.locator('.language-list [aria-current]')).toHaveAttribute('lang', locale);
     await expect(page.locator('link[hreflang]')).toHaveCount(8);
-    await expect(page.locator('.actions .plain')).toHaveAttribute('href', '/docs/');
+    await expect(page.locator('.docs-link')).toHaveAttribute('href', '/docs/');
     await page.locator('#theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('#theme').click();
@@ -697,7 +764,7 @@ test('change the homepage language while keeping documentation in English', asyn
   }
   await page.locator('header summary').click();
   await page.locator('.language-list a[lang="es"]').click();
-  await page.locator('.actions .plain').click();
+  await page.locator('.docs-link').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('article h1')).toBeVisible();
 });
@@ -763,7 +830,7 @@ test('navigate the compact menu without covering the language picker or losing t
   const nav = page.locator('#primary');
   const menu = page.locator('.menu');
   await menu.click();
-  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(nav.getByRole('link')).toHaveCount(4);
   await expect(nav.locator('a').last()).toBeInViewport();
   await page.locator('.language summary').hover();
   await expect(nav).toBeHidden();

@@ -7,6 +7,8 @@ bun install --frozen-lockfile
 bun run dev --host 127.0.0.1 --port 4391
 ```
 
+The version and localized phase next to both download buttons come from the root Cargo manifest. Use the [version command](../CONTRIBUTING.md#prepare-a-version) before publishing. The browser only recommends an AppImage when it recognizes a supported Linux architecture and finds a matching download in the table.
+
 ## Translate the homepage
 
 The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh/`, `/zh-Hant/`, `/ja/` and `/ko/`. All documentation links open the English guides.
@@ -31,7 +33,7 @@ bun run test
 
 The tests serve `dist/` locally on port 4392. They check navigation, keyboard controls, offline assets, the interactive previews and the metadata and links that readers and crawlers receive. Check the home and guide sharing images at thumbnail size when editing the layout.
 
-The [website workflow](../.github/workflows/site.yml) tests pull requests and changes to `main`. Before deploying to Cloudflare Pages, it checks that all three download links on the built homepage match public GitHub release assets. When a version bump lands before the packages, the current site stays live. A successful [tagged Linux release](../.github/workflows/preview.yml) automatically triggers a new build and test of `main`. To retry a deployment, run **Website** manually on `main`.
+The [website workflow](../.github/workflows/site.yml) tests pull requests and changes to `main`. Before deploying to Cloudflare Pages, it checks that all download links on the built homepage match public GitHub release assets. When a version bump lands before the packages, the current site stays live. A successful [tagged Linux release](../.github/workflows/preview.yml) automatically triggers a new build and test of `main`. To retry a deployment, run **Website** manually on `main`.
 
 Deployment reads the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN`. Set the public origin in `astro.config.mjs` so previews and production use the same canonical URLs.
 

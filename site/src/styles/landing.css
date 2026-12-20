@@ -9,6 +9,7 @@
 }
 
 .mascot {
+  pointer-events: none;
   position: absolute;
   width: min(41vw, 555px);
   aspect-ratio: 1240/1100;
@@ -34,6 +35,39 @@
 .mascot:has(canvas.ready) img {
   visibility: hidden;
 }
+/* Only the antenna tip catches clicks. The poster and canvas stay transparent to input. */
+.antenna {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transform: translate(71.5%, 4.6%);
+}
+.antenna button {
+  position: absolute;
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.antenna button:is(:hover, :focus-visible) {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #ff4d61;
+}
+.antenna svg {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 56px;
+  padding: 8px;
+  width: 46px;
+  height: 42px;
+  background: #10233d;
+  color: #79ddff;
+  border-radius: 12px;
+}
+.antenna.signal svg {
+  display: block;
+}
 .pattern {
   position: absolute;
   inset: -10% -15% -22%;
@@ -41,26 +75,50 @@
   background: radial-gradient(var(--dots) 1px, transparent 1.4px) center / 15px 15px;
   mask-image: radial-gradient(ellipse, #000 6%, transparent 72%);
 }
-.version {
-  display: inline-flex;
+.release-info {
+  display: flex;
   align-items: center;
-  gap: 12px;
-  font: 14px var(--mono);
-  letter-spacing: -0.03em;
-  color: var(--blue);
-  min-height: 44px;
-}
-.version span {
-  padding-left: 12px;
-  border-left: 1px solid var(--control);
-  line-height: 1;
+  margin-top: 3px;
+  font-size: 14px;
   color: var(--muted);
 }
-.version svg {
-  margin-left: -6px;
+.release-info a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
 }
-.version:hover span {
-  color: inherit;
+.version {
+  font-variant-numeric: tabular-nums;
+}
+.docs-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.docs-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#direct-download i {
+  display: flex;
+  flex: none;
+  width: 22px;
+  fill: currentColor;
+}
+#direct-download i svg {
+  width: 100%;
+}
+.docs-link, .version:hover {
+  color: var(--blue);
+}
+.version:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 h1 {
   font-size: min(4.65vw, 71px);
@@ -96,9 +154,27 @@ h1 i {
 }
 .actions {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 32px;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 30px;
+  width: min(46vw, 670px);
+  font-size: clamp(14px, 1.15vw, 16px);
+}
+.actions .btn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+  gap: 8px;
+  padding: 10px clamp(10px, 1.15vw, 19px);
+  line-height: 1.3;
+}
+.actions .btn[hidden] {
+  display: none;
+}
+.actions svg {
+  flex: none;
 }
 h2 {
   font-size: clamp(36px, 4vw, 65px);
@@ -136,60 +212,72 @@ h2 {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.package,
-.packages > a {
+.packages table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.packages :is(th, td) {
+  text-align: center;
+  padding: 0;
+  font-weight: 600;
+}
+.packages th:first-child {
+  text-align: left;
+  padding: 13px clamp(12px, 1.6vw, 26px);
+  width: 52%;
+}
+.packages thead {
+  background: var(--soft);
+}
+.packages .system {
   display: flex;
   align-items: center;
-  font-size: 18px;
-  font-weight: 600;
-  gap: 8px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  font-size: 21px;
 }
-.package > div {
-  margin-right: auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.package > * {
+  border-top: 1px solid var(--line);
+}
+.packages [data-arch] {
+  border-left: 1px solid var(--line);
+}
+.packages .matched {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
 }
 .package code {
+  font: 600 17px/1.35 var(--mono);
+}
+.package small {
   display: block;
-  font: 14px/1.5 var(--mono);
+  font-weight: 400;
+  font-size: 14px;
   color: var(--muted);
 }
 .package a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 92px;
-  min-height: 44px;
-  background: var(--soft);
+  display: grid;
+  place-items: center;
+  min-height: 68px;
   color: var(--blue);
-  border-radius: 9px;
-  font-size: 15px;
 }
-.package a:hover,
-.package a:focus-visible {
+.package a:is(:hover, :focus-visible) {
   background: var(--active);
+  outline-offset: -3px;
 }
 .packages > a {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  padding: 18px 0;
+  font-weight: 600;
 }
 .packages > a:hover {
   color: var(--blue);
-}
-@media (max-width: 460px), (min-width: 801px) and (max-width: 950px) {
-  .package,
-  .packages > a {
-    font-size: 16px;
-  }
-  .package a {
-    min-width: 68px;
-    font-size: 14px;
-  }
-  .package a svg {
-    display: none;
-  }
 }
 @media (max-width: 1140px) and (min-width: 801px) {
   .pitch p {
@@ -231,13 +319,12 @@ h2 {
   }
   .actions {
     margin-top: 22px;
-    gap: 10px;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .mascot {
     z-index: 1;
-  }
-  .pattern {
-    pointer-events: none;
   }
   .downloads {
     display: block;
@@ -255,9 +342,7 @@ h2 {
     padding: 0 13px;
     font-size: 14px;
   }
-  .plain svg {
-    display: none;
-  }
+
 }
 @media (min-width: 801px) and (max-width: 980px) {
   .actions .btn {
@@ -266,7 +351,7 @@ h2 {
     padding: 0 12px;
   }
   .actions {
-    gap: 9px;
+    gap: 6px;
   }
   .pitch {
     padding-bottom: 115px;
@@ -309,10 +394,9 @@ h2 {
 @media (min-width: 801px) {
   html:not(:lang(en)) .actions {
     max-width: 45vw;
-    flex-wrap: wrap;
   }
   html:not(:lang(en)) .btn {
-    padding-inline: clamp(10px, 1.35vw, 22px);
+    padding-inline: clamp(9px, 0.9vw, 16px);
   }
   :lang(ja) h1 {
     font-size: min(4.35vw, 63px);
@@ -323,20 +407,20 @@ h2 {
   :lang(es) h1 {
     font-size: min(7.4vw, 56px);
   }
-  html:not(:lang(en)) .actions {
-    flex-wrap: wrap;
-  }
-  html:not(:lang(en)) .btn {
-    padding-inline: 12px;
-    font-size: 15px;
-  }
   :lang(ja) h1 {
     font-size: min(8.35vw, 60px);
   }
 }
-@media (max-width: 449px) {
-  :is(:lang(fr), :lang(es), :lang(ja)) .actions .btn {
-    width: 100%;
+@media (max-width: 480px), (min-width: 801px) and (max-width: 1020px) {
+  .actions .btn {
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+  .docs-link svg {
+    display: none;
+  }
+  .packages thead {
+    font-size: 14px;
   }
 }
 @media (max-width: 355px) {

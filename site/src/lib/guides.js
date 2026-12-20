@@ -25,7 +25,7 @@ export const sections = [
       [
         'alpha-notes',
         'Preview notes',
-        'Check the current GladTerm Linux pre-alpha, try the main terminal and Chat workflows and review known limitations before upgrading.',
+        'Check the current GladTerm Linux release, try the main terminal and Chat workflows and review known limitations before upgrading.',
       ],
       [
         'daily',

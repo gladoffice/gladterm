@@ -53,6 +53,8 @@ GladTerm supplies its own terminal palettes for Kanagawa Lotus, Monokai Light, P
 
 The window button labels follow the [Mozilla Firefox localization catalogs](https://github.com/mozilla-l10n/firefox-l10n) in `browser/browser/browser.ftl` ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). The Chinese restore label uses GladTerm’s shorter wording.
 
+The website identifies Linux with [Tux](https://commons.wikimedia.org/wiki/File:Tux.png), created by Larry Ewing (lewing@isc.tamu.edu) using The GIMP. The [local copy](site/src/assets/tux.png) is used with attribution. The [monochrome Linux symbol](site/src/assets/linux.svg) comes from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/linux.svg) (CC0 1.0). Linux is a registered trademark of Linus Torvalds.
+
 The [GladTerm logo](assets/gladterm.svg), its [horizontal lockup with outlined Geist Bold lettering](assets/gladterm-horizontal.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [command palette](assets/command-palette.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
 
 The [website credits](https://gladterm.com/licenses.txt) are [generated separately](site/src/pages/licenses.txt.js). They cover the fonts, icons, Three.js and color palettes used on the site. The website's [GitHub mark](site/src/assets/mark-github.svg) comes from [Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) ([MIT](site/src/assets/Octicons-LICENSE)).

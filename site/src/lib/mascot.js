@@ -1,29 +1,53 @@
 const canvas = document.querySelector('.mascot canvas');
+const antenna = document.querySelector('.mascot .antenna');
 const demo = document.querySelector('#tour .screen');
 const intro = canvas.closest('.intro');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let visible = false;
 let pointer = null;
+let overFace = false;
 let touchStart = null;
 let release = 0;
 let frame = 0;
 let loading = false;
 let createRobot;
 let model;
+let pendingSignal = false;
+let badgeTimer;
+
+function badge() {
+  clearTimeout(badgeTimer);
+  antenna.classList.add('signal');
+  badgeTimer = setTimeout(() => antenna.classList.remove('signal'), 1800);
+}
+
+antenna.querySelector('button').addEventListener('click', () => {
+  if (reduce.matches || canvas.dataset.static) return badge();
+  if (model) return model.signal();
+  pendingSignal = true;
+  follow();
+});
+
+function rest() {
+  overFace = false;
+  model?.aim(null);
+}
 
 function look() {
   frame = 0;
   if (!visible || reduce.matches) return;
-  if (!pointer || demo.classList.contains('maximized')) return model?.aim(null);
-  const { x, y } = pointer;
+  if (!pointer && !pendingSignal) return rest();
+  if (demo.classList.contains('maximized')) return rest();
+  const { x, y } = pointer ?? {};
   const box = demo.getBoundingClientRect();
   if (
     y < intro.getBoundingClientRect().top ||
     y >= box.bottom ||
     (y >= box.top && (x < box.left || x >= box.right))
   )
-    return model?.aim(null);
+    return rest();
 
+  if (canvas.dataset.static) return;
   if (!createRobot) {
     if (!loading) {
       loading = true;
@@ -36,17 +60,29 @@ function look() {
   }
   if (!model) {
     if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) {
+      canvas.dataset.static = 'true';
+      if (pendingSignal) badge();
+      pendingSignal = false;
       createRobot = null;
       return;
     }
-    model = createRobot(canvas, () => {
+    model = createRobot(canvas, antenna, () => {
       if (pointer?.tap && !release) release = setTimeout(leave, 1200);
     });
     model.resize();
-    if (!pointer.tap && canvas.matches(':hover')) model.smile();
   }
+  if (pendingSignal) {
+    pendingSignal = false;
+    model.signal();
+  }
+  if (!pointer) return;
   const rect = canvas.getBoundingClientRect();
-  model.aim({ x: (x - rect.left) / rect.width - 0.51, y: (y - rect.top) / rect.height - 0.395 });
+  const u = (x - rect.left) / rect.width;
+  const v = (y - rect.top) / rect.height;
+  const inside = !pointer.tap && u >= 0 && u < 1 && v >= 0 && v < 1;
+  if (inside && !overFace) model.smile();
+  overFace = inside;
+  model.aim({ x: u - 0.51, y: v - 0.395 });
 }
 
 function follow() {
@@ -64,6 +100,7 @@ function leave() {
 function sync() {
   if (!visible || reduce.matches) {
     if (pointer?.tap) leave();
+    overFace = pendingSignal = false;
     model?.stop();
   } else {
     model?.resize();
@@ -113,7 +150,4 @@ window.addEventListener('blur', leave);
 window.addEventListener('pointercancel', () => {
   touchStart = null;
   leave();
-});
-canvas.addEventListener('pointerenter', (event) => {
-  if (visible && !reduce.matches && event.pointerType !== 'touch') model?.smile();
 });

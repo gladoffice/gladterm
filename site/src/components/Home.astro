@@ -5,30 +5,15 @@ import { Image } from 'astro:assets';
 import poster from '../assets/robot.webp';
 import Demo from './Demo.astro';
 import Workshop from './Workshop.astro';
-import { Download, ArrowRight, BookOpen, ArrowUpRight, ChevronRight } from 'lucide';
-import { url, release, version } from '../lib/links';
+import Downloads from './Downloads.astro';
+import linux from '../assets/linux.svg?raw';
+import { Download, BookOpen, Terminal } from 'lucide';
+import { url, release, version, phase } from '../lib/links';
 import { translator } from '../lib/locales';
 const { page: home } = Astro.props;
 const { locale } = home;
 const t = translator(locale);
 import '../styles/landing.css';
-const download = release.replace('/tag/', '/download/') + '/gladterm-';
-const packages = [
-  ['Debian / Ubuntu', '.deb'],
-  ['Fedora', '.rpm'],
-  ['Arch Linux', '.pkg.tar.zst'],
-  ['Linux', '.AppImage'],
-  [t('Portable archive'), '.tar.gz'],
-];
-const platforms = [
-  ['x64', 'x86_64', 'amd64'],
-  ['ARM64', 'aarch64', 'arm64'],
-];
-
-function filename(type, arch, deb) {
-  if (type === '.pkg.tar.zst') return version.replace('-', '') + '-1-' + arch + type;
-  return version + '-linux-' + (type === '.deb' ? deb : arch) + type;
-}
 ---
 
 <Shell page={home}>
@@ -45,12 +30,13 @@ function filename(type, arch, deb) {
         alt={t('GladTerm’s square-faced robot with a red smile')}
       />
       <canvas aria-hidden="true"></canvas>
+      <div class="antenna">
+        <button type="button" aria-label={t('Tap the robot’s antenna')}>
+          <Icon icon={Terminal} size={24} />
+        </button>
+      </div>
     </div>
     <div class="wrap pitch">
-      <a class="version" href={release}>
-        v{version} <span>{t('Pre-alpha')}</span>
-        <Icon icon={ChevronRight} size={16} />
-      </a>
       <h1>
         {home.headline[0]} <br />
         <span>{home.headline[1]}</span>
@@ -60,47 +46,26 @@ function filename(type, arch, deb) {
         {t('GPU-accelerated, scriptable with Lua, and built for both traditional shells and AI coding agents.')}
       </p>
       <div class="actions">
-        <a class="btn" href="#download">
-          <Icon icon={Download} />
-          {t('Download for Linux')}
+        <a class="btn" id="direct-download" hidden>
+          <i aria-hidden="true" set:html={linux} /><span></span>
         </a>
-        <a class="btn plain" href={url('docs/')}>
-          <Icon icon={BookOpen} />
-          {t('Read docs')}
+        <a class="btn" id="all-downloads" href="#download">
+          <Icon icon={Download} size={18} /> {t('All platforms')}
         </a>
+        <a class="docs-link" href={url('docs/')}>
+          <Icon icon={BookOpen} size={16} /> {t('Docs')}
+        </a>
+      </div>
+      <div class="release-info">
+        <a class="version" href={release}>v{version} ({t(phase)})</a>
       </div>
     </div>
   </section>
   <Demo locale={locale} />
   <Workshop locale={locale} />
-  <section class="wrap downloads" id="download">
-    <div>
-      <h2>{t('Get GladTerm')}</h2>
-      <p>{t('Linux x64 / ARM64 · Pre-alpha')}</p>
-      <p class="muted">
-        {t('Pick one package. The archive installs in your home directory without sudo.')}
-      </p>
-      <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
-        {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
-      </a>
-    </div>
-    <div class="packages">
-      {packages.map(([label, type]) => (
-        <div class="package">
-          <div>{label} <code>{type}</code></div>
-          {platforms.map(([name, arch, deb]) => (
-            <a href={download + filename(type, arch, deb)} aria-label={label + ' ' + type + ' ' + name}>
-              <Icon icon={Download} size={16} /> {name}
-            </a>
-          ))}
-        </div>
-      ))}
-      <a href={url('docs/#build-and-install')}>
-        {t('Build from source')} <Icon icon={ArrowUpRight} />
-      </a>
-    </div>
-  </section>
+  <Downloads locale={locale} />
 </Shell>
 <script>
   import '../lib/mascot.js';
+  import '../lib/download.js';
 </script>

@@ -49,6 +49,20 @@ def panes(pid):
     return info["panes"]
 
 
+def paste_expression(pid, pane, expression):
+    # A new or reattached shell can finish redrawing after the daemon reports
+    # its size. Check the window's copy of fresh input before the one paste.
+    target = ("cli", "--window", pid)
+
+    def line():
+        return run(*target, "get-text", "--pane-id", pane).rstrip()
+
+    x("type", "echo")
+    wait("typed prefix in the selected pane", lambda: line().endswith("echo"))
+    run(*target, "send-text", "--pane-id", pane, " " + expression)
+    wait("paste without Enter", lambda: line().endswith("echo " + expression))
+
+
 def mcp(pid, *calls, layout=False):
     init = {
         "protocolVersion": "2025-11-25",
@@ -115,8 +129,8 @@ def exercise(api, wid):
     title(wid, "Session 3 · Private build")
     cli("send-text", "--pane-id", left, "inactive", reject=True)
     cli("send-text", "--pane-id", right, "blocked\n", reject=True)
-    cli("send-text", "--pane-id", right, "echo $((6*7))")
-    wait("literal text in Bash", lambda: "echo $((6*7))" in visible(frame(3)))
+    paste_expression(pid, right, "$((6*7))")
+    assert "echo $((6*7))" in visible(frame(3))
     assert "\n42\n" not in visible(frame(3))
     x("key", "Return")
     wait("user submits", lambda: "\n42\n" in visible(frame(3)))
@@ -279,7 +293,7 @@ def reattach_after_detach(api):
         assert all(p["pane"] != old["pane"] for p in restored)
         active = next(p for p in restored if p["active"])
         assert active["session"] == 1
-        run(*paste, active["pane"], "echo $((7*13))")
+        paste_expression(pid, active["pane"], "$((7*13))")
         x("key", "Return")
         wait(
             "restored shell accepts its new pane ID",

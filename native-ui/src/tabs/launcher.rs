@@ -17,6 +17,7 @@ use std::time::Duration;
 enum Destination {
     Local(Option<(Axis, bool)>),
     Fixed(Side),
+    Window,
 }
 impl Destination {
     fn initial(tools: bool) -> Self {
@@ -39,6 +40,7 @@ pub(super) struct Launcher {
     target: Destination,
     installed: acp::Installed,
     panes: bool,
+    search: bool,
     over_button: bool,
     over_popup: bool,
     transition: Option<Task<()>>,
@@ -61,16 +63,18 @@ impl Tabs {
     pub(super) fn hover_launcher(
         &mut self,
         panes: bool,
+        search: bool,
         over: &bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.launcher.panes != panes {
+        if self.launcher.panes != panes || self.launcher.search != search {
             if !over {
                 return;
             }
             self.launcher = Launcher {
                 panes,
+                search,
                 target: Destination::initial(panes),
                 ..Default::default()
             };
@@ -87,8 +91,10 @@ impl Tabs {
         if over == self.launcher.anchor.is_some() {
             return;
         }
-        let discover =
-            over && !self.launcher.panes && self.command_unavailable(Cmd::OpenCode, cx).is_none();
+        let discover = over
+            && !self.launcher.search
+            && !self.launcher.panes
+            && self.command_unavailable(Cmd::OpenCode, cx).is_none();
         // Allow a diagonal move from the button into the menu.
         self.launcher.transition = Some(cx.spawn_in(w, async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(if over { 180 } else { 150 })).await;
@@ -104,6 +110,7 @@ impl Tabs {
                     && tabs.panel.is_none()
                     && tabs.view_menu.is_none()
                     && tabs.drag.is_none()
+                    && !cx.has_active_drag()
                 {
                     tabs.launcher.anchor = Some(w.mouse_position().x);
                 } else {
@@ -135,12 +142,17 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .active(|s| s.bg(rgb(ui.selected)))
         };
-        let width = 220.;
+        let width = if self.launcher.search { 306. } else { 260. };
+        let inset = if self.launcher.search {
+            width / 2.
+        } else {
+            110.
+        };
         let popup = context_menu::popup(cx)
             .id("launch-menu")
             .absolute()
             .left(
-                (x - px(width / 2.))
+                (x - px(inset))
                     .min(w.viewport_size().width - px(width + 6.))
                     .max(px(6.)),
             )
@@ -161,13 +173,46 @@ impl Tabs {
                 w.prevent_default();
                 cx.stop_propagation();
             });
+        if self.launcher.search {
+            return popup
+                .gap_1()
+                .children(super::titles::SEARCH.map(|(mode, label)| {
+                    let enabled = mode != Cmd::Find || !self.pages.is_empty();
+                    let action = match mode {
+                        Cmd::Search => Action::SearchTabs,
+                        Cmd::Find => Action::TerminalSearch,
+                        _ => Action::Run(mode),
+                    };
+                    div()
+                        .id(label)
+                        .role(gpui::Role::MenuItem)
+                        .aria_label(tr(label))
+                        .flex()
+                        .items_center()
+                        .rounded_md()
+                        .py_1()
+                        .px_2()
+                        .gap_2()
+                        .when(!enabled, |s| s.opacity(0.45))
+                        .when(enabled, |s| {
+                            s.cursor_pointer()
+                                .hover(|s| s.bg(rgb(ui.hover)))
+                                .on_click(cx.listener(move |tabs, _, w, cx| {
+                                    tabs.choose_action(action.clone(), w, cx)
+                                }))
+                        })
+                        .child(div().flex_1().min_w_0().truncate().child(tr(label)))
+                        .child(div().text_color(rgb(ui.muted)).child(self.keys.label(mode)))
+                }));
+        }
         let selected = self.launcher.target;
-        let target = match selected {
-            Destination::Local(split) => split,
-            Destination::Fixed(_) => None,
+        let launch = move |reader| match selected {
+            Destination::Local(split) => Action::Launch(reader, split),
+            Destination::Window => Action::NewWindow(reader),
+            Destination::Fixed(_) => unreachable!(),
         };
         let row = || div().flex().items_center().justify_center().w_full();
-        let mut programs = row().gap(px(8.));
+        let mut programs = row().gap(px(8.)).pr(px(40.));
         for cmd in
             std::iter::once(Cmd::NewTab).chain(self.launcher.installed.programs.iter().copied())
         {
@@ -191,10 +236,7 @@ impl Tabs {
                     .child(icons::program(cmd, ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.choose_action(
-                            Action::Launch(
-                                super::Placement::reader(cmd).map(str::to_owned),
-                                target,
-                            ),
+                            launch(super::Placement::reader(cmd).map(str::to_owned)),
                             w,
                             cx,
                         );
@@ -231,11 +273,7 @@ impl Tabs {
                             d.w_full().gap_2().child(agent.name.clone())
                         })
                         .on_click(cx.listener(move |tabs, _, w, cx| {
-                            tabs.choose_action(
-                                Action::Launch(Some(binding.clone()), target),
-                                w,
-                                cx,
-                            );
+                            tabs.choose_action(launch(Some(binding.clone())), w, cx);
                         })),
                 );
             }
@@ -254,9 +292,17 @@ impl Tabs {
                     .aria_label(label.clone())
                     .tooltip(tip(label))
                     .child(item.icon(21.))
-                    .on_click(cx.listener(move |tabs, _, w, cx| match selected {
-                        Destination::Local(split) => tabs.launch_tool(item.clone(), split, w, cx),
-                        Destination::Fixed(side) => tabs.place_fixed(item.clone(), side, w, cx),
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        if selected != Destination::Window {
+                            tabs.prepare_files(&item, cx);
+                        }
+                        match selected {
+                            Destination::Window => tabs.new_tool_window(item.clone(), w, cx),
+                            Destination::Local(split) => {
+                                tabs.launch_tool(item.clone(), split, w, cx)
+                            }
+                            Destination::Fixed(side) => tabs.place_fixed(item.clone(), side, w, cx),
+                        }
                     })),
             );
         }
@@ -307,6 +353,26 @@ impl Tabs {
                     }),
             );
         }
+        let active = selected == Destination::Window;
+        targets = targets.child(
+            tile("new-window".into())
+                .aria_label(tr("New window"))
+                .aria_toggled(active.into())
+                .tooltip(tip(tr("New window")))
+                .when(active, |s| {
+                    s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
+                })
+                .child(
+                    gpui::svg()
+                        .data(include_bytes!("../../../assets/new-window.svg"))
+                        .size(px(22.))
+                        .text_color(rgb(if active { ui.link } else { ui.text })),
+                )
+                .on_click(cx.listener(|t, _, _, cx| {
+                    t.launcher.target = Destination::Window;
+                    cx.notify();
+                })),
+        );
         let divider = || div().w_full().h(px(1.)).bg(rgb(ui.border));
         let popup = if self.launcher.panes {
             popup.child(tools)

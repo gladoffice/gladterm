@@ -35,7 +35,13 @@ impl Tabs {
             Follow::Session(id) => self.pages.iter().find(|(key, _)| id == *key),
         }
         .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
-        .map(|(key, page)| (*key, page.downgrade()));
+        .map(|(key, page)| (*key, page.downgrade()))
+        .or_else(|| {
+            self.docks
+                .linked
+                .clone()
+                .filter(|(key, _)| mode == Follow::Session(*key))
+        });
         let key = source.as_ref().map(|(key, _)| *key);
         if self
             .docks
@@ -53,7 +59,13 @@ impl Tabs {
             };
             let mut last = None;
             loop {
-                let Ok(request) = page.read_with(cx, |p, _| p.view.foreground()) else { break };
+                let Ok(request) = page.read_with(cx, |p, _| p.view.foreground()) else {
+                    views.update(cx,|v,cx| {
+                        v.terminals.retain(|(id,_)|mode!=Follow::Session(*id));
+                        v.follow_directory(Err(tr("Choose a local terminal to follow.").into()),cx);
+                    });
+                    break
+                };
                 let group = match request {
                     Ok(rx) => rx.recv().await.ok().and_then(Result::ok).and_then(|r| r.target).map(|t| t.group),
                     Err(_) => None,

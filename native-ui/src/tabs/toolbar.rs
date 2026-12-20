@@ -338,7 +338,14 @@ impl Tabs {
         cx.notify();
     }
 
-    fn tab_button(&self, index: usize, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
+    fn tab_button(
+        &self,
+        index: usize,
+        width: Pixels,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let compact = width < px(85.);
         let group = &self.groups[index];
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
@@ -401,8 +408,8 @@ impl Tabs {
             .h(px(42.))
             .w_full()
             .rounded_t(px(10.))
-            .pl(px(13.))
-            .pr(px(8.))
+            .when(compact, |s| s.justify_center())
+            .when(!compact, |s| s.pl(px(13.)).pr(px(8.)))
             .text_color(rgb(surface.ink(0xb4c6de)))
             .bg(rgb(surface.0))
             .when(selected, |s| {
@@ -429,20 +436,20 @@ impl Tabs {
             .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
                 tabs.place_view(source.clone(), Some(id), None, w, cx);
             }))
-            .when(
-                self.groups.len() > 1 || (self.tools.contains_key(&id) && self.single_tab(id)),
-                |s| {
-                    let scroll = self.scroll.clone();
-                    let title = title.clone();
-                    s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
-                        cx.new(|_| TabPreview {
-                            title: title.clone(),
-                            scroll: scroll.clone(),
-                            cursor,
-                        })
+            .map(|s| {
+                let scroll = self.scroll.clone();
+                let title = title.clone();
+                s.on_drag(TabDrag(id), move |_, cursor, w, cx| {
+                    cx.set_global(super::pane_drag::WorkspaceDrag(Some(
+                        w.window_handle().window_id(),
+                    )));
+                    cx.new(|_| TabPreview {
+                        title: title.clone(),
+                        scroll: scroll.clone(),
+                        cursor,
                     })
-                },
-            )
+                })
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
@@ -468,11 +475,13 @@ impl Tabs {
             .child(
                 header
                     .tab_mark(group)
-                    .mr_2()
+                    .when(!compact, |s| s.mr_2())
                     .when(selected, |s| s.text_color(rgb(theme.ui().link))),
             )
-            .child(div().flex_1().min_w_0().truncate().child(title.clone()))
-            .when_some(alert, |s, state| {
+            .when(!compact, |s| {
+                s.child(div().flex_1().min_w_0().truncate().child(title.clone()))
+            })
+            .when_some(alert.filter(|_| !compact), |s, state| {
                 let (label, color) = super::activity_badge(state, theme.ui());
                 s.child(
                     div()
@@ -483,7 +492,7 @@ impl Tabs {
                         .child(crate::icon!("circle-fill", 8.)),
                 )
             })
-            .when(selected || !clipped, |s| {
+            .when(width >= px(100.) && (selected || !clipped), |s| {
                 s.child(
                     button_frame(cx, "Close tab", 22., false)
                         .child(crate::icon!("x", 14.))
@@ -507,7 +516,9 @@ impl Tabs {
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
-        let wide_bar = window.viewport_size().width >= px(640.);
+        let moving = super::pane_drag::moving(window, cx);
+        let accent = theme.accent;
+        let on_accent = theme.ui().on_accent;
         let mut row = div()
             .id("tabs")
             .role(Role::TabList)
@@ -544,7 +555,8 @@ impl Tabs {
                             return None;
                         }
                         let mut tab = owner.update(cx, |tabs, cx| {
-                            tabs.tab_button(index, w, cx).into_any_element()
+                            tabs.tab_button(index, bounds.size.width, w, cx)
+                                .into_any_element()
                         });
                         tab.prepaint_as_root(
                             bounds.origin,
@@ -560,7 +572,7 @@ impl Tabs {
                         }
                     },
                 )
-                .min_w(px(112.))
+                .min_w(px(40.))
                 .h(px(42.))
                 .w(px(if wide { 186. } else { 150. })),
             );
@@ -581,9 +593,6 @@ impl Tabs {
                 .justify_center()
                 .rounded_md()
                 .cursor_pointer()
-                .when(matches!(cmd, Cmd::Search | Cmd::Palette), |s| {
-                    s.tooltip(tip(self.command_hint(cmd)))
-                })
                 .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                 .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
                 .on_any_mouse_down(|_, w, _| w.prevent_default())
@@ -603,15 +612,50 @@ impl Tabs {
                 tabs.place_view(source.clone(), None, None, w, cx);
             }))
             .child(row)
-            .when(self.command_unavailable(Cmd::NewTab, cx).is_none(), |s| {
+            .when(moving, |s| {
+                s.child(
+                    div()
+                        .id("new-window-drop")
+                        .flex_none()
+                        .h(px(34.))
+                        .w(px(if window.viewport_size().width < px(680.) {
+                            124.
+                        } else {
+                            200.
+                        }))
+                        .px_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(theme.accent.0))
+                        .bg(rgb(drop_bg.0))
+                        .text_color(rgb(drop_bg.ink(0xffffff)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .drag_over::<TabDrag>(move |s, _, _, _| {
+                            s.bg(rgb(accent.0)).text_color(rgb(on_accent))
+                        })
+                        .drag_over::<Source>(move |s, _, _, _| {
+                            s.bg(rgb(accent.0)).text_color(rgb(on_accent))
+                        })
+                        .on_drop(cx.listener(|tabs, drag: &TabDrag, w, cx| {
+                            cx.stop_propagation();
+                            tabs.detach_window(Source::View(drag.0), true, w, cx);
+                        }))
+                        .on_drop(cx.listener(|tabs, src: &Source, w, cx| {
+                            cx.stop_propagation();
+                            tabs.detach_window(src.clone(), false, w, cx);
+                        }))
+                        .child(div().truncate().child(tr("Drop to new window"))),
+                )
+            })
+            .when(!moving, |s| {
                 s.child(
                     tab_button(Cmd::NewTab, crate::icons::plus(), Action::Open)
                         .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
-                        .on_hover(
-                            cx.listener(|tabs, over, w, cx| {
-                                tabs.hover_launcher(false, over, w, cx)
-                            }),
-                        ),
+                        .on_hover(cx.listener(|tabs, over, w, cx| {
+                            tabs.hover_launcher(false, false, over, w, cx)
+                        })),
                 )
                 .child(
                     div()
@@ -632,27 +676,27 @@ impl Tabs {
                                 .text_color(rgb(theme.toolbar.ink(0xc5d5e9))),
                         )
                         .on_any_mouse_down(|_, w, _| w.prevent_default())
-                        .on_hover(
-                            cx.listener(|tabs, over, w, cx| tabs.hover_launcher(true, over, w, cx)),
-                        )
+                        .on_hover(cx.listener(|tabs, over, w, cx| {
+                            tabs.hover_launcher(true, false, over, w, cx)
+                        }))
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
                 )
             })
-            .when(!self.groups.is_empty() && wide_bar, |s| {
-                s.child(tab_button(
-                    Cmd::Search,
-                    crate::icons::search(),
-                    Action::SearchTabs,
-                ))
-            })
-            .when(self.groups.is_empty() || wide_bar, |s| {
-                s.child(tab_button(
-                    Cmd::Palette,
-                    gpui::svg()
-                        .data(include_bytes!("../../../assets/command-palette.svg"))
-                        .size(px(20.)),
-                    Action::Run(Cmd::Palette),
-                ))
+            .when(!moving, |s| {
+                s.child(
+                    tab_button(
+                        Cmd::Search,
+                        crate::icons::search(),
+                        if self.groups.is_empty() {
+                            Action::Run(Cmd::Palette)
+                        } else {
+                            Action::SearchTabs
+                        },
+                    )
+                    .on_hover(
+                        cx.listener(|t, over, w, cx| t.hover_launcher(false, true, over, w, cx)),
+                    ),
+                )
             })
             .child(div().flex_none().w(px(12.)))
     }
@@ -784,34 +828,36 @@ impl Client {
                     })),
             )
         })
-        .child(
-            div()
-                .flex_none()
-                .flex()
-                .p(px(3.))
-                .rounded_lg()
-                .bg(rgb(theme.background.0))
-                .when(self.feed.is_some() || offer.is_some(), |bar| {
-                    bar.child(mode(name, icon, reading).on_click(cx.listener(
-                        move |this, _, w, cx| {
-                            let target = if this.acp_offer.is_some() {
-                                Handoff::Tab(Action::ForegroundAcp)
-                            } else {
-                                Handoff::Chat
-                            };
-                            this.request(target, w, cx)
-                        },
-                    )))
-                })
-                .child(
-                    mode(
-                        "Terminal mode",
-                        include_bytes!("../../../assets/terminal.svg"),
-                        !reading,
-                    )
-                    .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
-                ),
-        )
+        .when(self.feed.is_some() || offer.is_some(), |bar| {
+            bar.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .p(px(3.))
+                    .rounded_lg()
+                    .bg(rgb(theme.background.0))
+                    .map(|bar| {
+                        bar.child(mode(name, icon, reading).on_click(cx.listener(
+                            move |this, _, w, cx| {
+                                let target = if this.acp_offer.is_some() {
+                                    Handoff::Tab(Action::ForegroundAcp)
+                                } else {
+                                    Handoff::Chat
+                                };
+                                this.request(target, w, cx)
+                            },
+                        )))
+                    })
+                    .child(
+                        mode(
+                            "Terminal mode",
+                            include_bytes!("../../../assets/terminal.svg"),
+                            !reading,
+                        )
+                        .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
+                    ),
+            )
+        })
     }
 }
 

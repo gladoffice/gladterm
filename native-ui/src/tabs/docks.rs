@@ -85,42 +85,100 @@ impl Item {
 pub(super) struct Dock {
     pub size: f32,
     items: Vec<Item>,
-    selected: usize,
-    scroll: gpui::ScrollHandle,
+    pub(super) group: Option<Group>,
 }
 impl Dock {
     fn new(size: f32) -> Self {
         Self {
             size,
             items: vec![],
-            selected: 0,
-            scroll: Default::default(),
+            group: None,
         }
     }
+
     pub fn active(&self) -> Option<&Item> {
-        self.items.get(self.selected)
+        self.group
+            .as_ref()
+            .map(|g| &self.items[g.selected as usize])
     }
-    pub(super) fn remove(&mut self, item: &Item) {
-        if let Some(i) = self.items.iter().position(|v| v == item) {
-            self.items.remove(i);
-            if i < self.selected || self.selected == self.items.len() {
-                self.selected = self.selected.saturating_sub(1);
+
+    pub(super) fn visible(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().enumerate().filter_map(|(i, item)| {
+            self.group
+                .as_ref()
+                .filter(|g| g.tree.visible(i as u64))
+                .map(|_| item)
+        })
+    }
+
+    fn index(&self, item: &Item) -> u64 {
+        self.items.iter().position(|v| v == item).unwrap() as u64
+    }
+
+    fn members(&self, key: u64) -> Vec<&Item> {
+        self.group
+            .as_ref()
+            .unwrap()
+            .tree
+            .members(key)
+            .iter()
+            .map(|&i| &self.items[i as usize])
+            .collect()
+    }
+
+    // Dock keys index the local item list. Compact both together after a
+    // close or when omitting plugins from the saved layout.
+    fn retain(&mut self, keep: impl Fn(&Item) -> bool) {
+        let mut ids = HashMap::new();
+        let mut old = 0;
+        self.items.retain(|v| {
+            let yes = keep(v);
+            if yes {
+                ids.insert(old, ids.len() as u64);
             }
-            if !self.items.is_empty() {
-                self.scroll.scroll_to_item(self.selected);
-            }
+            old += 1;
+            yes
+        });
+        self.group = self
+            .group
+            .take()
+            .and_then(|g| g.retain(&mut ids.keys().copied().collect()));
+        if let Some(g) = &mut self.group {
+            g.remap(&ids);
         }
     }
+
+    pub(super) fn remove(&mut self, item: &Item) {
+        self.retain(|other| other != item);
+    }
+
+    fn activate(&mut self, key: u64) {
+        let group = self.group.as_mut().unwrap();
+        group.tree.activate(key);
+        group.selected = key;
+    }
+
     pub(super) fn select(&mut self, item: Item) {
-        self.selected = self
-            .items
-            .iter()
-            .position(|v| *v == item)
-            .unwrap_or_else(|| {
-                self.items.push(item);
-                self.items.len() - 1
-            });
-        self.scroll.scroll_to_item(self.selected);
+        if self.items.contains(&item) {
+            self.activate(self.index(&item));
+        } else {
+            self.insert(item, None);
+        }
+    }
+
+    fn insert(&mut self, item: Item, split: Option<(Axis, bool)>) {
+        let id = self.items.len() as u64;
+        self.items.push(item);
+        if let Some(g) = &mut self.group {
+            if let Some((axis, before)) = split {
+                g.tree.split(g.selected, id, axis, before);
+            } else {
+                g.tree.stack(g.selected, id);
+            }
+            g.selected = id;
+        } else {
+            self.group = Some(Group::new(id));
+        }
     }
 }
 pub(super) struct Docks {
@@ -130,6 +188,8 @@ pub(super) struct Docks {
     pub(super) views: Option<Entity<Views>>,
     files_focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
+    pub(super) initial_folder: Option<crate::views::Follow>,
+    pub(super) linked: Option<(u64, gpui::WeakEntity<crate::Client>)>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
 }
 
@@ -142,6 +202,8 @@ impl Docks {
             views: None,
             files_focus,
             following: None,
+            initial_folder: None,
+            linked: None,
             plugins: HashMap::new(),
         }
     }
@@ -192,17 +254,28 @@ struct SavedDock {
     size: f32,
     items: Vec<Item>,
     selected: Option<Item>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tree: Option<Tile>,
 }
 
 impl Docks {
     pub(super) fn snapshot(&self, cx: &gpui::App, editor_local: bool) -> Snapshot {
         let views = self.views.as_ref().map(|v| v.read(cx));
-        let local = |i: &&Item| !matches!(i, Item::Plugin(_));
+
         Snapshot {
-            slots: self.slots.each_ref().map(|dock| SavedDock {
-                size: dock.size,
-                items: dock.items.iter().filter(local).cloned().collect(),
-                selected: dock.items.get(dock.selected).filter(local).cloned(),
+            slots: self.slots.each_ref().map(|dock| {
+                let mut local = Dock {
+                    size: dock.size,
+                    items: dock.items.clone(),
+                    group: dock.group.clone(),
+                };
+                local.retain(|v| !matches!(v, Item::Plugin(_)));
+                SavedDock {
+                    size: local.size,
+                    selected: local.active().cloned(),
+                    items: local.items,
+                    tree: local.group.map(|g| g.tree),
+                }
             }),
             root: views
                 .map_or(self.project.as_path(), |v| v.root())
@@ -239,21 +312,45 @@ impl Tabs {
                 }
             }
             let slot = &mut self.docks.slots[side as usize];
-            slot.selected = slot
-                .items
-                .iter()
-                .position(|v| Some(v) == saved.selected.as_ref())
-                .unwrap_or(0);
             if !slot.items.is_empty() {
-                slot.scroll.scroll_to_item(slot.selected);
+                let selected = slot
+                    .items
+                    .iter()
+                    .position(|v| Some(v) == saved.selected.as_ref())
+                    .unwrap_or(0) as u64;
+                let mut keys = (0..slot.items.len() as u64).collect();
+                if let Some(tree) = saved.tree.and_then(|tree| tree.retain(&mut keys))
+                    && keys.is_empty()
+                {
+                    slot.group.as_mut().unwrap().tree = tree;
+                }
+                slot.activate(selected);
             }
             slot.size = saved.size;
+        }
+    }
+
+    pub(super) fn prepare_files(&mut self, item: &Item, cx: &gpui::App) {
+        if item == &Item::Builtin(Kind::Files)
+            && self.docks.edge(item).is_none()
+            && self.tool_id(item).is_none()
+        {
+            self.docks.initial_folder = match self.active_page() {
+                Some((key, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
+                    Some(crate::views::Follow::Session(*key))
+                }
+                // An explicit socket can be forwarded. Keep its local project
+                // directory and never look up a remote PID on this machine.
+                Some(_) => None,
+                None => Some(crate::views::Follow::Fixed),
+            };
         }
     }
 
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.launcher = Default::default();
         cx.notify();
+        self.prepare_files(&Item::Builtin(Kind::Files), cx);
         if self.default_sidebar() {
             self.show_dock(Side::Left, w, cx);
         }
@@ -290,6 +387,53 @@ impl Tabs {
         self.show_dock(side, w, cx);
     }
 
+    pub(super) fn dock_target(
+        &self,
+        side: Side,
+        key: u64,
+        item: &Item,
+        split: Option<(Axis, bool)>,
+    ) -> Option<Item> {
+        let slot = &self.docks.slots[side as usize];
+        let members = slot.members(key);
+        if members.contains(&item) {
+            split?;
+            return members.into_iter().find(|other| *other != item).cloned();
+        }
+        Some(slot.items[key as usize].clone())
+    }
+
+    pub(super) fn drop_tool(
+        &mut self,
+        side: Side,
+        item: Item,
+        anchor: Item,
+        split: Option<(Axis, bool)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_move_view(cx) {
+            return;
+        }
+        if let Some(from) = self.docks.edge(&item) {
+            self.docks.slots[from as usize].remove(&item);
+        } else if let Some(key) = self.tool_id(&item) {
+            self.tools.remove(&key);
+            self.remove_pages(&std::collections::HashSet::from([key]), w, cx);
+        }
+        let dock = &mut self.docks.slots[side as usize];
+        dock.select(anchor);
+        dock.insert(item, split);
+        if let Some((axis, _)) = split
+            && axis == side.axis()
+        {
+            dock.size = dock
+                .size
+                .max(if axis == Axis::Across { 560. } else { 360. });
+        }
+        self.show_dock(side, w, cx);
+    }
+
     pub(super) fn pin_tool(
         &mut self,
         key: u64,
@@ -322,18 +466,19 @@ impl Tabs {
 
     pub(super) fn unpin(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         let slot = &mut self.docks.slots[side as usize];
-        if slot.items.is_empty() {
-            return;
-        }
+        let Some(g) = slot.group.as_ref() else { return };
         let size = slot.size;
+        let members = g.tree.members(g.selected);
+        let selected = members.iter().position(|&i| i == g.selected).unwrap();
+        let items: Vec<_> = slot.members(g.selected).into_iter().cloned().collect();
+        slot.retain(|item| !items.contains(item));
         let mut keys = Vec::new();
-        for item in slot.items.drain(..) {
+        for item in items {
             self.next_key += 1;
             self.tools.insert(self.next_key, item);
             keys.push(self.next_key);
         }
-        let key = keys[slot.selected];
-        slot.selected = 0;
+        let key = keys[selected];
         let pane = if keys.len() == 1 {
             Tile::Pane(key)
         } else {
@@ -377,7 +522,7 @@ impl Tabs {
         self.docks
             .slots
             .iter()
-            .any(|slot| slot.active() == Some(item))
+            .any(|slot| slot.visible().any(|v| v == item))
             || self.local_visible().any(|v| v == item)
     }
 
@@ -402,15 +547,14 @@ impl Tabs {
         let files = Item::Builtin(Kind::Files);
         let add_sessions = missing(&Item::Sessions);
         let add_files = missing(&files);
+        if add_files {
+            self.docks.display(files.clone());
+        }
         if add_sessions {
             self.display_sessions();
         }
-        if add_files {
-            if add_sessions {
-                self.docks.slots[Side::Left as usize].items.push(files);
-            } else {
-                self.docks.display(files);
-            }
+        if add_files && add_sessions {
+            self.docks.display(files);
         }
         add_sessions || add_files
     }
@@ -477,8 +621,7 @@ impl Tabs {
         let side = match change {
             Change::Select(side, i) => {
                 let dock = &mut self.docks.slots[side as usize];
-                dock.selected = i;
-                dock.scroll.scroll_to_item(i);
+                dock.activate(i as u64);
                 side
             }
             Change::Close(side, i) => {
@@ -499,20 +642,8 @@ impl Tabs {
         };
         self.show_dock(side, w, cx);
     }
-    pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.sync_board(cx);
-        let visible: Vec<_> = self
-            .docks
-            .slots
-            .iter()
-            .filter_map(Dock::active)
-            .chain(self.local_visible())
-            .filter_map(|s| match s {
-                Item::Builtin(k) => Some(*k),
-                _ => None,
-            })
-            .collect();
-        if self.docks.views.is_none() && !visible.is_empty() {
+    pub(super) fn ensure_views(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Entity<Views> {
+        if self.docks.views.is_none() {
             let views = cx.new(|cx| Views::new(self.docks.project.clone(), cx));
             cx.observe(&views, |tabs, views, cx| {
                 tabs.sync_follow(&views, cx);
@@ -552,8 +683,35 @@ impl Tabs {
             }
             self.docks.views = Some(views);
         }
+        self.docks.views.clone().unwrap()
+    }
+
+    pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.sync_board(cx);
+        let visible: Vec<_> = self
+            .docks
+            .slots
+            .iter()
+            .flat_map(Dock::visible)
+            .chain(self.local_visible())
+            .filter_map(|s| match s {
+                Item::Builtin(k) => Some(*k),
+                _ => None,
+            })
+            .collect();
+        if !visible.is_empty() {
+            self.ensure_views(w, cx);
+        }
         if let Some(views) = &self.docks.views {
             views.update(cx, |v, cx| {
+                if visible.contains(&Kind::Files)
+                    && let Some(mode) = self.docks.initial_folder.take()
+                {
+                    v.follow = mode;
+                    if mode == crate::views::Follow::Fixed {
+                        v.follow_directory(Ok(PathBuf::from("/")), cx);
+                    }
+                }
                 v.terminals = self
                     .pages
                     .iter()
@@ -563,6 +721,11 @@ impl Tabs {
                             .then_some((*key, page.view.id))
                     })
                     .collect();
+                if let Some((id, page)) = &self.docks.linked
+                    && let Some(page) = page.upgrade()
+                {
+                    v.terminals.push((*id, page.read(cx).view.id));
+                }
                 v.set_visible(&visible, cx);
             });
         }
@@ -571,22 +734,26 @@ impl Tabs {
     pub(super) fn render_dock(
         &self,
         side: Side,
+        key: u64,
         rect: Rect,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let dock = &self.docks.slots[side as usize];
-        let item = dock.active().unwrap();
+        let item = &dock.items[key as usize];
         let ui = crate::theme::Theme::get(cx).ui();
-        let header = self.tool_header(
-            Some(side),
-            dock.items.iter().collect(),
-            dock.selected,
-            &dock.scroll,
-            cx,
-        );
+        let items = dock.members(key);
+        let selected = items.iter().position(|v| *v == item).unwrap();
+        let id = (side as u64) << 32 | key;
+        let scroll = w.use_keyed_state(("dock-scroll", id), cx, |_, _| {
+            let scroll = gpui::ScrollHandle::new();
+            scroll.scroll_to_item(selected);
+            scroll
+        });
+        let header = self.tool_header(Some(side), items, selected, scroll.read(cx), cx);
         let root = rect
             .element()
-            .id(("dock", side as usize))
+            .id(("dock", id))
             .flex()
             .flex_col()
             .text_color(rgb(ui.text))
@@ -596,7 +763,7 @@ impl Tabs {
             .child(header);
         root.child(self.render_tool(item, cx))
             .when(cx.has_active_drag(), |root| {
-                root.child(self.dock_drop_area(side, cx))
+                root.child(self.dock_drop_area(side, key, rect, cx))
             })
     }
 
@@ -633,7 +800,10 @@ impl Tabs {
             .track_scroll(scroll)
             .font(crate::fonts::Face::Pane.current(cx))
             .text_size(crate::theme::pane_text(cx));
-        for (i, v) in items.iter().copied().enumerate() {
+        let index = |i| side.map_or(i, |s| self.docks.slots[s as usize].index(items[i]) as usize);
+        let active = index(selected);
+        for (pos, v) in items.iter().copied().enumerate() {
+            let i = index(pos);
             let key = self.tool_id(v);
             let source = key.map_or_else(
                 || super::pane_drag::Source::Pinned(v.clone()),
@@ -653,7 +823,7 @@ impl Tabs {
                     .cursor_grab()
                     .tooltip(tip(super::pane_drag::drag_hint(&title)))
                     .child(div().min_w_0().truncate().child(title))
-                    .when(items.len() > 1 && selected == i, |s| {
+                    .when(items.len() > 1 && selected == pos, |s| {
                         s.bg(rgb(ui.selected))
                             .border_b_2()
                             .border_color(rgb(ui.accent))
@@ -713,6 +883,7 @@ impl Tabs {
                     cx.listener(move |t, ev: &gpui::MouseDownEvent, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
+                        t.docks.slots[s as usize].activate(active as u64);
                         t.dock_menu(s, ev.position, w, cx);
                     }),
                 )
@@ -756,12 +927,15 @@ impl Tabs {
                     .aria_toggled(side.is_some().into())
                     .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
                     .on_click(cx.listener(move |t, _, w, cx| {
+                        if let Some(s) = side {
+                            t.docks.slots[s as usize].activate(active as u64);
+                        }
                         t.choose_action(action.clone(), w, cx);
                     })),
             )
             .child(
                 button(crate::icon!("x", 16.), "Close view").on_click(
-                    cx.listener(move |t, _, w, cx| t.close_tool(side, key, selected, w, cx)),
+                    cx.listener(move |t, _, w, cx| t.close_tool(side, key, active, w, cx)),
                 ),
             )
     }

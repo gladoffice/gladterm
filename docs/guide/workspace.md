@@ -28,12 +28,12 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click **New pane** next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Choose **Fixed left dock**, **Fixed right dock** or **Fixed bottom dock** to keep a tool visible across tabs. Each pin icon sits above its matching split direction. The left dock is selected each time you open the menu. The row below offers four splits in the current tab, followed by **New tab**.
+Click **New pane** next to **+** to add **Files** and **Sessions** as tabs in the left dock, with Files selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Choose **Fixed left dock**, **Fixed right dock** or **Fixed bottom dock** to keep a tool visible across tabs. Each pin icon sits above its matching split direction. The left dock is selected each time you open the menu. Both menus end with four splits in the current tab, **New tab** and **New window**.
 
 1. **Pick a destination.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split below** and **Split above** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** The command palette stays on the toolbar even when there are no tabs. Use it to run **New tab** or open Settings. At the top, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
+2. **Click a program or tool.** Even with no tabs, hover over the magnifying glass and choose **Commands** to run **New tab** or open Settings. At the top, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
+Choose **New window** and then a program or tool to open it in a separate desktop window. Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
 
 New terminals inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
 
@@ -47,6 +47,8 @@ To keep a build visible while you switch between the file tree and Git changes, 
 4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
 
 When a terminal has no header beside a split tool, drag the six dots to the left of its PTY number in the footer. The same drop targets work for pane headers and tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Resizing shows the terminal’s columns and rows for one second. Scrolling back shows the history position until you return to the bottom. Drag the tab on the title bar to reorder the whole layout.
+
+Drag onto **Drop to new window** in the title bar to move a whole tab with its splits, or drag an individual pane or dock tab there to move just that view. Terminal sessions keep running. Each window has its own tabs, splits and docks. Only the main window saves its layout for the next launch.
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+P**.
 
@@ -63,7 +65,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Sessions** and **Files** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Files** and **Sessions** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ## Docks and project tools
 
@@ -80,7 +82,7 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 If a shortcut is in use by the editor or another view, click the terminal first.
 
 - A single tool has a plain title. Stacked tools share one tab strip in both docks and splits. A lone terminal next to tools keeps its full height.
-- Drag a single tool tab onto a dock header or its content to pin it there. You can also drag a top-level tab containing just one tool. To move one tool out, drag its tab to a split, the empty workspace or **+**. Other tools stay pinned. To stack a terminal or Chat with a dock, unpin the dock first.
+- Drag a tool onto the center of a dock pane to stack it. Drop on its left, right, top or bottom edge to split the dock. Drag the divider to adjust the space each tool gets. The whole dock stays visible across tabs. You can also drag a top-level tab containing just one tool. To move one tool out, drag its tab to a split, the empty workspace or the empty part of the tab strip. Other tools stay pinned. To stack a terminal or Chat with a dock, unpin the dock first.
 - Click the pin in a tool pane’s header to pin the stack across tabs or unpin it into the current tab. The selected tool stays visible.
 - To choose a specific edge for the stack, select the tool, right-click the top-level tab and choose **Move view to left dock**, **Move view to right dock** or **Move view to bottom dock**.
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
@@ -120,11 +122,11 @@ Use **Up** and **Down** to select an entry without opening it. **Home** and **En
 
 #### Follow a terminal
 
-The menu above the address controls the relationship to the terminal.
+When you use **New pane** to open Files from a local terminal, the tree follows that session’s working directory. With no terminal selected, **New pane** and **Show sidebar** start at `/` in **Fixed folder** mode. To change the source, use the menu above the address.
 
 | Mode | Behavior |
 |---|---|
-| **Fixed folder** | Default. Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
+| **Fixed folder** | Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
 | **Active terminal** | Follow the foreground process of the selected local pane. |
 | **Session** | Keep following one local pane when you switch to another. Select a different source if you close that pane. |
 
@@ -294,7 +296,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, tab order and selection. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Sessions** and **Files** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files** and **Sessions** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
 
 Each installation has its own saved layout. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

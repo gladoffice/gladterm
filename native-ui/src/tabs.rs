@@ -31,6 +31,7 @@ mod picker;
 mod remote;
 #[path = "window_events.rs"]
 mod window_events;
+mod windows;
 mod workspace;
 use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
@@ -48,6 +49,8 @@ pub enum Action {
     Open,
     Access,
     SearchTabs,
+    TerminalSearch,
+    NewWindow(Option<String>),
     RenameTab(usize),
     MoveTab(usize, usize),
     Reconnect,
@@ -154,11 +157,48 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mut tabs = Self::blank(Route::Primary(path), project, temporary, window, cx);
+        if tabs.launchers.is_some() {
+            match Self::listen(window, cx) {
+                Ok(task) => tabs.control = Some(task),
+                Err(e) => eprintln!("Window automation unavailable. {e}"),
+            }
+        }
+        match first {
+            Some(session) => {
+                if temporary && cx.global::<crate::theme::Preferences>().default_sidebar {
+                    tabs.default_sidebar();
+                }
+                tabs.add(
+                    tabs.primary.clone(),
+                    session,
+                    Settings {
+                        rich: false,
+                        metrics: grid::Metrics::configured(cx, None),
+                    },
+                    Placement::Tab,
+                    window,
+                    cx,
+                );
+                tabs.start_window_script(cx);
+            }
+            None => tabs.reopen(saved, window, cx),
+        }
+        tabs
+    }
+
+    fn blank(
+        primary: Route,
+        project: PathBuf,
+        temporary: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut tabs = Self {
             logo: Default::default(),
             wordmark: Default::default(),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
-            primary: Route::Primary(path),
+            primary,
             temporary,
             primary_instance: None,
             kept_drafts: Default::default(),
@@ -217,32 +257,6 @@ impl Tabs {
                 .update(cx, |tabs, cx| tabs.should_close(w, cx))
                 .unwrap_or(true)
         });
-        if tabs.launchers.is_some() {
-            match Self::listen(window, cx) {
-                Ok(task) => tabs.control = Some(task),
-                Err(e) => eprintln!("Window automation unavailable. {e}"),
-            }
-        }
-        match first {
-            Some(session) => {
-                if temporary && cx.global::<crate::theme::Preferences>().default_sidebar {
-                    tabs.default_sidebar();
-                }
-                tabs.add(
-                    tabs.primary.clone(),
-                    session,
-                    Settings {
-                        rich: false,
-                        metrics: grid::Metrics::configured(cx, None),
-                    },
-                    Placement::Tab,
-                    window,
-                    cx,
-                );
-                tabs.start_window_script(cx);
-            }
-            None => tabs.reopen(saved, window, cx),
-        }
         tabs
     }
 
@@ -302,11 +316,21 @@ impl Tabs {
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
         self.restore_draft(&client, cx);
-        cx.subscribe_in(&client, window, Self::action).detach();
+        self.attach_client(id, client, window, cx);
+    }
+
+    fn attach_client(
+        &mut self,
+        id: u64,
+        client: Entity<Client>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let actions = cx.subscribe_in(&client, window, Self::action);
         // The global toolbar depends on mode changes, not on terminal frames.
         let mut state = client.read(cx).toolbar_state(cx);
         let mut activity = client.read(cx).live_activity();
-        cx.observe(&client, move |tabs, child, cx| {
+        let toolbar = cx.observe(&client, move |tabs, child, cx| {
             let child = child.read(cx);
             let next = child.toolbar_state(cx);
             let next_activity = child.live_activity();
@@ -322,8 +346,8 @@ impl Tabs {
                     cx.notify()
                 }
             }
-        })
-        .detach();
+        });
+        client.update(cx, |p, _| p.owner_observers = Some([actions, toolbar]));
         self.pages.push((id, client));
     }
 
@@ -424,6 +448,13 @@ impl Tabs {
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
+            Action::TerminalSearch => self.open_search(
+                gladterm_control::Action::Find,
+                find::Scope::Current,
+                window,
+                cx,
+            ),
+            Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
@@ -662,7 +693,8 @@ impl Tabs {
                         // The agent may have exited or changed while offline.
                         client.change_inline(&frame, w, cx);
                         client.frame = frame.into();
-                        Client::listen(updates, w, cx);
+                        client.listener = Client::listen(updates.clone(), w, cx);
+                        client.updates = updates;
                         if client.view.watching() {
                             client.terminal(w, cx);
                         } else if unconfirmed {
@@ -971,11 +1003,10 @@ impl Client {
         let restore_chat = settings.rich && (binding.is_some() || frame.inline.is_some());
         let mut client = Client {
             tabs,
-            _window_observers: [
-                cx.observe_window_activation(window, Self::activation),
-                cx.observe_window_visibility(window, |this, _, w, cx| this.update_pacing(w, cx)),
-                cx.observe_window_display(window, Self::update_pacing),
-            ],
+            _window_observers: Self::observe_window(window, cx),
+            owner_observers: None,
+            listener: Self::listen(updates.clone(), window, cx),
+            updates,
             route,
             active: false,
             program_watch: None,
@@ -1010,8 +1041,15 @@ impl Client {
         }
         client.notice = client.terminal_help().into();
 
-        Self::listen(updates, window, cx);
         client
+    }
+
+    fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> [gpui::Subscription; 3] {
+        [
+            cx.observe_window_activation(window, Self::activation),
+            cx.observe_window_visibility(window, |this, _, w, cx| this.update_pacing(w, cx)),
+            cx.observe_window_display(window, Self::update_pacing),
+        ]
     }
 
     fn update_pacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1025,7 +1063,7 @@ impl Client {
         updates: async_channel::Receiver<Result<wire::Frame, String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> gpui::Task<()> {
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(message) = updates.recv().await {
                 if this
@@ -1052,7 +1090,6 @@ impl Client {
                 );
             });
         })
-        .detach();
     }
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {

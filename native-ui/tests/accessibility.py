@@ -145,7 +145,9 @@ def exercise(api):
     x("key", "2", "Return")
     selected(2)
 
-    activate("Command palette")
+    activate("Search")
+    title("Search tabs")
+    activate("Commands", Atspi.Role.PAGE_TAB)
     title("Command palette")
     x("key", "Escape")
     selected(2)

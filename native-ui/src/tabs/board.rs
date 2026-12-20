@@ -179,7 +179,7 @@ impl Tabs {
             .docks
             .slots
             .iter_mut()
-            .find(|s| s.active() == Some(&Item::Inbox))
+            .find(|s| s.visible().any(|v| v == &Item::Inbox))
         {
             slot.remove(&Item::Inbox);
             self.show(w, cx);

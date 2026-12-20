@@ -20,6 +20,7 @@ use tempfile::NamedTempFile;
 // Keep the file's entries verbatim so a save never drops one GladTerm cannot use.
 type Entries = BTreeMap<String, serde_json::Value>;
 
+#[derive(Clone)]
 pub(super) struct Bindings {
     index: HashMap<Modifiers, HashMap<String, Cmd>>,
     labels: HashMap<Cmd, String>,
@@ -300,9 +301,9 @@ enum Row {
 }
 
 pub(super) struct Palette {
-    mode: Cmd,
+    pub(super) mode: Cmd,
     chat_commands: bool,
-    input: Entity<Draft>,
+    pub(super) input: Entity<Draft>,
     _subscription: Subscription,
     views: Vec<(String, PathBuf)>,
     rows: Vec<Row>,
@@ -474,14 +475,6 @@ impl Tabs {
         if e.prefer_character_input {
             return;
         }
-        if k.modifiers == Modifiers::control() && k.key == "tab" {
-            let mode = match p.mode {
-                Cmd::Palette => Cmd::Help,
-                _ => Cmd::Palette,
-            };
-            cx.stop_propagation();
-            return self.open_palette(mode, w, cx);
-        }
         if k.modifiers != Modifiers::default() {
             return;
         }
@@ -502,48 +495,11 @@ impl Tabs {
         cx.stop_propagation();
     }
     pub(super) fn render_palette(&self, p: &Palette, card: Div, cx: &Context<Self>) -> Div {
-        let ui = crate::theme::Theme::get(cx).ui();
-        let mut bar = div()
-            .id("command-sections")
-            .role(Role::TabList)
-            .aria_label(tr(p.title()))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_1()
-            .bg(rgb(ui.field))
-            .p_1()
-            .rounded_lg();
-        for (mode, label) in [(Cmd::Palette, "Commands"), (Cmd::Help, "Help")] {
-            bar = bar.child(
-                div()
-                    .id(label)
-                    .role(Role::Tab)
-                    .aria_label(tr(label))
-                    .aria_selected(p.mode == mode)
-                    .flex_1()
-                    .py_1()
-                    .text_center()
-                    .text_size(crate::theme::ui_text(cx))
-                    .rounded_md()
-                    .cursor_pointer()
-                    .text_color(rgb(ui.muted))
-                    .when(p.mode == mode, |d| {
-                        d.bg(rgb(ui.selected))
-                            .text_color(rgb(ui.text))
-                            .font_weight(FontWeight::SEMIBOLD)
-                    })
-                    .hover(|s| s.bg(rgb(ui.hover)))
-                    .child(tr(label))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |t, _, w, cx| t.open_palette(mode, w, cx))),
-            );
-        }
         let card = card
             .max_w(px(646.))
             .h(px(566.))
             .gap_3()
-            .child(bar.child(Self::panel_close(cx)));
+            .child(self.search_header(p.mode, String::new(), cx));
         p.results(card, &self.keys, cx, Self::pick_command)
     }
 }
@@ -841,6 +797,23 @@ impl SettingsWindow {
         );
     }
 
+    pub(super) fn sync_keys(&self, cx: &mut Context<Self>) {
+        for other in cx
+            .windows()
+            .iter()
+            .filter_map(|h| h.downcast::<Tabs>())
+            .filter(|h| h.window_id() != self.main.window_id())
+        {
+            if let Ok(main) = self.main.read(cx) {
+                let keys = main.keys.clone();
+                let _ = other.update(cx, |t, _, cx| {
+                    t.keys = keys;
+                    cx.notify();
+                });
+            }
+        }
+    }
+
     fn bind(
         &mut self,
         cmd: Option<Cmd>,
@@ -856,6 +829,7 @@ impl SettingsWindow {
             cx.notify();
             Ok(())
         })??;
+        self.sync_keys(cx);
         self.shortcuts.update(&self.main.read(cx)?.keys, cx);
         self.shortcuts.feedback = Some(Ok(cmd.unwrap_or(Cmd::Keys)));
         cx.notify();

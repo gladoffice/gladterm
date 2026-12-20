@@ -6,6 +6,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
+from editor import clipboard
 from flow import click, keep_sessions, screen, wait, x
 from sessions import close_window
 from workspace import palette, send, title, welcome
@@ -176,10 +177,10 @@ def exercise(api, wid):
     x("key", "ctrl+shift+w")
     empty_workspace()
     click(545, 469)  # Show sidebar
-    title(wid, "Sessions")
     wait("sidebar hides the welcome screen", sessions_beside_blank_workspace)
-    click(103, 68)
-    wait("Files tab selected", lambda: screen().getpixel((96, 85))[2] > 220)
+    wait("Files selected first", lambda: screen().getpixel((24, 85))[2] > 220)
+    x("key", "ctrl+l", "ctrl+c")
+    wait("fixed root without a terminal", lambda: clipboard() == "/")
     click(362, 68)
     x("mousemove", 1200, 980)
     wait(

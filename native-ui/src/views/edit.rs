@@ -280,6 +280,34 @@ impl Views {
         Some(kind)
     }
 
+    pub(crate) fn take_editor(&mut self, source: &mut Views, cx: &mut Context<Self>) {
+        self.file = source.file.take();
+        self.restore_file_address(cx);
+        self.show_preview = source.show_preview;
+        self.viewport = std::mem::take(&mut source.viewport);
+        std::mem::swap(&mut self.editor_focus, &mut source.editor_focus);
+        if let Some(Load::Ready(mut page)) = source.pages.remove(&Kind::Editor) {
+            if let Page::Editor(edit) = &mut page {
+                edit.menu = None;
+                edit.language_filter = None;
+                edit.navigation = Default::default();
+                edit._updates = match &edit.buffer {
+                    Buffer::Code(e) => cx.observe(e, |_, _, cx| cx.notify()),
+                    Buffer::Hex(e) => cx.observe(e, |_, _, cx| cx.notify()),
+                };
+            }
+            self.pages.insert(Kind::Editor, Load::Ready(page));
+        }
+    }
+
+    pub(crate) fn clear_moved_file(&mut self, cx: &mut Context<Self>) {
+        self.restore_file_address(cx);
+        if self.file_scope {
+            self.reset_git();
+        }
+        cx.notify();
+    }
+
     pub(super) fn new_editor(
         &self,
         original: Source,

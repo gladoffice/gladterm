@@ -70,19 +70,21 @@ def exercise(api, wid):
     key("ctrl+alt+1", "Session 1 · Build")
     key("ctrl+alt+2", "Session 3")
     wait(
-        "second tab active", lambda: screen().getpixel((260, 45)) == classic.BACKGROUND
+        "second tab active", lambda: screen().getpixel((200, 45)) == classic.BACKGROUND
     )
 
     # Build is the only split. Compare the strokes of its icon, which stay
     # visible under the floating preview shadow while the strip scrolls.
     def split_at_start():
-        icon = screen().crop((68, 27, 84, 35))
-        return sum(n for n, rgb in icon.getcolors() if min(rgb) > 85) > 44
+        icon = screen().crop((63, 26, 87, 36))
+        return sum(n for n, rgb in icon.getcolors() if min(rgb) > 85) > 49
 
     wait("Build at the start", split_at_start)
+    x("windowsize", wid, 540, 866)
+    wait("compact icon strip", lambda: "540x866" in x("getwindowgeometry", wid))
     key("ctrl+alt+7", "Session 8")
-    wait("last tab active", lambda: screen().getpixel((570, 45)) == classic.BACKGROUND)
-    x("mousemove", 570, 28, "mousedown", 1, "mousemove", 60, 28)
+    wait("last tab active", lambda: screen().getpixel((288, 45)) == classic.BACKGROUND)
+    x("mousemove", 288, 28, "mousedown", 1, "mousemove", 60, 28)
     wait("scrolled to Build", split_at_start)
     x("mouseup", 1, "mousemove", 1200, 980)
     key("ctrl+alt+2", "Session 1 · Build")

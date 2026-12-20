@@ -442,7 +442,7 @@ impl Find {
             .collect()
     }
 
-    pub(super) fn render(&self, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, tabs: &Tabs, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let watching = self.selected_row().map_or(watching, |(s, _, _)| s.watching);
         let count = if self.hits.is_empty() && !matches!(self.notice, Notice::Shortcuts) {
@@ -552,7 +552,7 @@ impl Find {
                 )
                 .child(Tabs::panel_close(cx))
         } else {
-            Tabs::search_header(Some(true), count, cx)
+            tabs.search_header(gladterm_control::Action::Find, count, cx)
         };
         let card = card
             .max_w(px(840.))

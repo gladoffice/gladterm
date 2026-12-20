@@ -511,33 +511,46 @@ impl super::Tabs {
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
             || old.full_width != options.full_width;
-        if old.window_background() != options.window_background() {
-            w.set_background_appearance(options.window_background());
-        }
+        let background = (old.window_background() != options.window_background())
+            .then(|| options.window_background());
         set_language(options.language);
         cx.set_global(options);
-        self.load_window_events("window-config-reloaded", w, cx);
-        let metrics = Metrics::configured(cx, None);
-        for (_, client) in &self.pages {
-            client.update(cx, |page, cx| {
-                if resize {
-                    page.grid.metrics = metrics;
-                }
-                if resize || resize_bar {
-                    page.resize(w, cx);
-                }
-                if reflow {
-                    page.conversation.remeasure();
-                }
-                page.conversation.editor.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            });
+        let refresh = |tabs: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
+            if let Some(style) = background {
+                w.set_background_appearance(style);
+            }
+            tabs.load_window_events("window-config-reloaded", w, cx);
+            let metrics = Metrics::configured(cx, None);
+            for (_, client) in &tabs.pages {
+                client.update(cx, |page, cx| {
+                    if resize {
+                        page.grid.metrics = metrics;
+                    }
+                    if resize || resize_bar {
+                        page.resize(w, cx);
+                    }
+                    if reflow {
+                        page.conversation.remeasure();
+                    }
+                    page.conversation.editor.update(cx, |_, cx| cx.notify());
+                    cx.notify();
+                });
+            }
+            tabs.refresh_layout(w, cx);
+            if tabs.panel.is_none() {
+                tabs.title(w, cx);
+            }
+            cx.notify();
+        };
+        for other in cx
+            .windows()
+            .iter()
+            .filter(|h| h.window_id() != w.window_handle().window_id())
+            .filter_map(|h| h.downcast::<Self>())
+        {
+            let _ = other.update(cx, refresh);
         }
-        self.refresh_layout(w, cx);
-        if self.panel.is_none() {
-            self.title(w, cx);
-        }
-        cx.notify();
+        refresh(self, w, cx);
     }
 }
 

@@ -17,6 +17,15 @@ use gpui::{
     ScrollHandle, Subscription, Window, div, prelude::*, px, rgb,
 };
 
+use gladterm_control::Action as Cmd;
+
+pub(super) const SEARCH: [(Cmd, &str); 4] = [
+    (Cmd::Search, "Tab search"),
+    (Cmd::Find, "Terminal search"),
+    (Cmd::Palette, "Commands"),
+    (Cmd::Help, "Help"),
+];
+
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
     _subscription: Subscription,
@@ -117,30 +126,43 @@ impl Tabs {
         }
     }
 
-    fn search_input(&self) -> Option<&Entity<Draft>> {
-        self.pages.first()?;
+    fn search_input(&self) -> Option<(Cmd, &Entity<Draft>)> {
         match self.panel.as_ref()? {
-            Panel::Titles(t) if t.rename.is_none() => Some(&t.input),
-            Panel::Find(f) if !f.chat => Some(&f.input),
+            Panel::Titles(t) if t.rename.is_none() => Some((Cmd::Search, &t.input)),
+            Panel::Find(f) if !f.chat => Some((Cmd::Find, &f.input)),
+            Panel::Commands(p) => Some((p.mode, &p.input)),
             _ => None,
         }
     }
 
-    fn switch_search(&mut self, scope: Scope, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(input) = self.search_input() else {
-            return;
-        };
-        let draft = input.read(cx);
-        if draft.composing() {
-            return;
+    pub(super) fn open_search(
+        &mut self,
+        mode: Cmd,
+        scope: Scope,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut query = None;
+        if let Some((current, input)) = self.search_input() {
+            if current == mode || input.read(cx).composing() {
+                return;
+            }
+            if matches!(
+                (current, mode),
+                (Cmd::Search, Cmd::Find) | (Cmd::Find, Cmd::Search)
+            ) {
+                query = Some(input.read(cx).text().to_owned());
+            }
         }
-        let query = draft.text().to_owned();
-        if matches!(self.panel, Some(Panel::Find(_))) {
-            self.open_titles(None, w, cx);
-        } else {
-            self.open_find(false, None, scope, w, cx);
+        match mode {
+            Cmd::Search => self.open_titles(None, w, cx),
+            Cmd::Find => self.open_find(false, None, scope, w, cx),
+            Cmd::Palette | Cmd::Help => self.open_palette(mode, w, cx),
+            _ => unreachable!(),
         }
-        if let Some(input) = self.search_input() {
+        if let Some(query) = query
+            && let Some((_, input)) = self.search_input()
+        {
             input.update(cx, |draft, cx| {
                 draft.set_text(query, cx);
                 draft.edit(TextEdit::SelectAll, w, cx);
@@ -154,66 +176,102 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let k = &event.keystroke;
-        let all = k.key == "2"
-            && k.modifiers == Modifiers::alt()
-            && matches!(self.panel, Some(Panel::Titles(_)));
-        let toggle = k.key == "tab"
-            && (k.modifiers == Modifiers::default() || k.modifiers == Modifiers::control());
-        if !(toggle || all)
-            || !w.is_window_active()
-            || event.prefer_character_input
-            || self
-                .search_input()
-                .is_none_or(|input| input.read(cx).composing())
-        {
+        let Some((current, input)) = self.search_input() else {
+            return false;
+        };
+        if !w.is_window_active() || event.prefer_character_input || input.read(cx).composing() {
             return false;
         }
+        let k = &event.keystroke;
+        let (mode, scope) = if k.key == "2"
+            && k.modifiers == Modifiers::alt()
+            && current == Cmd::Search
+            && !self.pages.is_empty()
+        {
+            (Cmd::Find, Scope::All)
+        } else if k.key == "tab" && k.modifiers == Modifiers::control() {
+            let mut tabs = SEARCH
+                .into_iter()
+                .map(|(mode, _)| mode)
+                .filter(|m| *m != Cmd::Find || !self.pages.is_empty())
+                .cycle();
+            tabs.find(|m| *m == current);
+            (tabs.next().unwrap(), Scope::Current)
+        } else if k.key == "tab"
+            && k.modifiers == Modifiers::default()
+            && !self.pages.is_empty()
+            && matches!(current, Cmd::Search | Cmd::Find)
+        {
+            (
+                if current == Cmd::Search {
+                    Cmd::Find
+                } else {
+                    Cmd::Search
+                },
+                Scope::Current,
+            )
+        } else {
+            return false;
+        };
         if !event.is_held {
-            self.switch_search(if all { Scope::All } else { Scope::Current }, w, cx);
+            self.open_search(mode, scope, w, cx);
         }
         cx.stop_propagation();
         true
     }
 
-    pub(super) fn search_header(terminal: Option<bool>, count: String, cx: &Context<Self>) -> Div {
+    pub(super) fn search_header(&self, current: Cmd, count: String, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
-        let tab = |label: &'static str, active: bool| {
+        let tabs = SEARCH.map(|(mode, label)| {
+            let active = current == mode;
+            let enabled = mode != Cmd::Find || !self.pages.is_empty();
             div()
                 .id(label)
                 .role(Role::Tab)
                 .aria_label(tr(label))
                 .aria_selected(active)
                 .min_w_0()
-                .px_3()
+                .px_2()
                 .py_1()
                 .rounded_md()
                 .text_size(ui_text(cx))
                 .text_color(rgb(ui.muted))
+                .tooltip(super::tip(format!(
+                    "{}    {}",
+                    tr(label),
+                    self.keys.label(mode)
+                )))
                 .when(active, |s| {
                     s.bg(rgb(ui.selected))
                         .text_color(rgb(ui.link))
                         .font_weight(FontWeight::SEMIBOLD)
                 })
-                .when(!active, |s| {
+                .when(!enabled, |s| s.opacity(0.45))
+                .when(!active && enabled, |s| {
                     s.cursor_pointer()
                         .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(
-                            cx.listener(|tabs, _, w, cx| tabs.switch_search(Scope::Current, w, cx)),
-                        )
+                        .on_click(cx.listener(move |t, _, w, cx| {
+                            t.open_search(mode, Scope::Current, w, cx)
+                        }))
                 })
                 .child(div().truncate().child(tr(label)))
-        };
+        });
         div()
             .flex()
+            .flex_none()
             .items_center()
-            .gap_2()
-            .child(crate::icons::search().flex_none().text_color(rgb(ui.link)))
-            .child(tab("Search tabs", terminal != Some(true)))
-            .when_some(terminal, |s, active| {
-                s.child(tab("Search in terminal", active))
-            })
+            .gap_1()
+            .child(
+                div()
+                    .id("search-sections")
+                    .role(Role::TabList)
+                    .aria_label(tr("Search"))
+                    .min_w_0()
+                    .flex()
+                    .gap_1()
+                    .children(tabs),
+            )
             .child(
                 div()
                     .flex_1()
@@ -475,8 +533,8 @@ impl Tabs {
         }
         card.max_w(px(840.))
             .h_full()
-            .child(Self::search_header(
-                self.pages.first().map(|_| false),
+            .child(self.search_header(
+                Cmd::Search,
                 format!("{} / {}", panel.matches.len(), self.groups.len()),
                 cx,
             ))
@@ -511,7 +569,7 @@ impl Tabs {
                                 .child(hint().child("Alt+2"))
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(|tabs, _, w, cx| {
-                                    tabs.switch_search(Scope::All, w, cx)
+                                    tabs.open_search(Cmd::Find, Scope::All, w, cx)
                                 })),
                         )
                     }),

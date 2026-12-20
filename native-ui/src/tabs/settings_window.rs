@@ -108,6 +108,29 @@ impl Tabs {
         }
     }
 
+    pub(crate) fn desktop_closed(cx: &mut App, id: gpui::WindowId) {
+        let windows = cx.windows();
+        let Some(next) = windows
+            .iter()
+            .filter(|h| h.window_id() != id)
+            .find_map(|h| h.downcast::<Tabs>())
+        else {
+            cx.quit();
+            return;
+        };
+        // Settings can outlive the window that opened it.
+        if let Some(settings) = windows.iter().find_map(|h| h.downcast::<SettingsWindow>())
+            && settings.window_id() != id
+        {
+            let _ = settings.update(cx, |s, _, cx| {
+                if s.main.window_id() == id {
+                    s.main = next;
+                    cx.notify();
+                }
+            });
+        }
+    }
+
     pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
         self.settings(cmd, None, w, cx)
     }
@@ -137,6 +160,7 @@ impl Tabs {
         }
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
+                s.main = main;
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }

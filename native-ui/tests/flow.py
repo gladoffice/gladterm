@@ -125,7 +125,18 @@ def _mode_active(button, other, left, top):
 
 
 def terminal_active(left=0, top=0):
-    return _mode_active(TERMINAL_X, CHAT_X, left, top)
+    if _mode_active(TERMINAL_X, CHAT_X, left, top):
+        return True
+    # Plain shells have no mode switch. Reconnect and paste review occupy
+    # this space, so also require a painted window control at the right.
+    bar = ImageGrab.grab(
+        xdisplay=os.environ["DISPLAY"],
+        bbox=(left + 730, top + 16, left + 930, top + 37),
+    )
+    return (
+        bar.crop((39, 0, 76, 21)).getcolors() == [(37 * 21, classic.TOOLBAR)]
+        and bar.crop((183, 0, 200, 21)).getextrema()[1][1] > 110
+    )
 
 
 def chat_active(left=0, top=0):
@@ -133,7 +144,7 @@ def chat_active(left=0, top=0):
 
 
 def take_control():
-    click(675, 25)
+    click(745, 25)
 
 
 def review():

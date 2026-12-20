@@ -60,9 +60,22 @@ impl Render for Preview {
     }
 }
 
+// File drags share GPUI's drag loop, but never offer a workspace move.
+pub(super) struct WorkspaceDrag(pub Option<gpui::WindowId>);
+impl gpui::Global for WorkspaceDrag {}
+
+pub(super) fn moving(w: &Window, cx: &App) -> bool {
+    cx.has_active_drag()
+        && cx
+            .try_global::<WorkspaceDrag>()
+            .is_some_and(|d| d.0 == Some(w.window_handle().window_id()))
+}
+
 pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String) -> Stateful<Div> {
     let title = SharedString::from(title);
-    el.on_drag(source, move |_, cursor, _, cx| {
+    el.on_drag(source, move |_, cursor, w, cx| {
+        let pane = std::any::TypeId::of::<T>() == std::any::TypeId::of::<Source>();
+        cx.set_global(WorkspaceDrag(pane.then(|| w.window_handle().window_id())));
         cx.new(|_| Preview {
             title: title.clone(),
             cursor,
@@ -85,6 +98,24 @@ fn target(area: Rect, pointer: Point<Pixels>) -> Option<(Axis, bool)> {
         Some((Axis::Across, x < 0.))
     } else {
         Some((Axis::Down, y < 0.))
+    }
+}
+
+fn drop_highlight(
+    area: Rect,
+    content: Rect,
+    cx: &App,
+) -> impl Fn(StyleRefinement, &Window) -> StyleRefinement + Copy + use<> {
+    let tint = rgba((Theme::get(cx).accent.0 << 8) | 0x48);
+    move |s: StyleRefinement, w: &Window| {
+        let s = s.border_color(tint);
+        match target(content, w.mouse_position()) {
+            Some((Axis::Across, true)) => s.border_l(px(area.w / 2.)),
+            Some((Axis::Across, false)) => s.border_r(px(area.w / 2.)),
+            Some((Axis::Down, true)) => s.border_t(px(area.h / 2.)),
+            Some((Axis::Down, false)) => s.border_b(px(area.h / 2.)),
+            None => s.bg(tint),
+        }
     }
 }
 
@@ -208,48 +239,81 @@ impl Tabs {
             .any(|g| matches!(g.tree, Tile::Pane(key) if key == id))
     }
 
-    // Only a tool can change scope. A top-level drag owns the whole tree,
-    // so never pull a selected tool out of a larger group in that gesture.
-    fn dock_tool<'a>(&'a self, source: &'a Source, side: Side) -> Option<&'a Item> {
+    fn dock_tool<'a>(&'a self, source: &'a Source) -> Option<&'a Item> {
         match source {
             Source::View(key) => self.tools.get(key),
-            Source::Pinned(item) => self
-                .docks
-                .edge(item)
-                .filter(|from| *from != side)
-                .map(|_| item),
+            Source::Pinned(item) => self.docks.edge(item).map(|_| item),
         }
     }
 
-    pub(super) fn dock_drop_area(&self, side: Side, cx: &Context<Self>) -> Div {
+    pub(super) fn dock_drop_area(
+        &self,
+        side: Side,
+        key: u64,
+        area: Rect,
+        cx: &Context<Self>,
+    ) -> Div {
+        let content = Rect {
+            y: area.y + STRIP,
+            h: area.h - STRIP,
+            ..area
+        };
         let owner = cx.entity();
         let top = owner.clone();
-        let tint = rgba((Theme::get(cx).accent.0 << 8) | 0x48);
-        let highlight = move |s: StyleRefinement, allowed| {
-            if allowed {
-                s.bg(tint)
-            } else {
-                s.cursor(gpui::CursorStyle::OperationNotAllowed)
-            }
+        let highlight = drop_highlight(area, content, cx);
+        let allowed = move |tabs: &Self, item: Option<&Item>, w: &Window| {
+            item.and_then(|v| tabs.dock_target(side, key, v, target(content, w.mouse_position())))
         };
-        let single_tool = |tabs: &Self, id| tabs.tools.contains_key(&id) && tabs.single_tab(id);
+        let single = |tabs: &Self, id| {
+            tabs.single_tab(id)
+                .then(|| tabs.tools.get(&id).cloned())
+                .flatten()
+        };
         div()
             .absolute()
             .inset_0()
-            .drag_over::<Source>(move |s, source, _, cx| {
-                highlight(s, owner.read(cx).dock_tool(source, side).is_some())
+            .drag_over::<Source>(move |s, src, w, cx| {
+                let t = owner.read(cx);
+                if allowed(t, t.dock_tool(src), w).is_some() {
+                    highlight(s, w)
+                } else {
+                    s.cursor(gpui::CursorStyle::OperationNotAllowed)
+                }
             })
-            .drag_over::<TabDrag>(move |s, drag, _, cx| {
-                highlight(s, single_tool(top.read(cx), drag.0))
+            .drag_over::<TabDrag>(move |s, src, w, cx| {
+                let t = top.read(cx);
+                if allowed(t, single(t, src.0).as_ref(), w).is_some() {
+                    highlight(s, w)
+                } else {
+                    s.cursor(gpui::CursorStyle::OperationNotAllowed)
+                }
             })
-            .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
-                if let Some(item) = tabs.dock_tool(source, side).cloned() {
-                    tabs.place_fixed(item, side, w, cx);
+            .on_drop(cx.listener(move |t, src: &Source, w, cx| {
+                if let Some(item) = t.dock_tool(src).cloned()
+                    && let Some(anchor) = allowed(t, Some(&item), w)
+                {
+                    t.drop_tool(
+                        side,
+                        item,
+                        anchor,
+                        target(content, w.mouse_position()),
+                        w,
+                        cx,
+                    );
                 }
             }))
-            .on_drop(cx.listener(move |tabs, drag: &TabDrag, w, cx| {
-                if single_tool(tabs, drag.0) {
-                    tabs.place_fixed(tabs.tools[&drag.0].clone(), side, w, cx);
+            .on_drop(cx.listener(move |t, src: &TabDrag, w, cx| {
+                if let Some(item) = single(t, src.0)
+                    && let Some(anchor) = allowed(t, Some(&item), w)
+                {
+                    t.drop_tool(
+                        side,
+                        item,
+                        anchor,
+                        target(content, w.mouse_position()),
+                        w,
+                        cx,
+                    );
                 }
             }))
     }
@@ -275,17 +339,7 @@ impl Tabs {
             move |tabs: &Self, drag: &TabDrag| drag.0 != key && tabs.single_tab(drag.0);
         let owner = cx.entity();
         let top = owner.clone();
-        let tint = rgba((Theme::get(cx).accent.0 << 8) | 0x48);
-        let highlight = move |s: StyleRefinement, w: &Window| {
-            let s = s.border_color(tint);
-            match target(content, w.mouse_position()) {
-                Some((Axis::Across, true)) => s.border_l(px(area.w / 2.)),
-                Some((Axis::Across, false)) => s.border_r(px(area.w / 2.)),
-                Some((Axis::Down, true)) => s.border_t(px(area.h / 2.)),
-                Some((Axis::Down, false)) => s.border_b(px(area.h / 2.)),
-                None => s.bg(tint),
-            }
-        };
+        let highlight = drop_highlight(area, content, cx);
         // Keep the drop targets in Files reachable. GPUI dispatches a drop
         // only to handlers for the dragged type.
         let overlay = div()

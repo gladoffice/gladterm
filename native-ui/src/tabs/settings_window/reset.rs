@@ -76,6 +76,7 @@ impl SettingsWindow {
             Ok(())
         })??;
 
+        self.sync_keys(cx);
         self.close(w, cx);
         Ok(())
     }

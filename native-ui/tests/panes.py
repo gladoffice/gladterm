@@ -11,7 +11,18 @@ import classic
 from builtin_views import file_row, src_folder
 from crash import serve, shell, window
 from editor import check_draft, keys
-from flow import CLI, SOCKET, Connection, capture, click, count, screen, wait, x
+from flow import (
+    CLI,
+    SOCKET,
+    Connection,
+    capture,
+    click,
+    count,
+    screen,
+    visible_windows,
+    wait,
+    x,
+)
 from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
@@ -84,13 +95,148 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def child_window(self, wid, name):
+        child = wait(
+            "second desktop window",
+            lambda: next((v for v in visible_windows(wid) if v != wid), None),
+        )
+        x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
+        title(child, name)
+        return child
+
+    def test_move_group_then_pane_to_real_windows(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            send("n=14")
+            palette(wid, "pane.split_right", "Session 2")
+            send("n=17")
+            wait("both panes", lambda: self.size(1) == self.size(2) == (42, 36))
+            drag(106, 26, 254, 26)
+            child = self.child_window(wid, "Session 2")
+            wait("source welcome", lambda: x("getwindowname", wid) == "GladTerm")
+            keys("ctrl+shift+space")
+            title(child, "Session 1")
+            send("echo $((n*9))")
+            wait("same first shell", lambda: "\n126\n" in self.output(1))
+            close_window(wid)
+            wait(
+                "child remains after main closes",
+                lambda: visible_windows(child) == [child],
+            )
+            x("windowfocus", child)
+            drag(538, 68, 254, 26)
+            other = self.child_window(child, "Session 2")
+            wait("two full windows", lambda: self.size(1) == self.size(2) == (90, 38))
+            send("echo $((n*9))")
+            wait("same second shell", lambda: "\n153\n" in self.output(2))
+            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+            keys("ctrl+shift+t")
+            title(other, "Session 3")
+            self.assertEqual(x("getwindowname", child), "GladTerm · Session 1")
+
+    def test_new_window_from_both_launchers(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            hover_plus()
+            click(344, 122)
+            click(224, 73)
+            child = self.child_window(wid, "Session 2")
+            send("echo $((7*11))")
+            wait("new interactive terminal", lambda: "\n77\n" in self.output(2))
+            close_window(child)
+            wait("launcher window closed", lambda: visible_windows(wid) == [wid])
+            x("windowfocus", wid)
+            hover_panes()
+            click(380, 164)
+            click(180, 73)
+            child = self.child_window(wid, "Sessions")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+            keys("ctrl+shift+t")
+            title(child, "Session 3")
+
+    def test_settings_survives_closing_its_workspace(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            hover_plus()
+            click(344, 122)
+            click(224, 73)
+            child = self.child_window(wid, "Session 2")
+            keys("ctrl+comma")
+            settings = title(child, "Settings")
+            close_window(child)
+            wait("workspace closed", lambda: child not in visible_windows(wid))
+            x("windowfocus", settings, "key", "ctrl+7")
+            self.assertEqual(title(wid, "Keyboard shortcuts"), settings)
+            keys("Escape")
+            wait("back to main", lambda: visible_windows(wid) == [wid])
+            x("windowfocus", wid)
+            send("echo $((7*9))")
+            wait("main shell still responds", lambda: "\n63\n" in self.output(1))
+
+    def test_move_pinned_editor_to_window_keeps_dirty_buffer(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files visible", src_folder)
+            path = Path("README.md")
+            click(58, file_row(1))
+            check_draft(path.read_text())
+            x("type", "draft")
+            check_draft("draft")
+            drag(616, 68, 257, 26)
+            self.child_window(wid, "Editor")
+            check_draft("draft")
+            self.assertEqual(path.read_text(), "# GladTerm\n")
+            keys("ctrl+s")
+            wait("save in new window", lambda: path.read_text() == "draft")
+
+    def test_split_dock_in_both_directions_and_restore(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            click(260, 26)
+            wait("Files active in first position", src_folder)
+            drag(95, 68, 358, 360)
+            title(wid, "Sessions")
+            wait("side by side", lambda: src_folder() and self.size(1)[0] < 40)
+            click(731, 432)
+            keys("ctrl+shift+t")
+            title(wid, "Session 2")
+            wait(
+                "fixed split on second tab",
+                lambda: src_folder() and self.size(2)[0] < 40,
+            )
+            drag(333, 68, 120, 770)
+            title(wid, "Sessions")
+            wait(
+                "top and bottom",
+                lambda: (
+                    src_folder() and count(classic.CONTROL, (0, 460, 550, 580)) > 1000
+                ),
+            )
+            close_window(wid)
+            wait("saved", self.saved.is_file)
+        with window() as wid:
+            title(wid, "Session 2")
+            wait(
+                "restored stacked split",
+                lambda: (
+                    src_folder() and count(classic.CONTROL, (0, 460, 550, 580)) > 1000
+                ),
+            )
+            click(545, 476)
+            wait(
+                "remaining Files expands",
+                lambda: (
+                    src_folder() and count(classic.CONTROL, (0, 460, 550, 580)) < 500
+                ),
+            )
+
     def test_title_bar_close_reopens_size_split_tabs_and_pinned_files(self):
         with window() as wid:
             title(wid, "Session 2")
             x("windowsize", wid, 1190, 805)
             wait("larger window", lambda: "1190x805" in x("getwindowgeometry", wid))
             click(260, 26)
-            click(99, 68)
             wait("pinned Files", src_folder)
             click(610, 415)
             palette(wid, "pane.split_right", "Session 3")
@@ -126,12 +272,10 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             click(260, 26)
+            wait("Files selected before Sessions", src_folder)
+            click(92, 68)
             title(wid, "Sessions")
-            wait(
-                "pinned Sessions and Files",
-                lambda: count(classic.ACCENT, (4, 82, 77, 87)) > 80,
-            )
-            drag(99, 68, 670, 420)  # Inactive Files into the terminal stack.
+            drag(25, 68, 670, 420)  # Inactive Files into the terminal stack.
             wait("Files in the local stack", lambda: src_folder(386))
             drag(570, 68, 180, 400)  # Drop on the body of Sessions.
             wait(
@@ -209,8 +353,8 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             click(260, 26)
-            title(wid, "Sessions")
-            drag(99, 68, 224, 27)
+            wait("Files active", src_folder)
+            drag(25, 68, 510, 27)
             title(wid, "Files")
             wait("Files on a top-level tab", lambda: src_folder(386))
             drag(270, 27, 150, 68)
@@ -230,8 +374,6 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             click(260, 26)
-            title(wid, "Sessions")
-            click(99, 68)
             wait("Files in pinned stack", src_folder)
             click(340, 68)  # Unpin both tools.
             title(wid, "Files")
@@ -249,7 +391,7 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+alt+2")
             title(wid, "Session 2")
             wait("Files across tabs", lambda: self.size(2)[0] < 70 and src_folder())
-            click(30, 68)
+            click(90, 68)
             title(wid, "Sessions")
             wait("Sessions still beside Files", lambda: not src_folder())
 
@@ -342,14 +484,11 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             wait("shell", lambda: self.size(1)[0] == 90)
             click(260, 26)
-            title(wid, "Sessions")
             wait("left dock", lambda: self.size(1)[0] < 70)
-            self.assertFalse(src_folder())
-            click(99, 68)  # Files tab beside Sessions
             wait("Files in the dock", src_folder)
             click(260, 26)
             self.assertTrue(src_folder())
-            x("mousemove", 28, 68, "click", 2)  # Close Sessions
+            x("mousemove", 90, 68, "click", 2)  # Close Sessions
             wait("Files still open", src_folder)
             click(260, 26)
             title(wid, "Sessions")
@@ -519,7 +658,7 @@ class Panes(unittest.TestCase):
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
             x("key", "ctrl+shift+b")
             wait("Files in the left dock", src_folder)
-            drag(30, 68, 224, 27)  # Drop on the plus button.
+            drag(30, 68, 510, 27)  # Drop in the blank part of the tab strip.
             title(wid, "Files")
             x("key", "ctrl+shift+r")
             title(wid, "Rename tab")

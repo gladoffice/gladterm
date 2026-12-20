@@ -664,7 +664,14 @@ impl Tabs {
                     .overflow_y_scroll()
                     .child(tr(e).to_owned()),
             ),
-            Panel::Find(find) => find.render(card, self.terminal().1.read(cx).view.watching(), cx),
+            Panel::Find(find) => find.render(
+                self,
+                card,
+                self.active_page()
+                    .or_else(|| self.pages.first())
+                    .is_some_and(|(_, p)| p.read(cx).view.watching()),
+                cx,
+            ),
             Panel::Titles(t) => self.render_titles(t, card, cx),
             Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
             Panel::Closing => card

@@ -13,7 +13,7 @@ use std::borrow::Cow;
 
 #[derive(Clone, Copy)]
 pub(super) enum Drag {
-    Split(Divider),
+    Split(Option<Side>, Divider),
     Dock(Side),
 }
 
@@ -21,7 +21,7 @@ pub(super) enum Drag {
 pub(super) struct Geometry {
     empty_center: Option<Rect>,
     panes: Vec<(u64, Rect)>,
-    docks: Vec<(Side, Rect)>,
+    docks: Vec<(Side, u64, Rect)>,
     handles: Vec<(Rect, Drag)>,
 }
 
@@ -235,6 +235,13 @@ impl Tabs {
             .map(|p| p.0)
     }
 
+    fn split_tree(&mut self, side: Option<Side>) -> &mut Tile {
+        match side {
+            Some(side) => &mut self.docks.slots[side as usize].group.as_mut().unwrap().tree,
+            None => &mut self.groups[self.group].tree,
+        }
+    }
+
     fn arrange(&self, w: &Window, zoomed: Option<u64>) -> Geometry {
         let mut geo = Geometry::default();
         let mut center = Rect::from_window(w.viewport_size());
@@ -277,7 +284,20 @@ impl Tabs {
             );
             let (dock, rest) = if side == Side::Left { (a, b) } else { (b, a) };
             center = rest;
-            geo.docks.push((side, dock));
+            let mut leaves = Vec::new();
+            let mut bars = Vec::new();
+            self.docks.slots[side as usize]
+                .group
+                .as_ref()
+                .unwrap()
+                .tree
+                .arrange(dock, &mut leaves, &mut bars);
+            geo.docks
+                .extend(leaves.into_iter().map(|(key, r)| (side, key, r)));
+            geo.handles.extend(
+                bars.into_iter()
+                    .map(|b| (b.bar, Drag::Split(Some(side), b))),
+            );
             geo.handles.push((gap, Drag::Dock(side)));
         }
         let mut bars = vec![];
@@ -289,7 +309,7 @@ impl Tabs {
             geo.empty_center = Some(center);
         }
         geo.handles
-            .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
+            .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(None, b))));
         geo
     }
     // Refresh subscriptions on visibility changes, not on divider motion.
@@ -421,13 +441,13 @@ impl Tabs {
                     (root.length(side.axis()) - 100.).max(170.),
                 );
             }
-            Drag::Split(d) => {
+            Drag::Split(side, d) => {
                 let here = if d.axis == Axis::Across {
                     x - d.parent.x
                 } else {
                     y - d.parent.y
                 };
-                self.groups[self.group].tree.drag(
+                self.split_tree(side).drag(
                     d.second,
                     (here - GAP / 2.) / (d.parent.length(d.axis) - GAP).max(1.),
                 );
@@ -523,8 +543,8 @@ impl Render for Tabs {
                 }
             }))
             .capture_any_mouse_down(cx.listener(Self::pointer));
-        for &(side, rect) in &self.geometry.docks {
-            root = root.child(self.render_dock(side, rect, cx));
+        for &(side, key, rect) in &self.geometry.docks {
+            root = root.child(self.render_dock(side, key, rect, window, cx));
         }
         for &(id, rect) in &self.geometry.panes {
             let mut pane = div().size_full().relative().flex().flex_col();
@@ -568,7 +588,7 @@ impl Render for Tabs {
                     s.axis(),
                     tr("Drag to resize. Double-click to reset the dock."),
                 ),
-                Drag::Split(d) => (
+                Drag::Split(_, d) => (
                     d.axis,
                     tr("Drag to resize. Double-click to balance this split."),
                 ),
@@ -603,8 +623,8 @@ impl Render for Tabs {
                             w.prevent_default();
                             if event.click_count == 2 {
                                 match drag {
-                                    Drag::Split(divider) => {
-                                        t.groups[t.group].tree.drag(divider.second, 0.5);
+                                    Drag::Split(side, divider) => {
+                                        t.split_tree(side).drag(divider.second, 0.5);
                                     }
                                     Drag::Dock(side) => {
                                         let dock = &mut t.docks.slots[side as usize];
@@ -622,9 +642,10 @@ impl Render for Tabs {
         // An overlay owns input above the same live workspace as a normal frame.
         root.child(toolbar)
             .children(super::toolbar::resize_handles(window))
-            .when_some(self.launcher.anchor, |root, anchor| {
-                root.child(self.render_launcher(anchor, window, cx))
-            })
+            .when_some(
+                self.launcher.anchor.filter(|_| !cx.has_active_drag()),
+                |root, anchor| root.child(self.render_launcher(anchor, window, cx)),
+            )
             .when_some(self.view_menu.as_ref(), |root, menu| {
                 root.child(self.render_view_menu(menu, window, cx))
             })

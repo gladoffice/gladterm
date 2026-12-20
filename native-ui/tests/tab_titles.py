@@ -61,12 +61,18 @@ def exercise(api):
                 == b"session"
             ),
         )
-        x("key", "ctrl+Tab")
-        title(wid, "Search tabs")
+        for target in ("Command palette", "Help", "Search tabs"):
+            x("key", "ctrl+Tab")
+            title(wid, target)
         x("key", "Escape")
         title(wid, "Session 1")
         assert "session" not in shell_text(1)
-        click(333, 26)
+        x("mousemove", 296, 26)
+        wait(
+            "search shortcuts",
+            lambda: count(classic.TOOLBAR, (155, 62, 393, 183)) > 12000,
+        )
+        click(213, 135)
         title(wid, "Command palette")
         x("key", "Escape")
         title(wid, "Session 1")

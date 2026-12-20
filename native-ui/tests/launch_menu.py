@@ -7,13 +7,13 @@ from contextlib import closing
 import classic
 from automation import APP, BASH, HOME
 from crash import window
+from editor import clipboard
 from flow import (
     Connection,
     click,
     count,
     keep_sessions,
     screen,
-    terminal_active,
     wait,
     x,
 )
@@ -27,7 +27,12 @@ def launcher_visible():
 
 
 def hover_plus(button_x=224):
-    wait("terminal painted", terminal_active)
+    wait(
+        "plus painted",
+        lambda: (
+            screen().crop((button_x - 8, 18, button_x + 8, 34)).getextrema()[1][1] > 110
+        ),
+    )
     x("mousemove", button_x, 26)
     wait("launcher destinations", launcher_visible)
 
@@ -77,6 +82,25 @@ def exercise(api, wid):
     wait("launcher dismissed", lambda: not launcher_visible())
     assert len(api.call("list")["sessions"]) == 1
 
+    # Opening Files follows this exact local shell even after switching tabs.
+    (HOME / "first").mkdir()
+    (HOME / "second").mkdir()
+    send("cd first")
+    click(260, 26)
+
+    def at(folder):
+        x("key", "ctrl+l", "ctrl+c")
+        return clipboard() == str(HOME / folder)
+
+    wait("Files starts at the active shell", lambda: at("first"))
+    click(620, 340)
+    send("cd ../second")
+    click(153, 143)
+    wait("Files follows cd", lambda: at("second"))
+    click(364, 68)
+    title(wid, "Sessions")
+    x("key", "Escape")
+    title(wid, "Session 1")
     hover_panes()
     click(180, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")

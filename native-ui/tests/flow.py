@@ -159,15 +159,17 @@ def _mode_active(button, other, left, top):
 def terminal_active(left=0, top=0):
     if _mode_active(TERMINAL_X, CHAT_X, left, top):
         return True
-    # Plain shells have no mode switch. Reconnect and paste review occupy
-    # this space, so also require a painted window control at the right.
+    # Plain shells have no mode switch. Pasting replaces the logo and tabs,
+    # while Reconnect appears on the right of an otherwise normal toolbar.
     bar = ImageGrab.grab(
         xdisplay=os.environ["DISPLAY"],
-        bbox=(left + 730, top + 16, left + 930, top + 37),
+        bbox=(left, top + 16, left + 930, top + 37),
     )
+    logo = bar.crop((13, 0, 44, 21)).getcolors(1024)
     return (
-        bar.crop((39, 0, 76, 21)).getcolors() == [(37 * 21, classic.TOOLBAR)]
-        and bar.crop((183, 0, 200, 21)).getextrema()[1][1] > 110
+        sum(n for n, rgb in logo if rgb == (14, 165, 233)) > 100
+        and bar.crop((769, 0, 806, 21)).getcolors() == [(37 * 21, classic.TOOLBAR)]
+        and bar.crop((913, 0, 930, 21)).getextrema()[1][1] > 110
     )
 
 

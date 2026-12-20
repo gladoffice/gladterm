@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 import gi
-from flow import TERMINAL_X, terminal_active
+from flow import terminal_active
 
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -115,7 +115,7 @@ def exercise(conn, sid, gui, daemon):
         until(terminal_active)
     until(lambda: frame()["offset"] > 0)
     x("key", "Return")  # Rejection keeps terminal input paused until a click.
-    x("mousemove", str(TERMINAL_X), "24", "click", "1", "key", "shift+Page_Down")
+    x("mousemove", "400", "104", "click", "1", "key", "shift+Page_Down")
     until(aligned)
     sp.run(["xclip", "-selection", "clipboard"], input=b"X\x1b[201~", check=True)
     x("key", "ctrl+shift+v")

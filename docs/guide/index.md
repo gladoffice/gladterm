@@ -11,9 +11,11 @@ The saved list survives an app restart. When you reopen search, select the same 
 
 ## Keeping results current
 
-Before showing indexed matches, GladTerm checks directory identities, change times and local ignore files. The panel reports **Live** if the list is missing, unreadable or has detected changes. Including hidden or ignored files also runs a live search. File contents and AI conversations always use their own searches.
+With **Search index** on, each search checks the saved folder list for directory changes and updates to ignore rules. If you rename a file inside `src`, GladTerm rescans the changed branch and copies the other saved names into a replacement list. Editing only the text inside a file leaves the list unchanged. A change at the selected root, to an inherited ignore rule or to a list with skipped entries can require a full scan.
 
-A snapshot can miss changes during a search or changes to external ignore rules. Use **Build index** again to replace it. A canceled or failed rebuild leaves the previous list in place. If there are skipped entries, check folder permissions or choose a smaller folder.
+An update needs no background watcher. Closing the panel cancels work in progress. A canceled or failed refresh leaves the previous list in place. GladTerm tries to refresh once per query. When the list is missing, unreadable, busy or changing too quickly, the panel reports **Live** and searches directly. A search never creates a missing index. Use **Build index** to force a fresh scan. If there are skipped entries, check folder permissions or choose a smaller folder.
+
+Including hidden or ignored files also runs a live search. **File contents** reads current files and unsaved editor text directly. Small files use a reusable worker buffer. Large files stream in chunks so a new query can interrupt a scan. AI conversations use their own search.
 
 ## Privacy and removal
 

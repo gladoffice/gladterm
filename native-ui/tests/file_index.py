@@ -31,7 +31,9 @@ def exercise():
     home = Path.home()
     folder = home / "sample"
     folder.mkdir()
-    original = folder / "窗口.rs"
+    source = folder / "src"
+    source.mkdir()
+    original = source / "窗口.rs"
     original.write_text("body stays on disk")
     cache = home / ".local/state/gladterm/name-index"
 
@@ -52,13 +54,17 @@ def exercise():
             names(wid, folder)
             keys("alt+x")
             find("*.rs", original)
-            renamed = original.rename(folder / "new_name.rs")
+            renamed = original.rename(source / "new_name.rs")
             find("new_name", renamed)
-            keys("alt+b")
-            wait("refresh saved names", lambda: b"new_name.rs" in snapshot.read_bytes())
+            assert b"new_name.rs" in snapshot.read_bytes()
+            (source / ".ignore").write_text("new_name.rs\n")
+            another = source / "new_name.md"
+            another.write_text("updated")
+            find("new_name.md", another)
+            assert b"new_name.rs" not in snapshot.read_bytes()
             keys("alt+d")
             wait("remove folder index", lambda: not snapshot.exists())
-            find("new_name", renamed)
+            find("new_name", another)
             keys("Escape")
             title(wid, "Session 1")
 

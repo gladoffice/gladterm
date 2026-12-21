@@ -57,11 +57,13 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     fs::write(root.join("src/窗口.rs"), "edits change contents only").unwrap();
     assert!(results(&index).is_some());
     fs::rename(root.join("src/窗口.rs"), root.join("src/new.rs")).unwrap();
-    assert!(results(&index).is_none());
-    index.build(&cancel).unwrap();
     assert_eq!(results(&index).unwrap()[1].0, "src/new.rs");
+    assert!(String::from_utf8_lossy(&fs::read(index.path()).unwrap()).contains("src/new.rs"));
     fs::write(root.join(".gitignore"), "src/\n").unwrap();
-    assert!(results(&index).is_none());
+    assert_eq!(
+        results(&index).unwrap(),
+        [("ignored".into(), true), ("ignored/unlisted".into(), false)]
+    );
     fs::remove_dir_all(root).unwrap();
     index.remove().unwrap();
     assert!(!index.path().exists());
@@ -131,7 +133,154 @@ fn cancel_during_delivery_and_recheck_nested_ignore_rules() {
     assert_eq!(err.kind(), io::ErrorKind::Interrupted);
     assert_eq!(delivered, 1);
     fs::write(src.join(".ignore"), "*.rs\n").unwrap();
-    assert!(results(&index).is_none());
-    index.build(&AtomicBool::new(false)).unwrap();
     assert_eq!(results(&index).unwrap()[1].0, "src/note.txt");
+}
+
+#[test]
+fn refresh_two_branches_and_leave_no_removed_or_duplicate_hits() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    for name in ["one", "one-other", "two"] {
+        fs::create_dir_all(index.root.join(name).join("nested")).unwrap();
+        fs::write(index.root.join(name).join("nested/file"), "").unwrap();
+    }
+    let cancel = AtomicBool::new(false);
+    index.build(&cancel).unwrap();
+    fs::remove_dir_all(index.root.join("one/nested")).unwrap();
+    fs::write(index.root.join("two/nested/new"), "").unwrap();
+    let hits = results(&index).unwrap();
+    assert_eq!(hits.len(), 8);
+    assert!(!hits.iter().any(|(s, _)| s.starts_with("one/")));
+    assert_eq!(
+        hits.iter()
+            .filter(|(s, _)| s == "one-other/nested/file")
+            .count(),
+        1
+    );
+    assert!(hits.iter().any(|(s, _)| s == "two/nested/new"));
+    let stable = index.path().metadata().unwrap().ino();
+    assert_eq!(results(&index).unwrap(), hits);
+    assert_eq!(index.path().metadata().unwrap().ino(), stable);
+    fs::write(temp.path().join(".ignore"), "two/\n").unwrap();
+    assert!(
+        !results(&index)
+            .unwrap()
+            .iter()
+            .any(|(s, _)| s.starts_with("two"))
+    );
+}
+
+#[test]
+fn deleted_or_busy_index_is_never_recreated_by_an_inflight_query() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    index.build(&cancel).unwrap();
+    let mut previous = index.open().unwrap().unwrap();
+    fs::write(index.root.join("new"), "").unwrap();
+    let lock = index.lock().unwrap();
+    assert!(results(&index).is_none());
+    drop(lock);
+    index.remove().unwrap();
+    assert!(
+        index
+            .write(&index.root, &cancel, Some(&mut previous))
+            .is_err()
+    );
+    assert!(results(&index).is_none());
+    assert!(!index.path().exists());
+}
+
+#[test]
+fn replacing_the_root_does_not_store_new_names_without_consent() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    index.build(&cancel).unwrap();
+    let previous = fs::read(index.path()).unwrap();
+    fs::rename(&index.root, temp.path().join("moved")).unwrap();
+    fs::create_dir(&index.root).unwrap();
+    fs::write(index.root.join("different"), "").unwrap();
+    assert!(results(&index).is_none());
+    assert_eq!(fs::read(index.path()).unwrap(), previous);
+}
+
+#[test]
+#[ignore = "Creates 102,400 real files. Run with a private temporary HOME and XDG_STATE_HOME."]
+fn benchmark_project_search() {
+    use crate::project_search::{Options, search};
+    use std::time::Instant;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let index = Snapshot::new(root).unwrap();
+    assert!(
+        index.dir.starts_with(std::env::temp_dir()),
+        "Use a temporary state directory"
+    );
+    let cancelled = AtomicBool::new(false);
+    let source = "let example = 1234;\n".repeat(48);
+    for project in 0..800 {
+        let dir = root.join(format!("project{project}/src"));
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..128 {
+            fs::write(dir.join(format!("{i}_file.rs")), &source).unwrap();
+        }
+    }
+    let start = Instant::now();
+    let stats = index.build(&cancelled).unwrap();
+    assert_eq!(stats.entries, 104000);
+    eprintln!(
+        "{} entries, {} bytes, build {:?}",
+        stats.entries,
+        stats.bytes,
+        start.elapsed()
+    );
+    let query = |term: &str, indexed: bool, contents: bool| {
+        let opts = Options {
+            root: root.into(),
+            query: term.into(),
+            indexed,
+            contents,
+            ..Default::default()
+        };
+        let mut count = 0;
+        let begin = Instant::now();
+        let report = search(opts, Default::default(), &cancelled, |_| {
+            count += 1;
+            true
+        })
+        .unwrap();
+        let elapsed = begin.elapsed();
+        assert_eq!(count, 1);
+        assert_eq!(report.skipped, 0);
+        assert_eq!(report.indexed, indexed);
+        elapsed
+    };
+    fs::write(
+        root.join("project53/src/123_file.rs"),
+        "let needle = true;\n",
+    )
+    .unwrap();
+    for round in 1..=3 {
+        let live = query("project53/src/123", false, false);
+        let saved = query("project53/src/123", true, false);
+        let contents = query("needle", false, true);
+        eprintln!(
+            "Round {round}: live names {live:?}, indexed names {saved:?}, contents {contents:?}"
+        );
+    }
+    fs::rename(
+        root.join("project53/src/123_file.rs"),
+        root.join("project53/src/renamed.rs"),
+    )
+    .unwrap();
+    let refresh = query("renamed.rs", true, false);
+    let begin = Instant::now();
+    index.build(&cancelled).unwrap();
+    eprintln!(
+        "Refresh plus query {refresh:?}, full rebuild alone {:?}",
+        begin.elapsed()
+    );
+    index.remove().unwrap();
 }

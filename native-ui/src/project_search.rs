@@ -84,6 +84,7 @@ pub(crate) fn pattern(
         .build()
 }
 
+#[derive(Clone)]
 struct Glob {
     path: bool,
     matcher: GlobMatcher,
@@ -114,6 +115,7 @@ impl Glob {
     }
 }
 
+#[derive(Clone)]
 enum Query {
     Name(Regex, bool, Option<String>),
     Wildcard(Glob),
@@ -328,7 +330,9 @@ pub(crate) fn search(
             .heap_limit(Some(32 * 1024 * 1024))
             .build();
         let directory = &directory;
-        let query = &matcher;
+        // Keep the regex engine's scratch space local to this worker.
+        let query = matcher.clone();
+        let mut scratch = Vec::new();
         let filter = filter.as_ref();
         let overlays = &overlays;
         let skipped = &skipped;
@@ -353,7 +357,7 @@ pub(crate) fn search(
             if filter.is_some_and(|g| !g.accepts(relative)) {
                 return WalkState::Continue;
             }
-            let Query::Contents(matcher) = query else {
+            let Query::Contents(matcher) = &query else {
                 if let Some(hit) = query.name_hit(relative, root, kind.is_dir())
                     && !publish(hit)
                 {
@@ -364,27 +368,34 @@ pub(crate) fn search(
             if kind.is_dir() {
                 return WalkState::Continue;
             }
-            let mut scan = |input: &mut dyn Read| {
-                reader.search_reader(
-                    matcher,
-                    Reader { input, stopped },
-                    UTF8(|number, line| {
-                        Ok(line_hit(path, number, line, matcher).is_none_or(publish))
-                    }),
-                )
-            };
+            let sink = UTF8(|number, line: &str| {
+                Ok(line_hit(path, number, line, matcher).is_none_or(publish))
+            });
             let result = if let Some(rope) = overlays.get(path) {
-                scan(&mut RopeReader {
+                let input = RopeReader {
                     chunks: rope.chunks(),
                     rest: &[],
-                })
+                };
+                reader.search_reader(matcher, Reader { input, stopped }, sink)
             } else {
-                directory.open(relative).and_then(|file| {
+                directory.open(relative).and_then(|mut file| {
                     let meta = file.metadata()?;
-                    if meta.is_file() {
-                        scan(&mut file.take(meta.len()))?;
+                    if !meta.is_file() || meta.len() == 0 || stopped() {
+                        return Ok(());
                     }
-                    Ok(())
+                    // Search short files in one read. Reuse the allocation
+                    // across files, keeping long streams interruptible. The
+                    // slice searcher checks the first 64 KiB for binary data.
+                    if meta.len() <= 64 * 1024 {
+                        let len = meta.len() as usize;
+                        if scratch.len() < len {
+                            scratch.resize(len, 0);
+                        }
+                        file.read_exact(&mut scratch[..len])?;
+                        return reader.search_slice(matcher, &scratch[..len], sink);
+                    }
+                    let input = file.take(meta.len());
+                    reader.search_reader(matcher, Reader { input, stopped }, sink)
                 })
             };
             if result.is_err() {
@@ -545,6 +556,29 @@ mod tests {
         assert_eq!(hits[0].text, "漢字");
         assert_eq!(hits[0].line, Some(2));
         assert_eq!(hits[0].column, 0);
+    }
+
+    #[test]
+    fn buffered_and_streamed_matches_share_line_numbers_and_utf8_columns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let suffix = "\r\n中 needle\r\n";
+        for len in [65535, 65536, 65537] {
+            let text = "a".repeat(len - suffix.len()) + suffix;
+            fs::write(tmp.path().join(len.to_string()), text).unwrap();
+        }
+        let options = Options {
+            root: tmp.path().into(),
+            contents: true,
+            query: "needle".into(),
+            ..Default::default()
+        };
+        let hits = matches(&options, HashMap::new());
+        assert_eq!(hits.len(), 3);
+        for hit in hits {
+            assert_eq!(hit.line, Some(2));
+            assert_eq!(hit.column, "中 ".len());
+            assert_eq!(&hit.text[hit.matched], "needle");
+        }
     }
 
     #[test]

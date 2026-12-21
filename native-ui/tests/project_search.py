@@ -12,7 +12,9 @@ def search(wid, folder, query, *toggles):
     keys("ctrl+alt+f")
     title(wid, "Project search")
     keys("ctrl+l")
-    paste(str(folder))
+    # Queue literal path keystrokes so pasting the query can't replace
+    # a folder clipboard request while the search panel is still opening.
+    x("type", "--delay", "4", str(folder))
     keys("Tab", *toggles, "ctrl+a")
     paste(query)
 

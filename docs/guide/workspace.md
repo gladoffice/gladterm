@@ -72,7 +72,7 @@ To move work between existing windows, drag directly from one window to another 
 
 Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out leaves the original window open. The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
 
-Only the [main window’s layout](#restore-a-window) reopens automatically. Save edits before closing a secondary window. To return to a shell later, choose **Keep running** when closing its window and reconnect from **Sessions**. For automation, use `gladterm cli list-windows` to find the ID of each window, even when several share a process.
+By default only the [main window’s layout](#restore-a-window) reopens automatically. Save edits before closing a secondary window. To return to a shell later, choose **Keep running** when closing its window and reconnect from **Sessions**. For automation, use `gladterm cli list-windows` to find the ID of each window, even when several share a process.
 
 ## Close panes and tabs
 
@@ -213,6 +213,8 @@ Open another **Editor** from **New pane** and enter the same path to work on two
 
 When you close the last view of an unsaved document, GladTerm asks whether to save. Closing several editors or the window prompts once per unsaved document. Check the filename and full path before deciding. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
 
+To edit a repeated name, press **Ctrl+D** to select the word and press it again to add the next occurrence. **Alt+click** adds a caret. See [multiple selections](editing.md#multiple-selections-in-the-file-editor) for regular expressions and undo. The editor highlights matching brackets near the caret and draws indentation guides using the current syntax window.
+
 For tracked UTF-8 files, the marks beside line numbers compare the current text, including unsaved edits, with Git’s staging area. Green marks additions, yellow marks replacements and a short red bar marks removed lines. These marks appear after a brief pause. The comparison skips files over 1 MiB or 32,768 lines and hides marks if the diff takes too long. Larger files remain editable.
 
 #### Work with text
@@ -281,7 +283,7 @@ Press **Ctrl+Shift+G** to open **Git**. To inspect a single file, open it in **F
 3. Choose **File changes** in the footer to read the commit message and browse the files in the patch. Click a filename to jump to that section. Use the two-column button in the footer to compare old and new lines side by side. The two-row button switches back to the unified patch. **History** returns to the previous position in the list.
 4. Choose **Worktree** to compare tracked files with HEAD, including staged and unstaged changes. Untracked files are excluded. Choose **Refresh** after editing files or making a commit.
 
-Choose **Source Control** to [stage files, unstage them or commit the staged changes](git.md). This also works for an initial commit.
+Choose **Source Control** to [stage a file or hunk, manage branches or commit staged changes](git.md). Choose **Blame** to see who last changed a line in a tracked file. This also works for an initial commit.
 
 Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
 
@@ -367,7 +369,9 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. Windows created with **New window**, **Drop to new window**, the desktop launcher’s **New terminal window** action or `gladterm open` leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
+Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** or **Drop to new window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
+
+To restore several windows, turn on **Settings → Terminal → Startup → Restore additional windows** and keep **Restore previous layout** on. Close the main window first. GladTerm captures the other nonempty windows for the same local service at that moment. Changes made to those windows afterward are not part of the snapshot. Windows launched separately with `gladterm open` or **New terminal window** stay independent.
 
 With the default [Startup settings](configuration.md#startup), the following rules apply.
 

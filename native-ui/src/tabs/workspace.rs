@@ -1,4 +1,4 @@
-//! Only the last window layout lives here. Terminal state belongs to the
+//! Only the main window writes the layout, optionally including its siblings. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
 use super::{Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
     theme::Preferences,
 };
 use futures_util::{StreamExt, TryStreamExt, stream};
-use gpui::{App, AppContext, Context, Window};
+use gpui::{App, AppContext, Context, TaskExt, Window};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -29,8 +29,15 @@ struct Tab {
 #[derive(Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum SavedWindow {
-    Layout(Box<Workspace>),
-    Geometry { window: WindowPlacement },
+    Layout {
+        #[serde(flatten)]
+        layout: Box<Workspace>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        windows: Vec<Workspace>,
+    },
+    Geometry {
+        window: WindowPlacement,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,7 +60,7 @@ fn location() -> io::Result<PathBuf> {
 impl SavedWindow {
     pub(crate) fn placement(&self) -> Option<WindowPlacement> {
         match self {
-            Self::Layout(layout) => layout.window,
+            Self::Layout { layout, .. } => layout.window,
             Self::Geometry { window } => Some(*window),
         }
     }
@@ -261,16 +268,44 @@ impl Tabs {
         Ok(())
     }
 
-    fn save_workspace(&self, w: &Window, cx: &App) -> io::Result<()> {
+    fn save_workspace(&self, w: &Window, cx: &mut App) -> io::Result<()> {
         let Some(instance) = self.primary_instance.as_deref().filter(|_| !self.temporary) else {
             return Ok(());
         };
         let preferences = cx.global::<Preferences>();
-        let window = preferences
-            .remember_window
-            .then(|| WindowPlacement::capture(w, cx));
+        let geometry = preferences.remember_window;
+        let window = geometry.then(|| WindowPlacement::capture(w, cx));
         if preferences.restore_layout {
-            SavedWindow::Layout(Box::new(self.layout(instance, window, cx))).save()
+            let mut windows = Vec::new();
+            if preferences.restore_windows && self.primary.host().is_none() {
+                for other in cx.windows().iter().filter_map(|h| h.downcast::<Tabs>()) {
+                    if other.window_id() == w.window_handle().window_id() {
+                        continue;
+                    }
+                    let snapshot = other
+                        .update(cx, |tabs, window, cx| {
+                            if tabs.primary != self.primary
+                                || tabs
+                                    .primary_instance
+                                    .as_deref()
+                                    .is_some_and(|id| id != instance)
+                            {
+                                return None;
+                            }
+                            let bounds = geometry.then(|| WindowPlacement::capture(window, cx));
+                            let layout = tabs.layout(instance, bounds, cx);
+                            (!layout.groups.is_empty() || layout.docks.has_tools())
+                                .then_some(layout)
+                        })
+                        .map_err(|e| io::Error::other(e.to_string()))?;
+                    windows.extend(snapshot);
+                }
+            }
+            SavedWindow::Layout {
+                layout: Box::new(self.layout(instance, window, cx)),
+                windows,
+            }
+            .save()
         } else if let Some(window) = window {
             SavedWindow::Geometry { window }.save()
         } else {
@@ -291,6 +326,48 @@ impl Tabs {
             return false;
         }
         !self.stop_transfer(window, cx)
+    }
+
+    fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {
+        let app_id = match gladterm_control::app_id() {
+            Ok(id) => id,
+            Err(e) => {
+                eprintln!("Cannot reopen GladTerm window: {e}");
+                return;
+            }
+        };
+        let bounds = layout
+            .window
+            .filter(|_| cx.global::<Preferences>().remember_window)
+            .map_or_else(
+                || {
+                    gpui::WindowBounds::Windowed(gpui::Bounds::centered(
+                        None,
+                        grid::initial_size(),
+                        cx,
+                    ))
+                },
+                |placement| placement.restore(cx),
+            );
+        let mut options = crate::desktop_options(app_id, bounds, cx);
+        options.focus = false;
+        let primary = self.primary.clone();
+        let project = self.docks.project.clone();
+        cx.open_window(options, move |w, cx| {
+            cx.new(|cx| {
+                let mut tabs = Self::blank(primary, project, true, w, cx);
+                tabs.reopen(
+                    Ok(Some(SavedWindow::Layout {
+                        layout: Box::new(layout),
+                        windows: Vec::new(),
+                    })),
+                    w,
+                    cx,
+                );
+                tabs
+            })
+        })
+        .detach_and_log_err(cx);
     }
 
     pub(super) fn reopen(
@@ -314,10 +391,12 @@ impl Tabs {
                     &[&error],
                 ))
             })?;
-            let saved = if let Some(SavedWindow::Layout(mut layout)) = layout {
+            let saved = if let Some(SavedWindow::Layout { mut layout, mut windows }) = layout {
                 let needs_shell = layout.retain_sessions(&list);
                 let sessions = layout.connect(&path).await?;
-                Some((layout, sessions, needs_shell))
+                // Do not open an empty window for a shell the user has ended.
+                windows.retain_mut(|extra| !extra.retain_sessions(&list) || extra.docks.has_tools());
+                Some((layout, sessions, needs_shell, windows))
             } else {
                 None
             };
@@ -329,7 +408,7 @@ impl Tabs {
                 if matches!(this.panel, Some(Panel::Closing)) {
                     return this.finish_pending(None, window, cx);
                 }
-                let (layout, sessions, needs_shell) = match result {
+                let (layout, sessions, needs_shell, windows) = match result {
                     Ok((_, Some(saved))) => saved,
                     Ok((instance, None)) => {
                         if cx.global::<Preferences>().default_sidebar {
@@ -342,6 +421,11 @@ impl Tabs {
                         return this.present(Panel::Error(e.to_string()), window, cx);
                     }
                 };
+                if cx.global::<Preferences>().restore_windows {
+                    for extra in windows {
+                        this.reopen_window(extra, cx);
+                    }
+                }
                 this.restore_docks(layout.docks);
                 if needs_shell {
                     return this.connect(None, Placement::First(layout.instance), window, cx);
@@ -403,7 +487,8 @@ mod tests {
             "docks":{"root":"/","slots":(0..3).map(|_|serde_json::json!({"size":252,"items":[],"selected":null})).collect::<Vec<_>>()}
         });
         serde_json::to_writer(saved.as_file(), &data).unwrap();
-        let SavedWindow::Layout(w) = serde_json::from_reader(saved.reopen().unwrap()).unwrap()
+        let SavedWindow::Layout { layout: w, .. } =
+            serde_json::from_reader(saved.reopen().unwrap()).unwrap()
         else {
             panic!()
         };

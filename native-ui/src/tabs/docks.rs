@@ -300,6 +300,12 @@ struct SavedDock {
     tree: Option<Tile>,
 }
 
+impl Snapshot {
+    pub(super) fn has_tools(&self) -> bool {
+        self.slots.iter().any(|slot| !slot.items.is_empty())
+    }
+}
+
 impl Docks {
     pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
         Snapshot {

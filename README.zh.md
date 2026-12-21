@@ -65,7 +65,7 @@ cargo build --release --locked
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或搜索本窗口的标签页。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
-| Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[暂存和提交更改](docs/guide/git.md)。 |
+| Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名、文件内容或本机AI对话[搜索项目](docs/guide/workspace.md#search-a-project)。可按需[建立文件名索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
@@ -74,7 +74,7 @@ cargo build --release --locked
 
 点击放大镜打开**标签页搜索**，没有标签页时则打开**命令**。悬停可选择**标签页搜索**、**终端搜索**、**项目搜索**、**命令**或**帮助**。在面板中按**Ctrl+Tab**依次切换可用分区，按**Tab**在标签页和终端搜索间切换并保留关键词。标签页搜索可匹配标题和PTY序号。按**Alt+2**可用同一关键词查找本窗口各终端保留的输出。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
-拖动标签页可连同其中的窗格一起调整顺序。拖动时，顶栏标签页旁的三个按钮会变成**拖放到新窗口**区域。把顶栏标签页拖到这里可[移走整组分屏](docs/guide/workspace.md#move-work-to-another-window)。拖动窗格标题、终端手柄或固定栏页签时只移走该视图。Shell会继续运行，编辑器里未保存的内容会随之移到新窗口。也可以直接拖到由**新建窗口**或**拖放到新窗口**打开的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。只有主窗口会保存下次启动的布局。
+拖动标签页可连同其中的窗格一起调整顺序。拖动时，顶栏标签页旁的三个按钮会变成**拖放到新窗口**区域。把顶栏标签页拖到这里可[移走整组分屏](docs/guide/workspace.md#move-work-to-another-window)。拖动窗格标题、终端手柄或固定栏页签时只移走该视图。Shell会继续运行，编辑器里未保存的内容会随之移到新窗口。也可以直接拖到由**新建窗口**或**拖放到新窗口**打开的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
 
 用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。关闭最后一个标签页后，固定栏会保留。窗口为空时，可选择**新建终端**或**显示侧边栏**。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
 
@@ -111,6 +111,8 @@ cargo build --release --locked
 
 拖动右侧滚动条即可浏览长输出。在**设置→外观→垂直滚动条**中可以将其隐藏。
 
+可在文件的位置菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
+
 在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。文本编辑器可以编辑内存容得下的大文件。按**Ctrl+End**可跳到文件末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
@@ -138,6 +140,8 @@ cargo build --release --locked
 [MCP服务器](docs/mcp.md)默认只提供窗口元数据。显式指定`--window ID --layout`后，还能在该窗口切换焦点、调整布局。详见[自动化范围和权限](docs/automation.md)。
 
 ## 对话与智能体工具
+
+在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
 请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Linux Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。对于`opencode`、`agy`、`dsh`等已识别的ACP程序，点击**对话**会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 

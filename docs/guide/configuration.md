@@ -24,12 +24,13 @@ Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save yo
 | Option | Default | Key in `settings.json` |
 | --- | --- | --- |
 | Restore previous layout | On | `restore_layout` |
+| Restore additional windows | Off | `restore_windows` |
 | Remember window size and position | On | `remember_window` |
 | Show Sessions and Files by default | Off | `default_sidebar` |
 
 By default, the first launch opens one terminal. Enable the sidebar to add Files and Sessions on the left when starting fresh, with Files selected. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
 
-Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. A separate window opened with `gladterm open`, **New terminal window**, **New window** or **Drop to new window** leaves this state untouched.
+Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. With **Restore previous layout** and **Restore additional windows** on, the main window also saves the other local windows still open in this process. Close an extra window first to leave it out. A separate process started with `gladterm open` or **New terminal window** keeps its own windows out of the saved layout.
 
 **Reset layout** asks for confirmation, then immediately returns the current window to one terminal and the optional sidebar. It keeps the active terminal when possible. Other sessions keep running and can be reopened from **Sessions**. Save editor changes and drafts in other tabs first. Resetting the layout leaves your preferences unchanged.
 

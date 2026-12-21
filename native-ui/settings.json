@@ -48,6 +48,7 @@
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
         { "items": ["restore_layout"], "top": 8 },
+        { "items": ["restore_windows"], "top": 8 },
         { "items": ["remember_window"], "top": 8 },
         { "items": ["default_sidebar"], "top": 8 },
         { "items": ["reset_layout"], "top": 12 },
@@ -121,6 +122,10 @@
     "restore_layout": {
       "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window.",
       "type": "checkbox", "value": "restore_layout", "keywords": "startup restore workspace tabs restart resume 启动 布局 会话 分屏 恢复"
+    },
+    "restore_windows": {
+      "title": "Restore additional windows", "description": "With Restore previous layout on, reopen the other local windows that were open when you closed the main window.",
+      "type": "checkbox", "value": "restore_windows", "keywords": "startup multi window workspace resume session 启动 多窗口 布局 恢复"
     },
     "remember_window": {
       "title": "Remember window size and position", "description": "Restore the window size and maximized state. The desktop may choose the position.",

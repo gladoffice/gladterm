@@ -271,6 +271,51 @@ class Panes(unittest.TestCase):
             wait("main shell restored", lambda: "\n136\n" in self.output(3))
             self.assertEqual(controlled(), {3})
 
+    def test_restore_windows_reopens_the_split_and_original_shells(self):
+        (Path.home() / ".config/gladterm/settings.json").write_text(
+            '{"font_size":16,"bar_size":16,"close_window":"keep","restore_windows":true}'
+        )
+
+        def controlled():
+            return {
+                r["id"] for r in self.api.call("list")["sessions"] if r["controlled"]
+            }
+
+        with window() as wid:
+            title(wid, "Session 2")
+            child = new_terminal_window(wid, "Session 3")
+            palette(child, "pane.split_right", "Session 4")
+            send("n=14")
+            wait("child panes split", lambda: self.size(3)[0] == self.size(4)[0] == 42)
+            close_window(wid)
+            wait(
+                "main closed first",
+                lambda: self.saved.exists() and controlled() == {3, 4},
+            )
+            close_window(child)
+            wait("sessions released", lambda: not controlled())
+        with window() as wid:
+            wait("two restored windows", lambda: len(visible_windows(wid)) == 2)
+            child = wait(
+                "restored split",
+                lambda: next(
+                    (
+                        v
+                        for v in visible_windows(wid)
+                        if x("getwindowname", v) == "GladTerm · Session 4"
+                    ),
+                    None,
+                ),
+            )
+            x("windowraise", child, "windowfocus", child)
+            send("echo $((n*9))")
+            wait("same running shell", lambda: "\n126\n" in self.output(4))
+            self.assertEqual(controlled(), {2, 3, 4})
+            self.assertEqual(self.size(3)[0], 42)
+            self.assertEqual(self.size(4)[0], 42)
+            keys("ctrl+shift+space")
+            title(child, "Session 3")
+
     def test_end_window_excludes_moved_pane(self):
         (Path.home() / ".config/gladterm/settings.json").write_text(
             '{"font_size":16,"bar_size":16,"close_window":"ask"}'

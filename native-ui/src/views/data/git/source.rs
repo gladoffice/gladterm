@@ -1,6 +1,8 @@
 //! An explicit Git index workflow. Commands operate on one literal path or
 //! the reviewed index, never on a directory selected by the file browser.
+mod operations;
 use super::{Document, check_filters, git, git_base, patch_document, run, run_output, tr};
+pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     fs,
     io::{Seek, Write},
@@ -36,6 +38,17 @@ pub struct Repo {
 pub enum Action {
     Toggle(usize),
     Commit(String),
+    Hunk(usize, std::sync::Arc<Hunks>, usize),
+    Switch(Branch),
+    Create(String),
+}
+
+fn input(text: &str) -> Result<Stdio, String> {
+    let mut file = tempfile::tempfile().map_err(|e| e.to_string())?;
+    file.write_all(text.as_bytes())
+        .and_then(|_| file.rewind())
+        .map_err(|e| e.to_string())?;
+    Ok(Stdio::from(file))
 }
 
 fn unsupported() -> String {
@@ -202,7 +215,16 @@ impl Repo {
         Ok(())
     }
 
-    pub fn patch(&self, index: usize) -> Result<Document, String> {
+    pub fn patch(&self, index: usize) -> Result<(Document, Option<Hunks>), String> {
+        let (text, truncated) = self.diff_text(index)?;
+        let doc = patch_document(&self.root, &text, truncated, false);
+        let hunks = (!doc.truncated)
+            .then(|| Hunks::parse(text, &self.items[index]))
+            .flatten();
+        Ok((doc, hunks))
+    }
+
+    fn diff_text(&self, index: usize) -> Result<(String, bool), String> {
         let item = &self.items[index];
         self.review(Some(item))?;
         let mut cmd = command(&self.root);
@@ -222,6 +244,12 @@ impl Repo {
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--unified=3",
+            "--output-indicator-new=+",
+            "--output-indicator-old=-",
+            "--output-indicator-context= ",
             "--raw",
             "-z",
             "--patch",
@@ -231,11 +259,10 @@ impl Repo {
         if untracked {
             cmd.arg(crate::platform::process::NULL_DEVICE);
         }
-        let (text, truncated) = run_output(cmd.arg(&item.path), untracked)?;
-        Ok(patch_document(&self.root, &text, truncated, false))
+        run_output(cmd.arg(&item.path), untracked)
     }
 
-    fn check_commit(&self) -> Result<(), String> {
+    fn check_operation(&self, commit: bool) -> Result<(), String> {
         // Never bypass signing, user hooks, or an ongoing sequencer operation.
         let setting = |args: &[&str]| {
             let (value, truncated) = run_output(config(git_base(&self.root)).args(args), true)?;
@@ -245,7 +272,8 @@ impl Repo {
             Ok(value)
         };
         if !setting(&["config", "--get", "core.hooksPath"])?.is_empty()
-            || setting(&["config", "--bool", "--get", "commit.gpgSign"])?.trim_end() == "true"
+            || (commit
+                && setting(&["config", "--bool", "--get", "commit.gpgSign"])?.trim_end() == "true")
         {
             return Err(unsupported());
         }
@@ -268,16 +296,18 @@ impl Repo {
             "--git-common-dir",
         ]))?;
         let hooks = Path::new(common.trim_end_matches('\n')).join("hooks");
-        if [
-            "pre-commit",
-            "prepare-commit-msg",
-            "commit-msg",
-            "post-commit",
-            "reference-transaction",
-        ]
-        .iter()
-        .any(|name| hooks.join(name).exists())
-        {
+        let hook_names: &[&str] = if commit {
+            &[
+                "pre-commit",
+                "prepare-commit-msg",
+                "commit-msg",
+                "post-commit",
+                "reference-transaction",
+            ]
+        } else {
+            &["post-checkout", "reference-transaction"]
+        };
+        if hook_names.iter().any(|name| hooks.join(name).exists()) {
             return Err(unsupported());
         }
         Ok(())
@@ -302,17 +332,26 @@ impl Repo {
                 }
                 cmd.arg("--").arg(&item.path);
             }
+            Action::Hunk(index, hunks, row) => {
+                let (text, truncated) = self.diff_text(*index)?;
+                if truncated || text != hunks.raw {
+                    return Err(changed());
+                }
+                cmd.args(["apply", "--cached", "--whitespace=nowarn"]);
+                let reverse = self.items[*index].group == Group::Staged;
+                if reverse {
+                    cmd.arg("--reverse");
+                }
+                cmd.arg("-").stdin(input(&hunks.single(*row, reverse)?)?);
+            }
+            Action::Switch(_) | Action::Create(_) => self.switch_command(action, &mut cmd)?,
             Action::Commit(message) => {
                 if message.trim().is_empty() {
                     return Err(tr("Enter a commit message.").into());
                 }
-                self.check_commit()?;
+                self.check_operation(true)?;
                 self.review(None)?;
                 // Avoid exposing the commit message in the process list.
-                let mut file = tempfile::tempfile().map_err(|e| e.to_string())?;
-                file.write_all(message.as_bytes())
-                    .and_then(|_| file.rewind())
-                    .map_err(|e| e.to_string())?;
                 cmd.args([
                     "-c",
                     "user.useConfigOnly=true",
@@ -322,7 +361,7 @@ impl Repo {
                     "-F",
                     "-",
                 ])
-                .stdin(Stdio::from(file));
+                .stdin(input(message)?);
             }
         }
         // Never kill a write halfway through replacing the index to meet a
@@ -367,6 +406,7 @@ mod tests {
     fn added(repo: &Repo, index: usize) -> String {
         repo.patch(index)
             .unwrap()
+            .0
             .rows
             .into_iter()
             .find(|r| r.text.starts_with('+') && !r.text.starts_with("+++"))
@@ -473,5 +513,112 @@ mod tests {
             git_at(root, &["diff", "--name-only", "--diff-filter=U"]),
             "a b\n"
         );
+    }
+    fn hunk(repo: &Repo, group: Group, n: usize) -> Action {
+        let index = find(repo, group, "a b.txt");
+        let (doc, hunks) = repo.patch(index).unwrap();
+        let row = doc
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.text.starts_with("@@ "))
+            .nth(n)
+            .unwrap()
+            .0;
+        Action::Hunk(index, std::sync::Arc::new(hunks.unwrap()), row)
+    }
+
+    #[test]
+    fn stage_and_reverse_one_hunk_with_an_earlier_insertion() {
+        let dir = repository();
+        let root = dir.path();
+        let file = root.join("a b.txt");
+        let base = (0..35).map(|i| format!("line {i}\n")).collect::<String>();
+        fs::write(&file, &base).unwrap();
+        git_at(root, &["add", "a b.txt"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        let first = base.replace("line 0", "new line\nline 0");
+        let last = base.replace("line 33", "changed");
+        let both = first.replace("line 33", "changed");
+        fs::write(&file, &both).unwrap();
+        let repo = Repo::load(root).unwrap();
+        let select = hunk(&repo, Group::Changes, 1);
+        repo.apply(&select).unwrap();
+        assert_eq!(git_at(root, &["show", ":a b.txt"]), last);
+        assert!(repo.apply(&select).is_err());
+        let repo = Repo::load(root).unwrap();
+        repo.apply(&hunk(&repo, Group::Changes, 0)).unwrap();
+        assert_eq!(git_at(root, &["show", ":a b.txt"]), both);
+        let repo = Repo::load(root).unwrap();
+        repo.apply(&hunk(&repo, Group::Staged, 1)).unwrap();
+        assert_eq!(git_at(root, &["show", ":a b.txt"]), first);
+        assert_eq!(fs::read_to_string(&file).unwrap(), both);
+    }
+
+    #[test]
+    fn blame_tracks_committed_lines_across_revisions() {
+        let dir = repository();
+        let root = dir.path();
+        let file = root.join("a b.txt");
+        fs::write(&file, "one\ntwo\nthree\n").unwrap();
+        git_at(root, &["add", "a b.txt"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        fs::write(&file, "one\nsecond\nthree\n").unwrap();
+        git_at(root, &["commit", "-qam", "updated"]);
+        fs::write(&file, "draft").unwrap();
+        let data = blame(root, &file).unwrap();
+        assert_eq!(data.lines.len(), 3);
+        assert_eq!(data.lines[0].0, data.lines[2].0);
+        assert_eq!(data.lines[1].1, "second");
+        assert_eq!(
+            data.commits[&data.lines[1].0],
+            ("Test".into(), "updated".into())
+        );
+        assert_eq!(data.commits[&data.lines[0].0].1, "base");
+    }
+
+    #[test]
+    fn branch_switch_preserves_local_edits_and_ignored_files() {
+        let dir = repository();
+        let root = dir.path();
+        let file = root.join("a b.txt");
+        fs::write(&file, "one").unwrap();
+        fs::write(root.join(".gitignore"), "secret\n").unwrap();
+        git_at(root, &["add", "a b.txt", ".gitignore"]);
+        git_at(root, &["commit", "-qm", "base"]);
+        let repo = Repo::load(root).unwrap();
+        assert!(repo.apply(&Action::Create("-f".into())).is_err());
+        repo.apply(&Action::Create("feature/topic".into())).unwrap();
+        assert_eq!(
+            git_at(root, &["branch", "--show-current"]),
+            "feature/topic\n"
+        );
+        fs::write(&file, "draft").unwrap();
+        let repo = Repo::load(root).unwrap();
+        let main = repo
+            .branches()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.name == "main")
+            .unwrap();
+        assert!(repo.apply(&Action::Switch(main.clone())).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "draft");
+        fs::write(root.join("secret"), "tracked").unwrap();
+        git_at(root, &["add", "-f", "secret", "a b.txt"]);
+        git_at(root, &["commit", "-qm", "topic"]);
+        let repo = Repo::load(root).unwrap();
+        let topic = repo
+            .branches()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.name == "feature/topic")
+            .unwrap();
+        repo.apply(&Action::Switch(main)).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "one");
+        fs::write(root.join("secret"), "existing").unwrap();
+        let repo = Repo::load(root).unwrap();
+        assert!(repo.apply(&Action::Switch(topic)).is_err());
+        assert_eq!(fs::read_to_string(root.join("secret")).unwrap(), "existing");
+        assert_eq!(git_at(root, &["branch", "--show-current"]), "main\n");
     }
 }

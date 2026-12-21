@@ -8,6 +8,7 @@ use gpui::{Bounds, PathBuilder, ScrollStrategy, canvas, fill, point, size};
 #[derive(Default)]
 pub(super) struct Panel {
     source: Option<Box<source::Source>>,
+    blame: Option<Box<source::Attribution>>,
     draft: Option<gpui::Entity<crate::chat_view::Draft>>,
     back: Option<Box<Preview>>,
     selected: Option<String>,
@@ -36,7 +37,7 @@ impl Mode {
 
 impl Panel {
     pub(super) fn source_open(&self) -> bool {
-        self.source.is_some()
+        self.source.is_some() || self.blame.is_some()
     }
 
     fn clear(&mut self) {
@@ -103,6 +104,19 @@ impl Views {
                     views.open_source(cx);
                 },
             )));
+        if let Some(blame) = &self.git_panel.blame {
+            return self.blame_bar(bar, blame, ui, cx);
+        }
+        if let Some(file) = self
+            .file
+            .clone()
+            .filter(|p| !source && p.starts_with(&self.root))
+        {
+            bar = bar.child(
+                button(ui, "Blame", false)
+                    .on_click(cx.listener(move |v, _, _, cx| v.show_blame(file.clone(), cx))),
+            );
+        }
         if source {
             return self.source_bar(bar, ui, cx);
         }

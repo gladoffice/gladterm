@@ -585,6 +585,9 @@ impl Views {
             .line_height(px(size + 6.))
             .whitespace_nowrap();
         if kind == Kind::Git {
+            if row.text.starts_with("@@ ") {
+                item = item.children(self.hunk_button(index, ui, cx));
+            }
             if row.text.starts_with('+') && !row.text.starts_with("+++") {
                 item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
             } else if row.text.starts_with('-') && !row.text.starts_with("---") {

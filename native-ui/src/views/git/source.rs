@@ -1,17 +1,21 @@
 //! Single-file staging and index-only commits alongside the existing patch viewer.
+mod tools;
 use super::*;
 use crate::{
     chat_view::Draft,
     tabs::dialog::{Dialog, Outcome, Prompt},
 };
-use data::git::source::{Action, Group, Repo};
+use data::git::source::{Action, Branch, Group, Hunks, Repo};
 use gpui::{App, Window};
+pub(super) use tools::Attribution;
 
 #[derive(Default)]
 pub(super) struct Source {
     repo: Option<Arc<Repo>>,
     rows: Vec<Line>,
     patch: Option<usize>,
+    hunks: Option<Arc<Hunks>>,
+    branches: Option<Load<Vec<Branch>>>,
     scroll: UniformListScrollHandle,
     committed: bool,
 }
@@ -47,7 +51,7 @@ impl Views {
     }
 
     pub(super) fn open_source(&mut self, cx: &mut Context<Self>) {
-        if self.git_panel.source_open() {
+        if self.git_panel.source.is_some() {
             self.close_source_patch(cx);
             return;
         }
@@ -64,9 +68,10 @@ impl Views {
 
     fn close_source_patch(&mut self, cx: &mut Context<Self>) {
         if let Some(source) = &mut self.git_panel.source
-            && source.patch.take().is_some()
+            && (source.patch.take().is_some() || source.branches.take().is_some())
         {
             self.pages.insert(Kind::Git, Load::Message(String::new()));
+            source.hunks = None;
             self.git_panel.files = false;
             cx.notify();
         }
@@ -74,6 +79,10 @@ impl Views {
 
     pub(crate) fn refresh_git_source(&mut self, cx: &mut Context<Self>) {
         if !self.git_panel.source_open() || self.git_panel.loading.is_some() {
+            return;
+        }
+        if let Some(blame) = &self.git_panel.blame {
+            self.show_blame(blame.path.clone(), cx);
             return;
         }
         self.close_source_patch(cx);
@@ -121,12 +130,15 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 let page = match result {
-                    Ok(doc) => Load::Ready(Page::Preview(Box::new(Preview {
-                        widest: widest_row(&doc.rows),
-                        doc,
-                        scroll: UniformListScrollHandle::new(),
-                        copied: None,
-                    }))),
+                    Ok((doc, hunks)) => {
+                        v.git_panel.source.as_mut().unwrap().hunks = hunks.map(Arc::new);
+                        Load::Ready(Page::Preview(Box::new(Preview {
+                            widest: widest_row(&doc.rows),
+                            doc,
+                            scroll: UniformListScrollHandle::new(),
+                            copied: None,
+                        })))
+                    }
                     Err(error) => Load::Message(error),
                 };
                 v.pages.insert(Kind::Git, page);
@@ -206,7 +218,8 @@ impl Views {
                     return false;
                 };
                 match action {
-                    Action::Toggle(i) => {
+                    Action::Switch(_) | Action::Create(_) => true,
+                    Action::Toggle(i) | Action::Hunk(i, _, _) => {
                         repo.items[i].group != Group::Staged
                             && path == Path::new(&repo.items[i].path)
                     }
@@ -276,7 +289,16 @@ impl Views {
                 }
             },
         );
-        bar.when(source.patch.is_some(), |bar| {
+        bar.when(
+            source.patch.is_none() && source.branches.is_none() && source.repo.is_some(),
+            |bar| {
+                bar.child(
+                    button(ui, "Branches", false)
+                        .on_click(cx.listener(|v, _, _, cx| v.open_branches(cx))),
+                )
+            },
+        )
+        .when(source.patch.is_some() || source.branches.is_some(), |bar| {
             bar.child(
                 button(ui, "Back", false).on_click(cx.listener(|v, _, _, cx| v.open_source(cx))),
             )
@@ -312,7 +334,13 @@ impl Views {
 
     pub(in crate::views) fn source_control(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let panel = &self.git_panel;
+        if let Some(blame) = &panel.blame {
+            return self.blame_page(blame, ui, cx);
+        }
         let source = panel.source.as_ref().unwrap();
+        if let Some(branches) = &source.branches {
+            return self.branch_page(branches, ui, cx);
+        }
         if source.patch.is_some() {
             return self.document(Kind::Git, ui, cx);
         }

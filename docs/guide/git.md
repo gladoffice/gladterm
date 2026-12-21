@@ -17,3 +17,22 @@ A file can appear in both **Staged changes** and **Changes**. Select each entry 
 3. Select **History** to inspect the new commit. After working in a terminal or a different client, use **Refresh** to reload the list.
 
 If a file or the index changed since you reviewed it, refresh and check the new diff. A failed operation leaves the message available to edit. Use Git in the terminal for merge conflicts, ongoing rebases, signed commits, custom hooks or clean filters. The panel refuses writes when Git cannot return a complete, unambiguous change list.
+
+## Stage part of a file
+
+Select a modified text file in **Changes**. Each block that starts with `@@` is a hunk. Click **Stage hunk** beside the block you want. The list reopens so you can review that part under **Staged changes** and the rest under **Changes**. Choose **Unstage hunk** in the staged patch to take just that block out of the index. Neither action edits the file on disk.
+
+Hunk actions require a complete patch for a regular UTF-8 text file with unchanged permissions. For new, deleted or binary files, use the whole-file action. If the patch has changed since you opened it, refresh and review it again.
+
+## Create or switch branches
+
+In **Source Control**, choose **Branches** to list local branches and their latest commits. The current branch is highlighted.
+
+- Choose **Create branch**, type a name and confirm **Create and switch**. The new branch starts at the current commit. Staged and unstaged changes stay with you.
+- Select an existing branch and check its name and commit before confirming **Switch branch**. Save open edits and commit or move tracked changes first. Git stops the switch if it would overwrite an untracked or ignored file.
+
+These controls work locally. They never fetch, push, force a switch or automatically stash changes. Use a terminal for remote branches, hooks or filters.
+
+## Find the commit behind a line
+
+Open a tracked file in **Editor**. In the Git pane, choose **Blame** beside **Source Control**. Each row shows the commit ID, author, line number and text from `HEAD`. Hover for the subject and full commit ID. Click a line to inspect that commit's patch. The committed text can differ from your working copy. A partial preview stops at the last complete line that Git returned.

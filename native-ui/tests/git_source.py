@@ -3,9 +3,10 @@
 import subprocess as sp
 import unittest
 
+import classic
 from builtin_views import ProjectDesktop, added_row, copy_row, file_row, text_at
 from editor import check_draft
-from flow import capture, click, screen, wait, x
+from flow import capture, click, count, screen, wait, x
 
 
 def git(*args):
@@ -27,7 +28,84 @@ class SourceControl(ProjectDesktop):
         x("key", "ctrl+shift+g")
         wait("project commit", lambda: text_at((49, 677, 95, 708)))
         click(286, 658)  # Source Control
-        wait("working file", lambda: text_at((35, 751, 106, 767)))
+        wait("working file", self.list_ready)
+
+    @staticmethod
+    def list_ready():
+        image = screen()
+        return (
+            image.getpixel((180, 698)) == classic.BACKGROUND
+            and image.crop((35, 751, 106, 767)).getextrema()[1][1] > 120
+            and image.crop((912, 751, 928, 767)).getextrema()[1][1] > 120
+        )
+
+    def test_stage_one_hunk_and_remove_it_from_the_index(self):
+        base = "".join(f"line {n}\n" for n in range(28))
+        self.source.write_text(base)
+        git("commit", "-qam", "two regions")
+        first = base.replace("line 0", "opening")
+        both = first.replace("line 26", "closing")
+        self.source.write_text(both)
+        with self.project_window():
+            self.open_list()
+            for expected in [first, base]:
+                click(65, 759)
+                wait(
+                    "hunk action",
+                    lambda: count(classic.SELECTED, (8, 756, 110, 781)) > 250,
+                )
+                click(48, 768)
+                wait(
+                    "only the chosen hunk changed",
+                    lambda expected=expected: git("show", ":src/main.rs") == expected,
+                )
+                wait("returned to files", self.list_ready)
+            self.assertEqual(self.source.read_text(), both)
+            click(380, 380)
+
+    def test_create_and_switch_local_branch(self):
+        self.source.write_text("fn base() {}\n")
+        with self.project_window():
+            self.open_list()
+            for creating in [True, False]:
+                click(309, 658)
+                wait(
+                    "branch list",
+                    lambda: count(classic.SELECTED, (820, 680, 934, 706)) > 500,
+                )
+                if creating:
+                    click(874, 690)
+                else:
+                    click(45, 719)
+                wait("branch dialog", lambda: text_at((311, 394, 612, 477)))
+                if creating:
+                    x("type", "topic")
+                    x("key", "Return")
+                else:
+                    x("key", "Tab", "Return")
+                expected = "topic" if creating else "main"
+                wait(
+                    "branch changed",
+                    lambda expected=expected: (
+                        git("branch", "--show-current").strip() == expected
+                    ),
+                )
+                wait("changes reloaded", self.list_ready)
+            self.assertEqual(git("status", "--short"), "?? src/z.bin\n")
+            click(380, 380)
+
+    def test_blame_opens_the_commit_responsible_for_a_line(self):
+        with self.project_window():
+            click(142, file_row(1))
+            wait("opened source", lambda: text_at((611, 137, 766, 165)))
+            click(380, 380)
+            x("key", "ctrl+shift+g")
+            wait("project commit", lambda: text_at((49, 677, 95, 708)))
+            click(400, 658)
+            wait("line from HEAD", lambda: text_at((254, 677, 330, 702)))
+            click(64, 688)
+            copy_row(52, wait("first commit", added_row), "+fn base() {}")
+            click(380, 380)
 
     def test_stage_refuses_unsaved_edits(self):
         with self.project_window():

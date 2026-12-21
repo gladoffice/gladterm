@@ -13,6 +13,7 @@ use std::{
 };
 
 pub(crate) mod content;
+pub(crate) mod manager;
 mod storage;
 use storage::{Entry, Snapshot, Source};
 
@@ -23,8 +24,29 @@ pub(crate) struct Stats {
     pub skipped: usize,
 }
 
+#[cfg(test)]
 pub(crate) fn build(root: &Path, cancelled: &AtomicBool) -> io::Result<Stats> {
-    Snapshot::new(root, storage::NAMES)?.build(cancelled)
+    build_excluding(root, &[], cancelled)
+}
+
+pub(crate) fn build_excluding(
+    root: &Path,
+    excluded: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> io::Result<Stats> {
+    Snapshot::new(root, storage::NAMES)?.build(excluded, cancelled)
+}
+
+pub(crate) fn refresh(
+    root: &Path,
+    excluded: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> io::Result<Stats> {
+    Snapshot::new(root, storage::NAMES)?.refresh(excluded, cancelled)
+}
+
+pub(crate) fn list() -> io::Result<Vec<(PathBuf, bool, Stats)>> {
+    storage::list_in(&files::state_dir()?)
 }
 
 pub(crate) fn remove(root: &Path) -> io::Result<()> {
@@ -36,7 +58,7 @@ pub(crate) fn visit(
     cancelled: &AtomicBool,
     emit: impl FnMut(&Path, bool) -> bool,
 ) -> io::Result<Option<Stats>> {
-    Snapshot::new(root, storage::NAMES)?.visit(cancelled, emit)
+    Snapshot::new(root, storage::NAMES)?.visit(cancelled, &manager::excluded()?, emit)
 }
 
 fn cancelled_or_continue(cancelled: &AtomicBool) -> io::Result<()> {
@@ -47,7 +69,7 @@ fn cancelled_or_continue(cancelled: &AtomicBool) -> io::Result<()> {
     }
 }
 
-fn sensitive(path: &Path) -> bool {
+pub(crate) fn sensitive(path: &Path) -> bool {
     ["/proc", "/dev", "/sys", "/run", "/etc/ssl/private"]
         .iter()
         .any(|base| path.starts_with(base))
@@ -72,7 +94,7 @@ fn sensitive(path: &Path) -> bool {
 }
 
 // Linux reports a distinct mount ID even for a bind mount on the same device.
-fn directory_info(path: &Path) -> io::Result<Statx> {
+pub(crate) fn directory_info(path: &Path) -> io::Result<Statx> {
     let flags = StatxFlags::MNT_ID | StatxFlags::TYPE | StatxFlags::INO | StatxFlags::CTIME;
     let info = statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, flags)?;
     if info.stx_mask & flags.bits() != flags.bits() {
@@ -130,6 +152,12 @@ fn stamp(path: &Path, check_rules: bool, root: bool) -> io::Result<(u64, bool)> 
     Ok((hash.finish(), rules))
 }
 
+fn scope_stamp(root: &Path, excluded: &[PathBuf]) -> io::Result<u64> {
+    let mut hash = DefaultHasher::new();
+    (stamp(root, true, true)?.0, excluded).hash(&mut hash);
+    Ok(hash.finish())
+}
+
 // Renaming a different tree over this path does not opt it in to storage.
 fn root_digest(root: &Path, root_stamp: u64) -> io::Result<DefaultHasher> {
     let m = directory_info(root)?;
@@ -149,13 +177,45 @@ fn digest(entry: &Entry<'_>, hash: &mut DefaultHasher) {
     (entry.path.as_os_str().as_bytes(), entry.stamp, entry.rules).hash(hash);
 }
 
-fn walk(start: &Path, mount_id: u64, cache: PathBuf) -> ignore::Walk {
+// Do not copy exclusions for unrelated projects into this folder's snapshot.
+fn scope_exclusions(root: &Path, excluded: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+    let mut scoped = Vec::new();
+    for path in excluded {
+        if !path.is_absolute()
+            || path
+                .components()
+                .any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        if root.starts_with(path) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if path.starts_with(root) {
+            scoped.push(path.clone());
+        }
+    }
+    scoped.sort_unstable();
+    scoped.dedup();
+    Ok(scoped)
+}
+
+pub(crate) fn walk_excluding(
+    start: &Path,
+    mount_id: u64,
+    cache: PathBuf,
+    excluded: &[PathBuf],
+) -> ignore::Walk {
+    let excluded = excluded.to_owned();
     WalkBuilder::new(start)
         .require_git(false)
         .same_file_system(true)
         .filter_entry(move |entry| {
             let path = entry.path();
-            if path == cache || sensitive(path) {
+            if path == cache
+                || sensitive(path)
+                || excluded.iter().any(|prefix| path.starts_with(prefix))
+            {
                 return false;
             }
             !entry.file_type().is_some_and(|kind| kind.is_dir())
@@ -166,6 +226,7 @@ fn walk(start: &Path, mount_id: u64, cache: PathBuf) -> ignore::Walk {
 
 struct Builder<'a> {
     root: &'a Path,
+    excluded: &'a [PathBuf],
     cache: PathBuf,
     cancelled: &'a AtomicBool,
     stats: Stats,
@@ -184,7 +245,7 @@ impl Builder<'_> {
     fn scan(&mut self, start: &Path) -> io::Result<()> {
         let mount_id = directory_info(self.root)?.stx_mnt_id;
         let cache = self.cache.clone();
-        let walk = walk(start, mount_id, cache);
+        let walk = walk_excluding(start, mount_id, cache, self.excluded);
         for entry in walk {
             cancelled_or_continue(self.cancelled)?;
             let Ok(entry) = entry else {
@@ -242,16 +303,30 @@ impl Builder<'_> {
     }
 }
 
+enum Policy<'a> {
+    Search(&'a [PathBuf]),
+    Refresh(&'a [PathBuf]),
+}
+
 impl Snapshot {
-    fn build(&self, cancelled: &AtomicBool) -> io::Result<Stats> {
+    fn build(&self, excluded: &[PathBuf], cancelled: &AtomicBool) -> io::Result<Stats> {
         cancelled_or_continue(cancelled)?;
         files::SearchRoot::new(&self.root)?;
-        self.write(&self.root.canonicalize()?, cancelled, None)
+        let root = self.root.canonicalize()?;
+        let scoped = scope_exclusions(&root, excluded)?;
+        self.write(&root, &scoped, cancelled, None)
+    }
+
+    fn refresh(&self, excluded: &[PathBuf], cancelled: &AtomicBool) -> io::Result<Stats> {
+        self.checked(cancelled, Policy::Refresh(excluded))?
+            .map(|s| s.stats)
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 
     fn write(
         &self,
         root: &Path,
+        excluded: &[PathBuf],
         cancelled: &AtomicBool,
         old: Option<&mut Source>,
     ) -> io::Result<Stats> {
@@ -265,10 +340,11 @@ impl Snapshot {
         {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let root_stamp = stamp(root, true, true)?.0;
+        let root_stamp = scope_stamp(root, excluded)?;
         let mut staging = self.staging()?;
         let mut builder = Builder {
             root,
+            excluded,
             cancelled,
             cache: self.dir.canonicalize()?,
             stats: Stats::default(),
@@ -276,6 +352,8 @@ impl Snapshot {
             hash: root_digest(root, root_stamp)?,
         };
         builder.stats.bytes = self.write_header(&mut builder.out, &builder.stats, root_stamp, 0)?;
+        builder.stats.bytes += storage::write_exclusions(&mut builder.out, root, excluded)?;
+        excluded.hash(&mut builder.hash);
         if let Some(source) = old
             && source.root_stamp == root_stamp
             && source.stats.skipped == 0
@@ -295,11 +373,9 @@ impl Snapshot {
         Ok(stats)
     }
 
-    fn visit(
-        &self,
-        cancelled: &AtomicBool,
-        mut emit: impl FnMut(&Path, bool) -> bool,
-    ) -> io::Result<Option<Stats>> {
+    // Searches may add new exclusions. Only an explicit policy update may
+    // remove a saved one. A scope change invalidates every cached branch.
+    fn checked(&self, cancelled: &AtomicBool, policy: Policy<'_>) -> io::Result<Option<Source>> {
         cancelled_or_continue(cancelled)?;
         let Some(mut source) = self.open()? else {
             return Ok(None);
@@ -312,9 +388,19 @@ impl Snapshot {
         // At most one refresh per search. A continuously changing tree gets
         // live results rather than another rebuild.
         for refreshed in [false, true] {
-            let start = source.input.stream_position()?;
-            let mut changed = stamp(&canonical, true, true)?.0 != source.root_stamp;
+            let mut saved = storage::read_exclusions(&mut source.input, &canonical, cancelled)?;
             let mut hash = root_digest(&canonical, source.root_stamp)?;
+            saved.hash(&mut hash);
+            let excluded = match policy {
+                Policy::Refresh(paths) => scope_exclusions(&canonical, paths)?,
+                Policy::Search([]) => saved,
+                Policy::Search(paths) => {
+                    saved.extend_from_slice(paths);
+                    scope_exclusions(&canonical, &saved)?
+                }
+            };
+            let start = source.input.stream_position()?;
+            let mut changed = scope_stamp(&canonical, &excluded)? != source.root_stamp;
             for _ in 0..source.stats.entries {
                 cancelled_or_continue(cancelled)?;
                 let entry = Entry::read(&mut source.input, &mut buf)?;
@@ -335,12 +421,25 @@ impl Snapshot {
             if refreshed {
                 return Ok(None);
             }
-            self.write(&canonical, cancelled, Some(&mut source))?;
+            self.write(&canonical, &excluded, cancelled, Some(&mut source))?;
             let Some(updated) = self.open()? else {
                 return Ok(None);
             };
             source = updated;
         }
+        Ok(Some(source))
+    }
+
+    fn visit(
+        &self,
+        cancelled: &AtomicBool,
+        current: &[PathBuf],
+        mut emit: impl FnMut(&Path, bool) -> bool,
+    ) -> io::Result<Option<Stats>> {
+        let Some(mut source) = self.checked(cancelled, Policy::Search(current))? else {
+            return Ok(None);
+        };
+        let mut buf = vec![0; storage::MAX_PATH];
         for _ in 0..source.stats.entries {
             cancelled_or_continue(cancelled)?;
             let entry = Entry::read(&mut source.input, &mut buf)?;

@@ -23,6 +23,7 @@ sys.path.append(str(ROOT / "research/codex-live"))
 from inside import CONFIG
 
 inputs = []
+RESPONSE = None
 
 
 class Responses(BaseHTTPRequestHandler):
@@ -51,7 +52,10 @@ class Responses(BaseHTTPRequestHandler):
             )
             self.wfile.flush()
 
-        text = f"## A separate conversation\n\nThis reply belongs to **Codex**.\n\n- One input field\n- Reply {n}"
+        text = (
+            RESPONSE
+            or f"## A separate conversation\n\nThis reply belongs to **Codex**.\n\n- One input field\n- Reply {n}"
+        )
         rid = f"resp_{n}"
         event(
             "response.created",

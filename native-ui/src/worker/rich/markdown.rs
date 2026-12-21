@@ -1,7 +1,7 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax, HTML and unknown URLs.
 use super::{Emphasis, Gutter, Ink, Line, Marker};
-use crate::rules;
+use crate::{rules, worker::chat_path};
 use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
@@ -83,6 +83,26 @@ impl Marker {
     }
 }
 
+// Keep the literal address visible beside a link label. Escapes, titles
+// and decoded entities must never hide or change the destination.
+fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<usize>> {
+    if !dest.starts_with("https://") && !dest.starts_with("http://") && chat_path(dest).is_none() {
+        return None;
+    }
+    let raw = source[range.clone()].strip_suffix(')')?;
+    let end = if raw
+        .strip_suffix('>')
+        .and_then(|s| s.strip_suffix(dest))
+        .is_some_and(|s| s.ends_with("](<"))
+    {
+        range.end - 2
+    } else {
+        raw.strip_suffix(dest)?.strip_suffix("](")?;
+        range.end - 1
+    };
+    Some(end - dest.len()..end)
+}
+
 pub(super) fn project(block: &Block) -> Option<Line> {
     let source = block.text.as_str();
     let content = source.trim_start_matches(' ');
@@ -120,7 +140,7 @@ pub(super) fn project(block: &Block) -> Option<Line> {
         &block.style
     };
     let mut text = indent.to_owned();
-    let mut pieces = vec![];
+    let mut pieces: Vec<(Range<usize>, usize)> = vec![];
     let mut spans = vec![];
     let mut inline = Inline::default();
     let mut link = None;
@@ -193,28 +213,33 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 dest_url,
                 ..
             }) => {
-                if !dest_url.starts_with("https://") && !dest_url.starts_with("http://") {
-                    return None;
-                }
-                // Require a literal URL. Escapes, titles and decoded entities
-                // must not change the destination we show or copy.
-                source[range.clone()]
-                    .strip_suffix(')')?
-                    .strip_suffix(dest_url.as_ref())?
-                    .strip_suffix("](")?;
-                link = Some(range.end - 1 - dest_url.len()..range.end - 1);
+                link = Some(destination(source, range, &dest_url)?);
                 continue;
             }
+            Event::Start(Tag::Link {
+                link_type: LinkType::Autolink,
+                ..
+            }) => continue,
             Event::End(TagEnd::Link) => {
+                let Some(dest) = link.take() else { continue };
                 text.push_str("  ");
-                link.take()?
+                dest
             }
             _ => return None,
         };
         let start = text.len();
         text.push_str(&source[literal.clone()]);
         if !block.links.is_empty() {
-            pieces.push((literal, start));
+            // The Markdown parser can split a single literal such as ~/src
+            // at a potential emphasis marker. Join only contiguous source.
+            if let Some((prev, base)) = pieces.last_mut()
+                && prev.end == literal.start
+                && *base + prev.len() == start
+            {
+                prev.end = literal.end;
+            } else {
+                pieces.push((literal, start));
+            }
         }
         if ink != Emphasis::default() && text.len() != start {
             spans.push((start..text.len(), Ink::Inline(ink)));
@@ -240,7 +265,7 @@ pub(super) fn project(block: &Block) -> Option<Line> {
 pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
     if !blocks
         .iter()
-        .any(|b| b.text.contains('|') && b.text.contains("---"))
+        .any(|b| b.text.contains('|') && b.text.contains('-'))
     {
         return;
     }
@@ -264,7 +289,6 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         let end = starts.partition_point(|i| *i < range.end);
         if columns.len() > 8
             || end - start < 2
-            || blocks[start..end].iter().any(|b| !b.links.is_empty())
             // Fenced code stays code even if the parser ended its list item.
             || lines[start..end].iter().any(|l| l.gutter.is_some())
         {
@@ -279,6 +303,8 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         let mut cells = 0;
         let mut supported = true;
         let mut cell_end = 0;
+        let mut link = None;
+        let mut widths = [8u8; 8];
         let mut excess = false;
         for (event, range) in parsed.by_ref() {
             if inline.consume(&event) {
@@ -301,10 +327,34 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
                     }
                 }
+                Event::Start(Tag::Link {
+                    link_type: LinkType::Inline,
+                    dest_url,
+                    ..
+                }) => {
+                    link = destination(&source, range, &dest_url);
+                    supported &= link.is_some();
+                }
+                Event::Start(Tag::Link {
+                    link_type: LinkType::Autolink,
+                    ..
+                }) => {}
+                Event::End(TagEnd::Link) => {
+                    if let Some(dest) = link.take() {
+                        text.push_str("  ");
+                        text.push_str(&source[dest]);
+                    }
+                }
                 Event::End(TagEnd::TableCell) => cell_end = range.end,
                 Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
                     // The parser drops cells beyond the header's columns.
                     excess |= !matches!(source[cell_end..range.end].trim(), "" | "|");
+                    // Allocate more room to addresses than to short labels,
+                    // while keeping one long value from squeezing every peer.
+                    for (width, cell) in widths.iter_mut().zip(text.split('\t')) {
+                        let n = unicode_width::UnicodeWidthStr::width(cell);
+                        *width = (*width).max(n.min(32) as u8);
+                    }
                     row.display = Some(Box::new(Block {
                         text: std::mem::take(&mut text),
                         style: if rows.is_empty() {
@@ -315,7 +365,6 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         .into(),
                         links: vec![],
                     }));
-                    row.gutter = Some(Gutter::Table(alignment));
                     rows.push(std::mem::take(&mut row));
                     cells = 0;
                 }
@@ -338,7 +387,20 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                     ..Default::default()
                 },
             );
-            for (row, line) in rows.into_iter().zip(&mut lines[start..end]) {
+            for ((mut row, line), original) in rows
+                .into_iter()
+                .zip(&mut lines[start..end])
+                .zip(&blocks[start..end])
+            {
+                if let Some(shown) = &mut row.display
+                    && shown.style != "separator"
+                {
+                    row.gutter = Some(Gutter::Table(alignment, widths));
+                    if !original.links.is_empty() {
+                        shown.links = crate::worker::chat_links(&shown.text);
+                        shown.links.truncate(original.links.len());
+                    }
+                }
                 *line = row;
             }
         }

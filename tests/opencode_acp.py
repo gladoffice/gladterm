@@ -140,7 +140,7 @@ def copy_last_code(expected):
         return starts and starts[-1]
 
     y = wait("Chat code block", header)
-    click(screen().width - 77, y + 15)
+    click(screen().width - 48, y + 18)
     actual = clipboard()
     assert actual == expected, actual
 

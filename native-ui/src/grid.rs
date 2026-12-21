@@ -2,9 +2,12 @@
 mod blocks;
 mod decoration;
 mod hints;
+pub(crate) use hints::web_url;
 mod keyboard;
 mod layout;
 mod mouse;
+mod selection;
+use selection::Destination;
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
@@ -116,13 +119,16 @@ impl Drag {
                 let index = |(row, col): Cell| row * frame.cols + col;
                 let cell = |i: usize| (i / frame.cols, i % frame.cols);
                 let a = index(anchor);
-                let b = index(metrics.edge(frame, pos));
+                let b = index(frame.absolute(metrics.edge(frame, pos)));
                 // Grid ranges use inclusive cell endpoints.
                 (a != b).then(|| (cell(a.min(b)), cell(a.max(b) - 1)))
             }
             Self::Expand((start, end), clicks) => {
                 let (left, right) = frame.span(metrics.cell(frame, pos), clicks);
-                Some((start.min(left), end.max(right)))
+                Some((
+                    start.min(frame.absolute(left)),
+                    end.max(frame.absolute(right)),
+                ))
             }
         }
     }
@@ -135,7 +141,10 @@ pub struct Grid {
     hovered_link: Option<String>,
     hover_cell: Option<Cell>,
     selection: Option<Span>,
+    anchor: Option<Drag>,
     drag: Option<Drag>,
+    pointer: Point<Pixels>,
+    saved: Option<std::rc::Rc<std::cell::RefCell<selection::Saved>>>,
     buttons: Vec<u8>,
     last_motion: Option<(Cell, Modifiers)>,
     wheel: mouse::Wheel,
@@ -324,20 +333,8 @@ impl Grid {
         }
         self.hover_cell = None;
         self.hovered_link = None;
-        if let Some((a, b)) = self.selection.or_else(|| self.drag.map(Drag::anchor))
-            && (f.offset != new.offset
-                || f.cols != new.cols
-                || f.rows != new.rows
-                || f.mode("alt") != new.mode("alt")
-                || (a.0.min(b.0)..=a.0.max(b.0)).any(|row| {
-                    f.lines[row] != new.lines[row]
-                        || f.wraps.contains(&row) != new.wraps.contains(&row)
-                }))
-        {
-            self.selection = None;
-            self.drag = None;
-        }
-        if (f.offset == 0) != (new.offset == 0) && new.reports_mouse() {
+        self.follow_selection(f, new);
+        if (f.offset == 0) != (new.offset == 0) && new.reports_mouse() && self.drag.is_none() {
             self.cancel_gesture();
         } else if !new.reports_mouse() {
             self.buttons.clear();
@@ -347,67 +344,6 @@ impl Grid {
         }
     }
 
-    fn range(&self, frame: &Frame, row: usize) -> Range<usize> {
-        self.selection
-            .map_or(0..0, |span| Self::cell_range(frame, row, span))
-    }
-
-    fn cell_range(frame: &Frame, row: usize, (a, b): Span) -> Range<usize> {
-        let ((y0, x0), (y1, x1)) = (a.min(b), a.max(b));
-        if !(y0..=y1).contains(&row) {
-            return 0..0;
-        }
-        let mut range =
-            (if row == y0 { x0 } else { 0 })..(if row == y1 { x1 + 1 } else { frame.cols });
-        // Touching any cell of a multi-cell grapheme selects the entire span.
-        for Run(x, text, _, _, _, width, _) in frame.lines[row].iter() {
-            if *width > 1
-                && (!text.is_ascii() || text.len() != *width)
-                && *x < range.end
-                && x + width > range.start
-            {
-                range.start = range.start.min(*x);
-                range.end = range.end.max(x + width);
-            }
-        }
-        range
-    }
-
-    fn selected(&self, frame: &Frame) -> Option<String> {
-        Some(Self::span_text(frame, self.selection?))
-    }
-
-    fn span_text(frame: &Frame, (a, b): Span) -> String {
-        let mut text = String::new();
-        let end = a.0.max(b.0);
-        for row in a.0.min(b.0)..=end {
-            let start = text.len();
-            let range = Self::cell_range(frame, row, (a, b));
-            let mut column = range.start;
-            for Run(x, s, _, _, _, width, _) in frame.lines[row].iter() {
-                if x + width <= range.start || *x >= range.end {
-                    continue;
-                }
-                text.extend(std::iter::repeat_n(' ', x.saturating_sub(column)));
-                if s.is_ascii() && s.len() == *width {
-                    text.push_str(&s[range.start.saturating_sub(*x)..(range.end - x).min(*width)]);
-                } else {
-                    text.push_str(s);
-                }
-                column = x + width;
-            }
-            if row == end || !frame.wraps.contains(&row) {
-                text.truncate(start + text[start..].trim_end_matches(' ').len());
-                if row < end {
-                    text.push('\n');
-                }
-            }
-        }
-        text
-    }
-}
-
-impl Grid {
     fn paint(
         &self,
         frame: &Frame,
@@ -781,12 +717,7 @@ impl Client {
                 self.resize(window, cx);
                 window.invalidate_character_coordinates();
             }
-            Copy => {
-                if let Some(text) = self.grid.selected(frame) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    self.status("Copied terminal selection.", cx);
-                }
-            }
+            Copy => self.copy_selection(Destination::Clipboard, cx),
             _ if self.view.watching() => {
                 self.status("Watching only. Take control to type or scroll.", cx)
             }
@@ -868,23 +799,29 @@ impl Client {
             return;
         }
         if e.button == MouseButton::Right && !report {
-            let selected = self.grid.selected(frame);
             if e.modifiers == Modifiers::default()
                 && cx.global::<Preferences>().right_click_copy_paste
             {
-                if let Some(text) = selected {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    self.grid.selection = None;
-                    self.status("Copied terminal selection.", cx);
+                if self.grid.selection.is_some() {
+                    self.copy_selection(Destination::CopyAndClear, cx);
                 } else {
                     self.terminal_command(gladterm_control::Action::Paste, window, cx);
                 }
                 return;
             }
-            return self.grid_menu(selected, e, window, cx);
+            return self.grid_menu(self.grid.selected(frame), e, window, cx);
         }
-        self.grid.selection = None;
-        self.grid.drag = None;
+        let local = self.local_position(e.position);
+        if e.button == MouseButton::Left
+            && e.modifiers.shift
+            && !report
+            && let Some(anchor) = self.grid.anchor
+        {
+            self.grid.drag = Some(anchor);
+            self.select_to(anchor, e.position, cx);
+            return;
+        }
+        self.grid.clear_selection();
         self.grid.last_motion = None;
         let point = self.cell(e.position);
         if report {
@@ -902,17 +839,17 @@ impl Client {
                 self.paste(item, window, cx);
             }
         } else if e.button == MouseButton::Left {
-            self.grid.drag = Some(if e.click_count < 2 {
-                Drag::Text(
-                    self.grid
-                        .metrics
-                        .edge(frame, self.local_position(e.position)),
-                )
+            let anchor = if e.click_count < 2 {
+                Drag::Text(frame.absolute(self.grid.metrics.edge(frame, local)))
             } else {
-                let anchor = frame.span(point, e.click_count);
-                self.grid.selection = Some(anchor);
-                Drag::Expand(anchor, e.click_count)
-            });
+                let (a, b) = frame.span(point, e.click_count);
+                let span = (frame.absolute(a), frame.absolute(b));
+                self.grid.selection = Some(span);
+                Drag::Expand(span, e.click_count)
+            };
+            self.grid.pointer = local;
+            self.grid.anchor = Some(anchor);
+            self.grid.drag = Some(anchor);
         }
         cx.notify();
     }
@@ -933,18 +870,13 @@ impl Client {
             && let Some(drag) = self.grid.drag.take()
         {
             self.select_to(drag, e.position, cx);
-            if let Some(text) = self.grid.selected(&self.frame) {
-                cx.write_to_primary(ClipboardItem::new_string(text));
-            }
+            self.copy_selection(Destination::Primary, cx);
         }
     }
 
     fn select_to(&mut self, drag: Drag, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let selection = drag.selection(
-            &self.frame,
-            self.grid.metrics,
-            self.local_position(position),
-        );
+        self.grid.pointer = self.local_position(position);
+        let selection = drag.selection(&self.frame, self.grid.metrics, self.grid.pointer);
         if selection != self.grid.selection {
             self.grid.selection = selection;
             cx.notify();
@@ -992,7 +924,10 @@ impl Client {
         if !self.accepts_grid_input() {
             return;
         }
-        let to_program = self.mouse_to_program(e.modifiers);
+        if self.grid.drag.is_some() {
+            self.grid.pointer = self.local_position(e.position);
+        }
+        let to_program = self.grid.drag.is_none() && self.mouse_to_program(e.modifiers);
         let reporting = to_program && frame.reports_mouse();
         let arrows = to_program && frame.mode("alt") && frame.mode("alternate_scroll");
         let target = if reporting {

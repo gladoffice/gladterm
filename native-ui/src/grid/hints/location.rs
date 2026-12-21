@@ -8,30 +8,10 @@ pub(in crate::grid) struct Location {
     pub column: usize,
 }
 
-fn positive(text: &str) -> Option<usize> {
-    text.parse().ok().filter(|n| *n > 0)
-}
-
 impl Location {
     pub(super) fn parse(text: &str) -> Option<Self> {
-        let text = text.trim_end_matches([':', '.']);
-        let (path, line, column) = if let Some((path, range)) = text.rsplit_once("#L") {
-            let line = match range.split_once("-L") {
-                Some((start, end)) => {
-                    let start = positive(start)?;
-                    (positive(end)? >= start).then_some(start)?
-                }
-                None => positive(range)?,
-            };
-            (path, line, 0)
-        } else {
-            let (prefix, value) = text.rsplit_once(':')?;
-            let n = positive(value)?;
-            match prefix.rsplit_once(':') {
-                Some((path, line)) => (path, positive(line)?, n - 1),
-                None => (prefix, n, 0),
-            }
-        };
+        let (path, line, column) =
+            crate::worker::location_suffix(text.trim_end_matches([':', '.']))?;
         // Reject URIs, obvious address:port pairs, timestamps and prompt text.
         if path.contains([':', '#', '?', '='])
             || path.ends_with('/')
@@ -46,12 +26,21 @@ impl Location {
         Some(Self { path, line, column })
     }
 
-    pub(super) fn resolve(&self, cwd: &Path) -> std::io::Result<PathBuf> {
+    pub(super) fn resolve(&self, cwd: &Path, allow_directory: bool) -> std::io::Result<PathBuf> {
         use std::{env, io};
         let mut path = match self.path.strip_prefix("~") {
             Ok(rest) => env::home_dir().ok_or(io::ErrorKind::NotFound)?.join(rest),
             Err(_) => cwd.join(&self.path),
         };
+        if allow_directory {
+            let path = path.canonicalize()?;
+            let metadata = path.metadata()?;
+            return if metadata.is_file() || metadata.is_dir() {
+                Ok(path)
+            } else {
+                Err(io::ErrorKind::InvalidInput.into())
+            };
+        }
         let name = path.file_name().unwrap().to_owned();
         path.pop();
         let file = path.canonicalize()?.join(name);
@@ -104,11 +93,11 @@ mod tests {
         std::fs::write(base.join("日志.txt"), "alpha\nbeta").unwrap();
         let location = Location::parse("../日志.txt:2").unwrap();
         assert_eq!(
-            location.resolve(&base.join("build")).unwrap(),
+            location.resolve(&base.join("build"), false).unwrap(),
             base.join("日志.txt")
         );
         std::fs::remove_file(base.join("日志.txt")).unwrap();
         std::os::unix::fs::symlink("build", base.join("日志.txt")).unwrap();
-        assert!(location.resolve(&base.join("build")).is_err());
+        assert!(location.resolve(&base.join("build"), false).is_err());
     }
 }

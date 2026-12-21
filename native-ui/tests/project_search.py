@@ -10,7 +10,7 @@ from flow import click, paste, title, wait, x
 
 def search(wid, folder, query, *toggles):
     keys("ctrl+alt+f")
-    title(wid, "Project search")
+    title(wid, "File")
     keys("ctrl+l")
     # Queue literal path keystrokes so pasting the query can't replace
     # a folder clipboard request while the search panel is still opening.
@@ -31,7 +31,7 @@ def jump(wid, file):
     wait(
         "search result in the Editor",
         lambda: (
-            x("getwindowname", wid) != "GladTerm · Project search"
+            x("getwindowname", wid) != "GladTerm · File"
             and text_at((630, 137, 780, 165))
         ),
     )
@@ -63,6 +63,8 @@ class ProjectSearch(ProjectDesktop):
             click(380, 380)
 
     def test_preview_cancel_apply_and_undo_across_files_with_conflict(self):
+        name_only = Path("src/tag5.txt")
+        name_only.write_text("unchanged\n")
         second = Path("src/note.txt")
         conflict = Path("edited.txt")
         self.source.write_text("tag7 tag8\n")
@@ -96,6 +98,7 @@ class ProjectSearch(ProjectDesktop):
                 ),
             )
             self.assertEqual(conflict.read_text(), "external edit\n")
+            self.assertEqual(name_only.read_text(), "unchanged\n")
 
             def undo():
                 keys("ctrl+z")
@@ -107,6 +110,34 @@ class ProjectSearch(ProjectDesktop):
             wait("undo saved files", undo)
             self.assertEqual(conflict.read_text(), "external edit\n")
             keys("Escape", "Escape")
+            click(380, 380)
+
+    def test_default_search_lists_names_then_contents_and_can_hide_contents(self):
+        target = Path("src/name_and_body.txt")
+        target.write_text("just a file name\n")
+        self.source.write_text("// name_and_body\n")
+        with self.project_window() as wid:
+            search(wid, Path.cwd(), "name_and_body")
+
+            def copied(path):
+                keys("ctrl+shift+c")
+                return clipboard() == str(path.absolute())
+
+            wait("filename first", lambda: copied(target))
+
+            def next_result(path):
+                keys("Down")
+                return copied(path)
+
+            wait("second result is matching text", lambda: next_result(self.source))
+            keys("alt+1")
+            wait("only filenames", lambda: copied(target))
+            self.assertTrue(next_result(target))
+            keys("alt+1")
+            wait("matching text restored", lambda: next_result(self.source))
+            jump(wid, self.source)
+            keys("shift+End", "ctrl+c")
+            wait("selected matching line", lambda: clipboard() == "name_and_body")
             click(380, 380)
 
     def test_filename_glob_respects_selected_folder_and_opens_result(self):

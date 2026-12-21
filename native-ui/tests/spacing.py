@@ -213,7 +213,7 @@ class Composer(unittest.TestCase):
                 image.crop((34, 250, 168, 267)), image.crop((34, 287, 168, 304))
             )
             self.assertGreater(edge(image, 34, 387), edge(image, 34, 362) + 25)
-            click(859, 340)
+            click(892, 340)
             wait("Copy code keeps the spaces", lambda: clipboard() == lines)
             click(821, 225)
             wait(

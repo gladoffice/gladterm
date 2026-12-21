@@ -702,11 +702,7 @@ impl Tabs {
                     tab_button(
                         Cmd::Search,
                         crate::icons::search(),
-                        if self.groups.is_empty() {
-                            Action::Run(Cmd::Palette)
-                        } else {
-                            Action::SearchTabs
-                        },
+                        Action::Run(Cmd::Search),
                     )
                     .on_hover(
                         cx.listener(|t, over, w, cx| t.hover_launcher(false, true, over, w, cx)),
@@ -927,7 +923,7 @@ impl Tabs {
             (
                 "Search",
                 self.keys.label(Cmd::Search),
-                Handoff::Tab(Action::SearchTabs),
+                Handoff::Tab(Action::Run(Cmd::Search)),
             ),
         ];
         let selected = self.groups[index].selected;

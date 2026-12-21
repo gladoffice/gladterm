@@ -20,13 +20,17 @@ impl Frame {
     }
 }
 
-pub(super) fn browse(uri: &str, cx: &App) {
-    if let Ok(url) = url::Url::parse(uri)
-        && matches!(url.scheme(), "http" | "https")
+pub(crate) fn web_url(uri: &str) -> Option<url::Url> {
+    let url = url::Url::parse(uri).ok()?;
+    (matches!(url.scheme(), "http" | "https")
         && url.host().is_some()
         && url.username().is_empty()
-        && url.password().is_none()
-    {
+        && url.password().is_none())
+    .then_some(url)
+}
+
+pub(super) fn browse(uri: &str, cx: &App) {
+    if let Some(url) = web_url(uri) {
         cx.open_url(url.as_str());
     }
 }
@@ -81,6 +85,20 @@ impl Client {
     }
 
     pub(super) fn open_terminal_location(&mut self, location: Location, cx: &mut Context<Self>) {
+        self.open_local_location(location, false, cx);
+    }
+
+    pub(crate) fn open_chat_path(
+        &mut self,
+        path: std::path::PathBuf,
+        line: usize,
+        column: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_local_location(Location { path, line, column }, true, cx);
+    }
+
+    fn open_local_location(&mut self, location: Location, chat: bool, cx: &mut Context<Self>) {
         let rx = match self.view.foreground() {
             Ok(rx) => rx,
             Err(error) => return self.status(error, cx),
@@ -105,14 +123,24 @@ impl Client {
                             tr("Cannot read the working folder. Choose a running local terminal.")
                                 .to_owned()
                         })?;
-                    let path = location.resolve(&cwd).map_err(|error| {
+                    let path = location.resolve(&cwd, chat).map_err(|error| {
                         msg("Cannot preview {}. {}", &[&location.path.display(), &error])
                     })?;
-                    Ok::<_, String>(Action::OpenLocation(path, location.line, location.column))
+                    Ok::<_, String>(if chat {
+                        Action::ChatPath(path, location.line, location.column)
+                    } else {
+                        Action::OpenLocation(path, location.line, location.column)
+                    })
                 })
                 .await;
             let _ = this.update(cx, |page, cx| {
-                if page.active && matches!(page.mode, Mode::Terminal) {
+                if page.active
+                    && (if chat {
+                        page.in_chat()
+                    } else {
+                        matches!(page.mode, Mode::Terminal)
+                    })
+                {
                     match result {
                         Ok(action) => cx.emit(action),
                         Err(error) => page.status(error, cx),

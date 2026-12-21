@@ -2,7 +2,11 @@
 //! immutable snapshot through the same matcher. Optionally read a validated
 //! index when the user has selected indexed search.
 pub(crate) mod replace;
-use crate::{i18n::msg, platform::files};
+use crate::{
+    file_index,
+    i18n::{msg, tr},
+    platform::files,
+};
 use crop::Rope;
 use globset::{GlobBuilder, GlobMatcher};
 use grep_matcher::{LineTerminator, Matcher};
@@ -27,12 +31,14 @@ pub(crate) struct Options {
     pub root: PathBuf,
     pub query: String,
     pub contents: bool,
+    pub include_names: bool,
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
     pub hidden: bool,
     pub ignored: bool,
     pub indexed: bool,
+    pub all_indexed: bool,
     /// Optional path filter, e.g. "*.rs" or "src/**/*.{js,ts}".
     pub glob: String,
 }
@@ -255,11 +261,153 @@ pub(crate) fn search(
     if options.query.is_empty() || cancelled.load(Relaxed) {
         return Ok(Summary::default());
     }
+    let excluded = if options.indexed || options.all_indexed {
+        file_index::manager::excluded().map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
+    let entries = options
+        .all_indexed
+        .then(file_index::list)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let mut total = Summary::default();
+    let mut running = true;
+
+    let mut scanned = false;
+    for contents in [false, true] {
+        if contents != options.contents && !options.include_names {
+            continue;
+        }
+        let mut pass = options.clone();
+        pass.contents = contents;
+        let mut publish = |hit| {
+            running = emit(hit);
+            running
+        };
+        let part = if let Some(entries) = &entries {
+            let folders: Vec<_> = entries
+                .iter()
+                .filter(|(_, kind, _)| !contents || *kind)
+                .map(|(path, _, _)| path.clone())
+                .collect();
+            if folders.is_empty() {
+                continue;
+            }
+            search_folders(pass, folders, &overlays, &excluded, cancelled, &mut publish)?
+        } else {
+            let matcher = Query::compile(&pass)?;
+            search_folder(
+                &pass,
+                &matcher,
+                &overlays,
+                &excluded,
+                cancelled,
+                &mut publish,
+            )?
+        };
+        scanned = true;
+        total.skipped = total.skipped.max(part.skipped);
+        total.indexed |= part.indexed;
+        if !running || cancelled.load(Relaxed) {
+            break;
+        }
+    }
+    if !scanned {
+        return Err(tr("Add a folder in Settings → Search first.").into());
+    }
+    Ok(total)
+}
+
+// Visit a nested location separately only when it is on another mount.
+// One parallel walk at a time keeps the thread and buffer count independent
+// of how many folders are configured.
+fn search_folders(
+    mut options: Options,
+    mut folders: Vec<PathBuf>,
+    overlays: &HashMap<PathBuf, Rope>,
+    excluded: &[PathBuf],
+    cancelled: &AtomicBool,
+    mut emit: impl FnMut(Hit) -> bool + Send,
+) -> Result<Summary, String> {
     let matcher = Query::compile(&options)?;
+    if !options.glob.is_empty() {
+        Glob::new(&options.glob, options.case_sensitive)?;
+    }
+    folders.sort_unstable();
+    let mut visited = Vec::new();
+    let mut summary = Summary {
+        indexed: true,
+        skipped: 0,
+    };
+    options.indexed = true;
+    let mut running = true;
+    for root in folders {
+        if !running || cancelled.load(Relaxed) {
+            break;
+        }
+        let Ok(info) = file_index::directory_info(&root) else {
+            summary.skipped += 1;
+            continue;
+        };
+        if visited.iter().any(|(path, mount): &(PathBuf, u64)| {
+            *mount == info.stx_mnt_id && root.starts_with(path)
+        }) {
+            continue;
+        }
+        options.root = root;
+        let result = search_folder(
+            &options,
+            &matcher,
+            overlays,
+            excluded,
+            cancelled,
+            &mut |mut hit| {
+                if hit.line.is_none() {
+                    let full = hit.path.to_string_lossy();
+                    if let Some(prefix) = full.strip_suffix(&hit.text) {
+                        hit.matched =
+                            hit.matched.start + prefix.len()..hit.matched.end + prefix.len();
+                        hit.text = full.into_owned();
+                    }
+                }
+                running = emit(hit);
+                running
+            },
+        );
+        match result {
+            Ok(part) => {
+                visited.push((std::mem::take(&mut options.root), info.stx_mnt_id));
+                summary.skipped += part.skipped;
+                summary.indexed &= part.indexed;
+            }
+            Err(_) => summary.skipped += 1,
+        }
+    }
+    Ok(summary)
+}
+
+fn search_folder(
+    options: &Options,
+    matcher: &Query,
+    overlays: &HashMap<PathBuf, Rope>,
+    exclusions: &[PathBuf],
+    cancelled: &AtomicBool,
+    emit: &mut (impl FnMut(Hit) -> bool + Send),
+) -> Result<Summary, String> {
     let filter = (!options.glob.is_empty())
         .then(|| Glob::new(&options.glob, options.case_sensitive))
         .transpose()?;
     let root = &options.root;
+    let excluded_paths = exclusions.to_owned();
+    let mount = options
+        .all_indexed
+        .then(|| file_index::directory_info(root).map(|d| d.stx_mnt_id))
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    if exclusions.iter().any(|p| root.starts_with(p)) {
+        return Ok(Summary::default());
+    }
     let directory = files::SearchRoot::new(root)
         .map_err(|error| msg("Cannot list {}. {}", &[&root.display(), &error]))?;
 
@@ -335,7 +483,17 @@ pub(crate) fn search(
         .require_git(false)
         .hidden(!options.hidden)
         .same_file_system(true)
-        .filter_entry(|e| e.file_name() != ".git")
+        .filter_entry(move |e| {
+            let path = e.path();
+            e.file_name() != ".git"
+                && !excluded_paths.iter().any(|p| path.starts_with(p))
+                && mount.is_none_or(|id| {
+                    !file_index::sensitive(path)
+                        && (!e.file_type().is_some_and(|kind| kind.is_dir())
+                            || file_index::directory_info(path)
+                                .is_ok_and(|info| info.stx_mnt_id == id))
+                })
+        })
         .threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
         .build_parallel();
 
@@ -352,7 +510,6 @@ pub(crate) fn search(
         let query = matcher.clone();
         let mut scratch = Vec::new();
         let filter = filter.as_ref();
-        let overlays = &overlays;
         let excluded = excluded.as_ref();
         let skipped = &skipped;
         let publish = &publish;
@@ -438,6 +595,59 @@ pub(crate) fn search(
 mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn search_across_folders_shows_paths_once_and_respects_excluded_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        let nested = a.join("nested");
+        let private = b.join("private");
+        for parent in [&nested, &b, &private] {
+            fs::create_dir_all(parent).unwrap();
+            fs::write(parent.join("hit.txt"), "found one").unwrap();
+        }
+        for contents in [true, false] {
+            let options = Options {
+                query: if contents { "found" } else { "hit" }.into(),
+                contents,
+                all_indexed: true,
+                ..Default::default()
+            };
+            let mut rows = vec![];
+            let summary = search_folders(
+                options,
+                vec![
+                    b.clone(),
+                    nested.clone(),
+                    a.clone(),
+                    dir.path().join("missing"),
+                ],
+                &HashMap::new(),
+                std::slice::from_ref(&private),
+                &AtomicBool::new(false),
+                |hit| {
+                    rows.push(hit);
+                    true
+                },
+            )
+            .unwrap();
+            assert_eq!(summary.skipped, 1);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].path, nested.join("hit.txt"));
+            assert_eq!(rows[1].path, b.join("hit.txt"));
+            for hit in rows {
+                assert_eq!(
+                    &hit.text[hit.matched],
+                    if contents { "found" } else { "hit" }
+                );
+                assert_eq!(hit.line.is_some(), contents);
+                if !contents {
+                    assert!(hit.text.starts_with('/'));
+                }
+            }
+        }
+    }
 
     fn matches(options: &Options, overlays: HashMap<PathBuf, Rope>) -> Vec<Hit> {
         let mut hits = vec![];

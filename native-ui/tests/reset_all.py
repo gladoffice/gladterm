@@ -45,6 +45,7 @@ def exercise(api, wid, config):
     assert defaults["ui_family"] == "Inter"
     assert not defaults["font_ligatures"] and not defaults["chinese_punctuation"]
     assert defaults["wheel_lines"] == 3
+    assert not defaults["ctrl_v_paste"] and not defaults["ctrl_c_copy"]
     assert json.loads(keys.read_bytes()) == {}
     assert all(f.read_bytes() == original[f] for f in saved)
     send("echo $((7*9))")
@@ -69,6 +70,8 @@ if __name__ == "__main__":
                 "ui_family": "IBM Plex Sans",
                 "chinese_punctuation": True,
                 "wheel_lines": 7,
+                "ctrl_v_paste": True,
+                "ctrl_c_copy": True,
             }
         )
     )

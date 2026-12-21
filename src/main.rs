@@ -320,7 +320,7 @@ impl Server {
                 if self.stopping.get() {
                     return Err(io::Error::other("GladTerm is stopping. Try opening again."));
                 }
-                // Validate shell hints against the session leader on the host.
+                // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
                         let parent = self.session(id)?;
@@ -485,14 +485,15 @@ impl Server {
                     ));
                 }
                 session.control(client, |s| {
-                    if !s.chat_events().is_some_and(|events| {
-                        events.reader == target.program
-                            && revision.matches(&events.dir.path().join("events.jsonl"))
-                    }) {
+                    let Some(_guard) = s
+                        .chat_events()
+                        .filter(|events| events.reader == target.program)
+                        .and_then(|events| events.lock_current(revision))
+                    else {
                         return Err(io::Error::other(
                             "Conversation changed. Check the latest message before sending.",
                         ));
-                    }
+                    };
                     s.input(data, Some(expected), Some(target))
                 })?;
             }

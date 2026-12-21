@@ -70,7 +70,7 @@ class MountedSearch(ProjectDesktop):
             folder /= ".measure"
             with self.project_window() as wid:
                 keys("ctrl+alt+f")
-                title(wid, "Project search")
+                title(wid, "File")
                 keys("ctrl+l")
                 paste(str(folder))
                 keys("Tab")

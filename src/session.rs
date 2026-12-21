@@ -105,6 +105,20 @@ pub struct Events {
 }
 
 impl Events {
+    // A hook can already be appending the previous turn before the first
+    // byte changes the revision. Hold an independent read lock through
+    // input admission, without waiting on the PTY reactor.
+    pub fn lock_current(&self, revision: crate::event_log::Revision) -> Option<File> {
+        let path = self.dir.path().join("events.jsonl");
+        let file = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .ok()?;
+        file.try_lock_shared().ok()?;
+        revision.matches(&path).then_some(file)
+    }
+
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
             .prefix("events-")
@@ -438,16 +452,17 @@ impl Session {
         self.screen.borrow().activity()
     }
     pub fn inherited_directory(&self) -> Option<PathBuf> {
-        let screen = self.screen.borrow();
+        // Read the shell's directory on its host at spawn time. A foreground
+        // build can change directories independently, and OSC 7 is untrusted.
         #[cfg(target_os = "linux")]
         if self.exit.borrow().is_none()
-            && screen.reported_directory().is_some()
             && let Ok(dir) = std::fs::read_link(format!("/proc/{}/cwd", self.pid))
-            && dir.to_str() == screen.reported_directory()
+            && dir.is_absolute()
+            && dir.is_dir()
         {
             return Some(dir);
         }
-        self.cwd.clone()
+        self.cwd.as_ref().filter(|dir| dir.is_dir()).cloned()
     }
     pub fn controlled(&self) -> bool {
         self.controller.borrow().strong_count() != 0

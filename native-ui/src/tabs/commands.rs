@@ -119,7 +119,13 @@ impl Tabs {
         if dock
             && (!matches!(
                 cmd,
-                Cmd::ProjectSearch | Cmd::Files | Cmd::Editor | Cmd::Git | Cmd::Sessions
+                Cmd::Search
+                    | Cmd::FileSearch
+                    | Cmd::HistorySearch
+                    | Cmd::Files
+                    | Cmd::Editor
+                    | Cmd::Git
+                    | Cmd::Sessions
             ) || self
                 .active_page()
                 .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
@@ -188,8 +194,9 @@ impl Tabs {
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
         match cmd {
-            Sessions | Hosts | Plugins | Inbox | ProjectSearch | Files | Editor | Git | Palette
-            | Keys | Help | Settings | Minimize | Maximize | Fullscreen => return None,
+            Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
+            | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize
+            | Fullscreen => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -219,8 +226,7 @@ impl Tabs {
             {
                 return Some("Switch to another tab first");
             }
-            Search | Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers
-            | CloseRight => {
+            Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers | CloseRight => {
                 return None;
             }
             Reconnect => return (!disconnected).then_some("Available after disconnection"),
@@ -284,9 +290,8 @@ impl Tabs {
         let n = self.groups.len();
         match cmd {
             NewTab => self.connect(None, Placement::Tab, w, cx),
-            Search => self.open_titles(None, w, cx),
-            ProjectSearch => self.open_project(None, w, cx),
-            Rename => self.open_titles(Some(i), w, cx),
+            Search | FileSearch | HistorySearch => self.open_search(cmd, w, cx),
+            Rename => self.open_titles(i, w, cx),
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
             Last => self.select_view(self.last_tab.unwrap(), w, cx),

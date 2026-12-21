@@ -1,0 +1,216 @@
+//! Recognize visible URLs and file references without filesystem access.
+//! A match is a copy range. The UI resolves a local file only on demand.
+use super::{Link, MAX_LINKS};
+use std::ops::Range;
+
+/// Both grid diagnostics and Chat use one-based lines and zero-based columns.
+pub(crate) fn location_suffix(text: &str) -> Option<(&str, usize, usize)> {
+    fn positive(s: &str) -> Option<usize> {
+        if !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok().filter(|&n| n > 0)
+    }
+    if let Some((path, range)) = text.rsplit_once("#L") {
+        let line = match range.split_once("-L") {
+            Some((start, end)) => {
+                let start = positive(start)?;
+                (positive(end)? >= start).then_some(start)?
+            }
+            None => positive(range)?,
+        };
+        return Some((path, line, 0));
+    }
+    let (prefix, value) = text.rsplit_once(':')?;
+    let n = positive(value)?;
+    match prefix.rsplit_once(':') {
+        Some((path, line)) => Some((path, positive(line)?, n - 1)),
+        None => Some((prefix, n, 0)),
+    }
+}
+
+// Bare names require a familiar file extension. Arbitrary suffixes would
+// turn domain names, decimal numbers and punctuation in prose into buttons.
+const NAMES: &[&str] = &["Makefile", "Dockerfile", "README", "LICENSE"];
+
+fn file_name(name: &str) -> bool {
+    if NAMES.contains(&name)
+        || matches!(
+            name,
+            ".gitignore" | ".env" | ".editorconfig" | ".bashrc" | ".zshrc"
+        )
+    {
+        return true;
+    }
+    const EXTENSIONS: &[&str] = &[
+        "md", "mdx", "txt", "rst", "pdf", "log", "csv", "tsv", "rs", "go", "py", "rb", "lua",
+        "php", "java", "kt", "swift", "c", "cpp", "cc", "cs", "h", "hpp", "sh", "bash", "zsh",
+        "sql", "js", "mjs", "cjs", "jsx", "ts", "tsx", "vue", "svelte", "astro", "html", "css",
+        "scss", "svg", "png", "jpg", "jpeg", "webp", "toml", "yaml", "yml", "ini", "conf", "json",
+        "jsonc", "jsonl", "xml", "lock", "diff", "patch", "nix",
+    ];
+    name.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty() && EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext))
+    })
+}
+
+pub(crate) fn chat_path(text: &str) -> Option<(&str, usize, usize)> {
+    let (path, line, column) = if text.contains([':', '#']) {
+        location_suffix(text)?
+    } else {
+        (text, 1, 0)
+    };
+    if path.contains("//")
+        || path.contains([':', '#', '?', '=', '|', '*', '<', '>', '"', '\\', '`'])
+        || path.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        || path.split('/').any(|p| p.trim() != p)
+    {
+        return None;
+    }
+    if matches!(text, "./" | "../" | "~/") {
+        return Some((path, line, column));
+    }
+    if path.ends_with('/') && text != path {
+        return None;
+    }
+    let name = path.trim_end_matches('/').rsplit('/').next()?;
+    if !name.chars().any(char::is_alphanumeric)
+        || name.ends_with(['.', ',', ';', '!', '。', '，', '；', '！', '？'])
+    {
+        return None;
+    }
+    let explicit = path.starts_with("./") || path.starts_with("../") || path.starts_with("~/");
+    // Exclude and/or, dates, bare domains and slash commands such as /model.
+    let nested = path.split('/').nth(2).is_some() && path.chars().any(char::is_alphabetic);
+    let qualified =
+        path.contains('/') && name.contains('.') && name.chars().any(char::is_alphabetic);
+    let root_dir = matches!(
+        path,
+        "/tmp" | "/etc" | "/usr" | "/var" | "/bin" | "/home" | "/opt" | "/root" | "/dev" | "/proc"
+    );
+    if !(explicit || nested || qualified || root_dir || file_name(name)) {
+        return None;
+    }
+    Some((path, line, column))
+}
+
+fn end_quote(c: char) -> Option<char> {
+    match c {
+        '"' | '\'' | '`' => Some(c),
+        '<' => Some('>'),
+        '“' => Some('”'),
+        '‘' => Some('’'),
+        _ => None,
+    }
+}
+
+fn separator(c: char) -> bool {
+    c.is_whitespace() || "\"'`*<>()[]{}|,;“”‘’（）【】，。：；！？、《》".contains(c)
+}
+
+fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
+    let mut at = 0;
+    while at < text.len() && ranges.len() < MAX_LINKS {
+        let tail = &text[at..];
+        let first = tail.chars().next().unwrap();
+        if separator(first) {
+            at += first.len_utf8();
+            if let Some(close) = end_quote(first)
+                && let Some(n) = text[at..].find([first, close])
+                && text[at + n..].starts_with(close)
+                && chat_path(&text[at..at + n]).is_some()
+            {
+                ranges.push(base + at..base + at + n);
+                at += n + close.len_utf8();
+            }
+            continue;
+        }
+        let n = tail.find(separator).unwrap_or(tail.len());
+        let token = tail[..n].trim_end_matches(['.', ':', '!', '?']);
+        let inner = token.strip_prefix('_').and_then(|s| s.strip_suffix('_'));
+        let word = inner.unwrap_or(token);
+        if chat_path(word).is_some() {
+            let start = base + at + usize::from(inner.is_some());
+            ranges.push(start..start + word.len());
+        }
+        at += n;
+    }
+}
+
+// URL destinations in Markdown keep every literal character, including a
+// final question mark. Plain URLs omit sentence punctuation and unmatched ')'.
+fn url_end(tail: &str, markdown: bool) -> usize {
+    let mut depth = 0;
+    let end = tail
+        .find(|c: char| match c {
+            '(' => {
+                depth += 1;
+                false
+            }
+            ')' if depth > 0 => {
+                depth -= 1;
+                false
+            }
+            ')' | '<' | '>' => true,
+            '"' | '\'' | '`' | '”' | '’' | '，' | '。' | '；' | '！' | '？' | '、' | '）'
+            | '】'
+                if !markdown =>
+            {
+                true
+            }
+            _ => c.is_whitespace(),
+        })
+        .unwrap_or(tail.len());
+    if markdown && tail[end..].starts_with(')') {
+        end
+    } else {
+        tail[..end]
+            .trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '*'])
+            .len()
+    }
+}
+
+pub(crate) fn detect(text: &str) -> Vec<Link> {
+    if !text.contains(['/', '.']) && !NAMES.iter().any(|&name| text.contains(name)) {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    // Scan URL-free intervals for paths so a URI can never expose its path
+    // or query as a second, overlapping control.
+    let mut cursor = 0;
+    while let Some(at) = text[cursor..].find("http") {
+        let at = cursor + at;
+        let tail = &text[at..];
+        if !tail.starts_with("https://") && !tail.starts_with("http://") {
+            cursor = at + 4;
+            continue;
+        }
+        paths(&text[start..at], start, &mut ranges);
+        cursor = at + url_end(tail, text[..at].ends_with("]("));
+        if ranges.len() < MAX_LINKS && !text[at..cursor].ends_with("://") {
+            ranges.push(at..cursor);
+        }
+        start = cursor;
+    }
+    paths(&text[start..], start, &mut ranges);
+    if ranges.is_empty() || text.is_ascii() {
+        return ranges
+            .into_iter()
+            .map(|r| Link::Copy(r.start, r.end))
+            .collect();
+    }
+    let edges = crate::rules::boundaries(text);
+    let scalar = |byte| {
+        edges
+            .binary_search_by_key(&byte, |p| p.0)
+            .ok()
+            .map(|i| edges[i].1)
+    };
+    ranges
+        .into_iter()
+        .filter_map(|r| Some(Link::Copy(scalar(r.start)?, scalar(r.end)?)))
+        .collect()
+}

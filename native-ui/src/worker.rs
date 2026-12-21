@@ -38,50 +38,20 @@ const MAX_BLOCKS: usize = 200;
 const MAX_LINKS: usize = 64;
 
 use gladterm_plugin::Link;
-fn paragraph(text: String, style: &str) -> Block {
-    let mut links = Vec::new();
-    let mut tail = text.as_str();
-    let mut scalar = 0;
-    while let Some(at) = tail.find("http") {
-        scalar += tail[..at].chars().count();
-        tail = &tail[at..];
-        if !tail.starts_with("https://") && !tail.starts_with("http://") {
-            tail = &tail[4..];
-            scalar += 4;
-            continue;
-        }
-        // A Markdown destination can itself contain balanced parentheses.
-        // Keep its exact spelling, including final punctuation, in both views.
-        let markdown = text[..text.len() - tail.len()].ends_with("](");
-        let mut depth = 0;
-        let end = tail
-            .find(|c: char| match c {
-                '(' if markdown => {
-                    depth += 1;
-                    false
-                }
-                ')' if markdown && depth > 0 => {
-                    depth -= 1;
-                    false
-                }
-                ')' if markdown => true,
-                '"' | '\'' if !markdown => true,
-                _ => c.is_whitespace() || matches!(c, '<' | '>'),
-            })
-            .unwrap_or(tail.len());
-        let url = if markdown && tail[end..].starts_with(')') {
-            &tail[..end]
-        } else {
-            tail[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')'])
-        };
-        let count = url.chars().count();
-        if count > "https://".len() {
-            links.push(Link::Copy(scalar, scalar + count));
-        }
-        // Only ASCII punctuation was trimmed, so each discarded byte is one scalar.
-        scalar += count + end - url.len();
-        tail = &tail[end..];
+mod links;
+pub(crate) use links::{chat_path, detect as chat_links, location_suffix};
+
+pub(crate) fn limit_links(screen: &mut Screen) {
+    // Keep the most recent links actionable and leave older items readable.
+    let mut remaining = MAX_LINKS;
+    for block in screen.blocks.iter_mut().rev() {
+        block.links.truncate(remaining);
+        remaining -= block.links.len();
     }
+}
+
+fn paragraph(text: String, style: &str) -> Block {
+    let links = links::detect(&text);
     Block {
         style: style.into(),
         text,

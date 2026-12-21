@@ -7,6 +7,7 @@ from time import sleep
 
 import classic
 from crash import serve, shell, window
+from daily import copied
 from flow import click, count, keep_sessions, screen, terminal_active, wait, x
 from sessions import close_window
 from workspace import palette, send, title
@@ -44,29 +45,18 @@ def exercise(api):
         wait("auxiliary clicks keep keyboard focus", lambda: "63" in shell_text(1))
         assert len(api.call("list")["sessions"]) == 1
         click(296, 26)
-        title(wid, "Search tabs")
-        x("type", "session")
-        x("key", "Tab")
         title(wid, "Find")
-        x("key", "ctrl+c")
-        wait(
-            "query kept between tabs",
-            lambda: (
-                sp.run(
-                    ["xclip", "-selection", "clipboard", "-o"],
-                    capture_output=True,
-                    timeout=3,
-                    check=False,
-                ).stdout
-                == b"session"
-            ),
-        )
-        for target in ("Project search", "Command palette", "Help", "Search tabs"):
+        x("type", "pty 1")
+        copied("PTY 1")
+        x("key", "ctrl+a")
+        x("type", "BASH")
+        copied("PTY 1")
+        for target in ("File", "AI conversations", "Command palette", "Help", "Find"):
             x("key", "ctrl+Tab")
             title(wid, target)
         x("key", "Escape")
         title(wid, "Session 1")
-        assert "session" not in shell_text(1)
+        assert "pty 1" not in shell_text(1)
         x("mousemove", 296, 26)
         wait(
             "search shortcuts",
@@ -101,27 +91,33 @@ def exercise(api):
         x("key", "Return")
         title(wid, "Session 3 · Build")
         click(518, 26)  # search from the tab strip
-        title(wid, "Search tabs")
+        title(wid, "Find")
         wait("search panel", lambda: count(classic.PANEL, (200, 320, 730, 540)) > 13000)
         click(855, 87)  # Dismiss with × and type into the same Bash.
         title(wid, "Session 3 · Build")
         send("echo $((7*11))")
         wait("keyboard returned to Build", lambda: "\n77\n" in shell_text(3))
         x("key", "ctrl+alt+p")
-        title(wid, "Search tabs")
+        title(wid, "Find")
         x("type", "nothing")
         x("key", "Return")
-        title(wid, "Search tabs")
+        title(wid, "Find")
         x("key", "ctrl+a")
         paste("服务")
+        copied("服务端")
         x("key", "Return")
         title(wid, "Session 2 · 服务端")
         send("echo $((20+7))")
         wait("kept the selected split", lambda: "\n27\n" in shell_text(2))
-        x("key", "ctrl+shift+space")
+        # A session number can also select an inactive split inside a named tab.
+        x("key", "ctrl+alt+p")
+        title(wid, "Find")
+        x("type", "1")
+        copied("服务端")
+        x("key", "Return")
         title(wid, "Session 1 · 服务端")
         x("key", "ctrl+alt+p")
-        title(wid, "Search tabs")
+        title(wid, "Find")
         sleep(0.2)
         screen().save("native-ui/target/tab-search.png")
         send("bUiLd")
@@ -147,7 +143,7 @@ def exercise(api):
         click(213, 28)
         title(wid, "Session 3 · Build")
         x("key", "ctrl+alt+p")
-        title(wid, "Search tabs")
+        title(wid, "Find")
         x("key", "Down", "Up", "Return")
         title(wid, "Session 1 · 服务端")
         x("windowsize", wid, 940, 866)

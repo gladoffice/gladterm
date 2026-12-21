@@ -73,7 +73,7 @@ class Protocols(Desktop):
             )
 
             open_terminal_page()
-            keys("Tab", "Tab", "Tab", "Return", "End", "Return")
+            keys(*(["Tab"] * 5), "Return", "End", "Return")
             self.assertEqual(save()["cursor_shape"], "vertical_bar")
             wait(
                 "beam",

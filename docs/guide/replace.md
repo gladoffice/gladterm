@@ -1,6 +1,8 @@
 # Replace text across files
 
-Press **Ctrl+Alt+F**, choose **File contents** (**Alt+2**) and enter the text to find. Check the folder before continuing. Use **Ctrl+L** to change it and **File pattern** to narrow the results, for example to `src/**/*.rs`.
+Press **Ctrl+Alt+F** to open **File**. Choose one folder with **Open folder** or enter its path with **Ctrl+L**. Enter the text to find and optionally narrow **File pattern** to a path such as `src/**/*.rs`.
+
+**Replace** is available for a single folder with **Search filenames only** off. If needed, turn off **All indexed folders** with **Alt+A** and **Search filenames only** with **Alt+1**. Replacement changes matching text inside files. File and folder names stay the same.
 
 1. Choose **Replace** (**Alt+E**). Enter the replacement text or leave the field empty to delete matches.
 2. Choose **Preview changes** (**Ctrl+Enter**). Review each filename and line number. The old text appears in red with the new text below. Long lines show an excerpt. Each listed line includes all its matching occurrences. Press **Ctrl+Shift+C** to copy the review or **Esc** to go back without writing.
@@ -11,7 +13,7 @@ For example, turn on **Regex** (**Alt+R**), find `item_(\d+)` and replace it wit
 
 ## Which files can change?
 
-Only the reviewed local files can change. If the search hits its 2,000-line limit, narrow the folder, pattern or query first. The review uses up to 64 MiB for source snapshots and changed lines. Narrow the search if a file does not fit.
+Only the reviewed local files can change. If the search hits its 2,000-result limit, narrow the folder, pattern or query first. The review uses up to 64 MiB for source snapshots and changed lines. Narrow the search if a file does not fit.
 
 Save or discard unsaved editor changes first. GladTerm skips dirty documents, binary data, files outside the search folder, symbolic links, hard links and text that is not UTF-8. UTF-8 byte order marks and line endings are preserved. Files you do not own or cannot safely replace keep their original contents.
 

@@ -23,15 +23,19 @@ while True:
         os.write(1, b'\x1b[5;1Htick')
     elif key == b'r':
         os.write(1, b'\x1b[1;1Hchanged')
+    elif key == b's':
+        lines = [f'L{i:03}' for i in range(144)]
+        lines[67] = 'x' * 99 + '中e\u0301'
+        os.write(1, ('\x1b[2J\x1b[3J\x1b[H' + '\r\n'.join(lines)).encode())
     elif key == b'z':
         rows,cols = termios.tcgetwinsize(0)
         os.write(1, f'\x1b[1;1H\x1b[2K{cols}x{rows}  target'.encode())
 """
 
 
-def copied(expected):
+def copied(expected, shortcut="ctrl+shift+c"):
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"untouched", check=True)
-    x("key", "ctrl+shift+c")
+    x("key", shortcut)
 
     def read():
         return sp.check_output(
@@ -78,6 +82,12 @@ def exercise(api, sid):
         sleep(0.45)
         x("mousemove", start, 72, "mousedown", 1, "mousemove", end, 72, "mouseup", 1)
 
+    click(0, 0, 1)
+    x("mousemove", 57, 72, "keydown", "Shift_L", "click", 1, "keyup", "Shift_L")
+    copied("read")
+    x("mousemove", 102, 72, "keydown", "Shift_L", "click", 1, "keyup", "Shift_L")
+    copied("read 中e\u0301文")
+
     drag(21, 28)  # Opposite halves of the same 9 px cell.
     copied("r")
     drag(38, 29)
@@ -122,7 +132,38 @@ def exercise(api, sid):
     wait("smaller glyphs", lambda: frame()["cols"] > 100)
     x("key", "ctrl+0")
     wait("reset grid", lambda: frame()["cols"] == 100)
-    print("Selected CJK, URL and wrapped line, tracked updates, scrolled and zoomed.")
+    # Jump over a full viewport. Include a wide glyph forced to wrap before
+    # the last column and verify that neither a space nor a newline is invented.
+    x("key", "s")
+    shown("L143")
+    live = frame()
+    assert live["history"] > live["rows"]
+    lines = [f"L{i:03}" for i in range(144)]
+    lines[67] = "x" * 99 + "中e\u0301"
+    click(4, live["rows"] - 1, 1)
+    x("key", "shift+Home")
+    shown("L000")
+    x("mousemove", 21, 72, "keydown", "Shift_L", "click", 1, "keyup", "Shift_L")
+    copied("\n".join(lines))
+    x("key", "shift+End")
+    shown("L143")
+    copied("\n".join(lines), "ctrl+c")
+
+    # A wheel gesture can move the text under a stationary mouse. Release
+    # without any further pointer movement, then extend the same anchor.
+    x("key", "shift+Home")
+    shown("L000")
+    click(0, 0, 1)
+    sleep(0.45)
+    x("mousemove", 21, 72, "mousedown", 1, "mousemove", 57, 72, "click", 5)
+    wait("drag scrolled", lambda: frame()["offset"] < live["history"])
+    sleep(0.2)
+    last = live["history"] - frame()["offset"]
+    x("mouseup", 1)
+    copied("\n".join(lines[: last + 1]))
+    x("mousemove", 57, 91, "keydown", "Shift_L", "click", 1, "keyup", "Shift_L")
+    copied("\n".join(lines[: last + 2]))
+    print("Selected CJK, soft wraps and scrollback by drag and Shift-click.")
 
 
 if __name__ == "__main__":
@@ -131,7 +172,7 @@ if __name__ == "__main__":
     # The probe places a wide glyph at column 100 and zooms from 9 to 10 px cells.
     config = Path.home() / ".config/gladterm/settings.json"
     config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text('{"font_size":15}')
+    config.write_text('{"font_size":15,"ctrl_c_copy":true}')
     with serve() as (_, api):
         sid = api.call("spawn", argv=[sys.executable, "-c", PROBE], cols=100, rows=40)[
             "id"

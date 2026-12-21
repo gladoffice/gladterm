@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, PartialEq)]
 enum Visit {
     Manual,
+    Chat(usize, usize),
     File,
     History(usize),
     Follow,
@@ -461,6 +462,23 @@ impl Views {
         self.nav.pending = None;
     }
 
+    pub(crate) fn can_reveal_path(&self, cx: &App) -> bool {
+        self.follow == Follow::Fixed
+            && !self.busy()
+            && !self.address_composing(cx)
+            && self.nav.address.read(cx).text() == self.root.to_string_lossy()
+    }
+
+    pub(crate) fn reveal_path(
+        &mut self,
+        path: PathBuf,
+        line: usize,
+        column: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.visit_folder(path, Visit::Chat(line, column), cx);
+    }
+
     pub(crate) fn navigate(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.visit_folder(path, Visit::Manual, cx);
     }
@@ -522,12 +540,27 @@ impl Views {
             self.restore_address(cx);
             return;
         }
+        if let Visit::Chat(line, column) = visit {
+            self.selection = None;
+            if let Some(path) = &folder.file
+                && let Some(index) = self.tree.iter().position(|(_, row)| row.path == *path)
+            {
+                self.tree_scroll
+                    .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                self.request_file(path.clone(), false, Some((line, column)), cx);
+                return;
+            }
+        }
         self.set_folder(folder.root, visit, cx);
         if self.visible && self.kind == Kind::Files {
             self.expand(self.root.clone(), cx);
         }
         if let Some(path) = folder.file {
-            self.open_file(path, cx);
+            if let Visit::Chat(line, column) = visit {
+                self.request_file(path, false, Some((line, column)), cx);
+            } else {
+                self.open_file(path, cx);
+            }
         } else {
             self.load_visible(cx);
         }

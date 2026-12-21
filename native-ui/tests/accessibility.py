@@ -141,12 +141,12 @@ def exercise(api):
     activate("PTY 1", Atspi.Role.PAGE_TAB)
     selected(1)
     activate("Search")
-    title("Search tabs")
+    title("Find")
     x("key", "2", "Return")
     selected(2)
 
     activate("Search")
-    title("Search tabs")
+    title("Find")
     activate("Commands", Atspi.Role.PAGE_TAB)
     title("Command palette")
     x("key", "Escape")
@@ -154,6 +154,14 @@ def exercise(api):
     activate("GladTerm settings")
     focus_settings("GladTerm · Settings")
     x("key", "ctrl+9")
+    wait(
+        "Search selected",
+        lambda: find(Atspi.Role.PAGE_TAB, "Search", Atspi.StateType.SELECTED),
+    )
+    automatic = "Update indexes automatically at low priority"
+    checkbox = wait(automatic, lambda: find(Atspi.Role.CHECK_BOX, automatic))
+    assert not checkbox.get_state_set().contains(Atspi.StateType.CHECKED)
+    x("key", "ctrl+0")
     wait(
         "About selected",
         lambda: find(Atspi.Role.PAGE_TAB, "About", Atspi.StateType.SELECTED),

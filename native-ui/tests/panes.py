@@ -371,6 +371,28 @@ class Panes(unittest.TestCase):
             wait("moved shell still responds", lambda: "\n171\n" in self.output(2))
             self.assertEqual([r["id"] for r in self.api.call("list")["sessions"]], [2])
 
+    def test_new_after_focusing_a_tool_then_splitting(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            send("cd src; echo cwd=${PWD##*/}")
+            wait("current directory", lambda: "\ncwd=src\n" in self.output(1))
+            hover_panes()
+            click(340, 164)  # New tab
+            click(260, 73)  # Files now has focus on a separate tab.
+            title(wid, "Files")
+            keys("ctrl+shift+t")
+            title(wid, "Session 2")
+            send("echo cwd=${PWD##*/}")
+            wait(
+                "last terminal still supplies cwd",
+                lambda: "\ncwd=src\n" in self.output(2),
+            )
+            send("mkdir nested; cd nested; echo cwd=${PWD##*/}")
+            wait("latest cd", lambda: "\ncwd=nested\n" in self.output(2))
+            palette(wid, "pane.split_right", "Session 3")
+            send("echo cwd=${PWD##*/}")
+            wait("split inherits cwd", lambda: "\ncwd=nested\n" in self.output(3))
+
     def test_new_window_from_both_launchers(self):
         # A shell attached outside the daemon's working directory should pass
         # its project to another window just as it would to another tab.
@@ -384,9 +406,11 @@ class Panes(unittest.TestCase):
         )
         with window(2) as wid:
             title(wid, "Session 2")
+            send("mkdir sub; cd sub; echo cwd=${PWD##*/}")
+            wait("shell changed directory", lambda: "\ncwd=sub\n" in self.output(2))
             child = new_terminal_window(wid, "Session 3")
             send("echo cwd=${PWD##*/}")
-            wait("shell in project directory", lambda: "\ncwd=src\n" in self.output(3))
+            wait("shell in current directory", lambda: "\ncwd=sub\n" in self.output(3))
             sessions = self.api.call("list", agents=True)["sessions"]
             self.assertEqual(
                 next(s for s in sessions if s["id"] == 3)["workspace"], "sample"
@@ -966,6 +990,10 @@ class Panes(unittest.TestCase):
         with window() as wid:
             title(wid, "Files")
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+            x("key", "ctrl+alt+p")
+            title(wid, "Find")
+            send("files")
+            title(wid, "Files")
             palette(wid, "pane.split_right", "Session 2")
             wait("Files left of Bash", lambda: src_folder() and self.size(2)[0] == 42)
             x("key", "ctrl+shift+space")
@@ -1023,7 +1051,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             wait("no dock left behind", lambda: self.size(1) == (90, 38))
             x("key", "ctrl+alt+p")
-            title(wid, "Search tabs")
+            title(wid, "Find")
             send("Files")
             title(wid, "Project")
             x("key", "ctrl+shift+w")

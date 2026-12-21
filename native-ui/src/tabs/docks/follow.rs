@@ -18,7 +18,7 @@ pub(super) enum Subscription {
 
 impl Tabs {
     // A folder command can only target a visible, previously focused shell.
-    fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
+    pub(in crate::tabs) fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
         let id = self.last_terminal?;
         let group = self.groups.get(self.group)?;
         if !group.tree.visible(id) || self.zoomed.is_some_and(|zoom| zoom != id) {

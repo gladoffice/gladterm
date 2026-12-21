@@ -1,4 +1,4 @@
-"""Open a desktop SFTP location and use it as the project search root."""
+"""Open a desktop SFTP location and use it as the file search root."""
 
 import os
 import unittest
@@ -27,7 +27,7 @@ def exercise(desktop, folder, backing):
         keys("ctrl+l", "ctrl+c")
         wait("mounted folder address", lambda: clipboard() == str(folder))
         keys("Escape", "ctrl+alt+f")
-        title(wid, "Project search")
+        title(wid, "File")
         paste("remote_target")
         jump(wid, target)
         keys("shift+End", "ctrl+c")

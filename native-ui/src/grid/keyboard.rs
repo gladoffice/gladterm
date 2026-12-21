@@ -1,7 +1,8 @@
 //! Enhanced reporting is negotiated by the foreground program. Plain text
 //! still goes through the input method unless all keys were requested.
-use super::{Client, Frame};
-use gpui::{Context, KeyDownEvent, KeyUpEvent, Keystroke, Window};
+use super::{Client, Frame, Preferences};
+use gladterm_control::Action;
+use gpui::{Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Window};
 
 fn code(k: &Keystroke) -> Option<(u32, char)> {
     Some(match k.key.as_str() {
@@ -129,6 +130,23 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let k = &e.keystroke;
+        // Keep explicit shortcuts ahead of these aliases and let the PTY
+        // negotiate Ctrl+C normally when there is no selection.
+        if k.modifiers == Modifiers::control() {
+            let prefs = cx.global::<Preferences>();
+            let command = match k.key.as_str() {
+                "c" if prefs.ctrl_c_copy && self.grid.selection.is_some() => Some(Action::Copy),
+                "v" if prefs.ctrl_v_paste => Some(Action::Paste),
+                _ => None,
+            };
+            if let Some(command) = command {
+                if !e.is_held {
+                    self.terminal_command(command, window, cx);
+                }
+                cx.stop_propagation();
+                return;
+            }
+        }
         if k.modifiers.control
             && k.modifiers.shift
             && !k.modifiers.alt

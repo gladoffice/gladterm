@@ -5,15 +5,17 @@ from pathlib import Path
 
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import paste, title, wait
+from flow import paste, title, wait, x
 
 
-def open_scope(wid, folder, scope):
+def open_scope(wid, folder, scope=""):
     keys("ctrl+alt+f")
-    title(wid, "Project search")
-    keys(scope, "ctrl+l")
-    paste(str(folder))
-    keys("Return", "ctrl+a")
+    title(wid, "File")
+    keys("ctrl+l")
+    x("type", "--delay", "4", str(folder))
+    keys("Tab", "ctrl+a")
+    if scope:
+        keys(scope)
 
 
 def find(query, path):
@@ -64,10 +66,10 @@ def exercise():
             find("new_name.md", another)
             assert b"new_name.rs" not in snapshot.read_bytes()
 
-            keys("alt+2", "alt+x")
+            keys("alt+1")
             find("updated", another)
             keys("alt+b", "Escape")
-            title(wid, "Project search")
+            title(wid, "File")
             assert not contents.exists()
             keys("alt+b", "y")
             wait("build content index", lambda: any(contents.glob("*.paths")))
@@ -76,7 +78,7 @@ def exercise():
             assert another.read_bytes() not in content_snapshot.read_bytes()
             keys("Escape")
             title(wid, "Session 1")
-            open_scope(wid, folder, "alt+2")
+            open_scope(wid, folder)
             keys("alt+x")
             find("查找中文", another)
             another.write_text("rare new phrase\n")
@@ -84,6 +86,22 @@ def exercise():
             added = source / "second.rs"
             added.write_text("recent addition\n")
             find("recent addition", added)
+            keys("Escape")
+            second = home / "other"
+            second.mkdir()
+            other = second / "other.md"
+            other.write_text("separate directory\n")
+            open_scope(wid, second)
+            keys("alt+b", "y")
+            wait("two indexed folders", lambda: len(list(contents.glob("*.paths"))) == 2)
+            keys("alt+a")
+            find("rare new", another)
+            find("separate directory", other)
+            find("second.rs", added)
+            keys("alt+a", "alt+d")
+            wait("remove second index", lambda: len(list(contents.glob("*.paths"))) == 1)
+            keys("Escape")
+            open_scope(wid, folder)
             keys("alt+d")
             wait("remove content index", lambda: not content_snapshot.exists())
             assert snapshot.exists()

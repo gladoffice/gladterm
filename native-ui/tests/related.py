@@ -36,7 +36,7 @@ class Related(ProjectDesktop):
                 print(json.dumps(record), file=stream)
 
         def verify(wid):
-            title(wid, "Project search")
+            title(wid, "AI conversations")
             put("clipboard", "waiting")
 
             def copied():

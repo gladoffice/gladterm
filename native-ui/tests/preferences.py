@@ -48,6 +48,7 @@ def keyboard_only(wid):
     config = Path.home() / ".config/gladterm/settings.json"
     before = json.loads(config.read_bytes())
     assert before["language"] == "en" and before["appearance"] == "dark"
+    assert not before["ctrl_v_paste"] and not before["ctrl_c_copy"]
 
     settings(wid)
     x("key", "Tab", "ctrl+c")
@@ -60,7 +61,8 @@ def keyboard_only(wid):
     x("key", "Tab", "Tab", "space")  # Edit colors, then Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "alt+4")  # Switch to Light
-    x("key", "ctrl+8", "Tab", "Tab", "Up", "Up")  # Wheel lines
+    x("key", "ctrl+8", "Tab", "Tab", "space")  # Enable only Ctrl+V.
+    x("key", "Tab", "Tab", "Up", "Up")  # Wheel lines
     screen().save(ROOT / "native-ui/target/settings-keyboard.png")
     x("key", "ctrl+3", "ctrl+c")  # Starts at the font name.
     wait("Fonts page", lambda: clipboard() == before["font_family"])
@@ -84,6 +86,7 @@ def keyboard_only(wid):
         "background_blur": True,
         "background_opacity": before["background_opacity"] - 5,
         "wheel_lines": before["wheel_lines"] + 2,
+        "ctrl_v_paste": True,
         "appearance": "light",
         "font_size": before["font_size"] + 1,
         "editor_size": before["editor_size"] + 1,
@@ -136,6 +139,17 @@ def keyboard_only(wid):
         saved["font_size"] == expected["font_size"]
         and saved["status_size"] == expected["status_size"]
     )
+    assert saved["ctrl_v_paste"] and not saved["ctrl_c_copy"]
+    settings(wid)
+    x("key", "ctrl+8", "Tab", "Tab", "Tab", "space", "ctrl+s")
+    title(wid, "Session 1")
+    assert json.loads(config.read_bytes()) == saved | {"ctrl_c_copy": True}
+    settings(wid)
+    x("key", "ctrl+8", "Tab", *(["shift+Tab"] * 3), "Return", "ctrl+s")
+    title(wid, "Session 1")
+    reset = json.loads(config.read_bytes())
+    assert not reset["ctrl_v_paste"] and not reset["ctrl_c_copy"]
+    assert reset["wheel_lines"] == 3 and reset["font_size"] == saved["font_size"]
 
 
 def exercise(api):

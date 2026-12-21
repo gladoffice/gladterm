@@ -40,8 +40,7 @@ macro_rules! catalog {
 
 catalog! {
     "Tabs" => {
-        NewTab "tab.new" "New tab" "Start a shell in a new tab. If a session is active, use its launch directory." ["ctrl-shift-t"];
-        Search "tab.search" "Search tabs" "Filter open tabs by name or session number." ["ctrl-alt-p"];
+        NewTab "tab.new" "New tab" "Start a shell in the last active terminal’s current folder." ["ctrl-shift-t"];
         Rename "tab.rename" "Rename tab" "Set a label for this tab and all its panes." ["ctrl-shift-r"];
         Next "tab.next" "Next tab" "Select the next tab, wrapping at the end." ["ctrl-tab","ctrl-pagedown"];
         Previous "tab.previous" "Previous tab" "Select the previous tab, wrapping at the start." ["ctrl-shift-tab","ctrl-pageup"];
@@ -84,7 +83,9 @@ catalog! {
         Reconnect "session.reconnect" "Reconnect" "Reconnect a disconnected pane to the same host service." [];
     }
     "Workspace" => {
-        ProjectSearch "project.search" "Project search" "Search local files and AI conversations." ["ctrl-alt-f"];
+        Search "terminal.search_window" "Search tabs and terminal output" "Search this window by tab name, session number or terminal output." ["ctrl-alt-p"];
+        FileSearch "file.search" "Search files" "Search file names and contents." ["ctrl-alt-f"];
+        HistorySearch "history.search" "AI conversations" "Search saved prompts and replies." ["ctrl-alt-a"];
         Files "view.files" "Files" "Browse files in the local window project." ["ctrl-shift-b"];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];

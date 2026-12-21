@@ -885,6 +885,7 @@ fn main() -> Result<()> {
     };
     let app_id = gladterm_control::app_id()?;
     platform::text::application().run(move |cx: &mut App| {
+        file_index::manager::start();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }

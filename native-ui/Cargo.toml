@@ -59,7 +59,7 @@ crop = { version = "0.4.3", features = ["graphemes", "utf16-metric"] }
 gpui = { version = "=0.3.0", default-features = false, features = ["x11", "wayland"] }
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["x11", "wayland"] }
 libc = "0.2"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
 inotify = { version = "0.11", default-features = false }
 zbus = { version = "5", default-features = false, features = ["async-io"] }
 

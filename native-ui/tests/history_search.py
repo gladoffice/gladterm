@@ -75,9 +75,9 @@ def exercise():
         shell(api)
         with window(1) as wid:
             title(wid, "Session 1")
-            keys("ctrl+alt+f")
-            title(wid, "Project search")
-            keys("alt+3", "ctrl+l")
+            keys("ctrl+alt+a")
+            title(wid, "AI conversations")
+            keys("ctrl+l")
             x("type", str(project))
             keys("Return")
             paste("窗口缩放")

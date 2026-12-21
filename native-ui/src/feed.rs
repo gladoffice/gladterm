@@ -251,6 +251,7 @@ impl Client {
         let managed = self.chat.as_ref().is_some_and(|chat| {
             chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
         });
+        let local_claude = source.plugin == "claude" && source.local_path().is_some();
         let work = if let Location::Direct(group) = source.location {
             if target
                 .as_ref()
@@ -274,6 +275,17 @@ impl Client {
             let _work = work;
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
+                let queue = if local_claude
+                    && let Ok((next, ..)) = &update
+                    && let Some(state) = next.conversation
+                    && let Ok(Some(scan)) = this.read_with(cx, |page, _| {
+                        page.chat.as_ref()?.queue_scan(state, initial)
+                    })
+                {
+                    Some(cx.background_spawn(async move { scan.check() }).await)
+                } else {
+                    None
+                };
                 let result = this.update_in(cx, |this, window, cx| match update {
                     Ok((update, revision, chat_channel, approval)) => {
                         let Update { reply, lines,  conversation, profile, live, .. } = update;
@@ -304,6 +316,9 @@ impl Client {
                             let chat = this.chat.as_mut().unwrap();
                             chat.live = live;
                             chat.review = approval;
+                            if let Some(apply) = queue {
+                                apply(chat);
+                            }
                             // Confirm a delivered prompt before leaving Chat.
                             this.receive_chat(state, &mut doc, cx);
                             if asked && this.native_target().is_some() && !this.composing(cx) {

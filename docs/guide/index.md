@@ -1,17 +1,25 @@
 # Index file names and contents
 
-Use a local index when you often search the same large folder. Search starts in live mode. GladTerm creates an index only on request, and there is no background indexing service.
+Open **Settings → Search** (**Ctrl+9** in Settings) to choose which folders to index. GladTerm lists mounted local filesystems. It scans only folders you choose.
 
-1. Press **Ctrl+Alt+F**. Choose **File names** (**Alt+1**) for paths or **File contents** (**Alt+2**) for text. Each has a separate index.
-2. Press **Ctrl+L**, enter a local folder and press **Enter**. Choose `/` to cover the root filesystem. To include a separate mount such as `/home`, select that folder and build a separate index. A whole filesystem can take a long time to scan.
-3. Choose **Build index** (**Alt+B**). For file contents, check the folder and privacy warning, then click **Build index** or press **Y**. Press **Esc** to decline. The build covers the whole selected folder regardless of the current search text and file pattern.
-4. After the build, **Search index** turns on. Enter a query, select a result and press **Enter** to open it. **Ctrl+Shift+C** copies the file path.
+1. Select a disk or partition, use **Add folder…** (**Alt+O**), or copy an absolute path and press **Ctrl+V**. Use **F5** to refresh the list after mounting a drive.
+2. Select **File names** (**Alt+1**) or **File contents** (**Alt+2**). The indexes are independent. Choose **Build index** (**Alt+B**). For a content index, check the folder and privacy warning and confirm with **Y** or decline with **Esc**.
+3. To cover the whole computer, repeat for each local filesystem you want to search. Indexing `/` does not cross into a separate mount such as `/home`. A full disk can take a long time to scan.
+4. Press **Ctrl+Alt+F** to open **File**, then choose **All indexed folders** (**Alt+A**). A single query searches names across selected roots and text in folders with a content index. Choose **Search filenames only** (**Alt+1**) to skip text. Select a result and press **Enter** to open it. **Ctrl+Shift+C** copies the path. To replace text, select a single folder and turn off **Search filenames only**.
 
-Use **Cancel** to stop a build. Closing the panel, switching search scopes or changing folders also cancels it. A canceled or failed rebuild leaves the previous index intact. Indexes survive an app restart. When you return to the same folder and scope, turn on **Search index** (**Alt+X**) to use an existing index. Turn it off to search live.
+To exclude a folder in Settings, choose **Exclude folder…** (**Alt+E**) or paste its absolute path with **Alt+V**. Changing an exclusion removes affected indexes and rebuilds any containing folders. If you cancel that rebuild, build those indexes again. Removing an exclusion does not automatically add a deleted root back to the list.
+
+Automatic updates are optional. Press **Alt+A** in **Settings → Search** to toggle them. While the app is running, the first low-priority check starts after 30 seconds. Subsequent checks start five minutes after the last pass. Only existing indexes are refreshed. You can also rebuild an index manually.
+
+## Search one folder
+
+Use **Ctrl+L** in **File** to enter a folder, use **Open folder** to pick one, or select a terminal to follow. Live search is the default. **Search index** (**Alt+X**) uses a saved index. **Build index** (**Alt+B**) and **Delete index** (**Alt+D**) apply to the name index when **Search filenames only** is checked and the content index otherwise. Building indexes the whole selected folder regardless of the current query or file pattern.
+
+Use **Cancel** to stop a build. Closing the search panel or changing folders cancels its pending build. Canceling a manual rebuild leaves the previous index intact. Indexes survive an app restart.
 
 ## File contents
 
-Search for literal text such as `load_config` or `窗口`. **Indexed** means GladTerm used the content index to rule out unchanged files that cannot contain the text. It still walks the directory tree, checks metadata and searches possible matches in the current files. New and changed files and unsaved editor text are searched directly. For files open in segments, project search reads the saved file on disk. Save the current segment first to include its edits. Rebuild the index to speed up searches after many files change.
+Search for literal text such as `load_config` or `窗口`. **Indexed** means GladTerm used the content index to rule out unchanged files that cannot contain the text. It still walks the directory tree, checks metadata and searches possible matches in the current files. New and changed files and unsaved editor text are searched directly. For files open in segments, File search reads the saved file on disk. Save the current segment first to include its edits. Rebuild the index to speed up searches after many files change.
 
 **Live** means GladTerm searched without the index. This happens for regular expressions, searches that include hidden or ignored files, and terms too short to filter on three adjacent UTF-8 bytes, such as `ab`. A single Chinese character can be enough. Files that cannot benefit from the filter, including UTF-16 files, are searched directly. A missing or unreadable index also falls back to live search. Searching never creates a missing index.
 

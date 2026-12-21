@@ -120,6 +120,9 @@ class Primary(Desktop):
             wait(
                 "scrolled through history", lambda: 0 < self.frame()["offset"] < oldest
             )
+            put("clipboard", "unrelated")
+            x("key", "ctrl+shift+c")
+            wait("offscreen word still selected", lambda: clipboard() == "older")
             x("mousemove", 1200, 980, "key", "z")
             wait("typing resumed", lambda: path.read_bytes().endswith(b"z"))
             self.assertEqual(path.read_bytes(), before + b"z")

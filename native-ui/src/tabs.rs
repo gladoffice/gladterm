@@ -46,13 +46,12 @@ pub enum Action {
     Run(gladterm_control::Action),
     ForegroundAcp,
     OpenLocation(PathBuf, usize, usize),
+    ChatPath(PathBuf, usize, usize),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
     Open,
     Access,
-    SearchTabs,
-    TerminalSearch,
     NewWindow(Option<String>),
     RenameTab(usize),
     MoveTab(usize, usize),
@@ -436,6 +435,9 @@ impl Tabs {
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
+            Action::ChatPath(path, line, column) => {
+                self.open_chat_path(path, line, column, window, cx)
+            }
             Action::OpenLocation(path, line, column) => {
                 if let Some(root) = path.parent().map(ToOwned::to_owned) {
                     self.ensure_views(crate::views::Kind::Editor, window, cx)
@@ -465,15 +467,8 @@ impl Tabs {
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
-            Action::TerminalSearch => self.open_search(
-                gladterm_control::Action::Find,
-                find::Scope::Current,
-                window,
-                cx,
-            ),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
-            Action::SearchTabs => self.open_titles(None, window, cx),
-            Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
+            Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
@@ -514,7 +509,19 @@ impl Tabs {
     }
 
     fn launch_origin(&self, cx: &App) -> LaunchOrigin {
-        if let Some((_, page)) = self.active_page() {
+        // A tool tab may have focus. Reuse the last terminal in this window
+        // without silently switching a tool or a local automation request to SSH.
+        let terminal = self.active_page().or_else(|| {
+            let last = self.last_terminal?;
+            self.pages.iter().find(|(key, page)| {
+                if *key != last {
+                    return false;
+                }
+                let page = page.read(cx);
+                page.route == self.primary && !matches!(page.mode, Mode::Disconnected)
+            })
+        });
+        if let Some((_, page)) = terminal {
             let page = page.read(cx);
             return LaunchOrigin {
                 route: page.route.clone(),
@@ -522,8 +529,7 @@ impl Tabs {
                 parent: Some(page.view.id),
             };
         }
-        // A tool has no session to inherit from. Stay on the same service
-        // while this window holds any of its session IDs.
+        // Keep the daemon identity even without a parent to inherit from.
         LaunchOrigin {
             route: self.primary.clone(),
             instance: self.pages.iter().find_map(|(_, page)| {

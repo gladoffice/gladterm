@@ -58,21 +58,24 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端和关于。按**Ctrl+1**至**Ctrl+9**可直接跳转。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
-| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或搜索本窗口的标签页。 |
+| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或在本窗口搜索标签页标题、窗格和终端输出。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
-| Ctrl+Alt+F | 按文件名、文件内容或本机AI对话[搜索项目](docs/guide/workspace.md#search-a-project)。可按需[建立文件名或内容索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
-| Ctrl+Shift+F | 在终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
+| Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-claude-code-and-codex-messages)。按**Alt+A**可搜索本机所有项目。 |
+| Ctrl+Shift+F | 在当前终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-点击放大镜打开**标签页搜索**，没有标签页时则打开**命令**。悬停可选择**标签页搜索**、**终端搜索**、**项目搜索**、**命令**或**帮助**。在面板中按**Ctrl+Tab**依次切换可用分区，按**Tab**在标签页和终端搜索间切换并保留关键词。标签页搜索可匹配标题和PTY序号。按**Alt+2**可用同一关键词查找本窗口各终端保留的输出。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
+点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认范围为**全部**。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
+
+可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
 把窗格标题、终端拖柄或固定栏页签拖到顶栏的**新建标签页**，可让该视图独占一个标签页。拖到**新建窗口**可[移到独立窗口](docs/guide/workspace.md#move-work-to-another-window)。拖动顶栏标签页时，其中的分屏会一起移动，拖到**新建标签页**会把整组移到末尾。Shell会继续运行，编辑器会保留未保存的内容。也可以直接拖到同一进程的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
 
@@ -117,7 +120,7 @@ cargo build --release --locked
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
-- **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
+- **选择和复制**　双击选词，三击选行。单击起点，滚动后按住**Shift**单击终点即可跨屏选择，也可以在拖选时滚动。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。在**设置→终端**中可分别开启**Ctrl+C**复制选区和**Ctrl+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
@@ -147,13 +150,13 @@ cargo build --release --locked
 
 点击左侧的**对话**和右侧的**终端**可在同一Claude Code或Codex进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
-在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用当前标签页的启动目录，原程序和草稿留在原窗格。
+在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
 启动菜单只显示能找到可执行文件的Claude Code、Codex、OpenCode和其他[ACP智能体](docs/acp-agents.md)。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
 在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
-在Claude Code或Codex的对话中，点[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)即可在对话下方操作正在运行的CLI。点**显示输入区**即可回到草稿。
+Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
 
 在Claude Code对话中，输入`/mo`后按**Tab**在本地补全`/model`，再按**Enter**打开Claude的模型选择器。点击[终端建议](docs/agents.md#native-commands-in-chat)可查看原程序的完整候选列表。在Codex对话中，按**Tab**打开原生补全。点击**添加到对话**会把终端中可识别的单行草稿追加到对话草稿末尾并清空原稿，不会发送。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 
@@ -171,9 +174,9 @@ cargo build --release --locked
 Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
 - 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
-- **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。要检索原始终端的屏幕和保留的回滚内容，请将鼠标悬停在放大镜上，选择**终端搜索**。
+- **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。按**Ctrl+Alt+P**可搜索本窗口各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
-- **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点**复制代码**只得到代码。超过8列或含链接、图片、HTML的表格保留文本布局。
+- **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
 - Codex、Claude Code和ACP的[工具卡片](docs/agents.md#tool-call-cards)可展开查看参数和结果。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
@@ -208,7 +211,7 @@ print("Starting " .. argv[1])
 
 在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接其中可用的会话。关闭带有草稿的本地对话标签页时，可选择**保留草稿并分离**，稍后在同一窗口重新连接并继续编辑。
 
-在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签页沿用原标签页的启动目录，之后在Shell中执行的`cd`不影响它。
+在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。在Shell中执行`cd`后，新建标签页、分屏和程序窗口都会沿用切换后的目录。
 
 在**设置→终端→启动**中，可以分别选择是否恢复上次布局、记住窗口大小和位置，以及默认显示会话和文件。**恢复默认布局**会保留一个终端，其他会话继续在后台运行。
 

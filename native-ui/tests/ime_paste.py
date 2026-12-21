@@ -1,13 +1,65 @@
 """Verify CJK clipboard data and the next typed key at a real X11 PTY."""
 
+import json
 import unittest
 from pathlib import Path
 
+from editor import clipboard
 from flow import Desktop, wait, x
 from primary import put
+from selection import click
 
 
 class Paste(Desktop):
+    def terminal_keys(self, **options):
+        config = Path.home() / ".config/gladterm/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps(options))
+        self.addCleanup(config.unlink, missing_ok=True)
+        self.start(
+            "sh",
+            "-ec",
+            r"""stty raw -echo
+            : >keys
+            printf '\033[?2004hSelection\r\n'
+            exec tee keys""",
+        )
+        wait("selectable text", lambda: "Selection" in self.raw())
+        self.enterContext(self.window())
+        click(2, 0, 2)
+        put("clipboard", "unchanged")
+        return Path.home() / "keys"
+
+    def test_ctrl_c_and_v_default_to_terminal_input(self):
+        path = self.terminal_keys()
+        x("key", "ctrl+c", "ctrl+v")
+        wait("ordinary control bytes", lambda: path.read_bytes() == b"\x03\x16")
+        self.assertEqual(clipboard(), "unchanged")
+        click(2, 0, 2)
+        x("key", "ctrl+shift+c")
+        wait("classic copy", lambda: clipboard() == "Selection")
+
+    def test_ctrl_c_copies_only_with_a_selection(self):
+        path = self.terminal_keys(ctrl_c_copy=True)
+        x("key", "ctrl+c")
+        wait("copy", lambda: clipboard() == "Selection")
+        click(2, 2, 1)
+        x("key", "ctrl+c", "ctrl+v")
+        wait("interrupt and literal Ctrl+V", lambda: path.read_bytes() == b"\x03\x16")
+
+    def test_ctrl_v_keeps_bracketed_paste_and_ctrl_c_interrupts(self):
+        path = self.terminal_keys(ctrl_v_paste=True)
+        x("key", "ctrl+c")
+        wait("interrupt with a selection", lambda: path.read_bytes() == b"\x03")
+        put("clipboard", "unsafe\x1b[201~\n")
+        x("key", "ctrl+v", "z")
+        wait("unsafe paste blocked", lambda: path.read_bytes() == b"\x03z")
+        wait("key echoed", lambda: "z" in self.raw())
+        put("clipboard", "甲\r\n乙")
+        x("key", "ctrl+v")
+        expected = "\x03z\x1b[200~甲\n乙\x1b[201~".encode()
+        wait("no implicit Enter", lambda: path.read_bytes() == expected)
+
     def test_multiline_without_enter(self):
         path = Path.home() / "paste"
         self.start(
@@ -16,7 +68,7 @@ class Paste(Desktop):
             r"""stty raw -echo
             : >paste
             printf '\033[?2004h'
-            exec tee paste >/dev/null""",
+            exec tee paste""",
         )
         wait("bracketed mode", lambda: "bracketed" in self.frame()["modes"])
         with self.window():
@@ -24,6 +76,7 @@ class Paste(Desktop):
             x("key", "ctrl+shift+v")
             paste = "\x1b[200~甲\n乙\x1b[201~".encode()
             wait("bracketed CJK", lambda: path.read_bytes() == paste)
+            wait("paste echoed", lambda: "乙" in self.raw())
             x("key", "z")
             wait("typing resumed", lambda: path.read_bytes().endswith(b"z"))
             self.assertEqual(path.read_bytes(), paste + b"z")

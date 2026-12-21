@@ -1,0 +1,368 @@
+//! Selections use physical rows from the oldest retained row, while rendering
+//! and application mouse protocols continue to use viewport coordinates.
+use super::{Cell, Client, Drag, Frame, Grid, Run, Span};
+use crate::wire::Transcript;
+use gpui::{AppContext, ClipboardItem, Context};
+use std::{collections::BTreeMap, ops::Range, rc::Rc, sync::Arc};
+
+impl Frame {
+    fn top(&self) -> usize {
+        self.history.saturating_sub(self.offset)
+    }
+
+    pub(super) fn absolute(&self, (row, col): Cell) -> Cell {
+        (self.top() + row, col)
+    }
+}
+
+// Only endpoints need cell data. Lines between them can be retained as
+// plain text, without the per-glyph style runs of a busy terminal.
+enum Row {
+    Cells(Arc<[Run]>, bool),
+    Text(String, bool),
+}
+
+#[derive(Default)]
+pub(super) struct Saved {
+    rows: BTreeMap<usize, Row>,
+}
+
+fn columns((a, b): Span, row: usize, width: usize) -> Range<usize> {
+    let ((y0, x0), (y1, x1)) = (a.min(b), a.max(b));
+    if !(y0..=y1).contains(&row) {
+        return 0..0;
+    }
+    (if row == y0 { x0 } else { 0 })..(if row == y1 { x1 + 1 } else { width })
+}
+
+fn append(text: &mut String, runs: &[Run], range: Range<usize>) {
+    let mut column = range.start;
+    for Run(x, s, _, _, _, width, _) in runs {
+        if x + width <= range.start || *x >= range.end {
+            continue;
+        }
+        text.extend(std::iter::repeat_n(' ', x.saturating_sub(column)));
+        if s.is_ascii() && s.len() == *width {
+            text.push_str(&s[range.start.saturating_sub(*x)..(range.end - x).min(*width)]);
+        } else {
+            text.push_str(s);
+        }
+        column = x + width;
+    }
+}
+
+impl Grid {
+    pub(super) fn clear_selection(&mut self) {
+        self.anchor = None;
+        self.drag = None;
+        self.selection = None;
+        self.saved = None;
+    }
+
+    pub(super) fn follow_selection(&mut self, old: &Frame, new: &Frame) {
+        let Some((a, b)) = self.selection.or_else(|| self.anchor.map(Drag::anchor)) else {
+            return;
+        };
+        if old.cols != new.cols
+            || old.rows != new.rows
+            || new.history < old.history
+            || old.mode("alt") != new.mode("alt")
+        {
+            return self.clear_selection();
+        }
+        let from = old.top();
+        let to = new.top();
+        let selected = a.0.min(b.0)..=a.0.max(b.0);
+        // Keep a selection when unrelated rows redraw. Never copy a changed
+        // line under an old highlight, including a changed soft wrap.
+        for row in (from.max(to)..from.min(to) + old.rows).filter(|r| selected.contains(r)) {
+            if old.lines[row - from] != new.lines[row - to]
+                || old.wraps.contains(&(row - from)) != new.wraps.contains(&(row - to))
+            {
+                return self.clear_selection();
+            }
+        }
+        if from == to {
+            return;
+        }
+        let saved = self.saved.get_or_insert_with(Default::default);
+        let mut saved = saved.borrow_mut();
+        let anchor = self.anchor.map(Drag::anchor).unwrap_or((a, b));
+        for (i, runs) in old.lines.iter().enumerate() {
+            let row = from + i;
+            if (to..to + new.rows).contains(&row) {
+                continue;
+            }
+            let wrap = old.wraps.contains(&i);
+            let line = if [a.0, b.0, anchor.0.0, anchor.1.0].contains(&row) {
+                Row::Cells(runs.clone(), wrap)
+            } else {
+                let mut text = String::new();
+                append(&mut text, runs, 0..old.cols);
+                Row::Text(text, wrap)
+            };
+            saved.rows.insert(row, line);
+        }
+        for row in to..to + new.rows {
+            if let Some(Row::Cells(runs, wrap)) = saved.rows.remove(&row)
+                && selected.contains(&row)
+                && (new.lines[row - to] != runs || new.wraps.contains(&(row - to)) != wrap)
+            {
+                drop(saved);
+                return self.clear_selection();
+            }
+        }
+        // Wheel updates can arrive without a pointer event. Extend the drag
+        // to the content now under the stationary pointer until mouse-up.
+        if let Some(drag) = self.drag {
+            self.selection = drag.selection(new, self.metrics, self.pointer);
+        }
+    }
+
+    pub(super) fn range(&self, frame: &Frame, row: usize) -> Range<usize> {
+        let Some(span) = self.selection else {
+            return 0..0;
+        };
+        let mut range = columns(span, frame.top() + row, frame.cols);
+        // Touching any cell of a multi-cell grapheme selects the entire span.
+        for Run(x, text, _, _, _, width, _) in frame.lines[row].iter() {
+            if *width > 1
+                && (!text.is_ascii() || text.len() != *width)
+                && *x < range.end
+                && x + width > range.start
+            {
+                range.start = range.start.min(*x);
+                range.end = range.end.max(x + width);
+            }
+        }
+        range
+    }
+
+    pub(super) fn selected(&self, frame: &Frame) -> Option<String> {
+        let saved = self.saved.as_ref().map(|s| s.borrow());
+        Self::collect(frame, self.selection?, frame.top(), saved.as_deref())
+    }
+
+    pub(super) fn span_text(frame: &Frame, span: Span) -> String {
+        // Word hints are always relative to the visible frame.
+        Self::collect(frame, span, 0, None).unwrap()
+    }
+
+    fn collect(frame: &Frame, (a, b): Span, top: usize, saved: Option<&Saved>) -> Option<String> {
+        let mut text = String::new();
+        let end = a.0.max(b.0);
+        for row in a.0.min(b.0)..=end {
+            let at = text.len();
+            let range = columns((a, b), row, frame.cols);
+            let wrap = if (top..top + frame.rows).contains(&row) {
+                append(&mut text, &frame.lines[row - top], range);
+                frame.wraps.contains(&(row - top))
+            } else {
+                match saved?.rows.get(&row)? {
+                    Row::Cells(runs, wrap) => {
+                        append(&mut text, runs, range);
+                        *wrap
+                    }
+                    Row::Text(line, wrap) => {
+                        text.push_str(line);
+                        *wrap
+                    }
+                }
+            };
+            if row == end || !wrap {
+                text.truncate(at + text[at..].trim_end_matches(' ').len());
+                if row < end {
+                    text.push('\n');
+                }
+            }
+        }
+        Some(text)
+    }
+}
+
+impl Saved {
+    // A scrollbar jump or a burst of wheel events can skip entire viewports.
+    // Reconstruct only skipped rows, using the emulator's own byte boundaries
+    // rather than measuring Unicode with the currently selected display font.
+    fn fill(&mut self, transcript: &Transcript, span: Span) {
+        let first = span.0.0.min(span.1.0);
+        let last = span.0.0.max(span.1.0);
+        let mut wraps = transcript.wraps.iter().peekable();
+        let mut row = 0;
+        for (i, (_, line)) in transcript.lines.iter().enumerate() {
+            let mut start = 0;
+            loop {
+                let wrap = wraps.peek().is_some_and(|(index, _)| *index == i);
+                let end = if wrap {
+                    wraps.next().unwrap().1.min(line.len())
+                } else {
+                    line.len()
+                };
+                if row >= first
+                    && let Some(part) = line.get(start..end)
+                {
+                    self.rows
+                        .entry(row)
+                        .or_insert_with(|| Row::Text(part.into(), wrap));
+                }
+                if row >= last {
+                    return;
+                }
+                row += 1;
+                if !wrap {
+                    break;
+                }
+                start = end;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Destination {
+    Primary,
+    Clipboard,
+    CopyAndClear,
+}
+
+impl Client {
+    fn publish_selection(&mut self, dest: Destination, text: String, cx: &mut Context<Self>) {
+        let item = ClipboardItem::new_string(text);
+        if matches!(dest, Destination::Primary) {
+            cx.write_to_primary(item);
+        } else {
+            cx.write_to_clipboard(item);
+            if matches!(dest, Destination::CopyAndClear) {
+                self.grid.clear_selection();
+            }
+            self.status("Copied terminal selection.", cx);
+        }
+    }
+
+    pub(super) fn copy_selection(&mut self, dest: Destination, cx: &mut Context<Self>) {
+        let Some(span) = self.grid.selection else {
+            return;
+        };
+        if let Some(text) = self.grid.selected(&self.frame) {
+            return self.publish_selection(dest, text, cx);
+        }
+        let Some(saved) = &self.grid.saved else {
+            return;
+        };
+        let weak = Rc::downgrade(saved);
+        let seq = self.frame.seq;
+        let path = self.route.path().to_owned();
+        let instance = self.view.instance.clone();
+        let id = self.view.id;
+        let read = cx.background_spawn(async move { Transcript::load(&path, &instance, id).await });
+        cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |page, cx| {
+                let Some(saved) = &page.grid.saved else {
+                    return;
+                };
+                if page.grid.selection != Some(span) || !weak.ptr_eq(&Rc::downgrade(saved)) {
+                    return;
+                }
+                let transcript = match result {
+                    Ok(t) if t.seq == seq || t.seq == page.frame.seq => t,
+                    Ok(_) => {
+                        return page.status("Output changed. Select the text again.", cx);
+                    }
+                    Err(e) => return page.status(e.to_string(), cx),
+                };
+                saved.borrow_mut().fill(&transcript, span);
+                if let Some(text) = page.grid.selected(&page.frame) {
+                    page.publish_selection(dest, text, cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grid::{X, Y, tests::frame};
+    use gpui::{point, px};
+
+    #[test]
+    fn stationary_drag_survives_wheel_and_keeps_wide_cells_and_soft_wraps() {
+        let mut old = frame();
+        old.history = 1;
+        old.offset = 1;
+        let mut next = old.clone();
+        next.offset = 0;
+        next.wraps.clear();
+        next.lines.rotate_left(1);
+        let anchor = Drag::Text((0, 3));
+        let mut g = Grid {
+            anchor: Some(anchor),
+            drag: Some(anchor),
+            ..Grid::default()
+        };
+        g.pointer = point(px(X + g.metrics.cw * 2.), px(Y + g.metrics.ch));
+        g.invalidate(&old, &next);
+        assert_eq!(g.selected(&next).as_deref(), Some("中e\u{301} go\nho"));
+        assert_eq!(g.range(&next, 0), 0..6);
+        assert_eq!(g.range(&next, 1), 0..2);
+        g.drag = None;
+        g.invalidate(&next, &old);
+        assert_eq!(g.range(&old, 0), 2..6);
+        assert_eq!(g.selected(&old).as_deref(), Some("中e\u{301} go\nho"));
+        let mut changed = old.clone();
+        changed.lines[0] = vec![].into();
+        g.invalidate(&old, &changed);
+        assert!(g.selection.is_none() && g.anchor.is_none() && g.saved.is_none());
+    }
+
+    #[test]
+    fn shift_anchor_retains_both_directions_across_a_page_jump() {
+        let mut past = frame();
+        past.history = 5;
+        past.offset = 5;
+        let mut live = past.clone();
+        live.offset = 0;
+        let anchor = Drag::Text(live.absolute((0, 3)));
+        let mut g = Grid {
+            anchor: Some(anchor),
+            ..Grid::default()
+        };
+        g.invalidate(&live, &past);
+        let end = point(px(X + g.metrics.cw), px(Y + g.metrics.ch * 2.));
+        g.selection = anchor.selection(&past, g.metrics, end);
+        assert!(g.selected(&past).is_none());
+        let transcript = Transcript {
+            seq: 1,
+            offset: 5,
+            lines: vec![
+                (5, "go中e\u{301} go".into()),
+                (3, "home".into()),
+                (2, "中e\u{301} go".into()),
+                (0, "go中e\u{301} go".into()),
+                (0, "home".into()),
+            ],
+            wraps: vec![(0, 8), (2, "中e\u{301} ".len()), (3, 8)],
+        };
+        g.saved
+            .as_ref()
+            .unwrap()
+            .borrow_mut()
+            .fill(&transcript, g.selection.unwrap());
+        assert_eq!(
+            g.selected(&past).as_deref(),
+            Some("ome\n中e\u{301} go\ngo中")
+        );
+        g.invalidate(&past, &live);
+        assert_eq!(g.range(&live, 0), 0..4);
+        assert_eq!(
+            g.selected(&live).as_deref(),
+            Some("ome\n中e\u{301} go\ngo中")
+        );
+        let mut cleared = live.clone();
+        cleared.history = 0;
+        g.invalidate(&live, &cleared);
+        assert!(g.anchor.is_none() && g.selection.is_none() && g.saved.is_none());
+    }
+}

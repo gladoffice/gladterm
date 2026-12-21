@@ -265,7 +265,7 @@ fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
     let mut lines = blocks.each_ref().map(|_| Line::default());
     markdown::tables(&blocks, &mut lines);
     let line = &lines[2];
-    let Some(Gutter::Table(columns)) = line.gutter else {
+    let Some(Gutter::Table(columns, _)) = line.gutter else {
         panic!("no table")
     };
     assert_eq!(columns[..3], [Left, Center, Right]);
@@ -707,5 +707,165 @@ fn chat_projection_cost() {
     for (name, mut times) in ["reparse", "reuse"].into_iter().zip(samples) {
         times.sort_unstable();
         println!("{name}: p50 {} ns p95 {} ns", times[199], times[379]);
+    }
+}
+
+fn link_texts(block: &Block) -> Vec<String> {
+    block
+        .links
+        .iter()
+        .map(|link| {
+            let (a, b) = link.bounds();
+            block.text.chars().skip(a).take(b - a).collect()
+        })
+        .collect()
+}
+
+#[test]
+fn chat_paths_distinguish_locations_from_prose_and_uris() {
+    use crate::worker::chat_path;
+    for (text, path, line, col) in [
+        ("./", "./", 1, 0),
+        ("../", "../", 1, 0),
+        ("~/", "~/", 1, 0),
+        ("./build", "./build", 1, 0),
+        ("../Read me.md", "../Read me.md", 1, 0),
+        ("~/My Files/a.txt", "~/My Files/a.txt", 1, 0),
+        ("/tmp", "/tmp", 1, 0),
+        ("/tmp/logs/", "/tmp/logs/", 1, 0),
+        ("/etc/hosts", "/etc/hosts", 1, 0),
+        ("src/模块.rs:12:3", "src/模块.rs", 12, 2),
+        ("src/模块.rs:12", "src/模块.rs", 12, 0),
+        ("src/模块.rs#L1-L5", "src/模块.rs", 1, 0),
+        ("README.md", "README.md", 1, 0),
+        ("Makefile:8", "Makefile", 8, 0),
+    ] {
+        assert_eq!(chat_path(text), Some((path, line, col)), "{text}");
+    }
+    for word in [
+        "and/or",
+        "read/write",
+        "3/5",
+        "2026/12/21",
+        "1.2.3",
+        "...",
+        "/model",
+        "a / b",
+        "example.com",
+        "127.0.0.1:8000",
+        "ssh://example.org/src/main.rs",
+        "file:///tmp/x",
+        "https://example.org/a.rs:2",
+        "src/file.rs:0",
+        "src/file.rs:4:0",
+        "src/file.rs#L5-L4",
+        "src/file.rs#L0",
+        "src/file.rs?key",
+        "src/file.rs:3:2:1",
+        "src/file.rs.",
+        "~/foo/:7",
+        "src/a\nb.rs",
+        "src/\u{202e}a.rs",
+    ] {
+        assert!(chat_path(word).is_none(), "{word}");
+    }
+}
+
+#[test]
+fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
+    let source = "🙂 **README.md**、`src/中文.rs:12:3`, “~/My Files/test.txt” and [source](src/main.rs#L1-L5)。";
+    let block = paragraph(source.into(), "body");
+    let shown = markdown::project(&block).unwrap().display.unwrap();
+    for b in [&block, &shown] {
+        assert_eq!(
+            link_texts(b),
+            [
+                "README.md",
+                "src/中文.rs:12:3",
+                "~/My Files/test.txt",
+                "src/main.rs#L1-L5"
+            ]
+        );
+    }
+    assert_eq!(
+        shown.text,
+        "🙂 README.md、src/中文.rs:12:3, “~/My Files/test.txt” and source  src/main.rs#L1-L5。"
+    );
+    assert_eq!(block.text, source);
+    let source = "See [file](<src/my file.rs:3>) and `./logs/latest build`";
+    let block = paragraph(source.into(), "body");
+    let shown = markdown::project(&block).unwrap().display.unwrap();
+    assert_eq!(
+        link_texts(&shown),
+        ["src/my file.rs:3", "./logs/latest build"]
+    );
+}
+
+#[test]
+fn plain_chat_links_exclude_delimiters_and_do_not_split_url_paths() {
+    let text = "到 https://example.org/src/中文.rs?goto=src/file.rs#L5。See (https://example.org/Rust_(语言)), 'src/my file.ts', \"/tmp/a b.rs\" and ../notes.txt!";
+    let block = paragraph(text.into(), "body");
+    assert_eq!(
+        link_texts(&block),
+        [
+            "https://example.org/src/中文.rs?goto=src/file.rs#L5",
+            "https://example.org/Rust_(语言)",
+            "src/my file.ts",
+            "/tmp/a b.rs",
+            "../notes.txt",
+        ]
+    );
+    assert_eq!(block.text, text);
+}
+
+#[test]
+fn table_links_follow_displayed_cells_after_markdown_projection() {
+    let blocks = [
+        "| File | URL |",
+        "| --- | --- |",
+        "| `src/main.rs:5` | https://example.test/ |",
+    ]
+    .map(|s| paragraph(s.into(), "body"));
+    let mut lines = blocks.each_ref().map(|_| Line::default());
+    markdown::tables(&blocks, &mut lines);
+    let shown = lines[2].display.as_ref().unwrap();
+    let targets: Vec<_> = shown
+        .links
+        .iter()
+        .map(|link| {
+            let (start, end) = link.bounds();
+            &shown.text[start..end]
+        })
+        .collect();
+    assert_eq!(targets, ["src/main.rs:5", "https://example.test/"]);
+}
+
+#[test]
+fn markdown_tables_keep_web_addresses_visible_in_their_own_column() {
+    let doc = message(&[
+        "| 名称 | URL | 分类 |",
+        "|---|---|---|",
+        "| 百度 | https://www.baidu.com | 搜索 |",
+        "| **GitHub** | [repo](https://github.com) | 开发 |",
+        "| OpenAI | <https://openai.com> | 人工智能 |",
+    ]);
+    let lines = Painter::default().chat(&doc);
+    let Some(Gutter::Table(_, widths)) = lines[0].gutter else {
+        panic!("no table")
+    };
+    assert!(widths[1] > widths[0]);
+    for (i, url) in [
+        "https://www.baidu.com",
+        "https://github.com",
+        "https://openai.com",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let row = &lines[i + 2];
+        assert_eq!(row.gutter, lines[0].gutter);
+        let b = row.display.as_ref().unwrap();
+        assert_eq!(link_texts(b), [url]);
+        assert_eq!(b.text.split('\t').count(), 3);
     }
 }

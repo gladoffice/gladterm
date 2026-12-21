@@ -1,10 +1,13 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
+mod queue;
 use crate::feed::Review;
 use crate::i18n::{msg, tr};
+use crate::platform::transcript::QueueBookmark;
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
+use queue::Sent;
 use std::collections::VecDeque;
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
@@ -438,7 +441,7 @@ pub(crate) struct Chat {
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
-    sent: VecDeque<(usize, String)>,
+    sent: VecDeque<Sent>,
     pending: Option<Task<()>>,
 }
 impl Chat {
@@ -530,11 +533,25 @@ impl Chat {
             self.sending = false;
             return Err(reason);
         }
-        self.sent.push_back((index, text));
+        self.remember(index, text);
         if self.sent.len() > 32 {
             self.sent.pop_front();
         }
         Ok(())
+    }
+
+    fn remember(&mut self, index: usize, text: String) {
+        // A replay can rewind the submission count. Never let a cached
+        // earlier turn win a lookup for a re-used position.
+        self.sent
+            .truncate(self.sent.partition_point(|s| s.index < index));
+        self.sent.push_back(Sent {
+            index,
+            links: crate::worker::chat_links(&text),
+            text,
+            bookmark: None,
+            withdrawn: false,
+        });
     }
 
     fn populate(&self, doc: &mut Screen) {
@@ -543,11 +560,19 @@ impl Chat {
                 .id
                 .strip_prefix("user-")
                 .and_then(|s| s.parse::<usize>().ok())
-                && let Some((_, text)) = self.sent.iter().find(|(n, _)| *n == i)
+                && let Some(sent) = self.sent.iter().find(|s| s.index == i)
             {
-                doc.blocks[section.start].text.clone_from(text);
+                let block = &mut doc.blocks[section.start];
+                if sent.withdrawn {
+                    block.text = msg("Not sent   ·   {}", &[&sent.text]);
+                    block.links = crate::worker::chat_links(&block.text);
+                } else {
+                    block.text.clone_from(&sent.text);
+                    block.links.clone_from(&sent.links);
+                }
             }
         }
+        crate::worker::limit_links(doc);
     }
 }
 
@@ -615,6 +640,15 @@ impl Client {
         } else if !state.idle || state.prompts > 0 {
             chat.starting = None;
         }
+        if state.prompts < chat.state.prompts {
+            // A reloaded stream lost part of its tail. Do not assign an old
+            // message to the next terminal submission or clear an unsent draft.
+            chat.sent.retain(|s| s.index < state.prompts);
+            if chat.sending {
+                chat.pending = None;
+                chat.sending = false;
+            }
+        }
         chat.state = state;
         // Direct transcripts already contain the user's text. On reload,
         // a different slice of history can reuse the same prompt numbers.
@@ -631,7 +665,7 @@ impl Client {
         if let Some(chat) = &mut self.chat
             && chat.sending
             && chat.pending.is_none()
-            && chat.sent.back().is_some_and(|(_, sent)| sent == text)
+            && chat.sent.back().is_some_and(|s| s.text == text)
         {
             chat.sent.pop_back();
             chat.sending = false;
@@ -644,11 +678,11 @@ impl Client {
         let chat = self.chat.as_mut().unwrap();
         if chat.sending
             && chat.pending.is_none()
-            && let Some((n, text)) = chat.sent.back()
-            && chat.state.prompts > *n
+            && let Some(sent) = chat.sent.back()
+            && chat.state.prompts > sent.index
         {
             chat.sending = false;
-            self.conversation.clear_sent_draft(text, cx);
+            self.conversation.clear_sent_draft(&sent.text, cx);
             let notice = if chat.harness.is_acp() {
                 "Sent   ·   F6   Diagnostics"
             } else {
@@ -861,7 +895,7 @@ impl Client {
         let sending = matches!(cmd, acp::Command::Prompt { .. });
         if let acp::Command::Prompt { after, text } = &cmd {
             chat.sending = true;
-            chat.sent.push_back((*after, text.clone()));
+            chat.remember(*after, text.clone());
         }
         chat.exiting = matches!(cmd, acp::Command::Exit { .. });
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
@@ -974,9 +1008,11 @@ impl Client {
         target: &crate::Foreground,
         revision: &Review,
     ) -> Result<async_channel::Receiver<crate::wire::Response>, String> {
-        let local = self.feed.as_ref().unwrap().local_path();
         if let Review::Log(r) = revision
-            && local.is_none()
+            && self
+                .chat
+                .as_ref()
+                .is_some_and(|c| matches!(c.harness.detector, Detector::Native(_)))
         {
             self.view
                 .chat_input(data, self.frame.seq, target.clone(), *r)
@@ -1025,10 +1061,18 @@ impl Client {
             data.push(b'\r');
         }
         let viewport = matches!(revision, Review::Viewport(_));
-        let write = if intent == Intent::Message
+        let follow_up = intent == Intent::Message
             && !chat.state.idle
-            && matches!(chat.harness.detector, Detector::Native(Harness::Claude))
+            && matches!(chat.harness.detector, Detector::Native(Harness::Claude));
+        let bookmark = if follow_up
+            && matches!(revision, Review::Log(_))
+            && self.feed.as_ref().is_some_and(|f| f.local_path().is_some())
         {
+            QueueBookmark::capture(target.group)
+        } else {
+            None
+        };
+        let write = if follow_up {
             self.view
                 .claude_follow_up(data, target.clone(), &self.frame, revision.clone())
         } else {
@@ -1083,7 +1127,10 @@ impl Client {
                     return;
                 }
                 match chat.record_pty_write(received, index, text) {
-                    Ok(()) => this.finish_send(cx),
+                    Ok(()) => {
+                        chat.sent.back_mut().unwrap().bookmark = bookmark;
+                        this.finish_send(cx);
+                    }
                     Err(reason) => this.status(reason, cx),
                 }
                 cx.notify();
@@ -1150,7 +1197,7 @@ mod tests {
     #[test]
     fn handing_over_input_cannot_assign_a_draft_to_the_next_terminal_prompt() {
         let mut chat = Chat::new("codex", None).unwrap();
-        chat.sent.push_back((0, "Previous turn".into()));
+        chat.remember(0, "Previous turn".into());
         chat.sending = true;
         chat.pending = Some(Task::ready(()));
         chat.leave_pty_chat();
@@ -1162,7 +1209,41 @@ mod tests {
         chat.leave_pty_chat();
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
-        assert_eq!(chat.sent[0].1, "Previous turn");
+        assert_eq!(chat.sent[0].text, "Previous turn");
+    }
+
+    #[test]
+    fn reusing_a_turn_after_replay_shows_the_new_submission() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        for (index, text) in [
+            (0, "first"),
+            (1, "old"),
+            (2, "stale"),
+            (1, "新的追问：src/main.rs:2"),
+        ] {
+            chat.record_pty_write(Ok(Ok(Default::default())), index, text.into())
+                .unwrap();
+        }
+        let (worker, results) = crate::worker::Worker::start("claude").unwrap();
+        worker
+            .enqueue(crate::worker::Request {
+                initial: true,
+                records: vec![serde_json::json!({"event":"submitted","session_id":"fixture"}); 3],
+            })
+            .unwrap();
+        let mut doc = results.recv_blocking().unwrap().unwrap().reply;
+        chat.populate(&mut doc);
+        let visible: Vec<_> = doc
+            .sections
+            .iter()
+            .filter(|s| s.id.starts_with("user-"))
+            .map(|s| doc.blocks[s.start].text.as_str())
+            .collect();
+        assert_eq!(doc.blocks[doc.sections[1].start].links.len(), 1);
+        assert_eq!(
+            visible,
+            ["first", "新的追问：src/main.rs:2", tr("Sent from terminal")]
+        );
     }
 
     #[test]

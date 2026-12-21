@@ -6,7 +6,7 @@ fn snapshot(base: &Path) -> Snapshot {
     fs::create_dir(&root).unwrap();
     Snapshot {
         root,
-        dir: base.join("private"),
+        dir: base.join(CONTENT.dir),
         format: CONTENT,
     }
 }
@@ -21,7 +21,7 @@ fn literal_filters_keep_unicode_equivalents_and_cross_block_matches() {
     let source = format!("{}窗口缩放\nfoo KeY ſigma ΔΈΛΤΑ\n", "x".repeat(65535));
     fs::write(&file, source).unwrap();
     fs::write(&other, "xx").unwrap();
-    assert_eq!(create(&index, &cancel).unwrap().entries, 2);
+    assert_eq!(create(&index, &[], false, &cancel).unwrap().entries, 2);
     for term in ["窗口缩放", "x窗口", "缩", "FOO", "key", "SIGMA", "δέλτα"] {
         let filter = load(&index, term, false, &cancel).unwrap().unwrap();
         assert!(!filter.contains(&file.metadata().unwrap()), "{term}");
@@ -56,7 +56,7 @@ fn private_signatures_exclude_sensitive_paths_and_leave_utf16_live() {
     let path = index.root.join("private-filename");
     fs::write(&path, "private-body").unwrap();
     symlink(path, index.root.join("link")).unwrap();
-    let stats = create(&index, &cancel).unwrap();
+    let stats = create(&index, &[], false, &cancel).unwrap();
     assert_eq!(stats.entries, 1);
     let encoded = fs::read(index.path()).unwrap();
     assert_eq!(stats.bytes, encoded.len() as u64);
@@ -74,16 +74,122 @@ fn cancelled_rebuild_keeps_the_index_and_corruption_disables_exclusions() {
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     fs::write(index.root.join("sample"), "body text").unwrap();
-    create(&index, &cancel).unwrap();
+    create(&index, &[], false, &cancel).unwrap();
     let mut bytes = fs::read(index.path()).unwrap();
     let stopped = AtomicBool::new(true);
     assert_eq!(
-        create(&index, &stopped).unwrap_err().kind(),
+        create(&index, &[], false, &stopped).unwrap_err().kind(),
         io::ErrorKind::Interrupted
     );
     assert_eq!(fs::read(index.path()).unwrap(), bytes);
     assert!(load(&index, "body", false, &stopped).is_err());
     *bytes.last_mut().unwrap() ^= 1;
     fs::write(index.path(), bytes).unwrap();
-    assert!(load(&index, "body", false, &cancel).unwrap().is_none());
+    assert_eq!(
+        load(&index, "body", false, &cancel).err().unwrap().kind(),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
+    use inotify::{Inotify, WatchMask};
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    let unchanged = index.root.join("same");
+    let changed = index.root.join("changed");
+    let deleted = index.root.join("deleted");
+    fs::write(&unchanged, "leave me alone").unwrap();
+    fs::write(&changed, "before").unwrap();
+    fs::write(&deleted, "old").unwrap();
+    let stats = create(&index, &[], false, &cancel).unwrap();
+    assert_eq!(
+        super::super::storage::list_in(temp.path()).unwrap(),
+        [(index.root.clone(), true, stats)]
+    );
+    let id = index.path().metadata().unwrap().ino();
+    let mut watch = Inotify::init().unwrap();
+    watch.watches().add(&unchanged, WatchMask::OPEN).unwrap();
+    assert_eq!(create(&index, &[], true, &cancel).unwrap(), stats);
+    assert_eq!(index.path().metadata().unwrap().ino(), id);
+
+    fs::write(&changed, "changed content").unwrap();
+    fs::remove_file(deleted).unwrap();
+    let added = index.root.join("new");
+    fs::write(&added, "new").unwrap();
+    assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
+    assert_ne!(index.path().metadata().unwrap().ino(), id);
+    assert!(
+        matches!(watch.read_events(&mut [0;1024]),Err(error) if error.kind()==io::ErrorKind::WouldBlock)
+    );
+    let absent = load(&index, "unrelated", false, &cancel).unwrap().unwrap();
+    for path in [&unchanged, &added, &changed] {
+        assert!(absent.contains(&path.metadata().unwrap()));
+    }
+    let fresh = load(&index, "changed", false, &cancel).unwrap().unwrap();
+    assert!(!fresh.contains(&changed.metadata().unwrap()));
+}
+
+#[test]
+fn refresh_drops_excluded_subtrees_and_counts_hard_links_independently() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    let exclude = index.root.join("draft");
+    let public = index.root.join("drafts");
+    fs::create_dir(&exclude).unwrap();
+    fs::create_dir(&public).unwrap();
+    let secret = exclude.join("private");
+    let linked = public.join("source");
+    fs::write(&secret, "unpublished").unwrap();
+    fs::write(&linked, "visible").unwrap();
+    fs::hard_link(&linked, exclude.join("copy")).unwrap();
+    let scope = std::slice::from_ref(&exclude);
+    assert_eq!(create(&index, scope, false, &cancel).unwrap().entries, 1);
+    assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
+    assert_eq!(create(&index, scope, true, &cancel).unwrap().entries, 1);
+    let result = load(&index, "unrelated", false, &cancel).unwrap().unwrap();
+    assert!(result.contains(&linked.metadata().unwrap()));
+    assert!(!result.contains(&secret.metadata().unwrap()));
+    assert_eq!(
+        create(&index, std::slice::from_ref(&index.root), true, &cancel)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    index.remove().unwrap();
+    assert_eq!(
+        create(&index, &[], true, &cancel).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    assert!(!index.path().exists());
+}
+
+#[test]
+fn refresh_never_reuses_a_damaged_snapshot_or_replaced_root() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    fs::write(index.root.join("input"), "stable").unwrap();
+    create(&index, &[], false, &cancel).unwrap();
+    let file = index.path();
+    let original = fs::read(&file).unwrap();
+    let mut damaged = original.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    fs::write(&file, &damaged).unwrap();
+    assert_eq!(
+        create(&index, &[], true, &cancel).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(fs::read(&file).unwrap(), damaged);
+    fs::write(&file, &original).unwrap();
+    fs::rename(&index.root, temp.path().join("moved")).unwrap();
+    fs::create_dir(&index.root).unwrap();
+    fs::write(index.root.join("other"), "new root").unwrap();
+    assert_eq!(
+        create(&index, &[], true, &cancel).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(fs::read(&file).unwrap(), original);
 }

@@ -963,7 +963,7 @@ mod tests {
     fn unusable_entries_are_skipped_one_by_one() {
         let keys = build(json!({
             "tab.new": "ctrl-shift-l",
-            "tab.search": "ctrl-shift-l",
+            "terminal.search_window": "ctrl-shift-l",
             "tab.rename": "x",
             "pane.zoom": 7,
             "pane.balance": "ctrl-alt-b",
@@ -976,7 +976,12 @@ mod tests {
         assert_eq!(bound(&keys, "ctrl-shift-r"), Some(Cmd::Rename));
         assert_eq!(bound(&keys, "ctrl-shift-z"), Some(Cmd::Zoom));
         let error = keys.error.unwrap();
-        for id in ["tab.search", "tab.rename", "pane.zoom", "pane.retired"] {
+        for id in [
+            "terminal.search_window",
+            "tab.rename",
+            "pane.zoom",
+            "pane.retired",
+        ] {
             assert_eq!(error.matches(id).count(), 1, "{error}");
         }
         assert!(!error.contains("pane.balance"), "{error}");

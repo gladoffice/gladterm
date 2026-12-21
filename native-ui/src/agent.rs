@@ -585,13 +585,7 @@ impl EventLog {
                 _ => {}
             }
         }
-        // Older links remain readable even when the most recent messages
-        // already use all the copy buttons a document can display.
-        let mut remaining = super::MAX_LINKS;
-        for block in screen.blocks.iter_mut().rev() {
-            block.links.truncate(remaining);
-            remaining -= block.links.len();
-        }
+        super::limit_links(&mut screen);
         Ok(screen)
     }
 }

@@ -4,7 +4,7 @@
 
 In a fresh local Linux shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
-- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Choose **Original prompt** to interact with the CLI from Chat. Exiting returns control to the shell.
+- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Use **F6** again to return to the CLI. Exiting returns control to the shell.
 - Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Click **Chat** to start a new ACP conversation in a separate tab using the foreground program's working directory. History, input and approvals stay in the original TUI. Return to the original tab to resume it.
 - For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
@@ -40,9 +40,21 @@ Click the status next to the agent name to see how GladTerm receives events and 
 
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
+### Read and copy tables
+
+Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.
+
+Drag across the cells and copy to paste tab-separated text into a spreadsheet. The message's **Copy** button keeps the Markdown source, including the header separator. Use **Source** to inspect partially streamed rows or a table containing unsupported formatting, such as embedded HTML.
+
+### Open links and files
+
+Click a visible HTTP or HTTPS address in Chat to open it in your default browser. Use the copy icon beside it to copy the address instead. The copy icon in a code header copies the block without its fence.
+
+For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
+
 ### Use the original prompt inside Chat
 
-In Claude Code and Codex, choose **Original prompt** in the Chat header to type in the running CLI. GladTerm shows the part of its terminal around the cursor. Drag the divider to adjust the height or double-click it to reset. Choose **Show composer** to return to your local draft, or press **F6** for the full terminal. Both views keep the same PTY and process.
+In Claude Code and Codex, **Original prompt** appears in the Chat header when the native input area is visible. Choose it to type directly in the running CLI. GladTerm shows the part of its terminal around the cursor. Drag the divider to adjust the height or double-click it to reset. Choose **Show composer** to return to your local draft, or press **F6** for the full terminal. Both views keep the same PTY and process.
 
 When a draft, a blocked prompt or a permission request prevents sending, the original prompt can appear above your draft as a preview. Click inside the preview to give the CLI keyboard focus. Opening the preview never sends text or accepts a request. Use **F6** if the preview cuts off part of a decision.
 
@@ -179,7 +191,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 ## Long conversations and search
 
-In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Use **Alt+Q** for links, paths and commit IDs. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass and choose [Search in terminal](guide/quick-select.md#choose-terminals). That view can include text hidden by Chat display hooks.
+In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Use **Alt+Q** for links, paths and commit IDs. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass or press [Ctrl+Alt+P](guide/quick-select.md#choose-terminals). That view can include text hidden by Chat display hooks.
 
 Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool cards and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 entries and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
@@ -191,9 +203,10 @@ The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) 
 
 ### Search saved Claude Code and Codex messages
 
-Press **Ctrl+Alt+F** to open **Project search**, then **Alt+3** for **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences.
+Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences.
 
-- Use **Ctrl+L** to change the project folder. Results include conversations in its subfolders. Press **Alt+A** to toggle all local projects.
+- Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
+- Press **Alt+A** to search all local projects. Press it again to return to the selected folder.
 - Use **↑** and **↓** to select a result. Press **Enter** to read the full message and **Ctrl+Shift+C** to copy it. From the list, the same shortcut copies just the excerpt. Use **Page Up** and **Page Down** to scroll a long message, **Home** and **End** to jump to its edges, and **Esc** to return to the list.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 

@@ -12,7 +12,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
-| Search tabs by label, session number or SSH destination | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
+| Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
@@ -39,7 +39,11 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
-New tabs, splits and program windows inherit the selected terminal’s workspace and launch directory when available. On Linux, GladTerm uses the current directory if the shell reports a path that matches the session leader’s working directory. A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
+New tabs, splits and program windows inherit the selected terminal’s workspace and current working directory. For example, run `cd src`, then press **Ctrl+Shift+T** to start a second shell in `src`. When a tool tab has focus, GladTerm can use the last open terminal on the window’s original host.
+
+On Linux, the host reads the session leader’s working directory directly. A child process such as a build can change directories independently. If the leader has exited or its directory is unavailable, GladTerm uses the session’s launch directory when it still exists, then the service default. An explicit starting directory takes precedence.
+
+A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
 
 ### Arrange existing views
 
@@ -186,19 +190,18 @@ On Linux, follow mode checks the foreground process group's working directory on
 
 ### Search a project
 
-Press **Ctrl+Alt+F** to open **Project search**. To change the search folder, press **Ctrl+L**, enter an absolute local path or a path starting with `~/`, then press **Tab** to return to the query.
+Press **Ctrl+Alt+F** to open **File**. Type a name or some text. GladTerm lists matching files and folders first, then matching lines inside files. Press **Alt+1** to toggle **Search filenames only**. Try `src/main` for a relative path or `*.rs` for a filename pattern.
 
-| Scope | Shortcut | What to search for |
-|---|---|---|
-| **File names** | **Alt+1** | Part of a file or folder name, a relative path such as `src/main`, or a wildcard such as `*.rs` |
-| **File contents** (default) | **Alt+2** | Text in files, including unsaved edits in this app process. For files open in segments, search uses the saved copy. Each matching line appears once. |
-| **AI conversations** | **Alt+3** | [Saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages). Press **Alt+A** to include all local projects. |
+Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or a path starting with `~/`. Press **Tab** to return to the query. The folder menu lets you keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Typing a path or picking a folder switches back to **Fixed folder**. To search [all indexed folders](index.md), press **Alt+A**. Press it again to return to one folder.
 
-For repeated searches, you can [index file names or contents locally](index.md). To change matching text in multiple files, choose **Replace** and [preview the changes](replace.md) before saving.
+- Use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`.
+- **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
+- Each matching line appears once. Search includes unsaved text from editors in this app process. For files open in segments, it uses the saved copy.
+- To [replace matching text](replace.md) in one folder, turn off **Search filenames only** and **All indexed folders**, then choose **Replace**. The preview includes only matches inside files.
 
-For either file search, use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`. **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
+Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
-Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files, jump to a match in Editor or read a message. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
+To search [saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 
 File searches stay on the selected filesystem. Choose a mounted folder directly to search it. GladTerm skips symbolic links and `.git` entries. Content search reads UTF-8 and BOM-marked UTF-16, skips binary data and reports incomplete scans if a file cannot be read or a single line exceeds 32 MiB.
 
@@ -267,7 +270,7 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads a changed file if it has no local edits. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
 
-**Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a project search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Edits and undo share unchanged sections of the document.
+**Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a file search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Edits and undo share unchanged sections of the document.
 
 For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
 
@@ -329,7 +332,7 @@ Press **T** in the list and choose **Agents**. Linux checks the foreground execu
 
 Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can generate a **Completed** alert in Inbox. Chat shows input conditions such as **Input paused** separately. **Ready** describes the agent and never grants permission to send. **Needs approval** also covers requests from Claude Code subagents, even after the main conversation has stopped. For parallel Claude Code calls, the badge can stay until the requesting agent finishes the whole group of tools. If the agent sends no batch event, the badge can stay until the turn or subagent ends. You can open Chat and read in the meantime. Sending stays paused. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
 
-To start a new shell or Chat in the same workspace and launch directory, open the desired session first, then use the [title bar launcher](#launch-a-tab-or-split). Agent launches require a local tab.
+To start a new shell or Chat in the same workspace and current directory, open the desired session first, then use the [title bar launcher](#launch-a-tab-or-split). Agent launches require a local tab.
 
 ### Read notifications
 

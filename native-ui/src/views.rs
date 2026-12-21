@@ -106,6 +106,7 @@ pub(crate) struct OpenFile {
     pub root: PathBuf,
     pub path: PathBuf,
     pub pinned: bool,
+    pub location: Option<(usize, usize)>,
 }
 impl EventEmitter<OpenFile> for Views {}
 
@@ -287,23 +288,30 @@ impl Views {
         if self.kind == Kind::Editor {
             self.open_location(self.root.clone(), path, None, 0, cx);
         } else {
-            self.request_file(path, false, cx);
+            self.request_file(path, false, None, cx);
         }
     }
 
-    fn request_file(&mut self, path: PathBuf, pinned: bool, cx: &mut Context<Self>) {
+    fn request_file(
+        &mut self,
+        path: PathBuf,
+        pinned: bool,
+        location: Option<(usize, usize)>,
+        cx: &mut Context<Self>,
+    ) {
         self.selection = Some(path.clone());
         self.multi.clear();
         cx.emit(OpenFile {
             root: self.root.clone(),
             path,
             pinned,
+            location,
         });
         cx.notify();
     }
 
     pub(crate) fn receive_file(&mut self, file: OpenFile, cx: &mut Context<Self>) {
-        self.preview_document(file.root, file.path, None, cx);
+        self.preview_document(file.root, file.path, file.location, cx);
         if file.pinned {
             self.keep_document(cx);
         }

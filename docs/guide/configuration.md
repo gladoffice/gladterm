@@ -64,10 +64,11 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and About. Switching pages preserves edits. In Appearance, Language, Fonts & layout and Terminal, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+9** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and Search. **Ctrl+0** opens About. Switching pages preserves edits. In Appearance, Language, Fonts & layout and Terminal, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. The editor follows the terminal by default. **Always use scheme background** gives both panes the window background and preserves the theme text colors. Turn it off to see each theme’s own background. [Compare the pairs offline](../color-study.html). **Edit colors** (Alt+8) includes import and export. Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
-- **About** (Ctrl+9) shows your installed version and links to the homepage, documentation and GitHub repository. Select the version number to open the releases page in your browser.
+- **Search** (Ctrl+9) lets you [manage local file indexes](index.md), exclude folders and enable automatic updates. Changes take effect immediately.
+- **About** (Ctrl+0) shows your installed version and links to the homepage, documentation and GitHub repository. Select the version number to open the releases page in your browser.
 - In **Terminal** (Ctrl+8), adjust **Wheel lines** and optionally enable **Right-click to copy or paste**. **Shift+right-click** opens the menu.
 - Choose **Cursor shape** in Terminal. **Solid block** uses the terminal background for the character under the cursor. **Hollow block** and **Vertical bar** leave the character unchanged. Programs can override the shape or hide the cursor. **Always blink** is off by default and only affects the focused terminal. The JSON keys are `cursor_shape` (`solid_block`, `hollow_block` or `vertical_bar`) and `always_blink` (a boolean).
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
@@ -103,7 +104,9 @@ In a terminal or Chat, pressing a shortcut that is unavailable shows the reason 
 
 To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. The dialog selects **Cancel** first. Press **Tab** then **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 
-In the search panel, **Ctrl+Tab** cycles through Tab search, Terminal search when available, Commands and Help. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
+In the search panel, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. Use **Ctrl+Shift+Tab** to go back.
+
+To change the shortcuts for these searches, look up `terminal.search_window` for the whole window, `terminal.find` for the current terminal or Chat, `file.search` for files and `history.search` for saved AI conversations. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
 To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
 

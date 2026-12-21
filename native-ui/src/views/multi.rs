@@ -227,7 +227,7 @@ impl Views {
         } else {
             self.multi.clear();
             if !item.is_dir && event.click_count() == 2 {
-                self.request_file(item.path.clone(), true, cx);
+                self.request_file(item.path.clone(), true, None, cx);
             } else {
                 self.choose(item.clone(), cx);
             }

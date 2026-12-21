@@ -1,4 +1,5 @@
 //! One settings window per workspace. The main window keeps its own focus and PTYs.
+mod indexes;
 mod reset;
 use super::input_menu::Host as _;
 mod search;
@@ -37,6 +38,7 @@ pub(super) enum Page {
     Plugins,
     Keys,
     Terminal,
+    Search,
     About,
 }
 
@@ -62,6 +64,7 @@ impl Page {
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
             Icon::Terminal => crate::icon!("terminal", 18.),
+            Icon::Search => div().child(crate::icons::search().size(px(18.))),
             Icon::Info => crate::icon!("info", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
         }
@@ -89,6 +92,7 @@ pub(super) struct SettingsWindow {
     pub(super) input_menu: Option<Box<super::input_menu::InputMenu>>,
     pub(super) dialog: Option<gpui::Entity<super::dialog::Dialog>>,
     search: search::Search,
+    indexes: indexes::Indexes,
     drag: TitleDrag,
     wordmark: super::welcome::Logo,
 }
@@ -200,6 +204,7 @@ impl Tabs {
                             input_menu: None,
                             dialog: None,
                             search: search::Search::new(cx),
+                            indexes: Default::default(),
                             drag: TitleDrag::Idle,
                             wordmark: Default::default(),
                         };
@@ -274,6 +279,10 @@ impl SettingsWindow {
             _ => "GladTerm · Settings",
         }));
         match page {
+            Page::Search => {
+                w.focus(&self.focus, cx);
+                self.indexes.run(None, cx);
+            }
             Page::Hosts => self.hosts.focus(w, cx),
             Page::Keys => self.focus_shortcuts(w, cx),
             Page::Appearance | Page::Language | Page::Terminal | Page::Plugins | Page::About => {
@@ -333,9 +342,12 @@ impl SettingsWindow {
                 .unwrap();
             Some(CATALOG.pages[(at + if k.modifiers.shift { n - 1 } else { 1 }) % n].id)
         } else if k.modifiers == Modifiers::control()
-            && let [n @ b'1'..=b'9'] = k.key.as_bytes()
+            && let [n @ b'0'..=b'9'] = k.key.as_bytes()
         {
-            CATALOG.pages.get(usize::from(n - b'1')).map(|p| p.id)
+            CATALOG
+                .pages
+                .get(usize::from((n - b'0' + 9) % 10))
+                .map(|p| p.id)
         } else {
             self.main
                 .read(cx)
@@ -356,6 +368,7 @@ impl SettingsWindow {
         match self.page {
             Page::Keys => self.shortcut_key(e, w, cx),
             Page::Hosts => self.host_key(e, w, cx),
+            Page::Search => self.index_key(e, w, cx),
             Page::About => {
                 if k.modifiers == Modifiers::default() && k.key == "escape" {
                     self.close(w, cx);
@@ -456,19 +469,21 @@ impl Render for SettingsWindow {
                             })),
                     )
                 })
-                .child(
-                    action(
-                        "source",
-                        self.page.source_name(),
-                        self.editor.source.is_some(),
+                .when(self.page != Page::Search, |bar| {
+                    bar.child(
+                        action(
+                            "source",
+                            self.page.source_name(),
+                            self.editor.source.is_some(),
+                        )
+                        .child(if self.page == Page::Plugins {
+                            crate::icon!("folder-open", 19.)
+                        } else {
+                            crate::icon!("code-xml", 19.)
+                        })
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
                     )
-                    .child(if self.page == Page::Plugins {
-                        crate::icon!("folder-open", 19.)
-                    } else {
-                        crate::icon!("code-xml", 19.)
-                    })
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
-                )
+                })
             });
         let title =
             toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
@@ -536,7 +551,7 @@ impl Render for SettingsWindow {
                     .child(icon.flex_none())
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .when(filtering, |d| d.child(count.to_string()))
-                    .tooltip(toolbar::tip(format!("{label}    Ctrl+{}", i + 1)))
+                    .tooltip(toolbar::tip(format!("{label}    Ctrl+{}", (i + 1) % 10)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |s, _, w, cx| s.select(page, w, cx))),
             );
@@ -576,6 +591,7 @@ impl Render for SettingsWindow {
                 card.child(super::preferences::help_text(cx, ui).child(tr(&id.spec().description)))
             });
             match section.editor() {
+                Some(Widget::Indexes) => self.indexes.render(card, cx),
                 Some(Widget::Hosts) => self.hosts.render(card, self.launchers.is_some(), cx),
                 Some(Widget::Shortcuts) => self.render_shortcuts(card, cx),
                 Some(Widget::Plugins) => match &self.plugins {

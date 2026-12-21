@@ -25,6 +25,88 @@ def user_cards():
     ]
 
 
+def new_chat(api, fixture, gate, edit):
+    """Use New → Claude Code with the stock CLI and a loopback model."""
+    fixture.RESPONSE = "Sample response."
+
+    def native_claude():
+        # The Claude logo in the native row moves with the installed CLIs.
+        image = screen()
+        return next(
+            (i for i in range(140, 370) if image.getpixel((i, 69)) == (217, 119, 87)),
+            None,
+        )
+
+    def frame():
+        return api.call("poll", id=2, after=0, wait=0)
+
+    def received(text):
+        return any(text in p for p in fixture.inputs)
+
+    def queued(text):
+        body = visible(frame())
+        return text in body and "Queued" in body
+
+    def answered():
+        rows = api.call("overview")["sessions"]
+        row = next(s for s in rows if s["id"] == 2)
+        return row["state"] == "ready" and fixture.ready()
+
+    def copied(expected):
+        wait("all three user cards", lambda: len(user_cards()) == 3)
+        rows = user_cards()
+        image = screen()
+        assert len({image.crop((35, y + 22, 370, y + 52)).tobytes() for y in rows}) == 3
+        for y, text in zip(rows, expected, strict=True):
+            click(821, y)
+            wait(f"copied {text!r}", lambda t=text: clipboard() == t)
+
+    wait("default Bash", terminal_active)
+    x("mousemove", 224, 26)
+    click(wait("Claude in New", native_claude) + 7, 70)
+    wait("new Claude Chat", lambda: chat_active() and fixture.ready(), timeout=45)
+    x("sleep", 1.3)
+    first, second, third = ("Choose a color", "Describe the sea", "Which season is next")
+    if not edit:
+        gate.set()
+        for text in [first, second, third]:
+            send(text)
+            wait("Claude received the question", lambda t=text: received(t))
+            wait("CLI answered and Chat accepts input", answered)
+            x("sleep", 0.9)
+        copied([first, second, third])
+        return
+
+    send(first)
+    wait("first question reached Claude", lambda: received(first))
+    wait("follow-up available", fixture.ready)
+    paste(second)
+    x("sleep", 1.3, "key", "Return")
+    wait("queued in Claude", lambda: queued(second))
+    wait("Chat shows the follow-up", lambda: len(user_cards()) == 2)
+    x("key", "F6")
+    wait("original terminal", terminal_active)
+    x("key", "Up")
+    wait(
+        "prompt returned for editing",
+        lambda: second in visible(frame()) and "Queued" not in visible(frame()),
+    )
+    x("key", "ctrl+e", "ctrl+u", "sleep", 0.4)
+    x("type", "--delay", "22", third)
+    wait("replacement draft", lambda: third in visible(frame()))
+    x("key", "Return")
+    wait("replacement queued", lambda: queued(third))
+    x("sleep", 0.5, "key", "F6")
+    wait("back in Chat", chat_active)
+    expected = [first, f"Not sent   ·   {second}", "Sent from terminal"]
+    copied(expected)
+    gate.set()
+    wait("Claude received only the replacement", lambda: received(third))
+    assert not received(second)
+    x("sleep", 1, "key", "F5", "sleep", 0.7)
+    copied(expected)
+
+
 def exercise(api, fixture, gate, direct):
     def frame():
         return api.call("poll", id=1, after=0, wait=0)
@@ -78,6 +160,7 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     gate = threading.Event()
     direct = "--direct" in sys.argv
+    new = "--new" in sys.argv or "--withdraw" in sys.argv
     with (
         local_agent("claude", os.environ["GLADTERM_CLAUDE"], hold_reply=gate) as (
             api,
@@ -90,11 +173,15 @@ if __name__ == "__main__":
         try:
             if direct:
                 (project / "approval-fixture.txt").write_text("sandbox")
-            exercise(api, fixture, gate, direct)
+            if new:
+                new_chat(api, fixture, gate, "--withdraw" in sys.argv)
+            else:
+                exercise(api, fixture, gate, direct)
         except Exception:
             screen().save(ROOT / f"native-ui/target/failed-busy-{direct}.png")
-            print(visible(api.call("poll", id=1, after=0, wait=0))[-950:])
+            if not new:
+                print(visible(api.call("poll", id=1, after=0, wait=0))[-950:])
             raise
         finally:
             gate.set()
-    print("Stock Claude processed two prompts in the same session.")
+    print("Stock Claude Chat prompt checks passed.")

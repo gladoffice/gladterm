@@ -342,6 +342,16 @@ impl Views {
                     views.sync_watches(cx);
                 }
                 views.rebuild_tree();
+                if preview
+                    && path == views.root
+                    && let Some(selected) = &views.selection
+                    && let Some(index) =
+                        views.tree.iter().position(|(_, row)| &row.path == selected)
+                {
+                    views
+                        .tree_scroll
+                        .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                }
                 if rescan {
                     views.scan(path, cx);
                 }

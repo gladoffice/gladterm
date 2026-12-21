@@ -160,7 +160,11 @@ impl SettingsWindow {
                         );
                         add(&spec.title, &text, Target::Section);
                     }
-                    Widget::Acp | Widget::Hosts | Widget::Plugins | Widget::Shortcuts => {
+                    Widget::Acp
+                    | Widget::Hosts
+                    | Widget::Plugins
+                    | Widget::Shortcuts
+                    | Widget::Indexes => {
                         add(&spec.title, &context, Target::Section);
                         for (index, part) in spec.parts.iter().enumerate() {
                             let (alt, target) = match (spec.widget, index) {
@@ -180,6 +184,7 @@ impl SettingsWindow {
                             add(part, alt, target);
                         }
                         match spec.widget {
+                            Widget::Indexes => {}
                             Widget::Acp => {
                                 for (i, agent) in acp::entries().iter().enumerate() {
                                     add(&agent.name, &agent.program, Target::Agent(i));
@@ -362,7 +367,7 @@ impl SettingsWindow {
         // Keep page navigation available while the search field has focus.
         if !input.focus.is_focused(w)
             || (k.modifiers.control && k.key == "tab")
-            || (k.modifiers == Modifiers::control() && matches!(k.key.as_bytes(), [b'1'..=b'9']))
+            || (k.modifiers == Modifiers::control() && matches!(k.key.as_bytes(), [b'0'..=b'9']))
         {
             return false;
         }

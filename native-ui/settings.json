@@ -41,7 +41,7 @@
     {
       "id": "terminal", "title": "Terminal", "icon": "terminal",
       "rows": [
-        { "items": ["right_click_copy_paste"] },
+        { "items": ["right_click_copy_paste", "ctrl_v_paste", "ctrl_c_copy"], "wrap": true },
         { "items": ["wheel_lines"], "top": 8 },
         { "items": ["cursor_shape"], "top": 8 },
         { "items": ["always_blink"], "top": 8 },
@@ -58,6 +58,7 @@
         { "items": ["confirm_running"], "top": 8 }
       ]
     },
+    { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
     { "id": "about", "title": "About", "icon": "info", "rows": [{ "items": ["about"] }] }
   ],
   "fields": {
@@ -99,6 +100,14 @@
     "right_click_copy_paste": {
       "title": "Right-click to copy or paste", "description": "Copy the selection and clear it, or paste when nothing is selected. Shift+right-click opens the menu.",
       "type": "checkbox", "value": "right_click_copy_paste", "keywords": "mouse clipboard context menu right click 鼠标 右键 菜单 剪贴板"
+    },
+    "ctrl_v_paste": {
+      "title": "Ctrl+V to paste", "description": "Ctrl+V pastes from the clipboard. Ctrl+Shift+V still works.",
+      "type": "checkbox", "value": "ctrl_v_paste", "keywords": "clipboard keyboard shortcut ctrl v ctrl+shift+v 粘贴 剪贴板 快捷键"
+    },
+    "ctrl_c_copy": {
+      "title": "Ctrl+C to copy when text is selected", "description": "Ctrl+Shift+C still copies. With no selection, Ctrl+C still goes to the terminal to interrupt the running program.",
+      "type": "checkbox", "value": "ctrl_c_copy", "keywords": "clipboard keyboard shortcut ctrl c ctrl+shift+c selection interrupt 复制 选区 中断 剪贴板 快捷键"
     },
     "cursor_shape": {
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",
@@ -265,6 +274,11 @@
       "title": "Plugins", "description": "Install or launch a Chat adapter.",
       "type": "plugins", "value": "plugins", "keywords": "extensions adapters 插件 扩展",
       "parts": ["Install / update…", "Paste path", "Open Chat tab", "Install plugin", "Update plugin"]
+    },
+    "indexes": {
+      "title": "Search", "description": "Manage local indexes for file names and contents.",
+      "type": "indexes", "value": "", "keywords": "disk indexing full text folders exclusion paths files 搜索 索引 全文 磁盘 目录 排除",
+      "parts": ["Local disks", "Add folder…", "Paste path", "File names", "File contents", "Build index", "Delete index", "Excluded folders", "Exclude folder…", "Update indexes automatically at low priority"]
     },
     "about": {
       "title": "GladTerm", "description": "Visit the homepage, read the documentation or check for new releases.",

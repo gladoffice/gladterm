@@ -1,0 +1,332 @@
+//! Search a fixed directory or the working folder of a running local PTY.
+use super::{Panel, Search, Tabs};
+use crate::{
+    context_menu::Actions,
+    i18n::tr,
+    tabs::tip,
+    theme::Theme,
+    views::{Follow, Views},
+    wire::{FolderSource, SessionList},
+};
+use gpui::{
+    Context, Div, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, PathPromptOptions, Pixels,
+    Point, Role, Task, Window, div, point, prelude::*, px, rgb,
+};
+use std::time::Duration;
+
+#[derive(Default)]
+pub(super) struct Location {
+    source: Follow,
+    assigned: Option<String>,
+    following: Option<Task<()>>,
+    picker: Option<Task<()>>,
+    menu: Option<Menu>,
+    error: Option<String>,
+}
+
+struct Menu {
+    actions: Actions<Follow>,
+    _load: Option<Task<()>>,
+}
+
+impl Location {
+    pub(super) fn edited(&mut self, text: &str) {
+        // A user edit pins the typed path. Updating a followed path goes through
+        // the same Draft observer, and must leave the subscription intact.
+        if self.assigned.as_deref() != Some(text) {
+            *self = Self::default();
+        }
+    }
+}
+
+impl Search {
+    fn accepts_location(&self) -> bool {
+        !self.flags.all
+            && self.related.is_none()
+            && self.detail.is_none()
+            && self.review.is_none()
+            && !self.confirm_index
+    }
+
+    fn set_location(&mut self, path: String, cx: &mut Context<Tabs>) {
+        self.location.error = None;
+        self.location.assigned = Some(path.clone());
+        if self.folder.read(cx).text() != path {
+            self.folder.update(cx, |field, cx| field.set_text(path, cx));
+            self.refresh(false, cx);
+        }
+        cx.notify();
+    }
+
+    fn pick_location(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            directories: true,
+            files: false,
+            multiple: false,
+            prompt: Some(tr("Open folder").into()),
+        });
+        self.location.picker = Some(cx.spawn_in(w, async move |this, cx| {
+            let result = picker.await.map_err(anyhow::Error::from).and_then(|r| r);
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                let Some(Panel::Project(p)) = &mut tabs.panel else {
+                    return;
+                };
+                p.location.picker = None;
+                if !p.accepts_location() {
+                    return;
+                }
+                match result {
+                    Ok(Some(paths)) => {
+                        let Some(path) = paths.into_iter().next() else {
+                            return;
+                        };
+                        p.location = Location::default();
+                        if let Ok(path) = path.into_os_string().into_string() {
+                            p.set_location(path, cx);
+                            w.focus(&p.input.read(cx).focus.clone(), cx);
+                        } else {
+                            p.location.error = Some(tr("Enter a local folder path.").into());
+                        }
+                    }
+                    Ok(None) => return,
+                    Err(error) => {
+                        p.location.error =
+                            Some(format!("{} {error}", tr("Enter a local folder path.")))
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn location_row(&self, cx: &Context<Tabs>) -> Div {
+        let ui = Theme::get(cx).ui();
+        let source = &self.location.source;
+        let label = Views::mode_label(source);
+        let button = |id: &'static str, text: String| {
+            div()
+                .id(id)
+                .role(Role::Button)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .flex_none()
+                .h(px(26.))
+                .rounded_md()
+                .px_1()
+                .text_color(rgb(ui.muted))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
+                .when(self.location.menu.is_none(), |s| s.tooltip(tip(text)))
+        };
+        let row = div()
+            .flex()
+            .gap_1()
+            .items_center()
+            .child(
+                button("pick-project-folder", tr("Open folder").into())
+                    .child(crate::icon!("folder-open", 16.))
+                    .on_click(cx.listener(|tabs, _, w, cx| {
+                        if let Some(Panel::Project(p)) = &mut tabs.panel
+                            && !p.composing(cx)
+                        {
+                            p.pick_location(w, cx);
+                        }
+                    })),
+            )
+            .child(
+                button("project-folder-source", label)
+                    .bg(rgb(ui.control))
+                    .child(if *source == Follow::Fixed {
+                        crate::icon!("pin", 16.)
+                    } else {
+                        crate::icon!("terminal", 16.)
+                    })
+                    .when_some(
+                        match source {
+                            Follow::Session { id, .. } => Some(id.to_string()),
+                            _ => None,
+                        },
+                        |s, id| s.child(id),
+                    )
+                    .child(crate::icon!("chevron-down", 14.))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|tabs, e: &MouseDownEvent, w, cx| {
+                            w.prevent_default();
+                            cx.stop_propagation();
+                            tabs.location_menu(e.position, cx);
+                        }),
+                    ),
+            )
+            .child(div().min_w_0().flex_1().child(self.folder.clone()));
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .when_some(self.location.error.as_ref(), |s, error| {
+                s.child(div().text_color(rgb(ui.warning)).child(error.clone()))
+            })
+            .when_some(self.location.menu.as_ref(), |s, menu| {
+                s.child(menu.actions.render(cx, Tabs::choose_location))
+            })
+    }
+}
+
+impl Tabs {
+    fn search_socket(&self) -> Option<String> {
+        (self.launchers.is_some() && self.primary.host().is_none())
+            .then(|| self.primary.path().to_owned())
+    }
+
+    fn location_menu(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
+        let socket = self.search_socket();
+        let Some(Panel::Project(p)) = &mut self.panel else {
+            return;
+        };
+        if !p.accepts_location() || p.composing(cx) {
+            return;
+        }
+        let mut actions = Actions::wide(pos);
+        for source in [Follow::Fixed, Follow::Active] {
+            let checked = p.location.source == source;
+            actions
+                .push(Views::mode_label(&source), "", Some(source))
+                .checked = checked;
+        }
+        let load = socket.map(|socket| {
+            let list = cx.background_spawn(async move { SessionList::brief(&socket).await });
+            cx.spawn(async move |this, cx| {
+                let result = list.await;
+                let _ = this.update(cx, |tabs, cx| {
+                    let Some(Panel::Project(p)) = &mut tabs.panel else {
+                        return;
+                    };
+                    let Some(menu) = &mut p.location.menu else {
+                        return;
+                    };
+                    match result {
+                        Ok(list) => {
+                            let instance = gpui::SharedString::from(list.instance);
+                            for e in list.entries.into_iter().filter(|e| e.exit.is_none()) {
+                                let mode = Follow::Session {
+                                    instance: instance.clone(),
+                                    id: e.id,
+                                };
+                                let mut label = Views::mode_label(&mode);
+                                if let Some(name) = e.name {
+                                    label.push_str(" · ");
+                                    label.push_str(&name);
+                                }
+                                let checked = p.location.source == mode;
+                                menu.actions.push(label, "", Some(mode)).checked = checked;
+                            }
+                        }
+                        Err(_) => {
+                            menu.actions.push(
+                                tr("Connection lost. Check the session list."),
+                                "",
+                                None,
+                            );
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        p.location.menu = Some(Menu {
+            actions,
+            _load: load,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn location_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Panel::Project(p)) = &mut self.panel else {
+            return false;
+        };
+        if let Some(menu) = &mut p.location.menu {
+            if let Some(command) = menu.actions.key(e, cx) {
+                self.choose_location(command, w, cx);
+            } else {
+                cx.notify();
+            }
+            return true;
+        }
+        if e.keystroke.modifiers == Modifiers::alt()
+            && e.keystroke.key == "down"
+            && p.accepts_location()
+            && !p.composing(cx)
+        {
+            let size = w.viewport_size();
+            self.location_menu(point(size.width * 0.5 - px(175.), size.height * 0.4), cx);
+            return true;
+        }
+        false
+    }
+
+    fn choose_location(&mut self, mode: Option<Follow>, w: &mut Window, cx: &mut Context<Self>) {
+        let active = self
+            .file_terminal()
+            .map(|(_, p)| p.read(cx))
+            .filter(|p| p.route.host().is_none())
+            .map(|p| Follow::session(&p.view));
+        let socket = self.search_socket();
+        let Some(Panel::Project(p)) = &mut self.panel else {
+            return;
+        };
+        p.location.menu = None;
+        cx.notify();
+        let Some(source) = mode else { return };
+        w.focus(&p.input.read(cx).focus.clone(), cx);
+        p.location = Location::default();
+        if source == Follow::Fixed {
+            return;
+        }
+        let target = if source == Follow::Active {
+            active
+        } else {
+            Some(source.clone())
+        };
+        let (Some(socket), Some(Follow::Session { instance, id })) = (socket, target) else {
+            p.location.error = Some(tr("Choose a local terminal to follow.").into());
+            return;
+        };
+        p.location.source = source;
+        p.location.following = Some(cx.spawn(async move |this, cx| {
+            if let Ok(mut reader) = FolderSource::open(&socket, &instance, id).await {
+                while let Ok(group) = reader.group().await {
+                    let path = cx.background_spawn(async move {
+                        let path = crate::platform::process::working_directory(group?).ok()?;
+                        path.into_os_string().into_string().ok()
+                    }).await;
+                    let _ = this.update(cx, |tabs, cx| {
+                        let Some(Panel::Project(p)) = &mut tabs.panel else { return };
+                        if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() { return; }
+                        if let Some(path) = path {
+                            if p.location.assigned.as_ref() != Some(&path) || p.location.error.is_some() {
+                                p.set_location(path, cx);
+                            }
+                        } else if p.location.error.is_none() {
+                            p.location.error = Some(tr("Cannot read the working folder. Choose a running local terminal.").into());
+                            cx.notify();
+                        }
+                    });
+                    async_io::Timer::after(Duration::from_secs(1)).await;
+                }
+            }
+            let _ = this.update(cx, |tabs, cx| {
+                if let Some(Panel::Project(p)) = &mut tabs.panel {
+                    p.location.source = Follow::Closed;
+                    p.location.error = Some(tr("Choose a local terminal to follow.").into());
+                    cx.notify();
+                }
+            });
+        }));
+    }
+}

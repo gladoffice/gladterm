@@ -514,6 +514,65 @@ impl ChatView {
             )
     }
 
+    fn link(
+        &self,
+        row: usize,
+        line: Div,
+        text: Div,
+        range: Range<usize>,
+        light: bool,
+        cx: &Context<Client>,
+    ) -> Div {
+        use gpui::ClickEvent;
+        let visible = &self.layout.visible(&self.blocks, row).unwrap().text[range.clone()];
+        let url = crate::grid::web_url(visible);
+        let path = crate::worker::chat_path(visible);
+        let line = if url.is_some() || path.is_some() {
+            let source = self.layout.clone();
+            let path = path.map(|(p, line, column)| (std::path::PathBuf::from(p), line, column));
+            line.child(text
+                .id(("open-link", range.start))
+                .role(gpui::Role::Link)
+                .aria_label(visible.to_owned())
+                .cursor_pointer()
+                .text_color(rgb(if light { 0x07598c } else { 0x82baff }))
+                .underline()
+                .on_click(cx.listener(move |client, event: &ClickEvent, _, cx| {
+                    let dragged = matches!(event, ClickEvent::Mouse(e) if
+                        (e.down.position.x - e.up.position.x).abs() > px(3.) ||
+                        (e.down.position.y - e.up.position.y).abs() > px(3.));
+                    if dragged || event.click_count() != 1 || !Rc::ptr_eq(&source, &client.conversation.layout) {
+                        return;
+                    }
+                    if let Some(url) = &url {
+                        cx.open_url(url.as_str());
+                    } else if let Some((path, line, column)) = &path {
+                        if client.in_chat() && client.local_terminal(cx) && !client.view.watching() {
+                            client.open_chat_path(path.clone(), *line, *column, cx);
+                        } else {
+                            client.status("Cannot read the working folder. Choose a running local terminal.", cx);
+                        }
+                    }
+                })))
+        } else {
+            line.child(text)
+        };
+        let source = self.layout.clone();
+        line.child(
+            chat::copy_icon("Copy", range.start, light)
+                .mx(px(2.))
+                .on_click(cx.listener(move |client, _, _, cx| {
+                    if Rc::ptr_eq(&source, &client.conversation.layout) {
+                        let block = source.visible(&client.conversation.blocks, row).unwrap();
+                        cx.write_to_clipboard(ClipboardItem::new_string(
+                            block.text[range.clone()].to_owned(),
+                        ));
+                        client.status("Copied visible text to clipboard.", cx);
+                    }
+                })),
+        )
+    }
+
     fn render_row(
         &self,
         row: usize,
@@ -533,9 +592,9 @@ impl ChatView {
             _ => &block.style,
         };
         if chat.is_some()
-            && let Some(Gutter::Table(columns)) = gutter
+            && let Some(Gutter::Table(columns, widths)) = gutter
         {
-            return self.table_row(row, block, marks, columns, cx);
+            return self.table_row(row, block, marks, columns, widths, cx);
         }
         let theme = crate::theme::Theme::get(cx);
         // ChatView sections and fenced code paint their own dark backgrounds.
@@ -580,61 +639,23 @@ impl ChatView {
             }
             let styled = paint::fragment(&block.text, range.clone(), marks, selected, light);
             spans.push((range.start, styled.layout().clone()));
-            line = line.child(
-                div()
-                    .flex_none()
-                    .max_w_full()
-                    .whitespace_normal()
-                    .when(matches!(part, Fragment::Link(_)), |s| {
-                        s.text_color(rgb(if light { 0x07598c } else { 0x82baff }))
-                            .underline()
-                    })
-                    .child(styled),
-            );
-            let Fragment::Link(i) = part else { continue };
-            let button = |name: &'static str| {
-                div()
-                    .id((name, i))
-                    .mx_1()
-                    .px_2()
-                    .rounded_md()
-                    .flex_none()
-                    .cursor_pointer()
-                    .font(crate::fonts::Face::Interface.current(cx))
-                    .text_size(crate::theme::ui_text(cx))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(23.))
-                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    })
+            let text = div()
+                .flex_none()
+                .max_w_full()
+                .whitespace_normal()
+                .child(styled);
+            line = if matches!(part, Fragment::Link(_)) {
+                self.link(row, line, text, range, light, cx)
+            } else {
+                line.child(text)
             };
-            let link = &block.links[i];
-            if link.copies() {
-                let source = self.layout.clone();
-                let range = range.clone();
-                let copy = button("copy")
-                    .text_color(rgb(0x9fd2ff))
-                    .bg(rgb(0x213753))
-                    .hover(|s| s.bg(rgb(0x2d4d70)))
-                    .child(tr("Copy"))
-                    .on_click(cx.listener(move |client, _, _, cx| {
-                        if Rc::ptr_eq(&source, &client.conversation.layout) {
-                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                source
-                                    .visible(&client.conversation.blocks, row)
-                                    .unwrap()
-                                    .text[range.clone()]
-                                .to_owned(),
-                            ));
-                            client.status("Copied visible text to clipboard.", cx);
-                        }
-                    }));
-                line = line.child(copy);
-            }
         }
         if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
-            line = self.code_header(index, line, cx);
+            // List rows measure their own box, excluding any outer margin.
+            line = div()
+                .w_full()
+                .pt_2()
+                .child(self.code_header(index, line, cx));
         }
         let line = self.selectable(row, line, spans, cx);
         line.id(("row", row)).into_any()

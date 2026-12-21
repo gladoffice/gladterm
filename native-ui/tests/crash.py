@@ -166,7 +166,7 @@ def exercise():
             x("key", "ctrl+shift+Tab")
             title(tab, "Session 1")
             x("key", "ctrl+alt+p")
-            title(tab, "Search tabs")
+            title(tab, "Find")
             x("key", "2", "Return")
             title(tab, "Session 2")
             x("key", "ctrl+shift+p")

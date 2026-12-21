@@ -42,8 +42,6 @@ def exercise(api):
         copied("buildscope 1")
         # Compare identical highlighted words, independent of the installed font.
         single = highlights()
-        x("key", "Tab")
-        title(wid, "Search tabs")
         x("key", "alt+2")
         title(wid, "Find")
         wait("all four sessions", lambda: highlights() > 3.5 * single)
@@ -73,6 +71,28 @@ def exercise(api):
         wait("visible result", lambda: visible(frame(2)).startswith("buildscope 2"))
         assert frame(2)["offset"] > 0
         assert frame(1)["offset"] == frame(3)["offset"] == frame(4)["offset"] == 0
+
+        # Title hits and transcript hits share one list. F3 must go to
+        # the output, while Enter on the title returns to the active split.
+        x("key", "ctrl+shift+r")
+        title(wid, "Rename tab")
+        send("BuildScope")
+        title(wid, "Session 2 · BuildScope")
+        x("key", "ctrl+alt+p")
+        title(wid, "Find")
+        paste("buildscope")
+        wait("matching lines under both split titles", lambda: highlights() > 3.5 * single)
+        copied("BuildScope")
+        x("key", 69)
+        copied("buildscope 2")
+        x("key", "Up")
+        copied("BuildScope")
+        x("key", "Up", "Return")
+        title(wid, "Session 2 · BuildScope")
+        x("key", "ctrl+shift+r")
+        title(wid, "Rename tab")
+        x("key", "ctrl+a", "BackSpace", "Return")
+        title(wid, "Session 2")
 
         # A session no tab owns is available only in the Sessions scope.
         extra = api.call(

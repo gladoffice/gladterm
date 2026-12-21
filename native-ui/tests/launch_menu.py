@@ -126,8 +126,8 @@ def exercise(api, wid):
 
     click(224, 26)
     title(wid, "Session 2")
-    send("echo $((7*9))")
-    wait("new tab accepts input", lambda: "\n63\n" in visible(frame(2)))
+    send("echo cwd=${PWD##*/}")
+    wait("New follows the latest cd", lambda: "\ncwd=second\n" in visible(frame(2)))
     assert frame(2)["cols"] == frame(1)["cols"] == 112
     x("key", "ctrl+shift+w")
     title(wid, "Session 1")

@@ -177,12 +177,6 @@ impl Tabs {
             return popup
                 .gap_1()
                 .children(super::titles::SEARCH.map(|(mode, label)| {
-                    let enabled = mode != Cmd::Find || !self.pages.is_empty();
-                    let action = match mode {
-                        Cmd::Search => Action::SearchTabs,
-                        Cmd::Find => Action::TerminalSearch,
-                        _ => Action::Run(mode),
-                    };
                     div()
                         .id(label)
                         .role(gpui::Role::MenuItem)
@@ -193,14 +187,11 @@ impl Tabs {
                         .py_1()
                         .px_2()
                         .gap_2()
-                        .when(!enabled, |s| s.opacity(0.45))
-                        .when(enabled, |s| {
-                            s.cursor_pointer()
-                                .hover(|s| s.bg(rgb(ui.hover)))
-                                .on_click(cx.listener(move |tabs, _, w, cx| {
-                                    tabs.choose_action(action.clone(), w, cx)
-                                }))
-                        })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(ui.hover)))
+                        .on_click(cx.listener(move |tabs, _, w, cx| {
+                            tabs.choose_action(Action::Run(mode), w, cx)
+                        }))
                         .child(div().flex_1().min_w_0().truncate().child(tr(label)))
                         .child(div().text_color(rgb(ui.muted)).child(self.keys.label(mode)))
                 }));

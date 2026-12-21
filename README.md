@@ -58,21 +58,24 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal and About. **Ctrl+1** through **Ctrl+9** open these pages directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open these pages directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
-| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search open tabs in this window. |
+| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output across this window. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. |
 | Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file, or [stage individual hunks, commit, switch branches and inspect line history](docs/guide/git.md). |
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
-| Ctrl+Alt+F | [Search a project](docs/guide/workspace.md#search-a-project) by file name, contents or local AI conversation. Optionally [index file names or contents](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
-| Ctrl+Shift+F | Search in terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
+| Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
+| Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
+| Ctrl+Shift+F | Search the current terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
-Click the magnifying glass for **Tab search**, or **Commands** when no tabs are open. Hover to choose **Tab search**, **Terminal search**, **Project search**, **Commands** or **Help**. Inside the panel, **Ctrl+Tab** cycles through available sections. **Tab** switches between tab and terminal search and keeps your query. In Tab search, type a title or PTY number, or press **Alt+2** to look for the same text in retained output across the window. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**), selected terminals (**Alt+3**) or sessions on this daemon (**Alt+4**). Results from outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
+Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal** with **All** selected. Type a tab title, PTY number or text from a command’s output. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.
+
+[Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**), selected terminals (**Alt+3**) or sessions on this daemon (**Alt+4**). Results from outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
 
 Drag a pane header, terminal grip or dock tab to **New tab** in the title bar to give that view its own tab. Drop it on **New window** to [move it to a separate window](docs/guide/workspace.md#move-work-to-another-window). Dragging a top-level tab moves all its splits together. **New tab** puts that group at the end of the tab strip. Shells keep running and editors keep unsaved text. You can also drag directly to another window in the same process. Drop on its tab strip, on a pane edge to split, or in the center to stack a single view. Docks accept tools only. Each window has its own tabs, splits and docks. Enable **Restore additional windows** in [Startup](docs/guide/configuration.md#startup) to include other open local windows when you close the main window.
 
@@ -117,7 +120,7 @@ Select an entry in **Files** to see its permissions and, for files, its size. Ri
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
-- Double-click a word or triple-click a line. Use **Ctrl+Shift+C** and **Ctrl+Shift+V** to copy and paste. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
+- Double-click a word or triple-click a line. To select across screens, click, scroll and **Shift+click**, or scroll while dragging. Copy with **Ctrl+Shift+C** and paste with **Ctrl+Shift+V**. Enable **Ctrl+C** for selections and **Ctrl+V** independently in **Settings → Terminal**. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
 
@@ -147,13 +150,13 @@ Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity
 
 The left **Chat** button and right **Terminal** button switch views of the same running Claude Code or Codex process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
 
-In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
+In a local tab, hover over **+** or use a shortcut to open Chat in the terminal’s current working directory. Your existing program and draft stay in their pane.
 
 The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-agents.md) only when it finds their executables. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
 In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 
-In Claude Code or Codex Chat, choose [**Original prompt**](docs/agents.md#use-the-original-prompt-inside-chat) to interact with the running CLI below the transcript. Click **Show composer** to return to your draft.
+When the CLI needs input, use [**Original prompt**](docs/agents.md#use-the-original-prompt-inside-chat) inside Claude Code or Codex Chat. Choose **Show composer** to return to your draft. Press **F6** for the full terminal at any time.
 
 In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. Press **Enter** to open Claude's model picker. Click [Terminal suggestions](docs/agents.md#native-commands-in-chat) for the full CLI list. In Codex Chat, **Tab** opens native completion. **Add to Chat** appends a visible single-line terminal draft to your Chat draft and clears the original without submitting. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
 
@@ -171,9 +174,9 @@ To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** 
 The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. When launched from **+**, Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
-- **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). For the underlying screen and retained scrollback, hover over the magnifying glass and choose **Terminal search**.
+- **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). To search the original screens and retained scrollback across the window, press **Ctrl+Alt+P**.
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
-- Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
+- Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or use the copy icon for code, URLs and paths. [Click links](docs/agents.md#open-links-and-files) to open the browser or reveal local files in Files and Editor. Tables wider than eight columns or containing images or HTML keep their text layout.
 - Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
@@ -208,7 +211,7 @@ You can also compile a [Rust startup program](examples/startup.rs) and set `GLAD
 
 In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+F** to search, **G** to group by project or **F2** to rename a session. Press **Space** to mark rows, then **Alt+A** to attach the available ones. With a local Chat draft, choose **Keep draft & detach** to resume editing in the same window.
 
-Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
+Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. After `cd`, new tabs, splits and program windows inherit the shell’s current directory.
 
 In **Settings → Terminal → Startup**, choose whether to restore the previous layout, remember the window size and position, or open Sessions and Files by default. **Reset layout** keeps one terminal and leaves the other sessions running.
 

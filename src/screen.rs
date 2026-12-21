@@ -132,9 +132,6 @@ pub trait Screen {
     fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
         (None, None)
     }
-    fn reported_directory(&self) -> Option<&str> {
-        None
-    }
     fn compact_if_idle(&mut self, _seq: u64) -> bool {
         false
     }
@@ -457,9 +454,6 @@ impl Screen for Alacritty {
             }
         });
         (state, self.reports.notice)
-    }
-    fn reported_directory(&self) -> Option<&str> {
-        self.info.directory.as_deref()
     }
 
     fn sync_deadline(&self) -> Option<std::time::Instant> {

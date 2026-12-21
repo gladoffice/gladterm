@@ -13,7 +13,7 @@ fn snapshot(base: &Path) -> Snapshot {
 
 fn results(index: &Snapshot) -> Option<Vec<(String, bool)>> {
     let mut hits = vec![];
-    let result = index.visit(&AtomicBool::new(false), |path, dir| {
+    let result = index.visit(&AtomicBool::new(false), &[], |path, dir| {
         hits.push((path.to_string_lossy().into_owned(), dir));
         true
     });
@@ -44,7 +44,7 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     assert!(results(&index).is_none());
     assert!(!index.dir.exists());
     let cancel = AtomicBool::new(false);
-    let stats = index.build(&cancel).unwrap();
+    let stats = index.build(&[], &cancel).unwrap();
     assert_eq!(stats.entries, 2);
     let stored = fs::read(index.path()).unwrap();
     assert_eq!(stored.len() as u64, stats.bytes);
@@ -75,10 +75,10 @@ fn abort_refresh_keeps_the_old_snapshot_and_damaged_snapshots_produce_no_hits() 
     let temp = tempfile::tempdir().unwrap();
     let index = snapshot(temp.path());
     fs::write(index.root.join("name"), "").unwrap();
-    index.build(&AtomicBool::new(false)).unwrap();
+    index.build(&[], &AtomicBool::new(false)).unwrap();
     let cancelled = AtomicBool::new(true);
     assert_eq!(
-        index.build(&cancelled).unwrap_err().kind(),
+        index.build(&[], &cancelled).unwrap_err().kind(),
         io::ErrorKind::Interrupted
     );
     assert!(results(&index).is_some());
@@ -88,7 +88,7 @@ fn abort_refresh_keeps_the_old_snapshot_and_damaged_snapshots_produce_no_hits() 
     assert!(results(&index).is_none());
     fs::write(index.path(), &corrupt[..4]).unwrap();
     assert!(results(&index).is_none());
-    index.build(&AtomicBool::new(false)).unwrap();
+    index.build(&[], &AtomicBool::new(false)).unwrap();
     assert_eq!(results(&index).unwrap(), [("name".into(), false)]);
     assert_eq!(fs::read_dir(index.dir).unwrap().count(), 1);
 }
@@ -103,7 +103,7 @@ fn sensitive_or_linked_roots_create_no_artifact() {
     std::os::unix::fs::symlink(&index.root, &linked).unwrap();
     for path in [dir, linked] {
         index.root = path;
-        assert!(index.build(&AtomicBool::new(false)).is_err());
+        assert!(index.build(&[], &AtomicBool::new(false)).is_err());
     }
     assert!(!index.dir.exists());
 }
@@ -121,11 +121,11 @@ fn cancel_during_delivery_and_recheck_nested_ignore_rules() {
     let interrupted = index.dir.join("names-old.building");
     fs::write(&interrupted, "").unwrap();
     let cancel = AtomicBool::new(false);
-    assert_eq!(index.build(&cancel).unwrap().entries, 2);
+    assert_eq!(index.build(&[], &cancel).unwrap().entries, 2);
     assert!(!interrupted.exists());
     let mut delivered = 0;
     let err = index
-        .visit(&cancel, |_, _| {
+        .visit(&cancel, &[], |_, _| {
             delivered += 1;
             cancel.store(true, Relaxed);
             true
@@ -146,7 +146,7 @@ fn refresh_two_branches_and_leave_no_removed_or_duplicate_hits() {
         fs::write(index.root.join(name).join("nested/file"), "").unwrap();
     }
     let cancel = AtomicBool::new(false);
-    index.build(&cancel).unwrap();
+    index.build(&[], &cancel).unwrap();
     fs::remove_dir_all(index.root.join("one/nested")).unwrap();
     fs::write(index.root.join("two/nested/new"), "").unwrap();
     let hits = results(&index).unwrap();
@@ -176,7 +176,7 @@ fn deleted_or_busy_index_is_never_recreated_by_an_inflight_query() {
     let temp = tempfile::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
-    index.build(&cancel).unwrap();
+    index.build(&[], &cancel).unwrap();
     let mut previous = index.open().unwrap().unwrap();
     fs::write(index.root.join("new"), "").unwrap();
     let lock = index.lock().unwrap();
@@ -185,7 +185,7 @@ fn deleted_or_busy_index_is_never_recreated_by_an_inflight_query() {
     index.remove().unwrap();
     assert!(
         index
-            .write(&index.root, &cancel, Some(&mut previous))
+            .write(&index.root, &[], &cancel, Some(&mut previous))
             .is_err()
     );
     assert!(results(&index).is_none());
@@ -197,12 +197,16 @@ fn replacing_the_root_does_not_store_new_names_without_consent() {
     let temp = tempfile::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
-    index.build(&cancel).unwrap();
+    index.build(&[], &cancel).unwrap();
     let previous = fs::read(index.path()).unwrap();
     fs::rename(&index.root, temp.path().join("moved")).unwrap();
     fs::create_dir(&index.root).unwrap();
     fs::write(index.root.join("different"), "").unwrap();
     assert!(results(&index).is_none());
+    assert_eq!(
+        index.refresh(&[], &cancel).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
     assert_eq!(fs::read(index.path()).unwrap(), previous);
 }
 
@@ -229,7 +233,7 @@ fn benchmark_project_search() {
         }
     }
     let start = Instant::now();
-    let stats = index.build(&cancelled).unwrap();
+    let stats = build(root, &cancelled).unwrap();
     assert_eq!(stats.entries, 104000);
     eprintln!(
         "{} entries, {} bytes, build {:?}",
@@ -278,10 +282,115 @@ fn benchmark_project_search() {
     .unwrap();
     let refresh = query("renamed.rs", true, false);
     let begin = Instant::now();
-    index.build(&cancelled).unwrap();
+    index.build(&[], &cancelled).unwrap();
     eprintln!(
         "Refresh plus query {refresh:?}, full rebuild alone {:?}",
         begin.elapsed()
     );
     index.remove().unwrap();
+}
+
+#[test]
+fn excluded_subtrees_stay_private_across_search_refreshes() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    let src = index.root.join("src");
+    let hidden = src.join("private");
+    let notes = index.root.join("notes");
+    fs::create_dir_all(&hidden).unwrap();
+    fs::write(hidden.join("secret.txt"), "").unwrap();
+    fs::write(src.join("private-notes"), "").unwrap();
+    fs::write(&notes, "").unwrap();
+    let outside = temp.path().join("unrelated-scope");
+    let stats = index
+        .build(&[hidden.clone(), hidden, outside], &cancel)
+        .unwrap();
+    assert_eq!(stats.entries, 3);
+    let bytes = fs::read(index.path()).unwrap();
+    let saved = String::from_utf8_lossy(&bytes);
+    assert!(!saved.contains("secret.txt"));
+    assert!(!saved.contains("unrelated-scope"));
+    fs::write(src.join("new"), "").unwrap();
+    assert_eq!(
+        results(&index).unwrap(),
+        [
+            ("notes".into(), false),
+            ("src".into(), true),
+            ("src/new".into(), false),
+            ("src/private-notes".into(), false)
+        ]
+    );
+    let mut hits = vec![];
+    index
+        .visit(&cancel, std::slice::from_ref(&notes), |path, _| {
+            hits.push(path.to_owned());
+            true
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(hits.len(), 3);
+    assert!(hits.iter().all(|path| path.starts_with("src")));
+    assert_eq!(results(&index).unwrap().len(), 3);
+    // Only the manager can relax an existing exclusion.
+    assert_eq!(index.refresh(&[notes], &cancel).unwrap().entries, 5);
+    assert!(
+        results(&index)
+            .unwrap()
+            .iter()
+            .any(|(s, _)| s == "src/private/secret.txt")
+    );
+    assert_eq!(index.refresh(&[], &cancel).unwrap().entries, 6);
+}
+
+#[test]
+fn inventory_lists_deleted_roots_without_recreating_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut index = snapshot(temp.path());
+    index.dir = temp.path().join(storage::NAMES.dir);
+    let cancel = AtomicBool::new(false);
+    assert!(storage::list_in(temp.path()).unwrap().is_empty());
+    assert_eq!(
+        index.refresh(&[], &cancel).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    assert!(!index.dir.exists());
+    fs::write(index.root.join("test.rs"), "").unwrap();
+    let stats = index.build(&[], &cancel).unwrap();
+    let location = index.path();
+    let mut stale = fs::read(&location).unwrap();
+    stale[0] ^= 1;
+    fs::write(&location, stale).unwrap();
+    assert!(storage::list_in(temp.path()).unwrap().is_empty());
+    assert_eq!(index.build(&[], &cancel).unwrap(), stats);
+    assert_eq!(index.path(), location);
+    assert_eq!(fs::read_dir(&index.dir).unwrap().count(), 1);
+    fs::write(index.dir.join("incomplete.paths"), b"bad").unwrap();
+    std::os::unix::fs::symlink(index.path(), index.dir.join("link.paths")).unwrap();
+    fs::remove_dir_all(&index.root).unwrap();
+    assert_eq!(
+        storage::list_in(temp.path()).unwrap(),
+        [(index.root.clone(), false, stats)]
+    );
+    assert_eq!(
+        index.refresh(&[], &cancel).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    assert!(!index.root.exists());
+    index.remove().unwrap();
+    assert!(storage::list_in(temp.path()).unwrap().is_empty());
+}
+
+#[test]
+fn exclusion_of_root_or_parent_rejects_build_before_writing() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let cancel = AtomicBool::new(false);
+    for excluded in [index.root.clone(), temp.path().to_owned()] {
+        assert_eq!(
+            index.build(&[excluded], &cancel).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+    assert!(!index.dir.exists());
 }

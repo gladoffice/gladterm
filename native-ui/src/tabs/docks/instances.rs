@@ -278,7 +278,12 @@ impl Tabs {
             w,
             |tabs, _, file: &crate::views::Related, w, cx| {
                 if tabs.panel.is_none() {
-                    tabs.open_project(Some(file.0.clone()), w, cx);
+                    tabs.open_project(
+                        gladterm_control::Action::HistorySearch,
+                        Some(file.0.clone()),
+                        w,
+                        cx,
+                    );
                 }
             },
         ));
@@ -293,6 +298,34 @@ impl Tabs {
         );
     }
 
+    pub(in crate::tabs) fn open_chat_path(
+        &mut self,
+        path: PathBuf,
+        line: usize,
+        column: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Never pin a Files pane that is following a terminal or interrupt
+        // a move, an address edit, or an unfinished composition.
+        let files = self
+            .recent()
+            .find(|item| {
+                matches!(item, Item::Builtin(Kind::Files, _))
+                    && self
+                        .docks
+                        .panes
+                        .get(*item)
+                        .is_some_and(|p| p.view.read(cx).can_reveal_path(cx))
+            })
+            .cloned()
+            .unwrap_or_else(|| Item::Builtin(Kind::Files, 0).fresh());
+        self.open_tool(files.clone(), w, cx);
+        self.docks.panes[&files]
+            .view
+            .update(cx, |v, cx| v.reveal_path(path, line, column, cx));
+    }
+
     fn route_file(
         &mut self,
         target: Option<u64>,
@@ -300,6 +333,22 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if file.location.is_some() {
+            // A Chat link stays in this window. Prefer the actual unsaved
+            // buffer over a second copy of its file in another Editor.
+            let editor = self
+                .recent()
+                .find(|item| {
+                    self.editor(item).is_some_and(|v| {
+                        v.read(cx)
+                            .dirty_documents(cx)
+                            .any(|(path, _)| path == file.path)
+                    })
+                })
+                .cloned()
+                .unwrap_or_else(|| self.builtin(Kind::Editor));
+            return self.receive_file(editor, file, w, cx);
+        }
         if let Some(git) = self
             .existing(Kind::Git)
             .and_then(|i| self.docks.panes.get(&i))

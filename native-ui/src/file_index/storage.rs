@@ -1,12 +1,13 @@
 //! A single private file per folder. Raw Unix paths preserve non-UTF-8
 //! filenames. The header verifies the selected folder and snapshot size.
-use super::{Stats, files};
+use super::{Stats, cancelled_or_continue, files};
 use std::{
     ffi::OsStr,
     fs::{self, File},
-    io::{self, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Component, Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
 
 #[derive(Clone, Copy)]
@@ -17,7 +18,7 @@ pub(super) struct Format {
 }
 pub(super) const NAMES: Format = Format {
     dir: "name-index",
-    magic: b"GTnames2",
+    magic: b"GTnames3",
     max_size: 256 * 1024 * 1024,
 };
 pub(super) const MAX_PATH: usize = 4096;
@@ -136,35 +137,52 @@ impl Snapshot {
         if !files::private_dir(&self.dir) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let file = match files::open_no_follow(&self.path()) {
-            Ok(file) => file,
+        let (root, source) = match read_source(&self.path(), self.format) {
+            Ok(data) => data,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        let info = file.metadata()?;
-        if !info.is_file() || info.len() > self.format.max_size || info.mode() & 0o077 != 0 {
+        if root != self.root {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        let mut input = BufReader::with_capacity(128 * 1024, file);
-        let mut magic = [0; 8];
-        input.read_exact(&mut magic)?;
-        let mut values = [0; 5];
-        for value in &mut values {
-            let mut raw = [0; 8];
-            input.read_exact(&mut raw)?;
-            *value = u64::from_le_bytes(raw);
-        }
-        let [entries, bytes, skipped, root_stamp, digest] = values;
-        let root = self.root.as_os_str().as_bytes();
-        let mut prefix = vec![0; root.len() + 1];
-        input.read_exact(&mut prefix)?;
-        if &magic != self.format.magic
-            || bytes != info.len()
-            || prefix.strip_suffix(&[0]) != Some(root)
-        {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(Some(Source {
+        Ok(Some(source))
+    }
+}
+
+// Read only the header, so an unavailable or renamed root is still listed
+// and can be removed without scanning the folder or opening its files.
+fn read_source(path: &Path, format: Format) -> io::Result<(PathBuf, Source)> {
+    let file = files::open_no_follow(path)?;
+    let info = file.metadata()?;
+    if !info.is_file() || info.len() > format.max_size || info.mode() & 0o077 != 0 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut input = BufReader::with_capacity(128 * 1024, file);
+    let mut magic = [0; 8];
+    input.read_exact(&mut magic)?;
+    let mut values = [0; 5];
+    for value in &mut values {
+        let mut raw = [0; 8];
+        input.read_exact(&mut raw)?;
+        *value = u64::from_le_bytes(raw);
+    }
+    let [entries, bytes, skipped, root_stamp, digest] = values;
+    let mut raw = Vec::new();
+    input
+        .by_ref()
+        .take(MAX_PATH as u64 + 1)
+        .read_until(0, &mut raw)?;
+    if &magic != format.magic
+        || bytes != info.len()
+        || raw.first() != Some(&b'/')
+        || raw.pop() != Some(0)
+    {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let root = PathBuf::from(OsStr::from_bytes(&raw));
+    Ok((
+        root,
+        Source {
             input,
             stats: Stats {
                 entries,
@@ -173,8 +191,93 @@ impl Snapshot {
             },
             root_stamp,
             digest,
-        }))
+        },
+    ))
+}
+
+pub(super) fn list_in(state: &Path) -> io::Result<Vec<(PathBuf, bool, Stats)>> {
+    let mut items = Vec::new();
+    for (format, contents) in [(NAMES, false), (super::content::CONTENT, true)] {
+        let dir = state.join(format.dir);
+        if !dir.try_exists()? {
+            continue;
+        }
+        if !files::private_dir(&dir) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        for item in fs::read_dir(&dir)? {
+            let item = item?;
+            let path = item.path();
+            if path.extension().is_none_or(|ext| ext != "paths")
+                || !item.file_type().is_ok_and(|kind| kind.is_file())
+            {
+                continue;
+            }
+            let Ok((root, source)) = read_source(&path, format) else {
+                continue;
+            };
+            let snapshot = Snapshot {
+                root,
+                format,
+                dir: dir.clone(),
+            };
+            if snapshot.path() == path {
+                items.push((snapshot.root, contents, source.stats));
+            }
+        }
     }
+    items.sort_unstable_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
+    Ok(items)
+}
+
+// Only name snapshots carry a scope. A normal search may refresh the stored
+// list after a rename, so it needs the original rules even after a restart.
+pub(super) fn write_exclusions(
+    out: &mut impl Write,
+    root: &Path,
+    excluded: &[PathBuf],
+) -> io::Result<u64> {
+    let count = u16::try_from(excluded.len()).map_err(|_| io::ErrorKind::FileTooLarge)?;
+    out.write_all(&count.to_le_bytes())?;
+    let mut bytes = 2;
+    for path in excluded {
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| io::ErrorKind::InvalidInput)?;
+        bytes += Entry {
+            path: relative,
+            stamp: None,
+            rules: false,
+        }
+        .write(out, bytes)?;
+    }
+    Ok(bytes)
+}
+
+pub(super) fn read_exclusions(
+    input: &mut impl Read,
+    root: &Path,
+    cancelled: &AtomicBool,
+) -> io::Result<Vec<PathBuf>> {
+    let mut raw = [0; 2];
+    input.read_exact(&mut raw)?;
+    let mut buf = [0; MAX_PATH];
+    let mut excluded = Vec::new();
+    for _ in 0..u16::from_le_bytes(raw) {
+        cancelled_or_continue(cancelled)?;
+        let entry = Entry::read(input, &mut buf)?;
+        if entry.stamp.is_some()
+            || entry.rules
+            || entry
+                .path
+                .components()
+                .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        excluded.push(root.join(entry.path));
+    }
+    Ok(excluded)
 }
 
 pub(super) struct Source {

@@ -44,6 +44,7 @@ pub enum Icon {
     Plug,
     Keyboard,
     Terminal,
+    Search,
     Info,
 }
 
@@ -76,6 +77,7 @@ pub enum Widget {
     Hosts,
     Plugins,
     Shortcuts,
+    Indexes,
     About,
 }
 
@@ -131,6 +133,7 @@ impl Section {
             | Widget::Hosts
             | Widget::Plugins
             | Widget::Shortcuts
+            | Widget::Indexes
             | Widget::About) => Some(kind),
             _ => None,
         }

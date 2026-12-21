@@ -34,10 +34,9 @@ impl Panel {
         match self {
             Self::Commands(p) => p.title(),
             Self::ViewError(_) => "GladTerm · View",
-            Self::Project(_) => "GladTerm · Project search",
+            Self::Project(p) => p.title(),
             Self::Find(_) => "GladTerm · Find",
-            Self::Titles(t) if t.rename.is_some() => "GladTerm · Rename tab",
-            Self::Titles(_) => "GladTerm · Search tabs",
+            Self::Titles(_) => "GladTerm · Rename tab",
             Self::Busy => "GladTerm · Connecting",
             Self::Closing | Self::CheckingClose { .. } => "GladTerm · Closing",
             Self::SaveFailed(_) => "GladTerm · Save failed",

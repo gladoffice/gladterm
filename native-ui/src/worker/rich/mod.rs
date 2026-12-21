@@ -44,7 +44,7 @@ pub enum Gutter {
         line: usize,
         added: bool,
     },
-    Table([pulldown_cmark::Alignment; 8]),
+    Table([pulldown_cmark::Alignment; 8], [u8; 8]),
     Hunk,
     Diff {
         old: Option<usize>,
@@ -258,19 +258,17 @@ impl Painter {
                     if fence.quote == 0
                         && fence.column == 0
                         && count > 0
-                        && block.links.is_empty()
                         && doc.blocks[end].links.is_empty()
                     {
                         lines.resize_with(lines.len().max(end + 1), Line::default);
-                        lines[i].display = Some(Box::new(Block {
-                            text: if fence.info.is_empty() {
-                                "Source".into()
-                            } else {
-                                fence.info.into()
-                            },
-                            style: "label".into(),
-                            links: vec![],
-                        }));
+                        let title = if fence.info.is_empty() {
+                            "Source"
+                        } else {
+                            fence.info
+                        };
+                        let mut label = super::paragraph(title.into(), "label");
+                        label.links.truncate(block.links.len());
+                        lines[i].display = Some(Box::new(label));
                         for (n, line) in lines[start..end].iter_mut().enumerate() {
                             line.gutter = Some(Gutter::Code(n + 1));
                         }

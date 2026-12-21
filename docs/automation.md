@@ -61,7 +61,7 @@ gladterm list --json
 
 ## Format a running window with Lua
 
-Create `~/.config/gladterm/window-events.lua` on the desktop. Use `$XDG_CONFIG_HOME/gladterm` if you set an absolute config directory. Save Settings with **Ctrl+,** then **Ctrl+S** to load or reload this file without closing your sessions. Each window has its own Lua state. For example, count tab switches while keeping your original names in the tab search and CLI.
+Create `~/.config/gladterm/window-events.lua` on the desktop. Use `$XDG_CONFIG_HOME/gladterm` if you set an absolute config directory. Save Settings with **Ctrl+,** then **Ctrl+S** to load or reload this file without closing your sessions. Each window has its own Lua state. For example, count tab switches while keeping your original names in [window search](guide/terminal.md#scroll-and-find) (**Ctrl+Alt+P**) and the CLI.
 
 ```lua
 local switches = 0

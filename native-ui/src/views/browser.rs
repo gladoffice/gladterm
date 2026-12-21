@@ -104,7 +104,7 @@ impl Views {
         cx.notify();
     }
 
-    fn mode_label(mode: &Follow) -> String {
+    pub(crate) fn mode_label(mode: &Follow) -> String {
         match mode {
             Follow::Auto => format!("{} · {} / {}", tr("Auto"), tr("Files"), tr("Terminal")),
             Follow::Files(_) => tr("Files").into(),

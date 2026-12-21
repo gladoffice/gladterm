@@ -74,6 +74,8 @@ pub(super) enum Control {
     DefaultSidebar,
     ResetLayout,
     RightClickCopyPaste,
+    CtrlVPaste,
+    CtrlCCopy,
     Mode,
     Scrollbars,
     Wrap,
@@ -81,6 +83,7 @@ pub(super) enum Control {
     Connections,
     Adapters,
     Bindings,
+    Indexes,
     About,
     Face,
     Font,
@@ -373,6 +376,8 @@ impl Editor {
             Control::DefaultSidebar => (p.default_sidebar.into(), 2),
             Control::AlwaysBlink => (p.always_blink.into(), 2),
             Control::RightClickCopyPaste => (p.right_click_copy_paste.into(), 2),
+            Control::CtrlVPaste => (p.ctrl_v_paste.into(), 2),
+            Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
@@ -416,6 +421,8 @@ impl Editor {
             Control::DefaultSidebar => self.options.default_sidebar = i == 1,
             Control::AlwaysBlink => self.options.always_blink = i == 1,
             Control::RightClickCopyPaste => self.options.right_click_copy_paste = i == 1,
+            Control::CtrlVPaste => self.options.ctrl_v_paste = i == 1,
+            Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);

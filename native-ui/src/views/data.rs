@@ -109,19 +109,22 @@ impl Details {
     }
 
     pub fn size(self) -> Option<String> {
-        let bytes = self.bytes?;
-        let mut value = bytes as f64;
-        for unit in ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"] {
-            if value < 1024. {
-                break;
-            }
-            value /= 1024.;
-            if value < 1024. {
-                return Some(format!("{value:.1} {unit}"));
-            }
-        }
-        Some(format!("{bytes} B"))
+        self.bytes.map(byte_size)
     }
+}
+
+pub(crate) fn byte_size(bytes: u64) -> String {
+    let mut value = bytes as f64;
+    for unit in ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"] {
+        if value < 1024. {
+            break;
+        }
+        value /= 1024.;
+        if value < 1024. {
+            return format!("{value:.1} {unit}");
+        }
+    }
+    format!("{bytes} B")
 }
 
 impl Source {

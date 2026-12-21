@@ -10,6 +10,8 @@ Start by checking the host, session number and whether you control it. Before re
 |---|---|
 | Sessions | Refresh the host's session list |
 | Terminal search | Refresh the selected terminals and repeat the query |
+| File search | Repeat the file search with the current folder and filters |
+| AI conversations | Read saved messages again to include new prompts and replies |
 | Disconnected | Reconnect to the original service instance and session |
 
 Use **F6** to switch views in a managed Chat session.

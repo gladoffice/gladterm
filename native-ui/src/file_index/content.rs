@@ -2,8 +2,10 @@
 //! size and change times can be ruled out. The live walk still decides scope,
 //! so newly visible files, changed ignore rules and unsaved buffers work normally.
 use super::{
-    Snapshot, Stats, cancelled_or_continue, directory_info, files, root_digest, sensitive,
-    storage::Format, walk,
+    Snapshot, Stats, cancelled_or_continue, directory_info, files, root_digest, scope_exclusions,
+    sensitive,
+    storage::{Format, Source},
+    walk_excluding,
 };
 use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
 use std::{
@@ -11,11 +13,11 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufWriter, Read, Seek, Write},
     os::unix::fs::MetadataExt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
-const CONTENT: Format = Format {
+pub(super) const CONTENT: Format = Format {
     dir: "content-index",
     magic: b"GTgrams1",
     max_size: 1024 * 1024 * 1024,
@@ -26,7 +28,26 @@ const MAX_ENTRIES: u64 = 4 * 1024 * 1024;
 const WIDTH: usize = 2048;
 
 pub(crate) fn build(root: &Path, cancelled: &AtomicBool) -> io::Result<Stats> {
-    create(&Snapshot::new(root, CONTENT)?, cancelled)
+    create(&Snapshot::new(root, CONTENT)?, &[], false, cancelled)
+}
+
+pub(crate) fn build_excluding(
+    root: &Path,
+    excluded: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> io::Result<Stats> {
+    if excluded.is_empty() {
+        return build(root, cancelled);
+    }
+    create(&Snapshot::new(root, CONTENT)?, excluded, false, cancelled)
+}
+
+pub(crate) fn refresh(
+    root: &Path,
+    excluded: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> io::Result<Stats> {
+    create(&Snapshot::new(root, CONTENT)?, excluded, true, cancelled)
 }
 
 pub(crate) fn remove(root: &Path) -> io::Result<()> {
@@ -92,9 +113,10 @@ fn signature(
         if end < n {
             break;
         }
-        // Saturated signatures provide no benefit. Keep this file live.
+        // Remember saturated files as always eligible. Otherwise a large,
+        // high-entropy file could be read from scratch on every refresh.
         if input.limit() > 0 && bits.iter().all(|&b| b == 255) {
-            return Ok(None);
+            break;
         }
         carry = n.min(2);
         buf.copy_within(n - carry..n, 0);
@@ -105,7 +127,8 @@ fn signature(
     }
     let occupied = bits.iter().map(|b| b.count_ones() as usize).sum::<usize>();
     if occupied > WIDTH * 7 {
-        return Ok(None);
+        bits[..8].fill(255);
+        return Ok(Some((key, 8)));
     }
     let mut len = WIDTH;
     while len > 8 && occupied < len {
@@ -118,32 +141,178 @@ fn signature(
     Ok(Some((key, len)))
 }
 
-fn create(index: &Snapshot, cancelled: &AtomicBool) -> io::Result<Stats> {
+// Verify an entire snapshot before applying any negative results or reusing
+// signatures in a replacement. A replaced root fails the same validation.
+fn records(
+    source: &mut Source,
+    root: &Path,
+    cancelled: &AtomicBool,
+    mut visit: impl FnMut(u64, &[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    if source.stats.entries > MAX_ENTRIES {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut digest = root_digest(root, 0)?;
+    let mut bits = [0; WIDTH];
+    for _ in 0..source.stats.entries {
+        cancelled_or_continue(cancelled)?;
+        let mut key = [0; 8];
+        let mut len = [0; 2];
+        source.input.read_exact(&mut key)?;
+        source.input.read_exact(&mut len)?;
+        let key = u64::from_le_bytes(key);
+        let len = u16::from_le_bytes(len) as usize;
+        if !len.is_power_of_two() || len > WIDTH {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let block = &mut bits[..len];
+        source.input.read_exact(block)?;
+        (key, &*block).hash(&mut digest);
+        visit(key, block)?;
+    }
+    if digest.finish() != source.digest || source.input.stream_position()? != source.stats.bytes {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+// The sorted flags use at most 64 MiB. Keep hard links as separate entries:
+// one link may become hidden or excluded while the others stay visible.
+struct Previous {
+    source: Source,
+    rows: Vec<(u64, bool)>,
+    reused: u64,
+}
+
+impl Previous {
+    fn open(index: &Snapshot, root: &Path, cancelled: &AtomicBool) -> io::Result<Self> {
+        let mut source = index.open()?.ok_or(io::ErrorKind::NotFound)?;
+        let start = source.input.stream_position()?;
+        let mut rows = Vec::new();
+        records(&mut source, root, cancelled, |key, _| {
+            rows.push((key, false));
+            Ok(())
+        })?;
+        source.input.seek(io::SeekFrom::Start(start))?;
+        rows.sort_unstable();
+        Ok(Self {
+            source,
+            rows,
+            reused: 0,
+        })
+    }
+
+    fn reuse(&mut self, key: u64) -> bool {
+        // Set the last unused occurrence, preserving tuple sort order.
+        let split = self.rows.partition_point(|&row| row < (key, true));
+        if let Some(row) = self.rows[..split].last_mut()
+            && row.0 == key
+        {
+            row.1 = true;
+            self.reused += 1;
+            return true;
+        }
+        false
+    }
+
+    fn copy(mut self, root: &Path, cancelled: &AtomicBool, out: &mut Output) -> io::Result<()> {
+        records(&mut self.source, root, cancelled, |key, bits| {
+            let split = self.rows.partition_point(|&row| row < (key, true));
+            if let Some(row) = self.rows.get_mut(split)
+                && row.0 == key
+            {
+                row.1 = false;
+                out.append(key, bits)?;
+            }
+            Ok(())
+        })
+    }
+}
+
+struct Output {
+    out: BufWriter<tempfile::NamedTempFile>,
+    stats: Stats,
+    digest: DefaultHasher,
+}
+
+impl Output {
+    fn start(index: &Snapshot, root: &Path) -> io::Result<Self> {
+        let mut out = BufWriter::with_capacity(128 * 1024, index.staging()?);
+        let mut stats = Stats::default();
+        stats.bytes = index.write_header(&mut out, &stats, 0, 0)?;
+        Ok(Self {
+            out,
+            stats,
+            digest: root_digest(root, 0)?,
+        })
+    }
+
+    fn append(&mut self, key: u64, bits: &[u8]) -> io::Result<()> {
+        self.stats.bytes += 10 + bits.len() as u64;
+        if self.stats.entries >= MAX_ENTRIES || self.stats.bytes > CONTENT.max_size {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.out.write_all(&key.to_le_bytes())?;
+        self.out.write_all(&(bits.len() as u16).to_le_bytes())?;
+        self.out.write_all(bits)?;
+        (key, bits).hash(&mut self.digest);
+        self.stats.entries += 1;
+        Ok(())
+    }
+
+    fn publish(mut self, index: &Snapshot, cancelled: &AtomicBool) -> io::Result<Stats> {
+        self.out.rewind()?;
+        index.write_header(&mut self.out, &self.stats, 0, self.digest.finish())?;
+        let stage = self.out.into_inner().map_err(|e| e.into_error())?;
+        cancelled_or_continue(cancelled)?;
+        stage.persist(index.path()).map_err(|e| e.error)?;
+        Ok(self.stats)
+    }
+}
+
+fn create(
+    index: &Snapshot,
+    excluded: &[PathBuf],
+    incremental: bool,
+    cancelled: &AtomicBool,
+) -> io::Result<Stats> {
     cancelled_or_continue(cancelled)?;
     let root = index.root.canonicalize()?;
     let directory = files::SearchRoot::new(&index.root)?;
     if sensitive(&root) || root.starts_with(&index.dir) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+    let excluded = scope_exclusions(&root, excluded)?;
+    if incremental && !index.dir.try_exists()? {
+        return Err(io::ErrorKind::NotFound.into());
+    }
     let _lock = index.lock()?;
-    let mut stage = index.staging()?;
-    let mut out = BufWriter::with_capacity(128 * 1024, stage.as_file_mut());
-    let mut stats = Stats::default();
-    let mut digest = root_digest(&root, 0)?;
-    stats.bytes = index.write_header(&mut out, &stats, 0, 0)?;
+    let mut old = incremental
+        .then(|| Previous::open(index, &root, cancelled))
+        .transpose()?;
+    let mut output = None;
+    let mut skipped = 0;
     let mut buf = vec![0; 64 * 1024];
     let mut bits = [0; WIDTH];
-    for entry in walk(
+    for entry in walk_excluding(
         &root,
         directory_info(&root)?.stx_mnt_id,
         index.dir.canonicalize()?,
+        &excluded,
     ) {
         cancelled_or_continue(cancelled)?;
         let Ok(entry) = entry else {
-            stats.skipped += 1;
+            skipped += 1;
             continue;
         };
         if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        if let Some(old) = &mut old
+            && entry
+                .metadata()
+                .is_ok_and(|meta| old.reuse(fingerprint(&meta)))
+        {
             continue;
         }
         let relative = entry.path().strip_prefix(&root).unwrap();
@@ -152,27 +321,35 @@ fn create(index: &Snapshot, cancelled: &AtomicBool) -> io::Result<Stats> {
             Ok(None) => continue,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => return Err(error),
             Err(_) => {
-                stats.skipped += 1;
+                skipped += 1;
                 continue;
             }
         };
-        stats.bytes += 10 + len as u64;
-        if stats.entries >= MAX_ENTRIES || stats.bytes > CONTENT.max_size {
-            return Err(io::ErrorKind::FileTooLarge.into());
-        }
-        out.write_all(&key.to_le_bytes())?;
-        out.write_all(&(len as u16).to_le_bytes())?;
-        out.write_all(&bits[..len])?;
-        (key, &bits[..len]).hash(&mut digest);
-        stats.entries += 1;
+        let current = match &mut output {
+            Some(current) => current,
+            None => output.insert(Output::start(index, &root)?),
+        };
+        current.append(key, &bits[..len])?;
     }
-    out.rewind()?;
-    index.write_header(&mut out, &stats, 0, digest.finish())?;
-    out.flush()?;
-    drop(out);
     cancelled_or_continue(cancelled)?;
-    stage.persist(index.path()).map_err(|e| e.error)?;
-    Ok(stats)
+    if let Some(previous) = &old
+        && output.is_none()
+        && previous.reused == previous.source.stats.entries
+        && skipped == previous.source.stats.skipped
+    {
+        return Ok(previous.source.stats);
+    }
+    let mut output = match output {
+        Some(output) => output,
+        None => Output::start(index, &root)?,
+    };
+    if let Some(previous) = old
+        && previous.reused != 0
+    {
+        previous.copy(&root, cancelled, &mut output)?;
+    }
+    output.stats.skipped = skipped;
+    output.publish(index, cancelled)
 }
 
 // Expand only query characters, using the same simple case classes as the
@@ -257,36 +434,20 @@ fn load(
         return Ok(None);
     };
     let root = index.root.canonicalize()?;
-    if sensitive(&root) || source.stats.entries > MAX_ENTRIES {
+    if sensitive(&root) {
         return Ok(None);
     }
-    let mut digest = root_digest(&root, 0)?;
     let mut excluded = Vec::new();
-    let mut bits = [0; WIDTH];
-    for _ in 0..source.stats.entries {
-        cancelled_or_continue(cancelled)?;
-        let mut key = [0; 8];
-        let mut len = [0; 2];
-        source.input.read_exact(&mut key)?;
-        source.input.read_exact(&mut len)?;
-        let key = u64::from_le_bytes(key);
-        let len = u16::from_le_bytes(len) as usize;
-        if !len.is_power_of_two() || len > WIDTH {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        source.input.read_exact(&mut bits[..len])?;
-        (key, &bits[..len]).hash(&mut digest);
+    records(&mut source, &root, cancelled, |key, bits| {
         if probes.iter().any(|alternatives| {
             alternatives
                 .iter()
-                .all(|&bit| bits[(bit / 8) % len] & (1 << (bit % 8)) == 0)
+                .all(|&bit| bits[(bit / 8) % bits.len()] & (1 << (bit % 8)) == 0)
         }) {
             excluded.push(key);
         }
-    }
-    if digest.finish() != source.digest || source.input.stream_position()? != source.stats.bytes {
-        return Ok(None);
-    }
+        Ok(())
+    })?;
     excluded.sort_unstable();
     Ok(Some(Excluded(excluded)))
 }

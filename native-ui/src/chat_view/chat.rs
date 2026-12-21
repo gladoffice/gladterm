@@ -45,6 +45,28 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
     button(cx, label).child(tr(label))
 }
 
+pub(super) fn copy_icon(label: &'static str, id: usize, light: bool) -> gpui::Stateful<Div> {
+    div()
+        .id((label, id))
+        .role(gpui::Role::Button)
+        .aria_label(tr(label))
+        .tooltip(crate::tabs::tip(tr(label)))
+        .cursor_pointer()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(24.))
+        .rounded_md()
+        .text_color(rgb(if light { 0x07598c } else { 0xb3c8e4 }))
+        .hover(|s| s.bg(gpui::rgba(0x779dcc30)))
+        .child(crate::icon!("copy", 15.))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+}
+
 pub(super) fn close_button(cx: &gpui::App) -> gpui::Stateful<Div> {
     button(cx, "Close")
         .flex_none()
@@ -99,8 +121,7 @@ impl ChatView {
                     .bg(rgb(background.0))
                     .when(folded, |s| s.rounded_b_md())
             })
-            .pt(px(if tool { 4. } else { 12. }))
-            .pb_1()
+            .py(px(if tool { 4. } else { 8. }))
             .min_w_0();
         let heading = div()
             .id("fold-message")
@@ -188,10 +209,9 @@ impl ChatView {
     }
     pub(super) fn code_header(&self, index: usize, line: Div, cx: &Context<Client>) -> Div {
         let source = self.layout.clone();
-        line.child(div().flex_1()).child(
-            action(cx, "Copy code")
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |client, _, _, cx| {
+        line.child(div().flex_1())
+            .child(copy_icon("Copy code", index, false).on_click(cx.listener(
+                move |client, _, _, cx| {
                     if !Rc::ptr_eq(&source, &client.conversation.layout) {
                         return;
                     }
@@ -203,8 +223,8 @@ impl ChatView {
                         .join("\n");
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                     client.status("Code copied.", cx);
-                })),
-        )
+                },
+            )))
     }
 
     pub(super) fn table_row(
@@ -213,15 +233,16 @@ impl ChatView {
         b: &super::Block,
         marks: &[(std::ops::Range<usize>, crate::worker::rich::Ink)],
         alignment: [Alignment; 8],
+        widths: [u8; 8],
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let prefs = cx.global::<Preferences>();
         let font = f32::from(prefs.chat_size);
         let theme = *prefs.colors();
         let surface = if b.style == "table-head" {
-            theme.tab
+            theme.chat.mix(theme.accent, 13)
         } else {
-            theme.status
+            theme.chat.mix(theme.foreground, 4)
         };
         let mut cells = div()
             .font(crate::fonts::Face::Chat.font(prefs))
@@ -236,36 +257,56 @@ impl ChatView {
             .text_size(px(font))
             .line_height(px(font + 8.))
             .border_b_1()
-            .border_color(rgb(0x293950));
+            .border_color(rgb(theme.ui().border));
         let mut spans = vec![];
         let mut start = 0;
-        for (text, align) in b.text.split('\t').zip(alignment) {
-            let range = start..start + text.len();
-            let selected = self
-                .selection
-                .as_ref()
-                .map_or(0..0, |s| s.within(row, range.clone()));
-            let shaped =
-                super::paint::fragment(&b.text, range, marks, selected, surface.is_light());
-            spans.push((start, shaped.layout().clone()));
-            cells = cells.child(
-                div()
-                    .flex_1()
+        let parts = super::fragments(b, false, &[]);
+        for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
+            let end = start + text.len();
+            let mut cell = div()
+                .flex_1()
+                .flex_grow(f32::from(width))
+                .when(start > 0, |s| {
+                    s.border_l_1().border_color(rgb(theme.ui().border))
+                })
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .when(align == Alignment::Center, |s| s.justify_center())
+                .when(align == Alignment::Right, |s| s.justify_end())
+                .px_3()
+                .py_1();
+            for (part, kind) in &parts {
+                let range = part.start.max(start)..part.end.min(end);
+                if range.is_empty() {
+                    continue;
+                }
+                let selected = self
+                    .selection
+                    .as_ref()
+                    .map_or(0..0, |s| s.within(row, range.clone()));
+                let shaped = super::paint::fragment(
+                    &b.text,
+                    range.clone(),
+                    marks,
+                    selected,
+                    surface.is_light(),
+                );
+                spans.push((range.start, shaped.layout().clone()));
+                let item = div()
                     .min_w_0()
-                    .flex()
-                    .when(align == Alignment::Center, |s| s.justify_center())
-                    .when(align == Alignment::Right, |s| s.justify_end())
-                    .px_3()
-                    .py_1()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .max_w_full()
-                            .whitespace_normal()
-                            .child(shaped),
-                    ),
-            );
-            start += text.len() + 1;
+                    .max_w_full()
+                    .whitespace_normal()
+                    .child(shaped);
+                cell = if matches!(kind, super::Fragment::Link(_)) {
+                    self.link(row, cell, item, range, surface.is_light(), cx)
+                } else {
+                    cell.child(item)
+                };
+            }
+            cells = cells.child(cell);
+            start = end + 1;
         }
         self.selectable(row, cells, spans, cx)
             .id(("table-row", row))
@@ -334,7 +375,7 @@ impl ChatView {
                 .is_some_and(|shown| shown.text.is_empty() && shown.style == "body");
         match style {
             "label" if self.layout.code_below(index) > 0 => row
-                .mt_2()
+                .py(px(6.))
                 .rounded_t_md()
                 .bg(rgb(0x202c3c))
                 .line_height(px(body + 4.))
@@ -554,7 +595,7 @@ impl Client {
                     )
                 },
             )
-            .when(self.native_target().is_some(), |row| {
+            .when(preview, |row| {
                 let label = if original {
                     "Show composer"
                 } else {

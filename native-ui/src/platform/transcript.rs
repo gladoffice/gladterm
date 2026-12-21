@@ -7,6 +7,7 @@ use serde::Deserialize;
 use std::{
     env, fs,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
+    os::unix::fs::MetadataExt,
     path::PathBuf,
 };
 
@@ -27,6 +28,83 @@ pub struct Claude {
     log: PathBuf,
     revision: Option<Revision>,
     status: String,
+}
+
+// A local Claude hook identifies a submission but has no corresponding
+// withdrawal hook. Only inspect bytes appended after that particular write.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct QueueBookmark {
+    group: u32,
+    log: PathBuf,
+    file: (u64, u64),
+    offset: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum QueueResult {
+    Waiting,
+    Withdrawn,
+    Finished,
+}
+
+impl QueueBookmark {
+    pub fn capture(group: u32) -> Option<Self> {
+        let log = Claude::locate(group)?.log;
+        let meta = log.symlink_metadata().ok()?;
+        meta.is_file().then_some(Self {
+            group,
+            log,
+            file: (meta.dev(), meta.ino()),
+            offset: meta.len(),
+        })
+    }
+
+    pub fn check(&self, text: &str) -> QueueResult {
+        if !Claude::locate(self.group).is_some_and(|session| session.log == self.log) {
+            return QueueResult::Finished;
+        }
+        self.tail(text).unwrap_or(QueueResult::Finished)
+    }
+
+    fn tail(&self, text: &str) -> Option<QueueResult> {
+        let mut file = open_no_follow(&self.log).ok()?;
+        let meta = file.metadata().ok()?;
+        let len = meta.len().checked_sub(self.offset)?;
+        // A missing, replaced or long inactive transcript proves nothing.
+        // Retire this bookmark instead of scanning unrelated history.
+        if (meta.dev(), meta.ino()) != self.file || len > 256 * 1024 {
+            return None;
+        }
+        file.seek(SeekFrom::Start(self.offset)).ok()?;
+        let session = self.log.file_stem()?.to_str()?;
+        let mut enqueued = false;
+        let mut reader = BufReader::new(file.take(len));
+        let mut buf = String::new();
+        while reader.read_line(&mut buf).ok()? != 0 && buf.ends_with('\n') {
+            let row: serde_json::Value = serde_json::from_str(&buf).ok()?;
+            buf.clear();
+            if row["type"] == "user" {
+                return Some(QueueResult::Finished);
+            }
+            if row["type"] != "queue-operation" {
+                continue;
+            }
+            if row["sessionId"] != session {
+                return None;
+            }
+            match row["operation"].as_str()? {
+                "enqueue" if !enqueued && row["content"] == text => enqueued = true,
+                "enqueue" if enqueued => {}
+                "popAll" if enqueued && row["content"] == text => {
+                    return Some(QueueResult::Withdrawn);
+                }
+                "popAll" if enqueued => {}
+                // Never match a later edit of a prompt already consumed.
+                _ => return Some(QueueResult::Finished),
+            }
+        }
+        Some(QueueResult::Waiting)
+    }
 }
 
 impl Claude {
@@ -177,4 +255,53 @@ pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> 
             .join("\n"),
     };
     (!text.is_empty()).then_some((role, text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs::File, io::Write};
+
+    #[test]
+    fn only_a_matching_withdrawal_after_the_local_submission_counts() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let event = |op: &str, text: &str| {
+            format!(
+                "{}\n",
+                serde_json::json!({"type":"queue-operation","operation":op,
+                    "sessionId":"f00","content":text})
+            )
+        };
+        let queue = event("enqueue", "Please explain");
+        let edit = event("popAll", "Please explain");
+        write!(file, "{queue}{edit}").unwrap();
+        let info = file.metadata().unwrap();
+        let mark = QueueBookmark {
+            log,
+            file: (info.dev(), info.ino()),
+            group: 0,
+            offset: info.len(),
+        };
+        let check = || mark.tail("Please explain").unwrap();
+        assert_eq!(check(), QueueResult::Waiting);
+        write!(file, "{queue}{}", event("enqueue", "second")).unwrap();
+        write!(file, "{}{}", event("popAll", "second"), edit.trim_end()).unwrap();
+        assert_eq!(check(), QueueResult::Waiting);
+        writeln!(file).unwrap();
+        assert_eq!(check(), QueueResult::Withdrawn);
+        assert_eq!(mark.tail("second"), Some(QueueResult::Finished));
+
+        for other in [
+            format!("{queue}{}{queue}{edit}", event("dequeue", "")),
+            format!("{queue}{}", edit.replace("f00", "f01")),
+            format!("{queue}{}", event("popAll", "Please explain more")),
+        ] {
+            file.set_len(mark.offset).unwrap();
+            file.seek(SeekFrom::Start(mark.offset)).unwrap();
+            file.write_all(other.as_bytes()).unwrap();
+            assert_ne!(mark.tail("Please explain"), Some(QueueResult::Withdrawn));
+        }
+    }
 }

@@ -294,7 +294,13 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
         log = app.parent / claim["events"] / "events.jsonl"
         line = '{"text":"你好"}\n'.encode()
         with log.open("ab", buffering=0) as writer:
+            # A managed writer has started recording the preceding turn. The
+            # PTY frame and the last committed log revision are still current.
+            fcntl.flock(writer, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(ValueError, "Conversation changed"):
+                controller.call("chat_input", **send)
             writer.write(b"{}\n" + line[:10])
+            fcntl.flock(writer, fcntl.LOCK_UN)
             self.assertEqual(watch.call("chat_events", **key, after=0)["text"], "{}\n")
             writer.write(line[10:])
         batch = watch.call("chat_events", **key, after=3)
@@ -663,6 +669,41 @@ print("saved", flush=True)
         (home / "resume").touch()
         self.wait_for("saved", exited=True)
         self.assertEqual((home / "paste.txt").read_bytes(), paste + b"\r")
+
+    def test_spawn_inherits_live_directory_without_trusting_osc7(self):
+        project = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        nested = project / "space 单"
+        nested.mkdir()
+        parent = self.rpc(
+            "spawn",
+            cwd=str(project),
+            workspace="tools",
+            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+            cols=100,
+            rows=8,
+        )
+        self.sid = parent["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        self.type_bytes(
+            "cd 'space 单'; printf '\\033]7;file://localhost/\\007ready=%s\\n' \"$PWD\"\r".encode()
+        )
+        self.wait_for(f"ready={nested}")
+
+        def inherit(expected):
+            child = self.rpc(
+                "spawn", cwd_from=parent["id"], argv=["/bin/pwd"], cols=100, rows=8
+            )
+            self.sid = child["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            self.wait_for(str(expected), exited=True)
+            entries = self.rpc("list", agents=True)["sessions"]
+            row = next(s for s in entries if s["id"] == self.sid)
+            self.assertEqual(row["workspace"], "tools")
+            self.assertEqual(row["directory"], str(expected))
+
+        inherit(nested)
+        nested.rmdir()
+        inherit(project)
 
     def test_child_inherits_only_standard_terminal_descriptors(self):
         self.spawn("""

@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tomllib
+import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
@@ -14,23 +15,36 @@ OUT = ROOT / "docs" / "rust-dependencies.md"
 VENDOR = ROOT / "vendor"
 
 
-def check_launcher_credits():
+def check_launcher_credits(verify_sources):
     artwork = set(
         subprocess.check_output(
             ["git", "ls-files", "assets/harness/*.svg"], cwd=ROOT, text=True
         ).splitlines()
     )
-    credits = set(
+    sources = dict(
         re.findall(
-            r"\]\((assets/harness/[^)]+\.svg)\)\s*\|\s*\[[^]]+\]\(https://",
+            r"\]\((assets/harness/[^)]+\.svg)\)\s*\|\s*\[[^]]+\]\((https://[^)]+)\)",
             (ROOT / "NOTICE.md").read_text(),
         )
     )
-    if artwork != credits:
+    if artwork != sources.keys():
         raise SystemExit(
             "Update the launcher file and source links in NOTICE.md for "
-            + ", ".join(sorted(artwork ^ credits))
+            + ", ".join(sorted(artwork ^ sources.keys()))
         )
+    if verify_sources:
+        for path, url in sources.items():
+            pinned = re.fullmatch(
+                r"https://github\.com/([\w.-]+/[\w.-]+)/blob/([0-9a-f]{40})/([^?#]+\.svg)",
+                url,
+            )
+            if not pinned:
+                raise SystemExit(f"Pin the artwork source for {path} in NOTICE.md.")
+            raw = "https://raw.githubusercontent.com/" + "/".join(pinned.groups())
+            with urllib.request.urlopen(raw, timeout=30) as response:
+                if response.read().strip() != (ROOT / path).read_bytes().strip():
+                    raise SystemExit(f"Review the artwork in {path} against {url}.")
+        print(f"Matched {len(sources)} launcher SVGs to their pinned sources.")
 
 
 def inventory():
@@ -92,9 +106,16 @@ def inventory():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--verify-artwork",
+        action="store_true",
+        help="Also compare launcher SVGs to their pinned GitHub sources online",
+    )
     args = parser.parse_args()
+    if args.verify_artwork and not args.check:
+        parser.error("--verify-artwork requires --check")
     if args.check:
-        check_launcher_credits()
+        check_launcher_credits(args.verify_artwork)
     content = "\n".join(inventory()) + "\n"
     if args.check:
         if not OUT.exists() or OUT.read_text() != content:

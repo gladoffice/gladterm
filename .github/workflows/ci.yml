@@ -37,7 +37,7 @@ jobs:
           ruff check --no-cache .
           shellcheck --norc gladterm scripts/*.sh mobile/*.sh mobile/ios/*.sh tests/linux-packages.sh native-ui/tests/run.sh native-ui/build.sh research/ime/native.sh research/ime/isolated.sh
           python3 scripts/version.py --check
-          python3 -m unittest tests.test_version
+          python3 -m unittest tests.test_version tests.test_archive
           python3 scripts/localize.py --check
           python3 scripts/color_study.py --check
 

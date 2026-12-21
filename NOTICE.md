@@ -124,7 +124,7 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 | Mistral Vibe | [`acp/mistral-vibe.svg`](assets/harness/acp/mistral-vibe.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/mistral-color.svg) |
 | Muse Code | [`acp/muse-code.svg`](assets/harness/acp/muse-code.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/muse-color.svg) |
 | Nova | [`acp/nova.svg`](assets/harness/acp/nova.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/nova/icon.svg) |
-| OpenCode | [`opencode.svg`](assets/harness/opencode.svg) | [OpenCode brand kit](https://opencode.ai/brand/files/opencode-logo-dark-square.svg) |
+| OpenCode | [`opencode.svg`](assets/harness/opencode.svg) | [OpenCode](https://github.com/anomalyco/opencode/blob/e7032bdbc90a77810f4f6cc6486ea52bac8c7cc3/services/site/public/brand/files/opencode-logo-dark-square.svg) |
 | pi ACP | [`acp/pi-acp.svg`](assets/harness/acp/pi-acp.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/pi-acp/icon.svg) |
 | Poolside | [`acp/poolside.svg`](assets/harness/acp/poolside.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/poolside-color.svg) |
 | Qoder CLI | [`acp/qoder.svg`](assets/harness/acp/qoder.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/qoder-color.svg) |
@@ -135,7 +135,7 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 
 - The [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/LICENSE) publishes its collection under Apache-2.0. The links above point to the source files used here. The [agent catalog](docs/acp-agents.md) links to the current registry.
 - LobeHub provides [Lobe Icons](assets/harness/LOBE-LICENSE) under MIT. The Cursor and GitLab symbols come from [Devicon](assets/harness/DEVICON-LICENSE) under MIT.
-- The OpenCode square mark comes from [Anomaly's brand kit](https://opencode.ai/brand). The [same SVG](https://github.com/anomalyco/opencode/blob/e7032bdbc90a77810f4f6cc6486ea52bac8c7cc3/services/site/public/brand/files/opencode-logo-dark-square.svg) appears in the OpenCode repository ([MIT notice](licenses/OpenCode-MIT.txt)). Anomaly retains the OpenCode trademarks.
+- The OpenCode square mark comes from [Anomaly's brand kit](https://opencode.ai/brand). The table links to the original SVG in the OpenCode repository ([MIT notice](licenses/OpenCode-MIT.txt)). Anomaly retains the OpenCode trademarks.
 
 Development builds use Lucide’s Sparkles, Code XML, Bot and Pencil for Claude Code, Codex, GitHub Copilot and Freehand, respectively. Their names identify separately installed programs. For use of the vendors' own artwork, consult the [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logo guidelines](https://brand.github.com/foundations/logo) and [Microsoft trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/). Obtain any required permission before publishing additional artwork or screenshots.
 
@@ -161,5 +161,7 @@ done
 python3 scripts/notices.py
 python3 scripts/notices.py --check
 ```
+
+Run `python3 scripts/notices.py --check --verify-artwork` to compare each launcher SVG with its pinned upstream file over HTTPS. This checks provenance. For trademarks, review the owner’s terms separately, including [section 6 of Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [OpenCode integration guidelines](https://opencode.ai/brand).
 
 For each binary release, inspect the final package, include the required license texts, attribution notices and source availability information, and check permissions for included artwork. This source inventory alone does not establish redistribution permission.

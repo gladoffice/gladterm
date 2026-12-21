@@ -15,6 +15,8 @@ if [[ $# == 1 && $1 == --payload ]]; then
     printf 'assets/fonts/%s\n' "${font_licenses[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"
     printf '%s\n' native-ui/target/release/gladterm-ui assets/gladterm.svg "${gtk_files[@]}"
+    printf '%s\n' scripts/install.sh SECURITY.md docs/linux-release.md \
+        docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md
     exit 0
 fi
 # Only source builds embed the development artwork. Archives contain

@@ -12,7 +12,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
-- [ ] Resolve any remaining redistribution questions for the [third-party marks in the public source tree](NOTICE.md#product-names-trademarks-and-fair-use) before alpha. The reviewed Linux packages exclude those marks and screenshots. Recheck the final alpha archive for private material.
+- [ ] Resolve any remaining redistribution questions for the [third-party marks in the public source tree](NOTICE.md#product-names-trademarks-and-fair-use) before alpha. The reviewed Linux packages exclude those marks and screenshots. The [archive check](scripts/check_archive.py) verifies the package inventory, executable architecture, local build paths and embedded launcher artwork. Review the final alpha artifacts for private material.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
 - [x] Verify normal shell behavior with custom startup, aliases and flags. Test Claude Code and Codex with the original programs. Switching back to Terminal must preserve input, approvals and the running process.
 - [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
@@ -31,15 +31,15 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [ ] Package Flatpak and Snap for Linux x64 and ARM64. Test host shells, files, SSH, agent discovery, upgrades and detached PTYs under each permission model.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
-- [ ] Replay sanitized Claude Code and Codex recordings in CI against reviewed expectations. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
+- [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Beta terminal protocols include SIXEL, optional OSC 52 with explicit clipboard consent, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.
-- [ ] Allow multi-selection within one parent folder in Files. Show shared actions, mixed permissions and the total size of selected regular files. Handle move conflicts and partial failures before enabling selection across folders.
+- [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
 - [ ] Add editor code folding without an LSP. Show gutter arrows for indented blocks on hover and keep collapsed markers visible. Detect candidates in the viewport and find block ends on demand. Check nested folds, line numbers, selection, copying, search, navigation, undo and large-file typing and scrolling performance.
 - [ ] Load text from disk on demand for files too large to fit in memory. Layout and highlighting already follow the viewport.
 - [ ] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
 - [ ] Expose terminal text, selection, Chat messages, composer and status to assistive technology. Check real announcements during updates without reading hidden or sensitive content.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.
-- [ ] Measure input latency, CPU, RSS and GPU use with 50–100 active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
+- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. Test slow mounts, heavy redraws, long histories and interrupted journal rotation without stalls in unrelated sessions.
 - [ ] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts under concurrent use. Verify explicit ownership before every automated write.
 - [ ] Exercise plugin failures, upgrade and removal during active work. Verify long Chat sessions, partial events and approvals with supported harness versions.
 - [ ] For any included mobile preview, test rotation, keyboard resizing, CJK composition, changed prompts during touch, cancellation and reconnection on real devices.

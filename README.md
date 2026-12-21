@@ -153,7 +153,7 @@ The left **Chat** button and right **Terminal** button switch views of the same 
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the terminal’s current working directory. Your existing program and draft stay in their pane.
 
-The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-agents.md) only when it finds their executables. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
+The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. The launcher shows only installed agents, including the other [ACP agents](docs/acp-agents.md) in the rows below. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
 In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 

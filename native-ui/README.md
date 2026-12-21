@@ -205,6 +205,7 @@ cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspa
 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/spacing.py
 native-ui/tests/run.sh native-ui/tests/acp_tui.py
+native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
 native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py

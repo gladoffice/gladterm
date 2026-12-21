@@ -24,7 +24,7 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click an installed agent in the top row for its usual launcher. For a new [structured Chat](#start-a-structured-chat), choose **JSON**, **SDK** or **RPC** from the second row. GladTerm hides missing programs, including Claude Code, Codex and OpenCode. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code** and **Codex** for native sessions, then **Google Antigravity** (`agy`) and **OpenCode** for ACP. For a new [structured Chat](#start-a-structured-chat), choose **JSON** or **SDK** for Claude, or **RPC** for Codex, in the second row. Press **Esc** to cancel before launching.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 

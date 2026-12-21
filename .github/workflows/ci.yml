@@ -154,7 +154,9 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/scrollbars.py
           native-ui/tests/run.sh native-ui/tests/code_syntax.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
+          native-ui/tests/run.sh native-ui/tests/multicursor.py
           native-ui/tests/run.sh native-ui/tests/file_gutter.py
+          native-ui/tests/run.sh native-ui/tests/file_structure.py
           native-ui/tests/run.sh native-ui/tests/shared_editor.py
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/remote_files.py

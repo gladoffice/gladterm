@@ -99,6 +99,7 @@ impl Edit {
                 Action::Next | Action::Replace => "Enter",
                 Action::Previous => "Shift+Enter",
                 Action::ReplaceAll => "Ctrl+Alt+Enter",
+                Action::SelectAll => "Alt+Enter",
             };
             tool_icon(label, icon, ui)
                 .tooltip(tip(format!("{}    {key}", tr(label))))
@@ -269,6 +270,14 @@ impl Edit {
             "f" if mods == ctrl => self.open_prompt(Mode::Find, w, cx),
             "h" if mods == ctrl => self.open_prompt(Mode::Replace, w, cx),
             "escape" if plain && prompt.is_some() => self.close_prompt(w, cx),
+            "enter" | "l"
+                if (query || target)
+                    && prompt.is_some_and(|p| p.mode != Mode::Line)
+                    && ((k.key == "enter" && mods == Modifiers::alt())
+                        || (k.key == "l" && mods == (ctrl | Modifiers::shift()))) =>
+            {
+                self.submit_prompt(Action::SelectAll, w, cx);
+            }
             "tab" if (plain || mods == Modifiers::shift()) && (query || target) => {
                 let Some(p) = prompt else { return };
                 let Some(field) = &p.replacement else { return };
@@ -407,6 +416,23 @@ impl Edit {
             w.focus(&code.read(cx).focus.clone(), cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn occurrence(&mut self, all: bool, w: &mut Window, cx: &mut Context<Views>) {
+        let Buffer::Code(code) = &self.buffer else {
+            return;
+        };
+        code.update(cx, |draft, cx| draft.select_occurrence(all, w, cx));
+        if !all || code.read(cx).find_selection().is_none() {
+            return;
+        }
+        // Use the cancellable search job, without interpreting a selected
+        // identifier or punctuation as the user's previous regular expression.
+        self.close_prompt(w, cx);
+        self.open_prompt(Mode::Find, w, cx);
+        let options = std::mem::take(&mut self.navigation.options);
+        self.submit_prompt(Action::SelectAll, w, cx);
+        self.navigation.options = options;
     }
 
     fn submit_prompt(&mut self, action: Action, w: &mut Window, cx: &mut Context<Views>) {
@@ -559,9 +585,19 @@ impl Edit {
                         p.selected = 0..0;
                     }
                 }
+                let all = hit.extra.is_some();
                 code.update(cx, |draft, cx| {
-                    draft.apply_search(hit.selection, hit.change, w, cx)
+                    draft.apply_search(
+                        hit.selection,
+                        hit.change,
+                        hit.extra.unwrap_or_default(),
+                        w,
+                        cx,
+                    )
                 });
+                if all {
+                    return self.close_prompt(w, cx);
+                }
                 p.revision = code.read(cx).revision();
             }
         }

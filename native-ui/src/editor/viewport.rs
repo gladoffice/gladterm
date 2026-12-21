@@ -285,11 +285,7 @@ impl Draft {
         }
         let len = text.len();
         text.push(' ');
-        let first = (
-            rope.line_of_byte(base),
-            base > 0 && rope.byte(base - 1) != b'\n',
-        );
-        let gutter_info = self.gutter(first);
+        let gutter_info = self.gutter(base);
         let style = &view.style;
         let marker = style.marker;
         let styled = self.styled_code(text, base, &[], cx);
@@ -303,6 +299,7 @@ impl Draft {
         let scroll = self.scroll.clone();
         let last = self.last_caret.clone();
         let head = self.buffer.head;
+        let extra = self.buffer.carets(base, base + len);
         let active = head >= base && (head < end || (end == rope.byte_len() && head == end));
         let gutter = style.gutter;
         let nowrap = style.nowrap;
@@ -323,6 +320,9 @@ impl Draft {
                 {
                     width.set(longest + gutter + px(30.));
                     window.request_animation_frame();
+                }
+                if focus.is_focused(window) {
+                    super::multi::paint(&extra, &layout, marker, window);
                 }
                 if active && let Some(origin) = layout.position_for_index((head - base).min(len)) {
                     y = origin.y;

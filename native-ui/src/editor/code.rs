@@ -1,4 +1,6 @@
 //! File editing shares the draft's selection, IME and undo behavior.
+#[path = "code/structure.rs"]
+mod structure;
 use super::{Buffer, Draft};
 use crate::views::data::syntax;
 use gpui::{
@@ -11,6 +13,7 @@ use std::{ops::Range, sync::Arc, time::Duration};
 pub(super) struct Code {
     pub(super) caret: std::cell::Cell<Option<(usize, usize, usize)>>,
     changes: Arc<[(Range<usize>, usize)]>,
+    structure: structure::Structure,
     filename: String,
     language: Option<&'static str>,
     active: &'static str,
@@ -26,6 +29,10 @@ pub(super) struct Gutter {
     first: (usize, bool),
     last: usize,
     changes: Arc<[(Range<usize>, usize)]>,
+    source: Arc<str>,
+    base: usize,
+    start: usize,
+    indent: usize,
 }
 
 impl Gutter {
@@ -95,13 +102,42 @@ pub(super) fn paint_gutter(
         size(px(1.), view.size.height),
     );
     window.paint_quad(fill(divider, style.color.opacity(0.16)));
-    let mut y = layout.bounds().top();
+    let bounds = layout.bounds();
+    let mut y = bounds.top();
+    let mut at = gutter.start;
     // GPUI lays out one block per logical line, including empty lines.
     for (i, line) in layout.line_layouts().iter().enumerate() {
         if y >= view.bottom() {
             break;
         }
         let next = y + line.size(height).height;
+        // Use the shaped glyphs, including tab advances and proportional
+        // fonts. A wrapped continuation starts under the text, not the indent.
+        let show_label = y + height > view.top() && (i != 0 || !first.1);
+        if show_label
+            && let Some(prefix) = at
+                .checked_sub(gutter.base)
+                .and_then(|start| gutter.source.get(start..))
+        {
+            let stop = line.wrap_boundaries().first().map_or(line.len(), |wrap| {
+                line.runs()[wrap.run_ix].glyphs[wrap.glyph_ix].index
+            });
+            let mut glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
+            for index in structure::guides(prefix, gutter.indent).take_while(|&i| i < stop) {
+                let Some(glyph) = glyphs.find(|glyph| glyph.index >= index) else {
+                    break;
+                };
+                let x = bounds.left() + glyph.position.x;
+                if x >= view.right() {
+                    break;
+                }
+                if x >= left {
+                    let guide = Bounds::new(point(x.ceil(), y), size(px(1.), height));
+                    window.paint_quad(fill(guide.intersect(&view), style.color.opacity(0.14)));
+                }
+            }
+        }
+        at += line.len() + 1;
         if next > view.top() {
             gutter.paint_changes(
                 first.0 + i,
@@ -110,7 +146,7 @@ pub(super) fn paint_gutter(
                 window,
             );
         }
-        if y + height > view.top() && (i != 0 || !first.1) {
+        if show_label {
             let label = (first.0 + i + 1).to_string();
             let mut run = style.to_run(label.len());
             let active = (y..next).contains(&caret_y);
@@ -142,11 +178,20 @@ impl Draft {
         cx.notify();
     }
 
-    pub(super) fn gutter(&self, first: (usize, bool)) -> Gutter {
+    pub(super) fn gutter(&self, start: usize) -> Gutter {
+        let code = self.code.as_ref().unwrap();
+        let rope = self.file();
         Gutter {
-            first,
-            last: self.file().line_of_byte(self.file().byte_len()),
-            changes: self.code.as_ref().unwrap().changes.clone(),
+            first: (
+                rope.line_of_byte(start),
+                start > 0 && rope.byte(start - 1) != b'\n',
+            ),
+            last: rope.line_of_byte(rope.byte_len()),
+            changes: code.changes.clone(),
+            source: code.source.clone(),
+            base: code.base,
+            start,
+            indent: code.structure.indent,
         }
     }
 
@@ -210,6 +255,7 @@ impl Draft {
         draft.code = Some(Box::new(Code {
             caret: Default::default(),
             changes: Arc::default(),
+            structure: Default::default(),
             filename,
             language: None,
             active: syntax::PLAIN,
@@ -257,7 +303,14 @@ impl Draft {
 
 impl Buffer {
     pub(super) fn split_code_line(&mut self) {
-        let start = self.selection().start;
+        if !self.extra.is_empty() {
+            self.batch(super::multi::Batch::Newline, false);
+            return;
+        }
+        self.replace(None, &self.line_break(self.selection().start));
+    }
+
+    pub(super) fn line_break(&self, start: usize) -> String {
         let rope = self.text.file();
         let line = rope.byte_of_line(rope.line_of_byte(start));
         let indent: String = rope
@@ -268,7 +321,7 @@ impl Buffer {
         let end = rope.byte_of_line(1.min(rope.line_len()));
         let crlf = end >= 2 && rope.byte(end - 2) == b'\r' && rope.byte(end - 1) == b'\n';
         let newline = if crlf { "\r\n" } else { "\n" };
-        self.replace(None, &format!("{newline}{indent}"));
+        format!("{newline}{indent}")
     }
 }
 
@@ -315,6 +368,7 @@ impl Code {
 
     fn schedule(&mut self, debounce: bool, cx: &mut Context<Draft>) {
         // Replacing the task cancels delivery of spans for a previous revision.
+        self.structure.invalidate();
         let source = self.source.clone();
         let filename = self.filename.clone();
         let language = self.language;
@@ -325,14 +379,17 @@ impl Code {
                 async_io::Timer::after(Duration::from_millis(70)).await;
             }
             let active = language.unwrap_or_else(|| syntax::detect(&filename, &header));
-            (active, syntax::highlight(active, &source))
+            let spans = syntax::highlight(active, &source);
+            let structure = structure::Structure::parse(&source, &spans);
+            (active, spans, structure)
         });
         self.task = Some(cx.spawn(async move |this, cx| {
-            let (active, spans) = job.await;
+            let (active, spans, structure) = job.await;
             let _ = this.update(cx, |draft, cx| {
                 let code = draft.code.as_mut().unwrap();
                 code.active = active;
                 code.spans = spans;
+                code.structure = structure;
                 cx.notify();
             });
         }));
@@ -387,19 +444,58 @@ impl Draft {
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )
             });
+        let extra = self.buffer.visible_extra(start_byte, end_byte);
+        if selected.is_empty()
+            && extra.is_empty()
+            && let Some(pair) = code
+                .structure
+                .matching(&code.source, code.base, self.buffer.head)
+            && pair
+                .iter()
+                .any(|r| (start_byte..end_byte).contains(&r.start))
+        {
+            let matches = pair
+                .into_iter()
+                .filter(|r| (start_byte..end_byte).contains(&r.start))
+                .map(|r| {
+                    // A soft break immediately after the delimiter belongs
+                    // to the next row and should not receive its background.
+                    let at = r.start - start_byte;
+                    let painted = at + breaks.partition_point(|&b| b <= at);
+                    (
+                        painted..painted + r.len(),
+                        HighlightStyle {
+                            color: Some(rgb(colors.cursor.0).into()),
+                            background_color: Some(rgb(colors.selection.0).into()),
+                            ..Default::default()
+                        },
+                    )
+                });
+            return StyledText::new(text).with_highlights(combine_highlights(runs, matches));
+        }
         let selection = selected.start.max(start_byte)..selected.end.min(end_byte);
-        if selection.is_empty() {
+        if selection.is_empty() && extra.is_empty() {
             return StyledText::new(text).with_highlights(runs);
         }
-        let overlay = (
-            display(selection.start - start_byte..selection.end - start_byte),
-            HighlightStyle {
-                color: Some(rgb(colors.selected_text.0).into()),
-                background_color: Some(rgb(colors.selection.0).into()),
-                ..Default::default()
-            },
-        );
-        StyledText::new(text).with_highlights(combine_highlights(runs, [overlay]))
+        let split = extra.partition_point(|r| r.start < selected.start);
+        let overlays = extra[..split]
+            .iter()
+            .chain([&selection])
+            .chain(&extra[split..])
+            .filter_map(|range| {
+                let r = range.start.max(start_byte)..range.end.min(end_byte);
+                (!r.is_empty()).then(|| {
+                    (
+                        display(r.start - start_byte..r.end - start_byte),
+                        HighlightStyle {
+                            color: Some(rgb(colors.selected_text.0).into()),
+                            background_color: Some(rgb(colors.selection.0).into()),
+                            ..Default::default()
+                        },
+                    )
+                })
+            });
+        StyledText::new(text).with_highlights(combine_highlights(runs, overlays))
     }
 }
 

@@ -141,6 +141,7 @@ impl Buffer {
             )
         });
         self.cancel_composition();
+        self.extra.clear();
         self.text = super::Text::File(tree);
         self.history.clone_from(&other.history);
         self.history.typing = None;
@@ -167,6 +168,17 @@ impl Buffer {
 
     // All the markers in a selection belong to one undo step.
     pub(super) fn commit_file(&mut self, tree: crop::Rope, after: (usize, usize), touched: usize) {
+        self.commit_batch(tree, after, touched, false);
+    }
+
+    pub(super) fn commit_batch(
+        &mut self,
+        tree: crop::Rope,
+        after: (usize, usize),
+        touched: usize,
+        typing: bool,
+    ) {
+        self.extra.clear();
         let before = (self.anchor, self.head);
         let change = self.history.file_change(self.text.file().clone(), touched);
         self.history.record(
@@ -175,14 +187,15 @@ impl Buffer {
                 before,
                 after,
             },
-            false,
-            false,
+            typing,
+            before.0 == before.1,
         );
         self.text = super::Text::File(tree);
         (self.anchor, self.head) = after;
     }
 
     pub(super) fn change(&mut self, range: Range<usize>, text: &str, caret: usize, typing: bool) {
+        self.extra.clear();
         let mark = self.mark.take();
         let before = mark.as_ref().map_or((self.anchor, self.head), |m| m.before);
         let change = match &self.text {
@@ -224,6 +237,7 @@ impl Buffer {
     }
 
     fn restore(&mut self, edit: &mut Edit, undo: bool) {
+        self.extra.clear();
         match &mut edit.change {
             Change::File { tree, revision, .. } => {
                 let super::Text::File(current) = &mut self.text else {

@@ -13,6 +13,8 @@ use super::selection_highlight;
 mod code;
 #[path = "editor/comment.rs"]
 mod comment;
+#[path = "editor/multi.rs"]
+mod multi;
 #[path = "editor/navigation.rs"]
 mod navigation;
 #[path = "editor/storage.rs"]
@@ -40,6 +42,7 @@ struct Buffer {
     mark: Option<Composition>,
     history: undo::History,
     // Positions within the editor are always UTF-8 byte offsets.
+    extra: Vec<Range<usize>>,
     anchor: usize,
     head: usize,
 }
@@ -104,6 +107,10 @@ impl Buffer {
     }
 
     fn replace(&mut self, range: Option<Range<usize>>, new: &str) {
+        if !self.extra.is_empty() && range.is_none() {
+            self.batch(multi::Batch::Insert(new), false);
+            return;
+        }
         let target = self
             .mark
             .as_ref()
@@ -121,6 +128,17 @@ impl Buffer {
     fn input(&mut self, range: Option<Range<usize>>, text: &str) {
         if text.is_empty() && self.mark.is_some() {
             self.cancel_composition();
+        } else if !self.extra.is_empty()
+            && range.as_ref().is_none_or(|r| {
+                self.mark
+                    .as_ref()
+                    .map_or_else(|| *r == self.selection(), |m| *r == m.range)
+            })
+        {
+            self.batch(
+                multi::Batch::Insert(text),
+                self.mark.is_none() && text.chars().count() == 1,
+            );
         } else if range.is_none() && self.mark.is_none() && text.chars().count() == 1 {
             let target = self.selection();
             let caret = target.start + text.len();
@@ -167,6 +185,7 @@ impl Buffer {
     fn reset_selection(&mut self) {
         self.history.typing = None;
         self.cancel_composition();
+        self.extra.clear();
         self.anchor = self.head;
     }
 }
@@ -403,7 +422,7 @@ impl Draft {
     }
 
     fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
-        self.buffer.history.typing = None;
+        self.buffer.extra.clear();
         if !extend {
             self.buffer.anchor = index;
         }
@@ -411,9 +430,7 @@ impl Draft {
         if !self.searching() {
             self.suggestions.dismiss();
         }
-        self.reveal = true;
-        window.notify_text_selection_changed(&self.focus);
-        cx.notify();
+        self.selection_changed(window, cx);
     }
 
     pub(crate) fn has_selection(&self) -> bool {
@@ -439,6 +456,17 @@ impl Draft {
                 }
             }
             TextEdit::Copy | TextEdit::Cut => {
+                if !self.buffer.extra.is_empty() {
+                    let text = self.buffer.copy_multi();
+                    if !text.is_empty() {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                        if matches!(command, TextEdit::Cut) {
+                            self.buffer.batch(multi::Batch::Insert(""), false);
+                            self.changed(cx);
+                        }
+                    }
+                    return;
+                }
                 let range = self.buffer.selection();
                 let (text, range) = if !range.is_empty() {
                     (self.buffer.text.slice(range.clone()).into_owned(), range)
@@ -509,6 +537,19 @@ impl Draft {
                 self.changed(cx);
             }
             (false, "enter") => self.insert("\n", cx),
+            (false, "escape") if !self.buffer.extra.is_empty() => {
+                self.buffer.extra.clear();
+                self.selection_changed(window, cx);
+            }
+            (false, "backspace" | "delete") if !self.buffer.extra.is_empty() => {
+                self.buffer.batch(
+                    multi::Batch::Delete {
+                        forward: key == "delete",
+                    },
+                    false,
+                );
+                self.changed(cx);
+            }
             (false, "backspace" | "delete") => {
                 let target = if !selection.is_empty() {
                     selection
@@ -589,6 +630,7 @@ impl EntityInputHandler for Draft {
         cx: &mut Context<Self>,
     ) {
         self.buffer.history.typing = None;
+        self.buffer.extra.clear();
         self.buffer
             .set_selection(self.buffer.text.bytes_for_utf16(range));
         if !self.searching() {
@@ -731,6 +773,9 @@ impl Draft {
                             let line = this.buffer.whole_line(index);
                             this.buffer.anchor = line.end;
                             this.move_to(line.start, true, window, cx);
+                        } else if this.code.is_some() && event.modifiers.alt {
+                            this.buffer.toggle_cursor(index);
+                            this.selection_changed(window, cx);
                         } else if this.code.is_some()
                             && event.click_count == 2
                             && !event.modifiers.shift
@@ -746,6 +791,7 @@ impl Draft {
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 if event.dragging()
+                    && !(event.modifiers.alt && this.code.is_some())
                     && this.focus.is_focused(window)
                     && this.buffer.mark.is_none()
                     && let Some(index) = this.hit(event.position)
@@ -872,9 +918,10 @@ impl Render for Draft {
             styled.into_any_element()
         };
         let background = self.line_background(&layout, 0..buf.text.len());
-        let gutter_info = code.then(|| self.gutter((0, false)));
+        let gutter_info = code.then(|| self.gutter(0));
         self.layout = Some(layout.clone());
         let index = buf.head;
+        let extra = buf.carets(0, buf.text.len());
         let focus = self.focus.clone();
         let entity = cx.entity();
         let scroll = self.scroll.clone();
@@ -899,6 +946,7 @@ impl Render for Draft {
                     };
                     if active {
                         window.paint_quad(fill(caret, rgb(marker)));
+                        multi::paint(&extra, &layout, marker, window);
                     }
                     if let Some(gutter) = &gutter_info
                         && let Err(e) =

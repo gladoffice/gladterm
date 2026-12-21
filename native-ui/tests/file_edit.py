@@ -43,14 +43,16 @@ def paste(text):
 
 
 def code_menu(choice, *navigation):
-    # Open below the last line to test both retaining a selection and placing a caret.
-    def opened():
-        return screen().getpixel((668, 358)) == classic.TOOLBAR
+    # Open below the last line with space for every row and the window margin.
+    y = 282
 
-    x("mousemove", 660, 350, "click", 3)
+    def opened():
+        return screen().getpixel((668, y + 8)) == classic.TOOLBAR
+
+    x("mousemove", 660, y, "click", 3)
     wait("code menu", opened)
     if isinstance(choice, int):
-        click(715, 371 + 32 * choice + 9 * sum(choice >= i for i in [2, 6, 9]))
+        click(715, y + 21 + 32 * choice + 9 * sum(choice >= i for i in [2, 6, 13]))
     else:
         keys(choice, *navigation, "Return")
     wait("closed code menu", lambda: not opened())

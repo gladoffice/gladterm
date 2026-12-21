@@ -13,6 +13,7 @@ pub(super) enum Action {
     Previous,
     Replace,
     ReplaceAll,
+    SelectAll,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -41,6 +42,7 @@ pub(super) struct Search {
 pub(super) struct Hit {
     pub selection: Range<usize>,
     pub change: Option<(Rope, usize)>,
+    pub extra: Option<Vec<Range<usize>>>,
 }
 
 impl Search {
@@ -55,12 +57,13 @@ impl Search {
         let mut tree = file.clone();
         let mut touched = 0;
         let mut first = None;
-        let all = self.action == Action::ReplaceAll;
+        let mut extra = (self.action == Action::SelectAll).then(Vec::new);
+        let all = self.action == Action::ReplaceAll || extra.is_some();
         let prev = self.action == Action::Previous;
         let cursor = match self.action {
             Action::Next => self.selection.end,
             Action::Previous | Action::Replace => self.selection.start,
-            Action::ReplaceAll => self.scope.start,
+            Action::ReplaceAll | Action::SelectAll => self.scope.start,
         };
         let row = |offset| file.line_of_byte(offset);
         let at = row(cursor.clamp(self.scope.start, self.scope.end));
@@ -104,10 +107,18 @@ impl Search {
                         }
                     }
                     match self.action {
+                        Action::SelectAll => {
+                            if first.is_none() {
+                                first = Some(range);
+                            } else {
+                                extra.as_mut().unwrap().push(range);
+                            }
+                        }
                         Action::Next => {
                             return Ok(Some(Hit {
                                 selection: range,
                                 change: None,
+                                extra: None,
                             }));
                         }
                         Action::Previous => previous = Some(range),
@@ -131,6 +142,7 @@ impl Search {
                                 let caret = pos + replacement.len();
                                 return Ok(Some(Hit {
                                     selection: caret..caret,
+                                    extra: None,
                                     change: (touched > 0).then_some((tree, touched)),
                                 }));
                             }
@@ -141,6 +153,7 @@ impl Search {
                     return Ok(Some(Hit {
                         selection,
                         change: None,
+                        extra: None,
                     }));
                 }
             }
@@ -149,6 +162,7 @@ impl Search {
             }
         }
         Ok(first.map(|selection| Hit {
+            extra,
             selection,
             change: (touched > 0).then_some((tree, touched)),
         }))
@@ -175,6 +189,31 @@ mod tests {
             .scan(&Rope::from(text), &AtomicBool::new(false))
             .unwrap()
             .unwrap()
+    }
+
+    #[test]
+    fn select_all_matches_respects_case_word_regex_and_scope() {
+        let text = "a0 猫 a1 a2
+A3 a4a a5";
+        let mut s = sample(text, r"a\d", "");
+        s.action = Action::SelectAll;
+        s.options = Options {
+            ignore_case: true,
+            regex: true,
+            word: true,
+        };
+        s.scope = text.find("a1").unwrap()..text.find("a5").unwrap();
+        let hit = result(&s, text);
+        assert!(hit.change.is_none());
+        assert_eq!(&text[hit.selection], "a1");
+        assert_eq!(
+            hit.extra
+                .unwrap()
+                .into_iter()
+                .map(|r| &text[r])
+                .collect::<Vec<_>>(),
+            ["a2", "A3"]
+        );
     }
 
     #[test]

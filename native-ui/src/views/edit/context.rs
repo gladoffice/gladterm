@@ -11,12 +11,15 @@ use gpui::{
 };
 
 const COPY_LOCATION: &str = "Ctrl+Shift+C";
+const NEXT: &str = "Ctrl+D";
+const ALL: &str = "Ctrl+Shift+L";
 const WRAP: &str = "Alt+Z";
 
 #[derive(Clone, Copy)]
 pub(super) enum Command {
     Edit(TextEdit),
     Prompt(Mode),
+    Occurrence { all: bool },
     Location(usize, usize),
     Related,
     Save,
@@ -94,6 +97,16 @@ impl Views {
             ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
             ("Replace", "Ctrl+H", Some(Command::Prompt(Mode::Replace))),
             (Related::LABEL, Related::SHORTCUT, Some(Command::Related)),
+            (
+                "Select next occurrence",
+                NEXT,
+                has_text.then_some(Command::Occurrence { all: false }),
+            ),
+            (
+                "Select all occurrences",
+                ALL,
+                has_text.then_some(Command::Occurrence { all: true }),
+            ),
         ]);
         menu.group([("Save", "Ctrl+S", can_save.then_some(Command::Save))]);
         menu.push(tr("Wrap lines"), WRAP, Some(Command::Wrap))
@@ -127,6 +140,10 @@ impl Views {
                 Command::Location(first, last)
             } else if matches_shortcut(event, Related::SHORTCUT, cx) {
                 Command::Related
+            } else if matches_shortcut(event, NEXT, cx) {
+                Command::Occurrence { all: false }
+            } else if matches_shortcut(event, ALL, cx) {
+                Command::Occurrence { all: true }
             } else if matches_shortcut(event, WRAP, cx) {
                 Command::Wrap
             } else {
@@ -182,6 +199,7 @@ impl Views {
                 }
             }
             Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),
+            Some(Command::Occurrence { all }) => edit.occurrence(all, w, cx),
             Some(Command::Related) => {
                 if let Some(path) = self.file() {
                     cx.emit(Related(path.to_owned()));

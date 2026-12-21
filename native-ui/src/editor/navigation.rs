@@ -63,7 +63,7 @@ impl Buffer {
         }
     }
 
-    fn find_text(&self, query: &str, previous: bool) -> Option<Range<usize>> {
+    pub(super) fn find_text(&self, query: &str, previous: bool) -> Option<Range<usize>> {
         if query.is_empty() {
             return None;
         }
@@ -169,6 +169,7 @@ impl Draft {
         let end = text.line_start(line).map_or(text.len(), |next| next - 1);
         let at = text.floor_char_boundary(start.saturating_add(column).min(end));
         self.buffer.history.typing = None;
+        self.buffer.extra.clear();
         self.buffer.head = self.caret_boundary(at);
         self.buffer.anchor = self.buffer.head;
         self.reveal = true;
@@ -191,6 +192,7 @@ impl Draft {
         &mut self,
         selection: Range<usize>,
         change: Option<(crop::Rope, usize)>,
+        extra: Vec<Range<usize>>,
         w: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -202,6 +204,7 @@ impl Draft {
         } else {
             self.buffer.anchor = selection.start;
             self.move_to(selection.end, true, w, cx);
+            self.buffer.extra = extra;
         }
     }
 

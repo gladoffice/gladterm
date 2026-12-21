@@ -94,6 +94,49 @@ fn run_git_at(root: &Path, date: &str, args: &[&str]) {
 }
 
 #[test]
+fn files_status_scopes_changes_and_keeps_raw_names_and_deleted_counts() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let temp = tempfile::tempdir().unwrap();
+    let top = temp.path();
+    let root = top.join("nested");
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    run_git(top, &["init", "-q"]);
+    for name in ["unchanged", "renamed", "deleted", "also deleted"] {
+        fs::write(src.join(name), name).unwrap();
+    }
+    run_git(top, &["add", "--all"]);
+    run_git(top, &["commit", "-qm", "base"]);
+    run_git(&src, &["mv", "renamed", "new name"]);
+    fs::remove_file(src.join("deleted")).unwrap();
+    fs::remove_file(src.join("also deleted")).unwrap();
+    fs::write(src.join("unchanged"), "edited after commit").unwrap();
+    fs::write(top.join("outside"), "outside the tree").unwrap();
+    let raw = src.join(OsStr::from_bytes(b" \xff\n"));
+    fs::write(&raw, "raw filename").unwrap();
+    let snapshot = git::status::load(&root).unwrap();
+    assert_eq!(snapshot.watch.as_deref(), Some(top.join(".git").as_path()));
+    let changes = snapshot.paths;
+    assert!(changes[&src.join("new name")].modified);
+    assert!(changes[&src.join("unchanged")].modified);
+    assert!(changes[&raw].added);
+    assert!(changes[&src].added && changes[&src].modified);
+    assert_eq!(changes[&src].deleted, 2);
+    assert_eq!(changes[&root].deleted, 2);
+    assert!(!changes.contains_key(&src.join("deleted")));
+    assert!(!changes.contains_key(&top.join("outside")));
+}
+
+#[test]
+fn automatic_files_status_skips_git_clean_filters() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    run_git(root, &["config", "filter.local.clean", "cat"]);
+    assert!(git::status::load(root).is_none());
+}
+
+#[test]
 fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

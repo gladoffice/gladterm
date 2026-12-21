@@ -19,6 +19,7 @@ struct Buffer {
     low: bool,
     past: VecDeque<(usize, u8)>,
     future: Vec<(usize, u8)>,
+    revision: u64,
 }
 
 impl Buffer {
@@ -46,6 +47,7 @@ impl Buffer {
     }
 
     fn digit(&mut self, value: u8) {
+        self.revision += 1;
         // Both nibbles of a byte form one undo step, even if a save occurs midway.
         let byte = &mut self.bytes[self.at];
         if self.low {
@@ -68,6 +70,7 @@ impl Buffer {
 
     fn undo(&mut self) {
         if let Some((at, byte)) = self.past.pop_back() {
+            self.revision += 1;
             self.future.push((at, self.bytes[at]));
             self.bytes[at] = byte;
             self.select(at, false);
@@ -76,6 +79,7 @@ impl Buffer {
 
     fn redo(&mut self) {
         if let Some((at, byte)) = self.future.pop() {
+            self.revision += 1;
             self.past.push_back((at, self.bytes[at]));
             self.bytes[at] = byte;
             self.select(at, false);
@@ -90,6 +94,21 @@ pub(super) struct HexEditor {
 }
 
 impl HexEditor {
+    pub(super) fn revision(&self) -> u64 {
+        self.buffer.revision
+    }
+
+    pub(super) fn follow_file(&mut self, other: &gpui::Entity<Self>, cx: &mut Context<Self>) {
+        let other = other.read(cx);
+        let b = &mut self.buffer;
+        b.bytes.clone_from(&other.buffer.bytes);
+        b.past.clone_from(&other.buffer.past);
+        b.future.clone_from(&other.buffer.future);
+        b.revision = other.buffer.revision;
+        b.low = false;
+        cx.notify();
+    }
+
     pub(super) fn new(bytes: Vec<u8>, focus: FocusHandle) -> Self {
         Self {
             buffer: Buffer {

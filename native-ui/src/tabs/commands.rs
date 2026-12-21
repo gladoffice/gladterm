@@ -98,32 +98,34 @@ impl Tabs {
         {
             return false;
         }
-        // A fixed dock can have keyboard focus while a terminal remains selected.
-        // Let the terminal route its own keys when it actually owns focus.
-        if self.groups.is_empty() || self.active_page().is_some() {
-            if self.keys.lookup(k) != Some(Cmd::ProjectSearch)
-                || self
-                    .active_page()
-                    .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx))
-                || self.tool_composing(cx)
-            {
-                return false;
-            }
-            if !e.is_held {
-                self.command(Cmd::ProjectSearch, w, cx);
-            }
-            return true;
+        if self.docks.panes.iter().any(|(i, p)| {
+            matches!(i, Item::Builtin(Kind::Git, _)) && p.view.read(cx).git_input_focused(w, cx)
+        }) {
+            return false;
         }
         if self.tool_composing(cx) {
             return false;
         }
-        if let Some(i) = self.tab_shortcut(k, cx) {
+        // A fixed tool can own focus even with a terminal selected behind it.
+        // Leave PTY input and document editing keys with their own handlers.
+        let dock = self.groups.is_empty() || self.active_page().is_some();
+        if !dock && let Some(i) = self.tab_shortcut(k, cx) {
             self.select_view(self.groups[i].selected, w, cx);
             return true;
         }
         let Some(cmd) = self.keys.lookup(k) else {
             return false;
         };
+        if dock
+            && (!matches!(
+                cmd,
+                Cmd::ProjectSearch | Cmd::Files | Cmd::Editor | Cmd::Git | Cmd::Sessions
+            ) || self
+                .active_page()
+                .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
+        {
+            return false;
+        }
         // Sessions opens new shells on the host shown in its picker.
         if matches!(cmd, Cmd::Sessions | Cmd::NewTab)
             && self.sessions.is_some()
@@ -134,8 +136,12 @@ impl Tabs {
         // Keep Redo in the editor even when the editor occupies a split.
         if k.key == "z"
             && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift()
-            && self.tools.get(&self.groups[self.group].selected)
-                == Some(&Item::Builtin(Kind::Editor))
+            && matches!(
+                self.groups
+                    .get(self.group)
+                    .and_then(|g| self.tools.get(&g.selected)),
+                Some(Item::Builtin(Kind::Editor, _))
+            )
         {
             return false;
         }
@@ -373,7 +379,7 @@ impl Tabs {
                     Editor => Kind::Editor,
                     _ => Kind::Git,
                 };
-                self.open_tool(Item::Builtin(kind), w, cx);
+                self.open_tool(self.builtin(kind), w, cx);
             }
             Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
 

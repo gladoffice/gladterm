@@ -1,5 +1,5 @@
 //! Hold the requested operation until the editor is safe to leave.
-use super::{Item, Panel, Tabs, msg, tr};
+use super::{Panel, Tabs, msg, tr};
 use crate::{
     theme::Theme,
     views::{Kind, Views},
@@ -13,7 +13,7 @@ type Continue = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
 
 pub(in crate::tabs) struct Unsaved {
     next: Continue,
-    pending: Vec<gpui::FocusHandle>,
+    pending: Vec<(Entity<Views>, gpui::FocusHandle)>,
     views: Entity<Views>,
     focus: usize,
     saving: Option<Subscription>,
@@ -23,10 +23,13 @@ const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];
 
 impl Tabs {
     pub(in crate::tabs) fn unsaved_editor(&self, cx: &gpui::App) -> bool {
-        self.docks
-            .views
-            .as_ref()
-            .is_some_and(|v| v.read(cx).editor_protected(cx))
+        self.needs_save(&self.editors(), cx)
+    }
+
+    pub(in crate::tabs) fn needs_save(&self, closing: &[Entity<Views>], cx: &gpui::App) -> bool {
+        closing
+            .iter()
+            .any(|v| !v.read(cx).documents_to_confirm(closing, cx).is_empty())
     }
 
     pub(in crate::tabs) fn ask_save(
@@ -35,49 +38,54 @@ impl Tabs {
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let mut pending = self
-            .docks
-            .views
-            .as_ref()
-            .unwrap()
-            .read(cx)
-            .dirty_documents(cx)
-            .map(|(_, focus)| focus.clone())
-            .collect::<Vec<_>>();
+        self.ask_save_views(self.editors(), w, cx, next);
+    }
+
+    pub(in crate::tabs) fn ask_save_views(
+        &mut self,
+        closing: Vec<Entity<Views>>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let mut pending = Vec::new();
+        for v in &closing {
+            pending.extend(
+                v.read(cx)
+                    .documents_to_confirm(&closing, cx)
+                    .into_iter()
+                    .map(|focus| (v.clone(), focus)),
+            );
+        }
         pending.reverse();
         self.prompt_document(pending, Box::new(next), w, cx);
     }
 
     pub(in crate::tabs) fn ask_save_document(
         &mut self,
+        view: &Entity<Views>,
         w: &mut Window,
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let document = self
-            .docks
-            .views
-            .as_ref()
-            .unwrap()
-            .read(cx)
-            .editor_focus(Kind::Editor)
-            .unwrap();
-        self.prompt_document(vec![document], Box::new(next), w, cx);
+        let document = view.read(cx).editor_focus(Kind::Editor).unwrap();
+        self.prompt_document(vec![(view.clone(), document)], Box::new(next), w, cx);
     }
 
     fn prompt_document(
         &mut self,
-        mut pending: Vec<gpui::FocusHandle>,
+        mut pending: Vec<(Entity<Views>, gpui::FocusHandle)>,
         next: Continue,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let views = self.docks.views.clone().unwrap();
         // Keep discarded buffers intact until any later session prompt is
         // accepted. Esc at any point returns to the editor without losing them.
-        while let Some(document) = pending.pop() {
+        while let Some((views, document)) = pending.pop() {
             if views.read(cx).editor_composing(cx) {
-                self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+                if let Some(item) = self.editor_item(&views) {
+                    self.open_tool(item, w, cx);
+                }
                 return;
             }
             views.update(cx, |v, cx| v.select_buffer(&document, cx));
@@ -112,7 +120,10 @@ impl Tabs {
             return;
         }
         if action == 0 {
-            self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+            let views = prompt.views.clone();
+            if let Some(item) = self.editor_item(&views) {
+                self.open_tool(item, w, cx);
+            }
             return;
         }
         if action == 2 {

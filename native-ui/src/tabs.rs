@@ -216,7 +216,7 @@ impl Tabs {
             group: 0,
             last_tab: None,
             keys: palette::Bindings::load(cx.platform_info().os),
-            docks: Docks::new(project, cx.focus_handle()),
+            docks: Docks::new(project),
             board: None,
             geometry: Geometry::default(),
             zoomed: None,
@@ -437,9 +437,10 @@ impl Tabs {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::OpenLocation(path, line, column) => {
                 if let Some(root) = path.parent().map(ToOwned::to_owned) {
-                    self.ensure_views(window, cx).update(cx, |views, cx| {
-                        views.open_location(root, path, Some(line), column, cx);
-                    });
+                    self.ensure_views(crate::views::Kind::Editor, window, cx)
+                        .update(cx, |views, cx| {
+                            views.open_location(root, path, Some(line), column, cx);
+                        });
                 }
             }
             Action::ForegroundAcp => {
@@ -549,10 +550,10 @@ impl Tabs {
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
         let origin = origin.unwrap_or_else(|| self.launch_origin(cx));
-        let (route, instance, parent, attach) = if let Placement::First(instance) = &placement {
-            (self.primary.clone(), Some(instance.clone()), None, None)
+        let (route, instance, parent) = if let Placement::First(instance) = &placement {
+            (self.primary.clone(), Some(instance.clone()), None)
         } else if matches!(placement, Placement::FromSessions) {
-            let Some(sessions) = self.sessions.take() else {
+            let Some(sessions) = self.sessions.as_ref() else {
                 return;
             };
             let parent = origin.parent.filter(|&id| {
@@ -561,13 +562,12 @@ impl Tabs {
                     && sessions.list.index_of(id).is_some()
             });
             (
-                sessions.route,
+                sessions.route.clone(),
                 Some(sessions.list.instance.clone()),
                 parent,
-                Some(sessions.list),
             )
         } else {
-            (origin.route, origin.instance, origin.parent, None)
+            (origin.route, origin.instance, origin.parent)
         };
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let cwd = if matches!(placement, Placement::First(_)) && launchers.is_some() {
@@ -581,12 +581,11 @@ impl Tabs {
         let dims = metrics.dimensions(window.viewport_size(), cx);
         let launch = placement.clone();
         let job = cx.background_spawn(async move {
-            match (attach, resume) {
-                (Some(list), Some((id, access))) => list.attach(&path, id, access).await,
-                (None, Some((id, access))) => {
+            match resume {
+                Some((id, access)) => {
                     wire::Session::connect(&path, id, access, instance.as_deref()).await
                 }
-                (_, None) => {
+                None => {
                     let helper;
                     let program;
                     let mut agent_argv;

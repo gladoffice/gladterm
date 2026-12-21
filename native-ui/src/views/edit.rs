@@ -1,3 +1,4 @@
+mod changes;
 mod context;
 mod documents;
 pub(super) use documents::Documents;
@@ -5,6 +6,7 @@ mod encoding;
 mod find_replace;
 mod language;
 mod navigate;
+mod shared;
 
 use super::{
     Kind, Load, Page, Views,
@@ -19,11 +21,12 @@ use crate::context_menu::Actions as Menu;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{chat_view::Draft, i18n::tr, theme::UiColors};
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, Window,
-    div, prelude::*, px, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Window, div,
+    prelude::*, px, rgb,
 };
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
+#[derive(Clone)]
 enum Buffer {
     Code(Entity<Draft>),
     Hex(Entity<HexEditor>),
@@ -31,17 +34,17 @@ enum Buffer {
 
 pub(super) struct Edit {
     buffer: Buffer,
-    original: Arc<Source>,
-    saved_revision: u64,
-    inspection: Option<Inspection>,
-    encoding: data::Encoding,
+    document: Rc<shared::Document>,
+    owner: gpui::EntityId,
+    revision: u64,
+    inspection: Option<Arc<Inspection>>,
     encoding_open: bool,
     reopen_encoding: bool,
     language_filter: Option<language::Filter>,
     navigation: navigate::Navigation,
     menu: Option<Menu<context::Command>>,
     _updates: Subscription,
-    saving: Option<Task<()>>,
+    _sync: Subscription,
     pub(super) error: Option<String>,
 }
 
@@ -66,19 +69,19 @@ impl Edit {
         match &self.buffer {
             Buffer::Code(e) => {
                 self.composing(cx)
-                    || self.encoding != self.original.encoding
-                    || e.read(cx).revision() != self.saved_revision
+                    || self.document.encoding.get() != self.document.original.borrow().encoding
+                    || e.read(cx).revision() != self.document.saved_revision.get()
             }
-            Buffer::Hex(e) => e.read(cx).bytes() != self.original.bytes,
+            Buffer::Hex(e) => e.read(cx).bytes() != self.document.original.borrow().bytes,
         }
     }
 
     pub(super) fn protected(&self, cx: &App) -> bool {
-        self.saving.is_some() || self.dirty(cx)
+        self.document.saving.get() || self.dirty(cx)
     }
 
     pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
-        if self.saving.is_some() {
+        if self.document.saving.get() {
             return bar.child(tr("Saving…"));
         }
         bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, _, cx| v.save(cx))))
@@ -100,7 +103,7 @@ impl Edit {
                         w,
                         cx,
                         move |_, _, _, cx| {
-                            parent.update(cx, |v, cx| v.refresh(Kind::Editor, cx))?;
+                            parent.update(cx, |v, cx| v.reload_document(super::View::Code, cx))?;
                             Ok(Outcome::Done)
                         },
                     );
@@ -177,7 +180,7 @@ impl Edit {
 impl Page {
     pub(super) fn inspection(&self) -> Option<&Inspection> {
         match self {
-            Self::Editor(edit) => edit.inspection.as_ref(),
+            Self::Editor(edit) => edit.inspection.as_deref(),
             Self::Preview(page) => page.doc.inspection.as_ref(),
         }
     }
@@ -248,7 +251,7 @@ impl Views {
             tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
                 |v, _, w, cx| {
                     v.restore_file_address(cx);
-                    v.refresh(Kind::Editor, cx);
+                    v.reload_document(super::View::Code, cx);
                     w.focus(&v.editor_focus, cx);
                 },
             )),
@@ -276,56 +279,15 @@ impl Views {
         }
         self.restore_file_address(cx);
         let edit = self.editor_mut()?;
-        if edit.error.is_none() && edit.saving.is_none() {
+        if edit.error.is_none() && !edit.document.saving.get() {
             edit.error = Some(tr("Save or discard your edits first.").into());
         }
         cx.notify();
         Some(kind)
     }
 
-    pub(crate) fn clear_moved_file(&mut self, cx: &mut Context<Self>) {
-        self.restore_file_address(cx);
-        if self.file_scope {
-            self.reset_git();
-        }
-        cx.notify();
-    }
-
-    pub(super) fn new_editor(
-        &self,
-        original: Source,
-        inspection: Option<Inspection>,
-        cx: &mut Context<Self>,
-    ) -> Edit {
-        let (buffer, updates) = if let Some(text) = &original.text {
-            let name = super::filename(self.file.as_ref().unwrap());
-            let e = cx.new(|cx| Draft::code(text.clone(), name, self.editor_focus.clone(), cx));
-            let updates = cx.observe(&e, |v, _, cx| v.document_updated(cx));
-            (Buffer::Code(e), updates)
-        } else {
-            let e = cx.new(|_| HexEditor::new(original.bytes.clone(), self.editor_focus.clone()));
-            let updates = cx.observe(&e, |v, _, cx| v.document_updated(cx));
-            (Buffer::Hex(e), updates)
-        };
-        Edit {
-            buffer,
-            inspection,
-            encoding: original.encoding,
-            original: Arc::new(original),
-            saved_revision: 0,
-            encoding_open: false,
-            reopen_encoding: false,
-            language_filter: None,
-            navigation: Default::default(),
-            menu: None,
-            _updates: updates,
-            saving: None,
-            error: None,
-        }
-    }
-
     pub(crate) fn current_saving(&self) -> bool {
-        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit))) if edit.saving.is_some())
+        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
     }
 
     pub(crate) fn editor_error(&self) -> Option<&str> {
@@ -341,12 +303,11 @@ impl Views {
         let Some(path) = self.file.clone() else {
             return;
         };
-        let moving = self.moving();
-        let focus = self.editor_focus.clone();
+        let moving = Self::moving(&path, cx);
         let Some(edit) = self.editor_mut() else {
             return;
         };
-        if edit.saving.is_some() || edit.composing(cx) || !edit.dirty(cx) {
+        if edit.document.saving.get() || edit.composing(cx) || !edit.dirty(cx) {
             return;
         }
         if moving {
@@ -355,18 +316,19 @@ impl Views {
             return;
         }
         edit.error = None;
-        let original = edit.original.clone();
+        let original = edit.document.original.borrow().clone();
         let saved_path = path.clone();
         let saved = |source| {
-            let inspection = data::inspection(&source);
+            let inspection = data::inspection(&source).map(Arc::new);
             (source, inspection)
         };
         let mut revision = 0;
         let job = match &edit.buffer {
             Buffer::Code(e) => {
-                let (text, id) = e.update(cx, |draft, _| draft.snapshot());
-                revision = id;
-                let encoding = edit.encoding;
+                let draft = e.read(cx);
+                let text = draft.file().clone();
+                revision = draft.revision();
+                let encoding = edit.document.encoding.get();
                 cx.background_spawn(async move {
                     data::save_text(&root, &path, &original, text, encoding).map(saved)
                 })
@@ -378,29 +340,31 @@ impl Views {
                 })
             }
         };
-        edit.saving = Some(cx.spawn(async move |this, cx| {
+        let document = Rc::downgrade(&edit.document);
+        edit.document.saving.set(true);
+        edit.document.emit(shared::Update::Saving, cx);
+        cx.spawn(async move |_, cx| {
             let result = job.await;
-            let _ = this.update(cx, |views, cx| {
-                let Some(edit) = views.saving_document(&focus) else {
-                    return;
-                };
-                edit.saving = None;
+            let Some(document) = document.upgrade() else {
+                return;
+            };
+            cx.update(|cx| {
+                document.saving.set(false);
                 match result {
                     Ok((source, inspection)) => {
+                        let old_inode = document.original.borrow().inode();
                         let inode = source.inode();
                         let details = source.details();
-                        edit.original = Arc::new(source);
-                        edit.saved_revision = revision;
-                        edit.inspection = inspection;
-                        views.update_saved_entry(&saved_path, inode, details, cx);
-                        views.pages.remove(&Kind::Git);
-                        views.load_visible(cx);
+                        document.original.replace(Arc::new(source));
+                        document.saved_revision.set(revision);
+                        document.emit(shared::Update::Saved(inspection), cx);
+                        Views::update_saved_entry(&saved_path, old_inode, inode, details, cx);
                     }
-                    Err(error) => edit.error = Some(error),
+                    Err(error) => document.emit(shared::Update::Failed(error), cx),
                 }
-                cx.notify();
             });
-        }));
+        })
+        .detach();
         cx.notify();
     }
 }

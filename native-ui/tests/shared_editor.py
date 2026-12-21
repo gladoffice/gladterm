@@ -1,0 +1,212 @@
+"""Two independent GPUI Editor panes viewing the same real files."""
+
+import shutil
+import unittest
+from pathlib import Path
+
+import classic
+from builtin_views import ProjectDesktop, check_hex, file_row, hex_address, text_at
+from crash import title
+from editor import check_draft, clipboard, keys
+from file_edit import paste
+from file_previews import dominant
+from flow import click, count, screen, wait
+from launch_menu import hover_panes
+from PIL import Image
+from sessions import close_window
+
+
+class SharedEditor(ProjectDesktop):
+    def open_left(self, path, ready=None):
+        # The first document is in the right dock. Stack another Editor with
+        # Files in the left dock so both document bodies remain visible.
+        hover_panes()
+        click(300, 73)
+        keys("ctrl+l")
+        paste(str(path.resolve()))
+        keys("Return")
+        wait("left editor", ready or (lambda: text_at((49, 140, 185, 164))))
+
+    def open_source(self):
+        click(58, file_row(1))
+        wait("right text editor", lambda: text_at((625, 140, 815, 164)))
+
+    def test_shared_edits_undo_and_save_keep_each_selection(self):
+        with self.project_window():
+            self.open_source()
+            paste("one\ntwo\nthree")
+            keys("ctrl+Home", "shift+End")
+            self.open_left(self.source)
+            check_draft("one\ntwo\nthree")
+            keys("ctrl+End", "x", "ctrl+s")
+            wait(
+                "saved from left",
+                lambda: self.source.read_text() == "one\ntwo\nthreex",
+            )
+            click(616, 68)  # Focus the right editor without moving its caret.
+            keys("ctrl+c")
+            wait("right selection retained", lambda: clipboard() == "one")
+            check_draft("one\ntwo\nthreex")
+            keys("ctrl+z", "ctrl+s")
+            wait(
+                "undo saved from right",
+                lambda: self.source.read_text() == "one\ntwo\nthree",
+            )
+            click(73, 147)
+            check_draft("one\ntwo\nthree")
+            click(380, 380)
+
+    def test_scrolling_and_typing_in_one_view_keep_the_other_at_eof(self):
+        source = "// start\n" + "// line\n" * 16000 + "// end"
+        self.source.write_text(source)
+        with self.project_window():
+            self.open_source()
+            keys("ctrl+End")
+
+            def at_end():
+                return count(classic.CURRENT_LINE, (930, 800, 931, 840)) >= 19
+
+            wait("right editor at the end", at_end)
+            self.open_left(self.source)
+            keys("ctrl+Home", "End", "x", "ctrl+s")
+            wait(
+                "first line saved from the left",
+                lambda: self.source.read_text() == source.replace("start", "startx"),
+            )
+            self.assertTrue(at_end())
+            click(616, 68)
+            keys("Home", "shift+End", "ctrl+c")
+            wait("right editor still on the last line", lambda: clipboard() == "// end")
+            click(380, 380)
+
+    def test_saving_from_the_other_view_separates_undo_groups(self):
+        original = self.source.read_text()
+        with self.project_window():
+            self.open_source()
+            self.open_left(self.source)
+            click(616, 68)
+            keys("ctrl+Home", "x")
+            click(74, 148)
+            keys("ctrl+s")
+            wait(
+                "saved the first letter",
+                lambda: self.source.read_text() == "x" + original,
+            )
+            click(616, 68)
+            keys("y", "ctrl+z")
+            check_draft("x" + original)
+            click(380, 380)
+
+    def test_only_last_document_view_asks_before_discard(self):
+        with self.project_window() as wid:
+            self.open_source()
+            self.open_left(self.source)
+            paste("only one prompt")
+            keys("ctrl+70")  # Physical Ctrl+F4 closes the left document.
+            click(616, 68)
+            check_draft("only one prompt")
+            keys("ctrl+70")
+            title(wid, "Unsaved changes")
+            keys("Return")
+            wait(
+                "last view saved the shared text",
+                lambda: self.source.read_text() == "only one prompt",
+            )
+            click(380, 380)
+
+    def test_closing_both_views_asks_once_and_cancel_preserves_both(self):
+        original = self.source.read_text()
+        with self.project_window() as wid:
+            self.open_source()
+            self.open_left(self.source)
+            paste("keep both")
+            close_window(wid)
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")
+            title(wid, "Close window")
+            keys("Escape")
+            self.assertEqual(self.source.read_text(), original)
+            click(616, 68)
+            check_draft("keep both")
+            click(74, 148)
+            check_draft("keep both")
+            keys("ctrl+s")
+            wait(
+                "both buffers retained",
+                lambda: self.source.read_text() == "keep both",
+            )
+            click(380, 380)
+
+    def test_hex_views_share_overwrites_and_save_baseline(self):
+        path = Path("src/z.bin")
+        original = path.read_bytes()
+        with self.project_window():
+            click(58, file_row(2))
+            wait("right hex editor", hex_address)
+            keys("Right", "4", "1")
+            self.open_left(
+                path, lambda: count(classic.ACCENT, (53, 136, 104, 161)) > 150
+            )
+            check_hex("00 41 47 6C 61 64 21 21")
+            keys("ctrl+s")
+            wait(
+                "left saved overwrite",
+                lambda: path.read_bytes() == b"\x00A" + original[2:],
+            )
+            click(616, 68)
+            keys("ctrl+z", "ctrl+s")
+            wait("right undid overwrite", lambda: path.read_bytes() == original)
+            click(65, 149)
+            check_hex("00 FF 47 6C 61 64 21 21")
+            click(380, 380)
+
+    @unittest.skipUnless(
+        shutil.which("pdftoppm") and shutil.which("pdfinfo"), "Poppler"
+    )
+    def test_pdf_page_turns_do_not_change_the_other_view(self):
+        pdf = self.source.with_name("a.pdf")
+        red = Image.new("RGB", (200, 320), "red")
+        blue = Image.new("RGB", (200, 320), "blue")
+        red.save(pdf, "PDF", save_all=True, append_images=[blue])
+
+        def red_on_left():
+            r, g, b = screen().getpixel((122, 467))
+            return r > 220 and g + b < 60
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("first page on right", lambda: dominant(0))
+            self.open_left(pdf, red_on_left)
+            click(822, 160)
+            wait("second page on right", lambda: dominant(2))
+            self.assertTrue(red_on_left())
+            click(380, 380)
+
+    def test_opening_edited_svg_shows_the_draft_instead_of_the_saved_image(self):
+        svg = self.source.with_name("a.svg")
+        original = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            '<rect width="32" height="32" fill="lime"/></svg>'
+        )
+        svg.write_text(original)
+        updated = original.replace("lime", "red")
+        with self.project_window():
+            click(58, file_row(1))
+            wait("SVG preview", lambda: count((0, 255, 0), (675, 345, 825, 530)) > 500)
+            click(824, 110)
+            check_draft(original)
+            paste(updated)
+            self.open_left(svg)
+            check_draft(updated)
+            keys("ctrl+s")
+            wait("saved the updated SVG", lambda: svg.read_text() == updated)
+            click(875, 110)
+            wait(
+                "shared preview",
+                lambda: count((255, 0, 0), (675, 345, 825, 530)) > 500,
+            )
+            click(380, 380)
+
+
+if __name__ == "__main__":
+    unittest.main()

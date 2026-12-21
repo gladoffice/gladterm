@@ -464,7 +464,7 @@ class Panes(unittest.TestCase):
             title(wid, "Sessions")
             wait("Sessions in the same dock", lambda: not src_folder(580))
 
-    def test_launcher_moves_files_between_window_edges(self):
+    def test_launcher_adds_files_on_multiple_window_edges(self):
         with window(1) as wid:
             title(wid, "Session 1")
             hover_panes()
@@ -475,10 +475,92 @@ class Panes(unittest.TestCase):
             hover_panes()
             click(260, 122)
             click(260, 73)
-            wait("bottom dock", lambda: self.size(1)[0] == 90 and self.size(1)[1] < 30)
+            wait(
+                "bottom added alongside right",
+                lambda: src_folder(580) and self.size(1)[1] < 30,
+            )
             hover_panes()
             click(260, 73)
-            wait("left dock by default", lambda: src_folder() and self.size(1)[1] == 38)
+            wait(
+                "left added without removing right or bottom",
+                lambda: src_folder() and src_folder(580) and self.size(1)[1] < 30,
+            )
+            close_window(wid)
+            wait("saved", self.saved.is_file)
+        with window() as wid:
+            title(wid, "Session 1")
+            wait(
+                "all three trees restored",
+                lambda: src_folder() and src_folder(580) and self.size(1)[1] < 30,
+            )
+
+    def test_focus_existing_tools_from_a_fixed_editor(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("files", src_folder)
+            click(58, file_row(1))
+            check_draft("# GladTerm\n")
+            keys("ctrl+shift+o")
+            title(wid, "Sessions")
+            keys("ctrl+shift+b")
+            wait("original tree active", src_folder)
+            keys("ctrl+shift+k")
+            check_draft("# GladTerm\n")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+
+    def test_files_remember_the_chosen_editor_after_reopening(self):
+        Path("second.txt").write_text("second file")
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files visible", src_folder)
+            click(58, file_row(1))
+            check_draft("# GladTerm\n")
+            hover_panes()
+            click(260, 122)
+            click(300, 73)
+            wait("second editor below", lambda: self.size(1)[1] < 30)
+            click(150, 103)
+            click(186, 152)  # Keep opening files on the right.
+            close_window(wid)
+            wait("saved", self.saved.is_file)
+        with window() as wid:
+            title(wid, "Session 1")
+            wait("both docks restored", lambda: src_folder() and self.size(1)[1] < 30)
+            click(58, file_row(2))
+            click(648, 148)
+            check_draft("second file")
+
+    def test_files_route_to_a_specific_editor_across_windows(self):
+        Path("second.txt").write_text("second file")
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files visible", src_folder)
+            click(58, file_row(1))
+            check_draft("# GladTerm\n")
+            hover_panes()
+            click(380, 164)
+            click(300, 73)
+            child = child_window(wid, "Editor")
+            x("windowraise", wid, "windowfocus", wid)
+            click(150, 103)
+            click(186, 152)  # Editor 1, despite the newer Editor 2.
+            click(58, file_row(2))
+            check_draft("second file")
+            click(150, 103)
+            click(186, 185)  # Editor 2 in the other window.
+            click(58, file_row(1))
+            x("windowraise", child, "windowfocus", child)
+            check_draft("# GladTerm\n")
+            close_window(child)
+            wait("target closed", lambda: visible_windows(wid) == [wid])
+            x("windowraise", wid, "windowfocus", wid)
+            click(58, file_row(1))
+            check_draft("# GladTerm\n")
+            click(58, file_row(2))
+            check_draft("second file")
 
     def test_terminal_footer_grip_stacks_the_same_shell_in_files(self):
         with window(1) as wid:

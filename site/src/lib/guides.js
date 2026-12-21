@@ -53,6 +53,21 @@ export const sections = [
         'Split and merge tabs, pin tool docks, edit local files, inspect Git changes and restore a GladTerm workspace with running shells.',
       ],
       [
+        'guide/index',
+        'Filename index',
+        'Save a searchable list of local filenames, refresh it after changes or delete it.',
+      ],
+      [
+        'guide/replace',
+        'Replace across files',
+        'Preview text replacements, save changes and undo a batch in project search.',
+      ],
+      [
+        'guide/git',
+        'Git source control',
+        'Review local changes, stage or unstage individual files and commit the Git index.',
+      ],
+      [
         'guide/editing',
         'Editing a draft',
         'Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.',

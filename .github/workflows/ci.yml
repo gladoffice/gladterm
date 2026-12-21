@@ -116,6 +116,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/tab_close.py
           native-ui/tests/run.sh native-ui/tests/closing.py
           native-ui/tests/run.sh native-ui/tests/panes.py
+          native-ui/tests/run.sh native-ui/tests/session_panes.py
           native-ui/tests/run.sh native-ui/tests/dock_splits.py
           native-ui/tests/run.sh native-ui/tests/automation.py
           native-ui/tests/run.sh native-ui/tests/resize_corners.py
@@ -145,14 +146,17 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/drag_tabs.py
           native-ui/tests/run.sh native-ui/tests/language.py
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
+          native-ui/tests/run.sh native-ui/tests/git_source.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
           native-ui/tests/run.sh native-ui/tests/file_previews.py
           native-ui/tests/run.sh native-ui/tests/scrollbars.py
           native-ui/tests/run.sh native-ui/tests/code_syntax.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
           native-ui/tests/run.sh native-ui/tests/file_gutter.py
+          native-ui/tests/run.sh native-ui/tests/shared_editor.py
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/file_moves.py
+          native-ui/tests/run.sh native-ui/tests/file_index.py
           native-ui/tests/run.sh native-ui/tests/symlink_project.py
           native-ui/tests/run.sh native-ui/tests/protocols.py
           native-ui/tests/run.sh native-ui/tests/acp_tui.py

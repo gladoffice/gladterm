@@ -51,7 +51,7 @@ cargo build --release --locked
 点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框或搜索面板的顶部，可以查看后面仍在刷新的窗格。
 
 - 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**和**会话**页签。两者同时打开时，默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
-- 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。按**Esc**取消。
+- 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
 
 | 默认快捷键 | 用法 |
 |---|---|
@@ -65,10 +65,10 @@ cargo build --release --locked
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或搜索本窗口的标签页。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
-| Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
+| Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[暂存和提交更改](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
-| Ctrl+Alt+F | 按文件名、文件内容或本机AI对话[搜索项目](docs/guide/workspace.md#search-a-project)。 |
+| Ctrl+Alt+F | 按文件名、文件内容或本机AI对话[搜索项目](docs/guide/workspace.md#search-a-project)。可按需[建立文件名索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Shift+F | 在终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 

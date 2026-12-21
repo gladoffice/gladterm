@@ -289,6 +289,7 @@ impl Draft {
             rope.line_of_byte(base),
             base > 0 && rope.byte(base - 1) != b'\n',
         );
+        let gutter_info = self.gutter(first);
         let style = &view.style;
         let marker = style.marker;
         let styled = self.styled_code(text, base, &[], cx);
@@ -355,9 +356,15 @@ impl Draft {
                     gpui::point(clip.left(), bounds.top()),
                     size(clip.size.width, bounds.size.height),
                 );
-                if let Err(e) =
-                    code::paint_gutter(&layout, clip.intersect(&strip), left, y, first, window, cx)
-                {
+                if let Err(e) = code::paint_gutter(
+                    &layout,
+                    clip.intersect(&strip),
+                    left,
+                    y,
+                    &gutter_info,
+                    window,
+                    cx,
+                ) {
                     eprintln!("Cannot draw line numbers: {e}");
                 }
                 frames.borrow_mut().push(Painted { base, len, layout });

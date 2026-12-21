@@ -60,7 +60,7 @@ impl Views {
         }
         let has_text = !draft.file().is_empty();
         let wrapping = cx.global::<Preferences>().editor_wrap;
-        let can_save = edit.saving.is_none() && edit.dirty(cx);
+        let can_save = !edit.document.saving.get() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
         let mut menu = Menu::wide(e.position);
         menu.group([

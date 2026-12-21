@@ -46,6 +46,79 @@ class FileMoves(ProjectDesktop):
                 self.assertEqual(path.read_bytes(), (target / path.name).read_bytes())
             click(370, 340)
 
+    def test_copy_cut_and_drag_between_independent_files_docks(self):
+        target = Path("vault")
+        target.mkdir()
+        note = Path("src/note.txt")
+        note.write_text("keep this")
+        with self.project_window():
+            wait("expanded left tree", lambda: file_visible(4))
+            keys("Down", "ctrl+c")
+            click(370, 340)
+            hover_panes()
+            click(220, 122)
+            click(260, 73)
+            wait("second Files dock", lambda: src_folder() and src_folder(580))
+
+            # The right tree starts collapsed while the left keeps src open.
+            click(673, file_row(1))
+            keys("ctrl+v")
+            copied = target / "main.rs"
+            wait("copy from left to right", copied.exists)
+            self.assertEqual(self.source.read_bytes(), copied.read_bytes())
+            self.assertTrue(file_visible(4))
+
+            choose(2, "cut")
+            click(673, file_row(1))
+            keys("ctrl+v")
+            wait(
+                "cut source removed from left tree",
+                lambda: (target / note.name).exists() and not file_visible(4),
+            )
+            self.assertFalse(note.exists())
+            self.assertEqual((target / note.name).read_text(), "keep this")
+
+            drag(92, file_row(2), 673, file_row(1))
+            wait(
+                "binary dragged to the other tree",
+                lambda: (target / "z.bin").exists() and not file_visible(3),
+            )
+            self.assertFalse(Path("src/z.bin").exists())
+            click(673, file_row(0))
+
+            def last_in_vault():
+                keys("End", "ctrl+alt+c")
+                return clipboard() == "vault/z.bin"
+
+            wait("right tree shows the moved file", last_in_vault)
+            click(370, 340)
+
+    def test_external_rename_updates_another_files_root(self):
+        with self.project_window():
+            click(370, 340)
+            hover_panes()
+            click(220, 122)
+            click(260, 73)
+            wait("second Files dock", lambda: src_folder() and src_folder(580))
+            click(673, file_row(0))
+            keys("Return")
+            wait(
+                "right tree rooted in src",
+                lambda: not src_folder(580) and text_at((628, 170, 718, 186)),
+            )
+            root = self.source.parent.rename("renamed-folder").resolve()
+            wait(
+                "left tree keeps the renamed folder expanded",
+                lambda: text_at((86, 170, 140, 186)) and file_visible(2),
+            )
+
+            def renamed_root():
+                keys("ctrl+l", "ctrl+a", "ctrl+c")
+                return clipboard() == str(root)
+
+            wait("right address follows the renamed folder", renamed_root)
+            click(370, 340)
+
     def test_ctrl_click_then_drag_selected_files(self):
         target = Path("vault")
         target.mkdir()

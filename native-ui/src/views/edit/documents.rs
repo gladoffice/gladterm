@@ -53,25 +53,9 @@ impl Edit {
         self.encoding_open = false;
         self.navigation = Default::default();
     }
-
-    fn rebind(&mut self, cx: &mut Context<Views>) {
-        self.dismiss_popups();
-        self._updates = match &self.buffer {
-            Buffer::Code(e) => cx.observe(e, |v, _, cx| v.document_updated(cx)),
-            Buffer::Hex(e) => cx.observe(e, |v, _, cx| v.document_updated(cx)),
-        };
-    }
 }
 
 impl Views {
-    pub(super) fn document_updated(&mut self, cx: &mut Context<Self>) {
-        // Keep a preview from its first edit, even if the user later undoes it.
-        if self.documents.preview == self.file && self.current_protected(cx) {
-            self.documents.preview = None;
-        }
-        cx.notify();
-    }
-
     pub(crate) fn unsaved_documents(&self, cx: &App) -> HashMap<PathBuf, crop::Rope> {
         let mut files = HashMap::new();
         let mut add = |path: &Path, edit: &Edit| {
@@ -121,10 +105,10 @@ impl Views {
                 .documents
                 .others
                 .iter()
-                .any(|p| p.edit().is_some_and(|e| e.saving.is_some()))
+                .any(|p| p.edit().is_some_and(|e| e.document.saving.get()))
     }
 
-    pub(super) fn saving_document(&mut self, focus: &FocusHandle) -> Option<&mut Edit> {
+    pub(super) fn edit_for_focus(&mut self, focus: &FocusHandle) -> Option<&mut Edit> {
         if self.editor_focus == *focus {
             return self.editor_mut();
         }
@@ -172,7 +156,7 @@ impl Views {
 
     /// Check only a file being shown again or reported by the Files watcher.
     /// No synchronous file access on the UI thread, even for mounted paths.
-    pub(in crate::views) fn check_document_change(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn check_document_change(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.file.clone() else {
             return;
         };
@@ -180,10 +164,10 @@ impl Views {
         let Some(edit) = self.editor_mut() else {
             return;
         };
-        if edit.saving.is_some() {
+        if edit.document.saving.get() {
             return;
         }
-        let source = edit.original.clone();
+        let source = edit.document.original.borrow().clone();
         let job = cx.background_spawn(async move {
             let changed = source.changed_on_disk(&root, &path);
             (source, changed)
@@ -193,7 +177,9 @@ impl Views {
             if changed {
                 let _ = this.update(cx, |v, cx| {
                     let Some(edit) = v.editor_mut() else { return };
-                    if !std::sync::Arc::ptr_eq(&edit.original, &source) || edit.saving.is_some() {
+                    if !std::sync::Arc::ptr_eq(&edit.document.original.borrow(), &source)
+                        || edit.document.saving.get()
+                    {
                         return;
                     }
                     if edit.dirty(cx) {
@@ -202,11 +188,32 @@ impl Views {
                         );
                         cx.notify();
                     } else {
-                        v.refresh(Kind::Editor, cx);
+                        v.reload_document(crate::views::View::Code, cx);
                     }
                 });
             }
         }));
+    }
+
+    pub(super) fn document_at(&self, path: &Path) -> Option<&Edit> {
+        if self.file.as_deref() == Some(path) {
+            match self.pages.get(&Kind::Editor) {
+                Some(Load::Ready(Page::Editor(edit))) => Some(edit),
+                _ => None,
+            }
+        } else {
+            self.documents
+                .others
+                .iter()
+                .find(|p| p.path == path)?
+                .edit()
+        }
+    }
+
+    pub(super) fn invalidate_parked(&mut self, focus: &FocusHandle) {
+        if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
+            tab.page = None;
+        }
     }
 
     fn park(&mut self, cx: &mut Context<Self>) {
@@ -252,6 +259,9 @@ impl Views {
     }
 
     fn switched(&mut self, cx: &mut Context<Self>) {
+        if self.show_preview && self.current_protected(cx) {
+            self.show_preview = false;
+        }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
         if self.file_scope {
@@ -288,6 +298,7 @@ impl Views {
         self.activate_parked(index);
         self.switched(cx);
         self.check_document_change(cx);
+        self.refresh_git_changes(cx);
     }
 
     pub(in crate::views) fn preview_document(
@@ -308,7 +319,7 @@ impl Views {
             docs.active = if let Some(i) = docs
                 .others
                 .iter()
-                .position(|p| Some(&p.path) == docs.preview.as_ref())
+                .position(|p| Some(&p.path) == docs.preview.as_ref() && !p.protected(cx))
             {
                 docs.others.remove(i);
                 i
@@ -379,7 +390,7 @@ impl Views {
             cx.notify();
         } else {
             self.select_document(path, cx);
-            if self.current_protected(cx) {
+            if self.current_protected(cx) && self.last_document_view() {
                 cx.emit(CloseDocument);
                 return;
             }
@@ -402,27 +413,7 @@ impl Views {
         }
         self.switched(cx);
         self.check_document_change(cx);
-    }
-
-    pub(crate) fn take_editor(&mut self, source: &mut Views, cx: &mut Context<Self>) {
-        self.documents = std::mem::take(&mut source.documents);
-        self.documents.check = None;
-        for parked in &mut self.documents.others {
-            if let Some(Page::Editor(edit)) = &mut parked.page {
-                edit.rebind(cx);
-            }
-        }
-        self.file = source.file.take();
-        self.restore_file_address(cx);
-        self.show_preview = source.show_preview;
-        self.viewport = std::mem::take(&mut source.viewport);
-        std::mem::swap(&mut self.editor_focus, &mut source.editor_focus);
-        if let Some(Load::Ready(mut page)) = source.pages.remove(&Kind::Editor) {
-            if let Page::Editor(edit) = &mut page {
-                edit.rebind(cx);
-            }
-            self.pages.insert(Kind::Editor, Load::Ready(page));
-        }
+        self.refresh_git_changes(cx);
     }
 
     pub(crate) fn discard_editor(&mut self, cx: &mut Context<Self>) {
@@ -519,6 +510,7 @@ impl Views {
                 self.documents.active = 0;
             }
             self.switched(cx);
+            self.refresh_git_changes(cx);
         } else {
             cx.notify();
         }

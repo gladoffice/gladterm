@@ -15,7 +15,7 @@ enum Open {
 
 type Contents = (
     Vec<(u64, gpui::Entity<Client>)>,
-    Option<gpui::Entity<crate::views::Views>>,
+    Vec<(Item, gpui::Entity<crate::views::Views>)>,
 );
 
 impl Tabs {
@@ -63,10 +63,7 @@ impl Tabs {
             Ok(id) => id,
             Err(e) => return self.present(Panel::ViewError(e.to_string()), w, cx),
         };
-        let project = self.docks.views.as_ref().map_or_else(
-            || self.docks.project.clone(),
-            |v| v.read(cx).root().to_owned(),
-        );
+        let project = self.project_root(cx);
         // The new desktop has no active page. Capture the selected session
         // before opening it so the host can inherit the directory and workspace.
         let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
@@ -102,7 +99,7 @@ impl Tabs {
                         cx,
                     ),
                     Open::Tool(item) => {
-                        if item == Item::Builtin(Kind::Files)
+                        if matches!(item, Item::Builtin(Kind::Files, _))
                             && let Some(mode) = follow
                         {
                             dest.docks.initial_folder = Some(mode);
@@ -112,7 +109,7 @@ impl Tabs {
                         dest.launch_tool(item, None, w, cx);
                     }
                     Open::Move(src, whole) => {
-                        let Ok(Some((clients, editor))) = owner.update(cx, |from, old, cx| {
+                        let Ok(Some((clients, panes))) = owner.update(cx, |from, old, cx| {
                             from.move_contents(src, whole, old, dest, cx)
                         }) else {
                             w.remove_window();
@@ -127,12 +124,8 @@ impl Tabs {
                             });
                             dest.attach_client(id, page, w, cx);
                         }
-                        if let Some(source) = editor {
-                            let views = dest.ensure_views(w, cx);
-                            source.update(cx, |old, cx| {
-                                views.update(cx, |v, cx| v.take_editor(old, cx));
-                                old.clear_moved_file(cx);
-                            });
+                        for (item, view) in panes {
+                            dest.bind_pane(item, view, w, cx);
                         }
                         let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
                         dest.select_view(dest.groups[0].selected, w, cx);
@@ -175,10 +168,9 @@ impl Tabs {
             .filter(|(k, _)| keys.contains(k))
             .map(|(_, i)| i)
             .chain(pinned.iter().map(|(_, i)| i));
-        let editor = tools.clone().any(|t| *t == Item::Builtin(Kind::Editor));
-        if let Some(views) = &self.docks.views
-            && (editor && views.read(cx).editor_saving()
-                || views.read(cx).busy() && tools.clone().any(|v| matches!(v, Item::Builtin(_))))
+        if tools
+            .filter_map(|item| self.docks.panes.get(item))
+            .any(|pane| pane.view.read(cx).editor_saving() || pane.view.read(cx).busy())
         {
             self.present(
                 Panel::ViewError(
@@ -188,12 +180,6 @@ impl Tabs {
                 cx,
             );
             return None;
-        }
-        if let Some(v) = &self.docks.views
-            && tools.clone().any(|t| *t == Item::Builtin(Kind::Files))
-            && v.read(cx).follow != crate::views::Follow::Fixed
-        {
-            dest.docks.initial_folder = Some(v.read(cx).follow.clone());
         }
         let mut clients = Vec::new();
         for (id, page) in self.pages.extract_if(.., |(id, _)| keys.contains(id)) {
@@ -209,7 +195,11 @@ impl Tabs {
                 dest.tools.insert(*id, item);
             }
         }
+        let mut panes = Vec::new();
         for item in dest.tools.values() {
+            if let Some(pane) = self.docks.panes.remove(item) {
+                panes.push((item.clone(), pane.view));
+            }
             if let Item::Plugin(name) = item
                 && let Some(view) = self.docks.plugins.remove(name)
             {
@@ -221,6 +211,6 @@ impl Tabs {
         dest.next_key = self.next_key.max(group.selected);
         dest.primary_instance = self.primary_instance.clone();
         dest.groups.push(group);
-        Some((clients, self.docks.views.clone().filter(|_| editor)))
+        Some((clients, panes))
     }
 }

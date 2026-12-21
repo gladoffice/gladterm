@@ -20,12 +20,17 @@ impl Tabs {
         self.pages.iter().find(|(key, _)| *key == id)
     }
 
-    pub(super) fn sync_follow(&mut self, views: &Entity<Views>, cx: &mut Context<Self>) {
+    pub(super) fn sync_follow(
+        &mut self,
+        item: &Item,
+        views: &Entity<Views>,
+        cx: &mut Context<Self>,
+    ) {
         let mode = &views.read(cx).follow;
-        if !self.tool_visible(&Item::Builtin(Kind::Files))
-            || matches!(mode, Follow::Fixed | Follow::Closed)
-        {
-            self.docks.following = None;
+        if !self.tool_visible(item) || matches!(mode, Follow::Fixed | Follow::Closed) {
+            if let Some(pane) = self.docks.panes.get_mut(item) {
+                pane.following = None;
+            }
             return;
         }
         let source = if *mode == Follow::Active {
@@ -36,12 +41,10 @@ impl Tabs {
         } else {
             mode.clone()
         };
-        if self
-            .docks
-            .following
-            .as_ref()
-            .is_some_and(|s| s.source == source)
-        {
+        let Some(pane) = self.docks.panes.get_mut(item) else {
+            return;
+        };
+        if pane.following.as_ref().is_some_and(|s| s.source == source) {
             return;
         }
         let socket = views.read(cx).local_service.clone();
@@ -81,7 +84,7 @@ impl Tabs {
                 v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx);
             });
         });
-        self.docks.following = Some(Subscription {
+        pane.following = Some(Subscription {
             source,
             _task: task,
         });
@@ -93,12 +96,12 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(views) = &self.docks.views else {
+        let Some(views) = self.docks.panes.iter().find_map(|(item, p)| {
+            (matches!(item, Item::Builtin(Kind::Files, _)) && p.focus.contains_focused(w, cx))
+                .then(|| p.view.clone())
+        }) else {
             return false;
         };
-        if !self.docks.files_focus.contains_focused(w, cx) {
-            return false;
-        }
         let key = &e.keystroke.key;
         if views.update(cx, |v, cx| v.files_menu_key(e, w, cx)) {
             w.prevent_default();

@@ -442,6 +442,15 @@ impl Views {
         cx.notify();
     }
 
+    pub(super) fn relocate_root(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        let editing = self.nav.address.read(cx).text() != self.root.to_string_lossy();
+        self.nav.history.paths[self.nav.history.current] = root.clone();
+        self.root = root;
+        if !editing {
+            self.restore_address(cx);
+        }
+    }
+
     pub(super) fn restore_address(&mut self, cx: &mut Context<Self>) {
         self.nav.address.update(cx, |field, cx| {
             field.set_text(self.root.display().to_string(), cx)
@@ -629,6 +638,7 @@ impl Views {
                 .capture_key_down(cx.listener(Self::address_key))
                 .child(self.nav.address.clone()),
         )
+        .children(self.file_status.badge(&self.root, ui))
     }
 }
 

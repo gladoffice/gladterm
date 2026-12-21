@@ -60,13 +60,13 @@ impl Titles {
 
 pub(super) enum Header<'a> {
     Terminal(&'a Client),
-    Tool(&'a Item),
+    Tool(&'a Item, &'a App),
 }
 
 impl Header<'_> {
     fn base_title(&self) -> String {
         match self {
-            Self::Tool(item) => item.title().to_owned(),
+            Self::Tool(item, cx) => item.caption(cx),
             Self::Terminal(page) => {
                 let name = page
                     .chat
@@ -97,7 +97,7 @@ impl Header<'_> {
     pub(super) fn pane_mark(&self) -> Div {
         let mark = div().flex_none();
         match self {
-            Self::Tool(item) => mark.child(item.icon(18.)),
+            Self::Tool(item, _) => mark.child(item.icon(18.)),
             Self::Terminal(page) => match &page.chat {
                 Some(chat) => mark.child(chat.harness.mark(19.)),
                 None => mark.child(crate::icon!("terminal", 18.)),
@@ -122,7 +122,7 @@ impl Header<'_> {
 impl Tabs {
     pub(super) fn view_header<'a>(&'a self, key: u64, cx: &'a App) -> Header<'a> {
         match self.tools.get(&key) {
-            Some(item) => Header::Tool(item),
+            Some(item) => Header::Tool(item, cx),
             None => Header::Terminal(self.pages[self.index(key)].1.read(cx)),
         }
     }

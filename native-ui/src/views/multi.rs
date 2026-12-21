@@ -105,6 +105,17 @@ impl Views {
         }
     }
 
+    pub(super) fn refresh_selected_entry(&mut self, updated: &Entry, cx: &mut Context<Self>) {
+        if self.multi.contains(updated)
+            && let Some(row) = Arc::make_mut(&mut self.multi.rows)
+                .iter_mut()
+                .find(|row| row.path == updated.path)
+        {
+            row.clone_from(updated);
+            self.refresh_summary(cx);
+        }
+    }
+
     pub(super) fn refresh_summary_if_changed(
         &mut self,
         changed: &HashSet<PathBuf>,
@@ -215,9 +226,10 @@ impl Views {
             }
         } else {
             self.multi.clear();
-            self.choose(item.clone(), cx);
             if !item.is_dir && event.click_count() == 2 {
-                self.keep_document(cx);
+                self.open_pinned(item.path.clone(), cx);
+            } else {
+                self.choose(item.clone(), cx);
             }
         }
     }

@@ -10,6 +10,8 @@ mod hex;
 mod icons;
 mod image;
 mod inspection;
+pub(crate) mod instances;
+pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
 mod navigation;
@@ -97,6 +99,14 @@ impl Follow {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct OpenFile {
+    pub root: PathBuf,
+    pub path: PathBuf,
+    pub pinned: bool,
+}
+impl EventEmitter<OpenFile> for Views {}
+
 pub(crate) struct Cd(pub PathBuf);
 pub(crate) struct Related(pub PathBuf);
 impl Related {
@@ -114,7 +124,7 @@ impl EventEmitter<ReturnFocus> for Views {}
 
 pub(crate) struct Views {
     nav: navigation::Navigation,
-    clipboard: Option<transfer::Clip>,
+    pub(crate) editor_target: Option<u64>,
     changing: Option<transfer::Running>,
     pub(crate) follow: Follow,
     pub(crate) local_service: Option<String>,
@@ -130,6 +140,7 @@ pub(crate) struct Views {
     viewport: image::Viewport,
     dirs: HashMap<PathBuf, directory::Listing>,
     monitor: Option<directory::Monitor>,
+    file_status: directory::Status,
     selected_info: Option<directory::Selected>,
     tree: Vec<(usize, Arc<Entry>)>,
     tree_scroll: UniformListScrollHandle,
@@ -150,7 +161,7 @@ impl Views {
     ) -> Self {
         Self {
             nav: navigation::Navigation::new(&root, cx),
-            clipboard: None,
+            editor_target: None,
             changing: None,
             follow: Follow::Fixed,
             local_service,
@@ -166,6 +177,7 @@ impl Views {
             viewport: Default::default(),
             dirs: HashMap::new(),
             monitor: None,
+            file_status: Default::default(),
             selected_info: None,
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
@@ -177,17 +189,33 @@ impl Views {
         }
     }
 
+    pub(crate) fn expanded_folders(&self) -> Vec<PathBuf> {
+        self.dirs.keys().cloned().collect()
+    }
+
+    pub(crate) fn restore_folders(&mut self, paths: Vec<PathBuf>) {
+        self.dirs.extend(
+            paths
+                .into_iter()
+                .map(|p| (p, directory::Listing::default())),
+        );
+    }
+
     pub(crate) fn set_visible(&mut self, visible: &[Kind], cx: &mut Context<Self>) {
         if !visible.contains(&Kind::Files) {
             self.menu = None;
             self.monitor = None;
+            self.file_status = Default::default();
         }
-        if !visible.contains(&Kind::Git) {
+        if !visible.contains(&Kind::Git) && !self.git_panel.source_open() {
             self.git_panel = Default::default();
         }
         self.visible = visible.to_vec();
-        self.pages
-            .retain(|kind, _| *kind == Kind::Editor || visible.contains(kind));
+        self.pages.retain(|kind, _| {
+            *kind == Kind::Editor
+                || visible.contains(kind)
+                || (*kind == Kind::Git && self.git_panel.source_open())
+        });
         self.load_visible(cx);
     }
 
@@ -212,32 +240,6 @@ impl Views {
             }
         }
         cx.notify();
-    }
-
-    // Saving replaces the file. Keep its tree row and clipboard entry usable.
-    fn update_saved_entry(
-        &mut self,
-        path: &Path,
-        inode: u64,
-        details: data::Details,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(clip) = &mut self.clipboard
-            && let Some(entry) = clip.entries.iter_mut().find(|e| e.path == path)
-        {
-            entry.inode = inode;
-            entry.details = Some(details);
-        }
-        let Some(parent) = path.parent() else { return };
-        if let Some(dir) = self.dirs.get_mut(parent)
-            && let Some(entry) = dir.entries.iter_mut().find(|e| e.path == path)
-        {
-            let entry = Arc::make_mut(entry);
-            entry.inode = inode;
-            entry.details = Some(details);
-            self.rebuild_tree();
-            cx.notify();
-        }
     }
 
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
@@ -279,8 +281,48 @@ impl Views {
     }
 
     fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.preview_document(self.root.clone(), path, None, cx);
-        cx.emit(Kind::Editor);
+        if self.visible.contains(&Kind::Editor) {
+            self.open_location(self.root.clone(), path, None, 0, cx);
+        } else {
+            self.request_file(path, false, cx);
+        }
+    }
+
+    fn open_pinned(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.request_file(path, true, cx);
+    }
+
+    fn request_file(&mut self, path: PathBuf, pinned: bool, cx: &mut Context<Self>) {
+        self.selection = Some(path.clone());
+        self.multi.clear();
+        cx.emit(OpenFile {
+            root: self.root.clone(),
+            path,
+            pinned,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn receive_file(&mut self, file: OpenFile, cx: &mut Context<Self>) {
+        self.preview_document(file.root, file.path, None, cx);
+        if file.pinned {
+            self.keep_document(cx);
+        }
+    }
+
+    pub(crate) fn git_file(&mut self, file: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.file != file {
+            self.file = file;
+            if self.file_scope {
+                self.file_scope = self
+                    .file
+                    .as_ref()
+                    .is_some_and(|p| p.starts_with(&self.root));
+                self.reset_git();
+                self.load_visible(cx);
+            }
+            cx.notify();
+        }
     }
 
     fn load_page(&mut self, kind: Kind, view: View, cx: &mut Context<Self>) {
@@ -403,9 +445,7 @@ impl Views {
                 Self::drop_folder(r, entry.path.clone(), ui, cx)
             })
             .when(
-                self.clipboard
-                    .as_ref()
-                    .is_some_and(|clip| clip.is_cut(entry)),
+                transfer::Clip::get(cx).is_some_and(|clip| clip.is_cut(entry)),
                 |r| r.opacity(0.55),
             )
             .when(label.width() + depth * 2 > 18, |row| {
@@ -453,7 +493,8 @@ impl Views {
                     }
                 }),
             )
-            .child(div().min_w_0().truncate().child(label))
+            .child(div().min_w_0().flex_1().truncate().child(label))
+            .children(self.file_status.badge(&entry.path, ui))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
     }
@@ -733,6 +774,8 @@ impl Views {
             })
             .child(if kind == Kind::Files {
                 self.files(ui, cx)
+            } else if kind == Kind::Git && self.git_panel.source_open() {
+                self.source_control(ui, cx)
             } else {
                 self.document(kind, ui, cx)
             })

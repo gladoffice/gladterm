@@ -601,6 +601,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | `MIT` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [simd_helpers](https://crates.io/crates/simd_helpers/0.1.1) | 0.1.1 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [simdutf8](https://crates.io/crates/simdutf8/0.1.5) | 0.1.5 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
+| [similar](https://crates.io/crates/similar/2.7.0) | 2.7.0 | `Apache-2.0` | `native-ui` |
 | [simplecss](https://crates.io/crates/simplecss/0.2.2) | 0.2.2 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
 | [siphasher](https://crates.io/crates/siphasher/1.0.5) | 1.0.5 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/engines`, `research/gui` |
 | [skrifa](https://crates.io/crates/skrifa/0.40.0) | 0.40.0 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |

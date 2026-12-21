@@ -55,8 +55,39 @@ impl Panel {
 pub(super) struct Sessions {
     pub route: Route,
     pub list: wire::SessionList,
-    pub(super) picker: Box<Picker>,
+    // Commands act on the focused picker. Each other pane retains its own
+    // search field, focus handle, selection and scroll position.
+    active: Option<u64>,
+    picker: Box<Picker>,
+    parked: std::collections::HashMap<u64, Box<Picker>>,
     error: Option<String>,
+}
+
+impl Sessions {
+    fn picker_for(&self, id: u64) -> Option<&Picker> {
+        if self.active == Some(id) {
+            Some(&self.picker)
+        } else {
+            self.parked.get(&id).map(Box::as_ref)
+        }
+    }
+
+    pub(super) fn rebuild_pickers(&mut self) {
+        self.picker.rebuild(&self.list);
+        for picker in self.parked.values_mut() {
+            picker.rebuild(&self.list);
+        }
+    }
+
+    fn new_picker(&self, cx: &mut Context<Tabs>) -> Box<Picker> {
+        let selected = self
+            .picker
+            .rows
+            .get(self.picker.cursor)
+            .copied()
+            .unwrap_or(0);
+        Box::new(Picker::new(&self.list, selected, cx.focus_handle(), cx))
+    }
 }
 
 impl wire::SessionList {
@@ -181,8 +212,8 @@ impl Tabs {
     }
 
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tool_id(&Item::Sessions).is_some() && self.sessions.is_some() {
-            return self.open_tool(Item::Sessions, window, cx);
+        if self.tool_id(&self.session_item()).is_some() && self.sessions.is_some() {
+            return self.open_tool(self.session_item(), window, cx);
         }
         self.refresh_sessions(
             self.session_route(cx),
@@ -203,7 +234,7 @@ impl Tabs {
     }
 
     fn close_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(key) = self.tool_id(&Item::Sessions) {
+        if let Some(key) = self.tool_id(&self.session_item()) {
             self.request_close(Close::Pane(key), w, cx);
         } else {
             self.remove_sessions_view();
@@ -217,23 +248,57 @@ impl Tabs {
         cx.notify();
     }
 
-    fn finish_sessions(&mut self, sessions: Sessions, w: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.panel, Some(Panel::Closing)) {
-            return self.finish_pending(None, w, cx);
+    pub(super) fn activate_session_pane(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(s) = &mut self.sessions else { return };
+        if s.active == Some(id) {
+            return;
         }
-        self.sessions = Some(sessions);
-        self.open_tool(Item::Sessions, w, cx);
+        if let Some(previous) = s.active.replace(id) {
+            let next = s.parked.remove(&id).unwrap_or_else(|| s.new_picker(cx));
+            s.parked
+                .insert(previous, std::mem::replace(&mut s.picker, next));
+            self.session_focus = s.picker.focus.clone();
+        }
+    }
+
+    fn sync_session_pickers(&mut self, ids: &[u64], cx: &mut Context<Self>) {
+        let Some(s) = &mut self.sessions else { return };
+        let Some(&first) = ids.first() else {
+            // Inbox can keep the shared snapshot alive after the last pane closes.
+            if s.active.take().is_some() {
+                s.parked.clear();
+                s.picker = s.new_picker(cx);
+                self.session_focus = s.picker.focus.clone();
+            }
+            return;
+        };
+        if s.active.is_none_or(|id| !ids.contains(&id)) {
+            let id = match self.session_item() {
+                Item::Sessions(id) if ids.contains(&id) => id,
+                _ => first,
+            };
+            self.activate_session_pane(id, cx);
+        }
+        let s = self.sessions.as_mut().unwrap();
+        s.parked.retain(|id, _| ids.contains(id));
+        for &id in ids {
+            if s.picker_for(id).is_none() {
+                let picker = s.new_picker(cx);
+                s.parked.insert(id, picker);
+            }
+        }
     }
 
     pub(super) fn sync_sessions(&mut self, cx: &mut Context<Self>) {
         // A selected tool has no PTY to supply the daemon instance for Inbox.
         let inbox = self.active_page().is_none() && self.has_inbox();
-        if !self.sessions_visible() && !inbox {
-            if self.tool_id(&Item::Sessions).is_none() {
-                self.sessions = None;
-                self.session_load = None;
-            }
-        } else if self.sessions.is_none() {
+        let ids = self.session_ids();
+        if ids.is_empty() && !inbox {
+            self.sessions = None;
+            self.session_load = None;
+        } else if self.sessions.is_some() {
+            self.sync_session_pickers(&ids, cx);
+        } else if inbox || self.sessions_visible() {
             self.update_sessions(false, cx);
         }
     }
@@ -241,7 +306,7 @@ impl Tabs {
     pub(super) fn sessions_composing(&self, cx: &gpui::App) -> bool {
         self.sessions
             .as_ref()
-            .is_some_and(|s| s.picker.composing(cx))
+            .is_some_and(|s| s.picker.composing(cx) || s.parked.values().any(|p| p.composing(cx)))
     }
 
     fn session_refresh_allowed(&self, cx: &gpui::App) -> bool {
@@ -249,10 +314,7 @@ impl Tabs {
         !matches!(
             self.panel,
             Some(Panel::ConfirmSessions(..) | Panel::Busy | Panel::Closing)
-        ) && self
-            .sessions
-            .as_ref()
-            .is_none_or(|s| !s.picker.composing(cx))
+        ) && !self.sessions_composing(cx)
     }
 
     pub(super) fn update_sessions(&mut self, manual: bool, cx: &mut Context<Self>) {
@@ -306,10 +368,8 @@ impl Tabs {
         mut list: wire::SessionList,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        if self.sessions.is_none() {
-            self.sessions = Some(self.new_sessions(route, list, None, cx)?);
-            self.sync_board(cx);
-            return Ok(());
+        if self.sessions.as_ref().is_none_or(|s| s.route != route) {
+            return self.new_sessions(route, list, None, cx);
         }
         self.resolve_states(&mut list, cx);
         let s = self.sessions.as_mut().unwrap();
@@ -319,6 +379,9 @@ impl Tabs {
             );
         }
         s.picker.refresh(&s.list, &list);
+        for picker in s.parked.values_mut() {
+            picker.refresh(&s.list, &list);
+        }
         s.list = list;
         Ok(())
     }
@@ -351,6 +414,7 @@ impl Tabs {
             target.ensure().await?;
             wire::SessionList::load(target.path()).await
         });
+        let requester = self.sessions.as_ref().and_then(|s| s.active);
         let load = cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {
@@ -359,41 +423,50 @@ impl Tabs {
                     if this.panel.is_some() {
                         return;
                     }
-                    match result {
-                        Ok(list) => {
-                            this.prune_drafts(&route, &list);
-                            this.session_error = this.accept_session_list(route, list, cx).err();
-                        }
-                        Err(e) => this.session_error = Some(e.to_string()),
-                    }
-                    if this.session_focus.is_focused(w) {
-                        this.focus_sessions(w, cx);
-                    }
-                    cx.notify();
-                    return;
+                } else if matches!(this.panel, Some(Panel::Closing)) {
+                    return this.finish_pending(None, w, cx);
                 }
-                let panel = match result {
+                let result = match result {
                     Ok(list) => {
                         this.prune_drafts(&route, &list);
-                        match this.new_sessions(route, list, error, cx) {
-                            Ok(state) => return this.finish_sessions(state, w, cx),
-                            Err(reason) => Panel::Error(reason),
+                        if in_view && this.sessions.as_ref().and_then(|s| s.active) != requester {
+                            // A different pane gained focus while the daemon was loading.
+                            this.accept_session_list(route, list, cx)
+                        } else {
+                            this.new_sessions(route, list, error, cx)
                         }
                     }
-                    Err(e) => match route.host() {
-                        Some(h) => return this.host_failed(h, e, w, cx),
-                        None => Panel::Error(e.to_string()),
-                    },
+                    Err(e) => {
+                        if !in_view && let Some(h) = route.host() {
+                            return this.host_failed(h, e, w, cx);
+                        }
+                        Err(e.to_string())
+                    }
                 };
-                this.finish_pending(Some(panel), w, cx);
+                if let Err(reason) = result {
+                    if !in_view {
+                        return this.finish_pending(Some(Panel::Error(reason)), w, cx);
+                    }
+                    if let Some(s) = &mut this.sessions {
+                        s.error = Some(reason);
+                    } else {
+                        this.session_error = Some(reason);
+                    }
+                }
+                if !in_view {
+                    return this.open_tool(this.session_item(), w, cx);
+                }
+                if this.session_focus.is_focused(w) {
+                    this.focus_sessions(w, cx);
+                }
+                cx.notify();
             });
         });
         if in_view {
-            self.sessions = None;
             self.session_error = None;
             self.session_load = Some(load);
-            if self.tool_id(&Item::Sessions).is_some() {
-                self.open_tool(Item::Sessions, window, cx);
+            if self.tool_id(&self.session_item()).is_some() {
+                self.open_tool(self.session_item(), window, cx);
             } else {
                 self.display_sessions();
                 self.show(window, cx);
@@ -405,12 +478,12 @@ impl Tabs {
     }
 
     fn new_sessions(
-        &self,
+        &mut self,
         route: Route,
         mut list: wire::SessionList,
         error: Option<String>,
         cx: &mut Context<Self>,
-    ) -> Result<Sessions, String> {
+    ) -> Result<(), String> {
         if self.pages.iter().any(|(_, page)| {
             let page = page.read(cx);
             page.route == route && page.view.instance != list.instance
@@ -436,12 +509,32 @@ impl Tabs {
             })
             .unwrap_or(0);
         self.resolve_states(&mut list, cx);
-        Ok(Sessions {
-            picker: Box::new(Picker::new(&list, selected, cx)),
-            route,
-            list,
-            error,
-        })
+        // An explicit browse or finished batch starts a fresh selection only
+        // in the invoking pane. Other panes keep their searches and marks.
+        let picker = Box::new(Picker::new(&list, selected, self.session_focus.clone(), cx));
+        if let Some(s) = &mut self.sessions
+            && s.route == route
+            && s.list.instance == list.instance
+        {
+            for other in s.parked.values_mut() {
+                other.refresh(&s.list, &list);
+            }
+            s.list = list;
+            s.error = error;
+            s.picker = picker;
+        } else {
+            self.sessions = Some(Sessions {
+                active: None,
+                picker,
+                parked: Default::default(),
+                route,
+                list,
+                error,
+            });
+            self.sync_session_pickers(&self.session_ids(), cx);
+            self.sync_board(cx);
+        }
+        Ok(())
     }
 
     // A replaced service reuses session numbers at the same path.
@@ -875,6 +968,7 @@ impl Tabs {
 
     pub(super) fn render_sessions(
         &self,
+        id: u64,
         rect: super::layout::Rect,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
@@ -888,8 +982,15 @@ impl Tabs {
                 .sessions
                 .as_ref()
                 .is_some_and(|s| !s.list.entries.is_empty());
+        let pane = self
+            .sessions
+            .as_ref()
+            .and_then(|s| s.picker_for(id).map(|p| (s, p)));
+        let focus = pane
+            .map(|(_, picker)| &picker.focus)
+            .or_else(|| (self.session_item() == Item::Sessions(id)).then_some(&self.session_focus));
         let card = div()
-            .id("sessions")
+            .id(("sessions", id))
             .role(Role::Group)
             .aria_label(tr("Sessions"))
             .flex()
@@ -901,8 +1002,12 @@ impl Tabs {
             .px_2()
             .text_size(crate::theme::pane_text(cx))
             .line_height(px(19.))
-            .track_focus(&self.session_focus)
+            .when_some(focus, |card, focus| card.track_focus(focus))
             .capture_key_down(cx.listener(move |t, key: &KeyDownEvent, w, cx| {
+                if t.sessions.as_ref().is_some_and(|s| s.active != Some(id)) {
+                    t.touch_tool(&Item::Sessions(id));
+                    t.activate_session_pane(id, cx);
+                }
                 if t.sessions.is_some() {
                     t.session_key(key, short, w, cx);
                 } else if key.keystroke.key == "escape" {
@@ -918,12 +1023,12 @@ impl Tabs {
                     }
                 }),
             );
-        let Some(Sessions {
-            route,
-            list,
+        let Some((
+            Sessions {
+                route, list, error, ..
+            },
             picker,
-            error,
-        }) = &self.sessions
+        )) = pane
         else {
             if let Some(err) = &self.session_error {
                 return card.child(err.clone()).child(

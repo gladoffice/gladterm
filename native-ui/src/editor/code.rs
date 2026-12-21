@@ -10,6 +10,7 @@ use std::{ops::Range, sync::Arc, time::Duration};
 
 pub(super) struct Code {
     pub(super) caret: std::cell::Cell<Option<(usize, usize, usize)>>,
+    changes: Arc<[(Range<usize>, usize)]>,
     filename: String,
     language: Option<&'static str>,
     active: &'static str,
@@ -19,6 +20,42 @@ pub(super) struct Code {
     spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     task: Option<Task<()>>,
     _preferences: gpui::Subscription,
+}
+
+pub(super) struct Gutter {
+    first: (usize, bool),
+    last: usize,
+    changes: Arc<[(Range<usize>, usize)]>,
+}
+
+impl Gutter {
+    fn paint_changes(&self, row: usize, bounds: Bounds<Pixels>, light: bool, w: &mut Window) {
+        let changes = &self.changes;
+        if changes.is_empty() {
+            return;
+        }
+        let i = changes.partition_point(|(range, _)| range.end <= row && range.start < row);
+        let Some((lines, removed)) = changes.get(i) else {
+            return;
+        };
+        let color = match (light, *removed == 0) {
+            (true, true) => 0x188245,
+            (false, true) => 0x52c77b,
+            (true, false) => 0xb57700,
+            (false, false) => 0xe9b949,
+        };
+        if lines.contains(&row) {
+            w.paint_quad(fill(bounds, rgb(color)));
+        } else if lines.is_empty() && (lines.start == row || row == self.last) {
+            let y = if lines.start == row {
+                bounds.top()
+            } else {
+                bounds.bottom() - px(3.)
+            };
+            let tick = Bounds::new(point(bounds.left() - px(2.), y), size(px(7.), px(3.)));
+            w.paint_quad(fill(tick, rgb(if light { 0xc53538 } else { 0xf36c70 })));
+        }
+    }
 }
 
 pub(super) fn gutter_width(
@@ -40,11 +77,12 @@ pub(super) fn paint_gutter(
     view: Bounds<Pixels>,
     left: Pixels,
     caret_y: Pixels,
-    first: (usize, bool),
+    gutter: &Gutter,
     window: &mut Window,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     let colors = cx.global::<crate::theme::Preferences>().code();
+    let first = gutter.first;
     let style = window.text_style();
     let height = layout.line_height();
     // Cover horizontally scrolled text under the fixed line numbers.
@@ -64,6 +102,14 @@ pub(super) fn paint_gutter(
             break;
         }
         let next = y + line.size(height).height;
+        if next > view.top() {
+            gutter.paint_changes(
+                first.0 + i,
+                Bounds::new(point(left - px(9.), y), size(px(3.), next - y)),
+                colors.background.is_light(),
+                window,
+            );
+        }
         if y + height > view.top() && (i != 0 || !first.1) {
             let label = (first.0 + i + 1).to_string();
             let mut run = style.to_run(label.len());
@@ -87,6 +133,23 @@ pub(super) fn paint_gutter(
 }
 
 impl Draft {
+    pub(crate) fn set_git_changes(
+        &mut self,
+        changes: Arc<[(Range<usize>, usize)]>,
+        cx: &mut Context<Self>,
+    ) {
+        self.code.as_mut().unwrap().changes = changes;
+        cx.notify();
+    }
+
+    pub(super) fn gutter(&self, first: (usize, bool)) -> Gutter {
+        Gutter {
+            first,
+            last: self.file().line_of_byte(self.file().byte_len()),
+            changes: self.code.as_ref().unwrap().changes.clone(),
+        }
+    }
+
     // Paint behind the glyphs so empty lines and the space after the last
     // character get the same background, independent of the text's width.
     pub(super) fn line_background(
@@ -146,6 +209,7 @@ impl Draft {
         draft.buffer.text = super::Text::File(text);
         draft.code = Some(Box::new(Code {
             caret: Default::default(),
+            changes: Arc::default(),
             filename,
             language: None,
             active: syntax::PLAIN,

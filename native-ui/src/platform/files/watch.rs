@@ -12,6 +12,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Changes {
+    pub subscription: bool,
     pub directories: HashSet<PathBuf>,
     pub metadata: HashSet<PathBuf>,
     pub renamed: Vec<(PathBuf, PathBuf)>,
@@ -31,6 +32,7 @@ impl Group {
     fn update(&mut self, paths: HashSet<PathBuf>) -> Changes {
         let mut watches = self.source.watches();
         let mut changes = Changes {
+            subscription: true,
             directories: paths,
             ..Default::default()
         };

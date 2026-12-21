@@ -1,6 +1,7 @@
 //! Docks belong to a window. A view has one owner even if the user moves
 //! it between edges.
 mod follow;
+mod instances;
 
 use super::{
     Action, Close, Panel, Tabs,
@@ -46,8 +47,8 @@ impl Side {
     }
     pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
         match (self, active) {
-            (Self::Left, Some(Item::Sessions)) => 380.,
-            (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git))) => 460.,
+            (Self::Left, Some(Item::Sessions(_))) => 380.,
+            (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git, _))) => 460.,
             (Self::Left, Some(Item::Inbox)) => 304.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
@@ -55,29 +56,55 @@ impl Side {
         }
     }
 }
-#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(from = "StoredItem")]
 pub(super) enum Item {
-    Sessions,
+    #[serde(rename = "SessionPane")]
+    Sessions(u64),
     Inbox,
-    Builtin(Kind),
+    #[serde(rename = "Tool")]
+    Builtin(Kind, u64),
     #[serde(skip)]
     Plugin(String),
 }
+// The published dev.6 layout identifies the same tool in the tab list and
+// the selected slot by name. Give both references the same instance ID.
+#[derive(serde::Deserialize)]
+enum StoredItem {
+    Sessions,
+    Builtin(Kind),
+    Inbox,
+    SessionPane(u64),
+    Tool(Kind, u64),
+}
+
+impl From<StoredItem> for Item {
+    fn from(item: StoredItem) -> Self {
+        match item {
+            StoredItem::Sessions => Self::Sessions(0),
+            StoredItem::Builtin(k) => Self::Builtin(k, k as u64 + 1),
+            StoredItem::Inbox => Self::Inbox,
+            StoredItem::SessionPane(id) => Self::Sessions(id),
+            StoredItem::Tool(k, id) => Self::Builtin(k, id),
+        }
+    }
+}
+
 impl Item {
     pub(super) fn title(&self) -> &str {
         match self {
-            Self::Builtin(Kind::Files) => tr("Files"),
-            Self::Builtin(Kind::Editor) => tr("Editor"),
-            Self::Builtin(Kind::Git) => tr("Git"),
-            Self::Sessions => tr("Sessions"),
+            Self::Builtin(Kind::Files, _) => tr("Files"),
+            Self::Builtin(Kind::Editor, _) => tr("Editor"),
+            Self::Builtin(Kind::Git, _) => tr("Git"),
+            Self::Sessions(_) => tr("Sessions"),
             Self::Inbox => tr("Inbox"),
             Self::Plugin(name) => name,
         }
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Inbox | Self::Sessions | Self::Builtin(Kind::Files) => Side::Left,
-            Self::Builtin(Kind::Git) => Side::Bottom,
+            Self::Inbox | Self::Sessions(_) | Self::Builtin(Kind::Files, _) => Side::Left,
+            Self::Builtin(Kind::Git, _) => Side::Bottom,
             _ => Side::Right,
         }
     }
@@ -184,30 +211,30 @@ impl Dock {
 pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
-    reopen: Option<PathBuf>,
-    pub(super) views: Option<Entity<Views>>,
-    files_focus: gpui::FocusHandle,
-    following: Option<follow::Subscription>,
+    pub(super) panes: HashMap<Item, Pane>,
+    recent: Vec<Item>,
+    closed_tree: Option<(PathBuf, Vec<PathBuf>)>,
+    reopen: HashMap<u64, SavedPane>,
     pub(super) initial_folder: Option<crate::views::Follow>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
 }
 
 impl Docks {
-    pub fn new(project: PathBuf, files_focus: gpui::FocusHandle) -> Self {
+    pub fn new(project: PathBuf) -> Self {
         Self {
             project,
-            reopen: None,
+            reopen: HashMap::new(),
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
-            views: None,
-            files_focus,
-            following: None,
+            panes: HashMap::new(),
+            recent: Vec::new(),
+            closed_tree: None,
             initial_folder: None,
             plugins: HashMap::new(),
         }
     }
     pub(super) fn check_reset(&self, cx: &gpui::App) -> anyhow::Result<()> {
-        if let Some(views) = &self.views {
-            let views = views.read(cx);
+        for pane in self.panes.values() {
+            let views = pane.view.read(cx);
             anyhow::ensure!(
                 !views.busy(),
                 tr("Finish the current operation before resetting the layout.")
@@ -228,7 +255,7 @@ impl Docks {
     pub fn display(&mut self, item: Item) -> Side {
         let side = self.edge(&item).unwrap_or_else(|| {
             let side = item.edge();
-            if matches!(item, Item::Sessions | Item::Inbox) {
+            if matches!(item, Item::Sessions(_) | Item::Inbox) {
                 let slot = &mut self.slots[side as usize];
                 slot.size = slot.size.max(side.default_size(Some(&item)));
             }
@@ -244,7 +271,24 @@ impl Docks {
 pub(super) struct Snapshot {
     slots: [SavedDock; 3],
     root: PathBuf,
+    #[serde(default)]
+    panes: Vec<(u64, SavedPane)>,
+    #[serde(skip_serializing)]
     file: Option<PathBuf>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedPane {
+    root: PathBuf,
+    file: Option<PathBuf>,
+    editor: Option<u64>,
+}
+
+pub(super) struct Pane {
+    pub(super) view: Entity<Views>,
+    focus: gpui::FocusHandle,
+    following: Option<follow::Subscription>,
+    _subscriptions: Vec<gpui::Subscription>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -257,9 +301,7 @@ struct SavedDock {
 }
 
 impl Docks {
-    pub(super) fn snapshot(&self, cx: &gpui::App, editor_local: bool) -> Snapshot {
-        let views = self.views.as_ref().map(|v| v.read(cx));
-
+    pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
         Snapshot {
             slots: self.slots.each_ref().map(|dock| {
                 let mut local = Dock {
@@ -275,36 +317,53 @@ impl Docks {
                     tree: local.group.map(|g| g.tree),
                 }
             }),
-            root: views
-                .map_or(self.project.as_path(), |v| v.root())
-                .to_owned(),
-            file: (editor_local || self.edge(&Item::Builtin(Kind::Editor)).is_some())
-                .then(|| {
-                    views
-                        .and_then(|v| v.file().map(PathBuf::from))
-                        .or_else(|| self.reopen.clone())
+            root: self.project.clone(),
+            file: None,
+            panes: self
+                .panes
+                .iter()
+                .filter_map(|(item, p)| {
+                    let Item::Builtin(kind, id) = item else {
+                        return None;
+                    };
+                    let v = p.view.read(cx);
+                    Some((
+                        *id,
+                        SavedPane {
+                            root: v.root().to_owned(),
+                            file: v.file().map(PathBuf::from),
+                            editor: (*kind == Kind::Files)
+                                .then_some(v.editor_target)
+                                .flatten()
+                                .filter(|target| {
+                                    self.panes
+                                        .contains_key(&Item::Builtin(Kind::Editor, *target))
+                                }),
+                        },
+                    ))
                 })
-                .flatten(),
+                .collect(),
         }
     }
 }
 
 impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
-        // Previews and transfers refuse paths through symlinks.
-        let root = snapshot
-            .root
-            .canonicalize()
-            .unwrap_or_else(|_| snapshot.root.clone());
-        self.docks.reopen = snapshot
-            .file
-            .map(|file| match file.strip_prefix(&snapshot.root) {
-                Ok(rest) => root.join(rest),
-                Err(_) => file,
-            });
-        self.docks.project = root;
+        self.docks.project = snapshot.root.canonicalize().unwrap_or(snapshot.root);
+        self.docks.reopen = snapshot.panes.into_iter().collect();
+        if let Some(file) = snapshot.file {
+            self.docks.reopen.insert(
+                Kind::Editor as u64 + 1,
+                SavedPane {
+                    root: self.docks.project.clone(),
+                    file: Some(file),
+                    editor: None,
+                },
+            );
+        }
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
             for item in saved.items {
+                item.reserve_id();
                 if self.docks.edge(&item).is_none() {
                     self.docks.slots[side as usize].select(item);
                 }
@@ -329,7 +388,7 @@ impl Tabs {
     }
 
     pub(super) fn prepare_files(&mut self, item: &Item, cx: &gpui::App) {
-        if item == &Item::Builtin(Kind::Files)
+        if matches!(item, Item::Builtin(Kind::Files, _))
             && self.docks.edge(item).is_none()
             && self.tool_id(item).is_none()
         {
@@ -348,7 +407,7 @@ impl Tabs {
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.launcher = Default::default();
         cx.notify();
-        self.prepare_files(&Item::Builtin(Kind::Files), cx);
+        self.prepare_files(&self.builtin(Kind::Files), cx);
         if self.default_sidebar() {
             self.show_dock(Side::Left, w, cx);
         }
@@ -364,7 +423,7 @@ impl Tabs {
         }
     }
 
-    // The launcher moves one requested tool. A pin on a pane moves its
+    // A fixed destination accepts a new tool or an existing tab. Pinning moves the
     // entire tool stack, including the selected tab.
     pub(super) fn place_fixed(
         &mut self,
@@ -535,16 +594,15 @@ impl Tabs {
 
     pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
         self.sessions_composing(cx)
-            || self.docks.views.as_ref().is_some_and(|v| {
-                v.read(cx).address_composing(cx) || v.read(cx).editor_composing(cx)
+            || self.docks.panes.values().any(|p| {
+                p.view.read(cx).address_composing(cx) || p.view.read(cx).editor_composing(cx)
             })
     }
 
     pub(super) fn default_sidebar(&mut self) -> bool {
-        let missing = |item: &Item| self.docks.edge(item).is_none() && self.tool_id(item).is_none();
-        let files = Item::Builtin(Kind::Files);
-        let add_sessions = missing(&Item::Sessions);
-        let add_files = missing(&files);
+        let add_sessions = self.session_ids().is_empty();
+        let add_files = self.existing(Kind::Files).is_none();
+        let files = self.builtin(Kind::Files);
         if add_files {
             self.docks.display(files.clone());
         }
@@ -556,18 +614,21 @@ impl Tabs {
         }
         add_sessions || add_files
     }
-
     pub(super) fn display_sessions(&mut self) {
-        self.docks.display(Item::Sessions);
+        self.docks.display(self.session_item());
     }
-
     pub(super) fn sessions_visible(&self) -> bool {
-        self.tool_visible(&Item::Sessions)
+        self.docks
+            .slots
+            .iter()
+            .flat_map(Dock::visible)
+            .chain(self.local_visible())
+            .any(|i| matches!(i, Item::Sessions(_)))
     }
-
     pub(super) fn remove_sessions_view(&mut self) {
-        if let Some(side) = self.docks.edge(&Item::Sessions) {
-            self.docks.slots[side as usize].remove(&Item::Sessions);
+        let item = self.session_item();
+        if let Some(side) = self.docks.edge(&item) {
+            self.docks.slots[side as usize].remove(&item);
         }
     }
 
@@ -603,7 +664,7 @@ impl Tabs {
             self.docks.slots[from as usize].remove(&item);
         }
         let slot = &mut self.docks.slots[to as usize];
-        if slot.items.is_empty() || item == Item::Sessions {
+        if slot.items.is_empty() || matches!(item, Item::Sessions(_)) {
             slot.size = slot.size.max(to.default_size(Some(&item)));
         }
         slot.select(item);
@@ -624,10 +685,12 @@ impl Tabs {
             }
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
-                if view == Item::Builtin(Kind::Editor) && self.unsaved_editor(cx) {
-                    return self.ask_save(w, cx, move |tabs, w, cx| {
-                        tabs.discard_editor(cx);
-                        tabs.change_dock(Change::Close(side, i), w, cx);
+                if let Some(editor) = self.editor(&view)
+                    && self.needs_save(std::slice::from_ref(&editor), cx)
+                {
+                    return self.ask_save_views(vec![editor], w, cx, move |tabs, w, cx| {
+                        tabs.docks.slots[side as usize].remove(&view);
+                        tabs.show_dock(side, w, cx);
                     });
                 }
                 let dock = &mut self.docks.slots[side as usize];
@@ -640,89 +703,6 @@ impl Tabs {
         };
         self.show_dock(side, w, cx);
     }
-    pub(super) fn ensure_views(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Entity<Views> {
-        if self.docks.views.is_none() {
-            // An explicit socket can be forwarded. Its process IDs are never local.
-            let local = (self.launchers.is_some() && self.primary.host().is_none())
-                .then(|| self.primary.path().to_owned());
-            let views = cx.new(|cx| Views::new(self.docks.project.clone(), local, cx));
-            cx.observe(&views, |tabs, views, cx| {
-                tabs.sync_follow(&views, cx);
-                cx.notify();
-            })
-            .detach();
-            cx.subscribe_in(&views, w, |tabs, _, _: &ReturnFocus, w, cx| {
-                if tabs.panel.is_none() {
-                    tabs.show(w, cx);
-                }
-            })
-            .detach();
-            cx.subscribe_in(&views, w, |tabs, _, cd: &Cd, w, cx| {
-                tabs.change_terminal_directory(&cd.0, w, cx)
-            })
-            .detach();
-            cx.subscribe_in(&views, w, |tabs, views, _: &CloseDocument, w, cx| {
-                if tabs.panel.is_none() {
-                    let views = views.clone();
-                    tabs.ask_save_document(w, cx, move |tabs, w, cx| {
-                        views.update(cx, |v, cx| v.close_document(cx));
-                        tabs.open_tool(Item::Builtin(Kind::Editor), w, cx);
-                    });
-                }
-            })
-            .detach();
-            cx.subscribe_in(&views, w, |tabs, _, file: &crate::views::Related, w, cx| {
-                if tabs.panel.is_none() {
-                    tabs.open_project(Some(file.0.clone()), w, cx);
-                }
-            })
-            .detach();
-            cx.subscribe_in(&views, w, |tabs, _, kind: &Kind, w, cx| {
-                if tabs.panel.is_some() {
-                    return;
-                }
-                tabs.open_tool(Item::Builtin(*kind), w, cx);
-            })
-            .detach();
-            if let Some(file) = self.docks.reopen.take() {
-                views.update(cx, |v, cx| v.restore_file(file, cx));
-            }
-            self.docks.views = Some(views);
-        }
-        self.docks.views.clone().unwrap()
-    }
-
-    pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.sync_board(cx);
-        let visible: Vec<_> = self
-            .docks
-            .slots
-            .iter()
-            .flat_map(Dock::visible)
-            .chain(self.local_visible())
-            .filter_map(|s| match s {
-                Item::Builtin(k) => Some(*k),
-                _ => None,
-            })
-            .collect();
-        if !visible.is_empty() {
-            self.ensure_views(w, cx);
-        }
-        if let Some(views) = &self.docks.views {
-            views.update(cx, |v, cx| {
-                if visible.contains(&Kind::Files)
-                    && let Some(mode) = self.docks.initial_folder.take()
-                {
-                    v.follow = mode;
-                    if v.follow == crate::views::Follow::Fixed {
-                        v.follow_directory(Ok(PathBuf::from("/")), cx);
-                    }
-                }
-                v.set_visible(&visible, cx);
-            });
-        }
-    }
-
     pub(super) fn render_dock(
         &self,
         side: Side,
@@ -801,7 +781,7 @@ impl Tabs {
                 || super::pane_drag::Source::Pinned(v.clone()),
                 super::pane_drag::Source::View,
             );
-            let title = gpui::SharedString::from(v.title().to_owned());
+            let title = gpui::SharedString::from(v.caption(cx));
             tabs = tabs.child(super::pane_drag::draggable(
                 div()
                     .id(("view", i))
@@ -941,12 +921,12 @@ impl Tabs {
         let prefs = cx.global::<crate::theme::Preferences>();
         let theme = prefs.colors();
         let background = match item {
-            Item::Sessions => Some(theme.status),
-            Item::Builtin(_) => None,
+            Item::Sessions(_) => Some(theme.status),
+            Item::Builtin(..) => None,
             Item::Inbox | Item::Plugin(_) => Some(theme.background),
         };
         let root = div()
-            .id("tool-body")
+            .id(("tool-body", item.id()))
             .font(crate::fonts::Face::Pane.font(prefs))
             .text_size(crate::theme::pane_text(cx))
             .line_height(crate::theme::pane_text(cx) + px(4.))
@@ -960,43 +940,41 @@ impl Tabs {
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
             Item::Inbox => body.child(self.render_inbox(cx)),
-            Item::Sessions => body.child(self.render_sessions(rect, cx)),
+            Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
-            Item::Builtin(kind) => body.child(
-                self.docks
-                    .views
-                    .as_ref()
-                    .unwrap()
+            Item::Builtin(kind, _) => body.child(
+                self.docks.panes[item]
+                    .view
                     .update(cx, |v, cx| v.render_view(*kind, cx)),
             ),
         };
-        root.when(matches!(item, Item::Builtin(Kind::Files)), |root| {
-            root.track_focus(&self.docks.files_focus)
-                .capture_any_mouse_down(cx.listener(|tabs, _, w, cx| {
-                    w.focus(&tabs.docks.files_focus, cx);
-                }))
+        let clicked = item.clone();
+        root.when(matches!(item, Item::Builtin(Kind::Files, _)), |root| {
+            root.track_focus(&self.docks.panes[item].focus)
         })
+        .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
+            tabs.activate_tool(&clicked, cx);
+            if let Item::Builtin(Kind::Files, _) = clicked {
+                w.focus(&tabs.docks.panes[&clicked].focus, cx);
+            }
+        }))
         .child(body)
     }
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         self.show(w, cx);
-        if let Some(item) = self.docks.slots[side as usize].active() {
-            self.focus_tool(item, w, cx);
+        if let Some(item) = self.docks.slots[side as usize].active().cloned() {
+            self.focus_tool(&item, w, cx);
         }
     }
 
-    pub(super) fn focus_tool(&self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_tool(&mut self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        self.activate_tool(item, cx);
         match item {
-            Item::Sessions => self.focus_sessions(w, cx),
-            Item::Builtin(Kind::Files) => w.focus(&self.docks.files_focus, cx),
-            Item::Builtin(kind @ Kind::Editor) => {
-                if let Some(focus) = self
-                    .docks
-                    .views
-                    .as_ref()
-                    .and_then(|v| v.read(cx).editor_focus(*kind))
-                {
+            Item::Sessions(_) => self.focus_sessions(w, cx),
+            Item::Builtin(Kind::Files, _) => w.focus(&self.docks.panes[item].focus, cx),
+            Item::Builtin(kind @ Kind::Editor, _) => {
+                if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus(*kind) {
                     w.focus(&focus, cx);
                 }
             }
@@ -1006,23 +984,32 @@ impl Tabs {
     }
 
     pub(super) fn discard_editor(&self, cx: &mut Context<Self>) {
-        if let Some(views) = &self.docks.views {
-            views.update(cx, |v, cx| v.discard_editor(cx));
+        for view in self.editors() {
+            view.update(cx, |v, cx| v.discard_editor(cx));
         }
     }
 
     /// Give a canceled copy time to remove its partial files. A hung network
     /// filesystem must not keep the window open.
     pub(super) fn stop_transfer(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(views) = self.docks.views.clone().filter(|v| v.read(cx).busy()) else {
+        let views: Vec<_> = self
+            .docks
+            .panes
+            .values()
+            .filter(|p| p.view.read(cx).busy())
+            .map(|p| p.view.clone())
+            .collect();
+        if views.is_empty() {
             return false;
         };
-        views.update(cx, |v, cx| v.cancel_transfer(cx));
+        for view in &views {
+            view.update(cx, |v, cx| v.cancel_transfer(cx));
+        }
         self.present(Panel::Closing, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             for _ in 0..60 {
                 if !this
-                    .update(cx, |_, cx| views.read(cx).busy())
+                    .update(cx, |_, cx| views.iter().any(|v| v.read(cx).busy()))
                     .unwrap_or(false)
                 {
                     break;

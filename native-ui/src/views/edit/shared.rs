@@ -1,0 +1,254 @@
+//! A document has one disk baseline and at most one write in flight. Its GPUI
+//! views retain their own focus, viewport, selection, find bar and composition.
+use super::{Buffer, Draft, Edit, HexEditor, Inspection, Kind, Source, Views, data, navigate};
+use crate::views::{View, editor_views, filename};
+use gpui::{App, Context, Entity, EntityId, EventEmitter, FocusHandle, prelude::*};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
+
+pub(super) struct Document {
+    pub(super) original: RefCell<Arc<Source>>,
+    pub(super) saved_revision: Cell<u64>,
+    pub(super) encoding: Cell<data::Encoding>,
+    pub(super) saving: Cell<bool>,
+    pub(super) changes: RefCell<super::changes::Changes>,
+    owners: RefCell<Vec<EntityId>>,
+    events: Entity<Events>,
+}
+
+pub(super) enum Update {
+    Edited(Buffer),
+    Changes(super::changes::GutterChanges),
+    Saving,
+    Saved(Option<Arc<Inspection>>),
+    Failed(String),
+    Encoding,
+    Reload(View),
+}
+
+struct Events;
+impl EventEmitter<Update> for Events {}
+
+impl Document {
+    fn new(source: Source, cx: &mut App) -> Self {
+        Self {
+            encoding: Cell::new(source.encoding),
+            original: RefCell::new(Arc::new(source)),
+            saved_revision: Cell::new(0),
+            saving: Cell::new(false),
+            changes: RefCell::default(),
+            owners: RefCell::default(),
+            events: cx.new(|_| Events),
+        }
+    }
+
+    pub(super) fn emit(&self, event: Update, cx: &mut App) {
+        self.events.update(cx, |_, cx| cx.emit(event));
+    }
+}
+
+impl Drop for Edit {
+    fn drop(&mut self) {
+        self.document
+            .owners
+            .borrow_mut()
+            .retain(|v| *v != self.owner);
+    }
+}
+
+impl Buffer {
+    fn revision(&self, cx: &App) -> u64 {
+        match self {
+            Self::Code(e) => e.read(cx).revision(),
+            Self::Hex(e) => e.read(cx).revision(),
+        }
+    }
+
+    fn follow(&self, other: &Self, cx: &mut App) {
+        match (self, other) {
+            (Self::Code(target), Self::Code(source)) if target != source => {
+                target.update(cx, |draft, cx| draft.follow_file(source, cx));
+            }
+            (Self::Hex(target), Self::Hex(source)) if target != source => {
+                target.update(cx, |hex, cx| hex.follow_file(source, cx));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Views {
+    pub(in crate::views) fn new_editor(
+        &mut self,
+        original: Source,
+        inspection: Option<Inspection>,
+        cx: &mut Context<Self>,
+    ) -> Edit {
+        let path = self.file.as_deref().unwrap();
+        let other = editor_views(cx)
+            .into_iter()
+            .filter(|v| v.entity_id() != cx.entity_id())
+            .find_map(|v| {
+                let edit = v.read(cx).document_at(path)?;
+                Some((edit.document.clone(), edit.buffer.clone()))
+            });
+        let (document, peer) = match other {
+            Some((document, peer)) => (document, Some(peer)),
+            None => (Rc::new(Document::new(original, cx)), None),
+        };
+        let focus = self.editor_focus.clone();
+        let source = document.original.borrow();
+        let (buffer, updates) = if let Some(text) = &source.text {
+            let code = cx.new(|cx| Draft::code(text.clone(), filename(path), focus.clone(), cx));
+            let updates = cx.observe(&code, move |v, _, cx| v.document_updated(&focus, cx));
+            (Buffer::Code(code), updates)
+        } else {
+            let hex = cx.new(|_| HexEditor::new(source.bytes.clone(), focus.clone()));
+            let updates = cx.observe(&hex, move |v, _, cx| v.document_updated(&focus, cx));
+            (Buffer::Hex(hex), updates)
+        };
+        drop(source);
+        if let Some(peer) = peer {
+            buffer.follow(&peer, cx);
+        }
+        let focus = self.editor_focus.clone();
+        let sync = cx.subscribe(&document.events, move |v, _, update, cx| {
+            v.sync_document(&focus, update, cx)
+        });
+        document.owners.borrow_mut().push(cx.entity_id());
+        document.schedule_changes(path, &buffer, false, cx);
+        let edit = Edit {
+            document,
+            owner: cx.entity_id(),
+            revision: buffer.revision(cx),
+            buffer,
+            // A PDF preview includes its own page number and raster.
+            inspection: inspection.map(Arc::new),
+            encoding_open: false,
+            reopen_encoding: false,
+            language_filter: None,
+            navigation: navigate::Navigation::default(),
+            menu: None,
+            _updates: updates,
+            _sync: sync,
+            error: None,
+        };
+        if self.show_preview && edit.protected(cx) {
+            self.show_preview = false;
+        }
+        edit
+    }
+
+    fn document_updated(&mut self, focus: &FocusHandle, cx: &mut Context<Self>) {
+        let active = *focus == self.editor_focus;
+        let Some(edit) = self.edit_for_focus(focus) else {
+            return;
+        };
+        let revision = edit.buffer.revision(cx);
+        if edit.revision != revision {
+            edit.revision = revision;
+            if edit.document.owners.borrow().len() > 1 {
+                edit.document.emit(Update::Edited(edit.buffer.clone()), cx);
+            }
+            if active
+                && let Some(path) = self.file.as_deref()
+                && let Some(edit) = self.document_at(path)
+            {
+                edit.document
+                    .schedule_changes(path, &edit.buffer, false, cx);
+            }
+        }
+        if *focus == self.editor_focus && self.current_protected(cx) {
+            self.keep_document(cx);
+        }
+        cx.notify();
+    }
+
+    fn sync_document(&mut self, focus: &FocusHandle, update: &Update, cx: &mut Context<Self>) {
+        let active = self.editor_focus == *focus;
+        let Some(edit) = self.edit_for_focus(focus) else {
+            return;
+        };
+        match update {
+            Update::Edited(other) => {
+                if edit.revision == other.revision(cx) {
+                    return;
+                }
+                edit.buffer.follow(other, cx);
+                edit.revision = other.revision(cx);
+                if edit.dirty(cx) && active {
+                    self.show_preview = false;
+                    self.keep_document(cx);
+                }
+            }
+            Update::Changes(marks) => {
+                if let Buffer::Code(draft) = &edit.buffer {
+                    draft.update(cx, |draft, cx| draft.set_git_changes(marks.clone(), cx));
+                }
+            }
+            Update::Saving => {
+                edit.error = None;
+                if let Buffer::Code(draft) = &edit.buffer {
+                    draft.update(cx, |draft, _| draft.finish_typing());
+                }
+            }
+            Update::Encoding => edit.error = None,
+            Update::Saved(inspection) => {
+                edit.inspection.clone_from(inspection);
+                edit.error = None;
+                if active {
+                    self.refresh_git_changes(cx);
+                }
+            }
+            Update::Failed(message) => edit.error = Some(message.clone()),
+            Update::Reload(view) => {
+                if active {
+                    self.load_page(Kind::Editor, view.clone(), cx);
+                } else {
+                    self.invalidate_parked(focus);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn reload_document(&mut self, view: View, cx: &mut Context<Self>) {
+        if let Some(edit) = self.editor_mut() {
+            edit.document.emit(Update::Reload(view), cx);
+        } else {
+            self.load_page(Kind::Editor, view, cx);
+        }
+    }
+
+    pub(super) fn last_document_view(&self) -> bool {
+        self.file
+            .as_deref()
+            .and_then(|path| self.document_at(path))
+            .is_none_or(|edit| edit.document.owners.borrow().len() == 1)
+    }
+
+    /// Ask once per document, and only if every view of it is closing.
+    pub(crate) fn documents_to_confirm(
+        &self,
+        closing: &[Entity<Views>],
+        cx: &App,
+    ) -> Vec<FocusHandle> {
+        self.dirty_documents(cx)
+            .filter_map(|(path, focus)| {
+                let edit = self.document_at(path)?;
+                let owners = edit.document.owners.borrow();
+                if owners
+                    .iter()
+                    .any(|v| !closing.iter().any(|c| c.entity_id() == *v))
+                {
+                    return None;
+                }
+                let first = closing.iter().find(|c| owners.contains(&c.entity_id()))?;
+                (first.entity_id() == edit.owner).then(|| focus.clone())
+            })
+            .collect()
+    }
+}

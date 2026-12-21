@@ -327,6 +327,40 @@ fn decode_error(encoding: Encoding) -> io::Error {
     ))
 }
 
+/// Read a search candidate without invoking media previews or guessing a
+/// legacy encoding. Keep exactly the snapshot checked by `save_text`.
+pub(crate) fn search_text(mut file: fs::File, budget: usize) -> io::Result<Source> {
+    let metadata = file.metadata()?;
+    if metadata.len() > budget as u64 {
+        return Err(io::Error::other(tr(
+            "Too many changes. Narrow your search.",
+        )));
+    }
+    if !metadata.is_file() || metadata.nlink() != 1 || metadata.mode() & 0o7200 != 0o200 {
+        return Err(io::Error::other(tr(
+            "Choose a writable UTF-8 text file without hard links.",
+        )));
+    }
+    let mut prefix = [0; 3];
+    let encoding = if metadata.len() >= 3 {
+        file.read_exact(&mut prefix)?;
+        Encoding::signature(&prefix).unwrap_or(Encoding::UTF8)
+    } else {
+        Encoding::UTF8
+    };
+    if encoding.without_bom() != Encoding::UTF8 {
+        return Err(decode_error(Encoding::UTF8));
+    }
+    file.seek(io::SeekFrom::Start(encoding.signature_bytes().len() as u64))?;
+    let text = read_utf8(&mut file, String::new(), &[], &metadata)?;
+    Ok(Source {
+        bytes: Vec::new(),
+        text: Some(text),
+        encoding,
+        metadata,
+    })
+}
+
 fn read_utf8(
     file: &mut fs::File,
     prefix: String,

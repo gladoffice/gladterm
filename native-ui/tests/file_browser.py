@@ -292,6 +292,46 @@ class FileBrowser(ProjectDesktop):
             wait("preceding entry in folder", lambda: clipboard() == "part-2298.txt")
             click(370, 340)
 
+    def test_git_badges_follow_edits_deletions_and_an_external_commit(self):
+        def git(*args):
+            sp.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Demo",
+                    "-c",
+                    "user.email=demo@example.org",
+                    *args,
+                ],
+                check=True,
+                timeout=5,
+            )
+
+        git("init", "-qb", "main")
+        removed = Path("src/removed.txt")
+        removed.write_text("before")
+        git("add", "src")
+        git("commit", "-qm", "original")
+        removed.unlink()
+        self.source.write_text("fn edited() {}")
+        Path("src/new.txt").write_text("new")
+
+        def badge(index, color):
+            y = file_row(index)
+            pixels = screen().crop((180, y - 9, 250, y + 9)).getcolors(3000)
+            return any(
+                max(abs(a - b) for a, b in zip(rgb, color)) < 22 for _, rgb in pixels
+            )
+
+        with self.project_window():
+            wait("modified file", lambda: badge(1, (255, 214, 154)))
+            wait("new file", lambda: badge(2, (88, 217, 161)))
+            wait("deleted count on parent", lambda: badge(0, (255, 178, 181)))
+            git("add", "--all")
+            git("commit", "-qm", "new state")
+            wait("clean tree after commit", lambda: not text_at((180, 170, 250, 231)))
+            click(370, 340)
+
     def test_external_changes_preserve_selection_and_expansion(self):
         with self.project_window():
             keys("Down")

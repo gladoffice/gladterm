@@ -1,10 +1,14 @@
 //! History, commit patches and working changes share a dock and a path selection.
+mod source;
+
 use super::*;
 use data::git::{self as log, History, Node, Patch};
 use gpui::{Bounds, PathBuilder, ScrollStrategy, canvas, fill, point, size};
 
 #[derive(Default)]
 pub(super) struct Panel {
+    source: Option<Box<source::Source>>,
+    draft: Option<gpui::Entity<crate::chat_view::Draft>>,
     back: Option<Box<Preview>>,
     selected: Option<String>,
     loading: Option<Task<()>>,
@@ -30,6 +34,19 @@ impl Mode {
     }
 }
 
+impl Panel {
+    pub(super) fn source_open(&self) -> bool {
+        self.source.is_some()
+    }
+
+    fn clear(&mut self) {
+        *self = Self {
+            draft: self.draft.take(),
+            ..Default::default()
+        };
+    }
+}
+
 impl Views {
     pub(super) fn reset_git(&mut self) {
         if matches!(self.git, Mode::Commit(_)) {
@@ -40,13 +57,14 @@ impl Views {
     }
 
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let source = self.git_panel.source_open();
         let mut modes = div().flex().gap_1();
         for (label, mode) in [("History", Mode::History), ("Worktree", Mode::Worktree)] {
-            modes = modes.child(button(ui, label, self.git == mode).on_click(cx.listener(
-                move |views, _, _, cx| {
+            modes = modes.child(button(ui, label, !source && self.git == mode).on_click(
+                cx.listener(move |views, _, _, cx| {
                     views.change_git_view(mode.clone(), cx);
-                },
-            )));
+                }),
+            ));
         }
 
         let mut scope = div().flex().gap_1().pl_2();
@@ -61,7 +79,7 @@ impl Views {
                     cx.listener(move |views, _, _, cx| {
                         if views.file_scope != file {
                             views.file_scope = file;
-                            views.git_panel = Panel::default();
+                            views.git_panel.clear();
                             views.refresh(Kind::Git, cx);
                         }
                     }),
@@ -79,7 +97,15 @@ impl Views {
             .py(px(6.))
             .border_b_1()
             .child(modes)
-            .child(scope);
+            .when(!source, |bar| bar.child(scope))
+            .child(button(ui, "Source Control", source).on_click(cx.listener(
+                |views, _, _, cx| {
+                    views.open_source(cx);
+                },
+            )));
+        if source {
+            return self.source_bar(bar, ui, cx);
+        }
         if let Mode::Commit(id) = &self.git {
             let hash = id.clone();
             bar = bar.child(
@@ -112,13 +138,22 @@ impl Views {
         )
         .child(
             button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
-                views.git_panel = Panel::default();
+                views.git_panel.clear();
                 views.refresh(Kind::Git, cx);
             })),
         )
     }
 
     fn change_git_view(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if self.git_panel.source_open() {
+            if self.git_panel.loading.is_some() {
+                return;
+            }
+            self.git_panel.clear();
+            self.git = mode;
+            self.refresh(Kind::Git, cx);
+            return;
+        }
         self.git_panel.loading = None;
         self.git_panel.files = false;
         if self.git == Mode::History
@@ -135,7 +170,7 @@ impl Views {
                 cx.notify();
                 return;
             }
-            self.git_panel = Panel::default();
+            self.git_panel.clear();
         }
         self.refresh(Kind::Git, cx);
     }

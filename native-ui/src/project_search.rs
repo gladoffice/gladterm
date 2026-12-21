@@ -1,5 +1,7 @@
 //! Local search runs on demand. A worker streams disk text or the editor's
-//! immutable snapshot through the same matcher, without a second file index.
+//! immutable snapshot through the same matcher. Optionally read a validated
+//! name snapshot when the user has selected indexed search.
+pub(crate) mod replace;
 use crate::{i18n::msg, platform::files};
 use crop::Rope;
 use globset::{GlobBuilder, GlobMatcher};
@@ -30,6 +32,7 @@ pub(crate) struct Options {
     pub regex: bool,
     pub hidden: bool,
     pub ignored: bool,
+    pub indexed: bool,
     /// Optional path filter, e.g. "*.rs" or "src/**/*.{js,ts}".
     pub glob: String,
 }
@@ -50,6 +53,7 @@ pub(crate) struct Hit {
 #[derive(Default)]
 pub(crate) struct Summary {
     pub skipped: usize,
+    pub indexed: bool,
 }
 
 // Keep the editor's replacement semantics and project match semantics aligned.
@@ -111,7 +115,7 @@ impl Glob {
 }
 
 enum Query {
-    Name(Regex, bool),
+    Name(Regex, bool, Option<String>),
     Wildcard(Glob),
     Contents(RegexMatcher),
 }
@@ -139,19 +143,33 @@ impl Query {
         } else {
             let matcher = pattern(query, *case_sensitive, *whole_word, *regex)
                 .map_err(|error| error.to_string())?;
-            Ok(Self::Name(matcher, query.contains('/')))
+            // Avoid invoking the Unicode regex engine on every ASCII filename.
+            let ascii =
+                (!regex && !whole_word && !case_sensitive && query.is_ascii() && query.len() <= 32)
+                    .then(|| query.clone());
+            Ok(Self::Name(matcher, query.contains('/'), ascii))
         }
     }
 
-    fn name_hit(&self, relative: &Path, path: &Path, directory: bool) -> Option<Hit> {
+    fn name_hit(&self, relative: &Path, root: &Path, directory: bool) -> Option<Hit> {
         let text = relative.to_string_lossy();
         let name = text.rsplit('/').next()?;
         let matched = match self {
-            Self::Name(regex, full) => {
+            Self::Name(regex, full, ascii) => {
                 let target = if *full { &*text } else { name };
-                let m = regex.find(target)?;
+                let range = if let Some(needle) = ascii
+                    && target.is_ascii()
+                {
+                    let i = target
+                        .as_bytes()
+                        .windows(needle.len())
+                        .position(|w| w.eq_ignore_ascii_case(needle.as_bytes()))?;
+                    i..i + needle.len()
+                } else {
+                    regex.find(target)?.range()
+                };
                 let offset = text.len() - target.len();
-                offset + m.start()..offset + m.end()
+                offset + range.start..offset + range.end
             }
             Self::Wildcard(glob) if glob.accepts(relative) => {
                 let len = if glob.path { text.len() } else { name.len() };
@@ -160,7 +178,7 @@ impl Query {
             _ => return None,
         };
         Some(Hit {
-            path: path.to_owned(),
+            path: root.join(relative),
             directory,
             line: None,
             column: 0,
@@ -230,7 +248,7 @@ pub(crate) fn search(
     options: Options,
     overlays: HashMap<PathBuf, Rope>,
     cancelled: &AtomicBool,
-    emit: impl FnMut(Hit) -> bool + Send,
+    mut emit: impl FnMut(Hit) -> bool + Send,
 ) -> Result<Summary, String> {
     if options.query.is_empty() || cancelled.load(Relaxed) {
         return Ok(Summary::default());
@@ -242,6 +260,41 @@ pub(crate) fn search(
     let root = &options.root;
     let directory = files::SearchRoot::new(root)
         .map_err(|error| msg("Cannot list {}. {}", &[&root.display(), &error]))?;
+
+    if options.indexed && !options.contents && !options.hidden && !options.ignored {
+        let mut published = false;
+        let result = crate::file_index::visit(root, cancelled, |relative, dir| {
+            if filter.as_ref().is_some_and(|glob| !glob.accepts(relative)) {
+                return true;
+            }
+            if let Some(hit) = matcher.name_hit(relative, root, dir) {
+                // A stored filename becomes a filesystem path only at this point.
+                if relative
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                {
+                    return true;
+                }
+                published = true;
+                return emit(hit);
+            }
+            true
+        });
+        match result {
+            Ok(Some(stats)) => {
+                return Ok(Summary {
+                    skipped: stats.skipped,
+                    indexed: true,
+                });
+            }
+            _ if cancelled.load(Relaxed) => return Ok(Summary::default()),
+            // Avoid duplicating hits after a read failure during delivery.
+            Err(error) if published => {
+                return Err(msg("Cannot list {}. {}", &[&root.display(), &error]));
+            }
+            _ => {}
+        }
+    }
 
     let skipped = AtomicUsize::new(0);
     let done = AtomicBool::new(false);
@@ -301,7 +354,7 @@ pub(crate) fn search(
                 return WalkState::Continue;
             }
             let Query::Contents(matcher) = query else {
-                if let Some(hit) = query.name_hit(relative, path, kind.is_dir())
+                if let Some(hit) = query.name_hit(relative, root, kind.is_dir())
                     && !publish(hit)
                 {
                     return WalkState::Quit;
@@ -342,6 +395,7 @@ pub(crate) fn search(
     });
     Ok(Summary {
         skipped: skipped.into_inner(),
+        indexed: false,
     })
 }
 
@@ -390,6 +444,24 @@ mod tests {
         assert_eq!(matches(&opts, HashMap::new()).len(), 3);
         opts.case_sensitive = true;
         assert_eq!(matches(&opts, HashMap::new()).len(), 2);
+    }
+
+    #[test]
+    fn case_insensitive_literal_names_preserve_unicode_matches_and_byte_offsets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for path in ["MARK.txt", "目錄-MARK.txt"] {
+            fs::write(root.join(path), "").unwrap();
+        }
+        let options = Options {
+            root: root.into(),
+            query: "mark".into(),
+            ..Default::default()
+        };
+        let hits = matches(&options, HashMap::new());
+        assert_eq!(hits.len(), 2);
+        assert_eq!(&hits[0].text[hits[0].matched.clone()], "MARK");
+        assert_eq!(&hits[1].text[hits[1].matched.clone()], "MARK");
     }
 
     #[test]

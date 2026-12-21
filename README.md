@@ -51,7 +51,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog or search panel to see the live panes behind it.
 
 - Click **+** for a new shell tab. Click **New pane** to add **Files** and **Sessions** to the left dock. It opens only the missing tools. When both open together, Files comes first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
-- Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Tools can also stay pinned to the left, right or bottom across tabs. **Esc** cancels.
+- Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Choose a tool again to create another instance. Tools can also stay pinned to the left, right or bottom across tabs. Each Files pane can [open files in a specific editor](docs/guide/workspace.md#choose-an-editor-for-a-file-tree), even in another window. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
@@ -65,10 +65,10 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search open tabs in this window. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. |
-| Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file. |
+| Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file, or [stage and commit changes](docs/guide/git.md). |
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
-| Ctrl+Alt+F | [Search a project](docs/guide/workspace.md#search-a-project) by file name, contents or local AI conversation. |
+| Ctrl+Alt+F | [Search a project](docs/guide/workspace.md#search-a-project) by file name, contents or local AI conversation. Optionally [index file names](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
 | Ctrl+Shift+F | Search in terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 

@@ -9,6 +9,7 @@ use std::{
 const MAX_EDITS: usize = 128;
 const MAX_BYTES: usize = 1024 * 1024;
 
+#[derive(Clone)]
 enum Change {
     Input {
         start: usize,
@@ -23,6 +24,7 @@ enum Change {
     },
 }
 
+#[derive(Clone)]
 struct Edit {
     change: Change,
     before: (usize, usize),
@@ -40,7 +42,7 @@ impl Edit {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct History {
     past: VecDeque<Edit>,
     future: Vec<Edit>,
@@ -102,6 +104,15 @@ impl History {
 }
 
 impl Draft {
+    /// Only committed file edits cross into another view. Input methods may
+    /// have a private preedit at either end, and each view owns its selection.
+    pub(crate) fn follow_file(&mut self, other: &gpui::Entity<Self>, cx: &mut gpui::Context<Self>) {
+        let reveal = self.reveal;
+        self.buffer.follow_file(&other.read(cx).buffer);
+        self.changed(cx);
+        self.reveal = reveal;
+    }
+
     pub(crate) fn can_undo(&self) -> bool {
         !self.buffer.history.past.is_empty()
     }
@@ -111,14 +122,49 @@ impl Draft {
     pub(crate) fn revision(&self) -> u64 {
         self.buffer.history.revision
     }
-    pub(crate) fn snapshot(&mut self) -> (crop::Rope, u64) {
+    pub(crate) fn finish_typing(&mut self) {
         // A save is a boundary between typing groups, even if it is still running.
         self.buffer.history.typing = None;
-        (self.file().clone(), self.revision())
     }
 }
 
 impl Buffer {
+    fn follow_file(&mut self, other: &Self) {
+        let mut tree = other.text.file().clone();
+        if let Some(mark) = &other.mark {
+            tree.replace(mark.range.clone(), &mark.replaced);
+        }
+        let preedit = self.mark.as_ref().map(|mark| {
+            (
+                self.text.slice(mark.range.clone()).into_owned(),
+                mark.range.start,
+            )
+        });
+        self.cancel_composition();
+        self.text = super::Text::File(tree);
+        self.history.clone_from(&other.history);
+        self.history.typing = None;
+        let valid = |at| {
+            let mut at = self.text.floor_char_boundary(at);
+            if !self.text.file().is_grapheme_boundary(at) {
+                at -= self
+                    .text
+                    .file()
+                    .byte_slice(..at)
+                    .graphemes()
+                    .next_back()
+                    .map_or(0, |g| g.len());
+            }
+            at
+        };
+        self.anchor = valid(self.anchor);
+        self.head = valid(self.head);
+        if let Some((text, start)) = preedit {
+            let at = valid(start);
+            self.preedit(Some(at..at), &text, None);
+        }
+    }
+
     // All the markers in a selection belong to one undo step.
     pub(super) fn commit_file(&mut self, tree: crop::Rope, after: (usize, usize), touched: usize) {
         let before = (self.anchor, self.head);
@@ -226,6 +272,32 @@ impl Buffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_editors_share_commits_and_undo_but_keep_their_own_caret_and_preedit() {
+        let file = || Buffer {
+            text: super::super::Text::File(crop::Rope::from("first\nsecond")),
+            ..Default::default()
+        };
+        let mut left = file();
+        let mut right = file();
+        right.set_selection(1..3);
+        left.set_selection(6..12);
+        left.preedit(None, "wen", None);
+        right.follow_file(&left);
+        assert_eq!(right.text.file(), "first\nsecond");
+        assert_eq!(right.selection(), 1..3);
+        left.input(None, "文");
+        right.follow_file(&left);
+        assert_eq!(right.text.file(), "first\n文");
+        assert_eq!(right.selection(), 1..3);
+        assert!(right.undo());
+        left.follow_file(&right);
+        assert_eq!(left.text.file(), "first\nsecond");
+        assert_eq!(left.head, "first\n文".len());
+        assert!(left.redo());
+        assert_eq!(left.text.file(), "first\n文");
+    }
 
     #[test]
     fn cancelled_preedit_keeps_redo_and_commit_restores_backwards_selection() {

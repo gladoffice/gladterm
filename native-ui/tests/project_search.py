@@ -60,6 +60,53 @@ class ProjectSearch(ProjectDesktop):
             )
             click(380, 380)
 
+    def test_preview_cancel_apply_and_undo_across_files_with_conflict(self):
+        second = Path("src/note.txt")
+        conflict = Path("edited.txt")
+        self.source.write_text("tag7 tag8\n")
+        second.write_text("tag3\n")
+        conflict.write_text("tag1\n")
+        with self.project_window() as wid:
+            search(wid, Path.cwd(), r"tag(\d)", "alt+r")
+            keys("alt+e")
+            paste(r"name_$1")
+
+            def preview():
+                keys("ctrl+Return", "ctrl+shift+c")
+                text = clipboard()
+                return "+ name_7 name_8" in text and "+ name_3" in text
+
+            wait("review of both edits", preview)
+            keys("Escape")
+            self.assertEqual(self.source.read_text(), "tag7 tag8\n")
+            self.assertEqual(second.read_text(), "tag3\n")
+            paste("comment")
+            keys("ctrl+a")
+            paste(r"name_$1")
+            wait("second preview", preview)
+            conflict.write_text("external edit\n")
+            keys("ctrl+shift+Return")
+            wait(
+                "replacements saved",
+                lambda: (
+                    self.source.read_text() == "name_7 name_8\n"
+                    and second.read_text() == "name_3\n"
+                ),
+            )
+            self.assertEqual(conflict.read_text(), "external edit\n")
+
+            def undo():
+                keys("ctrl+z")
+                return (
+                    self.source.read_text() == "tag7 tag8\n"
+                    and second.read_text() == "tag3\n"
+                )
+
+            wait("undo saved files", undo)
+            self.assertEqual(conflict.read_text(), "external edit\n")
+            keys("Escape", "Escape")
+            click(380, 380)
+
     def test_filename_glob_respects_selected_folder_and_opens_result(self):
         target = Path("src/note.md")
         target.write_text("In the selected folder\n")

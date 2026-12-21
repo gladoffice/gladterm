@@ -1,12 +1,12 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{
-    Entry, UiColors, Views, button, data, msg,
+    Entry, Kind, UiColors, Views, button, data, editor_views, files_views, git, git_views, msg,
     multi::{self, Batch},
     note, tr,
 };
 use crate::platform::{files, process::CancelOnDrop};
 use crate::tabs::dialog::Dialog;
-use gpui::{Context, Div, Stateful, Task, div, prelude::*, rgb};
+use gpui::{App, Context, Div, Stateful, Task, div, prelude::*, rgb};
 use std::{
     collections::HashSet,
     io,
@@ -27,14 +27,41 @@ pub(super) struct Clip {
     pub transfer: Transfer,
 }
 
+impl gpui::Global for Clip {}
+
 impl Clip {
-    pub fn from_selection(selection: &[Entry], transfer: Transfer) -> Self {
+    pub fn get(cx: &App) -> Option<&Self> {
+        cx.try_global::<Self>()
+    }
+
+    pub fn store(selection: &[Entry], transfer: Transfer, cx: &mut App) {
         let mut entries = multi::roots(selection);
-        if transfer == Transfer::Move {
-            // Dim cut rows without scanning the entire clipboard per visible row.
-            entries.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        // Visible rows and rename batches both need fast clipboard lookups.
+        entries.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        cx.set_global(Self { entries, transfer });
+        Self::redraw(cx);
+    }
+
+    fn redraw(cx: &mut App) {
+        for files in files_views(cx) {
+            cx.notify(files.entity_id());
         }
-        Self { entries, transfer }
+    }
+
+    pub(super) fn invalidate(moves: &[Relocation<'_>], cx: &mut App) {
+        if Self::get(cx).is_some_and(|clip| {
+            moves.iter().any(|&(from, _)| {
+                let i = clip
+                    .entries
+                    .partition_point(|entry| entry.path.as_path() < from);
+                clip.entries
+                    .get(i)
+                    .is_some_and(|entry| entry.path.starts_with(from))
+            })
+        }) {
+            cx.remove_global::<Self>();
+            Self::redraw(cx);
+        }
     }
 
     pub fn is_cut(&self, item: &Entry) -> bool {
@@ -46,6 +73,8 @@ impl Clip {
     }
 }
 
+pub(super) type Relocation<'a> = (&'a Path, Option<&'a Path>);
+
 pub(super) enum Change {
     Transfer(Transfer, PathBuf),
     Rename(PathBuf),
@@ -56,6 +85,7 @@ pub(super) enum Change {
 pub(super) struct Running {
     _task: Task<()>,
     copy: Option<CancelOnDrop>,
+    moving: Vec<PathBuf>,
 }
 
 impl Running {
@@ -271,18 +301,26 @@ impl Views {
         if self.busy() {
             return false;
         }
-        if rename {
-            return !self.editor_saving();
-        }
-        let target = self
-            .dirty_documents(cx)
-            .find(|(path, _)| entries.iter().any(|item| path.starts_with(&item.path)))
-            .map(|(_, focus)| focus.clone());
-        if let Some(target) = target {
-            self.select_buffer(&target, cx);
-            if let Some(kind) = self.guard_edit(cx) {
-                cx.emit(kind);
+        for editor in editor_views(cx) {
+            let view = editor.read(cx);
+            let target = view
+                .dirty_documents(cx)
+                .find(|(path, _)| entries.iter().any(|item| path.starts_with(&item.path)))
+                .map(|(_, focus)| focus.clone());
+            let Some(target) = target else { continue };
+            // Renaming keeps open buffers (including drafts) attached to the
+            // same inode. A save, however, replaces that inode.
+            if rename && !view.editor_saving() {
+                continue;
             }
+            editor.update(cx, |v, cx| {
+                v.select_buffer(&target, cx);
+                if let Some(kind) = v.guard_edit(cx) {
+                    cx.emit(kind);
+                }
+            });
+            self.notice = Some(tr("Save or discard your edits first.").into());
+            cx.notify();
             return false;
         }
         true
@@ -305,16 +343,25 @@ impl Views {
         let copy = (!remove).then(CancelOnDrop::default);
         let canceled = copy.as_ref().map(CancelOnDrop::flag).unwrap_or_default();
         let count = entries.len();
+        let moving = if remove {
+            entries.iter().map(|item| item.path.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let job = cx.background_spawn(async move { change.perform(entries, &canceled) });
         let task = cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 let canceled = v.changing.take().is_some_and(|r| r.canceled());
-                let waiting = tr(data::WAIT);
-                if let Some(edit) = v.editor_mut()
-                    && edit.error.as_deref() == Some(waiting)
-                {
-                    edit.error = None;
+                if remove {
+                    for editor in editor_views(cx) {
+                        if editor.read(cx).editor_error() == Some(tr(data::WAIT)) {
+                            editor.update(cx, |view, cx| {
+                                view.editor_mut().unwrap().error = None;
+                                cx.notify();
+                            });
+                        }
+                    }
                 }
                 let done = result.completed.len();
                 if done == 0 {
@@ -342,80 +389,102 @@ impl Views {
                 };
                 if remove {
                     v.multi.clear();
+                    let moved = result
+                        .completed
+                        .iter()
+                        .map(|(item, dest)| (item.path.as_path(), dest.as_deref()))
+                        .collect::<Vec<_>>();
+                    v.broadcast_moves(&moved, cx);
                 }
                 let mut refresh = HashSet::new();
-                let mut removed_dirs = false;
-                for (item, dest) in result.completed {
-                    if remove {
-                        if v.clipboard.as_ref().is_some_and(|clip| {
-                            clip.entries.iter().any(|e| e.path.starts_with(&item.path))
-                        }) {
-                            v.clipboard = None;
-                        }
-                        if rename
-                            && item.is_dir
-                            && let Some(target) = dest.as_ref().filter(|d| d.starts_with(&v.root))
-                        {
-                            let expanded: Vec<_> = v
-                                .dirs
-                                .keys()
-                                .filter_map(|dir| {
-                                    let suffix = dir.strip_prefix(&item.path).ok()?;
-                                    Some(target.join(suffix))
-                                })
-                                .collect();
-                            for dir in expanded {
-                                v.expand(dir, cx);
-                            }
-                        }
-                        if item.is_dir {
-                            let old_len = v.dirs.len();
-                            v.dirs.retain(|d, _| !d.starts_with(&item.path));
-                            removed_dirs |= v.dirs.len() != old_len;
-                        }
-                        if let Some(parent) = item.path.parent()
-                            && v.dirs.contains_key(parent)
-                            && dest.as_deref().and_then(Path::parent) != Some(parent)
-                        {
-                            refresh.insert(parent.to_owned());
-                        }
-                        if let Some(selected) = &v.selection
-                            && let Ok(suffix) = selected.strip_prefix(&item.path)
-                        {
-                            v.selection =
-                                dest.as_ref().filter(|d| d.starts_with(&v.root)).map(|d| {
-                                    if suffix.as_os_str().is_empty() {
-                                        d.clone()
-                                    } else {
-                                        d.join(suffix)
-                                    }
-                                });
-                        }
-                        v.move_documents(&item.path, dest.as_deref(), cx);
+                for (item, dest) in &result.completed {
+                    if remove && let Some(parent) = item.path.parent() {
+                        refresh.insert(parent);
                     }
-                    if let Some(parent) = dest.as_deref().and_then(Path::parent)
-                        && parent.starts_with(&v.root)
-                    {
-                        refresh.insert(parent.to_owned());
+                    if let Some(parent) = dest.as_deref().and_then(Path::parent) {
+                        refresh.insert(parent);
                     }
                 }
-                if removed_dirs {
-                    v.sync_watches(cx);
+                Self::refresh_worktrees(&refresh, cx);
+                for files in files_views(cx) {
+                    if files.entity_id() != cx.entity_id() {
+                        files.update(cx, |view, cx| view.refresh_folders(&refresh, cx));
+                    }
                 }
-                for parent in refresh {
-                    v.expand(parent, cx);
+                let target = result.completed[0].1.as_deref().and_then(Path::parent);
+                if let Some(target) = target
+                    && target.starts_with(&v.root)
+                    && !v.dirs.contains_key(target)
+                {
+                    v.expand(target.to_owned(), cx);
+                    refresh.remove(target);
                 }
-                v.reset_git();
-                v.load_visible(cx);
+                v.refresh_folders(&refresh, cx);
+                cx.notify();
             });
         });
-        self.changing = Some(Running { _task: task, copy });
+        self.changing = Some(Running {
+            _task: task,
+            copy,
+            moving,
+        });
         cx.notify();
     }
 
     /// A move or trash could take a file away while its replacement is staged.
-    pub(super) fn moving(&self) -> bool {
-        self.changing.as_ref().is_some_and(|r| r.copy.is_none())
+    pub(super) fn moving(path: &Path, cx: &App) -> bool {
+        files_views(cx).iter().any(|files| {
+            files
+                .read(cx)
+                .changing
+                .as_ref()
+                .is_some_and(|r| r.moving.iter().any(|source| path.starts_with(source)))
+        })
+    }
+
+    // Saving atomically replaces the file. Refresh its identity everywhere
+    // before another pane can use a cut or copied entry.
+    pub(super) fn update_saved_entry(
+        path: &Path,
+        old_inode: u64,
+        inode: u64,
+        details: data::Details,
+        cx: &mut App,
+    ) {
+        if let Some(i) = Clip::get(cx).and_then(|clip| {
+            clip.entries
+                .binary_search_by(|entry| entry.path.as_path().cmp(path))
+                .ok()
+        }) {
+            let entry = &mut cx.global_mut::<Clip>().entries[i];
+            if entry.inode == old_inode {
+                entry.inode = inode;
+                entry.details = Some(details);
+            }
+        }
+        for files in files_views(cx) {
+            files.update(cx, |view, cx| {
+                view.saved_row(path, old_inode, inode, details, cx)
+            });
+        }
+        Self::refresh_worktrees(&HashSet::from([path]), cx);
+    }
+
+    fn refresh_worktrees(affected: &HashSet<&Path>, cx: &mut App) {
+        for git in git_views(cx) {
+            let view = git.read(cx);
+            if view.visible.contains(&Kind::Git)
+                && affected.iter().any(|path| path.starts_with(&view.root))
+            {
+                git.update(cx, |v, cx| {
+                    if v.git_panel.source_open() {
+                        v.refresh_git_source(cx);
+                    } else if v.git == git::Mode::Worktree {
+                        v.refresh(Kind::Git, cx);
+                    }
+                });
+            }
+        }
     }
 
     /// A file operation is still running, or a canceled copy is cleaning up.

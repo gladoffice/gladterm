@@ -1,0 +1,384 @@
+//! A tool is identified independently of its current tab, dock or window.
+use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
+use crate::views::{Follow, OpenFile, instances};
+use gpui::{App, Context, Entity, Window, prelude::*};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static NEXT: AtomicU64 = AtomicU64::new(4);
+
+impl Item {
+    pub(in crate::tabs) fn fresh(&self) -> Self {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        match self {
+            Self::Sessions(_) => Self::Sessions(id),
+            Self::Builtin(k, _) => Self::Builtin(*k, id),
+            _ => self.clone(),
+        }
+    }
+
+    pub(super) fn id(&self) -> u64 {
+        match self {
+            Self::Sessions(id) | Self::Builtin(_, id) => *id,
+            _ => 0,
+        }
+    }
+
+    pub(in crate::tabs) fn reserve_id(&self) {
+        NEXT.fetch_max(self.id().saturating_add(1), Ordering::Relaxed);
+    }
+
+    pub(in crate::tabs) fn caption(&self, cx: &App) -> String {
+        let mut label = self.title().to_owned();
+        if let Self::Builtin(kind, id) = self
+            && let Some(n) = instances::number(*kind, *id, cx)
+        {
+            label.push_str(&format!(" {n}"));
+        }
+        label
+    }
+}
+
+impl Tabs {
+    fn items(&self) -> impl Iterator<Item = &Item> {
+        self.docks
+            .slots
+            .iter()
+            .flat_map(|s| &s.items)
+            .chain(self.tools.values())
+    }
+
+    fn recent(&self) -> impl Iterator<Item = &Item> {
+        self.docks
+            .recent
+            .iter()
+            .rev()
+            .filter(|it| self.docks.edge(it).is_some() || self.tools.values().any(|v| v == *it))
+            .chain(self.items())
+    }
+
+    pub(super) fn existing(&self, kind: Kind) -> Option<Item> {
+        self.recent()
+            .find(|i| matches!(i,Item::Builtin(k,_) if *k==kind))
+            .cloned()
+    }
+
+    pub(in crate::tabs) fn builtin(&self, kind: Kind) -> Item {
+        self.existing(kind)
+            .unwrap_or_else(|| Item::Builtin(kind, 0).fresh())
+    }
+
+    pub(in crate::tabs) fn session_item(&self) -> Item {
+        self.recent()
+            .find(|i| matches!(i, Item::Sessions(_)))
+            .cloned()
+            .unwrap_or(Item::Sessions(0))
+    }
+
+    pub(in crate::tabs) fn session_ids(&self) -> Vec<u64> {
+        self.items()
+            .filter_map(|i| {
+                if let Item::Sessions(id) = i {
+                    Some(*id)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    pub(in crate::tabs) fn touch_tool(&mut self, item: &Item) {
+        self.docks.recent.retain(|i| i != item);
+        self.docks.recent.push(item.clone());
+    }
+
+    pub(super) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
+        self.touch_tool(item);
+        match item {
+            Item::Sessions(id) => self.activate_session_pane(*id, cx),
+            Item::Builtin(Kind::Editor, id) => instances::used_editor(*id, cx),
+            _ => {}
+        }
+    }
+
+    pub(in crate::tabs) fn project_root(&self, cx: &App) -> PathBuf {
+        self.existing(Kind::Files)
+            .and_then(|i| self.docks.panes.get(&i))
+            .map_or_else(
+                || self.docks.project.clone(),
+                |p| p.view.read(cx).root().to_owned(),
+            )
+    }
+
+    pub(in crate::tabs) fn editor(&self, item: &Item) -> Option<Entity<Views>> {
+        if !matches!(item, Item::Builtin(Kind::Editor, _)) {
+            return None;
+        }
+        self.docks.panes.get(item).map(|p| p.view.clone())
+    }
+
+    pub(in crate::tabs) fn editors(&self) -> Vec<Entity<Views>> {
+        self.items().filter_map(|i| self.editor(i)).collect()
+    }
+
+    pub(in crate::tabs) fn editor_item(&self, view: &Entity<Views>) -> Option<Item> {
+        self.docks
+            .panes
+            .iter()
+            .find_map(|(i, p)| (p.view == *view).then(|| i.clone()))
+    }
+
+    pub(in crate::tabs) fn ensure_views(
+        &mut self,
+        kind: Kind,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Views> {
+        let item = self.builtin(kind);
+        if !self.docks.panes.contains_key(&item) {
+            self.open_tool(item.clone(), w, cx);
+        }
+        self.docks.panes[&item].view.clone()
+    }
+
+    fn create_pane(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
+        let Item::Builtin(kind, id) = item else {
+            return;
+        };
+        let saved = self.docks.reopen.remove(&id);
+        let mode = (kind == Kind::Files)
+            .then(|| self.docks.initial_folder.take())
+            .flatten();
+        let tree = if kind == Kind::Files && mode.is_none() && saved.is_none() {
+            self.docks.closed_tree.take()
+        } else {
+            None
+        };
+        let root = if let Some((root, _)) = &tree {
+            root.clone()
+        } else if let Some(saved) = &saved {
+            saved.root.clone()
+        } else if mode == Some(Follow::Fixed) {
+            PathBuf::from("/")
+        } else {
+            self.project_root(cx)
+        };
+        let local = (self.launchers.is_some() && self.primary.host().is_none())
+            .then(|| self.primary.path().to_owned());
+        let file = self
+            .existing(Kind::Editor)
+            .and_then(|i| self.editor(&i))
+            .and_then(|v| v.read(cx).file().map(PathBuf::from));
+        let view = cx.new(|cx| {
+            let mut view = Views::new(root, local, cx);
+            if let Some((_, paths)) = tree {
+                view.restore_folders(paths);
+            }
+            if let Some(mode) = mode {
+                view.follow = mode;
+            }
+            if let Some(saved) = saved {
+                view.editor_target = saved.editor;
+                if kind == Kind::Editor
+                    && let Some(path) = saved.file
+                {
+                    view.restore_file(path, cx);
+                } else if kind == Kind::Git {
+                    view.git_file(saved.file, cx);
+                }
+            } else if kind == Kind::Git {
+                view.git_file(file, cx);
+            }
+            view
+        });
+        self.bind_pane(item, view, w, cx);
+    }
+
+    pub(in crate::tabs) fn bind_pane(
+        &mut self,
+        item: Item,
+        view: Entity<Views>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Item::Builtin(kind, id) = item else {
+            return;
+        };
+        let owner = w.window_handle().downcast::<Tabs>().unwrap();
+        view.update(cx, |_, cx| instances::register(kind, id, owner, cx));
+        let source = item.clone();
+        let mut subscriptions = vec![
+            cx.observe(&view, move |t, v, cx| {
+                if kind == Kind::Files {
+                    if !v.read(cx).busy()
+                        && t.docks.edge(&source).is_none()
+                        && t.tool_id(&source).is_none()
+                    {
+                        t.docks.panes.remove(&source);
+                        return;
+                    }
+                    t.sync_follow(&source, &v, cx);
+                }
+                cx.notify();
+            }),
+            cx.subscribe_in(&view, w, |tabs, _, _: &ReturnFocus, w, cx| {
+                if tabs.panel.is_none() {
+                    tabs.show(w, cx);
+                }
+            }),
+            cx.subscribe_in(&view, w, |tabs, view, k: &Kind, w, cx| {
+                if tabs.panel.is_some() {
+                    return;
+                }
+                let target = if *k == Kind::Editor {
+                    tabs.editor_item(view)
+                } else {
+                    None
+                };
+                tabs.open_tool(target.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
+            }),
+        ];
+        if kind == Kind::Files {
+            subscriptions.push(cx.subscribe_in(&view, w, |tabs, _, cd: &Cd, w, cx| {
+                tabs.change_terminal_directory(&cd.0, w, cx)
+            }));
+            subscriptions.push(
+                cx.subscribe_in(&view, w, |tabs, view, file: &OpenFile, w, cx| {
+                    if tabs.panel.is_none() {
+                        tabs.route_file(view.read(cx).editor_target, file.clone(), w, cx);
+                    }
+                }),
+            );
+        }
+        if kind == Kind::Editor {
+            subscriptions.push(cx.subscribe_in(
+                &view,
+                w,
+                |tabs, view, _: &CloseDocument, w, cx| {
+                    if tabs.panel.is_none() {
+                        let editor = view.clone();
+                        tabs.ask_save_document(view, w, cx, move |tabs, w, cx| {
+                            editor.update(cx, |v, cx| v.close_document(cx));
+                            if let Some(item) = tabs.editor_item(&editor) {
+                                tabs.open_tool(item, w, cx);
+                            }
+                        });
+                    }
+                },
+            ));
+        }
+        subscriptions.push(cx.subscribe_in(
+            &view,
+            w,
+            |tabs, _, file: &crate::views::Related, w, cx| {
+                if tabs.panel.is_none() {
+                    tabs.open_project(Some(file.0.clone()), w, cx);
+                }
+            },
+        ));
+        self.docks.panes.insert(
+            item,
+            Pane {
+                view,
+                focus: cx.focus_handle(),
+                following: None,
+                _subscriptions: subscriptions,
+            },
+        );
+    }
+
+    fn route_file(
+        &mut self,
+        target: Option<u64>,
+        file: OpenFile,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(git) = self
+            .existing(Kind::Git)
+            .and_then(|i| self.docks.panes.get(&i))
+        {
+            git.view
+                .update(cx, |v, cx| v.git_file(Some(file.path.clone()), cx));
+        }
+        let editor = if let Some((id, window)) = instances::target(target, cx) {
+            let item = Item::Builtin(Kind::Editor, id);
+            if window.window_id() != w.window_handle().window_id() {
+                let _ = window.update(cx, |tabs, w, cx| {
+                    if tabs.panel.is_none() && tabs.editor(&item).is_some() {
+                        tabs.receive_file(item, file, w, cx);
+                    }
+                    w.activate_window();
+                });
+                return;
+            }
+            item
+        } else {
+            self.builtin(Kind::Editor)
+        };
+        self.receive_file(editor, file, w, cx);
+    }
+
+    fn receive_file(&mut self, item: Item, file: OpenFile, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.docks.panes.contains_key(&item) {
+            self.docks.display(item.clone());
+            self.create_pane(item.clone(), w, cx);
+        }
+        let view = &self.docks.panes[&item].view;
+        if !view.read(cx).editor_composing(cx) {
+            view.update(cx, |v, cx| v.receive_file(file, cx));
+        }
+        self.open_tool(item, w, cx);
+    }
+
+    pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.sync_board(cx);
+        let tools: std::collections::HashSet<_> = self.items().cloned().collect();
+        if !tools
+            .iter()
+            .any(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+            && let Some(view) = self
+                .docks
+                .recent
+                .iter()
+                .rev()
+                .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+                .and_then(|i| self.docks.panes.get(i))
+        {
+            let v = view.view.read(cx);
+            self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));
+        }
+        self.docks.recent.retain(|i| tools.contains(i));
+        self.docks
+            .panes
+            .retain(|item, p| tools.contains(item) || p.view.read(cx).busy());
+        let mut missing: Vec<_> = tools
+            .iter()
+            .filter(|i| matches!(i, Item::Builtin(..)) && !self.docks.panes.contains_key(i))
+            .cloned()
+            .collect();
+        missing.sort_by_key(Item::id);
+        for item in missing {
+            self.create_pane(item, w, cx);
+        }
+        let visible: Vec<_> = self
+            .docks
+            .slots
+            .iter()
+            .flat_map(Dock::visible)
+            .chain(self.local_visible())
+            .collect();
+        for (item, pane) in &self.docks.panes {
+            if let Item::Builtin(kind, _) = item {
+                let kinds = if visible.contains(&item) {
+                    std::slice::from_ref(kind)
+                } else {
+                    &[]
+                };
+                pane.view.update(cx, |v, cx| v.set_visible(kinds, cx));
+            }
+        }
+    }
+}

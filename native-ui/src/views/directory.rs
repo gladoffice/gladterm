@@ -1,6 +1,12 @@
 //! An expanded folder keeps its rows during refresh. Collapsing it cancels
 //! its listing, and hiding Files releases the entire watch group.
-use super::{Entry, Kind, Views, data, process};
+mod status;
+pub(super) use status::Status;
+
+use super::{
+    Entry, Kind, Views, data, editor_views, files_views, process,
+    transfer::{Clip, Relocation},
+};
 use crate::platform::files::watch;
 use gpui::{AppContext, Context, Task};
 use std::{
@@ -32,6 +38,7 @@ pub(super) struct Selected {
 impl Views {
     pub(super) fn clear_dirs(&mut self) {
         self.monitor = None;
+        self.file_status = Status::default();
         self.dirs.clear();
         self.multi.clear();
         self.tree.clear();
@@ -69,46 +76,163 @@ impl Views {
         });
         if monitor
             .paths
-            .try_send(self.dirs.keys().cloned().collect())
+            .try_send(
+                self.dirs
+                    .keys()
+                    .chain(self.file_status.snapshot.watch.iter())
+                    .cloned()
+                    .collect(),
+            )
             .is_err()
         {
             self.reload_directories(cx);
         }
     }
 
-    fn changed_entries(&mut self, changes: watch::Changes, cx: &mut Context<Self>) {
-        let affected = changes.directories;
-        let mut moved = false;
-        for (from, to) in changes.renamed {
-            if let Some(path) = self.selection.as_ref()
-                && let Ok(suffix) = path.strip_prefix(&from)
+    pub(super) fn saved_row(
+        &mut self,
+        path: &Path,
+        old_inode: u64,
+        inode: u64,
+        details: data::Details,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dir) = path.parent().and_then(|parent| self.dirs.get_mut(parent)) else {
+            return;
+        };
+        // A listing already in flight might still return the old inode.
+        dir.dirty |= dir.task.is_some();
+        let i = dir
+            .entries
+            .partition_point(|entry| entry.is_dir || entry.path.as_path() < path);
+        if let Some(item) = dir
+            .entries
+            .get_mut(i)
+            .filter(|entry| entry.path == path && entry.inode == old_inode)
+        {
+            let old = item.clone();
+            let entry = Arc::make_mut(item);
+            entry.inode = inode;
+            entry.details = Some(details);
+            if let Some((_, row)) = self
+                .tree
+                .iter_mut()
+                .find(|(_, entry)| Arc::ptr_eq(entry, &old))
             {
-                self.selection = Some(if suffix.as_os_str().is_empty() {
-                    to.clone()
+                *row = item.clone();
+            }
+            if self.selection.as_deref() == Some(path) {
+                self.selected_info = None;
+            }
+            let updated = item.clone();
+            self.refresh_selected_entry(&updated, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn refresh_folders(&mut self, folders: &HashSet<&Path>, cx: &mut Context<Self>) {
+        if self.visible.contains(&Kind::Files) {
+            for &path in folders {
+                if self.dirs.contains_key(path) {
+                    self.scan(path.to_owned(), cx);
+                }
+            }
+        }
+    }
+
+    // A rename seen by one Files tree can affect another tree rooted below
+    // it and buffers open in any window, including inactive documents.
+    pub(super) fn broadcast_moves(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
+        Clip::invalidate(moves, cx);
+        self.relocate_tree(moves, cx);
+        for files in files_views(cx) {
+            if files.entity_id() != cx.entity_id() {
+                files.update(cx, |v, cx| v.relocate_tree(moves, cx));
+            }
+        }
+        for editor in editor_views(cx) {
+            editor.update(cx, |v, cx| {
+                for &(from, to) in moves {
+                    v.move_documents(from, to, cx);
+                }
+            });
+        }
+    }
+
+    fn relocate_tree(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
+        let mut moved = false;
+        for &(from, to) in moves {
+            let relocate = |path: &Path| {
+                let suffix = path.strip_prefix(from).ok()?;
+                let dest = to?;
+                Some(if suffix.as_os_str().is_empty() {
+                    dest.to_owned()
                 } else {
-                    to.join(suffix)
-                });
+                    dest.join(suffix)
+                })
+            };
+            let root_moved = self.root.starts_with(from);
+            if root_moved {
+                let next =
+                    relocate(&self.root).unwrap_or_else(|| from.parent().unwrap().to_owned());
+                self.file_status = Status::default();
+                self.relocate_root(next, cx);
+            }
+            if let Some(path) = self.selection.as_deref().filter(|p| p.starts_with(from)) {
+                self.selection = relocate(path).filter(|p| p.starts_with(&self.root));
+                self.selected_info = None;
+                cx.notify();
+            }
+            if !root_moved && !self.dirs.contains_key(from) {
+                continue;
             }
             let expanded: Vec<_> = self
                 .dirs
                 .keys()
-                .filter(|p| p.starts_with(&from))
+                .filter(|p| p.starts_with(from))
                 .cloned()
                 .collect();
             for dir in expanded {
                 self.dirs.remove(&dir);
-                let path = if dir == from {
-                    to.clone()
-                } else {
-                    to.join(dir.strip_prefix(&from).unwrap())
-                };
-                self.dirs.entry(path).or_default();
-                moved = true;
+                if (root_moved || to.and_then(Path::parent) == from.parent())
+                    && let Some(path) = relocate(&dir)
+                {
+                    self.dirs.entry(path).or_default();
+                }
             }
-            self.move_documents(&from, Some(&to), cx);
+            if root_moved {
+                self.dirs.entry(self.root.clone()).or_default();
+            }
+            moved = true;
         }
         if moved {
+            self.rebuild_tree();
             self.sync_watches(cx);
+            cx.notify();
+        }
+    }
+
+    fn changed_entries(&mut self, changes: watch::Changes, cx: &mut Context<Self>) {
+        let affected = changes.directories;
+        // An initial listing also covers repositories discovered while following
+        // a shell. Registering the .git watch alone needs no second Git run.
+        if !changes.subscription || affected.iter().any(|d| self.dirs.contains_key(d)) {
+            self.queue_status(cx);
+        }
+        if !changes.subscription
+            && let Some(admin) = self.file_status.snapshot.watch.as_ref()
+            && affected.contains(admin)
+            && let Some(repo) = admin.parent()
+        {
+            Self::refresh_editor_marks(repo, cx);
+        }
+        if !changes.renamed.is_empty() {
+            let moved = changes
+                .renamed
+                .iter()
+                .map(|(from, to)| (from.as_path(), Some(to.as_path())))
+                .collect::<Vec<_>>();
+            self.broadcast_moves(&moved, cx);
         }
         if !changes.metadata.is_empty() {
             if let Some(path) = &self.selection
@@ -119,11 +243,13 @@ impl Views {
             }
             self.refresh_summary_if_changed(&changes.metadata, cx);
         }
-        if let Some(path) = self.file.as_ref()
-            && (changes.metadata.contains(path)
-                || path.parent().is_some_and(|dir| affected.contains(dir)))
-        {
-            self.check_document_change(cx);
+        for editor in editor_views(cx) {
+            if let Some(path) = editor.read(cx).file()
+                && (changes.metadata.contains(path)
+                    || path.parent().is_some_and(|dir| affected.contains(dir)))
+            {
+                editor.update(cx, |v, cx| v.check_document_change(cx));
+            }
         }
         for path in affected {
             self.scan(path, cx);
@@ -140,6 +266,7 @@ impl Views {
     }
 
     pub(super) fn reload_directories(&mut self, cx: &mut Context<Self>) {
+        self.queue_status(cx);
         for dir in self.dirs.keys().cloned().collect::<Vec<_>>() {
             self.scan(dir, cx);
         }

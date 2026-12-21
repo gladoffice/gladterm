@@ -49,10 +49,10 @@ pub(super) struct Launcher {
 impl Item {
     pub(super) fn icon(&self, size: f32) -> gpui::Div {
         match self {
-            Self::Sessions => crate::icon!("list-collapse", size),
-            Self::Builtin(Kind::Files) => crate::icon!("folder-open", size),
-            Self::Builtin(Kind::Editor) => crate::icon!("code-xml", size),
-            Self::Builtin(Kind::Git) => crate::icon!("git-branch", size),
+            Self::Sessions(_) => crate::icon!("list-collapse", size),
+            Self::Builtin(Kind::Files, _) => crate::icon!("folder-open", size),
+            Self::Builtin(Kind::Editor, _) => crate::icon!("code-xml", size),
+            Self::Builtin(Kind::Git, _) => crate::icon!("git-branch", size),
             Self::Inbox => crate::icon!("rows-2", size),
             Self::Plugin(_) => crate::icon!("app-window", size),
         }
@@ -281,10 +281,10 @@ impl Tabs {
         }
         let mut tools = row().gap(px(4.));
         for item in [
-            Item::Sessions,
-            Item::Builtin(Kind::Files),
-            Item::Builtin(Kind::Editor),
-            Item::Builtin(Kind::Git),
+            Item::Sessions(0),
+            Item::Builtin(Kind::Files, 0),
+            Item::Builtin(Kind::Editor, 0),
+            Item::Builtin(Kind::Git, 0),
         ] {
             let label = gpui::SharedString::from(item.title().to_owned());
             tools = tools.child(
@@ -293,6 +293,7 @@ impl Tabs {
                     .tooltip(tip(label))
                     .child(item.icon(21.))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
+                        let item = item.fresh();
                         if selected != Destination::Window {
                             tabs.prepare_files(&item, cx);
                         }

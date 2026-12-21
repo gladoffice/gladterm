@@ -514,12 +514,6 @@ impl SessionList {
             instance: reply.instance,
         })
     }
-
-    // Claim over the connection that supplied these IDs. A replacement
-    // daemon at the same path may already have reused the same numbers.
-    pub async fn attach(self, path: &str, id: u64, access: Access) -> io::Result<Session> {
-        Session::attach(path, id, self.control, access, Some(&self.instance)).await
-    }
 }
 
 /// Keep the same read-only connection from identity check to last lookup.

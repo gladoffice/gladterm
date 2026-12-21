@@ -872,6 +872,7 @@ impl Render for Draft {
             styled.into_any_element()
         };
         let background = self.line_background(&layout, 0..buf.text.len());
+        let gutter_info = code.then(|| self.gutter((0, false)));
         self.layout = Some(layout.clone());
         let index = buf.head;
         let focus = self.focus.clone();
@@ -899,16 +900,9 @@ impl Render for Draft {
                     if active {
                         window.paint_quad(fill(caret, rgb(marker)));
                     }
-                    if code
-                        && let Err(e) = code::paint_gutter(
-                            &layout,
-                            view,
-                            left,
-                            origin.y,
-                            (0, false),
-                            window,
-                            cx,
-                        )
+                    if let Some(gutter) = &gutter_info
+                        && let Err(e) =
+                            code::paint_gutter(&layout, view, left, origin.y, gutter, window, cx)
                     {
                         eprintln!("Cannot draw line numbers: {e}");
                     }

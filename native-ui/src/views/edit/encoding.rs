@@ -1,4 +1,4 @@
-use super::{Buffer, Edit, Kind, UiColors, Views};
+use super::{Buffer, Edit, UiColors, Views};
 use crate::{
     context_menu,
     i18n::tr,
@@ -13,20 +13,24 @@ impl Edit {
         }
         let open = !self.encoding_open;
         bar.child(
-            tool("Change Encoding", div().child(self.encoding.label()), ui)
-                .w_auto()
-                .px_1()
-                .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(Self::listener(cx, move |edit, _, _, cx| {
-                    if edit.composing(cx) {
-                        return;
-                    }
-                    edit.language_filter = None;
-                    edit.encoding_open = open;
-                    edit.reopen_encoding = !edit.protected(cx);
-                    cx.notify();
-                })),
+            tool(
+                "Change Encoding",
+                div().child(self.document.encoding.get().label()),
+                ui,
+            )
+            .w_auto()
+            .px_1()
+            .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(Self::listener(cx, move |edit, _, _, cx| {
+                if edit.composing(cx) {
+                    return;
+                }
+                edit.language_filter = None;
+                edit.encoding_open = open;
+                edit.reopen_encoding = !edit.protected(cx);
+                cx.notify();
+            })),
         )
     }
 
@@ -57,9 +61,9 @@ impl Edit {
                 continue;
             }
             let active = if reopen {
-                self.original.encoding.without_bom() == encoding
+                self.document.original.borrow().encoding.without_bom() == encoding
             } else {
-                self.encoding == encoding
+                self.document.encoding.get() == encoding
             };
             list = list.child(
                 context_menu::row(encoding.label(), "", active, true, None, cx)
@@ -72,14 +76,11 @@ impl Edit {
                         edit.encoding_open = false;
                         if reopen {
                             if v.guard_edit(cx).is_none() {
-                                v.load_page(
-                                    Kind::Editor,
-                                    crate::views::View::Encoded(encoding),
-                                    cx,
-                                );
+                                v.reload_document(crate::views::View::Encoded(encoding), cx);
                             }
                         } else {
-                            edit.encoding = encoding;
+                            edit.document.encoding.set(encoding);
+                            edit.document.emit(super::shared::Update::Encoding, cx);
                             edit.error = None;
                         }
                         cx.notify();

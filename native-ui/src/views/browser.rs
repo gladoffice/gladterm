@@ -8,6 +8,7 @@ use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 #[derive(Clone)]
 enum Action {
     Follow(Follow),
+    Editor(Option<u64>),
     Open,
     Cd,
     External,
@@ -157,6 +158,29 @@ impl Views {
         cx.notify();
     }
 
+    fn editors(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let choices = instances::choices(&cx.entity(), cx);
+        let mut actions = Actions::wide(position);
+        let selected = self
+            .editor_target
+            .filter(|id| choices.iter().any(|(i, _, _)| i == id));
+        actions
+            .push(tr("Most recent editor"), "", Some(Action::Editor(None)))
+            .checked = selected.is_none();
+        for (id, label, other) in choices {
+            let suffix = if other { tr("Another window") } else { "" };
+            actions
+                .push(label, suffix, Some(Action::Editor(Some(id))))
+                .checked = selected == Some(id);
+        }
+        self.menu = Some(Menu {
+            entries: Batch::default(),
+            actions,
+            _loading: None,
+        });
+        cx.notify();
+    }
+
     pub(super) fn entry_menu(
         &mut self,
         entry: Option<Entry>,
@@ -175,7 +199,7 @@ impl Views {
         let mut actions = Actions::wide(position);
         for (group, &items) in groups(&entries).iter().enumerate() {
             for (i, (label, shortcut, action)) in items.iter().enumerate() {
-                let enabled = !matches!(action, Action::Paste) || self.clipboard.is_some();
+                let enabled = !matches!(action, Action::Paste) || Clip::get(cx).is_some();
                 if entry.is_none() && !enabled {
                     continue;
                 }
@@ -281,7 +305,7 @@ impl Views {
         else {
             return false;
         };
-        if !e.is_held && (!matches!(action, Action::Paste) || self.clipboard.is_some()) {
+        if !e.is_held && (!matches!(action, Action::Paste) || Clip::get(cx).is_some()) {
             self.apply(action.clone(), entries, w, cx);
         }
         true
@@ -291,6 +315,7 @@ impl Views {
         self.notice = None;
         cx.notify();
         match (action, entries.first().cloned()) {
+            (Action::Editor(id), _) => self.editor_target = id,
             (Action::Follow(mode), _) => {
                 self.cancel_navigation();
                 self.follow = mode;
@@ -304,7 +329,7 @@ impl Views {
                 };
                 if let Action::Create(is_dir) = action {
                     self.start_create(parent, is_dir, w, cx);
-                } else if let Some(clip) = self.clipboard.clone() {
+                } else if let Some(clip) = Clip::get(cx).cloned() {
                     self.change_entries(
                         clip.entries,
                         Change::Transfer(clip.transfer, parent),
@@ -345,9 +370,7 @@ impl Views {
                 };
                 self.ask_change(entries, operation, w, cx)
             }
-            (Action::Store(transfer), Some(_)) => {
-                self.clipboard = Some(Clip::from_selection(&entries, transfer))
-            }
+            (Action::Store(transfer), Some(_)) => Clip::store(&entries, transfer, cx),
             (Action::Cd, Some(item)) => cx.emit(Cd(item.path)),
             (Action::Related, Some(item)) => cx.emit(Related(item.path)),
             (Action::Open, Some(item)) => {
@@ -379,6 +402,18 @@ impl Views {
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let label = gpui::SharedString::from(Self::mode_label(&self.follow));
+        let selected = self
+            .editor_target
+            .filter(|id| instances::target(Some(*id), cx).is_some_and(|(active, _)| active == *id));
+        let number = selected.and_then(|id| instances::number(Kind::Editor, id, cx));
+        let hint = if selected.is_some() {
+            number.map_or_else(
+                || tr("Editor").to_owned(),
+                |n| format!("{} {n}", tr("Editor")),
+            )
+        } else {
+            tr("Most recent editor").to_owned()
+        };
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
@@ -410,6 +445,43 @@ impl Views {
                             w.prevent_default();
                             cx.stop_propagation();
                             v.modes(e.position, cx);
+                        }),
+                    ),
+            )
+            .child(
+                div()
+                    .id("files-editor")
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(rgb(ui.control))
+                    .hover(move |r| r.bg(rgb(ui.hover)))
+                    .aria_label(tr("Choose which editor opens files"))
+                    .when(self.menu.is_none(), |s| {
+                        s.tooltip(tip(format!(
+                            "{} · {hint}",
+                            tr("Choose which editor opens files")
+                        )))
+                    })
+                    .child(
+                        crate::icon!("code-xml", 16.).text_color(rgb(if selected.is_some() {
+                            ui.link
+                        } else {
+                            ui.text
+                        })),
+                    )
+                    .when_some(number, |s, n| s.child(n.to_string()))
+                    .child(super::chevron(true, ui.muted))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                            w.prevent_default();
+                            cx.stop_propagation();
+                            v.editors(e.position, cx);
                         }),
                     ),
             )

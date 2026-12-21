@@ -79,7 +79,7 @@ Type `claude` or `codex` in a new default Linux Bash or Zsh shell. Switch the ma
 
 ## Splits and docks
 
-To put the file tree beside your shell, hover over **New pane**, choose **Split right**, then click **Files**. To give **Files** a tab of its own, select **New tab** instead. Each tool has one location per window. Choosing another location in the same window moves the tool. **New window** opens a separate instance. The tool’s shortcut focuses it where it is or opens it in a [pinned dock](../docs/guide/workspace.md#docks-and-project-tools).
+To put the file tree beside your shell, hover over **New pane**, choose **Split right**, then click **Files**. To give **Files** a tab of its own, select **New tab** instead. Every choice creates a separate instance. Drag a tab to move it. Use the editor selector in Files to target an editor in any window in this process. The tool’s shortcut focuses it where it is or opens it in a [pinned dock](../docs/guide/workspace.md#docks-and-project-tools).
 
 | Action | Default shortcut |
 |---|---|
@@ -217,12 +217,16 @@ native-ui/tests/run.sh native-ui/tests/window_title.py
 native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
 # Install Git for the built-in views.
 native-ui/tests/run.sh native-ui/tests/panes.py
+native-ui/tests/run.sh native-ui/tests/session_panes.py
 native-ui/tests/run.sh native-ui/tests/resize_corners.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
+native-ui/tests/run.sh native-ui/tests/git_source.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
 native-ui/tests/run.sh native-ui/tests/file_gutter.py
+native-ui/tests/run.sh native-ui/tests/shared_editor.py
 native-ui/tests/run.sh native-ui/tests/file_browser.py
 native-ui/tests/run.sh native-ui/tests/file_moves.py
+native-ui/tests/run.sh native-ui/tests/file_index.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py

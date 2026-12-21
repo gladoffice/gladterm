@@ -37,6 +37,7 @@ struct Menu {
 }
 
 pub(in crate::tabs) struct Picker {
+    pub(super) focus: gpui::FocusHandle,
     pub(super) search: Entity<Draft>,
     query: String,
     _subscription: Subscription,
@@ -60,12 +61,25 @@ enum Item {
 }
 
 impl Picker {
-    pub(super) fn new(list: &wire::SessionList, selected: usize, cx: &mut Context<Tabs>) -> Self {
+    pub(super) fn new(
+        list: &wire::SessionList,
+        selected: usize,
+        focus: gpui::FocusHandle,
+        cx: &mut Context<Tabs>,
+    ) -> Self {
         let search =
             cx.new(|cx| Draft::pane_field(tr("Name, project, program or ID    Ctrl+F"), cx));
         let subscription = cx.observe(&search, |tabs, field, cx| {
             let query = field.read(cx).text().trim().to_lowercase();
-            if let Some(Sessions { list, picker, .. }) = &mut tabs.sessions
+            if let Some(Sessions {
+                list,
+                picker,
+                parked,
+                ..
+            }) = &mut tabs.sessions
+                && let Some(picker) = std::iter::once(picker)
+                    .chain(parked.values_mut())
+                    .find(|p| p.search == field)
                 && !picker.composing(cx)
                 && picker.query != query
             {
@@ -77,6 +91,7 @@ impl Picker {
         });
         let scroll = ScrollHandle::new();
         let mut picker = Self {
+            focus,
             search,
             query: String::new(),
             _subscription: subscription,
@@ -1120,12 +1135,12 @@ impl Tabs {
             });
             let _ = this.update(cx, |tabs, cx| {
                 if result.is_ok()
-                    && let Some(Sessions { list, picker, .. }) = &mut tabs.sessions
-                    && let Some(index) = list.index_of(id)
+                    && let Some(sessions) = &mut tabs.sessions
+                    && let Some(index) = sessions.list.index_of(id)
                 {
-                    list.entries[index].name = updated;
-                    picker.rebuild(list);
-                    picker.select(index);
+                    sessions.list.entries[index].name = updated;
+                    sessions.rebuild_pickers();
+                    sessions.picker.select(index);
                 }
                 Dialog::finish(dialog, result, cx);
                 cx.notify();

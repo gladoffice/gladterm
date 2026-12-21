@@ -436,7 +436,7 @@ impl Tabs {
         };
         let changed = self.resolve_states(&mut sessions.list, cx);
         if changed {
-            sessions.picker.rebuild(&sessions.list);
+            sessions.rebuild_pickers();
         }
         self.sessions = Some(sessions);
         changed

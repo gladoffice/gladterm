@@ -36,7 +36,7 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
 2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**.
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each tool has one location per window. Choosing a different location within the window moves the tool there. **New window** opens a separate instance of the tool. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
+Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
 New tabs, splits and program windows inherit the selected terminal’s workspace and launch directory when available. On Linux, GladTerm uses the current directory if the shell reports a path that matches the session leader’s working directory. A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
 
@@ -44,7 +44,7 @@ New tabs, splits and program windows inherit the selected terminal’s workspace
 
 To keep a build visible while you switch between the file tree and Git changes, start in the terminal running the build.
 
-1. Hover over **New pane**, choose **Split right**, then click **Files**. The file tree moves beside your terminal, even if it started in a dock.
+1. Hover over **New pane**, choose **Split right**, then click **Files**. A new file tree opens beside your terminal. Any existing tree stays where it was.
 2. With **Files** focused, hover over **New pane**, choose **Split below** and click **Git**. Both tools now share the right side.
 3. Drag the **Git** header onto the **center** of **Files**. The two tools now share one pane. Click their headers to switch between them. The build stays visible on the left.
 4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
@@ -121,14 +121,18 @@ Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Un
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
-- Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
+- Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact.
 - Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Use the **Create** button above the address for the root folder, even if it is empty. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
-- Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. The **Create** menu above the address also offers Paste into the current root. The Files clipboard belongs to this window. Cut leaves the original in place until Paste succeeds.
-- Drag a file or folder onto a highlighted folder to move it. Drop it on the address bar to move it to the root of the current file tree. For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**. Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Moves, renames, and copies require a destination filesystem that supports atomic rename without overwriting existing entries. If it lacks this support, GladTerm leaves the original in place. Use your file manager instead. Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy. Copies keep modification times. If GladTerm detects a change during copying, it warns you to check the copy. Click **Cancel** next to **Updating files…** to stop a copy and remove its partial files. Closing the window also cancels a copy in progress. Moves cannot be canceled.
-- Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits before removing the file or its parent. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
+- Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. The **Create** menu above the address also offers Paste into the current root. Files panes in the same GladTerm process share a clipboard, even across windows. Cut leaves the original in place until Paste succeeds.
+- Drag an entry onto a highlighted folder to move it. You can drag between Files panes in the same window. Drop it on the address bar to move it to the root of the current file tree. For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**. Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Moves, renames, and copies require a destination filesystem that supports atomic rename without overwriting existing entries. If it lacks this support, GladTerm leaves the original in place. Use your file manager instead. Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy. Copies keep modification times. If GladTerm detects a change during copying, it warns you to check the copy. Click **Cancel** next to **Updating files…** to stop a copy and remove its partial files. Closing the window also cancels a copy in progress. Moves cannot be canceled.
+- Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits in any open Editor before moving a file or its parent to another folder or to Trash. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
+
+**Git status.** In a working tree, a green **A** marks added or untracked files, amber **M** marks modifications or renames, and red **U** marks conflicts. Folders summarize changes below them. A red **D** followed by a number counts deleted files. The count beside the address covers the whole displayed tree. For example, **D2** means Git reports two deletions.
+
+Status loads in the background. Badges can be absent if Git is unavailable, the repository uses clean or process filters, or the status query times out or returns more than 256 KiB. Check `git status` in the terminal for the full list.
 
 **Selecting several entries.** Ctrl-click to toggle a file or folder. Shift-click or hold Shift while navigating with **Up**, **Down**, **Home** or **End** to select a range. **Ctrl+A** selects all listed rows, including expanded children. **Esc** returns to a single selection. The footer shows the selected count, common permissions or **Mixed**, and the total size of individually selected files.
 
@@ -157,6 +161,12 @@ Right-click a single file in **Files** or the text in **Editor** and choose **Re
 
 GladTerm looks through local Claude Code and Codex histories for edit requests targeting that path. Select a result to read the original prompt. A tool call can fail or be declined, so a match alone cannot tell you who changed a file or created a commit. This search does not start an agent.
 
+#### Choose an editor for a file tree
+
+In **Files**, click the editor icon to the right of the terminal selector. **Most recent editor** opens files in the last editor you used, creating one if needed. To keep two file trees independent, choose a specific editor for each tree. With several editors open, match their numbers to the pane or tab headers. The list also shows their current filenames.
+
+You can choose an editor in another window opened with **New window** or **Drop to new window**. Moving that editor keeps its link. Closing it returns the tree to **Most recent editor**. Separate app processes have separate editor lists.
+
 #### Follow a terminal
 
 When you use **New pane** to open Files from a local terminal, the tree follows that specific session’s working directory. It keeps following that session when you switch tabs or open Files in a new window. With no terminal selected, **New pane** and **Show sidebar** start at `/` in **Fixed folder** mode. Moving an already open Files pane preserves its source. Use the menu above the address to change it.
@@ -178,8 +188,10 @@ Press **Ctrl+Alt+F** to open **Project search**. To change the search folder, pr
 | Scope | Shortcut | What to search for |
 |---|---|---|
 | **File names** | **Alt+1** | Part of a file or folder name, a relative path such as `src/main`, or a wildcard such as `*.rs` |
-| **File contents** (default) | **Alt+2** | Text in files, including unsaved edits in this window. Each matching line appears once. |
+| **File contents** (default) | **Alt+2** | Text in files, including unsaved edits in this app process. Each matching line appears once. |
 | **AI conversations** | **Alt+3** | [Saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages). Press **Alt+A** to include all local projects. |
+
+For repeated name lookups, you can [build a local filename index](index.md). To change matching text in multiple files, choose **Replace** and [preview the changes](replace.md) before saving.
 
 For either file search, use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`. **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
 
@@ -189,13 +201,17 @@ File searches stay on the selected filesystem. Choose a mounted folder directly 
 
 ### Edit a local file
 
-Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the folder shown in Files. **Enter** opens the file and shows its folder in Files. **Esc** restores the previous address.
+Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
 
 Editor opens text in **Text**, binary data in **Hex** and supported pictures in **Image**. Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
 
 Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in Editor to close a document. **Ctrl+Shift+F4** reopens the last closed file from disk. Press **Ctrl+S** or click **Save** to write the current document. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
-When you close a document, Editor or the window, GladTerm asks about each unsaved document separately. Check the filename and full path before deciding. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
+Open another **Editor** from **New pane** and enter the same path to work on two sections side by side. Editors in the same GladTerm process share text, hex edits, undo history, encoding and save status for the same file. Each view keeps its own cursor, selection and scroll position. Saving or discarding edits affects both views.
+
+When you close the last view of an unsaved document, GladTerm asks whether to save. Closing several editors or the window prompts once per unsaved document. Check the filename and full path before deciding. Drag the dialog by its header to see the file underneath. **Enter** saves and continues, **Don’t save** continues without writing to disk and **Esc** returns to the editor. If a save fails, the dialog shows the error and keeps your edits. If you also have running terminal sessions, GladTerm handles the file first, then follows your [closing preferences](configuration.md#closing).
+
+For tracked UTF-8 files, the marks beside line numbers compare the current text, including unsaved edits, with Git’s staging area. Green marks additions, yellow marks replacements and a short red bar marks removed lines. These marks appear after a brief pause. The comparison skips files over 1 MiB or 32,768 lines and hides marks if the diff takes too long. Larger files remain editable.
 
 #### Work with text
 
@@ -263,7 +279,9 @@ Press **Ctrl+Shift+G** to open **Git**. To inspect a single file, open it in **F
 3. Choose **File changes** in the footer to read the commit message and browse the files in the patch. Click a filename to jump to that section. Use the two-column button in the footer to compare old and new lines side by side. The two-row button switches back to the unified patch. **History** returns to the previous position in the list.
 4. Choose **Worktree** to compare tracked files with HEAD, including staged and unstaged changes. Untracked files are excluded. Choose **Refresh** after editing files or making a commit.
 
-Use trusted projects. You need local Git and an initial commit. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+Choose **Source Control** to [stage files, unstage them or commit the staged changes](git.md). This also works for an initial commit.
+
+Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
 
 ## Sessions and Inbox
 

@@ -17,9 +17,7 @@ impl Tabs {
     ) {
         self.launcher = Default::default();
         let dest = target.and_then(|_| self.groups.get(self.group).map(|g| g.selected));
-        let source = self
-            .tool_id(&item)
-            .map_or(Source::Pinned(item), Source::View);
+        let source = Source::Pinned(item);
         self.place_view(source, dest, target, w, cx);
     }
 

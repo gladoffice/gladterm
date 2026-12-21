@@ -180,8 +180,8 @@ impl Tabs {
         self.title(w, cx);
         self.scroll.scroll_to_item(self.group);
         self.refresh_layout(w, cx);
-        if let Some(item) = self.tools.get(&id) {
-            return self.focus_tool(item, w, cx);
+        if let Some(item) = self.tools.get(&id).cloned() {
+            return self.focus_tool(&item, w, cx);
         }
         let client = &self.terminal().1;
         client.update(cx, |page, cx| {

@@ -2,10 +2,7 @@
 mod choice;
 mod end;
 use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
-use crate::{
-    i18n::{msg, tr},
-    views::Kind,
-};
+use crate::i18n::{msg, tr};
 pub(super) use choice::Choice;
 use choice::Scope;
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
@@ -199,8 +196,12 @@ impl Tabs {
                 keys.insert(id);
             });
         }
-        if self.closes_editor(&keys) && self.unsaved_editor(cx) {
-            return self.ask_save(w, cx, move |this, w, cx| {
+        let closing: Vec<_> = keys
+            .iter()
+            .filter_map(|k| self.tools.get(k).and_then(|i| self.editor(i)))
+            .collect();
+        if self.needs_save(&closing, cx) {
+            return self.ask_save_views(closing, w, cx, move |this, w, cx| {
                 this.close_after_editor(target, tabs, keys, w, cx)
             });
         }
@@ -264,19 +265,7 @@ impl Tabs {
         );
     }
 
-    fn closes_editor(&self, keys: &HashSet<u64>) -> bool {
-        keys.len() == self.pages.len() + self.tools.len()
-            || keys
-                .iter()
-                .any(|key| matches!(self.tools.get(key), Some(Item::Builtin(Kind::Editor))))
-    }
-
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
-        // A later session prompt can still be canceled. Discard only once
-        // the user has committed to closing the affected views.
-        if self.closes_editor(keys) {
-            self.discard_editor(cx);
-        }
         self.remove_pages(keys, w, cx);
         self.finish_pending(None, w, cx);
     }

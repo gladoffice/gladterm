@@ -1,11 +1,12 @@
 """Line numbers stay aligned with the editable file in the right dock."""
 
+import subprocess as sp
 import unittest
 
 import classic
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import check_draft, keys
-from file_edit import code_menu
+from file_edit import code_menu, paste
 from flow import click, count, screen, wait
 
 
@@ -17,6 +18,48 @@ def number_width(top, bottom):
 
 
 class FileGutter(ProjectDesktop):
+    def test_unsaved_git_marks_follow_the_index_and_undo(self):
+        def git(*args):
+            sp.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Demo",
+                    "-c",
+                    "user.email=demo@example.org",
+                    *args,
+                ],
+                check=True,
+                timeout=5,
+            )
+
+        git("init", "-q")
+        git("commit", "--allow-empty", "-qm", "base")
+        staged = "first\nold\nsecond\nremoved\nlast\n"
+        self.source.write_text(staged)
+        git("add", "src/main.rs")
+        with self.project_window():
+            click(58, file_row(1))
+            wait("indexed file opened", lambda: text_at((625, 140, 737, 164)))
+            colors = [(82, 199, 123), (233, 185, 73), (243, 108, 112)]
+
+            def marks():
+                return [
+                    count(color, (610, top, 635, top + 23))
+                    for color, top in zip(colors, [140, 180, 218])
+                ]
+
+            paste("new\nfirst\nchanged\nsecond\nlast\n")
+            wait(
+                "added, modified and deleted lines in an unsaved draft",
+                lambda: min(marks()) > 5,
+            )
+            self.assertEqual(self.source.read_text(), staged)
+            keys("ctrl+z")
+            wait("undo clears all marks", lambda: not any(marks()))
+            check_draft(staged)
+            click(380, 380)
+
     def test_current_line_fills_blank_space_and_follows_clicks_and_wrapping(self):
         self.source.write_text("fn main() {}\n\n" + "// wrapped " * 10 + "\nend")
         with self.project_window():

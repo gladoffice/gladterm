@@ -653,7 +653,26 @@ class FileEdit(ProjectDesktop):
             click(58, file_row(2))
             wait("second document opens without a prompt", tabbed_hex)
             click(185, 31)
-            self.cancel_close_and_save(wid)
+            title(wid, "Close tab")
+            keys("Return")
+            wait(
+                "last terminal detached",
+                lambda: (
+                    not any(s["controlled"] for s in self.api.call("list")["sessions"])
+                ),
+            )
+            click(625, 149)
+            check_draft("fn kept() {}")
+            keys("ctrl+End", "x", "ctrl+s")
+            wait(
+                "fixed editor still saves",
+                lambda: self.source.read_text() == "fn kept() {}x",
+            )
+            click(110, 31)  # With no PTY tabs, New pane adds the missing Sessions.
+            title(wid, "Sessions")
+            keys("Return")
+            title(wid, f"Session {self.sid}")
+            click(380, 380)
 
     def test_dirty_file_survives_end_all(self):
         with self.project_window() as wid:
@@ -817,17 +836,17 @@ class FileEdit(ProjectDesktop):
             paste("src/z.bin")
             keys("Return")
             wait(
-                "binary opened in its folder",
-                lambda: tabbed_hex() and not src_folder(),
+                "binary opened without navigating the separate Files pane",
+                lambda: tabbed_hex() and src_folder(),
             )
             check_hex("00 FF 47 6C 61 64 21 21")
             click(625, 149)
             check_draft("fn pending() {}")
             keys("ctrl+s")
             wait("saved source", lambda: self.source.read_text() == "fn pending() {}")
-            wait("saved source listed", lambda: file_visible(0))
+            wait("saved source listed", lambda: file_visible(1))
             click(115, 396)
-            keys("Home", "68", "ctrl+c")  # Physical F2
+            keys("Home", "Down", "68", "ctrl+c")  # Physical F2
             wait("rename the saved source", lambda: clipboard() == "main")
             paste("renamed.rs")
             keys("Return")
@@ -849,7 +868,9 @@ class FileEdit(ProjectDesktop):
             click(924, 69)
             title(wid, "Unsaved changes")
             keys("Return")
-            wait("second document saved", lambda: other.read_text() == "fn keep_me() {}")
+            wait(
+                "second document saved", lambda: other.read_text() == "fn keep_me() {}"
+            )
             title(wid, "Unsaved changes")
             keys("Left", "Return")
             title(wid, f"Session {self.sid}")
@@ -910,7 +931,10 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+z")
             check_draft(original)
             keys("ctrl+shift+z", "ctrl+s")
-            wait("saved replacement", lambda: self.source.read_bytes() == changed.encode())
+            wait(
+                "saved replacement",
+                lambda: self.source.read_bytes() == changed.encode(),
+            )
             self.done()
 
     def test_replace_only_one_literal_with_dollar(self):

@@ -177,9 +177,6 @@ impl Tabs {
             .map(|(key, page)| (*key, page.view.id))
             .collect::<HashMap<_, _>>();
         let tools = saved_tools(&self.tools, &mut ids);
-        let editor_local = tools
-            .iter()
-            .any(|(_, item)| *item == docks::Item::Builtin(crate::views::Kind::Editor));
         let (groups, active) = mapped_groups(
             self.groups.iter().cloned(),
             self.groups.get(self.group).map(|g| g.selected),
@@ -191,7 +188,7 @@ impl Tabs {
             active,
             groups,
             tools,
-            docks: self.docks.snapshot(cx, editor_local),
+            docks: self.docks.snapshot(cx),
             tabs: local
                 .into_iter()
                 .map(|(_, page)| Tab {
@@ -250,7 +247,7 @@ impl Tabs {
         self.input_menu = None;
         self.drag = None;
         self.zoomed = None;
-        self.docks = docks::Docks::new(self.docks.project.clone(), cx.focus_handle());
+        self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
         if sidebar {
             self.default_sidebar();
@@ -367,6 +364,7 @@ impl Tabs {
                     );
                 }
                 for (id, item) in layout.tools {
+                    item.reserve_id();
                     if keys.contains_key(&id)
                         || this.docks.edge(&item).is_some()
                         || this.tools.values().any(|other| other == &item)
@@ -397,10 +395,28 @@ mod tests {
     use crate::views::Kind;
 
     #[test]
+    fn published_layout_and_numbered_panes_keep_their_own_ids() {
+        let saved = NamedTempFile::new().unwrap();
+        let data = serde_json::json!({
+            "instance":"demo","tabs":[],"groups":[],"active":null,
+            "tools":[[0,{"Builtin":"Files"}],[1,"Sessions"],[2,{"Tool":["Files",18]}]],
+            "docks":{"root":"/","slots":(0..3).map(|_|serde_json::json!({"size":252,"items":[],"selected":null})).collect::<Vec<_>>()}
+        });
+        serde_json::to_writer(saved.as_file(), &data).unwrap();
+        let SavedWindow::Layout(w) = serde_json::from_reader(saved.reopen().unwrap()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(w.tools[0].1, docks::Item::Builtin(Kind::Files, 1));
+        assert_eq!(w.tools[1].1, docks::Item::Sessions(0));
+        assert_eq!(w.tools[2].1, docks::Item::Builtin(Kind::Files, 18));
+    }
+
+    #[test]
     fn reopening_after_the_last_shell_exits_keeps_the_focused_tool_group() {
         let tools = HashMap::from([
             (1, docks::Item::Inbox),
-            (2, docks::Item::Builtin(Kind::Editor)),
+            (2, docks::Item::Builtin(Kind::Editor, 9)),
             (3, docks::Item::Plugin("custom".into())),
         ]);
         let mut mixed = Group::new(2);
@@ -428,7 +444,7 @@ mod tests {
         assert_eq!(active, Some(groups[1].selected));
         assert_eq!(
             saved[active.unwrap() as usize - 1].1,
-            docks::Item::Builtin(Kind::Editor)
+            docks::Item::Builtin(Kind::Editor, 9)
         );
     }
 }

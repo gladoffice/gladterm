@@ -7,6 +7,7 @@ mod context_menu;
 mod desktop_shell;
 mod dock_plugin;
 mod feed;
+mod file_index;
 mod fonts;
 mod grid;
 mod history;

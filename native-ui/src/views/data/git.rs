@@ -10,7 +10,16 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn git(root: &Path) -> Command {
+pub(in crate::views) mod source;
+pub(in crate::views) mod status;
+
+pub(in crate::views) fn git(root: &Path) -> Command {
+    let mut cmd = git_base(root);
+    cmd.args(["-c", &format!("core.hooksPath={}", process::NULL_DEVICE)]);
+    cmd
+}
+
+fn git_base(root: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(root)
         .env_clear()
@@ -25,8 +34,6 @@ fn git(root: &Path) -> Command {
             "-c",
             "core.fsmonitor=false",
             "-c",
-            &format!("core.hooksPath={}", process::NULL_DEVICE),
-            "-c",
             "core.quotePath=false",
             "-c",
             "core.bigFileThreshold=8m",
@@ -38,6 +45,15 @@ fn git(root: &Path) -> Command {
 }
 
 fn run(cmd: &mut Command) -> Result<(String, bool), String> {
+    run_output(cmd, false)
+}
+
+fn run_output(cmd: &mut Command, diff_exit: bool) -> Result<(String, bool), String> {
+    let (out, truncated) = run_bytes(cmd, diff_exit)?;
+    Ok((String::from_utf8_lossy(&out).into_owned(), truncated))
+}
+
+fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), String> {
     let mut child = cmd.spawn().map_err(|e| {
         msg(
             "Cannot start Git. Check the folder and Git installation. {}",
@@ -49,7 +65,9 @@ fn run(cmd: &mut Command) -> Result<(String, bool), String> {
     let truncated = out.len() > BYTES;
     if !truncated {
         match result {
-            Ok(status) if status.success() => {}
+            Ok(status)
+                if status.success()
+                    || (diff_exit && status.code() == Some(1) && err.is_empty()) => {}
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
                 return Err(
                     tr("Git timed out. Select a single file or try a smaller repository.").into(),
@@ -61,7 +79,7 @@ fn run(cmd: &mut Command) -> Result<(String, bool), String> {
         }
     }
     out.truncate(BYTES);
-    Ok((String::from_utf8_lossy(&out).into_owned(), truncated))
+    Ok((out, truncated))
 }
 
 fn full_id(id: &str) -> bool {
@@ -276,6 +294,22 @@ pub(in crate::views) struct Change {
     pub row: usize,
 }
 
+fn check_filters(cmd: &mut Command) -> Result<(), String> {
+    // --no-ext-diff and --no-textconv do not disable clean filters.
+    let (keys, truncated) = run(cmd.args(["config", "-z", "--list", "--name-only"]))?;
+    if truncated
+        || keys
+            .split('\0')
+            .any(|k| k.starts_with("filter.") && (k.ends_with(".clean") || k.ends_with(".process")))
+    {
+        return Err(tr(
+            "Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 pub(super) fn diff(
     root: &Path,
     file: Option<&Path>,
@@ -295,15 +329,7 @@ pub(super) fn diff(
             "--diff-merges=first-parent",
         ]);
     } else {
-        // --no-ext-diff and --no-textconv do not disable clean filters.
-        let (keys, truncated) = run(git(root).args(["config", "-z", "--list", "--name-only"]))?;
-        if truncated
-            || keys.split('\0').any(|k| {
-                k.starts_with("filter.") && (k.ends_with(".clean") || k.ends_with(".process"))
-            })
-        {
-            return Err(tr("Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.").into());
-        }
+        check_filters(&mut git(root))?;
         cmd.arg("diff");
     }
     cmd.args([
@@ -322,10 +348,14 @@ pub(super) fn diff(
     ])
     .args(pathspec(root, file));
     let (text, truncated) = run(&mut cmd)?;
+    Ok(patch_document(root, &text, truncated, revision.is_some()))
+}
+
+fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {
     let mut patch = Patch::default();
     let mut clipped = truncated;
-    let changes = if revision.is_some() {
-        let (message, rest) = text.split_once('\0').unwrap_or((&text, ""));
+    let changes = if commit {
+        let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
         patch.message = message
             .trim_end()
             .lines()
@@ -334,7 +364,7 @@ pub(super) fn diff(
             .join("\n");
         rest.trim_start_matches(['\0', '\n'])
     } else {
-        &text
+        text
     };
     let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
     let mut records = raw.split_terminator('\0');
@@ -386,7 +416,7 @@ pub(super) fn diff(
         row.spans
             .push((0..row.text.len(), crate::theme::syntax::Ink::Fixed(color)));
     }
-    Ok(doc)
+    doc
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]

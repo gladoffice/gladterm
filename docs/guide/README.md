@@ -5,7 +5,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | I want to… | Start here |
 |---|---|
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
-| Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
+| Copy, paste, search, take a screenshot or use an input method | [Terminal and keyboard](terminal.md) · [Screenshots](terminal.md#save-a-terminal-screenshot) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
 | Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
@@ -34,10 +34,10 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package).
 
-Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. On Ubuntu, common build and font packages include the following.
+Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 
 ```bash
-sudo apt install build-essential pkg-config python3 libxkbcommon-dev libxkbcommon-x11-dev \
+sudo apt install build-essential pkg-config python3 pipx libxkbcommon-dev libxkbcommon-x11-dev \
   libwayland-dev libfontconfig1-dev libfreetype-dev fonts-dejavu-core \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 ```

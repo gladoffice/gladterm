@@ -8,6 +8,10 @@
 
 This report uses **Implemented** for behavior available in the main prototype, **Measured** for results observed in the stated environments and **Recommendation** for engineering judgments. Unmeasured conclusions carry no product guarantees. The [project README](../README.md) and individual reports link to the source and give full reproduction commands.
 
+## Where to start in the current checkout
+
+Use the [source and test map](../CONTRIBUTING.md#find-the-code-and-a-test) to trace a feature. For current behavior see the [desktop guide](guide/README.md), [managed and structured agent sessions](agents.md), [remote access](remote.md) and [extension interfaces](extensions/README.md). The numbered sections below preserve the original research and its measurements.
+
 ## 1. Boundaries that survive a change of library
 
 ```text
@@ -176,9 +180,11 @@ The two frameworks invoke callbacks at different points and reuse UI elements di
 
 In the [sample client](../ui/wire.py), `Connection(path).call("poll", id=1, after=0, wait=0)` returns a full viewport. Each connection handles one request and response at a time in order, using newline-delimited UTF-8 JSON. A request can be at most 1 MiB including the newline. Failures return `error`. For ordinary input, `ok` means the service queued the input. The application may still be waiting to read it.
 
-The `spawn` command requires an `argv` array, `cols` and `rows`. It returns `id` and `pid`. The other commands are `list`, `close`, `resize`, `scroll` and `input`. For `scroll`, a positive `delta` moves into scrollback. For `input`, `data` is a byte array and `expected` is an optional screen sequence number. Use two connections for concurrent input and long polling from one client. The service disconnects if a write to the connection takes more than five seconds.
+The `spawn` command requires an `argv` array, `cols` and `rows`. It returns `id` and `pid`. Other commands include `list`, `close`, `resize`, `scroll` and `input`. See [the request enum and handler](../src/main.rs) for the full internal protocol and [the CLI](cli.md) for user-facing automation. For `scroll`, a positive `delta` moves into scrollback. For `input`, `data` is a byte array and `expected` is an optional screen sequence number. Use two connections for concurrent input and long polling from one client. The service disconnects if a write to the connection takes more than five seconds.
 
 For `poll`, set `after` to the previous `seq` and specify `wait` in milliseconds, capped at 1000. An unchanged screen returns only `seq`. Each run is an array containing, in order, the starting column, text, foreground and background colors in `#rrggbb` format, style bits and the number of columns occupied. Style bits are 1 for bold, 2 for italic, 4 for underline and 8 for strikethrough. The `cursor` field holds a zero-based column and row or `null`. The `wraps` field lists the zero-based indices of rows that continue onto the next line. The `modes` field exports only the subset the current client handles.
+
+Two read paths serve different consumers. `transcript` returns logical text and wrap offsets for search and selection. For [scrollback screenshots](guide/terminal.md#save-a-terminal-screenshot), `capture` takes `instance`, `id`, `seq` and a physical row index `start` counted from the oldest retained row. The default engine returns up to 128 styled rows, including palette slots and visible image data. Advance by the returned row count until reaching the original viewport’s `history + rows`. If the revision changes, discard the partial export. Neither request moves the controller’s viewport.
 
 The final screen remains readable after exit. The sequence number changes with output batches, scrolling, resizing, exit and accepted nonempty user input. It cannot identify application events. [Phase two](vt.md) describes the optional row delta protocol.
 

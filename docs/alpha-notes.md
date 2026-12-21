@@ -2,6 +2,8 @@
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
+These notes describe the published dev.6 packages. The [current source guide](guide/terminal.md#scroll-and-find) covers later search changes, including the combined Terminal section.
+
 ## What changed since dev.5
 
 ### Move a running shell to a second window

@@ -2,6 +2,8 @@
 
 Build a fast general-purpose terminal people can use every day. Prioritize Linux and keep platform-specific work separate for macOS, Windows and remote control. Design for dozens of concurrent PTYs, busy TUIs and quiet background tabs. The terminal must work with every enhancement disabled. Keep standalone experiments in `research/` or `bench/`.
 
+Start with the [source and test map](CONTRIBUTING.md#find-the-code-and-a-test). The [user guide](docs/guide/README.md) describes the checkout. The [release checklist](TODO.md) tracks milestones. Phase reports and tagged release notes describe earlier builds.
+
 ## Engineering and experience
 
 - Keep it simple. Solve real workflows. Give shared rules one definition and introduce an abstraction when its callers need it. Delete unused state, indirection and redundant checks.
@@ -24,13 +26,13 @@ Build a fast general-purpose terminal people can use every day. Prioritize Linux
 
 - Change the version, create a release tag or publish a new version only when explicitly requested.
 - For an authorized milestone, continue through every locally actionable checklist item. A progress report or a blocked external check is not a stopping point. Review changes since the last pass and distinguish local verification from external sign-off.
-
-- From the root, run `cargo build --release --locked`, `./native-ui/build.sh`, then `./gladterm open`. The daemon and desktop have separate Cargo projects. See the [desktop guide](native-ui/README.md) for the toolchain and dependencies.
+- From the root, run `cargo build --release --locked` and `./native-ui/build.sh`. For manual testing use [a private service](docs/guide/README.md#isolate-a-development-build) when an existing installation shares the default socket. Replacing files leaves running windows and daemons on their original code. Keep live sessions intact. The daemon and desktop have separate Cargo projects. See the [desktop guide](native-ui/README.md) for the toolchain and dependencies.
 - Deliver one user-visible feature at a time. During development check only affected code. Before committing run the affected package tests, lint and relevant end-to-end cases. For the root run `cargo test --release --locked` and `cargo clippy --release --locked --all-targets -- -D warnings`. Use Rust 1.100.1 in `native-ui/` and scripts such as `native-ui/tests/run.sh native-ui/tests/flow.py` for GPUI. Assert what users see after an action.
 - Use private sockets, temporary home directories and test programs. Leave daemons hosting user sessions running. Write every commit subject and body in English. Use three to six lines in the commit body to explain changes, checks and numerical results. Distinguish measurements from assumptions.
+- After changing an action, update the [control catalog](control/src/lib.rs) and regenerate `docs/actions.md` with the rebuilt `./gladterm actions --markdown`. The desktop embeds `native-ui/settings.json` as its form layout. User preferences belong in the profile directory.
 
 ## Further reading
 
-[Daily use](README.md) · [Daemon and grid](docs/architecture.md) · [Remote access](docs/remote.md) · [Startup](docs/startup.md) · [Automation](docs/automation.md) · [Plugins](docs/worker.md) · [Chat adapters](docs/chat-adapters.md) · [Agents](docs/agents.md)
+[Daily use](README.md) · [Daemon and grid](docs/architecture.md) · [Remote access](docs/remote.md) · [Startup](docs/startup.md) · [Automation](docs/automation.md) · [Plugins](docs/worker.md) · [Chat adapters](docs/chat-adapters.md) · [Agent sessions](docs/agents.md) · [Website](site/README.md)
 
 Keep lasting constraints here. Update the appropriate guide alongside feature changes. Omit session progress and temporary decisions.

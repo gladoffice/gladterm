@@ -17,6 +17,41 @@ Run `./gladterm open` for a first launch. If you already use GladTerm, [try the 
 
 For Android and iOS, see the [mobile build and test guide](mobile/README.md#build).
 
+## Find the code and a test
+
+Start with the [user guide](docs/guide/README.md) for the behavior in this checkout. Check [AGENTS.md](AGENTS.md) for engineering conventions and [TODO.md](TODO.md) for release decisions. A packaged release, a Daily installation and a checkout may all run different builds.
+
+For a first desktop check after building, install the [Linux CI prerequisites](.github/workflows/ci.yml) and run these commands from the repository root.
+
+```bash
+./gladterm --version
+tests/run.sh tests.test_daemon
+native-ui/tests/run.sh native-ui/tests/grid.py
+native-ui/tests/run.sh native-ui/tests/chat_table.py
+```
+
+The wrappers create a private home and X11 display. The table test uses a local ACP fixture. It checks the rendered links, copies the rows into tab-separated text and copies one address. Set `GLADTERM_CAPTURE=1` for the table test to save `native-ui/target/chat-table-acp.png` locally. Keep test images out of Git.
+
+The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a named desktop test with `native-ui/tests/run.sh native-ui/tests/NAME.py`. Check the [desktop test guide](native-ui/README.md#checks) for extra dependencies.
+
+| Change | Source entry points | Focused checks |
+|---|---|---|
+| PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
+| Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `screenshot.py` |
+| Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
+| Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
+| Terminal, file and conversation search | `tabs/find.rs`, `tabs/project.rs`, `project_search.rs`, `file_index/manager.rs`, `history.rs` | `search_scope.py`, `project_location.py`, `file_index.py`, `history_search.py` |
+| Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs` | `file_moves.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
+| Settings, keyboard actions and translations | [form layout](native-ui/settings.json), `theme.rs`, `tabs/preferences/catalog.rs`, [actions](control/src/lib.rs), [catalogs](native-ui/locales/) | `preferences.py`, `settings_search.py`, `language.py` |
+| Website and published guides | [site development](site/README.md), [guide sources](docs/guide/), [Chromium tests](site/tests/) | From `site/`, run `bun run build` then `bun run test` |
+
+### Reproduce a report
+
+1. Identify the entry point. The checkout launcher and the standard installation normally connect to the same daemon. [Daily](docs/daily.md) has its own files, socket and layout. A version printed by a launcher identifies that executable. An already running daemon or window may still use earlier code.
+2. Reproduce in a test profile with synthetic input. For layout issues distinguish a normal launch from `open`, and closing a window from ending a session. For Chat record the launcher badge, whether the program started inside a shell and what F6 showed. For search record the section, scope, folder source and whether an index was enabled.
+3. Exercise the reported action and check the visible result. For input changes also check the bytes received by a test PTY. When testing protocol changes, build both ends and start a fresh private service. Never stop someone’s running sessions to pick up a new binary.
+4. In a handoff, name the affected code, the smallest reproducer, what passed and what still needs a device, account or decision. Keep private data and test artifacts out of reports.
+
 ## Make a focused change
 
 - Solve one user problem. Keep the terminal usable with enhancements disabled. Prefer an existing [extension interface](docs/extensions/README.md) for program-specific behavior.
@@ -26,11 +61,11 @@ For Android and iOS, see the [mobile build and test guide](mobile/README.md#buil
 
 ## Prepare a version
 
-Run `python3 scripts/version.py --next-dev` from the repository root to advance the current development series. Use `python3 scripts/version.py --set 1.0.0-alpha.1` for a specific milestone. Neither command creates a tag or publishes anything. Review the changes, update the release notes and run `python3 scripts/version.py --check` before committing.
+Only prepare or publish a new version on an explicit release request. Run `python3 scripts/version.py --next-dev` from the repository root to advance the current development series. Use `python3 scripts/version.py --set 1.0.0-alpha.1` for a specific milestone. Neither command creates a tag or publishes anything. Review the changes, update the release notes and run `python3 scripts/version.py --check` before committing.
 
 The root Cargo package owns the version and mobile build number. The script advances the build number once per version change and synchronizes the Rust manifests, lockfiles, mobile metadata, README headers and current Linux examples. It leaves historical notes and rollback commands alone. The website and release workflow use the generated phase. Alpha sequence zero is Pre-alpha. Higher alpha sequences, beta, rc and unsuffixed versions map to Alpha, Beta, RC and Stable. The release workflow still requires a matching Git tag, and the website waits for public packages.
 
-Only prepare or publish a new version on an explicit release request. A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Pre-alpha, Alpha, Beta and RC builds are prereleases and never become Latest.
+A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Pre-alpha, Alpha, Beta and RC builds are prereleases and never become Latest.
 
 After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and all ten download links.
 

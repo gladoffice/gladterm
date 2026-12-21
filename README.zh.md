@@ -269,7 +269,7 @@ cargo build --release --locked --features ghostty
 
 ## 开发与研究
 
-建议先读[架构结论与MVP范围](docs/conclusions.md)。[首轮架构研究](docs/architecture.md)保留了早期假设，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[智能体接入](docs/agents.md)和[扩展接口](docs/extensions/README.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
+接手开发时先看[源码与测试索引](CONTRIBUTING.md#find-the-code-and-a-test)和[开发约定](AGENTS.md)。当前功能见[用户指南](docs/guide/README.md)，[最初的项目范围](docs/conclusions.md)解释早期设计。[首轮架构研究](docs/architecture.md)保留了早期假设，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[智能体接入](docs/agents.md)和[扩展接口](docs/extensions/README.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
 
 <details>
 <summary>复现自动化测试</summary>
@@ -279,7 +279,8 @@ sudo apt install xvfb xauth xdotool xclip vim-tiny python3-numpy python3-pil pyt
 cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
 sh -n gladterm
-ruff check ui tests plugins bench
+ruff check --no-cache .
+cargo build --release --locked
 cargo build --release --locked --example startup
 ./native-ui/build.sh
 tests/run.sh
@@ -291,7 +292,7 @@ tests/run.sh
 GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
 ```
 
-[GPUI测试与多标签页资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。项目没有Web客户端或浏览器端到端测试。
+[GPUI测试与多标签页资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。[官网](site/README.md#check-the-static-site)有单独的Chromium测试，覆盖演示、下载和在线文档。
 
 原测试使用发行版的Xvfb包，解压到临时目录。若已有X11依赖和xauth，可在调用测试脚本前用以下命令临时加入当前Shell的搜索路径。
 

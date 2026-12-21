@@ -269,7 +269,7 @@ Leave the service running and use `./gladterm` in another terminal. The GPUI gri
 
 ## Development and research
 
-Read the [architecture decisions and MVP scope](docs/conclusions.md) first. The [original architecture study](docs/architecture.md) records early assumptions. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [extension points](docs/extensions/README.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
+Start with the [source and test map](CONTRIBUTING.md#find-the-code-and-a-test) and [engineering conventions](AGENTS.md). Use the [user guide](docs/guide/README.md) for current behavior. The [original project scope](docs/conclusions.md) explains the initial design. The [original architecture study](docs/architecture.md) records early assumptions. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [extension points](docs/extensions/README.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
 
 <details>
 <summary>Reproduce the automated tests</summary>
@@ -279,7 +279,8 @@ sudo apt install xvfb xauth xdotool xclip vim-tiny python3-numpy python3-pil pyt
 cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
 sh -n gladterm
-ruff check ui tests plugins bench
+ruff check --no-cache .
+cargo build --release --locked
 cargo build --release --locked --example startup
 ./native-ui/build.sh
 tests/run.sh
@@ -291,7 +292,7 @@ tests/run.sh
 GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
 ```
 
-[GPUI tests and resource measurements](native-ui/README.md#checks) include Vim file saves, Claude theme changes, Bash recovery and clipboard use. Run `native-ui/tests/run.sh native-ui/tests/install.py` for install, upgrade and removal in an isolated HOME and Xvfb. Chinese input uses a separate real input method experiment. This project has no web client or browser test suite.
+[GPUI tests and resource measurements](native-ui/README.md#checks) include Vim file saves, Claude theme changes, Bash recovery and clipboard use. Run `native-ui/tests/run.sh native-ui/tests/install.py` for install, upgrade and removal in an isolated HOME and Xvfb. Chinese input uses a separate real input method experiment. The [website](site/README.md#check-the-static-site) has a separate Chromium suite for the demo, downloads and published guides.
 
 The original run extracted the distribution's Xvfb package into a temporary directory. If X11 libraries and xauth are already available, you can add it to the current shell's path before testing.
 

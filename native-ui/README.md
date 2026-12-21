@@ -45,9 +45,9 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 `./gladterm` starts the default local service if needed and [reopens your last window](#restore-the-last-window). On first launch, a single shell has keyboard focus. To open a fresh shell in the calling directory without replacing the saved layout, use `./gladterm open`. Use `./gladterm open --cd "$HOME"` to set the initial directory explicitly.
 
-The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
+New tabs and splits inherit the [current directory](../docs/guide/workspace.md#launch-a-tab-or-split) of the session leader on Linux. Try `cd src` in a shell opened at the repository root, press **Ctrl+Shift+T** and run `pwd`. If the leader’s directory is unavailable, the service tries the launch directory and then its own directory. An explicit starting directory takes precedence. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
-To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Press **F6** to select text, copy a URL or quote into a local draft. Press **F6** again to return to the same grid. Close the window, choose **Keep running**, list sessions and replace `1` with the actual ID in the final command.
+To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Drag over a line and press **Ctrl+Shift+C** to copy it. Use **Shift+right-click** to [save a terminal screenshot](../docs/guide/terminal.md#save-a-terminal-screenshot). Close the window, choose **Keep running**, list sessions and replace `1` with the actual ID in the final command.
 
 ```bash
 ./gladterm open --ui gpui -- /bin/bash --noprofile --norc -i
@@ -76,6 +76,22 @@ See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipbo
 ### Agent sessions
 
 Type `claude` or `codex` in a new default Linux Bash or Zsh shell. Switch the managed session to Chat with **F6**. For a recognized local ACP program, **Chat** opens a new conversation in a separate tab. See [agents](../docs/agents.md) and [extensions](../docs/extensions/README.md).
+
+Hover over **+** and use the second row to start a [structured Chat](../docs/agents.md#start-a-structured-chat). **JSON** and **SDK** start separate Claude conversations. **RPC** starts a Codex app-server conversation. F6 opens diagnostics in these sessions.
+
+When a response looks wrong, compare **Source** with **Preview**. Check the message in `agent.rs` and `feed.rs` before changing the layout. The Markdown parser in `worker/rich/markdown.rs` projects source ranges onto displayed text. Keep the link ranges in `worker/links.rs` and selection behavior in `chat_view.rs` consistent with that projection. The full message, a dragged table selection and one copied link have different clipboard formats.
+
+To check the same table with local replies, run the applicable commands below from the repository root. The first uses a fixture alone. The others require the listed CLI and the SDK case also needs the [Python environment](../docs/agents.md#install-the-optional-claude-sdk). These checks exercise the installed clients against a loopback server. They do not verify provider sign-in or a live account.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/chat_table.py
+native-ui/tests/run.sh native-ui/tests/chat_table.py claude "$(readlink -f "$(command -v claude)")" --headless
+native-ui/tests/run.sh native-ui/tests/chat_table.py claude "$(readlink -f "$(command -v claude)")" --sdk "$HOME/.local/share/gladterm/claude-sdk"
+native-ui/tests/run.sh native-ui/tests/chat_table.py codex "$(readlink -f "$(command -v codex)")" --headless
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_busy.py --withdraw
+```
+
+The last case queues a follow-up from Chat, withdraws it in the Claude TUI and submits a replacement. For this failure, inspect `chat/queue.rs` and `platform/transcript.rs`. Match the live process and queue events. The newest transcript in a directory may belong to a different conversation.
 
 ## Splits and docks
 
@@ -148,7 +164,7 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 Under [Settings → Terminal → Startup](../docs/guide/configuration.md#startup), choose whether to restore the layout and window geometry independently. Both options start enabled. **Show Sessions and Files by default** starts off.
 
-Close the main window with your tabs open. The next launch restores its window size and maximized state. Window placement depends on the compositor. Additional windows created with **New window** or `./gladterm open` leave this saved layout untouched. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window), including splits within a dock. Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a main window closed after removing every tab reopens with its docks and no tabs.
+Close the main window with your tabs open. The next launch restores its window size and maximized state. Window placement depends on the compositor. To include other local windows in the same process, turn on **Restore additional windows** and close the main window first. A separate `./gladterm open` process leaves the saved layout untouched. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window), including splits within a dock. Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a main window closed after removing every tab reopens with its docks and no tabs.
 
 Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. The window keeps its saved docks even if all sessions are gone. If the focused view is gone, GladTerm keeps the same tab when possible. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
 
@@ -193,6 +209,8 @@ native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py
+native-ui/tests/run.sh native-ui/tests/screenshot.py
+native-ui/tests/run.sh native-ui/tests/ime_paste.py
 native-ui/tests/run.sh native-ui/tests/grid_reuse.py
 native-ui/tests/run.sh native-ui/tests/primary.py
 native-ui/tests/run.sh native-ui/tests/selection.py
@@ -233,7 +251,6 @@ native-ui/tests/run.sh native-ui/tests/file_index.py
 native-ui/tests/run.sh native-ui/tests/index_settings.py
 native-ui/tests/run.sh native-ui/tests/project_location.py
 native-ui/tests/run.sh native-ui/tests/chat_links.py
-native-ui/tests/run.sh native-ui/tests/chat_table.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py
@@ -301,6 +318,12 @@ In the [100 Bash session measurement](../bench/desktop.md#the-cost-of-multiple-t
 [Connection stall tests](tests/crash.py) set different variables in two Bash sessions, paused a private host, typed a command and either detached immediately or waited for timeout. Both paths allowed calculations in the other tab and reattachment to the original process. A timeout displayed **Disconnected**. Use `./gladterm list` to check control before reattaching from a new window. Unsent input goes away with the connection. Input already written to the socket may have taken effect. Check the screen before retyping.
 
 [Grid tests](tests/grid.py) compare pixels, clipboard contents and bytes received by real PTY programs. Pausing only the test's own daemon verifies that keys following a pending or rejected paste cannot reach the PTY. The historical [Reader layout comparison](../research/layout/native.md) measures on-demand layout against a full container and gives procedures for long selections, scrolling and resizing. The [interaction suite](tests/flow.py) also includes optional theme selection in the original Claude Code when `GLADTERM_CLAUDE` points to its executable.
+
+### Terminal screenshot export
+
+The [context menu](src/context_menu.rs) starts a background job in [grid/capture.rs](src/grid/capture.rs). A visible export uses the client’s current frame, including its scroll offset. A full export uses a separate read connection and fetches styled rows from the same service instance and revision. It uses neither the plaintext search transcript nor simulated scrolling. Each page reuses the terminal’s font shaping and palette. The encoder streams one physical row at a time into a private file and publishes the PNG only on success.
+
+Run `GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/screenshot.py` to compare a scrolled viewport with the corresponding region in the full PNG. Inspect `native-ui/target/terminal-visible.png` and `native-ui/target/terminal-scrollback.png`. The test uses synthetic output. Never capture personal scrollback for a fixture.
 
 ### Why the grid caches row data
 

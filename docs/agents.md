@@ -24,11 +24,11 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click an installed agent in the top row. GladTerm hides missing programs, including Claude Code, Codex and OpenCode. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click an installed agent in the top row for its usual launcher. For a new [structured Chat](#start-a-structured-chat), choose **JSON**, **SDK** or **RPC** from the second row. GladTerm hides missing programs, including Claude Code, Codex and OpenCode. Press **Esc** to cancel before launching.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
-These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
+These desktop shortcuts inherit the [current directory](guide/workspace.md#launch-a-tab-or-split) of the selected session leader when available. Run `gladterm cli chat` from a shell to use the caller’s directory explicitly. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
 If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
 
@@ -164,6 +164,8 @@ When Claude Code offers a dim suggestion in its empty prompt, Chat shows the tex
 
 Claude Code can accept a follow-up while a reply is in progress. Press **Enter** to send it to the original CLI, which controls when it runs. GladTerm requires the foreground Claude process, an empty live prompt, bracketed paste and no pending permission request. A status label in the upper border of the prompt is fine. Press F6 to check any text already on the original screen. For follow-ups during generation, GladTerm checks the input box and status area against a fresh frame so the thinking animation can continue. The service checks that frame and the foreground program before writing. If the prompt changed, review the draft and send it again. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. For a regular message in a managed session, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. For direct sessions such as `claude --resume`, Chat also recognizes an exact match in Claude's live queue. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate.
 
+If you withdraw a queued follow-up in the original Claude Code prompt and edit it, Chat can mark the withdrawn text **Not sent**. The replacement is a separate submission. If the queue state is uncertain, check the original with **F6** before sending again.
+
 A new permission request pauses terminal input. Click the original prompt to handle the request yourself. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
 
 Missing display fragments can leave gaps in a reply. Once Claude reports that the turn has stopped, a delayed tool result updates the transcript without pausing input again. If the end event never arrives, press **F6** to check the original program before continuing.
@@ -233,6 +235,12 @@ To start a new local conversation without a terminal interface, hover over **+**
 Each launcher starts one private process for the conversation and keeps it across turns. Use **Stop** to interrupt the current turn. Review a tool request in Chat to allow it once or deny it. GladTerm declines unsupported approval scopes. Tools already allowed by your agent's policy can run without a new prompt. Use trusted projects and check the agent's own authentication and billing before sending. The Claude launchers request user settings only.
 
 **F6** shows diagnostics for these sessions. There is no TUI behind them. Reconnect through **Sessions** while the process is still running. These launchers do not take over a running CLI or resume a saved agent thread after the process has ended. If an operation requires the original terminal, use the unmarked launcher. For Google Antigravity, use the existing [agy ACP integration](#continuing-a-saved-acp-conversation).
+
+### Why Codex uses RPC
+
+The **RPC** launcher talks directly to [Codex app-server](https://developers.openai.com/codex/app-server/) over standard input and output. A single connection carries streamed replies, new turns, interrupts and approval decisions. The **JSON** and **SDK** buttons in the launcher belong to Claude.
+
+For a script, Codex also offers [`codex exec --json`](https://developers.openai.com/codex/noninteractive/) to stream events as JSON Lines and [TypeScript and Python SDKs](https://developers.openai.com/codex/sdk/). The Python SDK also uses app-server. GladTerm’s RPC launcher requires the Codex CLI and does not require either SDK.
 
 ### Install the optional Claude SDK
 
@@ -330,7 +338,6 @@ native-ui/tests/run.sh tests/opencode_acp.py
 native-ui/tests/run.sh tests/opencode_acp.py --reattach
 native-ui/tests/run.sh tests/acp_bridges.py claude
 native-ui/tests/run.sh tests/acp_bridges.py codex
-python3 -m unittest tests.test_acp
 ```
 
 The [OpenCode tests](../tests/opencode_acp.py) cover real multiline input, copying during streaming, cancellation, rejection, and one-time permission to write a temporary file. They also cover closing and reattaching the window during an approval, loading hooks, and redrawing. The [bridge tests](../tests/acp_bridges.py) check actual submission and clipboard results. The [protocol error tests](../tests/test_acp.py) use a purpose-built peer to exercise wrong sessions, revocation, stale buttons, reused sequence numbers, and incompatible versions.

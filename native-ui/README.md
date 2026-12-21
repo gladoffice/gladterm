@@ -180,6 +180,7 @@ The title bar exposes controls, selected tabs and menu focus through GPUI's Acce
 X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
 
 - `native-ui/tests/run.sh native-ui/tests/toolbar.py` runs an isolated Weston desktop inside Xvfb. It checks menus, panels, view changes, Bash echo, title-bar dragging, full screen and restore, maximization and minimization. Install Weston 14 and NumPy as well.
+- `native-ui/tests/run.sh native-ui/tests/window_drop.py` uses the same Weston setup to move a live Bash between windows and type into the resulting split. The X11 drag tests are in `native-ui/tests/panes.py`.
 - `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` measures the Chat composer and original prompt of the same CLI after two turns with fixed local replies. See the [key-to-pixel method](../bench/desktop.md). It requires PyGObject and GDK 3.
 
 ```bash

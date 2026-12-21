@@ -20,7 +20,7 @@ fi
 # Only source builds embed the development artwork. Archives contain
 # the generated dependency and syntax notices alongside the binaries.
 if [[ -f Cargo.toml ]]; then
-    notices+=(assets/harness/*-LICENSE assets/files/MATERIAL-LICENSE licenses/OpenCode-MIT.txt vendor/zed-xim/LICENSE-zed-xim)
+    notices+=(assets/harness/*-LICENSE assets/files/MATERIAL-LICENSE licenses/OpenCode-MIT.txt vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
 else
     notices+=(THIRD-PARTY-LICENSES.txt)
 fi

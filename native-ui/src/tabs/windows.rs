@@ -5,7 +5,7 @@ use super::{
 };
 use crate::views::Kind;
 use gpui::{Bounds, Context, Window, WindowBounds, prelude::*};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 enum Open {
     Program(Option<String>),
@@ -109,25 +109,10 @@ impl Tabs {
                         dest.launch_tool(item, None, w, cx);
                     }
                     Open::Move(src, whole) => {
-                        let Ok(Some((clients, panes))) = owner.update(cx, |from, old, cx| {
-                            from.move_contents(src, whole, old, dest, cx)
-                        }) else {
+                        if dest.receive_group(owner, src, whole, w, cx).is_none() {
                             w.remove_window();
                             return;
-                        };
-                        for (id, page) in clients {
-                            let tabs = cx.weak_entity();
-                            page.update(cx, |p, cx| {
-                                p.tabs = tabs;
-                                p._window_observers = Client::observe_window(w, cx);
-                                p.listener = Client::listen(p.updates.clone(), w, cx);
-                            });
-                            dest.attach_client(id, page, w, cx);
                         }
-                        for (item, view) in panes {
-                            dest.bind_pane(item, view, w, cx);
-                        }
-                        let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
                         dest.select_view(dest.groups[0].selected, w, cx);
                     }
                 }
@@ -135,6 +120,38 @@ impl Tabs {
             });
         })
         .detach();
+    }
+
+    pub(super) fn receive_group(
+        &mut self,
+        owner: gpui::WindowHandle<Tabs>,
+        source: Source,
+        whole: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        if !self.can_move_view(cx) || self.dialog.is_some() {
+            return None;
+        }
+        let (clients, panes) = owner
+            .update(cx, |from, old, cx| {
+                from.move_contents(source, whole, old, self, cx)
+            })
+            .ok()??;
+        for (id, page) in clients {
+            let tabs = cx.weak_entity();
+            page.update(cx, |p, cx| {
+                p.tabs = tabs;
+                p._window_observers = Client::observe_window(w, cx);
+                p.listener = Client::listen(p.updates.clone(), w, cx);
+            });
+            self.attach_client(id, page, w, cx);
+        }
+        for (item, view) in panes {
+            self.bind_pane(item, view, w, cx);
+        }
+        let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
+        Some(self.groups.last().unwrap().selected)
     }
 
     fn move_contents(
@@ -145,10 +162,10 @@ impl Tabs {
         dest: &mut Self,
         cx: &mut Context<Self>,
     ) -> Option<Contents> {
-        if !self.can_move_view(cx) {
+        if !self.can_move_view(cx) || self.dialog.is_some() {
             return None;
         }
-        let (group, pinned) = match source {
+        let (mut group, pinned) = match source {
             Source::Pinned(item) => {
                 let side = self.docks.edge(&item)?;
                 (Group::new(self.next_key + 1), Some((side, item)))
@@ -168,6 +185,12 @@ impl Tabs {
             .filter(|(k, _)| keys.contains(k))
             .map(|(_, i)| i)
             .chain(pinned.iter().map(|(_, i)| i));
+        if tools.clone().any(|item| {
+            !matches!(item, Item::Sessions(_))
+                && (dest.docks.edge(item).is_some() || dest.tool_id(item).is_some())
+        }) {
+            return None;
+        }
         if tools
             .filter_map(|item| self.docks.panes.get(item))
             .any(|pane| pane.view.read(cx).editor_saving() || pane.view.read(cx).busy())
@@ -181,35 +204,51 @@ impl Tabs {
             );
             return None;
         }
+        // A key is local to one window. Remap the entire tree, including
+        // inactive stack members, before exposing any of it to the destination.
+        let mut ids = HashMap::new();
+        group.tree.for_each_pane(&mut |id| {
+            dest.next_key += 1;
+            ids.insert(id, dest.next_key);
+        });
         let mut clients = Vec::new();
         for (id, page) in self.pages.extract_if(.., |(id, _)| keys.contains(id)) {
             page.update(cx, |p, cx| p.hide(old, cx));
-            clients.push((id, page));
-        }
-        if let Some((side, item)) = pinned {
-            self.docks.slots[side as usize].remove(&item);
-            dest.tools.insert(group.selected, item);
-        }
-        for id in &keys {
-            if let Some(item) = self.tools.remove(id) {
-                dest.tools.insert(*id, item);
-            }
+            clients.push((ids[&id], page));
         }
         let mut panes = Vec::new();
-        for item in dest.tools.values() {
-            if let Some(pane) = self.docks.panes.remove(item) {
+        let mut moved = Vec::new();
+        if let Some((side, item)) = pinned {
+            self.docks.slots[side as usize].remove(&item);
+            moved.push((group.selected, item));
+        }
+        for &id in &keys {
+            if let Some(item) = self.tools.remove(&id) {
+                moved.push((id, item));
+            }
+        }
+        for (id, mut item) in moved {
+            if let Some(pane) = self.docks.panes.remove(&item) {
                 panes.push((item.clone(), pane.view));
             }
-            if let Item::Plugin(name) = item
+            if let Item::Plugin(name) = &item
                 && let Some(view) = self.docks.plugins.remove(name)
             {
                 dest.docks.plugins.insert(name.clone(), view);
             }
+            if matches!(item, Item::Sessions(_))
+                && (dest.docks.edge(&item).is_some() || dest.tool_id(&item).is_some())
+            {
+                item = item.fresh();
+            }
+            dest.tools.insert(ids[&id], item);
         }
+        group.remap(&ids);
         self.last_terminal = self.last_terminal.filter(|id| !keys.contains(id));
         self.remove_pages(&keys, old, cx);
-        dest.next_key = self.next_key.max(group.selected);
-        dest.primary_instance = self.primary_instance.clone();
+        if dest.primary_instance.is_none() && dest.primary == self.primary {
+            dest.primary_instance.clone_from(&self.primary_instance);
+        }
         dest.groups.push(group);
         Some((clients, panes))
     }

@@ -82,6 +82,132 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def two_windows(self, wid):
+        child = new_terminal_window(wid, "Session 2")
+        x(
+            "windowsize",
+            wid,
+            740,
+            700,
+            "windowsize",
+            child,
+            740,
+            700,
+            "windowmove",
+            child,
+            810,
+            0,
+        )
+        wait(
+            "two separate workspaces", lambda: self.size(1)[0] == self.size(2)[0] == 70
+        )
+        return child
+
+    def test_drag_between_existing_windows_keeps_both_shells(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            child = self.two_windows(wid)
+            send("n=14")
+            x(
+                "mousemove",
+                913,
+                26,
+                "mousedown",
+                1,
+                "mousemove",
+                900,
+                40,
+                "sleep",
+                0.15,
+                "mousemove",
+                779,
+                360,
+                "sleep",
+                0.1,
+                "mousemove",
+                650,
+                360,
+                "sleep",
+                0.2,
+            )
+            capture("incoming")
+            x("key", "Escape", "mouseup", 1)
+            self.assertEqual(self.size(1)[0], 70)
+            self.assertEqual(self.size(2)[0], 70)
+            drag(913, 26, 665, 320)
+            wait(
+                "two original shells side by side",
+                lambda: self.size(1)[0] == self.size(2)[0] < 36,
+            )
+            self.assertEqual(x("getwindowname", child), "GladTerm")
+            x("windowfocus", wid)
+            send("echo $((n*9))")
+            wait("same PTY after the move", lambda: "\n126\n" in self.output(2))
+            drag(413, 68, 1085, 350)
+            wait(
+                "pane moved back to empty window",
+                lambda: self.size(1)[0] == self.size(2)[0] == 70,
+            )
+            x("windowfocus", child)
+            title(child, "Session 2")
+            x("windowfocus", wid)
+            palette(wid, "pane.split_right", "Session 3")
+            drag(106, 26, 1080, 26)
+            wait(
+                "group moved to other tab strip",
+                lambda: x("getwindowname", wid) == "GladTerm",
+            )
+            x("windowfocus", child)
+            title(child, "Session 3")
+            keys("ctrl+shift+space")
+            title(child, "Session 1")
+            keys("ctrl+alt+1")
+            title(child, "Session 2")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
+
+    def test_stack_shells_from_two_windows_and_return_one(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            child = self.two_windows(wid)
+            send("n=14")
+            drag(913, 26, 370, 340)
+            x("windowfocus", wid)
+            title(wid, "Session 2")
+            click(60, 68)
+            title(wid, "Session 1")
+            drag(205, 68, 1090, 340)
+            x("windowfocus", child)
+            title(child, "Session 2")
+            send("echo $((n*9))")
+            wait("restored shell variables", lambda: "\n126\n" in self.output(2))
+            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+
+    def test_drag_dirty_editor_into_another_windows_dock(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files visible", src_folder)
+            click(58, file_row(1))
+            check_draft("# GladTerm\n")
+            x("type", "draft")
+            check_draft("draft")
+            child = new_terminal_window(wid, "Session 2")
+            keys("ctrl+shift+o")
+            title(child, "Sessions")
+            # The destination last used the keyboard. Do not hover it first.
+            x("windowmove", child, 810, 0, "windowraise", wid, "windowfocus", wid)
+            drag(616, 68, 1050, 350)
+            x("windowraise", child, "windowfocus", child)
+            wait("editor left the original dock", lambda: self.size(1)[0] == 64)
+            x("key", "End", "type", " moved")
+            check_draft("draft moved")
+            self.assertEqual(Path("README.md").read_text(), "# GladTerm\n")
+            keys("ctrl+s")
+            wait(
+                "saved from destination",
+                lambda: Path("README.md").read_text() == "draft moved",
+            )
+
     def test_move_group_then_pane_to_real_windows(self):
         with window(1) as wid:
             title(wid, "Session 1")

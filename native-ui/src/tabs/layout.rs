@@ -240,9 +240,11 @@ impl Tile {
         }
     }
     pub fn split(&mut self, old: u64, new: u64, axis: Axis, before: bool) {
+        self.split_with(old, Self::Pane(new), axis, before);
+    }
+    pub fn split_with(&mut self, old: u64, new: Tile, axis: Axis, before: bool) {
         if let Some(leaf) = self.leaf_mut(old) {
-            let old = std::mem::replace(leaf, Self::Pane(new));
-            let new = Self::Pane(new);
+            let old = std::mem::replace(leaf, Self::Pane(0));
             *leaf = Self::Split {
                 axis,
                 fraction: 0.5,

@@ -6,6 +6,7 @@ pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
 mod control;
+mod cross_window;
 mod docks;
 mod launcher;
 pub(super) mod layout;

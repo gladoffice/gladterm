@@ -19,9 +19,9 @@ pub(super) enum Drag {
 
 #[derive(Default)]
 pub(super) struct Geometry {
-    empty_center: Option<Rect>,
-    panes: Vec<(u64, Rect)>,
-    docks: Vec<(Side, u64, Rect)>,
+    pub(super) empty_center: Option<Rect>,
+    pub(super) panes: Vec<(u64, Rect)>,
+    pub(super) docks: Vec<(Side, u64, Rect)>,
     handles: Vec<(Rect, Drag)>,
 }
 
@@ -641,6 +641,8 @@ impl Render for Tabs {
         }
         // An overlay owns input above the same live workspace as a normal frame.
         root.child(toolbar)
+            .children(self.cross_highlight(window, cx))
+            .on_drop(cx.listener(Self::drop_from_window))
             .children(super::toolbar::resize_handles(window))
             .when_some(
                 self.launcher.anchor.filter(|_| !cx.has_active_drag()),

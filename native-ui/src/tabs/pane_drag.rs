@@ -76,16 +76,25 @@ pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String)
     el.on_drag(source, move |_, cursor, w, cx| {
         let pane = std::any::TypeId::of::<T>() == std::any::TypeId::of::<Source>();
         cx.set_global(WorkspaceDrag(pane.then(|| w.window_handle().window_id())));
-        cx.new(|_| Preview {
-            title: title.clone(),
-            cursor,
+        cx.new(|cx| {
+            if pane {
+                super::cross_window::clear_on_release(cx);
+            }
+            Preview {
+                title: title.clone(),
+                cursor,
+            }
         })
+    })
+    .external_drag_payload::<T>(|value, w, cx| {
+        let source = (value as &dyn std::any::Any).downcast_ref::<Source>()?;
+        super::cross_window::start(source.clone(), false, w, cx)
     })
 }
 
 // The header always accepts tabs. Over the content, prefer the nearest edge
 // in proportion to the pane size so narrow and wide panes behave alike.
-fn target(area: Rect, pointer: Point<Pixels>) -> Option<(Axis, bool)> {
+pub(super) fn target(area: Rect, pointer: Point<Pixels>) -> Option<(Axis, bool)> {
     let y = f32::from(pointer.y) - area.y;
     if y < 0. {
         return None;

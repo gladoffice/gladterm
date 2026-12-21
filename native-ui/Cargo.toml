@@ -73,3 +73,5 @@ strip = "debuginfo"
 # Prevent early X11 focus events from interrupting the XIM handshake.
 [patch.crates-io]
 zed-xim = { path = "../vendor/zed-xim" }
+# Route process-local pane drags between Linux surfaces without exporting files.
+gpui_platform_linux = { path = "../vendor/gpui_platform_linux" }

@@ -62,6 +62,8 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 To leave a build running on a second monitor, start dragging its pane header or the six-dot grip beside the PTY number. **Drop to new window** replaces **+**, **New pane** and **Search** in the title bar. Release over that target and move the new desktop window to the other monitor.
 
+To move work between existing windows, drag directly from one window to another created with **New window** or **Drop to new window**. The highlight shows where the view will land. Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. Dropping a single view in the center stacks it with the target. A group of splits dropped in the center gets its own tab. Fixed docks accept individual tools, including tools from another dock. Windows started in separate processes cannot exchange views.
+
 | What you drag | What moves |
 |---|---|
 | A tab in the title bar | The whole tab, with its splits, stacks and selected view. Pinned docks stay in the original window. |

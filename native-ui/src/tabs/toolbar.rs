@@ -22,7 +22,7 @@ struct TabPreview {
 }
 
 // Use the same scrolled, variable-width tab bounds for the marker and drop.
-fn insertion(scroll: &ScrollHandle, pointer: Point<Pixels>) -> Option<(usize, Pixels)> {
+pub(super) fn insertion(scroll: &ScrollHandle, pointer: Point<Pixels>) -> Option<(usize, Pixels)> {
     let strip = scroll.bounds();
     if !strip.contains(&pointer) {
         return None;
@@ -443,11 +443,17 @@ impl Tabs {
                     cx.set_global(super::pane_drag::WorkspaceDrag(Some(
                         w.window_handle().window_id(),
                     )));
-                    cx.new(|_| TabPreview {
-                        title: title.clone(),
-                        scroll: scroll.clone(),
-                        cursor,
+                    cx.new(|cx| {
+                        super::cross_window::clear_on_release(cx);
+                        TabPreview {
+                            title: title.clone(),
+                            scroll: scroll.clone(),
+                            cursor,
+                        }
                     })
+                })
+                .external_drag_payload::<TabDrag>(|drag, w, cx| {
+                    super::cross_window::start(Source::View(drag.0), true, w, cx)
                 })
             })
             .on_mouse_down(

@@ -53,7 +53,7 @@ impl Views {
         if matches!(self.git, Mode::Commit(_)) {
             self.git = Mode::History;
         }
-        self.pages.remove(&Kind::Git);
+        self.page = None;
         self.git_panel = Panel::default();
     }
 
@@ -81,7 +81,7 @@ impl Views {
                         if views.file_scope != file {
                             views.file_scope = file;
                             views.git_panel.clear();
-                            views.refresh(Kind::Git, cx);
+                            views.refresh(cx);
                         }
                     }),
                 ));
@@ -153,7 +153,7 @@ impl Views {
         .child(
             button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
                 views.git_panel.clear();
-                views.refresh(Kind::Git, cx);
+                views.refresh(cx);
             })),
         )
     }
@@ -165,28 +165,27 @@ impl Views {
             }
             self.git_panel.clear();
             self.git = mode;
-            self.refresh(Kind::Git, cx);
+            self.refresh(cx);
             return;
         }
         self.git_panel.loading = None;
         self.git_panel.files = false;
         if self.git == Mode::History
             && mode != Mode::History
-            && let Some(Load::Ready(Page::Preview(page))) = self.pages.remove(&Kind::Git)
+            && let Some(Load::Ready(Page::Preview(page))) = self.page.take()
         {
             self.git_panel.back = Some(page);
         }
         self.git = mode;
         if self.git == Mode::History {
             if let Some(page) = self.git_panel.back.take() {
-                self.pages
-                    .insert(Kind::Git, Load::Ready(Page::Preview(page)));
+                self.page = Some(Load::Ready(Page::Preview(page)));
                 cx.notify();
                 return;
             }
             self.git_panel.clear();
         }
-        self.refresh(Kind::Git, cx);
+        self.refresh(cx);
     }
 
     fn extend_history(&mut self, cursor: log::Cursor, cx: &mut Context<Self>) {
@@ -202,7 +201,7 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
                 views.git_panel.loading = None;
-                if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&Kind::Git)
+                if let Some(Load::Ready(Page::Preview(page))) = views.page.as_mut()
                     && let Some(history) = &mut page.doc.history
                 {
                     match result {
@@ -241,7 +240,7 @@ impl Views {
             "git-log",
             count,
             cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                     return Vec::new();
                 };
                 let Some(history) = &page.doc.history else {
@@ -385,13 +384,13 @@ impl Views {
             "git-split",
             patch.split.len(),
             cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                     return Vec::new();
                 };
                 let Some(patch) = &page.doc.patch else {
                     return Vec::new();
                 };
-                let line = |index| views.page_row(Kind::Git, index, page, ui, cx);
+                let line = |index| views.page_row(index, page, ui, cx);
                 range
                     .map(|index| {
                         let item = div().id(("git-pair", index)).flex().w_full();
@@ -426,7 +425,7 @@ impl Views {
         toggle
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|views, _, _, cx| {
-                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                     return;
                 };
                 let Some(patch) = &page.doc.patch else { return };

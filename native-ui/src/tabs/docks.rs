@@ -393,32 +393,25 @@ impl Tabs {
         }
     }
 
-    pub(super) fn prepare_files(&mut self, item: &Item, cx: &gpui::App) {
-        if matches!(item, Item::Builtin(Kind::Files, _))
-            && self.docks.edge(item).is_none()
-            && self.tool_id(item).is_none()
-        {
-            self.docks.initial_folder = match self.active_page() {
-                Some((_, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
-                    Some(crate::views::Follow::session(&p.read(cx).view))
-                }
-                // An explicit socket can be forwarded. Keep its local project
-                // directory and never look up a remote PID on this machine.
-                Some(_) => None,
-                None => Some(crate::views::Follow::Fixed),
-            };
+    pub(super) fn files_folder(&self, cx: &gpui::App) -> Option<crate::views::Follow> {
+        match self.active_page() {
+            Some((_, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
+                Some(crate::views::Follow::session(&p.read(cx).view))
+            }
+            // An explicit socket can be forwarded. Never look up a remote PID locally.
+            Some(_) => None,
+            None => Some(crate::views::Follow::Fixed),
         }
     }
 
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.launcher = Default::default();
         cx.notify();
-        self.prepare_files(&self.builtin(Kind::Files), cx);
-        let added = self.default_sidebar();
+        let added = self.default_sidebar(Some(cx));
         if self.existing(Kind::Git).is_none() {
             // Git opened on its own belongs at the bottom. The sidebar shortcut
             // stacks it with Files and Sessions without moving any existing tools.
-            let git = self.builtin(Kind::Git);
+            let git = Item::Builtin(Kind::Git, 0).fresh();
             let left = &mut self.docks.slots[Side::Left as usize];
             let selected = left.active().cloned();
             left.insert(git, None);
@@ -617,21 +610,26 @@ impl Tabs {
             })
     }
 
-    pub(super) fn default_sidebar(&mut self) -> bool {
-        let add_sessions = self.session_ids().is_empty();
-        let add_files = self.existing(Kind::Files).is_none();
-        let files = self.builtin(Kind::Files);
-        if add_files {
-            self.docks.display(files.clone());
+    pub(super) fn default_sidebar(&mut self, launcher: Option<&gpui::App>) -> bool {
+        let add_sessions = self.session_ids().next().is_none();
+        let files = self
+            .existing(Kind::Files)
+            .is_none()
+            .then(|| Item::Builtin(Kind::Files, 0).fresh());
+        if let Some(item) = &files {
+            self.docks.initial_folder = launcher.and_then(|cx| self.files_folder(cx));
+            self.docks.display(item.clone());
         }
         if add_sessions {
             self.display_sessions();
+            if let Some(item) = files {
+                self.docks.display(item);
+            }
+            return true;
         }
-        if add_files && add_sessions {
-            self.docks.display(files);
-        }
-        add_sessions || add_files
+        files.is_some()
     }
+
     pub(super) fn display_sessions(&mut self) {
         self.docks.display(self.session_item());
     }
@@ -960,10 +958,10 @@ impl Tabs {
             Item::Inbox => body.child(self.render_inbox(cx)),
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
-            Item::Builtin(kind, _) => body.child(
+            Item::Builtin(..) => body.child(
                 self.docks.panes[item]
                     .view
-                    .update(cx, |v, cx| v.render_view(*kind, cx)),
+                    .update(cx, |v, cx| v.render_view(cx)),
             ),
         };
         let clicked = item.clone();
@@ -991,8 +989,8 @@ impl Tabs {
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
             Item::Builtin(Kind::Files, _) => w.focus(&self.docks.panes[item].focus, cx),
-            Item::Builtin(kind @ Kind::Editor, _) => {
-                if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus(*kind) {
+            Item::Builtin(Kind::Editor, _) => {
+                if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
                     w.focus(&focus, cx);
                 }
             }

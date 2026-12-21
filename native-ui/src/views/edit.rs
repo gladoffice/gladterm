@@ -196,13 +196,13 @@ impl Page {
 
 impl Views {
     pub(super) fn editing_text(&self) -> bool {
-        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit)))
+        matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit)))
             if matches!(edit.buffer, Buffer::Code(_)) && !(self.show_preview && edit.inspection.is_some()))
     }
 
     // Reuse the pending page's focus so a late disk read cannot steal focus back.
-    pub(crate) fn editor_focus(&self, kind: Kind) -> Option<FocusHandle> {
-        if kind != Kind::Editor {
+    pub(crate) fn editor_focus(&self) -> Option<FocusHandle> {
+        if self.kind != Kind::Editor {
             return None;
         }
         Some(if self.file.is_some() {
@@ -217,7 +217,7 @@ impl Views {
             .min_h(px(50.))
             .border_b_1()
             .child(self.file_address(cx));
-        let Some(state) = self.pages.get(&Kind::Editor) else {
+        let Some(state) = self.page.as_ref() else {
             return bar;
         };
         if let Load::Ready(page) = state {
@@ -260,16 +260,14 @@ impl Views {
 
     // Navigation and file changes can clear the page at any time.
     pub(super) fn editor_mut(&mut self) -> Option<&mut Edit> {
-        match self.pages.get_mut(&Kind::Editor) {
+        match self.page.as_mut() {
             Some(Load::Ready(Page::Editor(edit))) => Some(edit),
             _ => None,
         }
     }
 
     pub(crate) fn current_protected(&self, cx: &App) -> bool {
-        self.pages
-            .get(&Kind::Editor)
-            .is_some_and(|page| page.protected(cx))
+        self.page.as_ref().is_some_and(|page| page.protected(cx))
     }
 
     pub(crate) fn guard_edit(&mut self, cx: &mut Context<Self>) -> Option<Kind> {
@@ -287,11 +285,11 @@ impl Views {
     }
 
     pub(crate) fn current_saving(&self) -> bool {
-        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
+        matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit))) if edit.document.saving.get())
     }
 
     pub(crate) fn editor_error(&self) -> Option<&str> {
-        match self.pages.get(&Kind::Editor) {
+        match self.page.as_ref() {
             Some(Load::Ready(Page::Editor(edit))) => edit.error.as_deref(),
             _ => None,
         }

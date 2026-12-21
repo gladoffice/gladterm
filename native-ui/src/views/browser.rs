@@ -543,7 +543,7 @@ impl Views {
                 tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
                     |v, _, _, cx| {
                         v.notice = None;
-                        v.refresh(Kind::Files, cx);
+                        v.refresh(cx);
                     },
                 )),
             );

@@ -597,6 +597,7 @@ impl Foreground {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum End {
     Explicit,
     Running,
@@ -911,11 +912,15 @@ impl View {
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, Some(&self.instance)))
     }
-    pub fn end(&self) -> Result<Receiver<Response>, String> {
-        self.request(Command::End(End::Explicit))
-    }
-    pub fn end_running(&self) -> Result<Receiver<Response>, String> {
-        self.request(Command::End(End::Running))
+    pub fn end(&self, mode: End) -> impl Future<Output = Result<(), String>> + use<> {
+        let reply = self.request(Command::End(mode));
+        async move {
+            reply?
+                .recv()
+                .await
+                .map_err(|_| "Connection lost. Check the session list.")??;
+            Ok(())
+        }
     }
     pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {
         self.request(Command::Rename {

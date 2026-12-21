@@ -1,6 +1,6 @@
 //! A document has one disk baseline and at most one write in flight. Its GPUI
 //! views retain their own focus, viewport, selection, find bar and composition.
-use super::{Buffer, Draft, Edit, HexEditor, Inspection, Kind, Source, Views, data, navigate};
+use super::{Buffer, Draft, Edit, HexEditor, Inspection, Source, Views, data, navigate};
 use crate::views::{View, editor_views, filename};
 use gpui::{App, Context, Entity, EntityId, EventEmitter, FocusHandle, prelude::*};
 use std::{
@@ -206,7 +206,7 @@ impl Views {
             Update::Failed(message) => edit.error = Some(message.clone()),
             Update::Reload(view) => {
                 if active {
-                    self.load_page(Kind::Editor, view.clone(), cx);
+                    self.load_page(view.clone(), cx);
                 } else {
                     self.invalidate_parked(focus);
                 }
@@ -219,7 +219,7 @@ impl Views {
         if let Some(edit) = self.editor_mut() {
             edit.document.emit(Update::Reload(view), cx);
         } else {
-            self.load_page(Kind::Editor, view, cx);
+            self.load_page(view, cx);
         }
     }
 

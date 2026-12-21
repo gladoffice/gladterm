@@ -68,10 +68,8 @@ impl Tabs {
         // before opening it so the host can inherit the directory and workspace.
         let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
         let route = origin.as_ref().map_or(&self.primary, |o| &o.route).clone();
-        let follow = self
-            .active_page()
-            .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
-            .map(|(_, page)| crate::views::Follow::session(&page.read(cx).view));
+        let follow = matches!(action, Open::Tool(Item::Builtin(Kind::Files, _)))
+            .then(|| self.files_folder(cx).unwrap_or_default());
         let options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
         let task = cx.open_window(options, move |w, cx| {
             cx.new(|cx| Self::blank(route, project, true, w, cx))
@@ -99,13 +97,7 @@ impl Tabs {
                         cx,
                     ),
                     Open::Tool(item) => {
-                        if matches!(item, Item::Builtin(Kind::Files, _))
-                            && let Some(mode) = follow
-                        {
-                            dest.docks.initial_folder = Some(mode);
-                        } else {
-                            dest.prepare_files(&item, cx);
-                        }
+                        dest.docks.initial_folder = follow;
                         dest.launch_tool(item, None, w, cx);
                     }
                     Open::Move(src, whole) => {

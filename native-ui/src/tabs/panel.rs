@@ -292,7 +292,7 @@ impl Tabs {
     pub(super) fn sync_sessions(&mut self, cx: &mut Context<Self>) {
         // A selected tool has no PTY to supply the daemon instance for Inbox.
         let inbox = self.active_page().is_none() && self.has_inbox();
-        let ids = self.session_ids();
+        let ids: Vec<_> = self.session_ids().collect();
         if ids.is_empty() && !inbox {
             self.sessions = None;
             self.session_load = None;
@@ -531,7 +531,8 @@ impl Tabs {
                 list,
                 error,
             });
-            self.sync_session_pickers(&self.session_ids(), cx);
+            let ids: Vec<_> = self.session_ids().collect();
+            self.sync_session_pickers(&ids, cx);
             self.sync_board(cx);
         }
         Ok(())

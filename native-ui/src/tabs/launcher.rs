@@ -286,8 +286,10 @@ impl Tabs {
                     .child(item.icon(21.))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         let item = item.fresh();
-                        if selected != Destination::Window {
-                            tabs.prepare_files(&item, cx);
+                        if selected != Destination::Window
+                            && matches!(item, Item::Builtin(Kind::Files, _))
+                        {
+                            tabs.docks.initial_folder = tabs.files_folder(cx);
                         }
                         match selected {
                             Destination::Window => tabs.new_tool_window(item.clone(), w, cx),

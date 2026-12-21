@@ -31,16 +31,15 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         // Keep the original channels. Never reacquire a session by its numeric ID.
+        let (targets, mode) = match targets {
+            Some(live) => (live, wire::End::Running),
+            None => (&keys, wire::End::Explicit),
+        };
         let requests: Vec<_> = self
-            .closing_sessions(targets.unwrap_or(&keys))
+            .closing_sessions(targets)
             .map(|(key, page)| {
                 let page = page.read(cx);
-                let request = if targets.is_some() {
-                    page.view.end_running()
-                } else {
-                    page.view.end()
-                };
-                (*key, session_label(page), request)
+                (*key, session_label(page), page.view.end(mode))
             })
             .collect();
         let detached = background.map(|group| {
@@ -61,15 +60,8 @@ impl Tabs {
             let mut ended = HashSet::new();
             let mut failed = Vec::new();
             for (key, label, request) in requests {
-                let result = match request {
-                    Ok(rx) => rx
-                        .recv()
-                        .await
-                        .unwrap_or_else(|_| Err("Connection lost. Check the session list.".into())),
-                    Err(reason) => Err(reason),
-                };
-                match result {
-                    Ok(_) => {
+                match request.await {
+                    Ok(()) => {
                         ended.insert(key);
                     }
                     Err(reason) => failed.push(format!("{label} · {}", tr(&reason))),

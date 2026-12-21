@@ -4,7 +4,7 @@ mod status;
 pub(super) use status::Status;
 
 use super::{
-    Entry, Kind, Views, data, editor_views, files_views, process,
+    Entry, Views, data, editor_views, files_views, process,
     transfer::{Clip, Relocation},
 };
 use crate::platform::files::watch;
@@ -47,7 +47,7 @@ impl Views {
     }
 
     pub(super) fn sync_watches(&mut self, cx: &mut Context<Self>) {
-        if !self.visible.contains(&Kind::Files) {
+        if !self.visible {
             return;
         }
         let monitor = self.monitor.get_or_insert_with(|| {
@@ -131,7 +131,7 @@ impl Views {
     }
 
     pub(super) fn refresh_folders(&mut self, folders: &HashSet<&Path>, cx: &mut Context<Self>) {
-        if self.visible.contains(&Kind::Files) {
+        if self.visible {
             for &path in folders {
                 if self.dirs.contains_key(path) {
                     self.scan(path.to_owned(), cx);

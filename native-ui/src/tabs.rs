@@ -170,7 +170,7 @@ impl Tabs {
         match first {
             Some(session) => {
                 if temporary && cx.global::<crate::theme::Preferences>().default_sidebar {
-                    tabs.default_sidebar();
+                    tabs.default_sidebar(None);
                 }
                 tabs.add(
                     tabs.primary.clone(),

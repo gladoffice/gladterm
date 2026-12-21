@@ -1,9 +1,6 @@
 //! Hold the requested operation until the editor is safe to leave.
 use super::{Panel, Tabs, msg, tr};
-use crate::{
-    theme::Theme,
-    views::{Kind, Views},
-};
+use crate::{theme::Theme, views::Views};
 use gpui::{
     Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Window, div,
     prelude::*, rgb,
@@ -68,7 +65,7 @@ impl Tabs {
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let document = view.read(cx).editor_focus(Kind::Editor).unwrap();
+        let document = view.read(cx).editor_focus().unwrap();
         self.prompt_document(vec![(view.clone(), document)], Box::new(next), w, cx);
     }
 

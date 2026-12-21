@@ -1,6 +1,6 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{
-    Entry, Kind, UiColors, Views, button, data, editor_views, files_views, git, git_views, msg,
+    Entry, UiColors, Views, button, data, editor_views, files_views, git, git_views, msg,
     multi::{self, Batch},
     note, tr,
 };
@@ -473,14 +473,12 @@ impl Views {
     fn refresh_worktrees(affected: &HashSet<&Path>, cx: &mut App) {
         for git in git_views(cx) {
             let view = git.read(cx);
-            if view.visible.contains(&Kind::Git)
-                && affected.iter().any(|path| path.starts_with(&view.root))
-            {
+            if view.visible && affected.iter().any(|path| path.starts_with(&view.root)) {
                 git.update(cx, |v, cx| {
                     if v.git_panel.source_open() {
                         v.refresh_git_source(cx);
                     } else if v.git == git::Mode::Worktree {
-                        v.refresh(Kind::Git, cx);
+                        v.refresh(cx);
                     }
                 });
             }

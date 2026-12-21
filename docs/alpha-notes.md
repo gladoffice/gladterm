@@ -80,7 +80,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 ## Known limits
 
 - Existing aliases or functions take precedence. Options, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
-- Desktop builds since dev.4 cannot use **End sessions** in the close dialog with a daemon older than dev.4. Choose **Keep running** and manage individual sessions in **Sessions** until you can stop the old service.
+- In the published dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**.
 - A session survives only while its daemon runs. Rebooting ends sessions. The layout file cannot restart an exited program or recover unsaved drafts.
 - The published dev.6 packages use Lucide symbols for third-party agents and file categories. Install shells and agent CLIs separately. Additional scripts and emoji may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
 

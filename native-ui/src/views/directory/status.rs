@@ -3,7 +3,7 @@
 use crate::{
     platform::process,
     theme::{Color, UiColors},
-    views::{Kind, Views, data::git::status, editor_views, files_views},
+    views::{Views, data::git::status, editor_views, files_views},
 };
 use gpui::{App, AppContext, Context, Div, Task, div, prelude::*, rgb};
 use std::{path::Path, time::Duration};
@@ -62,7 +62,7 @@ impl Views {
     }
 
     pub(in crate::views) fn queue_status(&mut self, cx: &mut Context<Self>) {
-        if !self.visible.contains(&Kind::Files) {
+        if !self.visible {
             return;
         }
         let root = self.root.clone();

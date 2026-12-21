@@ -206,7 +206,7 @@ impl Views {
 
     pub(crate) fn editor_composing(&self, cx: &App) -> bool {
         self.nav.file_address.read(cx).canceling_composition()
-            || matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
+            || matches!(self.page.as_ref(), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
     }
 
     pub(super) fn file_address_key(
@@ -505,7 +505,7 @@ impl Views {
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
         self.set_folder(folder.root, visit, cx);
-        if self.visible.contains(&Kind::Files) {
+        if self.visible && self.kind == Kind::Files {
             self.expand(self.root.clone(), cx);
         }
         if let Some(path) = folder.file {
@@ -525,10 +525,6 @@ impl Views {
             self.root = root;
             self.selection = None;
             self.restore_file_address(cx);
-            self.file_scope = false;
-            self.git = super::git::Mode::History;
-            self.git_panel = Default::default();
-            self.pages.remove(&Kind::Git);
         }
         self.restore_address(cx);
         self.clear_dirs();

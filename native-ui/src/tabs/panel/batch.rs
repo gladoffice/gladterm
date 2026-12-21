@@ -116,16 +116,13 @@ impl Tabs {
         let Sessions { route, list, .. } = self.sessions.as_ref().unwrap();
         let route = route.clone();
         let instance = list.instance.clone();
-        let (attach, ids) = match action {
-            Confirm::Attach(ids) => (true, ids),
-            Confirm::EndAll(targets) => (false, targets.end),
-            Confirm::End(i) => (false, vec![list.entries[i].id]),
-        };
-        if attach {
-            self.present(Panel::Busy, w, cx);
-            self.attach_sessions(route, instance, ids, w, cx);
-        } else {
-            self.end_sessions(route, instance, ids, w, cx);
+        match action {
+            Confirm::Attach(ids) => {
+                self.present(Panel::Busy, w, cx);
+                self.attach_sessions(route, instance, ids, w, cx);
+            }
+            Confirm::EndAll(targets) => self.end_sessions(route, instance, targets.end, w, cx),
+            Confirm::End(i) => self.end_sessions(route, instance, vec![list.entries[i].id], w, cx),
         }
     }
 
@@ -219,7 +216,7 @@ impl Tabs {
             .map(|id| {
                 let attached = self.session_index(&route, &instance, id, cx).map(|i| {
                     let (key, page) = &self.pages[i];
-                    (*key, page.read(cx).view.end())
+                    (*key, page.read(cx).view.end(wire::End::Explicit))
                 });
                 (id, attached)
             })
@@ -230,21 +227,14 @@ impl Tabs {
             let (path, instance) = (path.as_str(), instance.as_str());
             stream::iter(commands)
                 .map(|(id, attached)| async move {
-                    let result = async {
-                        if let Some((key, done)) = attached {
-                            done?
-                                .recv()
-                                .await
-                                .map_err(|_| "Connection lost. Check the session list.")??;
-                            Ok::<_, String>(Some(key))
-                        } else {
-                            wire::Session::end_detached(path, instance, id, wire::End::Explicit)
-                                .await
-                                .map_err(|e| e.to_string())?;
-                            Ok(None)
-                        }
-                    }
-                    .await;
+                    let result = if let Some((key, done)) = attached {
+                        done.await.map(|()| Some(key))
+                    } else {
+                        wire::Session::end_detached(path, instance, id, wire::End::Explicit)
+                            .await
+                            .map(|()| None)
+                            .map_err(|e| e.to_string())
+                    };
                     (id, result)
                 })
                 .buffered(8)

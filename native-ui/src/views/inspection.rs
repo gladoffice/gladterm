@@ -68,7 +68,7 @@ impl Inspection {
                         "archive-entries",
                         entries.len(),
                         cx.processor(move |views, range: std::ops::Range<usize>, _, _| {
-                            let Some(Load::Ready(page)) = views.pages.get(&Kind::Editor) else {
+                            let Some(Load::Ready(page)) = views.page.as_ref() else {
                                 return Vec::new();
                             };
                             let Some(Self::Archive(entries)) = page.inspection() else {
@@ -117,7 +117,7 @@ impl Inspection {
                 if total > 1 {
                     let turn = |target| {
                         cx.listener(move |views: &mut Views, _, _, cx| {
-                            views.load_page(Kind::Editor, View::Pdf(target), cx)
+                            views.load_page(View::Pdf(target), cx)
                         })
                     };
                     header = header
@@ -211,7 +211,7 @@ fn page_number(
                             return;
                         };
                         if target != page {
-                            v.load_page(Kind::Editor, View::Pdf(target), cx);
+                            v.load_page(View::Pdf(target), cx);
                         }
                     }
                     "escape" => cx.stop_propagation(),

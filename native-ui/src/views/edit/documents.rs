@@ -66,7 +66,7 @@ impl Views {
             }
         };
         if let Some(path) = &self.file
-            && let Some(Load::Ready(Page::Editor(edit))) = self.pages.get(&Kind::Editor)
+            && let Some(Load::Ready(Page::Editor(edit))) = self.page.as_ref()
         {
             add(path, edit);
         }
@@ -197,7 +197,7 @@ impl Views {
 
     pub(super) fn document_at(&self, path: &Path) -> Option<&Edit> {
         if self.file.as_deref() == Some(path) {
-            match self.pages.get(&Kind::Editor) {
+            match self.page.as_ref() {
                 Some(Load::Ready(Page::Editor(edit))) => Some(edit),
                 _ => None,
             }
@@ -223,7 +223,7 @@ impl Views {
         }
         let Some(path) = self.file.take() else { return };
         // A pending load belongs to the active editor. It restarts on demand.
-        let page = match self.pages.remove(&Kind::Editor) {
+        let page = match self.page.take() {
             Some(Load::Ready(mut page)) => {
                 if let Page::Editor(edit) = &mut page {
                     edit.dismiss_popups();
@@ -254,7 +254,7 @@ impl Views {
         self.show_preview = tab.show_preview;
         self.viewport = tab.viewport;
         if let Some(page) = tab.page {
-            self.pages.insert(Kind::Editor, Load::Ready(page));
+            self.page = Some(Load::Ready(page));
         }
     }
 
@@ -264,13 +264,6 @@ impl Views {
         }
         self.restore_file_address(cx);
         self.documents.scroll.scroll_to_item(self.documents.active);
-        if self.file_scope {
-            self.file_scope = self
-                .file
-                .as_ref()
-                .is_some_and(|p| p.starts_with(&self.root));
-            self.reset_git();
-        }
         self.load_visible(cx);
     }
 
@@ -334,7 +327,7 @@ impl Views {
             self.restore_file_address(cx);
         }
         self.documents.location = location;
-        if matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(_))) {
+        if matches!(self.page.as_ref(), Some(Load::Ready(_))) {
             self.jump_to_location(cx);
         }
     }
@@ -396,14 +389,14 @@ impl Views {
             }
             self.close_document(cx);
         }
-        w.focus(&self.editor_focus(Kind::Editor).unwrap(), cx);
+        w.focus(&self.editor_focus().unwrap(), cx);
     }
 
     pub(crate) fn close_document(&mut self, cx: &mut Context<Self>) {
         if self.documents.preview == self.file {
             self.documents.preview = None;
         }
-        self.pages.remove(&Kind::Editor);
+        self.page = None;
         if let Some(path) = self.file.take() {
             self.remember_closed(self.documents.root.clone(), path);
         }
@@ -417,12 +410,12 @@ impl Views {
     }
 
     pub(crate) fn discard_editor(&mut self, cx: &mut Context<Self>) {
-        self.pages.remove(&Kind::Editor);
+        self.page = None;
         self.documents.others.clear();
         self.documents.active = 0;
         self.documents.preview.clone_from(&self.file);
         self.documents.location = None;
-        cx.notify();
+        self.load_visible(cx);
     }
 
     pub(in crate::views) fn move_documents(

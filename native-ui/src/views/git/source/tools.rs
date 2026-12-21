@@ -203,7 +203,7 @@ impl Views {
         self.git_panel.clear();
         self.file_scope = false;
         self.git = Mode::History;
-        self.pages.insert(Kind::Git, Load::Message(String::new()));
+        self.page = Some(Load::Message(String::new()));
         let root = self.root.clone();
         let file = path.clone();
         let cancel = process::CancelOnDrop::default();

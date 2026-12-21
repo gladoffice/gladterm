@@ -144,8 +144,9 @@ pub(crate) struct Views {
     selected_info: Option<directory::Selected>,
     tree: Vec<(usize, Arc<Entry>)>,
     tree_scroll: UniformListScrollHandle,
-    visible: Vec<Kind>,
-    pages: HashMap<Kind, Load<Page>>,
+    kind: Kind,
+    visible: bool,
+    page: Option<Load<Page>>,
     file_scope: bool,
     git: git::Mode,
     git_panel: git::Panel,
@@ -155,6 +156,7 @@ impl EventEmitter<Kind> for Views {}
 
 impl Views {
     pub(crate) fn new(
+        kind: Kind,
         root: PathBuf,
         local_service: Option<String>,
         cx: &mut Context<Self>,
@@ -181,8 +183,9 @@ impl Views {
             selected_info: None,
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
-            visible: vec![],
-            pages: HashMap::new(),
+            kind,
+            visible: false,
+            page: None,
             file_scope: false,
             git: git::Mode::History,
             git_panel: Default::default(),
@@ -201,42 +204,36 @@ impl Views {
         );
     }
 
-    pub(crate) fn set_visible(&mut self, visible: &[Kind], cx: &mut Context<Self>) {
-        if !visible.contains(&Kind::Files) {
-            self.menu = None;
-            self.monitor = None;
-            self.file_status = Default::default();
+    pub(crate) fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible == visible {
+            return;
         }
-        if !visible.contains(&Kind::Git) && !self.git_panel.source_open() {
-            self.git_panel = Default::default();
+        self.visible = visible;
+        if !visible {
+            match self.kind {
+                Kind::Files => {
+                    self.menu = None;
+                    self.monitor = None;
+                    self.file_status = Default::default();
+                }
+                Kind::Git if !self.git_panel.source_open() => {
+                    self.git_panel = Default::default();
+                    self.page = None;
+                }
+                _ => {}
+            }
         }
-        self.visible = visible.to_vec();
-        self.pages.retain(|kind, _| {
-            *kind == Kind::Editor
-                || visible.contains(kind)
-                || (*kind == Kind::Git && self.git_panel.source_open())
-        });
         self.load_visible(cx);
     }
 
     fn load_visible(&mut self, cx: &mut Context<Self>) {
-        for kind in self.visible.clone() {
-            if kind == Kind::Files {
-                if self.dirs.is_empty() {
-                    self.expand(self.root.clone(), cx);
-                } else if self.monitor.is_none() {
-                    self.sync_watches(cx);
-                }
-            } else if !self.pages.contains_key(&kind) {
-                self.load_page(
-                    kind,
-                    if kind == Kind::Git {
-                        self.git.view()
-                    } else {
-                        View::Code
-                    },
-                    cx,
-                );
+        if self.visible {
+            match self.kind {
+                Kind::Files if self.dirs.is_empty() => self.expand(self.root.clone(), cx),
+                Kind::Files if self.monitor.is_none() => self.sync_watches(cx),
+                Kind::Git if self.page.is_none() => self.load_page(self.git.view(), cx),
+                Kind::Editor if self.page.is_none() => self.load_page(View::Code, cx),
+                _ => {}
             }
         }
         cx.notify();
@@ -281,15 +278,11 @@ impl Views {
     }
 
     fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if self.visible.contains(&Kind::Editor) {
+        if self.kind == Kind::Editor {
             self.open_location(self.root.clone(), path, None, 0, cx);
         } else {
             self.request_file(path, false, cx);
         }
-    }
-
-    fn open_pinned(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.request_file(path, true, cx);
     }
 
     fn request_file(&mut self, path: PathBuf, pinned: bool, cx: &mut Context<Self>) {
@@ -325,7 +318,8 @@ impl Views {
         }
     }
 
-    fn load_page(&mut self, kind: Kind, view: View, cx: &mut Context<Self>) {
+    fn load_page(&mut self, view: View, cx: &mut Context<Self>) {
+        let kind = self.kind;
         if kind == Kind::Editor {
             if matches!(view, View::Pdf(_)) {
                 self.viewport.scroll = Default::default();
@@ -382,21 +376,21 @@ impl Views {
                     }
                     Err(error) => Load::Message(error),
                 };
-                views.pages.insert(kind, state);
+                views.page = Some(state);
                 if kind == Kind::Editor {
                     views.jump_to_location(cx);
                 }
                 cx.notify();
             });
         });
-        self.pages.insert(kind, Load::Pending { _task: task });
+        self.page = Some(Load::Pending { _task: task });
     }
 
-    fn refresh(&mut self, kind: Kind, cx: &mut Context<Self>) {
-        if kind == Kind::Files {
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.kind == Kind::Files {
             self.clear_dirs();
         }
-        self.pages.remove(&kind);
+        self.page = None;
         self.load_visible(cx);
     }
 
@@ -408,8 +402,8 @@ impl Views {
         cx.notify();
     }
 
-    fn toolbar(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
-        match kind {
+    fn toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        match self.kind {
             Kind::Files => self.browser_bar(ui, cx),
             Kind::Git => self.git_bar(ui, cx),
             Kind::Editor => self.editor_bar(ui, cx),
@@ -561,12 +555,12 @@ impl Views {
 
     fn page_row(
         &self,
-        kind: Kind,
         index: usize,
         page: &Preview,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
+        let kind = self.kind;
         let row = &page.doc.rows[index];
         let item = div()
             .id(("line", index))
@@ -627,7 +621,7 @@ impl Views {
             })
             .child(div().flex_none().child(content))
             .on_click(cx.listener(move |views, _, _, cx| {
-                if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
+                if let Some(Load::Ready(Page::Preview(page))) = views.page.as_mut()
                     && let Some(row) = page.doc.rows.get(index)
                 {
                     cx.write_to_clipboard(ClipboardItem::new_string(row.copy_text()));
@@ -637,9 +631,10 @@ impl Views {
             }))
     }
 
-    fn document(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
+    fn document(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let kind = self.kind;
         let pane = div().flex_1().min_h_0().flex().flex_col();
-        let state = self.pages.get(&kind);
+        let state = self.page.as_ref();
         if kind == Kind::Editor
             && self.show_preview
             && let Some(Load::Ready(page)) = state
@@ -664,18 +659,18 @@ impl Views {
             }
             Some(Load::Pending { .. }) => {
                 return pane
-                    .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
+                    .when_some(self.editor_focus(), |p, focus| p.track_focus(&focus))
                     .child(note(ui, tr("Loading…")));
             }
             Some(Load::Message(message)) => {
                 return pane
-                    .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
+                    .when_some(self.editor_focus(), |p, focus| p.track_focus(&focus))
                     .child(note(ui, message));
             }
             Some(Load::Ready(Page::Editor(edit))) => return edit.body(pane, ui, cx),
             Some(Load::Ready(Page::Preview(page))) => page,
         };
-        let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));
+        let pane = pane.when_some(self.editor_focus(), |p, focus| p.track_focus(&focus));
         let doc = &page.doc;
         if let Some(history) = &doc.history {
             return self.history_list(pane, page, history, ui, cx);
@@ -703,12 +698,10 @@ impl Views {
                 "content",
                 doc.rows.len(),
                 cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                    let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&kind) else {
+                    let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
                         return Vec::new();
                     };
-                    range
-                        .map(|i| views.page_row(kind, i, page, ui, cx))
-                        .collect()
+                    range.map(|i| views.page_row(i, page, ui, cx)).collect()
                 }),
             )
             .with_width_from_item(page.widest)
@@ -741,7 +734,8 @@ impl Views {
             )
     }
 
-    pub(crate) fn render_view(&mut self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let kind = self.kind;
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let background = if kind == Kind::Editor && self.editing_text() {
@@ -765,7 +759,7 @@ impl Views {
             .when(kind == Kind::Editor, |s| {
                 s.capture_key_down(cx.listener(Self::file_address_key))
             })
-            .child(self.toolbar(kind, ui, cx))
+            .child(self.toolbar(ui, cx))
             .when(kind == Kind::Editor, |s| {
                 s.children(self.document_tabs(ui, cx))
             })
@@ -785,10 +779,10 @@ impl Views {
             } else if kind == Kind::Git && self.git_panel.source_open() {
                 self.source_control(ui, cx)
             } else {
-                self.document(kind, ui, cx)
+                self.document(ui, cx)
             })
             .when(kind == Kind::Editor, |pane| {
-                if let Some(Load::Ready(page)) = self.pages.get(&kind)
+                if let Some(Load::Ready(page)) = self.page.as_ref()
                     && let Some(inspection::Inspection::Description(message)) = page.inspection()
                 {
                     pane.child(note(ui, message))

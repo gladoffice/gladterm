@@ -77,16 +77,14 @@ impl Tabs {
             .unwrap_or(Item::Sessions(0))
     }
 
-    pub(in crate::tabs) fn session_ids(&self) -> Vec<u64> {
-        self.items()
-            .filter_map(|i| {
-                if let Item::Sessions(id) = i {
-                    Some(*id)
-                } else {
-                    None
-                }
-            })
-            .collect()
+    pub(in crate::tabs) fn session_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.items().filter_map(|i| {
+            if let Item::Sessions(id) = i {
+                Some(*id)
+            } else {
+                None
+            }
+        })
     }
 
     pub(in crate::tabs) fn touch_tool(&mut self, item: &Item) {
@@ -172,7 +170,7 @@ impl Tabs {
             .and_then(|i| self.editor(&i))
             .and_then(|v| v.read(cx).file().map(PathBuf::from));
         let view = cx.new(|cx| {
-            let mut view = Views::new(root, local, cx);
+            let mut view = Views::new(kind, root, local, cx);
             if let Some((_, paths)) = tree {
                 view.restore_folders(paths);
             }
@@ -371,14 +369,8 @@ impl Tabs {
             .chain(self.local_visible())
             .collect();
         for (item, pane) in &self.docks.panes {
-            if let Item::Builtin(kind, _) = item {
-                let kinds = if visible.contains(&item) {
-                    std::slice::from_ref(kind)
-                } else {
-                    &[]
-                };
-                pane.view.update(cx, |v, cx| v.set_visible(kinds, cx));
-            }
+            let shown = visible.contains(&item);
+            pane.view.update(cx, |v, cx| v.set_visible(shown, cx));
         }
     }
 }

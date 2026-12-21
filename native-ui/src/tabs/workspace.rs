@@ -257,7 +257,7 @@ impl Tabs {
         self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
         if sidebar {
-            self.default_sidebar();
+            self.default_sidebar(None);
         }
         if let Some(id) = keep {
             self.select_view(id, w, cx);
@@ -412,7 +412,7 @@ impl Tabs {
                     Ok((_, Some(saved))) => saved,
                     Ok((instance, None)) => {
                         if cx.global::<Preferences>().default_sidebar {
-                            this.default_sidebar();
+                            this.default_sidebar(None);
                         }
                         return this.connect(None, Placement::First(instance), window, cx);
                     }

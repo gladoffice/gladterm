@@ -43,7 +43,7 @@ impl Tabs {
         } else {
             self.session_route(cx)
         };
-        if self.session_ids().is_empty() {
+        if self.session_ids().next().is_none() {
             for other in cx.windows().iter().filter_map(|h| h.downcast::<Tabs>()) {
                 if other.window_id() == w.window_handle().window_id() {
                     continue;
@@ -51,7 +51,7 @@ impl Tabs {
                 let Ok(tabs) = other.read(cx) else { continue };
                 if tabs.panel.is_none()
                     && tabs.dialog.is_none()
-                    && !tabs.session_ids().is_empty()
+                    && tabs.session_ids().next().is_some()
                     && tabs.sessions.as_ref().is_some_and(|s| s.route == route)
                     && other
                         .update(cx, |tabs, window, cx| {

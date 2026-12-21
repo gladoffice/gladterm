@@ -58,7 +58,7 @@ impl Views {
         self.git_panel.clear();
         self.file_scope = false;
         self.git = Mode::History;
-        self.pages.insert(Kind::Git, Load::Message(String::new()));
+        self.page = Some(Load::Message(String::new()));
         self.git_panel.source = Some(Box::default());
         self.git_panel
             .draft
@@ -70,7 +70,7 @@ impl Views {
         if let Some(source) = &mut self.git_panel.source
             && (source.patch.take().is_some() || source.branches.take().is_some())
         {
-            self.pages.insert(Kind::Git, Load::Message(String::new()));
+            self.page = Some(Load::Message(String::new()));
             source.hunks = None;
             self.git_panel.files = false;
             cx.notify();
@@ -141,11 +141,11 @@ impl Views {
                     }
                     Err(error) => Load::Message(error),
                 };
-                v.pages.insert(Kind::Git, page);
+                v.page = Some(page);
                 cx.notify();
             });
         });
-        self.pages.insert(Kind::Git, Load::Pending { _task: task });
+        self.page = Some(Load::Pending { _task: task });
         cx.notify();
     }
 
@@ -261,9 +261,9 @@ impl Views {
                                 git.update(cx, |v, cx| {
                                     if v.git_panel.source_open() {
                                         v.refresh_git_source(cx);
-                                    } else if v.visible.contains(&Kind::Git) {
+                                    } else if v.visible {
                                         v.git_panel.clear();
-                                        v.refresh(Kind::Git, cx);
+                                        v.refresh(cx);
                                     }
                                 });
                             }
@@ -319,7 +319,7 @@ impl Views {
                 .items
                 .first()
                 .is_some_and(|item| item.group != Group::Conflicts)
-                && matches!(self.pages.get(&Kind::Git), Some(Load::Ready(_)))
+                && matches!(self.page.as_ref(), Some(Load::Ready(_)))
             {
                 bar.child(stage_button(index, repo.items[index].group, ui, cx))
             } else {
@@ -342,7 +342,7 @@ impl Views {
             return self.branch_page(branches, ui, cx);
         }
         if source.patch.is_some() {
-            return self.document(Kind::Git, ui, cx);
+            return self.document(ui, cx);
         }
         let mut content = div().flex_1().min_h_0().flex().flex_col();
         let Some(repo) = &source.repo else {

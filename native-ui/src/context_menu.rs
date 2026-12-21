@@ -246,7 +246,7 @@ impl Menu {
     }
 }
 
-impl<C: Copy + 'static> Actions<C> {
+impl<C: Clone + 'static> Actions<C> {
     pub(crate) fn new(position: Point<Pixels>, items: Vec<Entry<C>>) -> Self {
         let mut menu = Self {
             position,
@@ -302,14 +302,14 @@ impl<C: Copy + 'static> Actions<C> {
             && key == "enter"
             && let Some(i) = self.cursor
         {
-            return Some(self.items[i].command);
+            return Some(self.items[i].command.clone());
         }
         if let Some(item) = self
             .items
             .iter()
             .find(|item| matches_shortcut(e, item.shortcut, cx))
         {
-            return item.command.map(Some);
+            return item.command.clone().map(Some);
         }
         if !plain {
             return None;
@@ -364,8 +364,8 @@ impl<C: Copy + 'static> Actions<C> {
             .id(("menu-command", i))
             .when(item.danger, |s| s.text_color(rgb(ui.error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
-            .when_some(item.command, |s, action| {
-                s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action), w, cx)))
+            .when_some(item.command.clone(), |s, action| {
+                s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action.clone()), w, cx)))
             });
             // The divider belongs to the following row, so keyboard and scroll
             // indexes always refer to commands, never to the separators.

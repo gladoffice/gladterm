@@ -1,13 +1,11 @@
-//! Follow the foreground process of one local pane. A page key survives tab
-//! reordering and cannot accidentally select a new session with a reused ID.
+//! Follow a local PTY by service instance and session number, independently of its tabs.
 use super::{Item, Kind, Panel, Tabs, Views, tr};
 use crate::{Client, Foreground, Mode, grid, platform, views::Follow};
 use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
 use std::{io::Write, path::Path, time::Duration};
 
 pub(super) struct Subscription {
-    mode: Follow,
-    key: Option<u64>,
+    source: Follow,
     _task: Task<()>,
 }
 
@@ -23,66 +21,68 @@ impl Tabs {
     }
 
     pub(super) fn sync_follow(&mut self, views: &Entity<Views>, cx: &mut Context<Self>) {
-        let mode = views.read(cx).follow;
-        let visible = self.tool_visible(&Item::Builtin(Kind::Files));
-        if !visible || mode == Follow::Fixed {
+        let mode = &views.read(cx).follow;
+        if !self.tool_visible(&Item::Builtin(Kind::Files))
+            || matches!(mode, Follow::Fixed | Follow::Closed)
+        {
             self.docks.following = None;
             return;
         }
-        let source = match mode {
-            Follow::Fixed => None,
-            Follow::Active => self.file_terminal(),
-            Follow::Session(id) => self.pages.iter().find(|(key, _)| id == *key),
-        }
-        .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
-        .map(|(key, page)| (*key, page.downgrade()))
-        .or_else(|| {
-            self.docks
-                .linked
-                .clone()
-                .filter(|(key, _)| mode == Follow::Session(*key))
-        });
-        let key = source.as_ref().map(|(key, _)| *key);
+        let source = if *mode == Follow::Active {
+            self.file_terminal()
+                .map(|(_, page)| page.read(cx))
+                .filter(|page| page.route.host().is_none())
+                .map_or(Follow::Active, |page| Follow::session(&page.view))
+        } else {
+            mode.clone()
+        };
         if self
             .docks
             .following
             .as_ref()
-            .is_some_and(|s| s.mode == mode && s.key == key)
+            .is_some_and(|s| s.source == source)
         {
             return;
         }
+        let socket = views.read(cx).local_service.clone();
         let views = views.clone();
+        let selected = source.clone();
         let task = cx.spawn(async move |_, cx| {
-            let Some((_, page)) = source else {
-                views.update(cx, |v, cx| v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx));
+            let (Some(socket), Follow::Session { instance, id }) = (socket, selected) else {
+                views.update(cx, |v, cx| {
+                    let error = tr("Choose a local terminal to follow.");
+                    v.follow_directory(Err(error.into()), cx);
+                });
                 return;
             };
-            let mut last = None;
-            loop {
-                let Ok(request) = page.read_with(cx, |p, _| p.view.foreground()) else {
-                    views.update(cx,|v,cx| {
-                        v.terminals.retain(|(id,_)|mode!=Follow::Session(*id));
-                        v.follow_directory(Err(tr("Choose a local terminal to follow.").into()),cx);
-                    });
-                    break
-                };
-                let group = match request {
-                    Ok(rx) => rx.recv().await.ok().and_then(Result::ok).and_then(|r| r.target).map(|t| t.group),
-                    Err(_) => None,
-                };
-                let path = cx.background_spawn(async move {
-                    group.and_then(|pid| platform::process::working_directory(pid).ok())
-                }).await;
-                if last.as_ref() != Some(&path) {
-                    last = Some(path.clone());
-                    views.update(cx, |v, cx| v.follow_directory(path.ok_or_else(|| tr("Cannot read the working folder. Choose a running local terminal.").into()), cx));
+            if let Ok(mut reader) = crate::wire::FolderSource::open(&socket, &instance, id).await {
+                let mut last = None;
+                while let Ok(group) = reader.group().await {
+                    let path = cx
+                        .background_spawn(async move {
+                            group.and_then(|pid| platform::process::working_directory(pid).ok())
+                        })
+                        .await;
+                    if last.as_ref() != Some(&path) {
+                        last = Some(path.clone());
+                        views.update(cx, |v, cx| {
+                            let unavailable =
+                                "Cannot read the working folder. Choose a running local terminal.";
+                            v.follow_directory(path.ok_or_else(|| tr(unavailable).into()), cx);
+                        });
+                    }
+                    async_io::Timer::after(Duration::from_secs(1)).await;
                 }
-                async_io::Timer::after(Duration::from_secs(1)).await;
             }
+            views.update(cx, |v, cx| {
+                if matches!(v.follow, Follow::Session { .. }) {
+                    v.follow = Follow::Closed;
+                }
+                v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx);
+            });
         });
         self.docks.following = Some(Subscription {
-            mode,
-            key,
+            source,
             _task: task,
         });
     }

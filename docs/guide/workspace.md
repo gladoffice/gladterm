@@ -164,8 +164,10 @@ When you use **New pane** to open Files from a local terminal, the tree follows 
 | Mode | Behavior |
 |---|---|
 | **Fixed folder** | Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
-| **Active terminal** | Follow the foreground process of the selected local pane. |
-| **Session** | Keep following one local pane when you switch to another. Select a different source if you close that pane. |
+| **Active terminal** | Follow the selected local terminal in this window as you switch tabs or splits. |
+| **Session** | Choose any running session on the same local service by number, including sessions in other windows and detached sessions. Files keeps following it until the session ends or you change the source. |
+
+Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.
 
 On Linux, follow mode checks the foreground process group's working directory once a second while Files is visible. This can follow Claude Code or Codex when the process itself changes directories. A command in a tool subprocess may use a different directory without changing the agent's own working directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. Use the remote shell to browse remote files. Follow only trusted projects, particularly with Git views open. Open editor documents keep their own paths when Files changes folders.
 

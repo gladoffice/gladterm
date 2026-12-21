@@ -50,7 +50,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog or search panel to see the live panes behind it.
 
-- Click **+** for a new shell tab. Click **New pane** to add **Files** and **Sessions** to the left dock. It opens only the missing tools. When both open together, Files comes first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`.
+- Click **+** for a new shell tab. Click **New pane** to add **Files** and **Sessions** to the left dock. It opens only the missing tools. When both open together, Files comes first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
 - Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Tools can also stay pinned to the left, right or bottom across tabs. **Esc** cancels.
 
 | Default shortcut | What you can do |

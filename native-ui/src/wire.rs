@@ -487,14 +487,25 @@ pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview:
 
 impl SessionList {
     pub async fn load(path: &str) -> io::Result<Self> {
+        Self::fetch(path, true).await
+    }
+
+    pub(crate) async fn brief(path: &str) -> io::Result<Self> {
+        Self::fetch(path, false).await
+    }
+
+    async fn fetch(path: &str, agents: bool) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Reply {
             instance: String,
             sessions: Vec<Entry>,
         }
         let mut control = Connection::open(path).await?;
-        let reply: Reply =
-            decode_reply(&control.call(&json!({"op":"list", "agents": true})).await?)?;
+        let reply: Reply = decode_reply(
+            &control
+                .call(&json!({"op":"list", "agents": agents}))
+                .await?,
+        )?;
         let mut entries = reply.sessions;
         entries.sort_unstable_by_key(|s| s.id);
         Ok(Self {
@@ -508,6 +519,42 @@ impl SessionList {
     // daemon at the same path may already have reused the same numbers.
     pub async fn attach(self, path: &str, id: u64, access: Access) -> io::Result<Session> {
         Session::attach(path, id, self.control, access, Some(&self.instance)).await
+    }
+}
+
+/// Keep the same read-only connection from identity check to last lookup.
+/// A replacement service may have assigned this number to a different shell.
+pub(crate) struct FolderSource {
+    control: Connection,
+    id: u64,
+}
+
+impl FolderSource {
+    pub async fn open(path: &str, instance: &str, id: u64) -> io::Result<Self> {
+        let list = SessionList::brief(path).await?;
+        if list.instance != instance || !list.entries.iter().any(|e| e.id == id && e.exit.is_none())
+        {
+            return Err(io::Error::other("Session closed"));
+        }
+        Ok(Self {
+            control: list.control,
+            id,
+        })
+    }
+
+    pub async fn group(&mut self) -> io::Result<Option<u32>> {
+        let data = self
+            .control
+            .call(&Command::Foreground {
+                id: self.id,
+                check_idle: true,
+            })
+            .await?;
+        let reply: Answer = decode_reply(&data)?;
+        if reply.ok != Some(true) || reply.exit.is_some() {
+            return Err(io::Error::other("Session closed"));
+        }
+        Ok(reply.target.map(|t| t.group))
     }
 }
 

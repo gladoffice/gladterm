@@ -189,7 +189,6 @@ pub(super) struct Docks {
     files_focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
     pub(super) initial_folder: Option<crate::views::Follow>,
-    pub(super) linked: Option<(u64, gpui::WeakEntity<crate::Client>)>,
     pub(super) plugins: HashMap<String, Entity<PluginView>>,
 }
 
@@ -203,7 +202,6 @@ impl Docks {
             files_focus,
             following: None,
             initial_folder: None,
-            linked: None,
             plugins: HashMap::new(),
         }
     }
@@ -336,8 +334,8 @@ impl Tabs {
             && self.tool_id(item).is_none()
         {
             self.docks.initial_folder = match self.active_page() {
-                Some((key, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
-                    Some(crate::views::Follow::Session(*key))
+                Some((_, p)) if self.launchers.is_some() && p.read(cx).route.host().is_none() => {
+                    Some(crate::views::Follow::session(&p.read(cx).view))
                 }
                 // An explicit socket can be forwarded. Keep its local project
                 // directory and never look up a remote PID on this machine.
@@ -644,7 +642,10 @@ impl Tabs {
     }
     pub(super) fn ensure_views(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Entity<Views> {
         if self.docks.views.is_none() {
-            let views = cx.new(|cx| Views::new(self.docks.project.clone(), cx));
+            // An explicit socket can be forwarded. Its process IDs are never local.
+            let local = (self.launchers.is_some() && self.primary.host().is_none())
+                .then(|| self.primary.path().to_owned());
+            let views = cx.new(|cx| Views::new(self.docks.project.clone(), local, cx));
             cx.observe(&views, |tabs, views, cx| {
                 tabs.sync_follow(&views, cx);
                 cx.notify();
@@ -713,23 +714,9 @@ impl Tabs {
                     && let Some(mode) = self.docks.initial_folder.take()
                 {
                     v.follow = mode;
-                    if mode == crate::views::Follow::Fixed {
+                    if v.follow == crate::views::Follow::Fixed {
                         v.follow_directory(Ok(PathBuf::from("/")), cx);
                     }
-                }
-                v.terminals = self
-                    .pages
-                    .iter()
-                    .filter_map(|(key, page)| {
-                        let page = page.read(cx);
-                        (self.launchers.is_some() && page.route.host().is_none())
-                            .then_some((*key, page.view.id))
-                    })
-                    .collect();
-                if let Some((id, page)) = &self.docks.linked
-                    && let Some(page) = page.upgrade()
-                {
-                    v.terminals.push((*id, page.read(cx).view.id));
                 }
                 v.set_visible(&visible, cx);
             });

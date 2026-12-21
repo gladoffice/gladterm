@@ -1,6 +1,7 @@
 """Navigate a real project with the GPUI Files dock in an isolated HOME."""
 
 import os
+import subprocess as sp
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -504,6 +505,59 @@ class FileBrowser(ProjectDesktop):
                 "switch to current folder", lambda: src_folder() and not file_visible(1)
             )
             copy_path(0, Path.cwd() / "src")
+
+    def test_follow_another_window_and_a_detached_session_without_claiming_either(self):
+        bash = ["--", "/bin/bash", "--noprofile", "--norc", "-i"]
+        root = Path.cwd()
+        background = root / "background"
+        background.mkdir()
+        (background / "hidden-tab.txt").write_text("only on the detached shell")
+
+        def focus(wid):
+            x("windowraise", wid, "windowfocus", wid)
+
+        def at(folder):
+            keys("ctrl+l", "ctrl+a", "ctrl+c")
+            return clipboard() == str(folder)
+
+        with local_service() as api, window(cli=[CLI[0], "open", *bash]) as files:
+            title(files, "Session 1")
+            keys("ctrl+shift+b")
+            wait("project tree", lambda: file_visible(0))
+            with window(cli=[CLI[0], "open", "--cd", root / "src", *bash]) as other:
+                title(other, "Session 2")
+                focus(files)
+                click(37, 103)
+                click(62, 218)  # Session 2 has a controller in a separate process.
+                wait("follow the other window", lambda: at(root / "src"))
+                focus(other)
+                x("type", "cd ..")
+                keys("Return")
+                focus(files)
+                wait("follow cd in the other window", lambda: at(root))
+                title(other, "Session 2")
+
+            def controllers():
+                return {s["id"]: s["controlled"] for s in api.call("list")["sessions"]}
+
+            wait(
+                "the other window released its shell",
+                lambda: controllers() == {1: True, 2: False},
+            )
+            sid = sp.check_output(
+                [CLI[0], "open", "--detach", "--cd", background, *bash],
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(int(sid), 3)
+            focus(files)
+            click(37, 103)
+            click(62, 250)  # A session started after the first menu opened.
+            wait("follow a shell without a tab", lambda: at(background))
+            self.assertEqual(controllers(), {1: True, 2: False, 3: False})
+            click(37, 103)
+            click(62, 152)  # Active terminal still means this window.
+            wait("restore this window's folder", lambda: at(root))
 
     def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):
         target = Path.cwd() / "plugins-and-extensions-for-this-project" / "hooks"

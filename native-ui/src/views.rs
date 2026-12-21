@@ -76,12 +76,25 @@ struct Preview {
     copied: Option<usize>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Follow {
     #[default]
     Fixed,
     Active,
-    Session(u64),
+    Session {
+        instance: gpui::SharedString,
+        id: u64,
+    },
+    Closed,
+}
+
+impl Follow {
+    pub(crate) fn session(view: &crate::wire::View) -> Self {
+        Self::Session {
+            instance: view.instance.clone().into(),
+            id: view.id,
+        }
+    }
 }
 
 pub(crate) struct Cd(pub PathBuf);
@@ -104,7 +117,7 @@ pub(crate) struct Views {
     clipboard: Option<transfer::Clip>,
     changing: Option<transfer::Running>,
     pub(crate) follow: Follow,
-    pub(crate) terminals: Vec<(u64, u64)>,
+    pub(crate) local_service: Option<String>,
     menu: Option<browser::Menu>,
     pub(crate) notice: Option<String>,
     root: PathBuf,
@@ -130,13 +143,17 @@ pub(crate) struct Views {
 impl EventEmitter<Kind> for Views {}
 
 impl Views {
-    pub(crate) fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        root: PathBuf,
+        local_service: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             nav: navigation::Navigation::new(&root, cx),
             clipboard: None,
             changing: None,
             follow: Follow::Fixed,
-            terminals: vec![],
+            local_service,
             menu: None,
             notice: None,
             root,

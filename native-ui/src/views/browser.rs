@@ -5,7 +5,7 @@ use super::*;
 use crate::context_menu::{Actions, matches_shortcut};
 use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Action {
     Follow(Follow),
     Open,
@@ -68,6 +68,7 @@ fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
 pub(super) struct Menu {
     entries: Batch,
     actions: Actions<Action>,
+    _loading: Option<Task<()>>,
 }
 
 impl Views {
@@ -91,32 +92,67 @@ impl Views {
         cx.notify();
     }
 
-    fn mode_label(&self, mode: Follow) -> String {
+    fn mode_label(mode: &Follow) -> String {
         match mode {
             Follow::Fixed => tr("Fixed folder").into(),
             Follow::Active => tr("Active terminal").into(),
-            Follow::Session(key) => self
-                .terminals
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, id)| msg("Session {}", &[id]))
-                .unwrap_or_else(|| tr("Session closed").into()),
+            Follow::Session { id, .. } => msg("Session {}", &[id]),
+            Follow::Closed => tr("Session closed").into(),
         }
     }
 
     fn modes(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let mut actions = Actions::new(position, vec![]);
-        for mode in [Follow::Fixed, Follow::Active]
-            .into_iter()
-            .chain(self.terminals.iter().map(|(key, _)| Follow::Session(*key)))
-        {
+        for mode in [Follow::Fixed, Follow::Active] {
+            let checked = self.follow == mode;
             actions
-                .push(self.mode_label(mode), "", Some(Action::Follow(mode)))
-                .checked = self.follow == mode;
+                .push(Self::mode_label(&mode), "", Some(Action::Follow(mode)))
+                .checked = checked;
         }
+        // Query on opening, including sessions started in other processes.
+        // The menu owns the pending load so closing it cancels delivery.
+        let loading = self.local_service.clone().map(|socket| {
+            let job =
+                cx.background_spawn(async move { crate::wire::SessionList::brief(&socket).await });
+            cx.spawn(async move |this, cx| {
+                let result = job.await;
+                let _ = this.update(cx, |v, cx| {
+                    let Some(menu) = &mut v.menu else { return };
+                    match result {
+                        Ok(list) => {
+                            let instance = gpui::SharedString::from(list.instance);
+                            for entry in list.entries.into_iter().filter(|s| s.exit.is_none()) {
+                                let mode = Follow::Session {
+                                    instance: instance.clone(),
+                                    id: entry.id,
+                                };
+                                let mut label = Self::mode_label(&mode);
+                                if let Some(name) = entry.name {
+                                    label.push_str(" · ");
+                                    label.push_str(&name);
+                                }
+                                let checked = v.follow == mode;
+                                menu.actions
+                                    .push(label, "", Some(Action::Follow(mode)))
+                                    .checked = checked;
+                            }
+                        }
+                        Err(_) => {
+                            menu.actions.push(
+                                tr("Connection lost. Check the session list."),
+                                "",
+                                None,
+                            );
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+        });
         self.menu = Some(Menu {
             entries: Batch::default(),
             actions,
+            _loading: loading,
         });
         cx.notify();
     }
@@ -138,17 +174,21 @@ impl Views {
         };
         let mut actions = Actions::wide(position);
         for (group, &items) in groups(&entries).iter().enumerate() {
-            for (i, &(label, shortcut, action)) in items.iter().enumerate() {
+            for (i, (label, shortcut, action)) in items.iter().enumerate() {
                 let enabled = !matches!(action, Action::Paste) || self.clipboard.is_some();
                 if entry.is_none() && !enabled {
                     continue;
                 }
-                let row = actions.push(tr(label), shortcut, enabled.then_some(action));
+                let row = actions.push(tr(label), shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
                 row.danger = matches!(action, Action::Trash);
             }
         }
-        self.menu = Some(Menu { entries, actions });
+        self.menu = Some(Menu {
+            entries,
+            actions,
+            _loading: None,
+        });
         cx.notify();
     }
 
@@ -234,7 +274,7 @@ impl Views {
         let entries = selected
             .map(|i| self.multi.batch(&self.tree[i].1))
             .unwrap_or_default();
-        let Some(&(_, _, action)) = groups(&entries)
+        let Some((_, _, action)) = groups(&entries)
             .iter()
             .flat_map(|group| group.iter())
             .find(|(_, key, _)| matches_shortcut(e, key, cx))
@@ -242,7 +282,7 @@ impl Views {
             return false;
         };
         if !e.is_held && (!matches!(action, Action::Paste) || self.clipboard.is_some()) {
-            self.apply(action, entries, w, cx);
+            self.apply(action.clone(), entries, w, cx);
         }
         true
     }
@@ -256,7 +296,7 @@ impl Views {
                 self.follow = mode;
                 self.restore_address(cx);
             }
-            (Action::Paste | Action::Create(_), target) => {
+            (action @ (Action::Paste | Action::Create(_)), target) => {
                 let parent = match target {
                     Some(item) if item.is_dir => item.path,
                     Some(item) => item.path.parent().unwrap().to_owned(),
@@ -274,7 +314,7 @@ impl Views {
                 }
             }
             (_, None) => unreachable!("only creation and paste target the root folder"),
-            (Action::CopyPath | Action::CopyRelative | Action::CopyName, Some(_)) => {
+            (action @ (Action::CopyPath | Action::CopyRelative | Action::CopyName), Some(_)) => {
                 let paths: Option<Vec<_>> = entries
                     .iter()
                     .map(|item| {
@@ -296,7 +336,7 @@ impl Views {
                     None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
                 }
             }
-            (Action::Move | Action::Rename | Action::Trash, Some(_)) => {
+            (action @ (Action::Move | Action::Rename | Action::Trash), Some(_)) => {
                 use super::navigation::Operation;
                 let operation = match action {
                     Action::Move => Operation::Move,
@@ -317,7 +357,7 @@ impl Views {
                     self.open_file(item.path, cx)
                 }
             }
-            (Action::External | Action::Reveal, Some(item)) => {
+            (action @ (Action::External | Action::Reveal), Some(item)) => {
                 let mut path = item.path;
                 if matches!(action, Action::Reveal) {
                     path.pop();
@@ -358,7 +398,7 @@ impl Views {
                         div()
                             .flex_1()
                             .truncate()
-                            .child(self.mode_label(self.follow)),
+                            .child(Self::mode_label(&self.follow)),
                     )
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(

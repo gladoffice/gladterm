@@ -71,10 +71,10 @@ impl Tabs {
         // before opening it so the host can inherit the directory and workspace.
         let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
         let route = origin.as_ref().map_or(&self.primary, |o| &o.route).clone();
-        let link = self
+        let follow = self
             .active_page()
             .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
-            .map(|(id, page)| (*id, page.downgrade()));
+            .map(|(_, page)| crate::views::Follow::session(&page.read(cx).view));
         let options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
         let task = cx.open_window(options, move |w, cx| {
             cx.new(|cx| Self::blank(route, project, true, w, cx))
@@ -103,11 +103,9 @@ impl Tabs {
                     ),
                     Open::Tool(item) => {
                         if item == Item::Builtin(Kind::Files)
-                            && let Some((id, page)) = link
+                            && let Some(mode) = follow
                         {
-                            dest.next_key = id;
-                            dest.docks.linked = Some((id, page));
-                            dest.docks.initial_folder = Some(crate::views::Follow::Session(id));
+                            dest.docks.initial_folder = Some(mode);
                         } else {
                             dest.prepare_files(&item, cx);
                         }
@@ -191,30 +189,11 @@ impl Tabs {
             );
             return None;
         }
-        if let Some(v) = &self.docks.views {
-            use crate::views::Follow;
-            let files_moving = tools.clone().any(|t| *t == Item::Builtin(Kind::Files));
-            let mode = v.read(cx).follow;
-            // Either side of the Files/terminal pair can move. Keep following
-            // across windows without extending the lifetime of the shell.
-            if let Follow::Session(key) = mode
-                && files_moving != keys.contains(&key)
-            {
-                let link = self
-                    .pages
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, p)| (key, p.downgrade()))
-                    .or_else(|| self.docks.linked.clone());
-                if files_moving {
-                    dest.docks.linked = link;
-                } else {
-                    self.docks.linked = link;
-                }
-            }
-            if files_moving && mode != Follow::Fixed {
-                dest.docks.initial_folder = Some(mode);
-            }
+        if let Some(v) = &self.docks.views
+            && tools.clone().any(|t| *t == Item::Builtin(Kind::Files))
+            && v.read(cx).follow != crate::views::Follow::Fixed
+        {
+            dest.docks.initial_folder = Some(v.read(cx).follow.clone());
         }
         let mut clients = Vec::new();
         for (id, page) in self.pages.extract_if(.., |(id, _)| keys.contains(id)) {

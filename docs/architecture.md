@@ -32,7 +32,11 @@ Raw grid · keyboard, mouse, IME             Chat · coalesce consecutive snapsh
 
 **Implemented.** One process hosts multiple sessions on a single-threaded Tokio reactor. One task per session owns the PTY master. Control requests borrow it briefly through a weak reference, so no raw descriptor remains available for reuse after exit. The terminal and parser stay on the same thread. Each read takes at most 16 KiB, then the task yields. Write readiness is independent of read readiness. Device replies and user input share a FIFO. A short write removes only the bytes written. The service parses control requests into Rust enums.
 
-Detaching a client leaves the session running. When closing a tab, pane or window, the desktop can request `close_running` on its controlling connection. The service checks ownership and leaves the history intact if the program has already exited, including while a confirmation dialog was open. After the application exits, the final screen remains available until an explicit `close` releases the session. On a requested shutdown the service stops clients first, then closes the PTYs and waits for the tasks to finish.
+Detaching a client leaves the session running. When closing a tab, pane or window, the desktop can request `close_running` on its controlling connection. The service checks ownership and leaves the history intact if the program has already exited, including while a confirmation dialog was open. After the application exits, the final screen remains available until an explicit `close` releases the session.
+
+If a running service explicitly rejects `close_running` as an unknown operation, the desktop checks the session list on the same controlling connection before sending `close`. It skips finished sessions. Only newer services can check for exit and close in one atomic operation. A timeout, broken connection or ownership error never triggers this fallback.
+
+On a requested shutdown the service stops clients first, then closes the PTYs and waits for the tasks to finish.
 
 A separate local process lets the application keep running through GUI crashes, updates and shutdowns. The costs include IPC, multiple copies of display data and a service to manage. If the product ultimately needs only a single window and no detachment, one process could retain the same single owner of terminal state. The prototype has no trait, engine registry or cross-platform service framework for that hypothetical case.
 

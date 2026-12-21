@@ -336,12 +336,30 @@ impl Connection {
     }
 
     async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
-        let op = match mode {
-            End::Explicit => "close",
-            // Older services ignore extra fields on "close" and would delete history.
-            End::Running => "close_running",
-        };
-        self.command(&json!({"op":op,"id":id,"require_control":true}))
+        if matches!(mode, End::Running) {
+            match self
+                .command(&json!({"op":"close_running","id":id,"require_control":true}))
+                .await
+            {
+                Err(e) if e.to_string().starts_with("unknown variant `close_running`") => {}
+                result => return result,
+            }
+            // A service still hosting pre-upgrade shells only understands close.
+            // Keep the original claim and check for finished history on that stream.
+            let list: ListReply = decode_reply(&self.call(&json!({"op":"list"})).await?)?;
+            let Some(entry) = list.sessions.iter().find(|s| s.id == id) else {
+                return Ok(());
+            };
+            if entry.exit.is_some() {
+                return Ok(());
+            }
+            if !entry.controlled {
+                return Err(io::Error::other(
+                    "Take control of every pane before ending this tab. Reconnect any offline panes first.",
+                ));
+            }
+        }
+        self.command(&json!({"op":"close","id":id,"require_control":true}))
             .await
     }
 }
@@ -477,6 +495,12 @@ impl Transcript {
     }
 }
 
+#[derive(Deserialize)]
+struct ListReply {
+    instance: String,
+    sessions: Vec<Entry>,
+}
+
 pub struct SessionList {
     pub instance: String,
     pub entries: Vec<Entry>,
@@ -511,13 +535,8 @@ impl SessionList {
     }
 
     async fn fetch(path: &str, agents: bool) -> io::Result<Self> {
-        #[derive(Deserialize)]
-        struct Reply {
-            instance: String,
-            sessions: Vec<Entry>,
-        }
         let mut control = Connection::open(path).await?;
-        let reply: Reply = decode_reply(
+        let reply: ListReply = decode_reply(
             &control
                 .call(&json!({"op":"list", "agents": agents}))
                 .await?,
@@ -826,15 +845,11 @@ impl Session {
                     // Closing wakes a pending poll with an error. Drop that
                     // poll before we send the command on the owner's stream.
                     let result = control.close_session(id, mode).await;
-                    let _ = done.try_send(result.map(|()| Answer::default()).map_err(|e| {
-                        let reason = e.to_string();
-                        if reason.starts_with("unknown variant `close_running`") {
-                            "Session service changed. Detach the old tabs or open a new window."
-                                .into()
-                        } else {
-                            reason
-                        }
-                    }));
+                    let _ = done.try_send(
+                        result
+                            .map(|()| Answer::default())
+                            .map_err(|e| e.to_string()),
+                    );
                 }
                 Err(e) => {
                     let _ = events.send(Err(e.to_string())).await;

@@ -1,16 +1,52 @@
 """Close the last local workspace with live, hidden and detached PTYs."""
 
 import os
+import subprocess as sp
 from pathlib import Path
 
+from closing import click_end
 from crash import shell, window
 from editor import keys
 from flow import CLI, capture, click, title, wait, x
 from hosts import local_service
 from sessions import close_window
-from workspace import send
+from workspace import send, welcome
 
 from tests.test_daemon import visible
+
+
+def end_and_close(api):
+    shell(api)
+    with window(1, [CLI[0]]) as wid:
+        title(wid, "Session 1")
+        pid = x("getwindowpid", wid)
+        keys("ctrl+shift+w")
+        title(wid, "Close tab")
+        click_end()
+        welcome(wid)
+        assert not api.call("list")["sessions"]
+
+        # Two tabs and one shell with no tab must all exit on confirmation.
+        shell(api)
+        for sid in (3, 4):
+            keys("ctrl+shift+t")
+            title(wid, f"Session {sid}")
+        close_window(wid)
+        title(wid, "Close window")
+        click_end()
+        wait(
+            "last window disappeared",
+            lambda: (
+                sp.run(
+                    ["xdotool", "search", "--onlyvisible", "--pid", pid],
+                    check=False,
+                    capture_output=True,
+                    timeout=5,
+                ).returncode
+                == 1
+            ),
+        )
+        assert not api.call("list")["sessions"]
 
 
 def exercise(api):
@@ -93,6 +129,8 @@ if __name__ == "__main__":
     assert os.environ["GLADTERM_NATIVE_TEST"] == "1"
     os.chdir(Path.home())
     os.environ["SHELL"] = "/bin/bash"
+    with local_service() as api:
+        end_and_close(api)
     with local_service() as api:
         exercise(api)
     with local_service() as api:

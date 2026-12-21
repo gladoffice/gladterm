@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Các phiên sẽ kết thúc hoặc bị xóa: {}",
   "Sessions without tabs": "Các phiên không có thẻ",
   "Set a label for this tab and all its panes.": "Đặt nhãn cho thẻ này và tất cả các ngăn trong thẻ.",
+  "Set as root folder": "Đặt làm thư mục gốc",
   "Set reasoning effort": "Đặt mức độ suy luận",
   "Set the font size for CLI and ACP status lines in Chat.": "Đặt cỡ chữ cho các dòng trạng thái CLI và ACP trong Trò chuyện.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Đặt cỡ chữ cho các thanh dưới cùng trong Terminal, Trò chuyện, Tệp và Trình soạn thảo.",

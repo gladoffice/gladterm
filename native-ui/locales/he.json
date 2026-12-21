@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "הפעלות לסיום או להסרה: {}",
   "Sessions without tabs": "הפעלות ללא לשוניות",
   "Set a label for this tab and all its panes.": "הגדרת תווית ללשונית זו ולכל החלוניות שלה.",
+  "Set as root folder": "הגדרה כתיקיית שורש",
   "Set reasoning effort": "הגדרת רמת החשיבה",
   "Set the font size for CLI and ACP status lines in Chat.": "אפשר להגדיר את גודל הגופן של שורות המצב של CLI ו-ACP בצ׳אט.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "אפשר להגדיר את גודל הגופן של הסרגלים התחתונים במסוף, בצ׳אט, בקבצים ובעורך.",

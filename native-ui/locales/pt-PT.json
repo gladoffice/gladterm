@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sessões a terminar ou remover: {}",
   "Sessions without tabs": "Sessões sem separadores",
   "Set a label for this tab and all its panes.": "Defina uma etiqueta para este separador e todos os respetivos painéis.",
+  "Set as root folder": "Definir como pasta raiz",
   "Set reasoning effort": "Definir o nível de raciocínio",
   "Set the font size for CLI and ACP status lines in Chat.": "Defina o tamanho do tipo de letra das linhas de estado da CLI e do ACP na Conversa.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Defina o tamanho do tipo de letra das barras inferiores no Terminal, na Conversa, em Ficheiros e no Editor.",

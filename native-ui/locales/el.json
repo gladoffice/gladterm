@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Συνεδρίες προς τερματισμό ή αφαίρεση: {}",
   "Sessions without tabs": "Συνεδρίες χωρίς καρτέλες",
   "Set a label for this tab and all its panes.": "Ορισμός ετικέτας για την καρτέλα και όλα τα τμήματά της.",
+  "Set as root folder": "Ορισμός ως ριζικού φακέλου",
   "Set reasoning effort": "Ρύθμιση επιπέδου συλλογισμού",
   "Set the font size for CLI and ACP status lines in Chat.": "Ρυθμίστε το μέγεθος γραμματοσειράς στις γραμμές κατάστασης CLI και ACP στη Συνομιλία.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Ρυθμίστε το μέγεθος γραμματοσειράς στις κάτω γραμμές στο Τερματικό, στη Συνομιλία, στα Αρχεία και στον Επεξεργαστή.",

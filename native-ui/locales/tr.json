@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sonlandırılacak veya kaldırılacak oturumlar: {}",
   "Sessions without tabs": "Sekmesi olmayan oturumlar",
   "Set a label for this tab and all its panes.": "Bu sekme ve tüm bölmeleri için bir etiket belirle.",
+  "Set as root folder": "Kök klasör olarak ayarla",
   "Set reasoning effort": "Akıl yürütme düzeyini ayarla",
   "Set the font size for CLI and ACP status lines in Chat.": "Sohbet’teki CLI ve ACP durum satırlarının yazı tipi boyutunu ayarlayın.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Terminal, Sohbet, Dosyalar ve Düzenleyici’deki alt çubukların yazı tipi boyutunu ayarlayın.",

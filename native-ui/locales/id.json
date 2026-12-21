@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sesi yang akan diakhiri atau dihapus: {}",
   "Sessions without tabs": "Sesi tanpa tab",
   "Set a label for this tab and all its panes.": "Beri label untuk tab ini dan semua panelnya.",
+  "Set as root folder": "Jadikan folder akar",
   "Set reasoning effort": "Atur tingkat penalaran",
   "Set the font size for CLI and ACP status lines in Chat.": "Atur ukuran font baris status CLI dan ACP di Obrolan.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Atur ukuran font bilah bawah di Terminal, Obrolan, Berkas, dan Editor.",

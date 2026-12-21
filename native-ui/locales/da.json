@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sessioner, der afsluttes eller fjernes: {}",
   "Sessions without tabs": "Sessioner uden faner",
   "Set a label for this tab and all its panes.": "Giv denne fane og alle dens ruder en etiket.",
+  "Set as root folder": "Angiv som rodmappe",
   "Set reasoning effort": "Indstil ræsonneringsniveau",
   "Set the font size for CLI and ACP status lines in Chat.": "Indstil skriftstørrelsen for statuslinjerne for CLI og ACP i Chat.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Indstil skriftstørrelsen for bundlinjerne i Terminal, Chat, Filer og Editor.",

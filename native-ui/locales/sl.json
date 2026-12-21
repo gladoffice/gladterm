@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Seje za končanje ali odstranitev: {}",
   "Sessions without tabs": "Seje brez zavihkov",
   "Set a label for this tab and all its panes.": "Določite oznako za ta zavihek in vsa njegova podokna.",
+  "Set as root folder": "Nastavi kot korensko mapo",
   "Set reasoning effort": "Nastavi raven sklepanja",
   "Set the font size for CLI and ACP status lines in Chat.": "Nastavite velikost pisave vrstic stanja CLI in ACP v Klepetu.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Nastavite velikost pisave spodnjih vrstic v pogledih Terminal, Klepet, Datoteke in Urejevalnik.",

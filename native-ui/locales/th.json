@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "เซสชันที่จะสิ้นสุดหรือนำออก: {}",
   "Sessions without tabs": "เซสชันที่ไม่มีแท็บ",
   "Set a label for this tab and all its panes.": "ตั้งป้ายกำกับให้แท็บนี้และทุกช่องในแท็บ",
+  "Set as root folder": "ตั้งเป็นโฟลเดอร์ราก",
   "Set reasoning effort": "ตั้งระดับการใช้เหตุผล",
   "Set the font size for CLI and ACP status lines in Chat.": "ตั้งค่าขนาดแบบอักษรของบรรทัดสถานะ CLI และ ACP ในแชต",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "ตั้งค่าขนาดแบบอักษรของแถบด้านล่างในเทอร์มินัล แชต ไฟล์ และโปรแกรมแก้ไข",

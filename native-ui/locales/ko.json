@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "종료 또는 삭제할 세션: {}",
   "Sessions without tabs": "탭이 없는 세션",
   "Set a label for this tab and all its panes.": "이 탭과 탭 안의 모든 창 영역에 레이블을 지정합니다.",
+  "Set as root folder": "루트 폴더로 설정",
   "Set reasoning effort": "추론 수준 설정",
   "Set the font size for CLI and ACP status lines in Chat.": "채팅에서 CLI 및 ACP 상태 줄의 글꼴 크기를 설정합니다.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "터미널, 채팅, 파일 및 편집기의 하단 표시줄 글꼴 크기를 설정합니다.",

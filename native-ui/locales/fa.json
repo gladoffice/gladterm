@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "نشست‌های آمادهٔ پایان یا حذف: {}",
   "Sessions without tabs": "نشست‌های بدون زبانه",
   "Set a label for this tab and all its panes.": "برای این زبانه و تمام قاب‌هایش برچسبی تعیین کنید.",
+  "Set as root folder": "تنظیم به‌عنوان پوشهٔ ریشه",
   "Set reasoning effort": "تنظیم سطح استدلال",
   "Set the font size for CLI and ACP status lines in Chat.": "اندازهٔ قلم خط‌های وضعیت CLI و ACP را در گفتگو تنظیم کنید.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "اندازهٔ قلم نوارهای پایین در پایانه، گفتگو، پرونده‌ها و ویرایشگر را تنظیم کنید.",

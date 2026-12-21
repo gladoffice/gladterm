@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Lopetettavat tai poistettavat istunnot: {}",
   "Sessions without tabs": "Istunnot ilman välilehtiä",
   "Set a label for this tab and all its panes.": "Anna välilehdelle ja sen kaikille ruuduille yhteinen nimi.",
+  "Set as root folder": "Aseta juurikansioksi",
   "Set reasoning effort": "Aseta päättelyn taso",
   "Set the font size for CLI and ACP status lines in Chat.": "Määritä CLI- ja ACP-tilarivien fonttikoko keskustelussa.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Määritä alapalkkien fonttikoko Pääte-, Keskustelu-, Tiedostot- ja Editori-näkymissä.",

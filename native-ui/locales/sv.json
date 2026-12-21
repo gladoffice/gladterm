@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sessioner att avsluta eller ta bort: {}",
   "Sessions without tabs": "Sessioner utan flikar",
   "Set a label for this tab and all its panes.": "Ge fliken och alla dess paneler en etikett.",
+  "Set as root folder": "Ange som rotmapp",
   "Set reasoning effort": "Ställ in resonemangsnivå",
   "Set the font size for CLI and ACP status lines in Chat.": "Ange teckenstorleken för statusraderna för CLI och ACP i Chatt.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Ange teckenstorleken för de nedre fälten i Terminal, Chatt, Filer och Redigerare.",

@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Relácie na ukončenie alebo odstránenie: {}",
   "Sessions without tabs": "Relácie bez kariet",
   "Set a label for this tab and all its panes.": "Nastaviť označenie tejto karty a všetkých jej panelov.",
+  "Set as root folder": "Nastaviť ako koreňový priečinok",
   "Set reasoning effort": "Nastaviť úroveň uvažovania",
   "Set the font size for CLI and ACP status lines in Chat.": "Nastavte veľkosť písma stavových riadkov CLI a ACP v chate.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Nastavte veľkosť písma dolných líšt v sekciách Terminál, Chat, Súbory a Editor.",

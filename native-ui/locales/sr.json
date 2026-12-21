@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Сесије за завршетак или уклањање: {}",
   "Sessions without tabs": "Сесије без картица",
   "Set a label for this tab and all its panes.": "Задајте ознаку за ову картицу и све њене панеле.",
+  "Set as root folder": "Постави као коренску фасциклу",
   "Set reasoning effort": "Подеси ниво резоновања",
   "Set the font size for CLI and ACP status lines in Chat.": "Подесите величину фонта статусних редова за CLI и ACP у Ћаскању.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Подесите величину фонта доњих трака у приказима Терминал, Ћаскање, Датотеке и Уређивач.",

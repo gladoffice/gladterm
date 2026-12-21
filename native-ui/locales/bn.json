@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "শেষ বা অপসারণ করার সেশন: {}",
   "Sessions without tabs": "ট্যাববিহীন সেশন",
   "Set a label for this tab and all its panes.": "এই ট্যাব এবং তার সব প্যানের লেবেল দিন।",
+  "Set as root folder": "রুট ফোল্ডার হিসেবে সেট করুন",
   "Set reasoning effort": "যুক্তি বিশ্লেষণের মাত্রা নির্ধারণ করুন",
   "Set the font size for CLI and ACP status lines in Chat.": "চ্যাটে CLI ও ACP স্ট্যাটাস লাইনের ফন্টের আকার নির্ধারণ করুন।",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "টার্মিনাল, চ্যাট, ফাইল ও সম্পাদকের নিচের বারগুলোর ফন্টের আকার নির্ধারণ করুন।",

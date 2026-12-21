@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Baigiami ar šalinami seansai: {}",
   "Sessions without tabs": "Seansai be kortelių",
   "Set a label for this tab and all its panes.": "Suteikite pavadinimą šiai kortelei ir visoms jos sritims.",
+  "Set as root folder": "Nustatyti kaip šakninį aplanką",
   "Set reasoning effort": "Nustatyti samprotavimo lygį",
   "Set the font size for CLI and ACP status lines in Chat.": "Nustatykite CLI ir ACP būsenos eilučių šrifto dydį pokalbyje.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Nustatykite terminalo, pokalbio, failų ir rengyklės apatinių juostų šrifto dydį.",

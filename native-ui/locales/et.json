@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Lõpetatavad või eemaldatavad seansid: {}",
   "Sessions without tabs": "Kaartideta seansid",
   "Set a label for this tab and all its panes.": "Anna kaardile ja kõigile selle paanidele silt.",
+  "Set as root folder": "Määra juurkaustaks",
   "Set reasoning effort": "Määra arutlustase",
   "Set the font size for CLI and ACP status lines in Chat.": "Määra vestluse CLI ja ACP olekuridade kirjasuurus.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Määra jaotiste Terminal, Vestlus, Failid ja Redaktor alaribade kirjasuurus.",

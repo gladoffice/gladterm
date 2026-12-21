@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sesiuni de încheiat sau de eliminat: {}",
   "Sessions without tabs": "Sesiuni fără file",
   "Set a label for this tab and all its panes.": "Setează o etichetă pentru această filă și toate panourile sale.",
+  "Set as root folder": "Setează ca dosar rădăcină",
   "Set reasoning effort": "Setează nivelul de raționament",
   "Set the font size for CLI and ACP status lines in Chat.": "Setează dimensiunea fontului pentru liniile de stare CLI și ACP din Chat.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Setează dimensiunea fontului pentru barele inferioare din Terminal, Chat, Fișiere și Editor.",

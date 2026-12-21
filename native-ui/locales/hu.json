@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Befejezendő vagy eltávolítandó munkamenetek: {}",
   "Sessions without tabs": "Lap nélküli munkamenetek",
   "Set a label for this tab and all its panes.": "Címke beállítása a laphoz és minden paneljéhez.",
+  "Set as root folder": "Beállítás gyökérmappaként",
   "Set reasoning effort": "Következtetési szint beállítása",
   "Set the font size for CLI and ACP status lines in Chat.": "Állítsa be a CLI és az ACP állapotsorainak betűméretét a Csevegésben.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Állítsa be az alsó sávok betűméretét a Terminál, a Csevegés, a Fájlok és a Szerkesztő nézetben.",

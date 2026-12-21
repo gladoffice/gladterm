@@ -500,7 +500,12 @@ impl Views {
     }
 
     fn files(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Div {
-        let mut pane = div().flex_1().min_h_0().flex().flex_col();
+        let mut pane = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::root_menu));
         if let Some(text) = &self.notice {
             pane = pane.child(note(ui, text));
         }

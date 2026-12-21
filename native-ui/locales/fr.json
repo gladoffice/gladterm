@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sessions à terminer ou à retirer : {}",
   "Sessions without tabs": "Sessions sans onglet",
   "Set a label for this tab and all its panes.": "Donner un nom à cet onglet et à tous ses volets.",
+  "Set as root folder": "Définir comme dossier racine",
   "Set reasoning effort": "Régler le niveau de raisonnement",
   "Set the font size for CLI and ACP status lines in Chat.": "Définissez la taille de police des lignes d’état CLI et ACP dans le Chat.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Définissez la taille de police des barres du bas dans Terminal, Chat, Fichiers et Éditeur.",

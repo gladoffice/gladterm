@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Sessions per finalitzar o eliminar: {}",
   "Sessions without tabs": "Sessions sense pestanyes",
   "Set a label for this tab and all its panes.": "Assigna una etiqueta a aquesta pestanya i a tots els seus plafons.",
+  "Set as root folder": "Defineix com a carpeta arrel",
   "Set reasoning effort": "Defineix el nivell de raonament",
   "Set the font size for CLI and ACP status lines in Chat.": "Defineix la mida de lletra de les línies d’estat de CLI i ACP al Xat.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Defineix la mida de lletra de les barres inferiors de Terminal, Xat, Fitxers i Editor.",

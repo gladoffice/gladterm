@@ -85,6 +85,44 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_set_root_changes_only_the_file_tree(self):
+        with self.project_window():
+            choose(0, "open", folder=True)
+            wait(
+                "src contents at the root", lambda: file_visible(1) and not src_folder()
+            )
+            keys("ctrl+l", "ctrl+a", "ctrl+c")
+            wait(
+                "root address", lambda: clipboard() == str(self.source.parent.resolve())
+            )
+            keys("alt+Left")
+            wait("previous folder", src_folder)
+            click(370, 340)
+
+    def test_blank_space_menu_targets_the_root_even_with_a_selection(self):
+        def blank(row):
+            x("mousemove", 114, 370, "click", 3, "mousemove", 510, 370)
+            wait("root menu", lambda: screen().getpixel((122, 378)) == classic.TOOLBAR)
+            click(142, 391 + row * 32 + (9 if row == 2 else 0))
+
+        with self.project_window():
+            choose(1, "copy")
+            blank(2)
+            copied = Path("main.rs")
+            wait("pasted next to src", copied.exists)
+            self.assertEqual(copied.read_bytes(), self.source.read_bytes())
+            blank(1)
+            paste("empty")
+            keys("Return")
+            wait("folder in the root", Path("empty").is_dir)
+            address("empty")
+            wait("empty folder", lambda: not file_visible(2))
+            blank(0)
+            paste("example.txt")
+            keys("Return")
+            wait("file inside the empty folder", Path("empty/example.txt").is_file)
+            click(370, 340)
+
     def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
         def tooltip():
             return count((31, 42, 47), (123, 145, 370, 176)) > 1200

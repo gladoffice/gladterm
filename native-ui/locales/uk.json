@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Сеанси для завершення або вилучення: {}",
   "Sessions without tabs": "Сеанси без вкладок",
   "Set a label for this tab and all its panes.": "Задати мітку для цієї вкладки та всіх її панелей.",
+  "Set as root folder": "Установити як кореневу теку",
   "Set reasoning effort": "Налаштувати рівень міркування",
   "Set the font size for CLI and ACP status lines in Chat.": "Установіть розмір шрифту рядків стану CLI та ACP у чаті.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Установіть розмір шрифту нижніх смуг у розділах «Термінал», «Чат», «Файли» та «Редактор».",

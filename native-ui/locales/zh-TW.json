@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "將結束或移除的會話數：{}",
   "Sessions without tabs": "沒有標籤頁的會話",
   "Set a label for this tab and all its panes.": "為當前標籤頁及其所有窗格設定名稱。",
+  "Set as root folder": "設為根資料夾",
   "Set reasoning effort": "設定推理強度",
   "Set the font size for CLI and ACP status lines in Chat.": "設定對話中CLI和ACP狀態行的字號。",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "設定終端、對話、檔案和編輯器底欄的字號。",

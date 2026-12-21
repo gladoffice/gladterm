@@ -181,6 +181,17 @@ impl Views {
         cx.notify();
     }
 
+    pub(super) fn root_menu(
+        &mut self,
+        event: &gpui::MouseDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        w.prevent_default();
+        cx.stop_propagation();
+        self.entry_menu(None, event.position, cx);
+    }
+
     pub(super) fn entry_menu(
         &mut self,
         entry: Option<Entry>,
@@ -200,9 +211,14 @@ impl Views {
         for (group, &items) in groups(&entries).iter().enumerate() {
             for (i, (label, shortcut, action)) in items.iter().enumerate() {
                 let enabled = !matches!(action, Action::Paste) || Clip::get(cx).is_some();
-                if entry.is_none() && !enabled {
-                    continue;
-                }
+                let label = if matches!(action, Action::Open)
+                    && self.follow == Follow::Fixed
+                    && entry.as_ref().is_some_and(|e| e.is_dir)
+                {
+                    "Set as root folder"
+                } else {
+                    label
+                };
                 let row = actions.push(tr(label), shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
                 row.danger = matches!(action, Action::Trash);
@@ -485,14 +501,10 @@ impl Views {
                         }),
                     ),
             )
-            .child(tool("Create", crate::icon!("plus", 16.), ui).on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
-                    w.prevent_default();
-                    cx.stop_propagation();
-                    v.entry_menu(None, e.position, cx);
-                }),
-            ))
+            .child(
+                tool("Create", crate::icon!("plus", 16.), ui)
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu)),
+            )
             .when(self.dirs.len() > 1, |b| {
                 b.child(
                     tool(

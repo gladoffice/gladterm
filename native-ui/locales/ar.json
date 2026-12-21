@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "الجلسات المراد إنهاؤها أو إزالتها: {}",
   "Sessions without tabs": "جلسات بلا علامات تبويب",
   "Set a label for this tab and all its panes.": "عيّن تسمية لعلامة التبويب هذه وكل أجزائها.",
+  "Set as root folder": "تعيين كمجلد جذر",
   "Set reasoning effort": "اضبط مستوى الاستدلال",
   "Set the font size for CLI and ACP status lines in Chat.": "اضبط حجم خط أسطر حالة CLI وACP في الدردشة.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "اضبط حجم خط الأشرطة السفلية في الطرفية والدردشة والملفات والمحرر.",

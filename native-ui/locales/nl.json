@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "Te beëindigen of verwijderen sessies: {}",
   "Sessions without tabs": "Sessies zonder tabbladen",
   "Set a label for this tab and all its panes.": "Geef dit tabblad en al zijn panelen een label.",
+  "Set as root folder": "Instellen als hoofdmap",
   "Set reasoning effort": "Redeneerniveau instellen",
   "Set the font size for CLI and ACP status lines in Chat.": "Stel de lettergrootte in van de CLI- en ACP-statusregels in Chat.",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "Stel de lettergrootte in van de onderbalken in Terminal, Chat, Bestanden en Editor.",

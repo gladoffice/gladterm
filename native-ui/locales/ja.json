@@ -1030,6 +1030,7 @@
   "Sessions to end or remove: {}": "終了または削除するセッション：{}",
   "Sessions without tabs": "タブのないセッション",
   "Set a label for this tab and all its panes.": "このタブと中のすべてのペインにラベルを付けます。",
+  "Set as root folder": "ルートフォルダーに設定",
   "Set reasoning effort": "推論レベルを設定する",
   "Set the font size for CLI and ACP status lines in Chat.": "チャットのCLIとACPのステータス行のフォントサイズを設定します。",
   "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.": "端末、チャット、ファイル、エディターの下部バーのフォントサイズを設定します。",

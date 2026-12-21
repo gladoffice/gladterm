@@ -150,7 +150,7 @@ Claude Code and Codex share the same GPUI message list, editor, and status area.
 
 When Claude Code offers a dim suggestion in its empty prompt, Chat shows the text in the empty composer. Press **Tab** or **Right**, or click **Terminal suggestions**, to copy it into a local draft. Review or edit it before pressing **Enter**. Typing your own message ignores the suggestion. Chat never submits the suggestion on its own. If the original input is ambiguous, check **Adapter → Sending** or press **F6** to inspect the prompt.
 
-Direct sending to Claude requires idle hook status, the original program in the foreground, an empty prompt on the live screen, and bracketed paste enabled. Press F6 to check any text already on the original screen. Before sending, GladTerm checks the event file and the daemon rechecks the screen version and program. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. For a regular message, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate.
+Claude Code can accept a follow-up while a reply is in progress. Press **Enter** to send it to the original CLI, which controls when it runs. GladTerm requires the foreground Claude process, an empty live prompt, bracketed paste and no pending permission request. A status label in the upper border of the prompt is fine. Press F6 to check any text already on the original screen. For follow-ups during generation, GladTerm checks the input box and status area against a fresh frame so the thinking animation can continue. The service checks that frame and the foreground program before writing. If the prompt changed, review the draft and send it again. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. For a regular message in a managed session, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. For direct sessions such as `claude --resume`, Chat also recognizes an exact match in Claude's live queue. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate.
 
 A new permission request pauses terminal input. Click the original prompt to handle the request yourself. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
 
@@ -171,7 +171,10 @@ A private directory (0700) next to the control socket holds `settings.json` and 
 Run the window test from the repository root. It requires Xvfb, xdotool, xclip, and a standalone Claude Code executable.
 
 ```bash
-GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
+export GLADTERM_CLAUDE="$(command -v claude)"
+native-ui/tests/run.sh native-ui/tests/claude_chat.py
+native-ui/tests/run.sh native-ui/tests/claude_busy.py
+native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 ```
 
 ## Long conversations and search

@@ -28,6 +28,15 @@ impl Blocker {
 }
 
 impl Harness {
+    pub(crate) fn same_claude_prompt(a: &Frame, b: &Frame) -> bool {
+        a.inline == b.inline
+            && a.cols == b.cols
+            && a.rows == b.rows
+            && a.modes == b.modes
+            && Self::Claude.same_surface(a, b)
+            && claude_prompt(b).is_some()
+    }
+
     fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
         match self {
             Self::Claude if claude_prompt(frame).is_some() => return None,
@@ -66,18 +75,38 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
         let (_, row) = f.cursor?;
         return f.lines.get(row)?.first()?.1.starts_with('›').then_some(row);
     }
-    let divider = |row: usize| {
+    let divider = |row: usize, upper: bool| {
         let line = &f.lines[row];
-        line.first().is_some_and(|r| r.0 == 0)
-            && line.last().is_some_and(|r| r.0 + r.5 == f.cols)
-            && line.iter().all(|r| r.1.chars().all(|ch| ch == '─'))
+        let mut col = 0;
+        for (i, run) in line.iter().enumerate() {
+            if run.0 != col {
+                return false;
+            }
+            col += run.5;
+            if run.1.chars().all(|ch| ch == '─') {
+                continue;
+            }
+            // Claude can put a padded status label just before the last
+            // stroke of the top border. The bottom border stays unbroken.
+            if !(upper
+                && i > 0
+                && i + 2 == line.len()
+                && line[i + 1].1 == "─"
+                && run.1.starts_with(' ')
+                && run.1.ends_with(' ')
+                && !run.1.trim().is_empty())
+            {
+                return false;
+            }
+        }
+        col == f.cols
     };
     (1..f.lines.len().saturating_sub(1)).rev().find(|&y| {
         let line = &f.lines[y];
         line.first().is_some_and(|r| r.0 == 0 && r.1 == "❯")
             && line.get(1).is_some_and(|r| r.0 == 1 && r.1 == "\u{a0}")
-            && divider(y - 1)
-            && divider(y + 1)
+            && divider(y - 1, true)
+            && divider(y + 1, false)
             && f.wraps.binary_search(&y).is_err()
     })
 }
@@ -217,8 +246,14 @@ fn original_draft(f: &Frame, h: Harness) -> Option<String> {
     Some(body.to_owned())
 }
 
+fn claude_cursor_colors(arrow: &crate::wire::Run, run: &crate::wire::Run) -> bool {
+    // While thinking, Claude dims the prompt arrow but continues to invert
+    // the terminal's default foreground on the software cursor.
+    run.2 == arrow.3 && (run.3 == arrow.2 || run.3 == 0xd9e2ef)
+}
+
 fn inverse_caret(arrow: &crate::wire::Run, run: &crate::wire::Run) -> bool {
-    run.1 == " " && run.2 == arrow.3 && run.3 == arrow.2
+    run.1 == " " && claude_cursor_colors(arrow, run)
 }
 
 // A live, empty Claude input may contain a dim suggestion. With a software
@@ -241,8 +276,7 @@ fn claude_prompt(f: &Frame) -> Option<String> {
         (None, [first, rest @ ..])
             if !rest.is_empty()
                 && first.0 == 2
-                && first.2 == arrow.3
-                && first.3 == arrow.2
+                && claude_cursor_colors(arrow, first)
                 && first.4 == 0
                 && first.1.graphemes(true).count() == 1
                 && !first.1.trim().is_empty() =>
@@ -585,6 +619,22 @@ impl Client {
         self.finish_send(cx);
     }
 
+    // Direct Claude writes the user record only when it processes the queue.
+    // An exact live enqueue already confirms delivery, but does not reserve
+    // a prompt number because the user can still edit the queued text.
+    pub(super) fn confirm_queued(&mut self, text: &str, cx: &mut Context<Self>) {
+        if let Some(chat) = &mut self.chat
+            && chat.sending
+            && chat.pending.is_none()
+            && chat.sent.back().is_some_and(|(_, sent)| sent == text)
+        {
+            chat.sent.pop_back();
+            chat.sending = false;
+            self.conversation.clear_sent_draft(text, cx);
+            self.status("Sent   ·   F6   Original terminal", cx);
+        }
+    }
+
     fn finish_send(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
         if chat.sending
@@ -653,7 +703,10 @@ impl Client {
             }
         }) {
             "F6: check the foreground app, then reload with F5."
-        } else if !chat.state.idle || review.is_none() {
+        } else if review.is_none()
+            || (!chat.state.idle
+                && !matches!(chat.harness.detector, Detector::Native(Harness::Claude)))
+        {
             "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
             "Ctrl Shift E: open the composer."
@@ -710,7 +763,10 @@ impl Client {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
-            let seq = self.frame.seq;
+            let frame = self.frame.clone();
+            let follow_up = intent == Intent::Message
+                && matches!(harness.detector, Detector::Native(Harness::Claude))
+                && !self.chat.as_ref().unwrap().state.idle;
             let expected = revision.clone();
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
@@ -724,7 +780,8 @@ impl Client {
                     *checking = None;
                     cx.notify();
                     if *review != Some(expected)
-                        || seq != this.frame.seq
+                        || frame.seq != this.frame.seq
+                            && !(follow_up && Harness::same_claude_prompt(&frame, &this.frame))
                         || this.send_blocker().is_some()
                         || !this.active
                         || !w.is_window_active()
@@ -963,7 +1020,16 @@ impl Client {
             data.push(b'\r');
         }
         let viewport = matches!(revision, Review::Viewport(_));
-        let rx = match self.write_prompt(data, target, revision) {
+        let write = if intent == Intent::Message
+            && !chat.state.idle
+            && matches!(chat.harness.detector, Detector::Native(Harness::Claude))
+        {
+            self.view
+                .claude_follow_up(data, target.clone(), &self.frame, revision.clone())
+        } else {
+            self.write_prompt(data, target, revision)
+        };
+        let rx = match write {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };
@@ -1413,6 +1479,37 @@ mod tests {
         row[2] = Run(2, "写".into(), 0xffeeee, 0x111111, 16, 2, [None; 2]);
         f.lines[1] = row.into();
         assert_eq!(h.suggestion(&f).as_deref(), Some("写测试"));
+    }
+
+    #[test]
+    fn claude_status_in_the_upper_border_keeps_a_live_prompt_editable() {
+        let mut f = idle();
+        let stroke = |x, s: &str| {
+            Run(
+                x,
+                s.into(),
+                0x888888,
+                0x111111,
+                0,
+                s.chars().count(),
+                [None; 2],
+            )
+        };
+        f.lines[0] = vec![stroke(0, "───"), stroke(3, " busy "), stroke(9, "─")].into();
+        assert_eq!(Harness::Claude.prompt_blocker(&f), None);
+        f.cursor = None;
+        f.lines[1] = vec![
+            Run(0, "❯".into(), 0xa8a8a8, 0x10151e, 0, 1, [None; 2]),
+            Run(1, "\u{a0}".into(), 0xa8a8a8, 0x10151e, 0, 1, [None; 2]),
+            Run(2, " ".into(), 0x10151e, 0xd9e2ef, 0, 1, [None; 2]),
+        ]
+        .into();
+        assert_eq!(Harness::Claude.prompt_blocker(&f), None);
+        f.lines[2] = f.lines[0].clone();
+        assert!(claude_prompt(&f).is_none());
+        f.lines[2] = idle().lines[2].clone();
+        f.lines[0] = vec![stroke(0, "──"), stroke(3, " busy "), stroke(9, "─")].into();
+        assert!(claude_prompt(&f).is_none());
     }
 
     #[test]

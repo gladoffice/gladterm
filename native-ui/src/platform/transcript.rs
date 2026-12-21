@@ -26,7 +26,7 @@ pub struct Claude {
     stamp: Revision,
     log: PathBuf,
     revision: Option<Revision>,
-    idle: bool,
+    status: String,
 }
 
 impl Claude {
@@ -66,7 +66,7 @@ impl Claude {
             stamp: Revision::new(&meta),
             log,
             revision,
-            idle: info.status == "idle",
+            status: info.status,
         })
     }
 
@@ -85,8 +85,13 @@ impl Claude {
         self.log == other.log
     }
 
-    pub fn events(&self, offset: &mut u64) -> Result<Vec<Event>> {
+    pub fn can_queue(&self, offset: u64) -> bool {
+        self.status == "busy" && self.revision.is_none_or(|r| r.bytes == offset)
+    }
+
+    pub fn events(&self, offset: &mut u64) -> Result<(Vec<Event>, Option<String>)> {
         let mut events = Vec::new();
+        let mut queued = None;
         if let Some(revision) = self.revision {
             let mut file = open_no_follow(&self.log)?;
             let info = file.metadata()?;
@@ -109,20 +114,22 @@ impl Claude {
                 }
                 *offset += buf.len() as u64;
                 let row: serde_json::Value = serde_json::from_slice(&buf)?;
-                if let Some(event) = message(&row, *offset) {
+                if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
+                    queued = row["content"].as_str().map(str::to_owned);
+                } else if let Some(event) = message(&row, *offset) {
                     events.push(event);
                 }
                 buf.clear();
             }
         }
         events.push(
-            if self.idle && self.revision.is_none_or(|r| r.bytes == *offset) {
+            if self.status == "idle" && self.revision.is_none_or(|r| r.bytes == *offset) {
                 Event::Idle
             } else {
                 Event::Busy
             },
         );
-        Ok(events)
+        Ok((events, queued))
     }
 }
 

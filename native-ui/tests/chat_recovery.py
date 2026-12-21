@@ -56,7 +56,12 @@ def exercise(daemon, api):
     program = shutil.copy("/usr/bin/python3", home / "claude")
     api.call(
         "spawn",
-        argv=[str(program), "-I", "-c", PTY],
+        argv=[
+            str(program),
+            "-I",
+            "-c",
+            PTY.replace("{line}", "{line[:-13]} processing ─", 1),
+        ],
         cwd=str(home),
         cols=100,
         rows=40,
@@ -149,7 +154,9 @@ def exercise(daemon, api):
             "batch settled, model still working",
             lambda: api.call("overview")["sessions"][0]["state"] == "working",
         )
-        blocked()
+        wait("Claude accepts follow-ups after the last approval", ready)
+        check_draft(DRAFT)
+        assert received.read_bytes() == b""
         # Lose a middle display batch. A delayed tool result after Stop must
         # neither start a new turn nor consume the draft.
         hook("MessageDisplay", message_id="gap", index=0, delta="start", final=False)

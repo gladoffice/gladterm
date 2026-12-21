@@ -459,8 +459,13 @@ impl EventLog {
     }
 
     fn screen(&self) -> Result<Screen, String> {
+        // A running native Claude turn can take another explicit message
+        // through its own input box. Never enable a pending approval.
+        let can_queue = self.expected == Some(Source::Claude)
+            && self.source == Some(Source::Claude)
+            && self.conversation.prompts > 0;
         let mut screen = Screen {
-            readonly: !self.conversation.idle || self.conversation.permission,
+            readonly: self.conversation.permission || !(self.conversation.idle || can_queue),
             ..Screen::default()
         };
         // Keep the most recent complete messages in the virtual list. Never

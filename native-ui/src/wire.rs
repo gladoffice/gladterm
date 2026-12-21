@@ -608,6 +608,15 @@ pub(crate) enum End {
 enum Command {
     #[serde(skip)]
     End(End),
+    #[serde(skip)]
+    ClaudeFollowUp {
+        id: u64,
+        instance: String,
+        frame: Box<Frame>,
+        review: crate::feed::Review,
+        target: Foreground,
+        data: Vec<u8>,
+    },
     Watch {
         id: u64,
     },
@@ -967,6 +976,22 @@ impl View {
             target,
         })
     }
+    pub fn claude_follow_up(
+        &self,
+        data: Vec<u8>,
+        target: Foreground,
+        frame: &Frame,
+        review: crate::feed::Review,
+    ) -> Result<Receiver<Response>, String> {
+        self.request(Command::ClaudeFollowUp {
+            instance: self.instance.clone(),
+            id: self.id,
+            frame: Box::new(frame.clone()),
+            review,
+            target,
+            data,
+        })
+    }
     pub fn chat_input(
         &self,
         data: Vec<u8>,
@@ -1056,6 +1081,54 @@ async fn write_commands(
         }
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
+        }
+        // A spinner can outrun the paint stream. Sample once on the control
+        // connection before the sole write, keeping the daemon's exact guard.
+        if let Command::ClaudeFollowUp {
+            id,
+            instance,
+            frame,
+            review,
+            target,
+            data,
+        } = request
+        {
+            use crate::feed::Review;
+            let bytes = control
+                .call(&json!({"op":"poll", "id":id, "instance":instance,
+                "after":0, "palette":true, "wait":0}))
+                .await?;
+            let latest = decode_reply::<WireFrame>(&bytes)?.apply(&[], &Vec::new())?;
+            if queue.is_closed() {
+                break;
+            }
+            if !crate::chat::Harness::same_claude_prompt(&frame, &latest)
+                || matches!(&review, Review::Transcript(t) if !t.current())
+            {
+                if let Some(done) = done {
+                    let _ = done.try_send(Err(
+                        "Draft or session changed. Check the message and send again.".into(),
+                    ));
+                }
+                continue;
+            }
+            request = match review {
+                Review::Log(revision) => Command::ChatInput {
+                    id,
+                    instance,
+                    expected: latest.seq,
+                    target,
+                    revision,
+                    data,
+                },
+                Review::Transcript(_) => Command::Input {
+                    id,
+                    expected: Some(latest.seq),
+                    target: Some(target),
+                    data,
+                },
+                Review::Viewport(_) => unreachable!(),
+            };
         }
         // Only combine keys waiting at the previous input reply. A slow wake
         // must never fold a whole line into the first key. Return stays separate.

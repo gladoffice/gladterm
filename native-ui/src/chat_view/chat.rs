@@ -415,7 +415,7 @@ impl Client {
         } else if conflict {
             "Draft in Terminal"
         } else if s.idle && blocker.is_some() && !h.draft_only() {
-            "Input paused"
+            "Check Terminal"
         } else if activity == crate::overview::State::Ready {
             "Ready"
         } else {
@@ -853,9 +853,13 @@ impl Client {
             let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
             let draft = self.conversation.editor.read(cx);
-            let suggestion = (can_send && draft.text().is_empty() && draft.can_complete_at_end())
-                .then(|| harness.suggestion(&self.frame))
-                .flatten();
+            // While working, Claude uses the dim hint for queue controls.
+            let suggestion = (can_send
+                && self.chat.as_ref().unwrap().state.idle
+                && draft.text().is_empty()
+                && draft.can_complete_at_end())
+            .then(|| harness.suggestion(&self.frame))
+            .flatten();
             self.conversation.editor.update(cx, |editor, _| {
                 if editor.text().is_empty()
                     && let Some(field) = &mut editor.composer
@@ -1046,7 +1050,7 @@ impl Client {
                                         client.send_message(window, cx)
                                     }))
                             })
-                            .child(tr(if can_send { "Send" } else { "Paused" }))
+                            .child(tr("Send"))
                             .when(can_send, |s| s.gap_1().child(crate::icon!("arrow-up", 15.))),
                     );
                 }

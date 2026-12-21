@@ -120,12 +120,17 @@ impl Client {
                         let batch = match &review {
                             Review::Transcript(t) => {
                                 let t = t.clone();
-                                let (events, end) = cx
+                                let ((events, queued), end) = cx
                                     .background_spawn(async move {
                                         t.events(&mut offset).map(|events| (events, offset))
                                     })
                                     .await?;
                                 offset = end;
+                                if last.is_some()
+                                    && let Some(text) = queued
+                                {
+                                    this.update(cx, |page, cx| page.confirm_queued(&text, cx))?;
+                                }
                                 crate::worker::Direct::Transcript(events)
                             }
                             Review::Viewport(_) => {
@@ -141,7 +146,12 @@ impl Client {
                         worker
                             .direct(batch, last.is_none())
                             .map_err(anyhow::Error::msg)?;
-                        let update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                        let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                        if let Review::Transcript(t) = &review
+                            && t.can_queue(offset)
+                        {
+                            update.reply.readonly = false;
+                        }
                         let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
                         last = Some(review);
                         if sender

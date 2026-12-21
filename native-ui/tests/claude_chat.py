@@ -61,6 +61,8 @@ class Provider(BaseHTTPRequestHandler):
         if "/v1/messages" not in self.path:
             return self.send_error(404)
         inputs.append(str(data["messages"][-1]))
+        if gate := getattr(self.server, "hold_reply", None):
+            gate.wait(45)
         msg = {
             "type": "message",
             "id": f"msg_{uuid.uuid4().hex}",

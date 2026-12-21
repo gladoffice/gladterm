@@ -1,8 +1,10 @@
 //! Terminal cells own their geometry. Only ASCII runs can be subdivided.
 mod blocks;
+mod decoration;
 mod hints;
 mod keyboard;
 mod layout;
+mod mouse;
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
@@ -11,8 +13,8 @@ use super::{
 use gpui::{
     App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, EntityInputHandler, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    ScrollDelta, ScrollEvent, Size, UTF16Selection, Window, canvas, div, fill, font, outline,
-    point, prelude::*, px, rgb, size,
+    ScrollEvent, Size, UTF16Selection, Window, canvas, div, fill, font, outline, point, prelude::*,
+    px, rgb, size,
 };
 use std::ops::Range;
 
@@ -134,9 +136,9 @@ pub struct Grid {
     hover_cell: Option<Cell>,
     selection: Option<Span>,
     drag: Option<Drag>,
-    button: Option<u8>,
+    buttons: Vec<u8>,
     last_motion: Option<(Cell, Modifiers)>,
-    wheel: f32,
+    wheel: mouse::Wheel,
     pub mark: String,
     cursor_off: bool,
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
@@ -270,25 +272,6 @@ impl Frame {
         }
         Some(bytes)
     }
-
-    fn mouse(&self, (row, col): Cell, mods: Modifiers, button: u8, up: bool) -> Vec<u8> {
-        let flags = 8 * mods.alt as u8 + 16 * mods.control as u8;
-        if self.mode("sgr_mouse") {
-            let end = if up { 'm' } else { 'M' };
-            format!("\x1b[<{};{};{}{end}", flags + button, col + 1, row + 1).into_bytes()
-        } else if row < 223 && col < 223 {
-            vec![
-                27,
-                b'[',
-                b'M',
-                32 + flags + if up { 3 } else { button },
-                33 + col as u8,
-                33 + row as u8,
-            ]
-        } else {
-            Vec::new()
-        }
-    }
 }
 
 pub(super) fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
@@ -319,9 +302,9 @@ impl Grid {
         self.hovered_link = None;
         self.releases.clear();
         self.drag = None;
-        self.button = None;
+        self.buttons.clear();
         self.last_motion = None;
-        self.wheel = 0.;
+        self.wheel = mouse::Wheel::default();
     }
 
     pub(super) fn drop_layouts(&self) {
@@ -357,7 +340,7 @@ impl Grid {
         if (f.offset == 0) != (new.offset == 0) && new.reports_mouse() {
             self.cancel_gesture();
         } else if !new.reports_mouse() {
-            self.button = None;
+            self.buttons.clear();
         }
         if f.modes != new.modes || (f.cols, f.rows) != (new.cols, new.rows) {
             self.last_motion = None;
@@ -457,16 +440,21 @@ impl Grid {
                 let area = rect(range.start, row, range.len());
                 window.paint_quad(fill(area, rgb(bg)));
                 let runs = &frame.lines[row];
-                for (Run(x, _, _, _, _, width, _), line) in runs.iter().zip(layouts.row(runs)) {
+                for (Run(x, _, _, _, flags, width, _), line) in runs.iter().zip(layouts.row(runs)) {
                     let left = range.start.max(*x);
                     let right = range.end.min(x + width);
                     if right > left {
-                        line.paint(
-                            rect(*x, row, *width).origin,
-                            rect(left, row, right - left),
-                            rgb(fg),
-                            window,
-                        )?;
+                        let clip = rect(left, row, right - left);
+                        line.paint(rect(*x, row, *width).origin, clip, rgb(fg), window)?;
+                        if flags & 12 != 0 {
+                            decoration::paint(
+                                clip,
+                                clip.left() - bounds.left(),
+                                *flags,
+                                rgb(fg),
+                                window,
+                            );
+                        }
                     }
                 }
                 Ok(())
@@ -485,14 +473,8 @@ impl Grid {
                     fg.a = 0.62;
                 }
                 line.paint(area.origin, area, fg, window)?;
-                for (bit, dy) in [(4, m.ch - 2.), (8, (m.ch / 2.).round())] {
-                    if flags & bit != 0 {
-                        let origin = area.origin + point(px(0.), px(dy));
-                        window.paint_quad(fill(
-                            Bounds::new(origin, size(area.size.width, px(1.))),
-                            fg,
-                        ));
-                    }
+                if flags & 12 != 0 {
+                    decoration::paint(area, area.left() - bounds.left(), *flags, fg, window);
                 }
             }
             let range = self.range(frame, row);
@@ -590,7 +572,7 @@ impl Client {
     }
 
     pub(super) fn update_blink(&mut self, w: &Window, cx: &mut Context<Self>) {
-        if !cx.global::<Preferences>().always_blink
+        if !(cx.global::<Preferences>().always_blink || self.frame.mode("cursor_blink"))
             || !self.active
             || !w.is_window_active()
             || !self.focus.is_focused(w)
@@ -906,14 +888,15 @@ impl Client {
         self.grid.last_motion = None;
         let point = self.cell(e.position);
         if report {
-            let button = match e.button {
-                MouseButton::Left => 0,
-                MouseButton::Middle => 1,
-                MouseButton::Right => 2,
-                _ => return,
+            let Some(button) = mouse::button(e.button) else {
+                return;
             };
-            self.grid.button = Some(button);
-            self.raw(frame.mouse(point, e.modifiers, button, false), window, cx);
+            let data = frame.mouse(point, e.modifiers, button, false);
+            if !data.is_empty() {
+                self.grid.buttons.retain(|&b| b != button);
+                self.grid.buttons.push(button);
+                self.raw(data, window, cx);
+            }
         } else if e.button == MouseButton::Middle {
             if let Some(item) = cx.read_from_primary() {
                 self.paste(item, window, cx);
@@ -935,7 +918,10 @@ impl Client {
     }
 
     fn up(&mut self, e: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(button) = self.grid.button.take() {
+        if let Some(button) = mouse::button(e.button)
+            && let Some(i) = self.grid.buttons.iter().position(|&b| b == button)
+        {
+            self.grid.buttons.remove(i);
             self.grid.last_motion = None;
             let frame = &self.frame;
             self.raw(
@@ -978,7 +964,7 @@ impl Client {
             self.select_to(drag, e.position, cx);
         } else if self.mouse_to_program(e.modifiers)
             && (frame.mode("mouse_motion")
-                || frame.mode("mouse_drag") && self.grid.button.is_some())
+                || frame.mode("mouse_drag") && !self.grid.buttons.is_empty())
         {
             // These protocols report character cells. Sub-cell pointer
             // movement would send identical bytes ahead of the next key.
@@ -990,7 +976,7 @@ impl Client {
                 frame.mouse(
                     point,
                     e.modifiers,
-                    32 + self.grid.button.unwrap_or(3),
+                    32 + self.grid.buttons.last().copied().unwrap_or(3),
                     false,
                 ),
                 window,
@@ -1009,40 +995,36 @@ impl Client {
         let to_program = self.mouse_to_program(e.modifiers);
         let reporting = to_program && frame.reports_mouse();
         let arrows = to_program && frame.mode("alt") && frame.mode("alternate_scroll");
-        self.grid.wheel += match e.delta {
-            ScrollDelta::Pixels(p) => f32::from(p.y) / self.grid.metrics.ch,
-            // A wheel notch is three lines in GPUI but one event in a TUI.
-            ScrollDelta::Lines(p) => {
-                let lines = if e.modifiers.shift && p.y == 0. {
-                    p.x
-                } else {
-                    p.y
-                };
-                if reporting || arrows {
-                    lines / 3.
-                } else {
-                    lines / 3. * f32::from(cx.global::<Preferences>().wheel_lines)
-                }
-            }
+        let target = if reporting {
+            mouse::Target::Mouse
+        } else if arrows {
+            mouse::Target::Arrows
+        } else {
+            mouse::Target::History
         };
-        let steps = self.grid.wheel.trunc() as i32;
-        self.grid.wheel -= steps as f32;
-        if steps == 0 {
+        let (horizontal, steps) = self.grid.wheel.steps(
+            target,
+            e.delta,
+            e.modifiers.shift,
+            self.grid.metrics,
+            f32::from(cx.global::<Preferences>().wheel_lines),
+        );
+        if steps == 0 && horizontal == 0 {
             return;
         }
         if reporting {
-            self.raw(
-                frame
-                    .mouse(
-                        self.cell(e.position),
-                        e.modifiers,
-                        if steps > 0 { 64 } else { 65 },
-                        false,
-                    )
-                    .repeat(steps.unsigned_abs() as usize),
-                window,
-                cx,
-            );
+            let at = self.cell(e.position);
+            let mut data = Vec::new();
+            for (base, count) in [(64, steps), (66, horizontal)] {
+                if count != 0 {
+                    let button = base + u8::from(count < 0);
+                    let event = frame.mouse(at, e.modifiers, button, false);
+                    for _ in 0..count.unsigned_abs() {
+                        data.extend_from_slice(&event);
+                    }
+                }
+            }
+            self.raw(data, window, cx);
         } else if arrows {
             let prefix = if frame.mode("app_cursor") { "O" } else { "[" };
             let arrow = if steps > 0 { "A" } else { "B" };

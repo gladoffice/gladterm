@@ -3,7 +3,7 @@ mod protocol;
 mod reports;
 use crate::{
     overview::State,
-    terminal::{Link, Terminal},
+    terminal::{Link, Terminal, underline},
 };
 use alacritty_terminal::{
     Term,
@@ -481,13 +481,18 @@ impl Screen for Alacritty {
             (M::MOUSE_DRAG, "mouse_drag"),
             (M::MOUSE_MOTION, "mouse_motion"),
             (M::SGR_MOUSE, "sgr_mouse"),
+            (M::UTF8_MOUSE, "utf8_mouse"),
             (M::FOCUS_IN_OUT, "focus"),
             (M::ALTERNATE_SCROLL, "alternate_scroll"),
         ]
         .into_iter()
         .filter_map(|(flag, name)| m.contains(flag).then_some(name))
         .collect();
-        match self.vt.cursor_style().shape {
+        let style = self.vt.cursor_style();
+        if style.blinking {
+            modes.push("cursor_blink");
+        }
+        match style.shape {
             CursorShape::Beam => modes.push("cursor_beam"),
             CursorShape::Underline => modes.push("cursor_underline"),
             CursorShape::Block => modes.push("cursor_block"),
@@ -581,9 +586,17 @@ impl Screen for Alacritty {
                 } else {
                     (c.fg, c.bg)
                 };
+                let decoration = match f & F::ALL_UNDERLINES {
+                    F::UNDERLINE => underline::SINGLE,
+                    F::DOUBLE_UNDERLINE => underline::DOUBLE,
+                    F::UNDERCURL => underline::CURLY,
+                    F::DOTTED_UNDERLINE => underline::DOTTED,
+                    F::DASHED_UNDERLINE => underline::DASHED,
+                    _ => 0,
+                };
                 let style = u8::from(f.contains(F::BOLD))
                     + 2 * u8::from(f.contains(F::ITALIC))
-                    + 4 * u8::from(f.intersects(F::ALL_UNDERLINES))
+                    + decoration
                     + 8 * u8::from(f.contains(F::STRIKEOUT))
                     + 16 * u8::from(f.contains(F::DIM));
                 let key = (fg, bg, style);
@@ -1159,6 +1172,50 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn terminal_mouse_encoding_and_cursor_blink_follow_private_modes_and_reset() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
+        let mut read = |s: &[u8]| {
+            screen.advance(s);
+            screen.frame(1, None).unwrap().modes
+        };
+        let modes = read(b"\x1b[?1002h\x1b[?1005h\x1b[5 q");
+        for mode in ["mouse_drag", "utf8_mouse", "cursor_beam", "cursor_blink"] {
+            assert!(modes.contains(&mode));
+        }
+        let modes = read(b"\x1b[?1006h\x1b[?12l");
+        assert!(modes.contains(&"sgr_mouse"));
+        assert!(modes.contains(&"cursor_beam"));
+        assert!(!modes.contains(&"utf8_mouse"));
+        assert!(!modes.contains(&"cursor_blink"));
+        assert!(read(b"\x1b[?12h").contains(&"cursor_blink"));
+        let modes = read(b"\x1bc");
+        assert!(!modes.contains(&"cursor_blink"));
+        assert!(!modes.contains(&"sgr_mouse"));
+    }
+
+    #[test]
+    fn sgr_underline_variants_split_runs_without_losing_other_styles() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
+        screen.advance(b"\x1b[1;4mA\x1b[4:2mB\x1b[4:3mC\x1b[4:4mD\x1b[4:5mE\x1b[24mF\x1b[m");
+        let frame = screen.frame(1, None).unwrap();
+        let runs = frame.lines[0]
+            .iter()
+            .map(|r| (r.1.as_str(), r.4))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            runs,
+            [
+                ("A", 5),
+                ("B", 37),
+                ("C", 69),
+                ("D", 101),
+                ("E", 133),
+                ("F", 1)
+            ]
+        );
+    }
+
     #[test]
     fn cursor_shape_follows_the_program_and_resets_to_the_default() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();

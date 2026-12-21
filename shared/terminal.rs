@@ -1,6 +1,16 @@
 //! Optional VT metadata. Coordinates are physical cells relative to the viewport.
 use serde::{Deserialize, Serialize};
 
+// Run style bits 5–7 distinguish extended SGR underlines. All forms also
+// set bit 2 so plain renderers continue to display an underline.
+pub mod underline {
+    pub const SINGLE: u8 = 4;
+    pub const DOUBLE: u8 = SINGLE | 1 << 5;
+    pub const CURLY: u8 = SINGLE | 2 << 5;
+    pub const DOTTED: u8 = SINGLE | 3 << 5;
+    pub const DASHED: u8 = SINGLE | 4 << 5;
+}
+
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Terminal {

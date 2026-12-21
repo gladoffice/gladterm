@@ -4,7 +4,11 @@
 
 A shell starts in **Terminal**. When GladTerm offers a second view, the title bar shows **Chat** on the left and **Terminal** on the right. Select **Terminal** to work directly with the program.
 
-In the native window with the default engine, programs can request a block, underline or vertical bar cursor with DECSCUSR. Unfocused panes show an outline. Blink variants use the same steady shape. The default engine keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
+In the native window with the default engine, programs can request a steady or blinking block, underline or vertical bar cursor with DECSCUSR. They can also switch blinking on or off with private mode 12. **Always blink** in Terminal settings overrides a program's request for a steady cursor. Unfocused panes show an outline.
+
+The grid draws single, double, wavy, dotted and dashed underlines for programs that use them to distinguish diagnostics. A syllable or emoji can occupy more than one cell. When the cells share the same style, the grid keeps the grapheme together for rendering, selection and the block cursor, while preserving the program's column positions.
+
+The default engine keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
 
 ## Find a command
 
@@ -19,6 +23,8 @@ Click **+** to start a shell. Hover over **+** for programs or **New pane** for 
 ## Select, copy and paste
 
 Drag from one edge of a character to the other to select just that character. Selection snaps to the nearest cell boundary and keeps wide characters intact. Double-click a word or triple-click a visible logical line, including soft wraps. Click once to clear. Scrolling, resizing or changes to the selected rows can clear the selection. Hold **Shift** to select or right-click when a terminal application has captured the mouse.
+
+Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005) and SGR (1006). A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
 
 | In the terminal grid | Action |
 |---|---|

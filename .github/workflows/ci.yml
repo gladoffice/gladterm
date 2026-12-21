@@ -104,6 +104,7 @@ jobs:
         run: |
           tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
+          native-ui/tests/run.sh native-ui/tests/grid_modes.py
           native-ui/tests/run.sh native-ui/tests/grid_reuse.py
           native-ui/tests/run.sh native-ui/tests/terminal_locations.py
           native-ui/tests/run.sh native-ui/tests/project_search.py

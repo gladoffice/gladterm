@@ -42,10 +42,10 @@ pub struct Run(
 // text inline and share exact-size rows between the reader and the UI.
 type Row = Arc<[Run]>;
 
-// A terminal may give each component of one emoji a separate cell span.
+// The terminal may give parts of one syllable or emoji separate cell spans.
 // Shape and copy it as one grapheme without changing any following column.
 fn join_clusters(runs: &mut Vec<Run>) {
-    use unicode_segmentation::UnicodeSegmentation;
+    use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
     runs.dedup_by(|next, prev| {
         if next.1.is_ascii()
             || prev.1.is_ascii()
@@ -54,19 +54,17 @@ fn join_clusters(runs: &mut Vec<Run>) {
         {
             return false;
         }
-        // Avoid allocating for ordinary adjacent CJK cells.
-        if !next
-            .1
-            .starts_with(|c| matches!(c, '\u{1f3fb}'..='\u{1f3ff}' | '\u{1f1e6}'..='\u{1f1ff}'))
-            && prev.1.chars().nth(1).is_none()
-        {
+        // Ask Unicode for the exact boundary between two existing strings.
+        // Only allocate when a join is needed, even for long CJK rows.
+        let split = prev.1.len();
+        let mut cursor = GraphemeCursor::new(split, split + next.1.len(), true);
+        if let Err(GraphemeIncomplete::PreContext(_)) = cursor.is_boundary(&next.1, split) {
+            cursor.provide_context(&prev.1, 0);
+        }
+        if cursor.is_boundary(&next.1, split) != Ok(false) {
             return false;
         }
-        let text = format!("{}{}", prev.1, next.1);
-        if text.graphemes(true).nth(1).is_some() {
-            return false;
-        }
-        prev.1 = text.into();
+        prev.1 = format!("{}{}", prev.1, next.1).into();
         prev.5 += next.5;
         true
     });
@@ -1272,6 +1270,36 @@ mod tests {
         assert!(local_events(path, alias).is_none());
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(local_events(path, name).is_none());
+    }
+
+    #[test]
+    fn spacing_marks_conjuncts_and_hangul_jamo_keep_their_full_cell_spans() {
+        let run = |col, text: &str| Run(col, text.into(), 1, 2, 0, 1, [None; 2]);
+        let mut line = ["क", "ि", "क्", "ष", "ᄀ", "ᅡ", "ᆨ", "ข", "ำ", "门", "本"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| run(i, s))
+            .collect();
+        join_clusters(&mut line);
+        let spans = line
+            .iter()
+            .map(|r| (r.0, r.1.as_str(), r.5))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            spans,
+            [
+                (0, "कि", 2),
+                (2, "क्ष", 2),
+                (4, "각", 3),
+                (7, "ขำ", 2),
+                (9, "门", 1),
+                (10, "本", 1),
+            ]
+        );
+        let mut split = vec![run(0, "क"), run(1, "ि"), run(2, "क"), run(4, "ि")];
+        split[1].4 = 1;
+        join_clusters(&mut split);
+        assert_eq!(split.len(), 4);
     }
 
     #[test]

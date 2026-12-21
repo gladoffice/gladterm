@@ -45,6 +45,8 @@ changes are not marked. A running service can be older than the installed files.
 
 In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments. The original interface appears first. Press **F6** to switch to Chat in the same pane. Press **F6** again to return to Terminal and exit the agent normally to resume the same shell. If the agent exits while Chat is open, typing pauses and your draft stays in the tab. Click the terminal to continue.
 
+If **New Codex** shows formatted replies but typing `codex` shows a copy of the terminal in Chat, run `type codex` in a fresh default shell. The [shell shortcut](agents.md#bash-and-zsh-shortcuts) should be a function. After an upgrade, an older service can still be launching shells without the shortcut. [Update the service](#update-or-remove) when you are ready to close your sessions. In the meantime, **New Codex** starts a separate managed conversation.
+
 For `opencode` and other recognized ACP programs, click **Chat** to open a separate conversation in a new tab. To launch ACP directly in the current shell, run `gladterm-daily inline opencode`. Choose **Exit ACP** with an empty draft when idle.
 
 Existing aliases and functions take priority for Claude Code and Codex. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).

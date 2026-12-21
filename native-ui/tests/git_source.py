@@ -2,15 +2,37 @@
 
 import subprocess as sp
 import unittest
+from pathlib import Path
 
 import classic
+from automation import APP, BASH
 from builtin_views import ProjectDesktop, added_row, copy_row, file_row, text_at
-from editor import check_draft
-from flow import capture, click, count, screen, wait, x
+from crash import window
+from editor import check_draft, clipboard, keys
+from flow import capture, child_window, click, count, screen, wait, x
+from hosts import local_service
+from launch_menu import hover_panes
+from workspace import send, title
 
 
 def git(*args):
     return sp.check_output(["git", *args], text=True, timeout=5)
+
+
+def selected_path():
+    keys("ctrl+l", "ctrl+c")
+    return clipboard()
+
+
+def repository_path():
+    click(591, 657)
+    return selected_path()
+
+
+def enter_path(folder):
+    keys("ctrl+l")
+    x("type", str(folder))
+    keys("Return")
 
 
 class SourceControl(ProjectDesktop):
@@ -38,6 +60,145 @@ class SourceControl(ProjectDesktop):
             and image.crop((35, 751, 106, 767)).getextrema()[1][1] > 120
             and image.crop((912, 751, 928, 767)).getextrema()[1][1] > 120
         )
+
+    def test_git_without_files_tracks_the_active_shell_and_a_selected_session(self):
+        other = Path.cwd().parent / "two"
+        git("init", "-qb", "main", str(other))
+        with local_service(), window(cli=[APP, "open", "--", *BASH]) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+g")
+            wait("project commit", lambda: text_at((49, 677, 95, 708)))
+
+            click(332, 356)
+            send("cd ../two")
+            wait(
+                "Git follows cd without Files", lambda: repository_path() == str(other)
+            )
+            click(332, 356)
+            keys("ctrl+shift+t")
+            title(wid, "Session 2")
+            send(f"cd {Path.cwd()}")
+            wait(
+                "Git follows the selected tab",
+                lambda: repository_path() == str(Path.cwd()),
+            )
+            click(832, 658)
+            keys("Home", "Down", "Down", "Down", "Return")
+            wait(
+                "Git follows Session 1 in the background",
+                lambda: repository_path() == str(other),
+            )
+            self.assertEqual(x("getwindowname", wid), "GladTerm · Session 2")
+
+    def test_git_can_follow_a_specific_files_pane_in_another_window(self):
+        other = Path.cwd().parent / "another"
+        git("init", "-qb", "main", str(other))
+        with self.project_window() as wid:
+            keys("ctrl+shift+g")
+            wait("project commit", lambda: text_at((49, 677, 95, 708)))
+            hover_panes()
+            click(380, 164)
+            click(260, 73)
+            child = child_window(wid, "Files")
+            enter_path(other)
+
+            wait(
+                "other window is in the second repository",
+                lambda: selected_path() == str(other),
+            )
+            x("windowraise", wid, "windowfocus", wid)
+            click(591, 657)
+            self.assertEqual(selected_path(), str(Path.cwd()))
+            click(837, 658)
+            keys("End", "Return")
+            click(591, 657)
+            wait(
+                "Git follows Files 2 across windows",
+                lambda: selected_path() == str(other),
+            )
+            x("windowraise", child, "windowfocus", child)
+            enter_path(Path.cwd() / "src")
+            wait(
+                "new folder in Files 2",
+                lambda: selected_path() == str(Path.cwd() / "src"),
+            )
+            x("windowraise", wid, "windowfocus", wid)
+            click(591, 657)
+            wait(
+                "Git received the next folder change",
+                lambda: selected_path() == str(Path.cwd()),
+            )
+            click(380, 380)
+
+    def test_git_auto_switches_between_the_last_used_files_panes(self):
+        other = Path.cwd().parent / "another"
+        git("init", "-qb", "main", str(other))
+        with self.project_window():
+            keys("ctrl+shift+g")
+            wait("project commit", lambda: text_at((49, 677, 95, 708)))
+            self.assertEqual(repository_path(), str(Path.cwd()))
+            hover_panes()
+            click(220, 122)
+            click(260, 73)
+            enter_path(other)
+            wait("second Files pane", lambda: repository_path() == str(other))
+            click(135, 141)
+            wait("back to the first tree", lambda: repository_path() == str(Path.cwd()))
+            click(810, 141)
+            wait("back to the second tree", lambda: repository_path() == str(other))
+            click(400, 380)
+
+    def test_git_follows_files_until_a_folder_is_pinned(self):
+        other = Path.cwd().parent / "another"
+        git("init", "-qb", "main", str(other))
+        with self.project_window():
+            keys("ctrl+shift+g")
+            wait("project commit", lambda: text_at((49, 677, 95, 708)))
+
+            def folder(path):
+                click(136, 146)
+                enter_path(path)
+
+            folder(other)
+            wait(
+                "Git follows another Files folder",
+                lambda: repository_path() == str(other),
+            )
+            x("type", str(Path.cwd() / "src"))
+            keys("Return")
+            wait(
+                "Git resolves the repository root",
+                lambda: repository_path() == str(Path.cwd()),
+            )
+            folder(Path.cwd())
+            folder(other)
+            click(286, 658)
+            wait("fixed repository still has its working file", self.list_ready)
+            click(918, 759)
+            wait(
+                "only the chosen repository changed",
+                lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
+            )
+            self.assertEqual(git("-C", str(other), "status", "--short"), "")
+            click(380, 380)
+
+    def test_commit_draft_keeps_the_reviewed_repository(self):
+        other = Path.cwd().parent / "other"
+        git("init", "-qb", "main", str(other))
+        with self.project_window():
+            self.open_list()
+            click(75, 698)
+            x("type", "Keep this draft")
+            click(136, 146)
+            enter_path(other)
+            wait(
+                "repository switch paused above the draft",
+                lambda: text_at((15, 684, 127, 709)),
+            )
+            click(75, 740)
+            check_draft("Keep this draft")
+            self.assertEqual(repository_path(), str(Path.cwd()))
+            click(380, 380)
 
     def test_stage_one_hunk_and_remove_it_from_the_index(self):
         base = "".join(f"line {n}\n" for n in range(28))

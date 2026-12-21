@@ -4,9 +4,16 @@ use crate::{Client, Foreground, Mode, grid, platform, views::Follow};
 use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
 use std::{io::Write, path::Path, time::Duration};
 
-pub(super) struct Subscription {
-    source: Follow,
-    _task: Task<()>,
+pub(super) enum Subscription {
+    Terminal {
+        source: Follow,
+        _task: Task<()>,
+    },
+    Files {
+        id: u64,
+        _watch: gpui::Subscription,
+        _closed: gpui::Subscription,
+    },
 }
 
 impl Tabs {
@@ -18,6 +25,19 @@ impl Tabs {
             return None;
         }
         self.pages.iter().find(|(key, _)| *key == id)
+    }
+
+    pub(super) fn sync_folder_sources(&mut self, cx: &mut Context<Self>) {
+        let linked: Vec<_> = self
+            .docks
+            .panes
+            .iter()
+            .filter(|(_, p)| matches!(p.view.read(cx).follow, Follow::Auto | Follow::Active))
+            .map(|(item, p)| (item.clone(), p.view.clone()))
+            .collect();
+        for (item, view) in linked {
+            self.sync_follow(&item, &view, cx);
+        }
     }
 
     pub(super) fn sync_follow(
@@ -33,18 +53,61 @@ impl Tabs {
             }
             return;
         }
-        let source = if *mode == Follow::Active {
+        let source = match mode {
+            Follow::Auto => self
+                .existing(Kind::Files)
+                .map_or(Follow::Active, |item| Follow::Files(item.id())),
+            value => value.clone(),
+        };
+        let source = if source == Follow::Active {
             self.file_terminal()
                 .map(|(_, page)| page.read(cx))
-                .filter(|page| page.route.host().is_none())
+                .filter(|page| {
+                    page.route.host().is_none() && views.read(cx).local_service.is_some()
+                })
                 .map_or(Follow::Active, |page| Follow::session(&page.view))
         } else {
-            mode.clone()
+            source
         };
         let Some(pane) = self.docks.panes.get_mut(item) else {
             return;
         };
-        if pane.following.as_ref().is_some_and(|s| s.source == source) {
+        if let Follow::Files(id) = source {
+            if matches!(&pane.following, Some(Subscription::Files {id: watched, ..}) if id == *watched)
+            {
+                return;
+            }
+            let Some(files) = crate::views::instances::files(id, cx) else {
+                pane.following = None;
+                views.update(cx, |v, cx| v.files_closed(cx));
+                return;
+            };
+            let mut last = files.read(cx).root().to_owned();
+            let sub = views.update(cx, |v, cx| {
+                v.follow_directory(Ok(last.clone()), cx);
+                let watch = cx.observe(&files, move |v, files, cx| {
+                    let path = files.read(cx).root();
+                    if path != last {
+                        last = path.to_owned();
+                        v.follow_directory(Ok(last.clone()), cx);
+                    }
+                });
+                let closed = cx.observe_release(&files, |v, _, cx| v.files_closed(cx));
+                Subscription::Files {
+                    id,
+                    _watch: watch,
+                    _closed: closed,
+                }
+            });
+            pane.following = Some(sub);
+            return;
+        }
+        if *mode == Follow::Auto && source == Follow::Active {
+            pane.following = None;
+            return;
+        }
+        if matches!(&pane.following, Some(Subscription::Terminal { source: watched, .. }) if *watched == source)
+        {
             return;
         }
         let socket = views.read(cx).local_service.clone();
@@ -84,21 +147,22 @@ impl Tabs {
                 v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx);
             });
         });
-        pane.following = Some(Subscription {
+        pane.following = Some(Subscription::Terminal {
             source,
             _task: task,
         });
     }
 
-    pub(in crate::tabs) fn files_key(
+    pub(in crate::tabs) fn folder_key(
         &mut self,
         e: &KeyDownEvent,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(views) = self.docks.panes.iter().find_map(|(item, p)| {
-            (matches!(item, Item::Builtin(Kind::Files, _)) && p.focus.contains_focused(w, cx))
-                .then(|| p.view.clone())
+        let Some((item, views)) = self.docks.panes.iter().find_map(|(item, p)| {
+            (matches!(item, Item::Builtin(Kind::Files | Kind::Git, _))
+                && p.focus.contains_focused(w, cx))
+            .then(|| (item, p.view.clone()))
         }) else {
             return false;
         };
@@ -106,6 +170,16 @@ impl Tabs {
         if views.update(cx, |v, cx| v.files_menu_key(e, w, cx)) {
             w.prevent_default();
             return true;
+        }
+        if matches!(item, Item::Builtin(Kind::Git, _)) {
+            if key == "l"
+                && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx)
+                && !views.read(cx).address_composing(cx)
+            {
+                views.update(cx, |v, cx| v.focus_address(w, cx));
+                return true;
+            }
+            return false;
         }
         if !e.prefer_character_input
             && !views.read(cx).address_composing(cx)

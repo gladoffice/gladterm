@@ -243,13 +243,13 @@ impl Views {
             .child(
                 div()
                     .id("blame-path")
-                    .min_w_0()
-                    .flex_1()
+                    .max_w(px(180.))
                     .truncate()
                     .tooltip(tip(display_path(&file)))
                     .text_color(rgb(ui.muted))
                     .child(format!("HEAD · {}", filename(&file))),
             )
+            .child(self.git_location(ui, cx))
             .child(
                 button(ui, "Refresh", false)
                     .on_click(cx.listener(move |v, _, _, cx| v.show_blame(file.clone(), cx))),

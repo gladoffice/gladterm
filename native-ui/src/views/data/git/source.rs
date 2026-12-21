@@ -97,7 +97,7 @@ fn stamp(path: &Path) -> Result<Option<(SystemTime, u64)>, String> {
     }
 }
 
-fn location(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
+pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
     let location =
         read(command(folder).args(["rev-parse", "--show-toplevel", "--absolute-git-dir"]))?;
     let mut paths = location.lines().map(PathBuf::from);

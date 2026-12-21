@@ -40,7 +40,7 @@ impl Panel {
         self.source.is_some() || self.blame.is_some()
     }
 
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         *self = Self {
             draft: self.draft.take(),
             ..Default::default()
@@ -54,7 +54,7 @@ impl Views {
             self.git = Mode::History;
         }
         self.page = None;
-        self.git_panel = Panel::default();
+        self.git_panel.clear();
     }
 
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -88,14 +88,9 @@ impl Views {
             }
         }
 
-        let path = self
-            .file
-            .as_ref()
-            .filter(|_| self.file_scope)
-            .unwrap_or(&self.root);
         let mut bar = strip(ui, cx)
             .flex_wrap()
-            .py(px(6.))
+            .min_h(px(36.))
             .border_b_1()
             .child(modes)
             .when(!source, |bar| bar.child(scope))
@@ -139,17 +134,19 @@ impl Views {
                     .child(id[..8].to_owned()),
             );
         }
-        bar.child(
-            div()
-                .id("git-scope")
-                .flex_1()
-                .min_w_0()
-                .px_1()
-                .truncate()
-                .text_color(rgb(ui.muted))
-                .tooltip(tip(display_path(path)))
-                .child(filename(path)),
+        bar.when_some(
+            self.file.as_ref().filter(|_| self.file_scope),
+            |bar, path| {
+                bar.child(
+                    div()
+                        .max_w(px(126.))
+                        .truncate()
+                        .text_color(rgb(ui.muted))
+                        .child(filename(path)),
+                )
+            },
         )
+        .child(self.git_location(ui, cx))
         .child(
             button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
                 views.git_panel.clear();

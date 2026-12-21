@@ -466,7 +466,7 @@ impl Views {
     }
 
     pub(super) fn follow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if path != self.root {
+        if self.kind == Kind::Git || path != self.root {
             self.visit_folder(path, Visit::Follow, cx);
         }
     }
@@ -480,7 +480,17 @@ impl Views {
             self.nav.address.clone()
         };
         let previous = field.read(cx).text().to_owned();
-        let job = cx.background_spawn(async move { read_folder(path) });
+        let git = self.kind == Kind::Git;
+        let job = cx.background_spawn(async move {
+            let mut folder = read_folder(path)?;
+            if git {
+                folder.file = None;
+                if let Ok((root, _)) = super::data::git::source::location(&folder.root) {
+                    folder.root = root;
+                }
+            }
+            Ok::<_, String>(folder)
+        });
         self.nav.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
@@ -504,6 +514,14 @@ impl Views {
     }
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
+        if self.kind == Kind::Git {
+            if visit != Visit::Follow {
+                self.pin_directory(cx);
+            }
+            self.select_repository(folder.root, cx);
+            self.restore_address(cx);
+            return;
+        }
         self.set_folder(folder.root, visit, cx);
         if self.visible && self.kind == Kind::Files {
             self.expand(self.root.clone(), cx);
@@ -539,7 +557,10 @@ impl Views {
         let key = k.key.as_str();
         if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
             self.focus_address(w, cx);
-        } else if k.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
+        } else if self.kind == Kind::Files
+            && k.modifiers == Modifiers::alt()
+            && matches!(key, "left" | "right" | "up")
+        {
             self.step(key, cx);
         } else if k.modifiers == Modifiers::default() && key == "escape" {
             self.cancel_address(cx);
@@ -578,6 +599,14 @@ impl Views {
                 self.visit_folder(path.clone(), Visit::History(i), cx);
             }
         }
+    }
+
+    pub(super) fn folder_field(&self, cx: &Context<Self>) -> Div {
+        div()
+            .min_w_0()
+            .flex_1()
+            .capture_key_down(cx.listener(Self::address_key))
+            .child(self.nav.address.clone())
     }
 
     pub(super) fn navigation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -626,13 +655,9 @@ impl Views {
             );
         }
         row.child(
-            div()
+            self.folder_field(cx)
                 .id("files-address")
-                .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx))
-                .min_w_0()
-                .flex_1()
-                .capture_key_down(cx.listener(Self::address_key))
-                .child(self.nav.address.clone()),
+                .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx)),
         )
         .children(self.file_status.badge(&self.root, ui))
     }

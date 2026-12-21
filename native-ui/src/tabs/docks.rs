@@ -965,9 +965,10 @@ impl Tabs {
             ),
         };
         let clicked = item.clone();
-        root.when(matches!(item, Item::Builtin(Kind::Files, _)), |root| {
-            root.track_focus(&self.docks.panes[item].focus)
-        })
+        root.when(
+            matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
+            |root| root.track_focus(&self.docks.panes[item].focus),
+        )
         .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
             tabs.activate_tool(&clicked, cx);
             if let Item::Builtin(Kind::Files, _) = clicked {

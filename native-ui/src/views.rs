@@ -82,6 +82,8 @@ struct Preview {
 pub(crate) enum Follow {
     #[default]
     Fixed,
+    Auto,
+    Files(u64),
     Active,
     Session {
         instance: gpui::SharedString,
@@ -165,7 +167,11 @@ impl Views {
             nav: navigation::Navigation::new(&root, cx),
             editor_target: None,
             changing: None,
-            follow: Follow::Fixed,
+            follow: if kind == Kind::Git {
+                Follow::Auto
+            } else {
+                Follow::Fixed
+            },
             local_service,
             menu: None,
             notice: None,
@@ -210,14 +216,14 @@ impl Views {
         }
         self.visible = visible;
         if !visible {
+            self.menu = None;
             match self.kind {
                 Kind::Files => {
-                    self.menu = None;
                     self.monitor = None;
                     self.file_status = Default::default();
                 }
                 Kind::Git if !self.git_panel.source_open() => {
-                    self.git_panel = Default::default();
+                    self.git_panel.clear();
                     self.page = None;
                 }
                 _ => {}
@@ -405,7 +411,7 @@ impl Views {
     fn toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         match self.kind {
             Kind::Files => self.browser_bar(ui, cx),
-            Kind::Git => self.git_bar(ui, cx),
+            Kind::Git => self.git_toolbar(ui, cx),
             Kind::Editor => self.editor_bar(ui, cx),
         }
     }

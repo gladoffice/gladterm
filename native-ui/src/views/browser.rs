@@ -79,12 +79,22 @@ impl Views {
         cx.notify();
     }
 
+    pub(crate) fn files_closed(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.follow, Follow::Files(_)) {
+            self.cancel_navigation();
+            self.pin_directory(cx);
+            self.notice = Some(format!("{} · {}", tr("Files"), tr("Fixed folder")));
+        }
+    }
+
     pub(crate) fn follow_directory(
         &mut self,
         path: Result<PathBuf, String>,
         cx: &mut Context<Self>,
     ) {
-        self.menu = None;
+        if self.kind == Kind::Files {
+            self.menu = None;
+        }
         self.cancel_navigation();
         self.notice = None;
         match path {
@@ -96,6 +106,8 @@ impl Views {
 
     fn mode_label(mode: &Follow) -> String {
         match mode {
+            Follow::Auto => format!("{} · {} / {}", tr("Auto"), tr("Files"), tr("Terminal")),
+            Follow::Files(_) => tr("Files").into(),
             Follow::Fixed => tr("Fixed folder").into(),
             Follow::Active => tr("Active terminal in this window").into(),
             Follow::Session { id, .. } => msg("Session {}", &[id]),
@@ -105,15 +117,34 @@ impl Views {
 
     fn modes(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let mut actions = Actions::wide(position);
+        let git = self.kind == Kind::Git;
+        if git {
+            actions
+                .push(
+                    Self::mode_label(&Follow::Auto),
+                    "",
+                    Some(Action::Follow(Follow::Auto)),
+                )
+                .checked = self.follow == Follow::Auto;
+        }
         for mode in [Follow::Fixed, Follow::Active] {
             let checked = self.follow == mode;
             actions
                 .push(Self::mode_label(&mode), "", Some(Action::Follow(mode)))
                 .checked = checked;
         }
+        if git {
+            for (id, label, other) in instances::choices(Kind::Files, &cx.entity(), cx) {
+                let suffix = if other { tr("Another window") } else { "" };
+                actions
+                    .push(label, suffix, Some(Action::Follow(Follow::Files(id))))
+                    .checked = self.follow == Follow::Files(id);
+            }
+        }
         // Query on opening, including sessions started in other processes.
         // The menu owns the pending load so closing it cancels delivery.
-        let mounts = cx.background_spawn(async { crate::platform::ssh::mounts::folders() });
+        let mounts =
+            (!git).then(|| cx.background_spawn(async { crate::platform::ssh::mounts::folders() }));
         let sessions = self.local_service.clone().map(|socket| {
             cx.background_spawn(async move { crate::wire::SessionList::brief(&socket).await })
         });
@@ -152,6 +183,7 @@ impl Views {
                     cx.notify();
                 });
             }
+            let Some(mounts) = mounts else { return };
             let mounts = mounts.await;
             if mounts.is_empty() {
                 return;
@@ -179,7 +211,7 @@ impl Views {
     }
 
     fn editors(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let choices = instances::choices(&cx.entity(), cx);
+        let choices = instances::choices(Kind::Editor, &cx.entity(), cx);
         let mut actions = Actions::wide(position);
         let selected = self
             .editor_target
@@ -438,6 +470,69 @@ impl Views {
                 .detach();
             }
         }
+    }
+
+    pub(super) fn git_toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(self.git_bar(ui, cx))
+            .when_some(self.notice.as_ref(), |d, text| d.child(note(ui, text)))
+            .when_some(self.menu.as_ref(), |d, m| {
+                d.child(m.actions.render(cx, Self::menu_command))
+            })
+    }
+
+    pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let label = Self::mode_label(&self.follow);
+        let icon = match self.follow {
+            Follow::Fixed => crate::icon!("pin", 16.),
+            Follow::Active | Follow::Session { .. } | Follow::Closed => {
+                crate::icon!("terminal", 16.)
+            }
+            Follow::Auto | Follow::Files(_) => crate::icon!("folder-open", 16.),
+        };
+        let number = match self.follow {
+            Follow::Files(id) => instances::number(Kind::Files, id, cx).map(|n| n.to_string()),
+            Follow::Session { id, .. } => Some(id.to_string()),
+            _ => None,
+        };
+        div()
+            .flex()
+            .flex_1()
+            .min_w(px(152.))
+            .items_center()
+            .gap_1()
+            .child(self.folder_field(cx))
+            .child(
+                div()
+                    .id("git-folder-source")
+                    .role(gpui::Role::Button)
+                    .aria_label(label.clone())
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(rgb(ui.control))
+                    .hover(move |r| r.bg(rgb(ui.hover)))
+                    .when(self.menu.is_none(), |s| s.tooltip(tip(label)))
+                    .child(icon)
+                    .children(number)
+                    .child(super::chevron(true, ui.muted))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                            w.prevent_default();
+                            cx.stop_propagation();
+                            v.focus_address(w, cx);
+                            v.modes(e.position, cx);
+                        }),
+                    ),
+            )
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {

@@ -18,6 +18,7 @@ pub(super) struct Source {
     branches: Option<Load<Vec<Branch>>>,
     scroll: UniformListScrollHandle,
     committed: bool,
+    writing: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -41,13 +42,53 @@ impl Source {
 }
 
 impl Views {
+    pub(in crate::views) fn select_repository(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        if root == self.root {
+            return;
+        }
+        let panel = &self.git_panel;
+        let source = panel.source.as_ref();
+        let held = if panel
+            .draft
+            .as_ref()
+            .is_some_and(|d| d.read(cx).composing() || !d.read(cx).text().is_empty())
+        {
+            Some(tr("Commit message"))
+        } else if source.is_some_and(|s| s.writing) {
+            Some(tr("Source Control"))
+        } else if source.is_some_and(|s| s.branches.is_some()) {
+            Some(tr("Branches"))
+        } else {
+            None
+        };
+        if let Some(reason) = held {
+            self.pin_directory(cx);
+            self.notice = Some(format!(
+                "{} · {reason} · {}",
+                tr("Fixed folder"),
+                display_path(&self.root)
+            ));
+            return;
+        }
+        let source_open = source.is_some();
+        self.file_scope = false;
+        self.root = root;
+        self.reset_git();
+        if source_open {
+            self.open_source(cx);
+        } else {
+            self.load_visible(cx);
+        }
+    }
+
     pub(crate) fn git_input_focused(&self, w: &Window, cx: &App) -> bool {
-        self.git_panel.source_open()
-            && self
-                .git_panel
-                .draft
-                .as_ref()
-                .is_some_and(|f| f.read(cx).focus.is_focused(w))
+        self.address_focused(w, cx)
+            || self.git_panel.source_open()
+                && self
+                    .git_panel
+                    .draft
+                    .as_ref()
+                    .is_some_and(|f| f.read(cx).focus.is_focused(w))
     }
 
     pub(super) fn open_source(&mut self, cx: &mut Context<Self>) {
@@ -234,6 +275,7 @@ impl Views {
             cx.notify();
             return;
         }
+        source.writing = true;
         let root = repo.root.clone();
         let job = cx.background_spawn(async move { (repo.apply(&action), action) });
         panel.failure = None;
@@ -242,6 +284,7 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 let panel = &mut v.git_panel;
                 panel.loading = None;
+                panel.source.as_mut().unwrap().writing = false;
                 match result {
                     Ok(()) => {
                         if let Action::Commit(message) = action {
@@ -279,16 +322,10 @@ impl Views {
 
     pub(super) fn source_bar(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source.as_ref().unwrap();
-        let label = source.repo.as_ref().map_or_else(
-            || display_path(&self.root),
-            |r| {
-                if let Some(index) = source.patch {
-                    format!("{} · {}", r.branch, r.items[index].path)
-                } else {
-                    format!("{} · {}", r.branch, display_path(&r.root))
-                }
-            },
-        );
+        let label = source.repo.as_ref().map(|r| match source.patch {
+            Some(index) => format!("{} · {}", r.branch, r.items[index].path),
+            None => r.branch.clone(),
+        });
         bar.when(
             source.patch.is_none() && source.branches.is_none() && source.repo.is_some(),
             |bar| {
@@ -303,16 +340,18 @@ impl Views {
                 button(ui, "Back", false).on_click(cx.listener(|v, _, _, cx| v.open_source(cx))),
             )
         })
-        .child(
-            div()
-                .id("git-repository")
-                .min_w_0()
-                .flex_1()
-                .truncate()
-                .text_color(rgb(ui.muted))
-                .tooltip(tip(label.clone()))
-                .child(label),
-        )
+        .when_some(label, |bar, label| {
+            bar.child(
+                div()
+                    .id("git-repository")
+                    .max_w(px(150.))
+                    .truncate()
+                    .text_color(rgb(ui.muted))
+                    .tooltip(tip(label.clone()))
+                    .child(label),
+            )
+        })
+        .child(self.git_location(ui, cx))
         .when_some(source.patch, |bar, index| {
             let repo = source.repo.as_ref().unwrap();
             if repo

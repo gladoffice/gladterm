@@ -277,7 +277,13 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. To inspect a single file, open it in **Files** and choose **File** in the Git pane.
+Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git follows the active local terminal.
+
+- Click the icon beside the path to follow a specific Files pane, the active terminal in this window, or a running local session. Files panes in other windows of this process are marked **Another window**.
+- Press **Ctrl+L** in Git, enter a folder and press **Enter** to pin the repository. You can also choose **Fixed folder** to stay here. Choose **Auto** to resume following.
+- Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.
+
+Before [staging or committing](git.md), check the path and branch. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
 2. Click a commit to read its patch. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.

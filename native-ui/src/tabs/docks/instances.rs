@@ -93,7 +93,12 @@ impl Tabs {
     }
 
     pub(super) fn activate_tool(&mut self, item: &Item, cx: &mut Context<Self>) {
+        let changed = matches!(item, Item::Builtin(Kind::Files, _))
+            && self.existing(Kind::Files).as_ref() != Some(item);
         self.touch_tool(item);
+        if changed {
+            self.sync_folder_sources(cx);
+        }
         match item {
             Item::Sessions(id) => self.activate_session_pane(*id, cx),
             Item::Builtin(Kind::Editor, id) => instances::used_editor(*id, cx),
@@ -209,14 +214,15 @@ impl Tabs {
         let source = item.clone();
         let mut subscriptions = vec![
             cx.observe(&view, move |t, v, cx| {
-                if kind == Kind::Files {
-                    if !v.read(cx).busy()
-                        && t.docks.edge(&source).is_none()
-                        && t.tool_id(&source).is_none()
-                    {
-                        t.docks.panes.remove(&source);
-                        return;
-                    }
+                if kind == Kind::Files
+                    && !v.read(cx).busy()
+                    && t.docks.edge(&source).is_none()
+                    && t.tool_id(&source).is_none()
+                {
+                    t.docks.panes.remove(&source);
+                    return;
+                }
+                if kind != Kind::Editor {
                     t.sync_follow(&source, &v, cx);
                 }
                 cx.notify();
@@ -372,5 +378,6 @@ impl Tabs {
             let shown = visible.contains(&item);
             pane.view.update(cx, |v, cx| v.set_visible(shown, cx));
         }
+        self.sync_folder_sources(cx);
     }
 }

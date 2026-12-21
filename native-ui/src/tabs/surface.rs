@@ -520,7 +520,7 @@ impl Render for Tabs {
                 if tabs.dialog.is_some() || tabs.panel.is_some() {
                     return;
                 }
-                if tabs.files_key(e, w, cx) || tabs.tool_key(e, w, cx) {
+                if tabs.folder_key(e, w, cx) || tabs.tool_key(e, w, cx) {
                     return cx.stop_propagation();
                 }
                 let open = tabs.launcher.anchor.is_some();

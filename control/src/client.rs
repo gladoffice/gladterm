@@ -70,6 +70,14 @@ impl AgentPath {
         }
     }
 
+    pub(crate) fn claude_sdk(&self) -> Option<PathBuf> {
+        let bin = self
+            .home
+            .as_ref()?
+            .join(".local/share/gladterm/claude-sdk/bin/python");
+        (bin.is_file() && access(&bin, Access::EXEC_OK).is_ok()).then_some(bin)
+    }
+
     pub fn find(&self, program: &str) -> Option<PathBuf> {
         let private_bin = match program {
             "opencode" => Some(".opencode/bin"),

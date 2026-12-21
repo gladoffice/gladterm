@@ -109,6 +109,7 @@ pub const AGENTS: &[Preset] = &[
 #[derive(Default)]
 pub(super) struct Installed {
     pub programs: Vec<Action>,
+    pub structured: Vec<gladterm_control::Structured>,
     pub agents: Vec<Agent>,
 }
 
@@ -128,7 +129,15 @@ fn discover(paths: &AgentPath) -> Installed {
         programs.push(Action::OpenCode);
         agents.retain(|a| a.id != "opencode");
     }
-    Installed { programs, agents }
+    let structured = gladterm_control::Structured::ALL
+        .into_iter()
+        .filter(|m| m.program(paths).is_some())
+        .collect();
+    Installed {
+        programs,
+        agents,
+        structured,
+    }
 }
 
 #[cfg(test)]

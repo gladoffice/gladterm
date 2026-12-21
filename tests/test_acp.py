@@ -249,6 +249,55 @@ class AcpTests(AgentSession):
     def start_agent(self, script):
         return self.launch("python3", "--acp", "--detach", "--", "-c", script)
 
+    def test_stream_json_keeps_only_the_live_review_and_one_reply(self):
+        agent = self.home / ".local/bin/claude"
+        agent.parent.mkdir(parents=True)
+        agent.write_text(
+            "#!/usr/bin/python3\n" + WIRE + r"""
+import sys
+assert "--permission-prompt-tool" in sys.argv and "stdio" in sys.argv
+assert not any("skip-permissions" in flag for flag in sys.argv)
+init = read()
+assert init["request"]["subtype"] == "initialize"
+send(type="control_response", response={"request_id":init["request_id"], "subtype":"success"})
+assert read()["message"]["content"] == "private:question"
+args = {"command":"private:command"}
+def review(key):
+    send(type="control_request", request_id=key, request={
+        "subtype":"can_use_tool","tool_name":"Bash","tool_use_id":key,"input":args
+    })
+review("first")
+send(type="control_cancel_request", request_id="first")
+review("second")
+reply = read()["response"]
+assert reply["request_id"] == "second"
+assert reply["response"] == {"behavior":"allow", "updatedInput":args}
+send(type="result", origin={"kind":"task-notification"}, subtype="success")
+send(type="stream_event", event={"delta":{"type":"text_delta","text":"done"}})
+send(type="assistant",message={"content":[{"type":"text","text":"done"}]})
+send(type="result",subtype="success",is_error=False)
+assert read()["message"]["content"] == "next"
+assert read()["request"]["subtype"] == "interrupt"
+send(type="result",subtype="error_during_execution",is_error=True)
+read()
+"""
+        )
+        agent.chmod(0o700)
+        self.launch("claude", "--headless", "--detach")
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="private:question"), "Accepted")
+        self.wait("permission", 2)
+        self.assertIn("Rejected", self.command("decide", key=1, allow=True))
+        self.assertIn("private:command", self.command("inspect", key=2)["Review"]["detail"])
+        self.assertEqual(self.command("decide", key=2, allow=True), "Accepted")
+        self.wait("finished", "end_turn")
+        self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
+        self.assertEqual(self.command("cancel", turn=2), "Accepted")
+        self.wait("finished", "cancelled")
+        log = self.log.read_text()
+        self.assertNotIn("private:", log)
+        self.assertEqual(log.count('"done"'), 1)
+
     def test_agy_list_pages_use_the_project_without_creating_a_pty(self):
         agent = self.home / ".local/bin/agy"
         agent.parent.mkdir(parents=True)

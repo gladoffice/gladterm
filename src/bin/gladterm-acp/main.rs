@@ -2,6 +2,7 @@
 //! console only. Neither terminal bytes nor the event log are RPC input.
 #[path = "../../../shared/acp.rs"]
 mod acp;
+mod direct;
 mod history;
 #[path = "../../../shared/journal.rs"]
 mod journal;
@@ -89,6 +90,7 @@ async fn read_line(
 }
 
 struct Agent {
+    direct: Option<direct::Session>,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     buf: Vec<u8>,
@@ -113,6 +115,16 @@ enum Phase {
 
 impl Agent {
     async fn write(&mut self, message: Value) -> Result<()> {
+        if let Some(direct) = &mut self.direct {
+            if let Some(wire) = direct.translate(message)? {
+                self.write_raw(wire).await?;
+            }
+            return Ok(());
+        }
+        self.write_raw(message).await
+    }
+
+    async fn write_raw(&mut self, message: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&message)?;
         bytes.push(b'\n');
         timeout(Duration::from_secs(3), self.input.write_all(&bytes))
@@ -186,6 +198,9 @@ impl Agent {
     }
 
     async fn start(&mut self, resume: Option<String>) -> Result<()> {
+        if self.direct.is_some() {
+            return self.start_direct().await;
+        }
         let caps = self.initialize().await?;
         let mut params = json!({"cwd":env::current_dir()?, "mcpServers":[]});
         let method = if let Some(id) = &resume {
@@ -282,8 +297,11 @@ impl Agent {
                     .front()
                     .is_some_and(|p| p.review.key == key && (!allow || p.review.can_allow)) =>
             {
-                let response = self.pending[0].response(allow);
-                self.pending.pop_front();
+                let pending = self.pending.pop_front().unwrap();
+                let mut response = pending.response(allow);
+                if allow && let Some(input) = pending.original_input {
+                    response["updatedInput"] = input;
+                }
                 self.write(response).await?;
                 self.log.append(Event::Resolved(key))?;
             }
@@ -319,11 +337,19 @@ impl Agent {
             return self.write(permission::outcome(rpc, None)).await;
         }
         self.next_key += 1;
-        let Some(p) = Pending::parse(self.next_key, rpc.clone(), params) else {
+        let Some(mut p) = Pending::parse(self.next_key, rpc.clone(), params) else {
             return self.write(permission::outcome(rpc, None)).await;
         };
         let child = status::projected_child(&params["toolCall"], &self.session);
         self.observe(child, None)?;
+        if p.review.can_allow
+            && self
+                .direct
+                .as_ref()
+                .is_some_and(|s| s.backend == gladterm_control::Structured::Claude)
+        {
+            p.original_input = Some(params["toolCall"]["rawInput"].clone());
+        }
         self.pending.push_back(p);
         self.log.append(Event::Permission(self.next_key))
     }
@@ -532,7 +558,14 @@ impl Agent {
                 }
             };
             tokio::select! {
-                frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME) => self.frame(frame?).await?,
+                frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME) => {
+                    let frame = frame?;
+                    if self.direct.is_some() {
+                        self.receive_direct(frame).await?;
+                    } else {
+                        self.frame(frame).await?;
+                    }
+                },
                 client = listener.accept() => self.control(client?.0).await?,
                 _ = cancelled => return Err("Agent did not confirm cancellation. Check its state before starting another session.".into()),
             }
@@ -615,18 +648,43 @@ async fn serve(
     mut args: impl Iterator<Item = std::ffi::OsString>,
     interrupt: &mut tokio::signal::unix::Signal,
 ) -> Result<()> {
-    let program = args.next().ok_or("Choose an ACP agent.")?;
+    let mut program = args.next().ok_or("Choose an ACP agent.")?;
+    let direct = if program == "--structured" {
+        if !matches!(launch, Launch::Chat { resume: None, .. }) {
+            return Err("Open a new structured Chat session.".into());
+        }
+        let backend = args
+            .next()
+            .and_then(|b| gladterm_control::Structured::from_id(b.to_str()?))
+            .ok_or("Choose a supported Chat backend.")?;
+        program = args.next().ok_or("Choose the installed executable.")?;
+        if !Path::new(&program).is_absolute() || args.next().is_some() {
+            return Err("Use an absolute executable without extra arguments.".into());
+        }
+        Some(direct::Session::new(backend))
+    } else {
+        None
+    };
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
     if let Launch::Chat { inline, .. } = &launch {
-        println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+        println!(
+            "{} · diagnostics only · F6 opens Chat",
+            direct
+                .as_ref()
+                .map_or("GladTerm ACP", |d| d.backend.title())
+        );
         if *inline {
             println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
         }
         println!("Starting {:?}…", program);
     }
     let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
-    cmd.args(args)
-        .env_remove("GLADTERM_EVENT_DIR")
+    if let Some(d) = &direct {
+        cmd.args(d.arguments());
+    } else {
+        cmd.args(args);
+    }
+    cmd.env_remove("GLADTERM_EVENT_DIR")
         .env_remove("GLADTERM_INLINE")
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -651,6 +709,7 @@ async fn serve(
     }
     let mut child = cmd.spawn()?;
     let mut agent = Agent {
+        direct,
         input: child.stdin.take().unwrap(),
         output: BufReader::new(child.stdout.take().unwrap()),
         buf: vec![],

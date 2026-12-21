@@ -260,6 +260,9 @@ for test in acp_status appearance automation chat_recovery clear_scrollback colo
 done
 # These need stock CLIs or the packages and fixtures noted at the end of the line.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/inline_chat.py
+native-ui/tests/run.sh native-ui/tests/structured.py claude "$(readlink -f "$(command -v claude)")" --headless --menu
+native-ui/tests/run.sh native-ui/tests/structured.py claude "$(readlink -f "$(command -v claude)")" --sdk "$HOME/.local/share/gladterm/claude-sdk" --menu
+native-ui/tests/run.sh native-ui/tests/structured.py codex "$(readlink -f "$(command -v codex)")" --headless --menu
 native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2

@@ -213,6 +213,10 @@ impl Client {
             } else {
                 tr("Terminal").into()
             }
+        } else if let Some(mode) =
+            crate::worker::profile::acp_name(name).and_then(gladterm_control::Structured::from_id)
+        {
+            mode.title().into()
         } else if h.is_acp() {
             "ACP v1  ·  stdio JSON-RPC".into()
         } else if name == "claude" {

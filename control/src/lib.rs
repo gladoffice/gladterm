@@ -1,9 +1,11 @@
 //! Commands shared by desktop, keymaps and external clients. No GPUI dependency.
 mod client;
+mod structured;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
+pub use structured::Structured;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;

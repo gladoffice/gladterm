@@ -42,6 +42,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
+  run claude --headless|--sdk [--cd DIR] [--detach]  Stream JSON or Python Agent SDK
+  run codex --headless [--cd DIR] [--detach]  Direct app-server Chat
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
       Default: a trusted NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter
@@ -420,9 +422,11 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 println!("{HELP}");
                 return Ok(());
             }
-            "--acp" | "--native" if action == "run" => {
+            "--acp" | "--native" | "--headless" | "--sdk" if action == "run" => {
                 if mode.replace(flag.as_str()).is_some() {
-                    return Err("Choose one launch mode: --native or --acp.".into());
+                    return Err(
+                        "Choose one launch mode: --native, --acp, --headless or --sdk.".into(),
+                    );
                 }
             }
             "--list-sessions" if action == "run" && list_sessions.is_none() => {
@@ -473,6 +477,20 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),
     }
+    let structured = match (name, mode) {
+        ("claude", Some("--headless")) => Some(gladterm_control::Structured::Claude),
+        ("claude", Some("--sdk")) => Some(gladterm_control::Structured::ClaudeSdk),
+        ("codex", Some("--headless")) => Some(gladterm_control::Structured::Codex),
+        (_, Some("--headless" | "--sdk")) => {
+            return Err("Use run claude --sdk or run claude|codex --headless.".into());
+        }
+        _ => None,
+    };
+    if structured.is_some() && (!local || !args.is_empty()) {
+        return Err(
+            "Use a local structured session without --socket or extra program arguments.".into(),
+        );
+    }
     if mode == Some("--acp") && !local {
         return Err("ACP requires a local session. Remove --socket.".into());
     }
@@ -508,7 +526,17 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         }
         if managed {
             let mut extra = Vec::new();
-            let (helper, reader) = if mode == Some("--acp") {
+            let (helper, reader) = if let Some(backend) = structured {
+                let program = backend.program(&gladterm_control::AgentPath::detect()).ok_or_else(|| {
+                    if backend == gladterm_control::Structured::ClaudeSdk {
+                        "Install claude-agent-sdk in ~/.local/share/gladterm/claude-sdk. See docs/agents.md.".to_owned()
+                    } else {
+                        format!("Install {name} and add it to PATH.")
+                    }
+                })?;
+                extra.extend([json!("--structured"), json!(backend.id()), json!(program)]);
+                ("acp", format!("acp:{}", backend.id()))
+            } else if mode == Some("--acp") {
                 for arg in acp_arguments(name)? {
                     extra.push(serde_json::to_value(arg)?);
                 }

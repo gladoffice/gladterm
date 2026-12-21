@@ -109,8 +109,10 @@ mod brands {
                             .size_full(),
                     ),
             ),
-            "claude-agent-acp" => Some(Harness::Claude.mark(size)),
-            "codex-acp" => Some(Harness::Codex.mark(size)),
+            "claude-agent-acp" | "claude-headless" | "claude-sdk" => {
+                Some(Harness::Claude.mark(size))
+            }
+            "codex-acp" | "codex-headless" => Some(Harness::Codex.mark(size)),
             _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
                 let icon = acp_icon(name)?;
                 Some(

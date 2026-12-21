@@ -14,6 +14,7 @@ struct OptionEntry {
 pub struct Pending {
     pub rpc: Value,
     pub review: Review,
+    pub original_input: Option<Value>,
     allow: Option<String>,
     reject: Option<String>,
 }
@@ -76,6 +77,7 @@ impl Pending {
         }
         Some(Self {
             rpc,
+            original_input: None,
             review: Review {
                 key,
                 detail,

@@ -458,7 +458,8 @@ impl Chat {
                     other => other,
                 });
             Profile {
-                title: format!("{title} · ACP"),
+                title: gladterm_control::Structured::from_id(name)
+                    .map_or_else(|| format!("{title} · ACP"), |m| m.title().into()),
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }
@@ -649,7 +650,7 @@ impl Client {
             chat.sending = false;
             self.conversation.clear_sent_draft(text, cx);
             let notice = if chat.harness.is_acp() {
-                "Sent to ACP   ·   F6   Diagnostics"
+                "Sent   ·   F6   Diagnostics"
             } else {
                 "Sent   ·   F6   Original terminal"
             };

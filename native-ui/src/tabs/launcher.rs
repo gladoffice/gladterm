@@ -212,7 +212,7 @@ impl Tabs {
             Destination::Fixed(_) => unreachable!(),
         };
         let row = || div().flex().items_center().justify_center().w_full();
-        let mut programs = row().gap(px(8.)).pr(px(40.));
+        let mut programs = row().gap(px(8.));
         for cmd in
             std::iter::once(Cmd::NewTab).chain(self.launcher.installed.programs.iter().copied())
         {
@@ -279,7 +279,7 @@ impl Tabs {
             }
             extras = extras.child(line);
         }
-        let mut tools = row().justify_start().gap(px(4.));
+        let mut tools = row().gap(px(4.));
         for item in [
             Item::Sessions,
             Item::Builtin(Kind::Files),

@@ -59,16 +59,16 @@ def exercise(api, wid):
         )
 
     hover_plus()
-    wait("Terminal and Claude only", lambda: icons(202, 246))
-    assert not icons(158) and not icons(290)
+    wait("Terminal and Claude only", lambda: icons(222, 266))
+    assert not icons(178) and not icons(310)
     x("mousemove", 550, 350, "key", "Escape")
     wait("launcher dismissed", lambda: not launcher_visible())
     for name in ("codex", "opencode"):
         (HOME / name).symlink_to("/bin/false")
     hover_plus()
-    wait("newly installed agents", lambda: icons(158, 202, 246, 290))
+    wait("newly installed agents", lambda: icons(178, 222, 266, 310))
     screen().save("native-ui/target/launch-menu.png")
-    x("mousemove", 290, 73)
+    x("mousemove", 310, 73)
     # The command follows the name and extends past the edge of the popup.
     wait(
         "OpenCode ACP command in the tooltip",
@@ -104,7 +104,12 @@ def exercise(api, wid):
     x("key", "Escape")
     title(wid, "Session 1")
     hover_panes()
-    click(180, 73)  # The list icon opens Sessions without starting a shell.
+    wait(
+        "four tools centered over the dock and split rows",
+        lambda: icons(220, 260, 300, 340),
+    )
+    assert not icons(180) and not icons(380)
+    click(220, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")
@@ -123,7 +128,7 @@ def exercise(api, wid):
     x("mousemove", 184, 122, "sleep", 0.3)
     assert launcher_visible(), "launcher closed while hovering over Split left"
     x("click", 1)
-    click(246, 73)  # Claude Code is now the only installed agent.
+    click(266, 73)  # Claude Code is now the only installed agent.
     title(wid, "Session 3")
     wait("managed launch", lambda: "Managed Claude Code" in visible(frame(3)))
     wait("two panes", lambda: frame(1)["cols"] == frame(3)["cols"] == 53)

@@ -227,7 +227,7 @@ def exercise(api):
         x("type", "echo keep-shell")
         wait("original draft", lambda: "echo keep-shell" in raw(1))
         hover_plus()
-        click(246, 73)  # Codex in a new tab
+        click(266, 73)  # Codex in a new tab
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))

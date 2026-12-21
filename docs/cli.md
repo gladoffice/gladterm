@@ -218,7 +218,7 @@ Use `--ui gpui` for the desktop or `--ui gtk` for the reference grid. Use `--wat
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |
 | `gladterm run NAME --acp [-- ARG ...]` | Run local `opencode acp`, `claude-agent-acp`, `codex-acp` or another named stdio agent found in an absolute directory on PATH. |
-| `gladterm run NAME --acp --list-sessions [--cd DIR] [-- ARG ...]` | List the agent's saved conversations for the selected directory without starting a PTY. |
+| `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
 | `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |

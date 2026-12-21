@@ -228,6 +228,8 @@ gladterm run agy --acp --list-sessions
 
 GladTerm asks the local agent for each [session list](https://agentclientprotocol.com/protocol/v1/session-list) page in this directory. The output shows session IDs, update times and titles when provided. The command starts the agent to query metadata without opening a PTY or loading conversations. Use `--cd DIR` to choose another folder. For a custom command, use the same arguments after `--` for both listing and continuing.
 
+To find a conversation, add a word or phrase after `--list-sessions`. For example, `gladterm run agy --acp --list-sessions "release notes"` checks the displayed titles and session IDs on every page, ignoring case. GladTerm filters the results locally. The agent receives the same list request as before. This search does not load message bodies or resume any sessions.
+
 Replace `SESSION_ID` with the agent's ID from the first column. Choose how to open it.
 
 ```sh

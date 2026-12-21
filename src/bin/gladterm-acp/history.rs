@@ -7,7 +7,7 @@ use std::collections::{HashSet, VecDeque};
 use std::io::{self, Write};
 
 impl Agent {
-    pub(super) async fn list_sessions(&mut self) -> Result<()> {
+    pub(super) async fn list_sessions(&mut self, query: &str) -> Result<()> {
         let caps = self.initialize().await?;
         if !caps["sessionCapabilities"]["list"].is_object() {
             return Err("This agent cannot list ACP sessions. Use its original CLI.".into());
@@ -33,11 +33,18 @@ impl Agent {
                     .filter(|id| !id.trim().is_empty() && !id.chars().any(char::is_control))
                     .ok_or("Invalid ACP session ID. Check the agent version.")?;
                 let field = |key: &str| diagnostic(row[key].as_str().unwrap_or_default());
+                let title = field("title");
+                if !query.is_empty()
+                    && !id.to_lowercase().contains(query)
+                    && !title.to_lowercase().contains(query)
+                {
+                    continue;
+                }
                 if !any {
                     writeln!(out, "SESSION ID\tUPDATED\tTITLE")?;
                     any = true;
                 }
-                writeln!(out, "{id}\t{}\t{}", field("updatedAt"), field("title"))?;
+                writeln!(out, "{id}\t{}\t{title}", field("updatedAt"))?;
             }
             if page["nextCursor"].is_null() {
                 break;
@@ -53,7 +60,11 @@ impl Agent {
             params["cursor"] = json!(cursor);
         }
         if !any {
-            writeln!(out, "No saved ACP sessions in this directory.")?;
+            if query.is_empty() {
+                writeln!(out, "No saved ACP sessions in this directory.")?;
+            } else {
+                writeln!(out, "No matching ACP sessions. Try another title or ID.")?;
+            }
         }
         Ok(())
     }

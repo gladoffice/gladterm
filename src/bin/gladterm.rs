@@ -46,7 +46,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Default: a trusted NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
-  run NAME --acp --list-sessions [--cd DIR] [-- ARG ...]  List saved chats in this directory
+  run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]  List or filter saved chat titles and IDs
   run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]  Continue a saved chat
   inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
@@ -383,7 +383,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let managed = matches!(action, "run" | "codex" | "claude");
     let mut mode = None;
     let mut resume = None;
-    let mut list_sessions = false;
+    let mut list_sessions = None;
     let mut project = None;
     let mut workspace = None;
     let mut id = None;
@@ -420,7 +420,16 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                     return Err("Choose one launch mode: --native or --acp.".into());
                 }
             }
-            "--list-sessions" if action == "run" && !list_sessions => list_sessions = true,
+            "--list-sessions" if action == "run" && list_sessions.is_none() => {
+                let mut query = "";
+                if let Some((text, rest)) = args.split_first()
+                    && !text.starts_with('-')
+                {
+                    query = text.trim();
+                    args = rest;
+                }
+                list_sessions = Some(query);
+            }
             "--resume" if action == "run" && resume.is_none() => {
                 let (id, rest) = resume_id(args)?;
                 resume = Some(id);
@@ -462,10 +471,10 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     if mode == Some("--acp") && !local {
         return Err("ACP requires a local session. Remove --socket.".into());
     }
-    if (list_sessions || resume.is_some()) && mode != Some("--acp") {
+    if (list_sessions.is_some() || resume.is_some()) && mode != Some("--acp") {
         return Err("Add --acp to list or resume an ACP session.".into());
     }
-    if list_sessions {
+    if let Some(query) = list_sessions {
         if resume.is_some() || detach || workspace.is_some() {
             return Err("Use --list-sessions without --resume, --detach or --workspace.".into());
         }
@@ -475,6 +484,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         }
         let err = list
             .arg("--list-sessions")
+            .arg(query)
             .args(acp_arguments(name)?)
             .args(args)
             .exec();

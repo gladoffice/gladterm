@@ -283,6 +283,13 @@ send(id=second["id"], result={"sessions":[
             rows.splitlines(),
             ["SESSION ID\tUPDATED\tTITLE", "one\t\tFirst line", "two\t2026-01-02T03:04:05Z\tSecond"],
         )
+
+        def search(text):
+            return self.cli("run", "agy", "--acp", "--list-sessions", text, "--cd", "test project")
+
+        self.assertEqual(search("ecoND").splitlines(), [rows.splitlines()[0], rows.splitlines()[2]])
+        self.assertEqual(search("ONE").splitlines(), rows.splitlines()[:2])
+        self.assertIn("No matching ACP sessions", search("private"))
         self.assertFalse(self.service.exists())
 
     def test_list_without_capability_fails_without_sending_a_request(self):

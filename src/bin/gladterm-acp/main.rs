@@ -545,7 +545,7 @@ const MAX_FRAME: usize = 8 * 1024 * 1024;
 
 enum Launch {
     Check,
-    List,
+    List(String),
     Chat {
         inline: bool,
         resume: Option<String>,
@@ -568,7 +568,11 @@ async fn run() -> Result<()> {
             env::set_current_dir(temp.path())?;
             Launch::Check
         } else {
-            Launch::List
+            let query = args
+                .next()
+                .and_then(|s| s.into_string().ok())
+                .ok_or("Use gladterm run NAME --acp --list-sessions [TEXT].")?;
+            Launch::List(query.to_lowercase())
         };
         return serve(launch, temp.path(), args, &mut interrupt).await;
     }
@@ -662,9 +666,9 @@ async fn serve(
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let result = match launch {
-        Launch::List => tokio::select! {
+        Launch::List(query) => tokio::select! {
             _ = interrupt.recv() => Ok(()),
-            result = timeout(STARTUP_TIMEOUT, agent.list_sessions()) =>
+            result = timeout(STARTUP_TIMEOUT, agent.list_sessions(&query)) =>
                 result.map_err(|_| "Listing ACP sessions timed out. Check login and the agent configuration.")?,
         },
         Launch::Check => timeout(STARTUP_TIMEOUT, agent.initialize())

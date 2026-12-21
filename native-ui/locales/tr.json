@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Yeniden yükle     ·     Taslak yapıştırılana kadar yerel kalır",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 oturum açma, izinler ve gönderim için terminali açar. Yanıtlar burada görünür.",
   "F6 opens the original terminal and keeps your draft.": "F6 özgün terminali açar ve taslağınızı korur.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: taslağı kontrol edin. Boşsa gladtermd hizmetini güncelleyip yeniden başlatın.",
   "F6: check the empty prompt in Terminal.": "F6: terminaldeki boş istemi kontrol edin.",
   "F6: check the foreground app, then reload with F5.": "F6: ön plandaki uygulamayı kontrol edip F5 ile yeniden yükleyin.",
   "F6: check the prompt or move to the end of a single line.": "F6: istemi kontrol edin veya tek satırın sonuna gidin.",

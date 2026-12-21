@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6: терминал · F5: перезагрузить · Черновик останется локальным, пока вы его не вставите",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 открывает терминал для входа, проверки разрешений и отправки. Ответы появятся здесь.",
   "F6 opens the original terminal and keeps your draft.": "F6 открывает исходный терминал и сохраняет черновик.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: проверьте черновик. Если он пуст, обновите и перезапустите gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: убедитесь, что строка ввода в терминале пуста.",
   "F6: check the foreground app, then reload with F5.": "F6: проверьте активное приложение, затем перезагрузите клавишей F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: проверьте строку ввода или перейдите в конец единственной строки.",

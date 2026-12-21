@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Neu laden     ·     Entwurf bleibt bis zum Einfügen lokal",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 öffnet das Terminal für Anmeldung, Freigaben und Versand. Antworten erscheinen hier.",
   "F6 opens the original terminal and keeps your draft.": "F6 öffnet das Originalterminal. Dein Entwurf bleibt erhalten.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: Entwurf prüfen. Falls leer, gladtermd aktualisieren und neu starten.",
   "F6: check the empty prompt in Terminal.": "F6: leere Eingabeaufforderung im Terminal prüfen.",
   "F6: check the foreground app, then reload with F5.": "F6: Vordergrundanwendung prüfen, dann mit F5 neu laden.",
   "F6: check the prompt or move to the end of a single line.": "F6: Eingabeaufforderung prüfen oder ans Ende einer einzelnen Zeile gehen.",

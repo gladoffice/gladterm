@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Muat ulang     ·     Draf tetap lokal sampai ditempel",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 membuka Terminal untuk masuk, mengelola izin, dan mengirim. Balasan muncul di sini.",
   "F6 opens the original terminal and keeps your draft.": "F6 membuka terminal asli tanpa membuang draf Anda.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: periksa draf. Jika kosong, perbarui dan mulai ulang gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: periksa prompt kosong di Terminal.",
   "F6: check the foreground app, then reload with F5.": "F6: periksa aplikasi di latar depan, lalu muat ulang dengan F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: periksa prompt atau pindah ke akhir satu baris.",

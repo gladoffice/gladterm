@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6 터미널 · F5 다시 불러오기 · 붙여넣기 전까지 초안은 로컬에 보관",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "로그인, 권한 확인, 전송은 F6으로 터미널을 열어 처리하세요. 응답은 여기에 나타납니다.",
   "F6 opens the original terminal and keeps your draft.": "F6으로 원래 터미널을 열어도 초안은 보존됩니다.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: 초안을 확인하세요. 비어 있으면 gladtermd를 업데이트하고 다시 시작하세요.",
   "F6: check the empty prompt in Terminal.": "F6: 터미널 프롬프트가 비어 있는지 확인하세요.",
   "F6: check the foreground app, then reload with F5.": "F6: 포그라운드 앱을 확인한 뒤 F5로 다시 불러오세요.",
   "F6: check the prompt or move to the end of a single line.": "F6: 프롬프트를 확인하거나 단일 행의 끝으로 이동하세요.",

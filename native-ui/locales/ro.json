@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Reîncarcă     ·     Ciorna rămâne locală până la lipire",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 deschide terminalul pentru autentificare, permisiuni și trimitere. Răspunsurile apar aici.",
   "F6 opens the original terminal and keeps your draft.": "F6 deschide terminalul original și păstrează ciorna.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: verifică ciorna. Dacă este goală, actualizează și repornește gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: verifică promptul gol din terminal.",
   "F6: check the foreground app, then reload with F5.": "F6: verifică aplicația din prim-plan, apoi reîncarcă cu F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: verifică promptul sau mergi la capătul unei singure linii.",

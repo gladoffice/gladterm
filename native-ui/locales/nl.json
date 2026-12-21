@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Herladen     ·     Concept blijft lokaal totdat je het plakt",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 opent de terminal om in te loggen, toestemmingen te beheren en berichten te verzenden. Antwoorden verschijnen hier.",
   "F6 opens the original terminal and keeps your draft.": "F6 opent de oorspronkelijke terminal en bewaart je concept.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: controleer het concept. Werk gladtermd bij en start het opnieuw als het concept leeg is.",
   "F6: check the empty prompt in Terminal.": "F6: controleer of de prompt in de terminal leeg is.",
   "F6: check the foreground app, then reload with F5.": "F6: controleer de app op de voorgrond en herlaad met F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: controleer de prompt of ga naar het einde van één regel.",

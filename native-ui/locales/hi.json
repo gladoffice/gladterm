@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   टर्मिनल     ·     F5   फिर लोड करें     ·     पेस्ट करने तक ड्राफ़्ट स्थानीय रहेगा",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "साइन-इन, अनुमतियों और भेजने के लिए F6 टर्मिनल खोलता है। जवाब यहाँ दिखेंगे।",
   "F6 opens the original terminal and keeps your draft.": "F6 मूल टर्मिनल खोलता है और आपका ड्राफ़्ट रखता है।",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: ड्राफ़्ट जाँचें। खाली हो तो gladtermd अपडेट करके फिर शुरू करें।",
   "F6: check the empty prompt in Terminal.": "F6: टर्मिनल में खाली प्रॉम्प्ट जाँचें।",
   "F6: check the foreground app, then reload with F5.": "F6: सामने वाला ऐप जाँचें, फिर F5 से पुनः लोड करें।",
   "F6: check the prompt or move to the end of a single line.": "F6: प्रॉम्प्ट जाँचें या एक ही पंक्ति के अंत में जाएँ।",

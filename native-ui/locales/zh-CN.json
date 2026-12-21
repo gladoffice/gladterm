@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6终端·F5重新加载·粘贴前草稿仅保存在本地",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "按F6打开终端，登录、授权或发送消息。回复会显示在这里。",
   "F6 opens the original terminal and keeps your draft.": "按F6打开原终端，草稿会保留。",
-  "F6: check draft. If empty, update and restart gladtermd.": "按F6检查草稿。若为空，请更新并重启gladtermd。",
   "F6: check the empty prompt in Terminal.": "按F6确认终端输入为空。",
   "F6: check the foreground app, then reload with F5.": "按F6检查前台程序，再按F5重新加载。",
   "F6: check the prompt or move to the end of a single line.": "按F6检查终端输入，或将光标移到单行输入的末尾。",

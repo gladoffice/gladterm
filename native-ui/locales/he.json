@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   מסוף     ·     F5   טעינה מחדש     ·     הטיוטה נשארת מקומית עד להדבקה",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 פותח את המסוף לכניסה, לאישור הרשאות ולשליחה. התשובות מופיעות כאן.",
   "F6 opens the original terminal and keeps your draft.": "F6 פותח את המסוף המקורי ושומר את הטיוטה.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: יש לבדוק את הטיוטה. אם היא ריקה, יש לעדכן ולהפעיל מחדש את gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: יש לבדוק את שורת הקלט הריקה במסוף.",
   "F6: check the foreground app, then reload with F5.": "F6: יש לבדוק את היישום הקדמי ואז לטעון מחדש באמצעות F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: יש לבדוק את שורת הקלט או לעבור לסוף שורה בודדת.",

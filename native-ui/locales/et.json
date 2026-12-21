@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal   ·   F5   Laadi uuesti   ·   Mustand püsib kleepimiseni kohalikuna",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 avab terminali sisselogimiseks, lubade haldamiseks ja saatmiseks. Vastused ilmuvad siia.",
   "F6 opens the original terminal and keeps your draft.": "F6 avab algse terminali ja säilitab mustandi.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: kontrolli mustandit. Kui see on tühi, uuenda ja taaskäivita gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: kontrolli terminalis tühja käsurida.",
   "F6: check the foreground app, then reload with F5.": "F6: kontrolli esiplaanil olevat rakendust ja laadi seejärel F5-ga uuesti.",
   "F6: check the prompt or move to the end of a single line.": "F6: kontrolli käsurida või liigu üksiku rea lõppu.",

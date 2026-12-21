@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Genindlæs     ·     Kladden forbliver lokal, til den indsættes",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 åbner terminalen til login, tilladelser og afsendelse. Svar vises her.",
   "F6 opens the original terminal and keeps your draft.": "F6 åbner den oprindelige terminal og bevarer kladden.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: Tjek kladden. Er den tom, så opdater og genstart gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: Tjek den tomme prompt i terminalen.",
   "F6: check the foreground app, then reload with F5.": "F6: Tjek forgrundsprogrammet, og genindlæs med F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: Tjek prompten, eller gå til slutningen af en enkelt linje.",

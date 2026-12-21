@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminālis   ·   F5   Pārlādēt   ·   Melnraksts paliek lokāls līdz ielīmēšanai",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 atver termināli, lai pieteiktos, pārvaldītu atļaujas un sūtītu ziņas. Atbildes parādās šeit.",
   "F6 opens the original terminal and keeps your draft.": "F6 atver sākotnējo termināli un saglabā melnrakstu.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: pārbaudiet melnrakstu. Ja tas ir tukšs, atjauniniet un pārstartējiet gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: pārbaudiet tukšo komandrindu terminālī.",
   "F6: check the foreground app, then reload with F5.": "F6: pārbaudiet priekšplāna lietotni un pārlādējiet ar F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: pārbaudiet komandrindu vai pārvietojieties uz vienas rindas beigām.",

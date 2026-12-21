@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   پایانه     ·     F5   بارگذاری مجدد     ·     پیش‌نویس تا زمان چسباندن محلی می‌ماند",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 پایانه را برای ورود، مجوزها و ارسال باز می‌کند. پاسخ‌ها اینجا ظاهر می‌شوند.",
   "F6 opens the original terminal and keeps your draft.": "F6 پایانهٔ اصلی را باز می‌کند و پیش‌نویس شما را نگه می‌دارد.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: پیش‌نویس را بررسی کنید. اگر خالی است، gladtermd را به‌روز و دوباره اجرا کنید.",
   "F6: check the empty prompt in Terminal.": "F6: اعلان فرمان خالی را در پایانه بررسی کنید.",
   "F6: check the foreground app, then reload with F5.": "F6: برنامهٔ پیش‌زمینه را بررسی کنید و با F5 دوباره بار کنید.",
   "F6: check the prompt or move to the end of a single line.": "F6: اعلان فرمان را بررسی کنید یا به انتهای یک سطر بروید.",

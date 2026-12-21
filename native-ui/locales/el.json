@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Τερματικό     ·     F5   Επαναφόρτωση     ·     Το πρόχειρο μήνυμα μένει τοπικό μέχρι την επικόλληση",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "Το F6 ανοίγει το τερματικό για σύνδεση, δικαιώματα και αποστολή. Οι απαντήσεις εμφανίζονται εδώ.",
   "F6 opens the original terminal and keeps your draft.": "Το F6 ανοίγει το αρχικό τερματικό και διατηρεί το πρόχειρο μήνυμα.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: ελέγξτε το πρόχειρο μήνυμα. Αν είναι κενό, ενημερώστε και επανεκκινήστε το gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: ελέγξτε την κενή προτροπή στο τερματικό.",
   "F6: check the foreground app, then reload with F5.": "F6: ελέγξτε την εφαρμογή προσκηνίου, μετά επαναφορτώστε με F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: ελέγξτε την προτροπή ή μεταβείτε στο τέλος μίας γραμμής.",

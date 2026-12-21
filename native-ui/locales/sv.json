@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal   ·   F5   Läs in på nytt   ·   Utkastet förblir lokalt tills det klistras in",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 öppnar terminalen för inloggning, behörigheter och sändning. Svaren visas här.",
   "F6 opens the original terminal and keeps your draft.": "F6 öppnar den ursprungliga terminalen och behåller ditt utkast.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: kontrollera utkastet. Om det är tomt, uppdatera och starta om gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: kontrollera att prompten i terminalen är tom.",
   "F6: check the foreground app, then reload with F5.": "F6: kontrollera förgrundsprogrammet och läs sedan in på nytt med F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: kontrollera prompten eller gå till slutet av en enskild rad.",

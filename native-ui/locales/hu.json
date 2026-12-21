@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminál     ·     F5   Újratöltés     ·     A piszkozat beillesztésig helyben marad",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "Az F6 megnyitja a terminált a bejelentkezéshez, engedélyekhez és küldéshez. A válaszok itt jelennek meg.",
   "F6 opens the original terminal and keeps your draft.": "Az F6 megnyitja az eredeti terminált, és megőrzi a piszkozatot.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: ellenőrizze a piszkozatot. Ha üres, frissítse és indítsa újra a gladtermd szolgáltatást.",
   "F6: check the empty prompt in Terminal.": "F6: ellenőrizze az üres parancssort a terminálban.",
   "F6: check the foreground app, then reload with F5.": "F6: ellenőrizze az előtérben futó alkalmazást, majd töltsön újra F5-tel.",
   "F6: check the prompt or move to the end of a single line.": "F6: ellenőrizze a parancssort, vagy lépjen az egyetlen sor végére.",

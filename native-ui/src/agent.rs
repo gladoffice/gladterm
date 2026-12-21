@@ -604,6 +604,41 @@ mod tests {
     }
 
     #[test]
+    fn recorded_cli_approvals_block_input_and_keep_rejection_visible_on_reload() {
+        use crate::overview::State;
+        for (h, sample) in crate::chat::CAPTURES {
+            let sample: Value = serde_json::from_str(sample).unwrap();
+            let records = sample["events"].as_array().unwrap();
+            let mut reader = EventLog::default();
+            reader.expect(h.into());
+            let mut requests = 0;
+            for record in records {
+                let screen = reader.update(vec![record.clone()]).unwrap();
+                if reader.conversation.asked {
+                    requests += 1;
+                    assert!(screen.readonly);
+                    assert_eq!(reader.conversation.activity(), State::Approval);
+                    assert!(!reader.render().unwrap().sections.is_empty());
+                    assert!(!reader.conversation.asked);
+                    assert!(reader.conversation.permission);
+                }
+            }
+            assert_eq!(requests, 1, "{h:?}");
+            assert_eq!(reader.conversation.prompts, 1, "{h:?}");
+            assert_eq!(reader.conversation.activity(), State::Interrupted, "{h:?}");
+            assert!(!reader.conversation.permission);
+            let mut reopened = EventLog::default();
+            reopened.expect(h.into());
+            let snapshot = reopened.update(records.clone()).unwrap();
+            let live = reader.render().unwrap();
+            assert_eq!(reopened.conversation.activity(), State::Interrupted);
+            assert_eq!(snapshot.readonly, live.readonly);
+            assert_eq!(snapshot.blocks, live.blocks);
+            assert_eq!(snapshot.sections, live.sections);
+        }
+    }
+
+    #[test]
     fn large_turns_release_old_text_and_keep_latest_links_and_approval_state() {
         let mut reader = EventLog {
             ..Default::default()

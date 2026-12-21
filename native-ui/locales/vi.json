@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Nạp lại     ·     Bản nháp chỉ nằm trên máy cho đến khi dán",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 mở terminal để đăng nhập, quản lý quyền và gửi tin. Phản hồi sẽ hiện ở đây.",
   "F6 opens the original terminal and keeps your draft.": "F6 mở terminal gốc và giữ lại bản nháp.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: kiểm tra bản nháp. Nếu trống, hãy cập nhật rồi khởi động lại gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: kiểm tra dấu nhắc đang trống trong terminal.",
   "F6: check the foreground app, then reload with F5.": "F6: kiểm tra ứng dụng ở tiền cảnh rồi tải lại bằng F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: kiểm tra dấu nhắc hoặc chuyển con trỏ đến cuối dòng nếu chỉ có một dòng.",

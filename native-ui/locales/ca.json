@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Torna a carregar     ·     L’esborrany queda en local fins que l’enganxis",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 obre el terminal per iniciar sessió, gestionar permisos i enviar missatges. Les respostes apareixen aquí.",
   "F6 opens the original terminal and keeps your draft.": "F6 obre el terminal original i conserva l’esborrany.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: comprova l’esborrany. Si és buit, actualitza i reinicia gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: comprova que l’indicador del terminal sigui buit.",
   "F6: check the foreground app, then reload with F5.": "F6: comprova l’aplicació en primer pla i torna a carregar amb F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: comprova l’indicador o ves al final d’una sola línia.",

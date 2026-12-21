@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminál     ·     F5   Obnovit     ·     Koncept zůstane místní až do vložení",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 otevře terminál pro přihlášení, oprávnění a odesílání. Odpovědi se zobrazí zde.",
   "F6 opens the original terminal and keeps your draft.": "F6 otevře původní terminál a zachová váš koncept.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: zkontrolujte koncept. Pokud je prázdný, aktualizujte a restartujte gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: zkontrolujte prázdnou výzvu v terminálu.",
   "F6: check the foreground app, then reload with F5.": "F6: zkontrolujte aplikaci v popředí, pak obnovte pomocí F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: zkontrolujte výzvu nebo přejděte na konec jediného řádku.",

@@ -32,13 +32,6 @@ impl Harness {
         match self {
             Self::Claude if claude_prompt(frame).is_some() => return None,
             Self::Codex if codex_prompt(frame) => return None,
-            // A service that discards SGR 2 merges the placeholder with the
-            // leading space. Text typed by the user can look identical.
-            Self::Codex if merged_hint(frame) => {
-                return Some(Blocker::Paused(
-                    "F6: check draft. If empty, update and restart gladtermd.",
-                ));
-            }
             _ => {}
         }
         Some(match original_draft(frame, self) {
@@ -105,14 +98,6 @@ pub(super) fn viewport(f: &Frame, h: Harness) -> String {
         text.push('\n');
     }
     text.trim().to_owned()
-}
-
-fn merged_hint(f: &Frame) -> bool {
-    let Some((2, row)) = f.cursor else {
-        return false;
-    };
-    prompt_row(f, Harness::Codex) == Some(row)
-        && matches!(&*f.lines[row], [_, text] if text.1.trim_end() == " Ask Codex to do anything")
 }
 
 fn codex_input_row(f: &Frame) -> Option<usize> {
@@ -1061,6 +1046,18 @@ impl Conversation {
 }
 
 #[cfg(test)]
+pub(crate) const CAPTURES: [(Harness, &str); 2] = [
+    (
+        Harness::Claude,
+        include_str!("../tests/chat_samples/claude-2.1.353.json"),
+    ),
+    (
+        Harness::Codex,
+        include_str!("../tests/chat_samples/codex-0.179.0.json"),
+    ),
+];
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::wire::Run;
@@ -1150,6 +1147,68 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn recorded_cli_prompts_distinguish_typed_placeholder_text_and_approvals() {
+        #[derive(serde::Deserialize)]
+        struct Strip {
+            cols: usize,
+            cursor: Option<(usize, usize)>,
+            modes: Vec<String>,
+            wraps: Vec<usize>,
+            lines: Vec<Vec<Run>>,
+        }
+        impl Strip {
+            fn frame(self) -> Frame {
+                Frame {
+                    cols: self.cols,
+                    cursor: self.cursor,
+                    modes: self.modes,
+                    wraps: self.wraps,
+                    rows: self.lines.len(),
+                    lines: self.lines.into_iter().map(Into::into).collect(),
+                    ..idle()
+                }
+            }
+        }
+        #[derive(serde::Deserialize)]
+        struct Capture {
+            empty: Strip,
+            draft: Strip,
+            home: Strip,
+            approval: Strip,
+        }
+        for (h, sample) in CAPTURES {
+            let capture: Capture = serde_json::from_str(sample).unwrap();
+            let empty = capture.empty.frame();
+            let draft = capture.draft.frame();
+            let home = capture.home.frame();
+            let approval = capture.approval.frame();
+            assert_eq!(h.prompt_blocker(&empty), None, "{h:?}");
+            assert_eq!(
+                h.prompt_blocker(&draft),
+                Some(Blocker::OriginalDraft("Ask Codex to do anything".into())),
+                "{h:?}"
+            );
+            // With Home pressed, even the current Codex can produce one
+            // merged run. Its text cannot diagnose the daemon version.
+            assert_eq!(
+                h.prompt_blocker(&home),
+                Some(Blocker::Paused(
+                    "F6: check the prompt or move to the end of a single line."
+                )),
+                "{h:?}"
+            );
+            assert!(
+                matches!(h.prompt_blocker(&approval), Some(Blocker::Paused(_))),
+                "{h:?}"
+            );
+            for blocked in [&draft, &home, &approval] {
+                assert!(!h.same_surface(&empty, blocked), "{h:?}");
+                assert!(Profile::native(h).suggestion(blocked).is_none());
+            }
+        }
+    }
+
     #[test]
     fn commands_require_a_single_native_line_and_model_control_is_not_an_acp_prompt() {
         for h in [Harness::Claude, Harness::Codex] {
@@ -1283,13 +1342,10 @@ mod tests {
         assert_eq!(Harness::Codex.prompt_blocker(&f), None);
         let mut merged = f.clone();
         merged.lines[1] = vec![arrow, run(1, " Ask Codex to do anything    ", 0)].into();
-        assert!(
-            Harness::Codex
-                .prompt_blocker(&merged)
-                .unwrap()
-                .message()
-                .contains("gladtermd")
-        );
+        assert!(matches!(
+            Harness::Codex.prompt_blocker(&merged),
+            Some(Blocker::Paused(_))
+        ));
         assert!(!Harness::Codex.same_surface(&f, &merged));
         f.lines[2] = vec![run(0, "another line", 0)].into();
         assert!(Harness::Codex.prompt_blocker(&f).is_some());

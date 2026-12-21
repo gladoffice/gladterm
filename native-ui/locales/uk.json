@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6: термінал · F5: перезавантажити · Чернетка залишається локальною до вставлення",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 відкриває термінал для входу, перевірки дозволів і надсилання. Відповіді з’являться тут.",
   "F6 opens the original terminal and keeps your draft.": "F6 відкриває початковий термінал і зберігає чернетку.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: перевірте чернетку. Якщо вона порожня, оновіть і перезапустіть gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: перевірте, чи порожній рядок введення в терміналі.",
   "F6: check the foreground app, then reload with F5.": "F6: перевірте активний застосунок, потім перезавантажте клавішею F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: перевірте рядок введення або перейдіть у кінець єдиного рядка.",

@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminalas   ·   F5   Įkelti iš naujo   ·   Juodraštis lieka vietinis, kol jį įklijuosite",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "Paspaudę F6 terminale galėsite prisijungti, tvarkyti leidimus ir siųsti žinutes. Atsakymai rodomi čia.",
   "F6 opens the original terminal and keeps your draft.": "F6 atveria pradinį terminalą ir išsaugo juodraštį.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: patikrinkite juodraštį. Jei jis tuščias, atnaujinkite ir paleiskite iš naujo gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: įsitikinkite, kad terminalo komandų eilutė tuščia.",
   "F6: check the foreground app, then reload with F5.": "F6: patikrinkite priekinio plano programą ir įkelkite iš naujo klavišu F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: patikrinkite komandų eilutę arba pereikite į vienos eilutės pabaigą.",

@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   เทอร์มินัล     ·     F5   โหลดใหม่     ·     ฉบับร่างอยู่ในเครื่องจนกว่าจะวาง",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 เปิดเทอร์มินัลเพื่อเข้าสู่ระบบ จัดการสิทธิ์ และส่งข้อความ คำตอบจะแสดงที่นี่",
   "F6 opens the original terminal and keeps your draft.": "F6 เปิดเทอร์มินัลต้นทางและเก็บฉบับร่างไว้",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: ตรวจสอบฉบับร่าง หากว่างให้อัปเดตและเริ่ม gladtermd ใหม่",
   "F6: check the empty prompt in Terminal.": "F6: ตรวจสอบพรอมต์ที่ว่างในเทอร์มินัล",
   "F6: check the foreground app, then reload with F5.": "F6: ตรวจสอบแอปเบื้องหน้า แล้วโหลดใหม่ด้วย F5",
   "F6: check the prompt or move to the end of a single line.": "F6: ตรวจสอบพรอมต์ หรือย้ายเคอร์เซอร์ไปท้ายบรรทัด (ต้องมีบรรทัดเดียว)",

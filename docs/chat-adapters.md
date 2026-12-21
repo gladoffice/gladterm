@@ -93,3 +93,24 @@ rm "$file"
 The command reads the installed Chat plugin and current display hooks, then prints the state, paragraphs and groups as JSON. It skips `launch`, opens no window or PTY connection and sends no input. End the last line of the test file with a newline.
 
 Use replay to check messages, tool updates and permission state. Test foreground process detection, screen recognition and input in a real terminal. See the [GUI test](../native-ui/tests/harness.py).
+
+### Replay Claude Code and Codex
+
+The [desktop samples](../native-ui/tests/chat_samples/) come from stock Claude Code 2.1.353 and Codex 0.179.0 running under GladTerm on Linux. A loopback test server supplied a simulated request to write a file in a temporary project. The installed CLIs displayed the prompts and permission choices. GladTerm recorded the styled terminal rows and its own projected event stream. No signed-in sessions or production model responses are involved.
+
+Run the offline checks from the repository root with the [desktop build dependencies](../native-ui/README.md) installed. They work without either CLI.
+
+```bash
+(cd native-ui && cargo test --release --locked recorded_cli_)
+```
+
+The tests distinguish an empty prompt from a real draft containing the exact Codex placeholder. Pressing **Home** can make them look identical. In this case Chat pauses sending and leaves the draft in the terminal. The tests also check that the permission request blocks input and that rejecting it leaves the same interrupted state after reopening Chat.
+
+To capture a new CLI version, first build GladTerm and its desktop client. Run each command separately in a checkout with the indicated CLI on your path.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/chat_capture.py claude "$(command -v claude)"
+native-ui/tests/run.sh native-ui/tests/chat_capture.py codex "$(command -v codex)"
+```
+
+[The capture script](../native-ui/tests/chat_capture.py) uses a fresh home directory, control socket and X display. It checks that pressing **Enter** in Chat leaves the request pending. It then opens the full terminal, presses **Escape** and checks that no file was created. Each command writes or replaces the JSON sample for that version. Only three rows per state are retained. Row numbers are relative to that strip, uniform divider cells are combined, and event IDs are replaced with local identifiers. Review the saved data for identifying details before adding a sample to `CAPTURES` in [chat.rs](../native-ui/src/chat.rs).

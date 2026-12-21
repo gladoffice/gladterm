@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   الطرفية     ·     F5   إعادة تحميل     ·     تبقى المسودة محلية حتى لصقها",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "يفتح F6 الطرفية لتسجيل الدخول ومراجعة الأذونات والإرسال. تظهر الردود هنا.",
   "F6 opens the original terminal and keeps your draft.": "يفتح F6 الطرفية الأصلية ويُبقي مسودتك.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: راجع المسودة. إن كانت فارغة، فحدّث gladtermd وأعد تشغيله.",
   "F6: check the empty prompt in Terminal.": "F6: تحقّق من أن المحث فارغ في الطرفية.",
   "F6: check the foreground app, then reload with F5.": "F6: تحقّق من التطبيق الأمامي ثم أعد التحميل باستخدام F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: راجع المحث أو انتقل إلى نهاية سطر واحد.",

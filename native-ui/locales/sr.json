@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6: терминал · F5: учитај поново · Нацрт остаје локалан док га не налепите",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 отвара терминал за пријаву, дозволе и слање. Одговори се појављују овде.",
   "F6 opens the original terminal and keeps your draft.": "F6 отвара изворни терминал и задржава нацрт.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: проверите нацрт. Ако је празан, ажурирајте и поново покрените gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: проверите празно поље за унос у терминалу.",
   "F6: check the foreground app, then reload with F5.": "F6: проверите апликацију у првом плану, па поново учитајте помоћу F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: проверите поље за унос или пређите на крај једног реда.",

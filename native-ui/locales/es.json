@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Recargar     ·     El borrador sigue en tu equipo hasta que lo pegues",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 abre la terminal para iniciar sesión, gestionar permisos y enviar mensajes. Las respuestas aparecen aquí.",
   "F6 opens the original terminal and keeps your draft.": "F6 abre la terminal original y conserva el borrador.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: revisa el borrador. Si está vacío, actualiza y reinicia gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: comprueba que la línea de entrada de la terminal esté vacía.",
   "F6: check the foreground app, then reload with F5.": "F6: comprueba la aplicación en primer plano y recarga con F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: comprueba la línea de entrada o sitúate al final de una línea sin saltos.",

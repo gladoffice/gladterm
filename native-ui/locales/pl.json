@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6   Terminal     ·     F5   Wczytaj ponownie     ·     Szkic pozostaje lokalny aż do wklejenia",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 otwiera terminal do logowania, obsługi uprawnień i wysyłania. Odpowiedzi pojawią się tutaj.",
   "F6 opens the original terminal and keeps your draft.": "F6 otwiera pierwotny terminal i zachowuje szkic.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6: sprawdź szkic. Jeśli jest pusty, zaktualizuj i uruchom ponownie gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6: sprawdź pusty wiersz poleceń w terminalu.",
   "F6: check the foreground app, then reload with F5.": "F6: sprawdź aplikację pierwszoplanową, a następnie odśwież klawiszem F5.",
   "F6: check the prompt or move to the end of a single line.": "F6: sprawdź wiersz poleceń lub przejdź na koniec pojedynczego wiersza.",

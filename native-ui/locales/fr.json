@@ -437,7 +437,6 @@
   "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted": "F6 Terminal · F5 Recharger · Brouillon local jusqu’au collage",
   "F6 opens Terminal for sign-in, permissions and sending. Replies appear here.": "F6 ouvre le terminal pour vous connecter, accorder des autorisations et envoyer vos messages. Les réponses s’affichent ici.",
   "F6 opens the original terminal and keeps your draft.": "F6 ouvre le terminal d’origine et conserve votre brouillon.",
-  "F6: check draft. If empty, update and restart gladtermd.": "F6 pour vérifier le brouillon. S’il est vide, mettez à jour et relancez gladtermd.",
   "F6: check the empty prompt in Terminal.": "F6 pour vérifier que l’invite du terminal est vide.",
   "F6: check the foreground app, then reload with F5.": "F6 pour vérifier l’application au premier plan, puis F5 pour recharger.",
   "F6: check the prompt or move to the end of a single line.": "F6 pour vérifier l’invite ou placer le curseur en fin de ligne. Utilisez une seule ligne.",

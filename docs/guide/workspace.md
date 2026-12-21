@@ -29,7 +29,7 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click **New pane** next to **+** to add **Files** and **Sessions** as tabs in the left dock, with Files selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
+Click **New pane** next to **+** to add **Files**, **Sessions** and **Git** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all three are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
 
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
@@ -82,7 +82,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Files** and **Sessions** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ## Docks and project tools
 
@@ -102,7 +102,7 @@ If a shortcut is in use by the editor or another view, click the terminal first.
 
 To keep a project visible as you switch between shells, start with a single terminal.
 
-1. Click **New pane**. Files opens on the left with Sessions in the next tab.
+1. Click **New pane**. Files opens on the left, followed by the Sessions and Git tabs.
 2. Open a text file. Drag the **Editor** header to the right edge of the **Files** pane and release when the right side is highlighted. The file tree and editor now share the left dock.
 3. Focus the terminal and press **Ctrl+Shift+T**. The dock stays in place. Drag its inner divider to give Editor more room.
 4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center.
@@ -379,7 +379,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files** and **Sessions** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
 
 Each installation has its own saved layout. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

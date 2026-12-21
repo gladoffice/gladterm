@@ -181,6 +181,12 @@ def exercise(api, wid):
     wait("Files selected first", lambda: screen().getpixel((24, 85))[2] > 220)
     x("key", "ctrl+l", "ctrl+c")
     wait("fixed root without a terminal", lambda: clipboard() == "/")
+    click(145, 68)
+    wait("Git in the third tab", lambda: screen().getpixel((145, 85)) == classic.ACCENT)
+    click(362, 68)
+    wait("Git removed", lambda: screen().crop((131, 57, 160, 80)).getcolors(1))
+    click(24, 68)
+    wait("Files selected again", lambda: screen().getpixel((24, 85)) == classic.ACCENT)
     click(362, 68)
     x("mousemove", 1200, 980)
     wait(

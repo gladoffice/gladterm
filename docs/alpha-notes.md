@@ -16,7 +16,7 @@ For automation, run `gladterm cli list-windows` and use the listed window ID wit
 
 ### Split a pinned dock
 
-Click **New pane** to add **Files** and **Sessions** on the left. When both open together, Files is selected. It follows the working directory of the selected local session, even when you change tabs. With no terminal selected, Files opens at `/`.
+Click **New pane** to add **Files**, **Sessions** and **Git** on the left. Files is selected. It follows the working directory of the selected local session, even when you change tabs. With no terminal selected, Files opens at `/`.
 
 Open a text file and drag the **Editor** header to the right edge of **Files**. The two tools stay side by side when you switch terminal tabs. Drop on the bottom edge to stack panes vertically, or in the center to share the same space as tabs. The main window restores dock splits on its next launch when layout restoration is enabled.
 
@@ -42,7 +42,7 @@ The dev.3 deb and rpm packages installed their program directory with access res
 
 ### Resume a workspace
 
-The first launch opens one terminal. Click **New pane** to add Sessions and Files on the left. Hover over **+**, choose **Split right** and click **Terminal**. Close the whole window with the tabs still open and choose **Keep running**. Click the desktop icon or run `gladterm` to return to the split and the original shells.
+The first launch opens one terminal. Click **New pane** to add Files, Sessions and Git on the left. Hover over **+**, choose **Split right** and click **Terminal**. Close the whole window with the tabs still open and choose **Keep running**. Click the desktop icon or run `gladterm` to return to the split and the original shells.
 
 - **Settings → Terminal → Startup** controls layout restoration, window geometry and the optional sidebar separately. On Wayland the compositor chooses the window position.
 - **New terminal window** and `gladterm open` start a fresh window without replacing the saved layout.

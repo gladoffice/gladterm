@@ -414,9 +414,21 @@ impl Tabs {
         self.launcher = Default::default();
         cx.notify();
         self.prepare_files(&self.builtin(Kind::Files), cx);
-        if self.default_sidebar() {
-            self.show_dock(Side::Left, w, cx);
+        let added = self.default_sidebar();
+        if self.existing(Kind::Git).is_none() {
+            // Git opened on its own belongs at the bottom. The sidebar shortcut
+            // stacks it with Files and Sessions without moving any existing tools.
+            let git = self.builtin(Kind::Git);
+            let left = &mut self.docks.slots[Side::Left as usize];
+            let selected = left.active().cloned();
+            left.insert(git, None);
+            if let Some(files @ Item::Builtin(Kind::Files, _)) = selected {
+                left.select(files);
+            }
+        } else if !added {
+            return;
         }
+        self.show_dock(Side::Left, w, cx);
     }
 
     pub(super) fn open_tool(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {

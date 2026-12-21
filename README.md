@@ -40,7 +40,7 @@ cargo build --release --locked
 
 ### Install for your Linux account
 
-Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files** and **Sessions** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
+Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
 See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily`. It keeps its own binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing Daily](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
@@ -50,7 +50,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog or search panel to see the live panes behind it.
 
-- Click **+** for a new shell tab. Click **New pane** to add **Files** and **Sessions** to the left dock. It opens only the missing tools. When both open together, Files comes first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
+- Click **+** for a new shell tab. Click **New pane** to add **Files**, **Sessions** and **Git** to the left dock. It opens only the missing tools. Files opens first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
 - Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Choose a tool again to create another instance. Tools can also stay pinned to the left, right or bottom across tabs. Each Files pane can [open files in a specific editor](docs/guide/workspace.md#choose-an-editor-for-a-file-tree), even in another window. **Esc** cancels.
 
 | Default shortcut | What you can do |

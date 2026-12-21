@@ -107,6 +107,7 @@ def exercise(api, wid):
     send("cd ../second")
     click(153, 143)
     wait("Files follows cd", lambda: at("second"))
+    x("mousemove", 145, 68, "click", 2)  # Close Git first.
     click(364, 68)
     title(wid, "Sessions")
     x("key", "Escape")

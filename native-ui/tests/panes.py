@@ -506,7 +506,7 @@ class Panes(unittest.TestCase):
             drag(265, 26, 160, 370)  # A terminal cannot become a pinned tool.
             click(30, 68)
             title(wid, "Sessions")
-            click(99, 68)
+            click(136, 68)  # Files returned after Sessions and Git.
             wait("Files still beside Sessions", src_folder)
             self.assertEqual(self.size(2), before)
             click(490, 400)
@@ -582,7 +582,7 @@ class Panes(unittest.TestCase):
                 "empty workspace keeps Files selected",
                 lambda: x("getwindowname", wid) == "GladTerm" and src_folder(),
             )
-            drag(99, 68, 665, 420)
+            drag(136, 68, 665, 420)
             title(wid, "Files")
             wait("Files in the empty workspace", lambda: src_folder(386))
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
@@ -592,7 +592,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             click(260, 26)
             wait("Files in pinned stack", src_folder)
-            click(340, 68)  # Unpin both tools.
+            click(340, 68)  # Unpin the tool stack.
             title(wid, "Files")
             wait("no redundant terminal strip", lambda: self.size(1)[1] == 38)
             x("key", "ctrl+shift+t")
@@ -785,8 +785,25 @@ class Panes(unittest.TestCase):
             click(260, 26)
             wait("left dock", lambda: self.size(1)[0] < 70)
             wait("Files in the dock", src_folder)
+            click(145, 68)
+            wait(
+                "Git history in the third tab",
+                lambda: count(classic.SELECTED, (8, 92, 70, 116)) > 500,
+            )
             click(260, 26)
-            self.assertTrue(src_folder())
+            self.assertGreater(count(classic.SELECTED, (8, 92, 70, 116)), 500)
+            click(24, 68)
+            wait("back to Files", src_folder)
+            x("mousemove", 145, 68, "click", 2)
+            wait("Git removed", lambda: screen().crop((131, 57, 160, 80)).getcolors(1))
+            click(260, 26)
+            wait(
+                "Git restored behind Files",
+                lambda: (
+                    src_folder()
+                    and screen().crop((131, 57, 160, 80)).getextrema()[1][1] > 120
+                ),
+            )
             x("mousemove", 90, 68, "click", 2)  # Close Sessions
             wait("Files still open", src_folder)
             click(260, 26)

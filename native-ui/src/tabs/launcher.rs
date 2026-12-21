@@ -203,10 +203,9 @@ impl Tabs {
             Destination::Fixed(_) => unreachable!(),
         };
         let row = || div().flex().items_center().justify_center().w_full();
+        let installed = &self.launcher.installed;
         let mut programs = row().gap(px(8.));
-        for cmd in
-            std::iter::once(Cmd::NewTab).chain(self.launcher.installed.programs.iter().copied())
-        {
+        for cmd in std::iter::once(Cmd::NewTab).chain(installed.programs.iter().copied()) {
             if self.command_unavailable(cmd, cx).is_some() {
                 continue;
             }
@@ -215,15 +214,10 @@ impl Tabs {
             } else {
                 cmd.spec().title
             });
-            let hint = if cmd == Cmd::OpenCode {
-                acp::resolve("opencode").unwrap().hint().into()
-            } else {
-                gpui::SharedString::from(label)
-            };
             programs = programs.child(
                 tile(cmd.id().into())
                     .aria_label(label)
-                    .tooltip(tip(hint))
+                    .tooltip(tip(label))
                     .child(icons::program(cmd, ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.choose_action(
@@ -234,6 +228,23 @@ impl Tabs {
                     })),
             );
         }
+        let agent_tile = |agent: &crate::agents::Agent| {
+            let binding = format!("acp:{}", agent.id);
+            tile(binding.clone().into())
+                .aria_label(format!("{} · ACP", agent.name))
+                .tooltip(tip(agent.hint()))
+                .child(
+                    crate::icons::agent_mark(&agent.id, 22.)
+                        .unwrap_or_else(|| crate::icon!("bot", 22.)),
+                )
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    tabs.choose_action(launch(Some(binding.clone())), w, cx);
+                }))
+        };
+        let acp_available = self.command_unavailable(Cmd::OpenCode, cx).is_none();
+        if acp_available {
+            programs = programs.children(installed.featured.iter().map(agent_tile));
+        }
         let mut extras = div()
             .id("installed-agents")
             .flex()
@@ -242,9 +253,11 @@ impl Tabs {
             // Leave both fixed rows reachable even at the minimum window height.
             .max_h((w.viewport_size().height - px(215.)).clamp(px(36.), px(156.)))
             .overflow_y_scroll();
-        let installed = &self.launcher.installed;
         if !installed.structured.is_empty() {
-            let mut line = row().gap(px(4.)).flex_none();
+            let mut line = row()
+                .gap(px(4.))
+                .flex_none()
+                .text_size((crate::theme::ui_text(cx) - px(2.)).max(px(10.)));
             for mode in &installed.structured {
                 let binding = format!("acp:{}", mode.id());
                 let label = match mode {
@@ -258,7 +271,7 @@ impl Tabs {
                         .gap_1()
                         .aria_label(mode.title())
                         .tooltip(tip(mode.title()))
-                        .child(crate::icons::agent_mark(mode.id(), 18.).unwrap())
+                        .child(crate::icons::agent_mark(mode.id(), 16.).unwrap())
                         .child(div().truncate().text_color(rgb(ui.muted)).child(label))
                         .on_click(cx.listener(move |tabs, _, w, cx| {
                             tabs.choose_action(launch(Some(binding.clone())), w, cx);
@@ -268,24 +281,12 @@ impl Tabs {
             extras = extras.child(line);
         }
         for group in installed.agents.chunks(5) {
-            let mut line = row().gap(px(4.)).flex_none();
-            for agent in group {
-                let binding = format!("acp:{}", agent.id);
-                let name = format!("{} · ACP", agent.name);
-                line = line.child(
-                    tile(binding.clone().into())
-                        .aria_label(name)
-                        .tooltip(tip(agent.hint()))
-                        .child(
-                            crate::icons::agent_mark(&agent.id, 22.)
-                                .unwrap_or_else(|| crate::icon!("bot", 22.)),
-                        )
-                        .on_click(cx.listener(move |tabs, _, w, cx| {
-                            tabs.choose_action(launch(Some(binding.clone())), w, cx);
-                        })),
-                );
-            }
-            extras = extras.child(line);
+            extras = extras.child(
+                row()
+                    .gap(px(4.))
+                    .flex_none()
+                    .children(group.iter().map(agent_tile)),
+            );
         }
         let mut tools = row().gap(px(4.));
         for item in [
@@ -389,8 +390,7 @@ impl Tabs {
             popup.child(tools)
         } else {
             popup.child(programs).when(
-                (!installed.agents.is_empty() || !installed.structured.is_empty())
-                    && self.command_unavailable(Cmd::OpenCode, cx).is_none(),
+                (!installed.agents.is_empty() || !installed.structured.is_empty()) && acp_available,
                 |s| s.child(crate::scrollbar::Panel(extras)),
             )
         };

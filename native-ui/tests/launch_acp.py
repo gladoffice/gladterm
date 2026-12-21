@@ -34,8 +34,13 @@ elif "--agy" in sys.argv or "--dsh" in sys.argv:
 else:
     commands = {"codebuddy": ["--acp"], "qwen": ["--acp", "--experimental-skills"]}
 
-# The ACP row is centered across all six destination columns.
-centers = (244,) if len(commands) == 1 else (224, 264)
+# Antigravity shares the first row with Terminal. Each row centers independently.
+if "agy" in commands:
+    centers = {"agy": (266, 71), "dsh": (244, 115)}
+elif "kimi" in commands:
+    centers = {"kimi": (244, 115)}
+else:
+    centers = dict(zip(commands, [(224, 115), (264, 115)], strict=True))
 
 
 def exercise(api, wid):
@@ -57,17 +62,17 @@ def exercise(api, wid):
         x("key", "Escape")
         title(wid, "Session 1")
     x("mousemove", 224, 26)
-    for center in centers:
+    for left, top in centers.values():
         wait(
             "installed ACP icon",
-            lambda x=center: colored_mark((x - 9, 106, x + 9, 124)),
+            lambda x=left, y=top: colored_mark((x - 9, y - 9, x + 9, y + 9)),
         )
     screen().save(ROOT / "native-ui/target/launch-acp.png")
     assert not (HOME / "invoked").exists()
     name = next(
         (name for name in commands if "--" + name in sys.argv), next(iter(commands))
     )
-    click(centers[list(commands).index(name)], 115)
+    click(*centers[name])
     wait(f"{name} ACP session", ready)
     session = next(s for s in api.call("list", agents=True)["sessions"] if s["id"] == 2)
     assert session["agent"] == name, session

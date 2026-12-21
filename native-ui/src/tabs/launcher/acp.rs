@@ -109,6 +109,7 @@ pub const AGENTS: &[Preset] = &[
 #[derive(Default)]
 pub(super) struct Installed {
     pub programs: Vec<Action>,
+    pub featured: Vec<Agent>,
     pub structured: Vec<gladterm_control::Structured>,
     pub agents: Vec<Agent>,
 }
@@ -117,7 +118,7 @@ pub(super) fn installed() -> Installed {
     discover(&AgentPath::detect())
 }
 fn discover(paths: &AgentPath) -> Installed {
-    let mut programs: Vec<_> = [(Action::Claude, "claude"), (Action::Codex, "codex")]
+    let programs = [(Action::Claude, "claude"), (Action::Codex, "codex")]
         .into_iter()
         .filter_map(|(action, name)| paths.find(name).map(|_| action))
         .collect();
@@ -125,16 +126,20 @@ fn discover(paths: &AgentPath) -> Installed {
         .into_iter()
         .filter(|a| paths.find(&a.program).is_some())
         .collect();
-    if agents.iter().any(|a| a.id == "opencode") {
-        programs.push(Action::OpenCode);
-        agents.retain(|a| a.id != "opencode");
-    }
+    let featured = ["agy", "opencode"]
+        .into_iter()
+        .filter_map(|id| {
+            let index = agents.iter().position(|a| a.id == id)?;
+            Some(agents.remove(index))
+        })
+        .collect();
     let structured = gladterm_control::Structured::ALL
         .into_iter()
         .filter(|m| m.program(paths).is_some())
         .collect();
     Installed {
         programs,
+        featured,
         agents,
         structured,
     }

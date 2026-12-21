@@ -12,6 +12,7 @@ from flow import (
     Connection,
     child_window,
     click,
+    colored_mark,
     count,
     drag_to_new_window,
     keep_sessions,
@@ -63,27 +64,29 @@ def exercise(api, wid):
     assert not icons(178) and not icons(310)
     x("mousemove", 550, 350, "key", "Escape")
     wait("launcher dismissed", lambda: not launcher_visible())
-    for name in ("codex", "opencode"):
+    added = ("codex", "agy", "opencode")
+    for name in added:
         (HOME / name).symlink_to("/bin/false")
     hover_plus()
-    wait("newly installed agents", lambda: icons(178, 222, 266, 310))
+    wait("newly installed agents", lambda: icons(156, 200, 244, 288, 332))
     # Clawd has a filled orange body. Codex has a blue square with a gradient.
-    wait("Claude Code mascot", lambda: count((217, 119, 87), (211, 59, 233, 84)) > 75)
+    wait("Claude Code mascot", lambda: count((217, 119, 87), (189, 59, 211, 84)) > 75)
 
     def codex_logo():
-        pixels = screen().crop((255, 59, 277, 84)).getcolors(1024)
+        pixels = screen().crop((233, 59, 255, 84)).getcolors(1024)
         return sum(n for n, (r, g, b) in pixels if b > 220 and b - r > 60) > 125
 
     wait("Codex logo", codex_logo)
+    wait("Antigravity before OpenCode", lambda: colored_mark((277, 59, 299, 84)))
     screen().save("native-ui/target/launch-menu.png")
-    x("mousemove", 310, 73)
+    x("mousemove", 332, 73)
     # The command follows the name and extends past the edge of the popup.
     wait(
         "OpenCode ACP command in the tooltip",
         lambda: screen().crop((420, 82, 500, 101)).getextrema()[0][1] > 170,
     )
     x("mousemove", 224, 26)
-    for name in ("codex", "opencode"):
+    for name in added:
         (HOME / name).unlink()
     # Crossing the bottom edge slowly must not run a close timer.
     x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 165, "sleep", 0.35)

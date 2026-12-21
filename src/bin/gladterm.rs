@@ -49,6 +49,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]  List or filter saved chat titles and IDs
   run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]  Continue a saved chat
   inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
+  inline codex -- OPTION ...     Pass interactive options to the Codex TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
   plugin install FILE | plugin list | plugin remove NAME
@@ -279,10 +280,14 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         .split_first()
         .ok_or("Choose claude, codex, opencode or NAME --acp.")?;
     let cwd = env::current_dir()?;
-    let native = flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
+    let codex_flags = name == "codex" && flags.first().is_some_and(|s| s == "--");
+    let native = codex_flags || flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
     let (mut helper, reader) = if native {
         let mut cmd = Command::new(bin.join(format!("gladterm-{name}")));
         cmd.arg(&cwd);
+        if codex_flags {
+            cmd.arg("codex").args(&flags[1..]);
+        }
         (cmd, name.clone())
     } else {
         let usage = "Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [--resume ID] [-- ARG ...].";

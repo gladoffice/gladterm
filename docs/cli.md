@@ -213,7 +213,7 @@ Use `--ui gpui` for the desktop or `--ui gtk` for the reference grid. Use `--wat
 | Command | Effect |
 |---|---|
 | `gladterm claude`, `gladterm codex` | Start a built-in Linux integration with private local events. |
-| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current Linux shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. |
+| `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current Linux shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. Pass interactive options after `--`, for example `gladterm inline codex -- --sandbox read-only`. |
 | `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |

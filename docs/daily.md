@@ -49,7 +49,7 @@ If **New Codex** shows formatted replies but typing `codex` shows a copy of the 
 
 For `opencode` and other recognized ACP programs, click **Chat** to open a separate conversation in a new tab. To launch ACP directly in the current shell, run `gladterm-daily inline opencode`. Choose **Exit ACP** with an empty draft when idle.
 
-Existing aliases and functions take priority for Claude Code and Codex. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
+Existing aliases and functions take priority for Claude Code and Codex. Supported Codex options keep structured Chat. Subcommands, other arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
 
 ## What stays separate
 

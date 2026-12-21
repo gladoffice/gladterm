@@ -17,7 +17,8 @@ If the shell bypassed startup integration, opening Chat checks the local foregro
 The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code and Codex. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
 
 - Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
-- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
+- Codex also uses the same private event stream as **New Codex** when you pass only interactive model, sandbox, approval or search options. Supported options are `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` and `--dangerously-bypass-approvals-and-sandbox`. GladTerm passes your options to the TUI unchanged. The last two disable Codex safeguards and are never added automatically.
+- Other arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
 - Use a matching Linux daemon and shell. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
 
@@ -83,7 +84,7 @@ You can replace `codex` with `claude`. Once you have saved all work in the tempo
 
 ## Launching Codex in one step
 
-On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.177.4. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.
+On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.179.0. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.
 
 ```bash
 ./gladterm codex                  # Start in the caller's current working directory

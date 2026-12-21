@@ -1,7 +1,9 @@
-"""Run native-ui/tests/run.sh native-ui/tests/inline_codex.py /absolute/path/to/codex."""
+"""Run native-ui/tests/run.sh native-ui/tests/inline_codex.py /path/to/codex [--yolo]."""
 
+import json
 import os
 import sys
+from pathlib import Path
 
 from automation import APP, panes
 from crash import window
@@ -33,7 +35,8 @@ def exercise(api, wid, fixture):
     gui = int(x("getwindowpid", wid))
     send("PS1=original-shell; original=$$; echo $((7*9))")
     wait("shell variable set", lambda: "\n63\n" in visible(frame()))
-    send("codex")
+    yolo = sys.argv[2:] == ["--yolo"]
+    send("codex --yolo" if yolo else "codex")
     wait(
         "codex terminal",
         lambda: frame().get("inline") and terminal_active(),
@@ -57,6 +60,18 @@ def exercise(api, wid, fixture):
         "Chat copies the structured reply, without the terminal prompt",
         lambda: clipboard().startswith("## A separate conversation"),
     )
+    if yolo:
+
+        def turn_context():
+            for path in (Path.home() / ".codex/sessions").rglob("rollout-*.jsonl"):
+                for line in path.read_text().splitlines():
+                    row = json.loads(line)
+                    if row["type"] == "turn_context":
+                        return row["payload"]
+
+        context = wait("Codex persisted the interactive options", turn_context)
+        assert context["approval_policy"] == "never"
+        assert context["sandbox_policy"]["type"] == "danger-full-access"
     x("key", "F6")
     wait("Codex terminal", terminal_active)
     x("type", "/exit")

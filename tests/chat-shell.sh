@@ -46,6 +46,11 @@ qodercli
 alias cc=claude
 cc
 codex
+codex --yolo
+codex -m 'my model' -s read-only
+codex --remote unix://
+codex --yolo exec hello
+codex --model
 opencode
 opencode acp
 claude --model 'two words' '' '*'
@@ -96,6 +101,11 @@ SH
 <qodercli><--custom>
 <gladterm><inline><claude>
 <gladterm><inline><codex>
+<gladterm><inline><codex><--><--yolo>
+<gladterm><inline><codex><--><-m><my model><-s><read-only>
+<codex><--remote><unix://>
+<codex><--yolo><exec><hello>
+<codex><--model>
 <opencode>
 <opencode><acp>
 <claude><--model><two words><><*>

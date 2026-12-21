@@ -92,7 +92,10 @@ mod linux {
         if connection.is_some() {
             out.listening()?;
         }
-        let mut tui = codex(&program, true).args(["--remote", &address]).spawn()?;
+        let mut tui = codex(&program, true)
+            .args(["--remote", &address])
+            .args(env::args_os().skip(3))
+            .spawn()?;
         let status = {
             let observer = events::observe(connection, &mut out);
             tokio::pin!(observer);

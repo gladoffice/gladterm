@@ -2,12 +2,36 @@
 [[ $- == *i* && -n ${GLADTERM_SESSION-} && ${GLADTERM_CHAT_SHORTCUTS-1} != 0 ]] || return 0
 typeset -f _gladterm_chat >/dev/null && return 0
 
+# Only forward interactive TUI options. Subcommands, prompts, other servers
+# and unknown options belong to the stock CLI, without a GladTerm observer.
+_gladterm_interactive() {
+    [[ $# == 1 ]] && return 0
+    [[ $1 == codex ]] || return 1
+    shift
+    while (( $# )); do
+        case $1 in
+            --yolo|--dangerously-bypass-approvals-and-sandbox|--search) ;;
+            -m|--model|-a|--ask-for-approval|-s|--sandbox)
+                [[ $# -ge 2 && $2 != -* ]] || return 1
+                shift ;;
+            --model=*|--ask-for-approval=*|--sandbox=*) ;;
+            *) return 1 ;;
+        esac
+        shift
+    done
+}
+
 _gladterm_chat() {
-    if [[ $# == 1 && -n ${GLADTERM_SESSION-} && -t 0 && -t 1 && -t 2 &&
+    if [[ -n ${GLADTERM_SESSION-} && -t 0 && -t 1 && -t 2 &&
           ( ${GLADTERM_PROFILE-} == gladterm || ${GLADTERM_PROFILE-} == gladterm-daily ) &&
-          ${BASH_SUBSHELL:-${ZSH_SUBSHELL:-0}} == 0 ]]; then
+          ${BASH_SUBSHELL:-${ZSH_SUBSHELL:-0}} == 0 ]] && _gladterm_interactive "$@"; then
         local cli=${GLADTERM_CHAT_CLI:-$GLADTERM_PROFILE}
-        command "$cli" inline "$1"
+        if [[ $# == 1 ]]; then
+            command "$cli" inline "$1"
+        else
+            shift
+            command "$cli" inline codex -- "$@"
+        fi
     else
         command "$@"
     fi

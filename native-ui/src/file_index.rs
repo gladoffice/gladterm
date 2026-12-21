@@ -1,4 +1,4 @@
-//! A user-requested, local snapshot of names only. A worker validates the
+//! Local, opt-in name and content indexes. A worker validates the name
 //! directory tree and refreshes changed branches on demand. Invalid snapshots
 //! fall back to ordinary live search, without appending duplicate results.
 use crate::platform::files;
@@ -12,6 +12,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
+pub(crate) mod content;
 mod storage;
 use storage::{Entry, Snapshot, Source};
 
@@ -23,11 +24,11 @@ pub(crate) struct Stats {
 }
 
 pub(crate) fn build(root: &Path, cancelled: &AtomicBool) -> io::Result<Stats> {
-    Snapshot::new(root)?.build(cancelled)
+    Snapshot::new(root, storage::NAMES)?.build(cancelled)
 }
 
 pub(crate) fn remove(root: &Path) -> io::Result<()> {
-    Snapshot::new(root)?.remove()
+    Snapshot::new(root, storage::NAMES)?.remove()
 }
 
 pub(crate) fn visit(
@@ -35,7 +36,7 @@ pub(crate) fn visit(
     cancelled: &AtomicBool,
     emit: impl FnMut(&Path, bool) -> bool,
 ) -> io::Result<Option<Stats>> {
-    Snapshot::new(root)?.visit(cancelled, emit)
+    Snapshot::new(root, storage::NAMES)?.visit(cancelled, emit)
 }
 
 fn cancelled_or_continue(cancelled: &AtomicBool) -> io::Result<()> {
@@ -148,6 +149,21 @@ fn digest(entry: &Entry<'_>, hash: &mut DefaultHasher) {
     (entry.path.as_os_str().as_bytes(), entry.stamp, entry.rules).hash(hash);
 }
 
+fn walk(start: &Path, mount_id: u64, cache: PathBuf) -> ignore::Walk {
+    WalkBuilder::new(start)
+        .require_git(false)
+        .same_file_system(true)
+        .filter_entry(move |entry| {
+            let path = entry.path();
+            if path == cache || sensitive(path) {
+                return false;
+            }
+            !entry.file_type().is_some_and(|kind| kind.is_dir())
+                || directory_info(path).is_ok_and(|info| info.stx_mnt_id == mount_id)
+        })
+        .build()
+}
+
 struct Builder<'a> {
     root: &'a Path,
     cache: PathBuf,
@@ -168,18 +184,7 @@ impl Builder<'_> {
     fn scan(&mut self, start: &Path) -> io::Result<()> {
         let mount_id = directory_info(self.root)?.stx_mnt_id;
         let cache = self.cache.clone();
-        let walk = WalkBuilder::new(start)
-            .require_git(false)
-            .same_file_system(true)
-            .filter_entry(move |entry| {
-                let path = entry.path();
-                if path == cache || sensitive(path) {
-                    return false;
-                }
-                !entry.file_type().is_some_and(|kind| kind.is_dir())
-                    || directory_info(path).is_ok_and(|info| info.stx_mnt_id == mount_id)
-            })
-            .build();
+        let walk = walk(start, mount_id, cache);
         for entry in walk {
             cancelled_or_continue(self.cancelled)?;
             let Ok(entry) = entry else {

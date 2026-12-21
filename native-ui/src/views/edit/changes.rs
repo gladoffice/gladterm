@@ -85,6 +85,9 @@ impl Document {
         refresh: bool,
         cx: &mut Context<Views>,
     ) {
+        if self.original.borrow().page.is_some() {
+            return;
+        }
         let Buffer::Code(draft) = buffer else { return };
         let text = draft.read(cx).file().clone();
         let mut state = self.changes.borrow_mut();

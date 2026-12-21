@@ -26,6 +26,7 @@ pub(super) enum Update {
     Saved(Option<Arc<Inspection>>),
     Failed(String),
     Encoding,
+    Segment(String, EntityId, Option<(usize, usize)>),
     Reload(View),
 }
 
@@ -132,6 +133,7 @@ impl Views {
             language_filter: None,
             navigation: navigate::Navigation::default(),
             menu: None,
+            paging: None,
             _updates: updates,
             _sync: sync,
             error: None,
@@ -194,6 +196,14 @@ impl Views {
                 if let Buffer::Code(draft) = &edit.buffer {
                     draft.update(cx, |draft, _| draft.finish_typing());
                 }
+            }
+            Update::Segment(name, owner, location) => {
+                let position = if *owner == edit.owner {
+                    *location
+                } else {
+                    None
+                };
+                edit.replace_segment(name, position, cx);
             }
             Update::Encoding => edit.error = None,
             Update::Saved(inspection) => {

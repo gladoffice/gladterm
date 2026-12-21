@@ -223,6 +223,8 @@ native-ui/tests/run.sh native-ui/tests/resize_corners.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/git_source.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
+native-ui/tests/run.sh native-ui/tests/file_folds.py
+native-ui/tests/run.sh native-ui/tests/file_segments.py
 native-ui/tests/run.sh native-ui/tests/file_gutter.py
 native-ui/tests/run.sh native-ui/tests/shared_editor.py
 native-ui/tests/run.sh native-ui/tests/file_browser.py

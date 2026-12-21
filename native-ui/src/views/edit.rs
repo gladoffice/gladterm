@@ -6,6 +6,7 @@ mod encoding;
 mod find_replace;
 mod language;
 mod navigate;
+mod segment;
 mod shared;
 
 use super::{
@@ -43,6 +44,7 @@ pub(super) struct Edit {
     language_filter: Option<language::Filter>,
     navigation: navigate::Navigation,
     menu: Option<Menu<context::Command>>,
+    paging: Option<gpui::Task<()>>,
     _updates: Subscription,
     _sync: Subscription,
     pub(super) error: Option<String>,
@@ -154,6 +156,7 @@ impl Edit {
                     .child(div().flex_1());
                 let status = self.encoding_button(status, ui, cx);
                 let status = self.language_button(status, ui, cx);
+                let pane = self.segment_bar(pane, ui, cx);
                 let pane = self
                     .navigation_body(pane, ui, cx)
                     .child(self.code_area(e, cx))

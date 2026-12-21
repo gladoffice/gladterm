@@ -9,9 +9,19 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-const MAGIC: &[u8] = b"GTnames2";
+#[derive(Clone, Copy)]
+pub(super) struct Format {
+    pub dir: &'static str,
+    pub magic: &'static [u8; 8],
+    pub max_size: u64,
+}
+pub(super) const NAMES: Format = Format {
+    dir: "name-index",
+    magic: b"GTnames2",
+    max_size: 256 * 1024 * 1024,
+};
 pub(super) const MAX_PATH: usize = 4096;
-const MAX_SIZE: u64 = 256 * 1024 * 1024;
+
 const FOLDER: u16 = 1 << 15;
 const RULES: u16 = 1 << 14;
 
@@ -27,16 +37,18 @@ impl Drop for WriterLock {
 
 pub(super) struct Snapshot {
     pub root: PathBuf,
+    pub format: Format,
     pub dir: PathBuf,
 }
 
 impl Snapshot {
-    pub fn new(root: &Path) -> io::Result<Self> {
+    pub fn new(root: &Path, format: Format) -> io::Result<Self> {
         if !root.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         Ok(Self {
-            dir: files::state_dir()?.join("name-index"),
+            dir: files::state_dir()?.join(format.dir),
+            format,
             root: root.components().collect(),
         })
     }
@@ -101,7 +113,7 @@ impl Snapshot {
         root_stamp: u64,
         digest: u64,
     ) -> io::Result<u64> {
-        out.write_all(MAGIC)?;
+        out.write_all(self.format.magic)?;
         for value in [
             stats.entries,
             stats.bytes,
@@ -114,7 +126,7 @@ impl Snapshot {
         let root = self.root.as_os_str().as_bytes();
         out.write_all(root)?;
         out.write_all(&[0])?;
-        Ok((MAGIC.len() + 40 + root.len() + 1) as u64)
+        Ok((self.format.magic.len() + 40 + root.len() + 1) as u64)
     }
 
     pub fn open(&self) -> io::Result<Option<Source>> {
@@ -130,11 +142,11 @@ impl Snapshot {
             Err(error) => return Err(error),
         };
         let info = file.metadata()?;
-        if !info.is_file() || info.len() > MAX_SIZE || info.mode() & 0o077 != 0 {
+        if !info.is_file() || info.len() > self.format.max_size || info.mode() & 0o077 != 0 {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let mut input = BufReader::with_capacity(128 * 1024, file);
-        let mut magic = [0; MAGIC.len()];
+        let mut magic = [0; 8];
         input.read_exact(&mut magic)?;
         let mut values = [0; 5];
         for value in &mut values {
@@ -146,7 +158,10 @@ impl Snapshot {
         let root = self.root.as_os_str().as_bytes();
         let mut prefix = vec![0; root.len() + 1];
         input.read_exact(&mut prefix)?;
-        if magic != MAGIC || bytes != info.len() || prefix.strip_suffix(&[0]) != Some(root) {
+        if &magic != self.format.magic
+            || bytes != info.len()
+            || prefix.strip_suffix(&[0]) != Some(root)
+        {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(Some(Source {
@@ -180,7 +195,7 @@ impl<'a> Entry<'a> {
     pub fn write(&self, out: &mut impl Write, offset: u64) -> io::Result<u64> {
         let bytes = self.path.as_os_str().as_bytes();
         let len = bytes.len() as u64 + 2 + if self.stamp.is_some() { 8 } else { 0 };
-        if bytes.len() > MAX_PATH || offset + len > MAX_SIZE {
+        if bytes.len() > MAX_PATH || offset + len > NAMES.max_size {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
         let mut raw = bytes.len() as u16;
@@ -235,6 +250,7 @@ impl<'a> Entry<'a> {
 fn forked_handle_does_not_delay_the_next_index_operation() {
     let temp = tempfile::tempdir().unwrap();
     let snapshot = Snapshot {
+        format: NAMES,
         root: temp.path().join("project"),
         dir: temp.path().join("state"),
     };

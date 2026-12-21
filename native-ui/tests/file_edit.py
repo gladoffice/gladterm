@@ -149,7 +149,7 @@ class FileEdit(ProjectDesktop):
 
         def has_strokes(on_left):
             image = screen()
-            for x0, y0 in [(61, 234), (277, 122), (626, 147)]:
+            for x0, y0 in [(61, 234), (277, 122), (640, 147)]:
                 glyph = image.crop((x0, y0, x0 + 17, y0 + 19)).getchannel("G")
                 ink = glyph.point(lambda g: 255 if g > 110 else 0)
                 if not (bounds := ink.getbbox()):
@@ -188,7 +188,7 @@ class FileEdit(ProjectDesktop):
         config.write_text(
             '{"editor_size":16,"editor_wrap":true,"editor_ligatures":true}'
         )
-        line = "0" * 30 + "->"
+        line = "0" * 28 + "->"
         self.source.write_text("->@\n" + line + "\n>\n->\n" + suffix)
         with self.project_window() as wid:
             self.edit(1, lambda: text_at((629, 146, 658, 165)))
@@ -205,12 +205,12 @@ class FileEdit(ProjectDesktop):
             # The '>' at the wrap must match a literal '>' on the next line.
             # Include the 8 px gap before column one to catch a left overhang.
             frame = screen()
-            wrapped = frame.crop((622, 190, 649, 210))
-            reference = frame.crop((622, 212, 649, 232))
+            wrapped = frame.crop((636, 190, 663, 210))
+            reference = frame.crop((636, 212, 663, 232))
             self.assertTrue(reference.getextrema()[1][1] > 120)
             self.assertEqual(wrapped, reference)
-            self.assertTrue(text_at((918, 168, 926, 186)))  # '-' at the end
-            click(633, 199)
+            self.assertTrue(text_at((912, 168, 922, 186)))  # '-' at the end
+            click(647, 199)
             keys("ctrl+Home", "Down", "Home", "shift+End", "ctrl+c")
             wait("original unbroken source line", lambda: clipboard() == line)
             click(380, 380)

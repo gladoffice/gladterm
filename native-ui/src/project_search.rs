@@ -1,6 +1,6 @@
 //! Local search runs on demand. A worker streams disk text or the editor's
 //! immutable snapshot through the same matcher. Optionally read a validated
-//! name snapshot when the user has selected indexed search.
+//! index when the user has selected indexed search.
 pub(crate) mod replace;
 use crate::{i18n::msg, platform::files};
 use crop::Rope;
@@ -298,6 +298,24 @@ pub(crate) fn search(
         }
     }
 
+    // A missing or unreadable cache simply leaves the live search unfiltered.
+    let excluded = if options.indexed
+        && options.contents
+        && !options.regex
+        && !options.hidden
+        && !options.ignored
+    {
+        crate::file_index::content::exclusions(
+            root,
+            &options.query,
+            options.case_sensitive,
+            cancelled,
+        )
+        .ok()
+        .flatten()
+    } else {
+        None
+    };
     let skipped = AtomicUsize::new(0);
     let done = AtomicBool::new(false);
     let stopped = || cancelled.load(Relaxed) || done.load(Relaxed);
@@ -335,6 +353,7 @@ pub(crate) fn search(
         let mut scratch = Vec::new();
         let filter = filter.as_ref();
         let overlays = &overlays;
+        let excluded = excluded.as_ref();
         let skipped = &skipped;
         let publish = &publish;
         let stopped = &stopped;
@@ -378,6 +397,11 @@ pub(crate) fn search(
                 };
                 reader.search_reader(matcher, Reader { input, stopped }, sink)
             } else {
+                if let Some(excluded) = excluded
+                    && entry.metadata().is_ok_and(|meta| excluded.contains(&meta))
+                {
+                    return WalkState::Continue;
+                }
                 directory.open(relative).and_then(|mut file| {
                     let meta = file.metadata()?;
                     if !meta.is_file() || meta.len() == 0 || stopped() {
@@ -406,7 +430,7 @@ pub(crate) fn search(
     });
     Ok(Summary {
         skipped: skipped.into_inner(),
-        indexed: false,
+        indexed: excluded.is_some(),
     })
 }
 

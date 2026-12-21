@@ -76,6 +76,7 @@ pub(super) struct Search {
     replace: bool,
     review: Option<Review>,
     complete: bool,
+    confirm_index: bool,
     indexing: Option<Job>,
     index_status: String,
     _subscriptions: Vec<Subscription>,
@@ -115,18 +116,35 @@ fn dirty_paths(cx: &App) -> HashSet<PathBuf> {
 }
 
 impl Search {
+    fn answer_index(&mut self, confirm: bool, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.confirm_index = false;
+        w.focus(&self.input.read(cx).focus.clone(), cx);
+        if confirm {
+            self.index(true, cx);
+        }
+        cx.notify();
+    }
+
+    fn reset_index(&mut self) {
+        self.indexing = None;
+        self.flags.indexed = false;
+        self.index_status.clear();
+    }
+
     fn index(&mut self, build: bool, cx: &mut Context<Tabs>) {
         if self.indexing.is_some() {
             return;
         }
         let root = self.root.clone();
+        let contents = self.scope == Scope::Contents;
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
         let work = cx.background_spawn(async move {
-            if build {
-                file_index::build(&root, &stopped).map(Some)
-            } else {
-                file_index::remove(&root).map(|_| None)
+            match (contents, build) {
+                (true, true) => file_index::content::build(&root, &stopped).map(Some),
+                (false, true) => file_index::build(&root, &stopped).map(Some),
+                (true, false) => file_index::content::remove(&root).map(|_| None),
+                (false, false) => file_index::remove(&root).map(|_| None),
             }
         });
         self.index_status = tr("Loading…").into();
@@ -151,7 +169,12 @@ impl Search {
                             };
                             p.refresh(true, cx);
                         }
-                        Err(error) => p.index_status = error.to_string(),
+                        Err(error) => {
+                            p.index_status = format!(
+                                "{} {error}",
+                                tr("Check your state directory permissions and available space.")
+                            );
+                        }
                     }
                     cx.notify();
                 });
@@ -455,12 +478,11 @@ impl Search {
         if !force && terms == self.terms {
             return;
         }
-        if self.review.is_some() {
+        if self.review.is_some() || self.confirm_index {
             return;
         }
         if self.terms[1] != terms[1] {
-            self.indexing = None;
-            self.index_status.clear();
+            self.reset_index();
         }
         self.complete = false;
         self.terms = terms;
@@ -491,6 +513,9 @@ impl Search {
         }
         if query.is_empty() && self.related.is_none() {
             return;
+        }
+        if self.indexing.is_none() {
+            self.index_status.clear();
         }
         let glob = glob.clone();
         let mut documents = std::collections::HashMap::new();
@@ -545,7 +570,7 @@ impl Search {
                         root,
                         query,
                         contents: scope == Scope::Contents,
-                        indexed: scope == Scope::Names && flags.indexed,
+                        indexed: flags.indexed,
                         case_sensitive: flags.case,
                         whole_word: flags.word,
                         regex: flags.regex,
@@ -581,8 +606,12 @@ impl Search {
                             }
                             Update::End(Ok((skipped, indexed))) => {
                                 panel.complete = true;
-                                if panel.scope == Scope::Names {
-                                    panel.index_status = if indexed { tr("Indexed results may be out of date. Rebuild the index to refresh.") } else { tr("Live") }.into();
+                                if panel.scope != Scope::History && panel.indexing.is_none() {
+                                    panel.index_status = match (indexed, panel.scope) {
+                                        (true, Scope::Names) => tr("Indexed results may be out of date. Rebuild the index to refresh."),
+                                        (true, _) => tr("Indexed"),
+                                        _ => tr("Live"),
+                                    }.into();
                                 }
                                 panel.status = if skipped > 0 {
                                     msg("{} matches · {} skipped", &[&panel.rows.len(), &skipped])
@@ -669,6 +698,7 @@ impl Tabs {
             replace: false,
             review: None,
             complete: false,
+            confirm_index: false,
             indexing: None,
             index_status: String::new(),
             related,
@@ -707,11 +737,15 @@ impl Tabs {
         match key {
             "1" | "2" | "3" => {
                 p.related = None;
-                p.scope = match key {
+                let scope = match key {
                     "1" => Scope::Names,
                     "2" => Scope::Contents,
                     _ => Scope::History,
                 };
+                if scope != p.scope {
+                    p.reset_index();
+                    p.scope = scope;
+                }
             }
             "e" if p.scope == Scope::Contents => {
                 p.replace ^= true;
@@ -720,9 +754,20 @@ impl Tabs {
                 cx.notify();
                 return true;
             }
-            "x" if p.scope == Scope::Names => p.flags.indexed ^= true,
-            "b" | "d" if p.scope == Scope::Names && p.root.is_absolute() => {
-                p.index(key == "b", cx);
+            "x" if p.scope != Scope::History => {
+                p.flags.indexed ^= true;
+                if p.indexing.is_none() {
+                    p.index_status.clear();
+                }
+            }
+            "b" | "d" if p.scope != Scope::History && p.root.is_absolute() => {
+                if p.indexing.is_none() && key == "b" && p.scope == Scope::Contents {
+                    p.confirm_index = true;
+                    w.focus(&self.panel_focus, cx);
+                    cx.notify();
+                } else {
+                    p.index(key == "b", cx);
+                }
                 return true;
             }
             "a" if p.scope == Scope::History => p.flags.all ^= true,
@@ -803,6 +848,13 @@ impl Tabs {
         let k = &e.keystroke;
         let m = k.modifiers;
         let key = k.key.as_str();
+        if p.confirm_index {
+            if !e.is_held && m == Modifiers::default() && matches!(key, "y" | "escape") {
+                p.answer_index(key == "y", w, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if let Some(review) = &p.review {
             let confirm = if review.saved {
                 m == Modifiers::control() && key == "z"
@@ -1065,6 +1117,46 @@ impl Search {
 
     pub(super) fn render(&self, tabs: &Tabs, card: Div, cx: &Context<Tabs>) -> Div {
         let ui = Theme::get(cx).ui();
+        if self.confirm_index {
+            let action = |label, confirm| {
+                super::picker::button(ui, label).on_click(cx.listener(move |tabs, _, w, cx| {
+                    if let Some(Panel::Project(panel)) = &mut tabs.panel {
+                        panel.answer_index(confirm, w, cx);
+                    }
+                }))
+            };
+            return card
+                .max_w(px(520.))
+                .gap_2()
+                .child(tr(
+                    "Save a local content index? It can reveal private information.",
+                ))
+                .child(
+                    div()
+                        .id("index-folder")
+                        .truncate()
+                        .tooltip(super::tip(self.root.display().to_string()))
+                        .text_color(rgb(ui.link))
+                        .child(self.root.display().to_string()),
+                )
+                .child(
+                    div()
+                        .text_color(rgb(ui.muted))
+                        .child(tr("Y   Confirm     Esc   Cancel")),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(action("Cancel", false))
+                        .child(
+                            action("Build index", true)
+                                .bg(rgb(ui.accent))
+                                .text_color(rgb(ui.on_accent)),
+                        ),
+                );
+        }
         let card = card.max_w(px(930.)).h_full().gap_2();
         if let Some(review) = &self.review {
             return review.render(&self.root, card, cx);
@@ -1250,7 +1342,7 @@ impl Search {
                 }
                 card = card.child(filters);
             }
-            if self.scope == Scope::Names {
+            if !history {
                 card = card.child(
                     div()
                         .flex()
@@ -1264,10 +1356,30 @@ impl Search {
                             Some(crate::icons::checkbox(self.flags.indexed, ui)),
                             cx,
                         ))
-                        .child(self.option("b", "Build index", false, None, cx))
-                        .child(self.option("d", "Delete index", false, None, cx))
+                        .when_else(
+                            self.indexing.is_some(),
+                            |row| {
+                                row.child(super::picker::button(ui, "Cancel").on_click(
+                                    cx.listener(|tabs, _, _, cx| {
+                                        if let Some(Panel::Project(panel)) = &mut tabs.panel {
+                                            panel.indexing = None;
+                                            panel.index_status.clear();
+                                            cx.notify();
+                                        }
+                                    }),
+                                ))
+                            },
+                            |row| {
+                                row.child(self.option("b", "Build index", false, None, cx))
+                                    .child(self.option("d", "Delete index", false, None, cx))
+                            },
+                        )
                         .child(
                             div()
+                                .id("index-status")
+                                .when(!self.index_status.is_empty(), |s| {
+                                    s.tooltip(super::tip(self.index_status.clone()))
+                                })
                                 .min_w_0()
                                 .flex_1()
                                 .truncate()

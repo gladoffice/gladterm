@@ -16,3 +16,11 @@ Each field keeps up to 128 edits and 1 MiB of changed text in memory. An edit la
 - For a pattern, open **Find** with **Ctrl+F**, enter the query and press **Alt+Enter**. This selects all matches and returns focus to the editor. The search honors case, whole words, regular expressions and the current search scope.
 - **Alt+click** adds or removes a caret. Type, paste, press Enter or delete at every caret. Copy and Cut join selected fragments in document order with a newline.
 - **Esc** drops the extra selections. **Ctrl+Z** undoes a batch together.
+
+## Fold code in the file editor
+
+Move the pointer over the editor to see arrows beside line numbers. Click a down arrow to hide the indented lines below that line. Click the right arrow to expand them. A nested block stays folded when you reopen its parent.
+
+Folding uses indentation and works without a language server. Blank lines inside a block fold with it. A closing brace aligned with the header stays visible. Up and Down skip hidden lines. Selecting across a folded block includes its contents when you copy, replace or delete the selection.
+
+Find and Go to Line open a block when the caret moves inside it. Editing a header opens its block. At a fold boundary, Delete or Backspace reveals the hidden line break before you can remove it. Undo, redo, batch edits and changes from another editor can expand all blocks. Folding is local to this view and never changes the saved text.

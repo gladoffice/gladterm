@@ -142,6 +142,7 @@ impl Buffer {
         });
         self.cancel_composition();
         self.extra.clear();
+        self.folds.clear();
         self.text = super::Text::File(tree);
         self.history.clone_from(&other.history);
         self.history.typing = None;
@@ -190,6 +191,7 @@ impl Buffer {
             typing,
             before.0 == before.1,
         );
+        self.folds.clear();
         self.text = super::Text::File(tree);
         (self.anchor, self.head) = after;
     }
@@ -232,7 +234,7 @@ impl Buffer {
             typing,
             range.is_empty() && range.start == before.1,
         );
-        self.text.replace_range(range, text);
+        self.replace_range(range, text);
         self.set_selection(caret..caret);
     }
 
@@ -243,6 +245,7 @@ impl Buffer {
                 let super::Text::File(current) = &mut self.text else {
                     unreachable!()
                 };
+                self.folds.clear();
                 std::mem::swap(current, tree);
                 std::mem::swap(&mut self.history.revision, revision);
             }

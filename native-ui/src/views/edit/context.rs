@@ -90,7 +90,7 @@ impl Views {
                 COPY_LOCATION,
                 draft
                     .line_reference_at(e.position)
-                    .filter(|_| utf8_path)
+                    .filter(|_| utf8_path && edit.document.original.borrow().page.is_none())
                     .map(|(first, last)| Command::Location(first, last)),
             ),
             ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
@@ -136,6 +136,11 @@ impl Views {
                 return false;
             }
             let command = if matches_shortcut(event, COPY_LOCATION, cx) {
+                if edit.document.original.borrow().page.is_some() {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    return true;
+                }
                 let (first, last) = draft.caret_line_reference();
                 Command::Location(first, last)
             } else if matches_shortcut(event, Related::SHORTCUT, cx) {

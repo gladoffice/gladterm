@@ -191,10 +191,10 @@ Press **Ctrl+Alt+F** to open **Project search**. To change the search folder, pr
 | Scope | Shortcut | What to search for |
 |---|---|---|
 | **File names** | **Alt+1** | Part of a file or folder name, a relative path such as `src/main`, or a wildcard such as `*.rs` |
-| **File contents** (default) | **Alt+2** | Text in files, including unsaved edits in this app process. Each matching line appears once. |
+| **File contents** (default) | **Alt+2** | Text in files, including unsaved edits in this app process. For files open in segments, search uses the saved copy. Each matching line appears once. |
 | **AI conversations** | **Alt+3** | [Saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages). Press **Alt+A** to include all local projects. |
 
-For repeated name lookups, you can [build a local filename index](index.md). To change matching text in multiple files, choose **Replace** and [preview the changes](replace.md) before saving.
+For repeated searches, you can [index file names or contents locally](index.md). To change matching text in multiple files, choose **Replace** and [preview the changes](replace.md) before saving.
 
 For either file search, use **Alt+C** to match case, **Alt+W** for whole words and **Alt+R** for regular expressions. Narrow the results with **File pattern**, for example `*.md` or `src/**/*.{js,ts}`. **Alt+H** includes hidden files and **Alt+I** includes files excluded by ignore rules. You may need both for a hidden, ignored file.
 
@@ -267,7 +267,7 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads a changed file if it has no local edits. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
 
-**Text** has no fixed file size cutoff. The decoded document must fit in memory. GladTerm reads UTF-8 in the background in chunks and indexes the text by byte, line and UTF-16 position. Edits and undo share unchanged sections of the document. Save compares the original UTF-8 content and writes the new version in chunks. Other encodings need extra memory for the original bytes and conversion.
+**Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a project search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Edits and undo share unchanged sections of the document.
 
 For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
 

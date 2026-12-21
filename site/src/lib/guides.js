@@ -54,8 +54,13 @@ export const sections = [
       ],
       [
         'guide/index',
-        'Filename index',
-        'Save a searchable list of local filenames, refresh it after changes or delete it.',
+        'File search indexes',
+        'Build and delete local indexes for file names and contents. Learn how live searches check for changes.',
+      ],
+      [
+        'guide/large-files',
+        'Edit large files',
+        'Navigate a large UTF-8 file in pages, edit one part at a time and save changes without loading the entire file.',
       ],
       [
         'guide/replace',

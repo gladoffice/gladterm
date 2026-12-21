@@ -6,6 +6,7 @@ fn snapshot(base: &Path) -> Snapshot {
     fs::create_dir(&root).unwrap();
     Snapshot {
         root,
+        format: storage::NAMES,
         dir: base.join("private"),
     }
 }
@@ -213,7 +214,7 @@ fn benchmark_project_search() {
 
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    let index = Snapshot::new(root).unwrap();
+    let index = Snapshot::new(root, storage::NAMES).unwrap();
     assert!(
         index.dir.starts_with(std::env::temp_dir()),
         "Use a temporary state directory"

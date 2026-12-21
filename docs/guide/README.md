@@ -7,7 +7,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
 | Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
-| Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Git](workspace.md#inspect-git-changes) |
+| Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
 | Change colors, fonts, shortcuts or startup | [Customize GladTerm Daily](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |

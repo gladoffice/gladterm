@@ -11,6 +11,14 @@ impl Edit {
         if !matches!(self.buffer, Buffer::Code(_)) {
             return bar;
         }
+        if self.document.original.borrow().page.is_some() {
+            return bar.child(
+                div()
+                    .px_1()
+                    .text_color(rgb(ui.muted))
+                    .child(self.document.encoding.get().label()),
+            );
+        }
         let open = !self.encoding_open;
         bar.child(
             tool(

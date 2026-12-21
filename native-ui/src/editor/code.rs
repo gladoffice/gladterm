@@ -22,6 +22,8 @@ pub(super) struct Code {
     header: String,
     spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     task: Option<Task<()>>,
+    pub(super) pending_fold: Option<Task<()>>,
+    pub(super) hover: bool,
     _preferences: gpui::Subscription,
 }
 
@@ -33,6 +35,8 @@ pub(super) struct Gutter {
     base: usize,
     start: usize,
     indent: usize,
+    candidates: Option<crop::Rope>,
+    collapsed: Vec<usize>,
 }
 
 impl Gutter {
@@ -76,7 +80,7 @@ pub(super) fn gutter_width(
     let digit = system
         .advance(system.resolve_font(&font(family)), font_size, '0')
         .map_or(font_size, |advance| advance.width);
-    (digit * digits as f32).ceil() + px(16.)
+    (digit * digits as f32).ceil() + px(30.)
 }
 
 pub(super) fn paint_gutter(
@@ -147,7 +151,44 @@ pub(super) fn paint_gutter(
             );
         }
         if show_label {
-            let label = (first.0 + i + 1).to_string();
+            let row = first.0 + i;
+            let closed = gutter.collapsed.binary_search(&row).is_ok();
+            if closed
+                || gutter
+                    .candidates
+                    .as_ref()
+                    .is_some_and(|text| super::fold::candidate(text, row))
+            {
+                let (name, data) = if closed {
+                    (
+                        "chevron-right",
+                        include_bytes!("../../../assets/lucide/chevron-right.svg").as_slice(),
+                    )
+                } else {
+                    (
+                        "chevron-down",
+                        include_bytes!("../../../assets/lucide/chevron-down.svg").as_slice(),
+                    )
+                };
+                let bounds = Bounds::new(
+                    point(left - px(26.), y + (height - px(16.)) / 2.),
+                    size(px(16.), px(16.)),
+                );
+                let color = if closed || bounds.contains(&window.mouse_position()) {
+                    colors.active_line_number
+                } else {
+                    colors.line_number
+                };
+                window.paint_svg(
+                    bounds,
+                    name.into(),
+                    Some(data),
+                    Default::default(),
+                    rgb(color.0).into(),
+                    cx,
+                )?;
+            }
+            let label = (row + 1).to_string();
             let mut run = style.to_run(label.len());
             let active = (y..next).contains(&caret_y);
             run.color = rgb(if active {
@@ -160,7 +201,7 @@ pub(super) fn paint_gutter(
                 window
                     .text_system()
                     .shape_line(label.into(), line.font_size(), &[run], None);
-            let origin = point(left - px(16.) - number.width(), y);
+            let origin = point(left - px(30.) - number.width(), y);
             number.paint(origin, height, TextAlign::Left, None, window, cx)?;
         }
         y = next;
@@ -178,7 +219,7 @@ impl Draft {
         cx.notify();
     }
 
-    pub(super) fn gutter(&self, start: usize) -> Gutter {
+    pub(super) fn gutter(&self, start: usize, end: usize) -> Gutter {
         let code = self.code.as_ref().unwrap();
         let rope = self.file();
         Gutter {
@@ -192,6 +233,12 @@ impl Draft {
             base: code.base,
             start,
             indent: code.structure.indent,
+            candidates: code.hover.then(|| rope.clone()),
+            collapsed: self.buffer.folds[self.buffer.folds.partition_point(|f| f.header < start)..]
+                .iter()
+                .take_while(|f| f.header < end)
+                .map(|f| rope.line_of_byte(f.header))
+                .collect(),
         }
     }
 
@@ -264,6 +311,8 @@ impl Draft {
             header: String::new(),
             spans: Vec::new(),
             task: None,
+            pending_fold: None,
+            hover: false,
             _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
                 draft.reveal = true;
                 cx.notify();
@@ -343,6 +392,7 @@ impl Code {
         // Keep context on either side of the visible blocks. Move this window
         // in steps so ordinary scrolling doesn't submit a new parse per frame.
         if edited {
+            self.pending_fold.take();
             self.caret.set(None);
         }
         const STEP: usize = 32 * 1024;

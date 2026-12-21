@@ -415,8 +415,8 @@ impl Tabs {
             let left = &mut self.docks.slots[Side::Left as usize];
             let selected = left.active().cloned();
             left.insert(git, None);
-            if let Some(files @ Item::Builtin(Kind::Files, _)) = selected {
-                left.select(files);
+            if let Some(active @ (Item::Builtin(Kind::Files, _) | Item::Sessions(_))) = selected {
+                left.select(active);
             }
         } else if !added {
             return;

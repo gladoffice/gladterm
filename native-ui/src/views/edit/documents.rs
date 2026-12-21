@@ -47,7 +47,8 @@ impl Parked {
 }
 
 impl Edit {
-    fn dismiss_popups(&mut self) {
+    pub(super) fn dismiss_popups(&mut self) {
+        self.paging = None;
         self.menu = None;
         self.language_filter = None;
         self.encoding_open = false;
@@ -61,6 +62,7 @@ impl Views {
         let mut add = |path: &Path, edit: &Edit| {
             if let Buffer::Code(code) = &edit.buffer
                 && edit.dirty(cx)
+                && edit.document.original.borrow().page.is_none()
             {
                 files.insert(path.to_owned(), code.read(cx).file().clone());
             }
@@ -139,9 +141,14 @@ impl Views {
         if let Some((line, col)) = self.documents.location.take()
             && let Some(Edit {
                 buffer: Buffer::Code(code),
+                document,
                 ..
             }) = self.editor_mut()
         {
+            if document.original.borrow().page.is_some() {
+                self.request_segment(super::segment::Target::Location(line, col), cx);
+                return;
+            }
             code.update(cx, |draft, cx| draft.jump_to_location(line, col, cx));
             self.show_preview = false;
         }

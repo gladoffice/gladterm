@@ -1792,6 +1792,7 @@ dependencies = [
  "pulldown-cmark",
  "qrcode",
  "regex",
+ "regex-syntax",
  "resvg",
  "rustix",
  "serde",

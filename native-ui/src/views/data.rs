@@ -1,6 +1,7 @@
 //! Local project files. The caller runs these operations off the UI thread.
 mod encoding;
 pub(super) mod git;
+mod paged;
 pub(crate) mod syntax;
 
 use super::{
@@ -14,6 +15,7 @@ use crate::{
 };
 use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
+pub use paged::{Page, Segment, load_segment, segment_location};
 use std::{
     fmt::Write,
     fs,
@@ -49,6 +51,7 @@ pub enum View {
 
 #[derive(Clone, Debug)]
 pub struct Source {
+    pub page: Option<Page>,
     pub bytes: Vec<u8>,
     pub text: Option<Rope>,
     pub encoding: Encoding,
@@ -262,6 +265,12 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
         Encoding::detect(&bytes, truncated)
     };
     if let Some((encoding, prefix)) = decoded {
+        if metadata.len() > paged::THRESHOLD {
+            return Ok(Document {
+                source: Some(paged::first(&f, metadata, encoding)?),
+                ..Default::default()
+            });
+        }
         let text = if encoding.without_bom() == Encoding::UTF8 {
             let text = if truncated {
                 // A partial decode may leave the first bytes of a scalar unread.
@@ -285,6 +294,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
             Rope::from(prefix)
         };
         let source = Source {
+            page: None,
             bytes,
             metadata,
             encoding,
@@ -307,6 +317,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     } else {
         Document {
             source: Some(Source {
+                page: None,
                 bytes,
                 metadata,
                 encoding: Encoding::UTF8,
@@ -354,6 +365,7 @@ pub(crate) fn search_text(mut file: fs::File, budget: usize) -> io::Result<Sourc
     file.seek(io::SeekFrom::Start(encoding.signature_bytes().len() as u64))?;
     let text = read_utf8(&mut file, String::new(), &[], &metadata)?;
     Ok(Source {
+        page: None,
         bytes: Vec::new(),
         text: Some(text),
         encoding,
@@ -409,6 +421,9 @@ fn read_utf8(
 }
 
 pub fn inspection(source: &Source) -> Option<Inspection> {
+    if source.page.is_some() {
+        return None;
+    }
     match &source.text {
         Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
             Some(image::from_svg(text))
@@ -426,7 +441,7 @@ impl Source {
             .text
             .as_ref()
             .filter(|_| self.encoding.without_bom() == Encoding::UTF8);
-        let first = if utf8.is_some() {
+        let first = if utf8.is_some() && self.page.is_none_or(|p| p.start == 0) {
             self.encoding.signature_bytes()
         } else {
             &self.bytes
@@ -434,7 +449,10 @@ impl Source {
         std::iter::once(first).chain(utf8.into_iter().flat_map(|t| t.chunks().map(str::as_bytes)))
     }
 
-    fn unchanged(&self, file: &fs::File) -> io::Result<bool> {
+    fn unchanged(&self, file: &mut fs::File) -> io::Result<bool> {
+        if let Some(page) = self.page {
+            file.seek(io::SeekFrom::Start(page.start))?;
+        }
         let mut reader = io::BufReader::with_capacity(64 * 1024, file);
         let mut buf = [0; 8192];
         for chunk in self.chunks() {
@@ -451,7 +469,7 @@ impl Source {
                 }
             }
         }
-        Ok(reader.read(&mut buf[..1])? == 0)
+        Ok(self.page.is_some() || reader.read(&mut buf[..1])? == 0)
     }
 }
 
@@ -462,6 +480,9 @@ pub fn save_text(
     text: Rope,
     encoding: Encoding,
 ) -> Result<Source, String> {
+    if original.page.is_some() && encoding != original.encoding {
+        return Err(paged::utf8_required().into());
+    }
     let bytes = if encoding.without_bom() == Encoding::UTF8 {
         Vec::new()
     } else {
@@ -477,6 +498,9 @@ pub fn save_text(
         path,
         original,
         Source {
+            page: original
+                .page
+                .map(|p| p.resized(text.byte_len() as u64, encoding)),
             bytes,
             text: Some(text),
             encoding,
@@ -493,11 +517,15 @@ pub(super) fn gone() -> &'static str {
 }
 
 pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {
+    if original.page.is_some() {
+        return Err(paged::utf8_required().into());
+    }
     persist(
         root,
         path,
         original,
         Source {
+            page: None,
             bytes: bytes.to_vec(),
             text: None,
             encoding: Encoding::UTF8,
@@ -514,7 +542,7 @@ fn persist(
 ) -> Result<Source, String> {
     let relative = relative_file(root, path)?;
     files::with_project_file(root, relative, |target| {
-        let current = files::open_no_follow(target)?;
+        let mut current = files::open_no_follow(target)?;
         let metadata = current.metadata()?;
         let old = &original.metadata;
         let changed = || {
@@ -522,7 +550,11 @@ fn persist(
                 "File changed on disk. Copy your edits before reloading.",
             ))
         };
-        if !metadata.is_file() || metadata.dev() != old.dev() || metadata.ino() != old.ino() {
+        if !metadata.is_file()
+            || metadata.dev() != old.dev()
+            || metadata.ino() != old.ino()
+            || original.page.is_some() && !paged::same_version(old, &metadata)
+        {
             return Err(changed());
         }
         let mut temp = tempfile::NamedTempFile::new_in(target.parent().unwrap())?;
@@ -536,12 +568,18 @@ fn persist(
                 "Save a writable file you own without hard links or special permissions.",
             )));
         }
+        if let Some(page) = original.page {
+            paged::copy(&mut current, temp.as_file_mut(), 0..page.start)?;
+        }
         {
             let mut out = io::BufWriter::with_capacity(64 * 1024, &mut temp);
             for chunk in next.chunks() {
                 out.write_all(chunk)?;
             }
             out.flush()?;
+        }
+        if let Some(page) = original.page {
+            paged::copy(&mut current, temp.as_file_mut(), page.end..page.total)?;
         }
         temp.as_file().set_permissions(metadata.permissions())?;
         temp.as_file().sync_all()?;
@@ -560,13 +598,14 @@ fn persist(
             fs::TryLockError::WouldBlock => changed(),
             fs::TryLockError::Error(error) => error,
         })?;
-        let unchanged = original.unchanged(&current)?;
+        let unchanged = original.unchanged(&mut current)?;
         let latest = target.symlink_metadata()?;
         if !unchanged
             || latest.dev() != metadata.dev()
             || latest.ino() != metadata.ino()
             || latest.mode() != metadata.mode()
             || latest.nlink() != 1
+            || original.page.is_some() && !paged::same_version(old, &latest)
         {
             return Err(changed());
         }
@@ -575,8 +614,9 @@ fn persist(
                 "This file has extended attributes. Use an editor that preserves them.",
             )));
         }
-        temp.persist(target)?;
-        next.metadata = replacement;
+        // Renaming the staged file may update ctime, used by segmented saves.
+        let saved = temp.persist(target)?;
+        next.metadata = saved.metadata().unwrap_or(replacement);
         Ok(next)
     })
     .map_err(|error| {

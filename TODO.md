@@ -34,8 +34,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Beta terminal protocols include SIXEL, optional OSC 52 with explicit clipboard consent, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
-- [ ] Add editor code folding without an LSP. Show gutter arrows for indented blocks on hover and keep collapsed markers visible. Detect candidates in the viewport and find block ends on demand. Check nested folds, line numbers, selection, copying, search, navigation, undo and large-file typing and scrolling performance.
-- [ ] Load text from disk on demand for files too large to fit in memory. Layout and highlighting already follow the viewport.
+- [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
+- [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
 - [ ] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
 - [ ] Expose terminal text, selection, Chat messages, composer and status to assistive technology. Check real announcements during updates without reading hidden or sensitive content.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.

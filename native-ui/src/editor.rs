@@ -13,6 +13,8 @@ use super::selection_highlight;
 mod code;
 #[path = "editor/comment.rs"]
 mod comment;
+#[path = "editor/fold.rs"]
+mod fold;
 #[path = "editor/multi.rs"]
 mod multi;
 #[path = "editor/navigation.rs"]
@@ -43,6 +45,7 @@ struct Buffer {
     history: undo::History,
     // Positions within the editor are always UTF-8 byte offsets.
     extra: Vec<Range<usize>>,
+    folds: Vec<fold::Fold>,
     anchor: usize,
     head: usize,
 }
@@ -162,7 +165,7 @@ impl Buffer {
             (target, replaced, (self.anchor, self.head))
         };
         let inserted = target.start..target.start + new.len();
-        self.text.replace_range(target, new);
+        self.replace_range(target, new);
         self.set_selection(inserted.end..inserted.end);
         if let Some(selected) = relative {
             let r = from_utf16(new, selected);
@@ -177,7 +180,7 @@ impl Buffer {
 
     fn cancel_composition(&mut self) {
         if let Some(mark) = self.mark.take() {
-            self.text.replace_range(mark.range, &mark.replaced);
+            self.replace_range(mark.range, &mark.replaced);
             (self.anchor, self.head) = mark.before;
         }
     }
@@ -552,14 +555,16 @@ impl Draft {
             }
             (false, "backspace" | "delete") => {
                 let target = if !selection.is_empty() {
-                    selection
+                    selection.clone()
                 } else if key == "delete" {
                     self.buffer.head..self.buffer.next()
                 } else {
                     self.buffer.previous()..self.buffer.head
                 };
-                self.buffer.replace(Some(target), "");
-                self.changed(cx);
+                if !selection.is_empty() || !self.reveal_delete(&target, cx) {
+                    self.buffer.replace(Some(target), "");
+                    self.changed(cx);
+                }
             }
             (false, "left" | "right" | "home" | "end") => {
                 let buf = &self.buffer;
@@ -770,6 +775,17 @@ impl Draft {
                             && event.position.y >= layout.bounds().top()
                             && event.position.y < layout.bounds().bottom()
                         {
+                            let left = layout.bounds().left() - this.scroll.offset().x;
+                            if event.position.x >= left - px(26.)
+                                && this
+                                    .position(this.buffer.whole_line(index).start)
+                                    .is_some_and(|(p, h)| {
+                                        (p.y..p.y + h).contains(&event.position.y)
+                                    })
+                                && this.toggle_fold(index, window, cx)
+                            {
+                                return;
+                            }
                             let line = this.buffer.whole_line(index);
                             this.buffer.anchor = line.end;
                             this.move_to(line.start, true, window, cx);
@@ -812,11 +828,28 @@ impl Render for Draft {
         } else {
             theme.accent.0
         };
+        let prefs = cx.global::<crate::theme::Preferences>();
+        if self.code.is_some() {
+            let font = px(Face::Editor.size(prefs));
+            let gutter =
+                code::gutter_width(self.line_count(), prefs.editor_family.clone(), font, window);
+            return self.render_file(
+                viewport::Style {
+                    gutter,
+                    face: Face::Editor.font(prefs),
+                    font,
+                    line: font + px(6.),
+                    nowrap: !prefs.editor_wrap,
+                    marker: prefs.code().cursor.0,
+                },
+                window,
+                cx,
+            );
+        }
         let buf = &self.buffer;
         let editor = self.composer.as_ref();
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
-        let code = self.code.is_some();
-        let side = code || self.side(viewport.width);
+        let side = self.side(viewport.width);
         let path = self.path;
         let single = self.single_line;
         let rows = if single || self.searching() {
@@ -830,13 +863,8 @@ impl Render for Draft {
         } else {
             px(16. + 32. * choices as f32)
         };
-        let prefs = cx.global::<crate::theme::Preferences>();
-        let marker = if code { prefs.code().cursor.0 } else { marker };
-        let nowrap = single || (code && !prefs.editor_wrap);
         let chat = self.grow && !self.searching();
-        let face = if code {
-            Face::Editor
-        } else if chat {
+        let face = if chat {
             Face::Input
         } else if editor.is_some_and(|c| c.monospace) {
             Face::Terminal
@@ -845,40 +873,8 @@ impl Render for Draft {
         };
         let font = face.size(prefs);
         let line = font + 6.;
-        let gutter = code.then(|| {
-            code::gutter_width(
-                self.line_count(),
-                prefs.editor_family.clone(),
-                px(font),
-                window,
-            )
-        });
-        if let Some(gutter) = gutter
-            && buf.text.len() > viewport::INLINE
-        {
-            let face = face.font(prefs);
-            return self
-                .render_file(
-                    viewport::Style {
-                        gutter,
-                        face,
-                        font: px(font),
-                        line: px(line),
-                        nowrap,
-                        marker,
-                    },
-                    window,
-                    cx,
-                )
-                .into_any_element();
-        }
-        self.viewport = None;
         // The outer height includes both borders and both padding edges.
-        let padding = if !code && rows == 1 {
-            Self::FIELD_PADDING
-        } else {
-            8.
-        };
+        let padding = if rows == 1 { Self::FIELD_PADDING } else { 8. };
         let inset = 2. * (padding + 1.);
         let space = (viewport.height - px(270.) - menu_height).max(px(inset + line));
         let height = px(inset + line * f32::from(rows)).min(space);
@@ -890,9 +886,7 @@ impl Render for Draft {
         } else {
             format!("{} ", buf.text.slice(0..buf.text.len()))
         };
-        let styled = if code {
-            self.styled_code(text, 0, &[], cx)
-        } else {
+        let styled = {
             let highlight = if let Some(mark) = &buf.mark {
                 Some((
                     mark.range.clone(),
@@ -912,16 +906,8 @@ impl Render for Draft {
             prefs.input_text(text, highlight)
         };
         let layout = styled.layout().clone();
-        let styled = if code {
-            wrap::text(styled, 0, cx)
-        } else {
-            styled.into_any_element()
-        };
-        let background = self.line_background(&layout, 0..buf.text.len());
-        let gutter_info = code.then(|| self.gutter(0));
         self.layout = Some(layout.clone());
         let index = buf.head;
-        let extra = buf.carets(0, buf.text.len());
         let focus = self.focus.clone();
         let entity = cx.entity();
         let scroll = self.scroll.clone();
@@ -934,25 +920,14 @@ impl Render for Draft {
             move |bounds, (), window, cx| {
                 window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 let active = focus.is_focused(window);
-                if (active || single || code)
+                if (active || single)
                     && let Some(origin) = layout.position_for_index(index)
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
                     let view = scroll.bounds();
-                    let left = if code {
-                        layout.bounds().left() - scroll.offset().x
-                    } else {
-                        view.left() + px(6.)
-                    };
+                    let left = view.left() + px(6.);
                     if active {
                         window.paint_quad(fill(caret, rgb(marker)));
-                        multi::paint(&extra, &layout, marker, window);
-                    }
-                    if let Some(gutter) = &gutter_info
-                        && let Err(e) =
-                            code::paint_gutter(&layout, view, left, origin.y, gutter, window, cx)
-                    {
-                        eprintln!("Cannot draw line numbers: {e}");
                     }
                     if last_caret.replace(Some(caret)) != Some(caret) {
                         window.invalidate_character_coordinates();
@@ -972,7 +947,7 @@ impl Render for Draft {
                     } else if reveal {
                         let delta = (view.top() - caret.top()).max(px(0.))
                             + (view.bottom() - caret.bottom()).min(px(0.));
-                        let dx = if nowrap {
+                        let dx = if single {
                             (left - caret.left()).max(px(0.))
                                 + (view.right() - px(6.) - caret.right()).min(px(0.))
                         } else {
@@ -1031,15 +1006,11 @@ impl Render for Draft {
             .overflow_y_scroll()
             .text_size(px(font))
             .line_height(px(line))
-            .text_color(rgb(if code {
-                prefs.code().foreground.0
-            } else {
-                theme.input.ink(0xe5edfa)
-            }))
-            .when(!code, |s| s.bg(rgb(theme.input.0)))
+            .text_color(rgb(theme.input.ink(0xe5edfa)))
+            .bg(rgb(theme.input.0))
             .border_1()
             .when(!self.searching(), |s| {
-                s.border_color(if (self.grow || code) && self.focus.is_focused(window) {
+                s.border_color(if self.grow && self.focus.is_focused(window) {
                     gpui::rgba((marker << 8) | 0x99)
                 } else {
                     rgb(0x334457)
@@ -1051,11 +1022,11 @@ impl Render for Draft {
             .cursor_text()
             .whitespace_normal()
             .when(chat, |s| s.flex().flex_col())
-            .when(nowrap, |s| {
+            .when(single, |s| {
                 s.flex()
                     .flex_row()
-                    .when(code, |s| s.items_start())
-                    .when(single, |s| s.py_0().items_center())
+                    .py_0()
+                    .items_center()
                     .whitespace_nowrap()
                     .overflow_x_scroll()
             })
@@ -1067,7 +1038,7 @@ impl Render for Draft {
                 div()
                     .relative()
                     .map(|s| {
-                        if nowrap && !buf.text.is_empty() {
+                        if single && !buf.text.is_empty() {
                             s.flex_none()
                         } else {
                             s.w_full()
@@ -1076,8 +1047,6 @@ impl Render for Draft {
                     // Auto margins center a short draft but leave the top
                     // reachable once wrapped text exceeds the viewport.
                     .when(chat, |s| s.flex_none().my(gpui::auto()))
-                    .when_some(gutter, |s, width| s.pl(width))
-                    .children(background)
                     .child(styled)
                     .when(
                         buf.text.is_empty() && (self.searching() || editor.is_some()),

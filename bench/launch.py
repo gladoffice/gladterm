@@ -49,7 +49,9 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                     str(sid),
                     cwd=home,
                 ):
-                    until(painted)
+                    # Software Vulkan initialization can exceed the normal
+                    # interaction deadline. Include that time in the result.
+                    until(painted, timeout=30)
                     windows.append(round((now() - start) * 1000, 1))
     for phase, samples in (("pty", prompts), ("screen", windows)):
         report(

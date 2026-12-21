@@ -27,8 +27,8 @@ def xdo(*args):
     return sp.check_output(["xdotool", *args], text=True, timeout=15).strip()
 
 
-def until(check):
-    deadline = now() + 4
+def until(check, *, timeout=4):
+    deadline = now() + timeout
     while not check():
         if now() > deadline:
             raise TimeoutError("Expected pixels or process state missing")

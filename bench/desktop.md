@@ -1,5 +1,63 @@
 # Desktop benchmarks
 
+## Finding a single file in 800 projects, December 21, 2026
+
+The [project search benchmark](../native-ui/src/file_index/tests.rs) creates 102,400 real files in 1,600 directories on a temporary filesystem. It searches for one path and one line in roughly 94 MiB of synthetic source. Every query must return exactly one result without skipping a file. The times below cover the search workers, including validation of the saved list. They exclude the search panel and rendering.
+
+| Search | Median of three runs |
+|---|---:|
+| Filename, live | 382 ms |
+| Filename, indexed | 182 ms |
+| File contents, live | 1,309 ms |
+
+Building the 2,800,183-byte name index took 1.18 seconds. After a single rename, updating the affected directory and finding the new name took 322 ms. Rebuilding the entire index without searching took 1.15 seconds. These were single measurements on a busy Core i7-12700H with a tmpfs test directory and a nice value of 8. Disk access, network mounts and project structure can change the results. The index stores names only.
+
+Run from the repository root with the desktop toolchain. The test removes its generated projects and index. Use a temporary profile so personal ignore rules do not affect the results.
+
+```bash
+cd native-ui
+python3 - <<'PYTHON'
+import os, subprocess, tempfile
+with tempfile.TemporaryDirectory() as home:
+    env = dict(os.environ, HOME=home, XDG_STATE_HOME=home)
+    for name in ("cargo", "rustup"):
+        env.setdefault(name.upper()+"_HOME", os.path.expanduser("~/."+name))
+    subprocess.run(["nice", "-n", "8", "cargo", "test", "--release", "--locked",
+                    "benchmark_project_search", "--", "--ignored", "--nocapture"],
+                   env=env, check=True)
+PYTHON
+```
+
+## Linux desktop under host contention, December 21, 2026
+
+We tested a local release build after the dev.6 release. The [tab driver](tabs.py) opened one real GPUI window and a private daemon for each run. It injected 100 alternating `x` and Backspace keys per phase and waited for the expected pixels after each key. The three phases used one Bash session, all Bash sessions with idle background tabs, then a foreground Bash session with 12 background shells replaced by writers targeting 30 redraws per second each. Both runs detached every tab except the last and confirmed that the remaining shell accepted input.
+
+**The host was busy and running at low clock speeds.** The 100-tab run started first, with a one-minute system load average of 37.52 on 20 logical CPUs. It reached 48.11 during sampling and ended at 33.35. The 50-tab run started at 30.27 and ended at 21.83. During the latter part of the 100-tab run and throughout the 50-tab run, most two-second samples of Linux `scaling_cur_freq` reported about 400 MHz on every logical CPU. These observations cannot isolate a tab-count effect, a rendering improvement or a regression against earlier builds. The lower busy p95 in the first run does not show that background redraws speed up input.
+
+| Tabs | One tab p95 | Other tabs idle p95 | 12 redrawing p50 | 12 redrawing p95 | 12 redrawing p99 | Frames per writer / duration |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 212.01 ms | 256.95 ms | 56.16 ms | 72.94 ms | 81.48 ms | 239 / 7.96 s |
+| 50 | 75.43 ms | 83.21 ms | 80.25 ms | 154.52 ms | 197.98 ms | 340–341 / 11.35 s |
+
+Memory is proportional set size (PSS) in MiB with every Bash prompt idle. PSS apportions shared pages between processes, so the GUI share can fall as other applications use the same libraries. CPU figures are percentages of a single logical CPU. The idle sample spans two seconds. Busy CPU covers the full redraw interval, including keyboard calibration. The last column combines all 12 writers. The driver and X server are excluded.
+
+| Tabs | GUI PSS | Daemon PSS | Bash PSS | Total PSS | Idle CPU (GUI / daemon) | Busy CPU (GUI / daemon) | Writers CPU |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 128.3 | 26.2 | 61.0 | 215.5 | 1.29 / 0.11 | 69.48 / 17.97 | 20.59 |
+| 50 | 144.1 | 14.5 | 31.0 | 189.6 | 1.26 / 0.24 | 54.83 / 19.22 | 22.92 |
+
+The [startup driver](launch.py) initially exceeded its four-second deadline for seeing the prompt. We extended only that wait to 30 seconds and ran the six-launch sequence. The first launch took 25.0 ms from daemon start to the PTY prompt and 4,086.4 ms to the visible prompt. Across the next five launches, the medians were 31.1 ms to the PTY and 1,374.8 ms to visible pixels (1,153.2–1,467.0 ms). Each launch used a fresh daemon, Bash without profiles, and a new GUI process. The filesystem cache was left intact. The one-minute load average fell from 20.81 to 18.65 during the completed startup sequence.
+
+The machine was a Core i7-12700H running Ubuntu 26.04.1 with the Alacritty backend. The test wrapper uses temporary home directories, a 1600×1100 Xvfb desktop and Mesa software Vulkan with three rendering threads. All 20 logical CPUs were available to the tests. The timings include software rendering and pixel capture. Physical display scanout, input hardware and a normal desktop compositor are outside the measurement.
+
+To exercise the same workloads, build both release binaries and run these commands separately. Use an otherwise idle machine for baseline measurements.
+
+```sh
+native-ui/tests/run.sh bench/tabs.py --tabs 100
+native-ui/tests/run.sh bench/tabs.py --tabs 50
+native-ui/tests/run.sh bench/launch.py
+```
+
 ## Moving a live tab to another window, December 20, 2026
 
 We moved the same running Bash session to a new window 100 times on a Linux dev.6 candidate. **Both original shells kept their PIDs.** Every new window displayed the next color generated by the shell, released its controller on close and removed its own CLI socket. Closing the final workspace with **Keep running** left both shells available and no window sockets.

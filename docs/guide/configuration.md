@@ -43,7 +43,9 @@ In **Settings → Terminal → Closing**, choose the behavior for **When closing
 | When closing a window | `close_window` | `"ask"`, `"keep"`, `"end"` |
 | Confirm before automatically ending sessions | `confirm_running` | `true` (default), `false` |
 
-**Keep sessions running** detaches the affected views. Reconnect from the [Sessions pane](workspace.md#reattach-and-restore). **End sessions** stops the programs and deletes their terminal history for everyone. Only live sessions controlled by the affected panes are eligible. Other windows' sessions, detached sessions and read-only views are excluded.
+**Keep sessions running** detaches the affected views. Reconnect from the [Sessions pane](workspace.md#reattach-and-restore). **End sessions** stops the programs and deletes their terminal history for everyone. Closing a tab or pane affects only the live sessions it controls. Choose **Show sessions** or press the Sessions shortcut (normally **Ctrl+Shift+O**) to cancel closing and review the list.
+
+When you close the last local workspace, the prompt also lists running local sessions without tabs, even if the window is empty. If both groups appear, clear **Also end sessions without tabs** to end only the sessions in the window. The red button updates its count. A saved **Keep sessions running** skips the prompt. A saved **End sessions** still requires confirmation before ending sessions without tabs. This choice never includes finished sessions, read-only tabs, sessions controlled elsewhere or detached sessions on a forwarded socket.
 
 With **Ask every time**, the close prompt lists sessions that may still have running programs. The red button ends all affected sessions immediately. For example, **End 5 sessions** ends all five even if the warning lists only two. Save your work first.
 

@@ -1,5 +1,5 @@
 //! Window close and tab close share the prompt but remember separate choices.
-use super::{HashSet, Mode, Panel, Tabs, session_label, tr};
+use super::{HashSet, Mode, Panel, Tabs, background::Background, session_label, tr};
 use crate::{
     i18n::msg,
     tabs::picker,
@@ -35,6 +35,8 @@ impl Scope {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
+    Sessions,
+    Background,
     Remember,
     Cancel,
     End,
@@ -45,6 +47,8 @@ pub(in crate::tabs) struct Choice {
     scope: Scope,
     keys: HashSet<u64>,
     live: HashSet<u64>,
+    background: Option<Background>,
+    include_background: bool,
     remember: bool,
     automatic: bool,
     risks: Vec<String>,
@@ -52,6 +56,14 @@ pub(in crate::tabs) struct Choice {
 }
 
 impl Choice {
+    pub(super) fn has_background(&self) -> bool {
+        self.background.is_some()
+    }
+
+    fn mixed(&self) -> bool {
+        self.has_background() && !self.live.is_empty()
+    }
+
     pub(in crate::tabs) fn title(&self) -> &'static str {
         if self.automatic {
             return "GladTerm · End session";
@@ -95,7 +107,12 @@ impl Tabs {
             })
             .collect();
         let policy = scope.policy(cx.global::<Preferences>());
-        if live.is_empty() || policy == ClosePolicy::Keep {
+        let scan = if scope == Scope::Window && policy != ClosePolicy::Keep {
+            self.check_background(cx)
+        } else {
+            None
+        };
+        if (live.is_empty() && scan.is_none()) || policy == ClosePolicy::Keep {
             if scope == Scope::Window {
                 return self.save_before_close(w, cx);
             }
@@ -107,6 +124,8 @@ impl Tabs {
             scope,
             keys,
             live,
+            background: None,
+            include_background: true,
             remember: false,
             automatic,
             risks: Vec::new(),
@@ -116,10 +135,10 @@ impl Tabs {
                 Action::Keep
             },
         };
-        if automatic && !cx.global::<Preferences>().confirm_running {
+        if automatic && !cx.global::<Preferences>().confirm_running && scan.is_none() {
             self.commit_close(choice, ClosePolicy::End, w, cx);
         } else {
-            self.check_running(choice, w, cx);
+            self.check_running(choice, scan, w, cx);
         }
         false
     }
@@ -133,7 +152,13 @@ impl Tabs {
         self.close_with_policy(Scope::Window, keys, w, cx)
     }
 
-    fn check_running(&mut self, mut choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
+    fn check_running(
+        &mut self,
+        mut choice: Choice,
+        scan: Option<gpui::Task<Option<Background>>>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Start all checks together. Only a confirmed idle shell can be omitted.
         let checks: Vec<_> = self
             .closing_sessions(&choice.live)
@@ -143,6 +168,7 @@ impl Tabs {
                 (*key, session_label(page), agent, page.view.check_idle())
             })
             .collect();
+        let confirm = cx.global::<Preferences>().confirm_running;
         let task = cx.spawn_in(w, async move |this, cx| {
             for (key, label, agent, check) in checks {
                 let reply = match check {
@@ -166,10 +192,18 @@ impl Tabs {
                 };
                 choice.risks.push(format!("{label} · {program}"));
             }
+            if let Some(scan) = scan
+                && let Some(group) = scan.await
+            {
+                // A remembered End policy must never silently expand to detached PTYs.
+                choice.automatic = false;
+                choice.focus = Action::Keep;
+                choice.background = Some(group);
+            }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if choice.live.is_empty() {
+                if choice.live.is_empty() && !choice.has_background() {
                     tabs.commit_close(choice, ClosePolicy::Keep, w, cx);
-                } else if choice.automatic && choice.risks.is_empty() {
+                } else if choice.automatic && (!confirm || choice.risks.is_empty()) {
                     tabs.commit_close(choice, ClosePolicy::End, w, cx);
                 } else {
                     tabs.present(Panel::ChooseClose(choice), w, cx);
@@ -202,6 +236,7 @@ impl Tabs {
                 choice.keys,
                 Some(&choice.live),
                 choice.scope == Scope::Window,
+                choice.background.filter(|_| choice.include_background),
                 w,
                 cx,
             );
@@ -215,12 +250,20 @@ impl Tabs {
     }
 
     fn choose_close_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+        if action == Action::Sessions {
+            return self.review_sessions(w, cx);
+        }
         let Some(Panel::ChooseClose(mut choice)) = self.panel.take() else {
             return;
         };
         match action {
-            Action::Remember => {
-                choice.remember = !choice.remember;
+            Action::Sessions => unreachable!(),
+            Action::Remember | Action::Background => {
+                if action == Action::Remember {
+                    choice.remember = !choice.remember;
+                } else {
+                    choice.include_background = !choice.include_background;
+                }
                 self.panel = Some(Panel::ChooseClose(choice));
                 cx.notify();
             }
@@ -251,9 +294,24 @@ impl Tabs {
             "enter" | "space" => choice.focus,
             "tab" | "left" | "right" => {
                 let items: &[Action] = if choice.automatic {
-                    &[Action::Cancel, Action::End]
+                    &[Action::Sessions, Action::Cancel, Action::End]
+                } else if choice.mixed() {
+                    &[
+                        Action::Sessions,
+                        Action::Background,
+                        Action::Remember,
+                        Action::Cancel,
+                        Action::End,
+                        Action::Keep,
+                    ]
                 } else {
-                    &[Action::Remember, Action::Cancel, Action::End, Action::Keep]
+                    &[
+                        Action::Sessions,
+                        Action::Remember,
+                        Action::Cancel,
+                        Action::End,
+                        Action::Keep,
+                    ]
                 };
                 let i = items.iter().position(|a| *a == choice.focus).unwrap();
                 let step = if k.modifiers.shift || k.key == "left" {
@@ -277,7 +335,14 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> Div {
         let ui = Theme::get(cx).ui();
-        let single = choice.live.len() == 1;
+        let detached = choice.background.as_ref().map_or(0, |b| b.ids.len());
+        let total = choice.live.len() + detached;
+        let ending = if choice.include_background {
+            total
+        } else {
+            choice.live.len()
+        };
+        let single = total == 1;
         let heading = if choice.automatic {
             if single {
                 "End session?"
@@ -299,20 +364,26 @@ impl Tabs {
             .pr_3();
         if !choice.automatic {
             let text = if single {
-                let page = self
-                    .closing_sessions(&choice.live)
-                    .next()
-                    .unwrap()
-                    .1
-                    .read(cx);
+                let id = match &choice.background {
+                    Some(group) => group.ids[0],
+                    None => {
+                        self.closing_sessions(&choice.live)
+                            .next()
+                            .unwrap()
+                            .1
+                            .read(cx)
+                            .view
+                            .id
+                    }
+                };
                 msg(
                     "Session {} will continue running in the background. You can reconnect to it from the Sessions pane.",
-                    &[&page.view.id],
+                    &[&id],
                 )
             } else {
                 msg(
                     "{} terminal sessions will continue running in the background. You can reconnect to them from the Sessions pane.",
-                    &[&choice.live.len()],
+                    &[&total],
                 )
             };
             let shortcut = self.keys.label(gladterm_control::Action::Sessions);
@@ -325,13 +396,50 @@ impl Tabs {
         content = content.child(div().text_color(rgb(ui.muted)).child(tr(
             "Ending a session deletes its terminal history for everyone.",
         )));
-        if !choice.risks.is_empty() {
-            let warning = if choice.risks.len() == 1 {
+        if let Some(group) = &choice.background {
+            if !choice.live.is_empty() {
+                let labels = self
+                    .closing_sessions(&choice.live)
+                    .map(|(_, p)| session_label(p.read(cx)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                content = content
+                    .child(
+                        div()
+                            .mt_2()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("{} ({})", tr("Tabs"), choice.live.len())),
+                    )
+                    .child(div().child(labels));
+            }
+            let ids = group
+                .ids
+                .iter()
+                .map(|id| msg("Session {}", &[id]))
+                .collect::<Vec<_>>()
+                .join(", ");
+            content = content
+                .child(
+                    div()
+                        .mt_2()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{} ({})", tr("Sessions without tabs"), detached)),
+                )
+                .child(div().child(ids));
+        }
+        let busy = choice
+            .background
+            .as_ref()
+            .filter(|_| choice.include_background)
+            .map_or(&[][..], |g| g.busy.as_slice());
+        let risk_count = choice.risks.len() + busy.len();
+        if risk_count != 0 {
+            let warning = if risk_count == 1 {
                 tr("A program may still be running. Unsaved work may be lost.").to_owned()
             } else {
                 msg(
                     "Programs may still be running in {} sessions. Unsaved work may be lost.",
-                    &[&choice.risks.len()],
+                    &[&risk_count],
                 )
             };
             content = content
@@ -342,11 +450,17 @@ impl Tabs {
                         .text_color(rgb(ui.warning))
                         .child(warning),
                 )
-                .children(choice.risks.iter().map(|label| div().child(label.clone())));
+                .children(choice.risks.iter().map(|label| div().child(label.clone())))
+                .children(busy.iter().map(|(id, target)| {
+                    let program = target
+                        .as_ref()
+                        .map_or(tr("Status unknown"), |t| t.program.as_str());
+                    div().child(format!("{} · {program}", msg("Session {}", &[id])))
+                }));
         }
         let control = |action, label| {
-            let text = if action == Action::End && !single {
-                msg("End {} sessions", &[&choice.live.len()])
+            let text = if action == Action::End && ending != 1 {
+                msg("End {} sessions", &[&ending])
             } else {
                 tr(label).to_owned()
             };
@@ -363,6 +477,34 @@ impl Tabs {
                     cx.listener(move |tabs, _, w, cx| tabs.choose_close_action(action, w, cx)),
                 )
         };
+        let checkbox = |action: Action, label: &'static str, checked: bool| {
+            div().flex().child(
+                div()
+                    .id(label)
+                    .role(Role::CheckBox)
+                    .aria_label(tr(label))
+                    .aria_toggled(checked.into())
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded_md()
+                    .border_2()
+                    .px_1()
+                    .py_1()
+                    .border_color(if choice.focus == action {
+                        rgb(ui.accent)
+                    } else {
+                        gpui::rgba(0)
+                    })
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .child(crate::icons::checkbox(checked, ui))
+                    .child(tr(label))
+                    .on_click(
+                        cx.listener(move |tabs, _, w, cx| tabs.choose_close_action(action, w, cx)),
+                    ),
+            )
+        };
         card.child(
             div()
                 .flex()
@@ -373,37 +515,27 @@ impl Tabs {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(tr(heading)),
                 )
+                .child(self.review_button(choice.focus == Action::Sessions, cx))
                 .child(Self::panel_close(cx)),
         )
         .child(crate::scrollbar::Panel(content))
         .when(!choice.automatic, |card| {
             card.child(
-                div().flex().child(
-                    div()
-                        .id("remember-close")
-                        .role(Role::CheckBox)
-                        .aria_label(tr("Remember my choice"))
-                        .aria_toggled(choice.remember.into())
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .rounded_md()
-                        .border_2()
-                        .px_1()
-                        .py_1()
-                        .border_color(if choice.focus == Action::Remember {
-                            rgb(ui.accent)
-                        } else {
-                            gpui::rgba(0)
-                        })
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .child(crate::icons::checkbox(choice.remember, ui))
-                        .child(tr("Remember my choice"))
-                        .on_click(cx.listener(|tabs, _, w, cx| {
-                            tabs.choose_close_action(Action::Remember, w, cx)
-                        })),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .when(choice.mixed(), |rows| {
+                        rows.child(checkbox(
+                            Action::Background,
+                            "Also end sessions without tabs",
+                            choice.include_background,
+                        ))
+                    })
+                    .child(checkbox(
+                        Action::Remember,
+                        "Remember my choice",
+                        choice.remember,
+                    )),
             )
         })
         .child(

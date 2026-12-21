@@ -115,6 +115,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/tabs.py
           native-ui/tests/run.sh native-ui/tests/tab_close.py
           native-ui/tests/run.sh native-ui/tests/closing.py
+          native-ui/tests/run.sh native-ui/tests/last_window.py
           native-ui/tests/run.sh native-ui/tests/panes.py
           native-ui/tests/run.sh native-ui/tests/session_panes.py
           native-ui/tests/run.sh native-ui/tests/dock_splits.py

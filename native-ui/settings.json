@@ -119,7 +119,7 @@
       "type": "checkbox", "value": "confirm_running", "keywords": "close protect active jobs processes 关闭 程序 确认 会话"
     },
     "restore_layout": {
-      "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window. Detached sessions keep running.",
+      "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window.",
       "type": "checkbox", "value": "restore_layout", "keywords": "startup restore workspace tabs restart resume 启动 布局 会话 分屏 恢复"
     },
     "remember_window": {

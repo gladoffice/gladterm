@@ -207,6 +207,8 @@ In **Settings → Terminal → Startup**, choose whether to restore the previous
 
 In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set separate defaults for tabs and windows. **Remember my choice** changes only the corresponding setting. Check the total on the red button. **End sessions** immediately stops all affected programs and deletes their terminal history, even if the warning lists only some of them. If you choose automatic termination, GladTerm still asks by default when a program may be running.
 
+Choose **Show sessions** in a close prompt to cancel closing and inspect the list. The last local window also lists running sessions without tabs. Clear **Also end sessions without tabs** to keep those sessions running when you end the others.
+
 To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.

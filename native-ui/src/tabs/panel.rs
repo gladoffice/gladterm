@@ -204,7 +204,7 @@ impl Tabs {
         }
     }
 
-    fn session_route(&self, cx: &gpui::App) -> Route {
+    pub(super) fn session_route(&self, cx: &gpui::App) -> Route {
         self.active_page()
             .map(|(_, page)| page.read(cx).route.clone())
             .or_else(|| self.inbox_route(cx))
@@ -644,6 +644,20 @@ impl Tabs {
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.panel, Some(Panel::Unsaved(_))) {
             return self.edits_key(key, window, cx);
+        }
+        if matches!(
+            self.panel,
+            Some(
+                Panel::ChooseClose(_)
+                    | Panel::EndTab(_)
+                    | Panel::Detach(_)
+                    | Panel::DiscardWindow(_)
+            )
+        ) && !key.is_held
+            && self.keys.lookup(&key.keystroke) == Some(gladterm_control::Action::Sessions)
+        {
+            cx.stop_propagation();
+            return self.review_sessions(window, cx);
         }
         if matches!(self.panel, Some(Panel::ChooseClose(_))) {
             return self.close_choice_key(key, window, cx);

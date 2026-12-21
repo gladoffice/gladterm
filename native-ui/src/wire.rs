@@ -323,6 +323,20 @@ impl Connection {
         Ok(())
     }
 
+    async fn check_idle(&mut self, id: u64) -> io::Result<Answer> {
+        let data = self
+            .call(&Command::Foreground {
+                id,
+                check_idle: true,
+            })
+            .await?;
+        let reply: Answer = decode_reply(&data)?;
+        if reply.ok != Some(true) {
+            return Err(io::Error::other("Session closed"));
+        }
+        Ok(reply)
+    }
+
     async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
         let op = match mode {
             End::Explicit => "close",
@@ -486,6 +500,10 @@ pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview:
 }
 
 impl SessionList {
+    pub async fn check_idle(&mut self, id: u64) -> io::Result<Answer> {
+        self.control.check_idle(id).await
+    }
+
     pub async fn load(path: &str) -> io::Result<Self> {
         Self::fetch(path, true).await
     }
@@ -537,15 +555,8 @@ impl FolderSource {
     }
 
     pub async fn group(&mut self) -> io::Result<Option<u32>> {
-        let data = self
-            .control
-            .call(&Command::Foreground {
-                id: self.id,
-                check_idle: true,
-            })
-            .await?;
-        let reply: Answer = decode_reply(&data)?;
-        if reply.ok != Some(true) || reply.exit.is_some() {
+        let reply = self.control.check_idle(self.id).await?;
+        if reply.exit.is_some() {
             return Err(io::Error::other("Session closed"));
         }
         Ok(reply.target.map(|t| t.group))
@@ -569,7 +580,7 @@ impl Foreground {
     }
 }
 
-enum End {
+pub(crate) enum End {
     Explicit,
     Running,
 }
@@ -707,11 +718,11 @@ impl Session {
 
     // Close itself is an administrative command. Claim first so a different
     // controller taking over since the picker opened prevents the close.
-    pub async fn end_detached(path: &str, instance: &str, id: u64) -> io::Result<()> {
+    pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
         let claim = Access::Control.command(id, Some(instance));
         control.command(&claim).await?;
-        control.close_session(id, End::Explicit).await
+        control.close_session(id, mode).await
     }
 
     pub async fn attach_running(path: &str, instance: &str, id: u64) -> io::Result<Session> {

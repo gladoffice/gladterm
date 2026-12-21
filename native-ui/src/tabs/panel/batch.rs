@@ -238,7 +238,7 @@ impl Tabs {
                                 .map_err(|_| "Connection lost. Check the session list.")??;
                             Ok::<_, String>(Some(key))
                         } else {
-                            wire::Session::end_detached(path, instance, id)
+                            wire::Session::end_detached(path, instance, id, wire::End::Explicit)
                                 .await
                                 .map_err(|e| e.to_string())?;
                             Ok(None)

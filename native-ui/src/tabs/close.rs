@@ -1,4 +1,5 @@
-//! Close preferences apply to live controllers. Explicit detach never ends a session.
+//! Explicit detach never ends a session.
+mod background;
 mod choice;
 mod end;
 use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
@@ -34,6 +35,65 @@ fn session_label(page: &Client) -> String {
 }
 
 impl Tabs {
+    pub(in crate::tabs) fn review_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let local = matches!(&self.panel, Some(Panel::ChooseClose(c)) if c.has_background());
+        self.show(w, cx);
+        let route = if local {
+            self.primary.clone()
+        } else {
+            self.session_route(cx)
+        };
+        if self.session_ids().is_empty() {
+            for other in cx.windows().iter().filter_map(|h| h.downcast::<Tabs>()) {
+                if other.window_id() == w.window_handle().window_id() {
+                    continue;
+                }
+                let Ok(tabs) = other.read(cx) else { continue };
+                if tabs.panel.is_none()
+                    && tabs.dialog.is_none()
+                    && !tabs.session_ids().is_empty()
+                    && tabs.sessions.as_ref().is_some_and(|s| s.route == route)
+                    && other
+                        .update(cx, |tabs, window, cx| {
+                            tabs.open_tool(tabs.session_item(), window, cx);
+                            window.activate_window();
+                        })
+                        .is_ok()
+                {
+                    return;
+                }
+            }
+        }
+        if self.sessions.as_ref().is_some_and(|s| s.route == route) {
+            self.open_tool(self.session_item(), w, cx);
+        } else {
+            self.browse_route(route, w, cx);
+        }
+    }
+
+    fn review_button(&self, focused: bool, cx: &Context<Self>) -> gpui::Stateful<Div> {
+        let ui = crate::theme::Theme::get(cx).ui();
+        let shortcut = self.keys.label(gladterm_control::Action::Sessions);
+        super::picker::control(ui, "show-sessions")
+            .aria_label(tr("Show sessions"))
+            .flex()
+            .items_center()
+            .gap_2()
+            .mr_2()
+            .border_2()
+            .border_color(if focused {
+                rgb(ui.accent)
+            } else {
+                gpui::rgba(0)
+            })
+            .child(crate::icon!("list-collapse", 16.))
+            .child(tr("Show sessions"))
+            .when(!shortcut.is_empty(), |s| {
+                s.tooltip(super::toolbar::tip(shortcut))
+            })
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.review_sessions(w, cx)))
+    }
+
     pub(super) fn kept_draft(&self, instance: &str, id: u64) -> bool {
         self.kept_drafts
             .get(&id)
@@ -367,6 +427,7 @@ impl Tabs {
                         .truncate()
                         .child(heading),
                 )
+                .child(self.review_button(false, cx))
                 .child(Self::panel_close(cx)),
         )
         .when(discard && !closing_with_kept, |card| {

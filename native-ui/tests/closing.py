@@ -137,13 +137,13 @@ def exercise(api):
         keys("ctrl+shift+w")
         title(wid, "Close tab")
         wait("job warning in the first prompt", warning_visible)
-        keys("Tab", "space", "Escape")
+        keys("Tab", "Tab", "space", "Escape")
         title(wid, "Session 3")
         assert saved().get("close_tab", "ask") == "ask"
         assert sessions()[3]
         keys("ctrl+shift+w")
         title(wid, "Close tab")
-        keys("Tab", "space", "Tab", "Tab", "Return")
+        keys("Tab", "Tab", "space", "Tab", "Tab", "Return")
         title(wid, "Session 1")
         assert saved()["close_tab"] == "end"
         assert sessions() == {1: True, 2: False}
@@ -155,7 +155,7 @@ def exercise(api):
         assert sessions() == {1: True, 2: False}
         close_window(wid)
         title(wid, "Close window")
-        keys("Tab", "space", "shift+Tab", "Return")
+        keys("Tab", "Tab", "space", "shift+Tab", "shift+Tab", "Return")
         wait("window released", lambda: sessions() == {1: False, 2: False})
         assert saved()["close_window"] == "keep"
     with window() as wid:

@@ -1,5 +1,5 @@
-//! Only the controllers attached to these window keys may end the sessions.
-use super::{HashSet, Panel, Tabs, session_label, tr};
+//! Use the existing control channels for tabs and claim reviewed detached sessions separately.
+use super::{HashSet, Panel, Tabs, background::Background, session_label, tr, wire};
 use crate::{Mode, theme::Theme};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
 
@@ -18,7 +18,7 @@ impl Tabs {
         if !self.end_tab_allowed(keys, cx) {
             return;
         }
-        self.end_pages(keys.clone(), None, false, w, cx);
+        self.end_pages(keys.clone(), None, false, None, w, cx);
     }
 
     pub(super) fn end_pages(
@@ -26,6 +26,7 @@ impl Tabs {
         keys: HashSet<u64>,
         targets: Option<&HashSet<u64>>,
         window: bool,
+        background: Option<Background>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -42,6 +43,19 @@ impl Tabs {
                 (*key, session_label(page), request)
             })
             .collect();
+        let detached = background.map(|group| {
+            let path = self.primary.path().to_owned();
+            cx.background_spawn(async move {
+                let mut results = Vec::new();
+                for id in group.ids {
+                    let result =
+                        wire::Session::end_detached(&path, &group.instance, id, wire::End::Running)
+                            .await;
+                    results.push((id, result));
+                }
+                (group.instance, results)
+            })
+        });
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             let mut ended = HashSet::new();
@@ -61,7 +75,19 @@ impl Tabs {
                     Err(reason) => failed.push(format!("{label} · {}", tr(&reason))),
                 }
             }
+            let detached = match detached {
+                Some(job) => Some(job.await),
+                None => None,
+            };
             let _ = this.update_in(cx, |tabs, w, cx| {
+                if let Some((instance, results)) = detached {
+                    for (id, result) in results {
+                        match result {
+                            Ok(()) => tabs.forget_draft(&instance, id),
+                            Err(e) => failed.push(super::msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&id,&tr(&e.to_string())])),
+                        }
+                    }
+                }
                 for &key in &ended {
                     let page = tabs.pages[tabs.index(key)].1.read(cx);
                     tabs.forget_draft(&page.view.instance, page.view.id);
@@ -110,6 +136,7 @@ impl Tabs {
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
                 .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx)).child(tr(heading)))
+                .child(self.review_button(false, cx))
                 .child(Self::panel_close(cx)))
             .child(div().id("ending-tab").min_h_0().overflow_y_scroll().flex().flex_col().gap_2()
                 .child(div().flex_none().text_color(rgb(ui.link)).child(labels.join(", ")))

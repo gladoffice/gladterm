@@ -500,7 +500,7 @@ class FileBrowser(ProjectDesktop):
             copy_path(0, self.source.resolve())
             title(wid, "Session 2")
             click(37, 103)
-            click(62, 152)  # Active terminal
+            click(62, 152)  # Active terminal in this window
             wait(
                 "switch to current folder", lambda: src_folder() and not file_visible(1)
             )
@@ -556,7 +556,7 @@ class FileBrowser(ProjectDesktop):
             wait("follow a shell without a tab", lambda: at(background))
             self.assertEqual(controllers(), {1: True, 2: False, 3: False})
             click(37, 103)
-            click(62, 152)  # Active terminal still means this window.
+            click(62, 152)  # Active terminal in this window
             wait("restore this window's folder", lambda: at(root))
 
     def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):
@@ -643,7 +643,7 @@ class FileBrowser(ProjectDesktop):
             wait("shell changed directory", lambda: f"\n{Path.cwd()}/src\n" in output())
             copy_path(0, Path.cwd() / "src")  # Fixed until the user enables follow.
             click(37, 103)
-            click(62, 152)  # Active terminal
+            click(62, 152)  # Active terminal in this window
             wait("follow Bash into src", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             click(370, 340)

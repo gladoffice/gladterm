@@ -14,7 +14,7 @@
   "About": "Sobre",
   "Accent": "Cor de destaque",
   "Active line number": "Número da linha ativa",
-  "Active terminal": "Terminal ativo",
+  "Active terminal in this window": "Terminal ativo nesta janela",
   "Adapter": "Adaptador",
   "Adapter details copied. No draft or conversation text included.": "Detalhes do adaptador copiados, sem texto do rascunho ou da conversa.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Adiciona um espaço de 1/8 da largura de um carácter de largura inteira entre texto CJK e letras ou algarismos na interface, na conversa, nos campos de entrada e na linha de estado. Os blocos de código mantêm o seu espaçamento.",

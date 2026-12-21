@@ -14,7 +14,7 @@
   "About": "バージョン情報",
   "Accent": "アクセントカラー",
   "Active line number": "現在行の行番号",
-  "Active terminal": "アクティブな端末",
+  "Active terminal in this window": "このウィンドウのアクティブな端末",
   "Adapter": "アダプター",
   "Adapter details copied. No draft or conversation text included.": "アダプターの詳細をコピーしました。下書きや会話の本文は含まれません。",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "インターフェース、チャット、入力欄、ステータス行で、CJK文字と英数字の間に全角文字の1/8幅の間隔を加えます。コードブロック内の間隔はそのままです。",

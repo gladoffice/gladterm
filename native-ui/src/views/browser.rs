@@ -95,14 +95,14 @@ impl Views {
     fn mode_label(mode: &Follow) -> String {
         match mode {
             Follow::Fixed => tr("Fixed folder").into(),
-            Follow::Active => tr("Active terminal").into(),
+            Follow::Active => tr("Active terminal in this window").into(),
             Follow::Session { id, .. } => msg("Session {}", &[id]),
             Follow::Closed => tr("Session closed").into(),
         }
     }
 
     fn modes(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let mut actions = Actions::new(position, vec![]);
+        let mut actions = Actions::wide(position);
         for mode in [Follow::Fixed, Follow::Active] {
             let checked = self.follow == mode;
             actions
@@ -378,6 +378,7 @@ impl Views {
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let label = gpui::SharedString::from(Self::mode_label(&self.follow));
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
@@ -393,13 +394,15 @@ impl Views {
                     .cursor_pointer()
                     .bg(rgb(ui.control))
                     .hover(move |r| r.bg(rgb(ui.hover)))
-                    .tooltip(tip(tr("Choose which terminal to follow")))
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .child(Self::mode_label(&self.follow)),
-                    )
+                    .aria_label(label.clone())
+                    .when(self.menu.is_none(), |s| {
+                        if self.follow == Follow::Active {
+                            s.tooltip(tip(label.clone()))
+                        } else {
+                            s.tooltip(tip(tr("Choose which terminal to follow")))
+                        }
+                    })
+                    .child(div().min_w_0().flex_1().truncate().child(label))
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
                         MouseButton::Left,

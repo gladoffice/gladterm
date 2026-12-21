@@ -14,7 +14,7 @@
   "About": "Hakkında",
   "Accent": "Vurgu rengi",
   "Active line number": "Etkin satırın numarası",
-  "Active terminal": "Etkin terminal",
+  "Active terminal in this window": "Bu penceredeki etkin terminal",
   "Adapter": "Bağdaştırıcı",
   "Adapter details copied. No draft or conversation text included.": "Bağdaştırıcı ayrıntıları kopyalandı. Taslak veya konuşma metni eklenmedi.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Arayüzde, sohbette, giriş alanlarında ve durum satırında CJK metniyle harf veya rakamlar arasına tam genişlikli bir karakterin 1/8’i kadar boşluk ekler. Kod bloklarındaki boşluklar korunur.",

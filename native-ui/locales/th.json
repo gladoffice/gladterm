@@ -14,7 +14,7 @@
   "About": "เกี่ยวกับ",
   "Accent": "สีเน้น",
   "Active line number": "หมายเลขบรรทัดที่ใช้งาน",
-  "Active terminal": "เทอร์มินัลที่ใช้งาน",
+  "Active terminal in this window": "เทอร์มินัลที่ใช้งานในหน้าต่างนี้",
   "Adapter": "ตัวเชื่อมต่อ",
   "Adapter details copied. No draft or conversation text included.": "คัดลอกรายละเอียดตัวเชื่อมต่อแล้ว ไม่รวมฉบับร่างหรือข้อความสนทนา",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "เพิ่มระยะห่างขนาด 1/8 ของอักขระเต็มความกว้างระหว่างข้อความ CJK กับตัวอักษรหรือตัวเลขในอินเทอร์เฟซ แชต ช่องป้อนข้อมูล และบรรทัดสถานะ บล็อกโค้ดคงระยะห่างเดิม",

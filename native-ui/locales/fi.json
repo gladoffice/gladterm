@@ -14,7 +14,7 @@
   "About": "Tietoja",
   "Accent": "Korostusväri",
   "Active line number": "Aktiivisen rivin numero",
-  "Active terminal": "Aktiivinen pääte",
+  "Active terminal in this window": "Tämän ikkunan aktiivinen pääte",
   "Adapter": "Sovitin",
   "Adapter details copied. No draft or conversation text included.": "Sovittimen tiedot kopioitiin ilman luonnosta tai keskustelutekstiä.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Lisää CJK-tekstin sekä kirjainten tai numeroiden väliin 1/8 täysleveän merkin leveydestä käyttöliittymässä, keskustelussa, syöttökentissä ja tilarivillä. Koodilohkojen välistys säilyy.",

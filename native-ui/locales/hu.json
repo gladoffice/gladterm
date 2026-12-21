@@ -14,7 +14,7 @@
   "About": "Névjegy",
   "Accent": "Kiemelőszín",
   "Active line number": "Aktív sor száma",
-  "Active terminal": "Aktív terminál",
+  "Active terminal in this window": "Az ablak aktív terminálja",
   "Adapter": "Adapter",
   "Adapter details copied. No draft or conversation text included.": "Az adapter adatait kimásoltuk, a piszkozat és a beszélgetés szövege nélkül.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "A felületen, a csevegésben, a beviteli mezőkben és az állapotsorban a CJK-szöveg és a betűk vagy számjegyek közé egy teljes szélességű karakter szélességének 1/8-a kerül. A kódblokkok térközei megmaradnak.",

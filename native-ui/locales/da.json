@@ -14,7 +14,7 @@
   "About": "Om",
   "Accent": "Accentfarve",
   "Active line number": "Aktivt linjenummer",
-  "Active terminal": "Aktiv terminal",
+  "Active terminal in this window": "Aktiv terminal i dette vindue",
   "Adapter": "Adapter",
   "Adapter details copied. No draft or conversation text included.": "Adapteroplysninger kopieret uden kladder eller samtaletekst.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Tilføj et mellemrum på 1/8 af et tegn i fuld bredde mellem CJK-tekst og bogstaver eller cifre i grænsefladen, chatten, indtastningsfelter og statuslinjen. Kodeblokke bevarer deres afstand.",

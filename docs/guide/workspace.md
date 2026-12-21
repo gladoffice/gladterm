@@ -164,7 +164,7 @@ When you use **New pane** to open Files from a local terminal, the tree follows 
 | Mode | Behavior |
 |---|---|
 | **Fixed folder** | Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
-| **Active terminal** | Follow the selected local terminal in this window as you switch tabs or splits. |
+| **Active terminal in this window** | Switch folders when you focus a different local terminal tab or split in this window. |
 | **Session** | Choose any running session on the same local service by number, including sessions in other windows and detached sessions. Files keeps following it until the session ends or you change the source. |
 
 Open the menu again to see newly started sessions. Following a session only reads its working directory. It leaves the shell detached or under its existing controller. **Change terminal directory** still targets the selected terminal in the Files window.

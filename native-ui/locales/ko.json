@@ -14,7 +14,7 @@
   "About": "정보",
   "Accent": "강조색",
   "Active line number": "현재 줄 번호",
-  "Active terminal": "활성 터미널",
+  "Active terminal in this window": "이 창의 활성 터미널",
   "Adapter": "어댑터",
   "Adapter details copied. No draft or conversation text included.": "어댑터 세부 정보를 복사했습니다. 초안이나 대화 내용은 포함되지 않았습니다.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "인터페이스, 채팅, 입력란, 상태 줄에서 CJK 문자와 글자 또는 숫자 사이에 전각 문자 너비의 1/8만큼 간격을 둡니다. 코드 블록의 간격은 유지됩니다.",

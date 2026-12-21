@@ -14,7 +14,7 @@
   "About": "O aplikaci",
   "Accent": "Barva zvýraznění",
   "Active line number": "Číslo aktivního řádku",
-  "Active terminal": "Aktivní terminál",
+  "Active terminal in this window": "Aktivní terminál v tomto okně",
   "Adapter": "Adaptér",
   "Adapter details copied. No draft or conversation text included.": "Údaje o adaptéru zkopírovány, bez konceptu a bez textu konverzace.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "V rozhraní, chatu, vstupních polích a stavovém řádku se mezi text CJK a písmena nebo číslice přidá mezera o velikosti 1/8 znaku plné šířky. Mezery v blocích kódu zůstanou zachovány.",

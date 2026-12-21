@@ -14,7 +14,7 @@
   "About": "О апликацији",
   "Accent": "Боја наглашавања",
   "Active line number": "Број активног реда",
-  "Active terminal": "Активни терминал",
+  "Active terminal in this window": "Активни терминал у овом прозору",
   "Adapter": "Адаптер",
   "Adapter details copied. No draft or conversation text included.": "Подаци о адаптеру су копирани без текста нацрта или разговора.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Између CJK текста и слова или цифара у интерфејсу, ћаскању, пољима за унос и реду стања додаје се размак од 1/8 ширине знака пуне ширине. Блокови кода задржавају своје размаке.",

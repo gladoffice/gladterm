@@ -14,7 +14,7 @@
   "About": "Про програму",
   "Accent": "Колір акценту",
   "Active line number": "Номер активного рядка",
-  "Active terminal": "Активний термінал",
+  "Active terminal in this window": "Активний термінал у цьому вікні",
   "Adapter": "Адаптер",
   "Adapter details copied. No draft or conversation text included.": "Відомості про адаптер скопійовано без тексту чернетки й розмови.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "В інтерфейсі, чаті, полях введення та рядку стану між текстом CJK і літерами або цифрами додається інтервал завширшки 1/8 повноширинного символу. Інтервали в блоках коду зберігаються.",

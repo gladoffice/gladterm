@@ -14,7 +14,7 @@
   "About": "Giới thiệu",
   "Accent": "Màu nhấn",
   "Active line number": "Số của dòng đang hoạt động",
-  "Active terminal": "Terminal đang hoạt động",
+  "Active terminal in this window": "Terminal đang hoạt động trong cửa sổ này",
   "Adapter": "Bộ điều hợp",
   "Adapter details copied. No draft or conversation text included.": "Đã sao chép chi tiết bộ điều hợp, không kèm nội dung bản nháp hay cuộc trò chuyện.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Thêm khoảng cách bằng 1/8 chiều rộng ký tự toàn chiều rộng giữa văn bản CJK và chữ cái hoặc chữ số trong giao diện, trò chuyện, trường nhập và dòng trạng thái. Khối mã giữ nguyên khoảng cách.",

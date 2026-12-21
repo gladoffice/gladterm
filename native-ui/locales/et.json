@@ -14,7 +14,7 @@
   "About": "Teave",
   "Accent": "Rõhuvärv",
   "Active line number": "Aktiivse rea number",
-  "Active terminal": "Aktiivne terminal",
+  "Active terminal in this window": "Selle akna aktiivne terminal",
   "Adapter": "Adapter",
   "Adapter details copied. No draft or conversation text included.": "Adapteri andmed kopeeriti ilma mustandi või vestluse tekstita.",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "Lisab liideses, vestluses, sisestusväljadel ja olekureal CJK teksti ning tähtede või numbrite vahele 1/8 täislaiusega märgi laiuse vahe. Koodiplokkide vahed säilivad.",

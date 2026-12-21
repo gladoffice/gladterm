@@ -14,7 +14,7 @@
   "About": "关于",
   "Accent": "强调色",
   "Active line number": "当前行号",
-  "Active terminal": "跟随活动终端",
+  "Active terminal in this window": "跟随本窗口活动终端",
   "Adapter": "适配器",
   "Adapter details copied. No draft or conversation text included.": "已复制适配器详情，未包含草稿或对话内容。",
   "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.": "在界面、聊天、输入框和状态行中，在CJK文字与西文字母或数字之间加入1/8个全角字符宽的间距。代码块保留原有间距。",

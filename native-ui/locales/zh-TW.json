@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "草稿內容將丟失。會話會繼續在後臺執行。",
   "Drag to resize. Double-click to balance this split.": "拖動可調整大小，雙擊可均分兩側窗格。",
   "Drag to resize. Double-click to reset the dock.": "拖動可調整大小，雙擊可恢復停靠欄的預設大小。",
-  "Drop to new window": "拖放到新視窗",
   "END": "End",
   "ENTER": "回車",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "每個可用的執行中會話會在單獨的標籤頁中開啟。開啟大量標籤頁可能會增加記憶體佔用。",

@@ -118,6 +118,11 @@ def drag(x1, y1, x2, y2):
     )
 
 
+def drag_to_new_window(x1, y1, tabs=1):
+    # The second drop target follows the tab strip and New tab.
+    drag(x1, y1, 335 + 153 * (tabs - 1), 26)
+
+
 def child_window(wid, name):
     child = wait(
         "second desktop window",

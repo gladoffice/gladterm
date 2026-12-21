@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "Tekst skice bit će izgubljen. Pozadinske sesije ostaju otvorene.",
   "Drag to resize. Double-click to balance this split.": "Povucite za promjenu veličine. Dvaput kliknite za izjednačavanje okana.",
   "Drag to resize. Double-click to reset the dock.": "Povucite za promjenu veličine. Dvaput kliknite za vraćanje ploče na zadanu veličinu.",
-  "Drop to new window": "Ispusti u novi prozor",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Svaka dostupna aktivna sesija otvara se u zasebnoj kartici. Velik broj otvorenih kartica može povećati potrošnju memorije.",

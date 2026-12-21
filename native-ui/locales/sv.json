@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "Utkastets text försvinner. Bakgrundssessioner förblir öppna.",
   "Drag to resize. Double-click to balance this split.": "Dra för att ändra storlek. Dubbelklicka för att fördela utrymmet jämnt.",
   "Drag to resize. Double-click to reset the dock.": "Dra för att ändra storlek. Dubbelklicka för att återställa dockan.",
-  "Drop to new window": "Släpp i nytt fönster",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Varje tillgänglig session som körs öppnas på en egen flik. Många öppna flikar kan öka minnesanvändningen.",

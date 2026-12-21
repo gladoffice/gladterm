@@ -15,7 +15,16 @@ from gui import process
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-ui/tests"))
 from automation import APP, HOME, panes
 from crash import shell, window
-from flow import Connection, child_window, count, drag, title, visible_windows, wait, x
+from flow import (
+    Connection,
+    child_window,
+    count,
+    drag_to_new_window,
+    title,
+    visible_windows,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import send
 
@@ -96,7 +105,7 @@ def exercise(api, server, main, pids, cycles):
         x("key", "End", "Return")
         title(main, "Session 2")
         wait("both controllers", lambda: owners() == {1, 2})
-        drag(260, 26, 425, 26)
+        drag_to_new_window(260, 26, tabs=2)
         child = child_window(main, "Session 2")
         assert x("getwindowname", main) == "GladTerm · Session 1"
         (endpoint,) = sockets() - {gui}

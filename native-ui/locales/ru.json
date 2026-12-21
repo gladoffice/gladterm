@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "Текст черновика будет потерян. Фоновые сеансы останутся открытыми.",
   "Drag to resize. Double-click to balance this split.": "Перетащите для изменения размера. Двойной щелчок выравнивает части.",
   "Drag to resize. Double-click to reset the dock.": "Перетащите для изменения размера. Двойной щелчок сбрасывает область закрепления.",
-  "Drop to new window": "Перетащить в новое окно",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Каждый доступный работающий сеанс откроется в отдельной вкладке. Большое число вкладок может увеличить расход памяти.",

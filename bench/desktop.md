@@ -87,7 +87,7 @@ Build both release binaries as described in the [README](../README.md). Run the 
 taskset -c 16-19 native-ui/tests/run.sh bench/window_cycles.py --cycles 100
 ```
 
-The driver starts an isolated daemon, two Bash sessions and one workspace. It fills the first shell's 4,000 lines of scrollback with `seq 1 5000` and keeps them throughout the test. Each cycle reconnects the second shell from **Sessions**, drags the tab to **Drop to new window**, and checks that the new window has its own CLI control socket. A function defined in the first cycle increments a counter in Bash, clears the second shell's display and scrollback, then draws a new color. The driver checks the actual pixels in the moved window.
+The driver starts an isolated daemon, two Bash sessions and one workspace. It fills the first shell's 4,000 lines of scrollback with `seq 1 5000` and keeps them throughout the test. Each cycle reconnects the second shell from **Sessions**, drags the tab to **New window**, and checks that the new window has its own CLI control socket. A function defined in the first cycle increments a counter in Bash, clears the second shell's display and scrollback, then draws a new color. The driver checks the actual pixels in the moved window.
 
 It opens and closes **Settings**, closes the second window with **Keep running**, and hides **Sessions**. Both original shell PIDs must survive. The second controller and its socket must disappear before the next cycle. The driver checks socket removal directly, before CLI discovery could remove a stale file.
 

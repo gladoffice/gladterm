@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "초안 텍스트가 사라집니다. 백그라운드 세션은 계속 열려 있습니다.",
   "Drag to resize. Double-click to balance this split.": "드래그하여 크기를 조절하세요. 두 번 클릭하면 분할 크기가 같아집니다.",
   "Drag to resize. Double-click to reset the dock.": "드래그하여 크기를 조절하세요. 두 번 클릭하면 도크를 초기화합니다.",
-  "Drop to new window": "새 창으로 놓기",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "연결 가능한 실행 중 세션을 각각 별도의 탭에서 엽니다. 탭을 많이 열면 메모리 사용량이 늘어날 수 있습니다.",

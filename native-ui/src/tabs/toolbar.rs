@@ -338,6 +338,15 @@ impl Tabs {
         cx.notify();
     }
 
+    fn drop_tab(&mut self, drag: &TabDrag, slot: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(from) = self.groups.iter().position(|g| g.tree.contains(drag.0)) {
+            let to = slot - usize::from(slot > from);
+            if from != to {
+                self.choose_action(Action::MoveTab(from, to), w, cx);
+            }
+        }
+    }
+
     fn tab_button(
         &self,
         index: usize,
@@ -537,13 +546,8 @@ impl Tabs {
             .overflow_x_scroll()
             .track_scroll(&self.scroll)
             .on_drop(cx.listener(|this, drag: &TabDrag, w, cx| {
-                if let Some((slot, _)) = insertion(&this.scroll, w.mouse_position())
-                    && let Some(from) = this.groups.iter().position(|g| g.tree.contains(drag.0))
-                {
-                    let to = slot - usize::from(slot > from);
-                    if from != to {
-                        this.choose_action(Action::MoveTab(from, to), w, cx);
-                    }
+                if let Some((slot, _)) = insertion(&this.scroll, w.mouse_position()) {
+                    this.drop_tab(drag, slot, w, cx);
                 }
             }))
             .gap(px(3.));
@@ -619,16 +623,11 @@ impl Tabs {
             }))
             .child(row)
             .when(moving, |s| {
-                s.child(
+                let target = |id: &'static str, label: &'static str| {
                     div()
-                        .id("new-window-drop")
-                        .flex_none()
+                        .id(id)
+                        .min_w_0()
                         .h(px(34.))
-                        .w(px(if window.viewport_size().width < px(680.) {
-                            124.
-                        } else {
-                            200.
-                        }))
                         .px_2()
                         .rounded_md()
                         .border_1()
@@ -644,6 +643,16 @@ impl Tabs {
                         .drag_over::<Source>(move |s, _, _, _| {
                             s.bg(rgb(accent.0)).text_color(rgb(on_accent))
                         })
+                        .child(div().truncate().child(tr(label)))
+                };
+                s.child(target("new-tab-drop", "New tab").on_drop(cx.listener(
+                    |tabs, drag: &TabDrag, w, cx| {
+                        cx.stop_propagation();
+                        tabs.drop_tab(drag, tabs.groups.len(), w, cx);
+                    },
+                )))
+                .child(
+                    target("new-window-drop", "New window")
                         .on_drop(cx.listener(|tabs, drag: &TabDrag, w, cx| {
                             cx.stop_propagation();
                             tabs.detach_window(Source::View(drag.0), true, w, cx);
@@ -651,8 +660,7 @@ impl Tabs {
                         .on_drop(cx.listener(|tabs, src: &Source, w, cx| {
                             cx.stop_propagation();
                             tabs.detach_window(src.clone(), false, w, cx);
-                        }))
-                        .child(div().truncate().child(tr("Drop to new window"))),
+                        })),
                 )
             })
             .when(!moving, |s| {

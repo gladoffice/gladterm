@@ -11,7 +11,7 @@ from flow import (
     ROOT,
     Connection,
     child_window,
-    drag,
+    drag_to_new_window,
     keep_sessions,
     visible_windows,
     wait,
@@ -307,7 +307,7 @@ def detached_workspace(api):
         title(parent, f"Session {sid}")
         pid = int(x("getwindowpid", parent))
         (original,) = panes(pid)
-        drag(106, 26, 254, 26)
+        drag_to_new_window(106, 26)
         child = child_window(parent, f"Session {sid}")
         assert int(x("getwindowpid", child)) == pid
         windows = json.loads(run("cli", "list-windows", "--json"))

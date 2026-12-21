@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "O texto do rascunho será perdido. As sessões em segundo plano continuam abertas.",
   "Drag to resize. Double-click to balance this split.": "Arraste para redimensionar. Faça duplo clique para equilibrar a divisão.",
   "Drag to resize. Double-click to reset the dock.": "Arraste para redimensionar. Faça duplo clique para repor o painel fixo.",
-  "Drop to new window": "Largar numa nova janela",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Cada sessão disponível em execução abre no seu próprio separador. Muitos separadores podem aumentar o consumo de memória.",

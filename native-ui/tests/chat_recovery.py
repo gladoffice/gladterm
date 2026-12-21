@@ -18,6 +18,7 @@ from flow import (
     child_window,
     click,
     drag,
+    drag_to_new_window,
     screen,
     visible_windows,
     wait,
@@ -110,7 +111,7 @@ def exercise(daemon, api):
 
         # A detached Chat must keep its draft and process approvals in the new
         # window even after the original window and its listeners are gone.
-        drag(105, 26, 254, 26)
+        drag_to_new_window(105, 26)
         wid = child_window(parent, "Session 1")
         close_window(parent)
         wait("only the moved Chat remains", lambda: visible_windows(wid) == [wid])

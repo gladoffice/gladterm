@@ -15,7 +15,8 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Search tabs by label, session number or SSH destination | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
-| Move a tab or pane to a separate window | Drag it to [**Drop to new window**](#move-work-to-another-window) in the title bar |
+| Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
+| Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
 | Close the selected view | **Ctrl+Shift+W** closes a terminal view or a tool. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
@@ -60,15 +61,15 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 ### Move work to another window
 
-To leave a build running on a second monitor, start dragging its pane header or the six-dot grip beside the PTY number. **Drop to new window** replaces **+**, **New pane** and **Search** in the title bar. Release over that target and move the new desktop window to the other monitor.
+Drag a pane header, a dock tab or the six-dot grip beside the PTY number. Two targets replace **+**, **New pane** and **Search** in the title bar. Drop on **New tab** to give the view its own tab in this window. Drop on **New window** to put it in a separate window that you can move to another monitor. Dragging a top-level tab to **New tab** moves the whole group to the end of the tab strip.
 
-To move work between existing windows, drag directly from one window to another created with **New window** or **Drop to new window**. The highlight shows where the view will land. Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. Dropping a single view in the center stacks it with the target. A group of splits dropped in the center gets its own tab. Fixed docks accept individual tools, including tools from another dock. Windows started in separate processes cannot exchange views.
+You can also drag directly between windows in the same process. The highlight shows where the view will land. Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. Dropping a single view in the center stacks it with the target. A group of splits dropped in the center gets its own tab. Fixed docks accept individual tools, including tools from another dock. Windows started in separate processes cannot exchange views.
 
 | What you drag | What moves |
 |---|---|
 | A tab in the title bar | The whole tab, with its splits, stacks and selected view. Pinned docks stay in the original window. |
 | A pane header or the terminal grip | Only that view. The running shell keeps its PTY. Editor keeps unsaved text. |
-| A tool tab in a dock | Only that tool. It opens in the new window’s main area. |
+| A tool tab in a dock | Only that tool. It leaves the dock and opens in the main area. |
 
 Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out leaves the original window open. The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
 
@@ -167,7 +168,7 @@ GladTerm looks through local Claude Code and Codex histories for edit requests t
 
 In **Files**, click the editor icon to the right of the terminal selector. **Most recent editor** opens files in the last editor you used, creating one if needed. To keep two file trees independent, choose a specific editor for each tree. With several editors open, match their numbers to the pane or tab headers. The list also shows their current filenames.
 
-You can choose an editor in another window opened with **New window** or **Drop to new window**. Moving that editor keeps its link. Closing it returns the tree to **Most recent editor**. Separate app processes have separate editor lists.
+You can choose an editor in another window in the same process. Moving that editor keeps its link. Closing it returns the tree to **Most recent editor**. Separate app processes have separate editor lists.
 
 #### Follow a terminal
 
@@ -369,7 +370,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** or **Drop to new window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
+Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
 
 To restore several windows, turn on **Settings → Terminal → Startup → Restore additional windows** and keep **Restore previous layout** on. Close the main window first. GladTerm captures the other nonempty windows for the same local service at that moment. Changes made to those windows afterward are not part of the snapshot. Windows launched separately with `gladterm open` or **New terminal window** stay independent.
 

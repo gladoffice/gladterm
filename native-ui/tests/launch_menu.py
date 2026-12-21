@@ -13,7 +13,7 @@ from flow import (
     child_window,
     click,
     count,
-    drag,
+    drag_to_new_window,
     keep_sessions,
     screen,
     wait,
@@ -154,7 +154,7 @@ def exercise(api, wid):
     wait("Files follows the original shell", lambda: at("second"))
     click(775, 355)
     title(wid, "Session 1")
-    drag(106, 26, 254, 26)
+    drag_to_new_window(106, 26)
     child_window(wid, "Session 1")
     send("cd ../first")
     x("windowraise", wid, "windowfocus", wid)

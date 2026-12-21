@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "A piszkozat szövege elvész. A háttérben futó munkamenetek nyitva maradnak.",
   "Drag to resize. Double-click to balance this split.": "Húzással átméretezheti, dupla kattintással kiegyenlítheti az osztást.",
   "Drag to resize. Double-click to reset the dock.": "Húzással átméretezheti, dupla kattintással visszaállíthatja a dokkolót.",
-  "Drop to new window": "Húzza új ablakba",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Minden elérhető, futó munkamenet külön lapon nyílik meg. Sok lap megnyitása növelheti a memóriahasználatot.",

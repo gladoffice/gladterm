@@ -20,6 +20,7 @@ from flow import (
     click,
     count,
     drag,
+    drag_to_new_window,
     screen,
     visible_windows,
     wait,
@@ -208,6 +209,40 @@ class Panes(unittest.TestCase):
                 lambda: Path("README.md").read_text() == "draft moved",
             )
 
+    def test_drop_split_on_new_tab_keeps_both_shells_in_one_window(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            palette(wid, "pane.split_right", "Session 2")
+            send("n=19")
+            wait("two splits", lambda: self.size(1) == self.size(2) == (42, 36))
+            drag(535, 68, 242, 26)
+            wait("second shell in its own tab", lambda: self.size(2) == (90, 38))
+            send("echo $((n*9))")
+            wait("same running shell", lambda: "\n171\n" in self.output(2))
+            keys("ctrl+alt+1")
+            title(wid, "Session 1")
+            wait("first shell fills the tab", lambda: self.size(1) == (90, 38))
+            self.assertEqual(visible_windows(wid), [wid])
+            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+
+    def test_drop_whole_tab_on_new_tab_moves_its_splits_to_the_end(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            palette(wid, "pane.split_right", "Session 2")
+            keys("ctrl+shift+t")
+            title(wid, "Session 3")
+            drag(106, 26, 395, 26)
+            keys("ctrl+alt+2")
+            title(wid, "Session 2")
+            wait(
+                "split group stayed together",
+                lambda: self.size(1) == self.size(2) == (42, 36),
+            )
+            keys("ctrl+alt+1")
+            title(wid, "Session 3")
+            self.assertEqual(visible_windows(wid), [wid])
+            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
+
     def test_move_group_then_pane_to_real_windows(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -215,7 +250,7 @@ class Panes(unittest.TestCase):
             palette(wid, "pane.split_right", "Session 2")
             send("n=17")
             wait("both panes", lambda: self.size(1) == self.size(2) == (42, 36))
-            drag(106, 26, 254, 26)
+            drag_to_new_window(106, 26)
             child = child_window(wid, "Session 2")
             wait("source welcome", lambda: x("getwindowname", wid) == "GladTerm")
             keys("ctrl+shift+space")
@@ -228,7 +263,7 @@ class Panes(unittest.TestCase):
                 lambda: visible_windows(child) == [child],
             )
             x("windowfocus", child)
-            drag(538, 68, 254, 26)
+            drag_to_new_window(538, 68)
             other = child_window(child, "Session 2")
             wait("two full windows", lambda: self.size(1) == self.size(2) == (90, 38))
             send("echo $((n*9))")
@@ -250,7 +285,7 @@ class Panes(unittest.TestCase):
             keys("ctrl+shift+t")
             title(wid, "Session 3")
             send("n=17")
-            drag(106, 26, 407, 26)
+            drag_to_new_window(106, 26, tabs=2)
             child = child_window(wid, "Session 2")
             self.assertEqual(x("getwindowname", wid), "GladTerm · Session 3")
             send("echo $((n*9))")
@@ -324,7 +359,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             palette(wid, "pane.split_right", "Session 2")
             send("n=19")
-            drag(530, 68, 263, 26)
+            drag_to_new_window(530, 68)
             child = child_window(wid, "Session 2")
             x("windowraise", wid, "windowfocus", wid)
             close_window(wid)
@@ -393,7 +428,7 @@ class Panes(unittest.TestCase):
             check_draft(path.read_text())
             x("type", "draft")
             check_draft("draft")
-            drag(616, 68, 257, 26)
+            drag_to_new_window(616, 68)
             child = child_window(wid, "Editor")
             close_window(wid)
             wait("only editor remains", lambda: visible_windows(child) == [child])

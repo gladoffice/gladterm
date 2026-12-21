@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "下書きのテキストは失われます。バックグラウンドのセッションは開いたままです。",
   "Drag to resize. Double-click to balance this split.": "ドラッグでサイズを変更します。ダブルクリックで分割を均等にします。",
   "Drag to resize. Double-click to reset the dock.": "ドラッグでサイズを変更します。ダブルクリックでドックをリセットします。",
-  "Drop to new window": "新しいウィンドウにドロップ",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "接続可能な実行中のセッションをそれぞれ別のタブで開きます。多数のタブを開くとメモリー使用量が増えることがあります。",

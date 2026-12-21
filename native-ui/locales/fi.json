@@ -375,7 +375,6 @@
   "Draft text will be lost. Background sessions stay open.": "Luonnoksen teksti häviää. Taustaistunnot pysyvät avoinna.",
   "Drag to resize. Double-click to balance this split.": "Muuta kokoa vetämällä. Tasaa tämä jako kaksoisnapsauttamalla.",
   "Drag to resize. Double-click to reset the dock.": "Muuta kokoa vetämällä. Palauta telakan koko kaksoisnapsauttamalla.",
-  "Drop to new window": "Pudota uuteen ikkunaan",
   "END": "END",
   "ENTER": "ENTER",
   "Each available running session opens in its own tab. Opening many tabs can increase memory use.": "Jokainen vapaa käynnissä oleva istunto avautuu omalle välilehdelleen. Useat avoimet välilehdet voivat lisätä muistinkulutusta.",

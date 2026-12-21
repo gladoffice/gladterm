@@ -519,12 +519,13 @@ impl Session {
         struct Transcript {
             seq: u64,
             offset: usize,
-            lines: Vec<(usize, String)>,
+            #[serde(flatten)]
+            history: crate::screen::History,
         }
         Ok(serde_json::to_vec(&Transcript {
             seq: self.seq.get(),
             offset: screen.offset(),
-            lines: screen.transcript()?,
+            history: screen.transcript()?,
         })?)
     }
 
@@ -619,8 +620,8 @@ impl Session {
         }) && std::fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
     }
 
-    // Resolve only on a foreground query or a reviewed handoff. Do not query
-    // procfs on every PTY read, render or keystroke. Never return argv or paths.
+    // Only explicit queries and foreground-guarded input resolve procfs.
+    // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     #[cfg(target_os = "linux")]
     pub fn foreground(&self) -> Option<Foreground> {
         let pty = self.master().ok()?;

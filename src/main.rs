@@ -124,6 +124,8 @@ enum Request {
         #[serde(default)]
         delta: bool,
         #[serde(default)]
+        row_refs: bool,
+        #[serde(default)]
         palette: bool,
         #[serde(default)]
         graphics: bool,
@@ -414,6 +416,7 @@ impl Server {
                 after,
                 wait,
                 delta,
+                row_refs,
                 palette,
                 graphics,
             } => {
@@ -439,6 +442,7 @@ impl Server {
                 });
                 let bytes = frame.encode(
                     base.as_ref().map(|(_, _, f)| f.as_ref()),
+                    row_refs,
                     palette,
                     graphics,
                     inline,

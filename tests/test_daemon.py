@@ -770,6 +770,39 @@ os.read(0,1)
         self.rpc("scroll", id=self.sid, delta=1)
         self.assertEqual(check(1), check(0))
 
+    def test_scrolling_moves_styled_rows_in_both_directions(self):
+        self.spawn(
+            r"""
+import os,tty
+tty.setraw(0)
+os.write(1,"top\r\n\x1b[31m红色\x1b[m\r\nlast".encode())
+os.read(0,1)
+os.write(1,b"\r\nnew")
+os.read(0,1)
+""",
+            rows=3,
+        )
+        self.wait_for("last")
+        client = Connection(self.path)
+        self.addCleanup(client.close)
+
+        def update(after):
+            frame = client.call(
+                "poll", id=self.sid, after=after, wait=0, delta=True, row_refs=True
+            )
+            self.assertEqual(frame, self.rpc("poll", id=self.sid, after=0, wait=0))
+            return frame
+
+        first = update(0)
+        self.type_bytes(b"x")
+        self.wait_for("new")
+        second = update(first["seq"])
+        self.assertIs(second["lines"][0], first["lines"][1])
+        self.rpc("scroll", id=self.sid, delta=1)
+        third = update(second["seq"])
+        self.assertIs(third["lines"][1], second["lines"][0])
+        self.assertEqual(third["lines"], first["lines"])
+
     def test_delta_is_valid_only_for_matching_session_revision_and_connection(self):
         self.spawn("print('alpha',flush=True);input()")
         self.wait_for("alpha")

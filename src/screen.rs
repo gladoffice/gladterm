@@ -118,6 +118,14 @@ impl Engine {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct History {
+    lines: Vec<(usize, String)>,
+    // Logical line and UTF-8 start of each continuation row. Cell widths
+    // belong to the emulator, not the font used in the search results.
+    wraps: Vec<(usize, usize)>,
+}
+
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
@@ -137,7 +145,7 @@ pub trait Screen {
     fn clear_scrollback(&mut self) -> io::Result<()>;
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
-    fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
+    fn transcript(&self) -> io::Result<History> {
         Err(io::Error::other(
             "History search requires the Alacritty backend.",
         ))
@@ -340,12 +348,13 @@ impl Screen for Alacritty {
         self.vt.mode().contains(M::FOCUS_IN_OUT)
     }
 
-    fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
+    fn transcript(&self) -> io::Result<History> {
         // Snapshot only on demand. A line carries its distance above the live
         // viewport, so a client can navigate without altering any PTY input.
         let grid = self.vt.grid();
         let cols = grid.columns();
         let mut lines = Vec::new();
+        let mut wraps = Vec::new();
         let mut text = String::new();
         let mut start = grid.history_size();
         let mut bytes = 0;
@@ -369,9 +378,11 @@ impl Screen for Alacritty {
                 bytes += text.len();
                 lines.push((start, std::mem::take(&mut text)));
                 start = (-y - 1).max(0) as usize;
+            } else {
+                wraps.push((lines.len(), text.len()));
             }
         }
-        Ok(lines)
+        Ok(History { lines, wraps })
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
@@ -682,15 +693,49 @@ impl Frame {
                 <= 256 * 1024
     }
 
-    // All metadata is absolute. null means reuse the previous row, [] means erase it.
+    // Predict the source row for a scroll. Once history is full, the first
+    // changed row can still tell us how far a burst of output moved the grid.
+    // This is only a hint: encoding checks every candidate against the base.
+    fn scroll_hint(&self, base: &Self, i: usize) -> isize {
+        let shift = (self.history as isize - self.offset as isize)
+            - (base.history as isize - base.offset as isize);
+        if shift != 0 {
+            return shift;
+        }
+        if !self.lines[i].is_empty()
+            && let Some(n) = base.lines[i + 1..]
+                .iter()
+                .position(|row| row == &self.lines[i])
+        {
+            return (n + 1) as isize;
+        }
+        if !base.lines[i].is_empty()
+            && let Some(n) = self.lines[i + 1..]
+                .iter()
+                .position(|row| row == &base.lines[i])
+        {
+            return -((n + 1) as isize);
+        }
+        0
+    }
+
+    // Metadata is absolute. null reuses the same row, a number references a
+    // different row of the previous frame, and [] erases one.
     pub fn encode(
         &self,
         base: Option<&Self>,
+        row_refs: bool,
         palette: bool,
         graphics: bool,
         inline: Option<Inline<'_>>,
     ) -> serde_json::Result<Vec<u8>> {
         struct WireRow<'a>(&'a [Run], bool);
+        #[derive(Serialize)]
+        #[serde(untagged)]
+        enum Delta<'a> {
+            Previous(usize),
+            Updated(WireRow<'a>),
+        }
         impl Serialize for WireRow<'_> {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 if !self.1 {
@@ -708,21 +753,31 @@ impl Frame {
             frame: &'a Frame,
             #[serde(skip_serializing_if = "Option::is_none")]
             inline: Option<Inline<'a>>,
-            lines: Vec<Option<WireRow<'a>>>,
+            lines: Vec<Option<Delta<'a>>>,
             #[serde(skip_serializing_if = "Vec::is_empty")]
             pictures: Vec<(u64, &'a str)>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
+        let mut shift = (!row_refs).then_some(0);
         let lines = self
             .lines
             .iter()
             .enumerate()
             .map(|(i, row)| {
-                if base.is_some_and(|f| &f.lines[i] == row) {
-                    None
-                } else {
-                    Some(WireRow(row, palette))
+                if let Some(base) = base {
+                    if &base.lines[i] == row {
+                        return None;
+                    }
+                    let delta = *shift.get_or_insert_with(|| self.scroll_hint(base, i));
+                    if delta != 0
+                        && !row.is_empty()
+                        && let Some(source) = i.checked_add_signed(delta)
+                        && base.lines.get(source) == Some(row)
+                    {
+                        return Some(Delta::Previous(source));
+                    }
                 }
+                Some(Delta::Updated(WireRow(row, palette)))
             })
             .collect();
         serde_json::to_vec(&Snapshot {
@@ -959,13 +1014,61 @@ mod tests {
     }
 
     #[test]
+    fn scroll_reuses_exact_rows_until_resize_and_never_reuses_edits() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance("one\r\n\x1b[31m二\x1b[m\r\nthree\r\nfour".as_bytes());
+        let first = screen.frame(1, None).unwrap();
+        screen.advance(b"\r\nfive\x1b[2;1H!");
+        let second = screen.frame(2, None).unwrap();
+        let rows = |frame: &Frame, base: &Frame, refs| {
+            let bytes = frame.encode(Some(base), refs, true, false, None).unwrap();
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value["lines"].take()
+        };
+        let moved = rows(&second, &first, true);
+        assert_eq!(moved[0], 1);
+        assert_eq!(moved[1][0][1], "!hree");
+        assert_eq!(moved[2], 3);
+        assert_eq!(moved[3][0][1], "five");
+        assert_eq!(rows(&second, &first, false)[0][0][1], "二");
+        screen.scroll(1);
+        let third = screen.frame(3, None).unwrap();
+        assert_eq!(rows(&third, &second, true)[1], 0);
+        screen.resize(Size(12, 4)).unwrap();
+        let resized = screen.frame(4, None).unwrap();
+        assert!(
+            rows(&resized, &third, true)
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(serde_json::Value::is_array)
+        );
+    }
+
+    #[test]
+    fn scrolling_with_saturated_history_still_reuses_visible_rows() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(24, 4)).unwrap();
+        screen.advance(&vec![b'\n'; HISTORY_LIMIT + 4]);
+        screen.advance(b"one\r\ntwo\r\nthree\r\nfour");
+        let first = screen.frame(1, None).unwrap();
+        screen.advance(b"\r\nfive\r\nsix");
+        let next = screen.frame(2, None).unwrap();
+        assert_eq!(next.history, first.history);
+        let bytes = next.encode(Some(&first), true, false, false, None).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["lines"][0], 2);
+        assert_eq!(value["lines"][1], 3);
+        assert_eq!(value["lines"][2][0][1], "five");
+    }
+
+    #[test]
     fn only_theme_clients_get_colour_sources_and_only_for_recolourable_slots() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
         screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
         let f = screen.frame(1, None).unwrap();
         let encode = |palette| {
             serde_json::from_slice::<serde_json::Value>(
-                &f.encode(None, palette, false, None).unwrap(),
+                &f.encode(None, false, palette, false, None).unwrap(),
             )
             .unwrap()
         };
@@ -1088,8 +1191,10 @@ mod tests {
         let (mut s, _) = Engine::Alacritty.open(Size(6, 2)).unwrap();
         s.advance("abcde中e\u{301}f\r\n\x1b[8msecret\x1b[0m\r\nbottom".as_bytes());
         let before = s.frame(1, None).unwrap();
+        let history = s.transcript().unwrap();
+        assert_eq!(history.wraps, [(0, 5)]);
         assert_eq!(
-            s.transcript().unwrap(),
+            history.lines,
             [
                 (2, "abcde中e\u{301}f".into()),
                 (0, String::new()),

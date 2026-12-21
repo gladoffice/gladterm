@@ -25,10 +25,15 @@ class Connection:
             raise ValueError(response["error"])
         if op == "poll" and args.get("delta") and "lines" in response:
             # Rows of a published frame stay immutable, even during text selection.
-            self.lines = response["lines"] = [
-                self.lines[i] if row is None else row
-                for i, row in enumerate(response["lines"])
-            ]
+            lines = []
+            for i, row in enumerate(response["lines"]):
+                if row is None or isinstance(row, int):
+                    source = i if row is None else row
+                    if not 0 <= source < len(self.lines):
+                        raise ValueError("Invalid previous row in terminal update")
+                    row = self.lines[source]
+                lines.append(row)
+            self.lines = response["lines"] = lines
         return response
 
     def close(self):
@@ -85,6 +90,7 @@ class View:
                 after=seq,
                 wait=1000,
                 delta=True,
+                row_refs=True,
             )
             if data["seq"] != seq:
                 seq = data["seq"]

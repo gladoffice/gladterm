@@ -43,5 +43,12 @@ class PreviewArchive(unittest.TestCase):
             "CPU architecture",
         )
 
+    def test_missing_launcher_artwork(self):
+        self.rejected(
+            "native-ui/target/release/gladterm-ui",
+            b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0",
+            "missing launcher icon",
+        )
+
     def test_missing_licenses_and_programs(self):
         self.rejected("NOTICE.md", b"notices", "missing files")

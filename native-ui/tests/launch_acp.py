@@ -27,8 +27,8 @@ from tests.test_acp import STATUS_AGENT
 
 if "--kimi" in sys.argv:
     commands = {"kimi": ["acp"]}
-elif "--freehand" in sys.argv:
-    commands = {"freehand": ["acp"]}
+elif "--freehand" in sys.argv or "--copilot" in sys.argv:
+    commands = {"freehand": ["acp"], "copilot": ["--acp"]}
 elif "--agy" in sys.argv or "--dsh" in sys.argv:
     commands = {"agy": ["acp", "--process-per-session"], "dsh": ["--profile", "acp"]}
 else:
@@ -71,6 +71,9 @@ def exercise(api, wid):
     wait(f"{name} ACP session", ready)
     session = next(s for s in api.call("list", agents=True)["sessions"] if s["id"] == 2)
     assert session["agent"] == name, session
+    if name in ("freehand", "copilot"):
+        for rect in [(200, 14, 273, 42), (10, 59, 49, 92)]:
+            wait(f"{name} logo in the tab and Chat", lambda r=rect: colored_mark(r))
     send("status please")
     wait(
         "agent reported usage",
@@ -104,6 +107,13 @@ if __name__ == "__main__":
             f"assert sys.argv[1:] == {flags!r}\n" + STATUS_AGENT
         )
         program.chmod(0o700)
+    if "copilot" in commands:
+        # A VS Code launcher can precede the real npm installation on PATH.
+        shim = HOME / "copilot-shim/copilot"
+        shim.parent.mkdir()
+        shim.write_text("#!/bin/sh\nexit 1\n")
+        shim.chmod(0o700)
+        (HOME / "copilot").symlink_to(shim)
     if "agy" in commands:
         (local / "antigravity").symlink_to(local / "agy")
     os.environ["PATH"] = f"{HOME}:{ROOT}/target/x11/usr/bin:/usr/bin:/bin"

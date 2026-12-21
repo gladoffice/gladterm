@@ -2,6 +2,7 @@
 """Build the Rust dependency inventory and check launcher artwork credits."""
 
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -34,6 +35,17 @@ def check_launcher_credits(verify_sources):
         )
     if verify_sources:
         for path, url in sources.items():
+            local = (ROOT / path).read_bytes()
+            if path == "assets/harness/claude-code.svg":
+                # resources/clawd.svg in the Linux x64 VS Code extension.
+                digest = (
+                    "9ca6ebb33e268ff95ded9b927ceb53f22deecf4f1de9988f088437621c85154c"
+                )
+                if hashlib.sha256(local).hexdigest() != digest:
+                    raise SystemExit(
+                        f"Review {path} against the Claude Code extension."
+                    )
+                continue
             pinned = re.fullmatch(
                 r"https://github\.com/([\w.-]+/[\w.-]+)/blob/([0-9a-f]{40})/([^?#]+\.svg)",
                 url,
@@ -42,7 +54,12 @@ def check_launcher_credits(verify_sources):
                 raise SystemExit(f"Pin the artwork source for {path} in NOTICE.md.")
             raw = "https://raw.githubusercontent.com/" + "/".join(pinned.groups())
             with urllib.request.urlopen(raw, timeout=30) as response:
-                if response.read().strip() != (ROOT / path).read_bytes().strip():
+                upstream = response.read().strip()
+                if path == "assets/harness/acp/github-copilot-cli.svg":
+                    upstream = upstream.replace(
+                        b"<svg ", b'<svg xmlns="http://www.w3.org/2000/svg" ', 1
+                    )
+                if upstream != local.strip():
                     raise SystemExit(f"Review the artwork in {path} against {url}.")
         print(f"Matched {len(sources)} launcher SVGs to their pinned sources.")
 

@@ -67,6 +67,14 @@ def exercise(api, wid):
         (HOME / name).symlink_to("/bin/false")
     hover_plus()
     wait("newly installed agents", lambda: icons(178, 222, 266, 310))
+    # Clawd has a filled orange body. Codex has a blue square with a gradient.
+    wait("Claude Code mascot", lambda: count((217, 119, 87), (211, 59, 233, 84)) > 75)
+
+    def codex_logo():
+        pixels = screen().crop((255, 59, 277, 84)).getcolors(1024)
+        return sum(n for n, (r, g, b) in pixels if b > 220 and b - r > 60) > 125
+
+    wait("Codex logo", codex_logo)
     screen().save("native-ui/target/launch-menu.png")
     x("mousemove", 310, 73)
     # The command follows the name and extends past the edge of the popup.

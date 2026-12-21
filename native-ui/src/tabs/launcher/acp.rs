@@ -122,7 +122,7 @@ fn discover(paths: &AgentPath) -> Installed {
         .collect();
     let mut agents: Vec<_> = entries()
         .into_iter()
-        .filter(|a| a.path(paths).is_some())
+        .filter(|a| paths.find(&a.program).is_some())
         .collect();
     if agents.iter().any(|a| a.id == "opencode") {
         programs.push(Action::OpenCode);

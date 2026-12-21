@@ -88,6 +88,13 @@ def collect(output):
             groups[body.strip()].append(
                 f"https://crates.io/crates/{name}/{version}  ({license})  {filename}"
             )
+    for path in [
+        *sorted(ROOT.glob("assets/harness/*-LICENSE")),
+        ROOT / "licenses/OpenCode-MIT.txt",
+    ]:
+        groups[path.read_text().strip()].append(
+            f"Launcher artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
+        )
     with output.open("w", encoding="utf-8") as file:
         print("GladTerm Linux third-party notices\n", file=file)
         print(
@@ -95,7 +102,7 @@ def collect(output):
             file=file,
         )
         print(
-            "The links below point to upstream Rust sources. See NOTICE.md for local changes.",
+            "See NOTICE.md for launcher artwork sources and local changes.",
             file=file,
         )
         for body, sources in groups.items():

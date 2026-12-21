@@ -391,7 +391,9 @@ impl SettingsWindow {
         let result = f.agent(cx).and_then(|a| {
             let id = a.id.clone();
             ensure!(
-                a.path(&gladterm_control::AgentPath::detect()).is_some(),
+                gladterm_control::AgentPath::detect()
+                    .find(&a.program)
+                    .is_some(),
                 "{}",
                 tr("Choose an executable program.")
             );
@@ -456,11 +458,11 @@ impl SettingsWindow {
         f.check = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let program =
-                        a.path(&gladterm_control::AgentPath::detect())
-                            .ok_or_else(|| {
-                                anyhow::anyhow!("{}", tr("Choose an executable program."))
-                            })?;
+                    let program = gladterm_control::AgentPath::detect()
+                        .find(&a.program)
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("{}", tr("Choose an executable program."))
+                        })?;
                     let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
                     let out = std::process::Command::new(helper)
                         .arg("--check")

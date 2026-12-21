@@ -323,6 +323,6 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-GladTerm is licensed under [Apache-2.0](LICENSE). See [third-party notices](NOTICE.md) for dependencies, tools and artwork under their own terms. The [launcher icon inventory](NOTICE.md#product-names-trademarks-and-fair-use) identifies third-party marks used in development builds. The Linux preview archive uses neutral icons and excludes screenshots.
+GladTerm is licensed under [Apache-2.0](LICENSE). See [third-party notices](NOTICE.md) for dependencies, tools and artwork under their own terms. The [launcher icon inventory](NOTICE.md#product-names-trademarks-and-fair-use) identifies the third-party marks used in New, tabs and Chat. Daily and packaged builds use the same launcher icons. Linux archives exclude screenshots.
 
 Run `./gladterm --version` to identify a build. A build from a Git checkout also prints its commit.

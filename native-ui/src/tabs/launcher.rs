@@ -251,12 +251,7 @@ impl Tabs {
             // Leave both fixed rows reachable even at the minimum window height.
             .max_h((w.viewport_size().height - px(215.)).clamp(px(36.), px(156.)))
             .overflow_y_scroll();
-        for group in self
-            .launcher
-            .installed
-            .agents
-            .chunks(if cfg!(feature = "distribution") { 1 } else { 5 })
-        {
+        for group in self.launcher.installed.agents.chunks(5) {
             let mut line = row().gap(px(4.)).flex_none();
             for agent in group {
                 let binding = format!("acp:{}", agent.id);
@@ -269,9 +264,6 @@ impl Tabs {
                             crate::icons::agent_mark(&agent.id, 22.)
                                 .unwrap_or_else(|| crate::icon!("bot", 22.)),
                         )
-                        .when(cfg!(feature = "distribution"), |d| {
-                            d.w_full().gap_2().child(agent.name.clone())
-                        })
                         .on_click(cx.listener(move |tabs, _, w, cx| {
                             tabs.choose_action(launch(Some(binding.clone())), w, cx);
                         })),

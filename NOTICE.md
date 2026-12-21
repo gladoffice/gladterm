@@ -8,7 +8,7 @@ See the [dependency inventory](#dependency-inventory), [palette credits](#editor
 
 The Linux AppImage starts with the unmodified [AppImage Type 2 runtime, release 20251108](https://github.com/AppImage/type2-runtime/releases/tag/20251108). This separate, MIT-licensed launcher statically links [libfuse 3.15.0](https://github.com/libfuse/libfuse/blob/fuse-3.15.0/LICENSE) under LGPL-2.1, squashfuse, musl, zstd, zlib and mimalloc. The [runtime notice](licenses/appimage-runtime.txt) includes license texts and instructions for rebuilding and relinking the launcher. Starting with dev.6, each image contains that notice in `usr/share/doc/gladterm/` and [the runtime, libfuse and squashfuse sources, build scripts and patch](scripts/appimage_sources.sh) in the adjacent `runtime-sources/` directory. For dev.5, download the [runtime sources and relinking instructions for both architectures](https://github.com/gladoffice/gladterm/releases/download/v1.0.0-alpha.0.dev.5/gladterm-1.0.0-alpha.0.dev.5-appimage-runtime-sources.tar.gz). The other formats omit this runtime.
 
-The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The [Linux packaging script](scripts/package-linux.sh) enables the desktop's `distribution` feature. The [icon renderer](native-ui/src/icons.rs) uses Lucide symbols for agent launchers. The [Files panel](native-ui/src/views/distribution_icons.rs) uses Lucide file categories. The archive excludes the launcher artwork in `assets/harness`, the Material file theme and screenshots. Default development builds and Daily copies installed from them contain third-party artwork.
+The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts for Rust dependencies and launcher artwork. [Linux packaging](scripts/package-linux.sh) uses the same [launcher icons](native-ui/src/icons.rs) as Daily. The `distribution` feature selects [Lucide file categories](native-ui/src/views/distribution_icons.rs) for Files. Packages exclude the Material file theme and screenshots. Published previews through dev.6 used generic launcher symbols.
 
 The desktop uses the [X11 client](vendor/zed-xim) from [zed-xim 0.3.0](https://crates.io/crates/zed-xim/0.3.0), copyright 2020 Riey, under the [MIT license](vendor/zed-xim/LICENSE-zed-xim). We included the x11rb client only, removed unused backends and updated Rust lifetime annotations. The client now waits for XIM replies before applying early focus and caret requests and reports text decoding errors to GPUI. Release packages include its license in `THIRD-PARTY-LICENSES.txt`. Local source installations include `LICENSE-zed-xim`.
 
@@ -86,7 +86,7 @@ GladTerm is an independent project. We use third-party names and marks to identi
 
 Each owner retains its rights. GladTerm's Apache-2.0 license does not cover third-party artwork. The licenses below describe the source collections and do not grant blanket trademark rights. Attribution and this statement do not establish permission to redistribute an image.
 
-The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, Rust and GitHub folder symbols. The following inventory covers every launcher SVG in the development tree, including family marks such as Snowflake for Cortex Code and LangChain for DeepAgents. GitHub's automatic source archives include these assets. The Linux preview installers and binary archive use neutral symbols instead.
+The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, Rust and GitHub folder symbols. The following inventory covers every built-in launcher SVG, including family marks such as Snowflake for Cortex Code and LangChain for DeepAgents. GitHub's automatic source archives include these assets.
 
 | Program | Local file under `assets/harness/` | Artwork source |
 |---|---|---|
@@ -94,8 +94,10 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 | Auggie CLI | [`acp/auggie.svg`](assets/harness/acp/auggie.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/auggie/icon.svg) |
 | Autohand Code | [`acp/autohand.svg`](assets/harness/acp/autohand.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/autohand/icon.svg) |
 | Bob | [`acp/bob.svg`](assets/harness/acp/bob.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/bob/icon.svg) |
+| Claude Code | [`claude-code.svg`](assets/harness/claude-code.svg) | [Anthropic extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) |
 | Cline | [`acp/cline.svg`](assets/harness/acp/cline.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/cline/icon.svg) |
 | CodeBuddy Code | [`acp/codebuddy-code.svg`](assets/harness/acp/codebuddy-code.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/codebuddy-color.svg) |
+| Codex | [`codex.svg`](assets/harness/codex.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/codex-color.svg) |
 | Cortex Code | [`acp/cortex-code.svg`](assets/harness/acp/cortex-code.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/snowflake-color.svg) |
 | Corust Agent | [`acp/corust-agent.svg`](assets/harness/acp/corust-agent.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/corust-agent/icon.svg) |
 | crow-cli | [`acp/crow-cli.svg`](assets/harness/acp/crow-cli.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/crow-cli/icon.svg) |
@@ -107,7 +109,9 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 | Dirac | [`acp/dirac.svg`](assets/harness/acp/dirac.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/dirac/icon.svg) |
 | Factory Droid | [`acp/factory-droid.svg`](assets/harness/acp/factory-droid.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/factory-droid/icon.svg) |
 | fast-agent | [`acp/fast-agent.svg`](assets/harness/acp/fast-agent.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/fast-agent/icon.svg) |
+| Freehand | [`acp/freehand.svg`](assets/harness/acp/freehand.svg) | [Microsoft Freehand](https://github.com/microsoft/FreeHand/blob/f0e2395f46d07c3b55b51c285fd200db9df9979c/src/freehand/web/favicon.svg) |
 | Gemini CLI | [`acp/gemini.svg`](assets/harness/acp/gemini.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/geminicli-color.svg) |
+| GitHub Copilot | [`acp/github-copilot-cli.svg`](assets/harness/acp/github-copilot-cli.svg) | [Devicon](https://github.com/devicons/devicon/blob/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/githubcopilot/githubcopilot-original.svg) |
 | GitLab Duo | [`acp/gitlab-duo.svg`](assets/harness/acp/gitlab-duo.svg) | [Devicon](https://github.com/devicons/devicon/blob/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/gitlab/gitlab-original.svg) |
 | GLM Agent | [`acp/glm-acp-agent.svg`](assets/harness/acp/glm-acp-agent.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/glm-acp-agent/icon.svg) |
 | Google Antigravity | [`acp/antigravity-acp.svg`](assets/harness/acp/antigravity-acp.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/antigravity-color.svg) |
@@ -134,10 +138,12 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 | VT Code | [`acp/vtcode.svg`](assets/harness/acp/vtcode.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/vtcode/icon.svg) |
 
 - The [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/LICENSE) publishes its collection under Apache-2.0. The links above point to the source files used here. The [agent catalog](docs/acp-agents.md) links to the current registry.
-- LobeHub provides [Lobe Icons](assets/harness/LOBE-LICENSE) under MIT. The Cursor and GitLab symbols come from [Devicon](assets/harness/DEVICON-LICENSE) under MIT.
+- LobeHub provides [Lobe Icons](assets/harness/LOBE-LICENSE) under MIT. Cursor, GitLab and GitHub Copilot come from [Devicon](assets/harness/DEVICON-LICENSE) under MIT. GladTerm adds the XML namespace to the Copilot SVG for standalone use.
+- Microsoft Corporation provides the [Freehand favicon](https://microsoft.github.io/FreeHand/favicon.svg) under the [project license](assets/harness/FREEHAND-LICENSE).
+- Clawd © Anthropic, PBC comes from `resources/clawd.svg` in the Claude Code extension for VS Code, version 2.1.345 for Linux x64. The same file ships in version 2.1.353. No separate written permission is recorded here.
 - The OpenCode square mark comes from [Anomaly's brand kit](https://opencode.ai/brand). The table links to the original SVG in the OpenCode repository ([MIT notice](licenses/OpenCode-MIT.txt)). Anomaly retains the OpenCode trademarks.
 
-Development builds use Lucide’s Sparkles, Code XML, Bot and Pencil for Claude Code, Codex, GitHub Copilot and Freehand, respectively. Their names identify separately installed programs. For use of the vendors' own artwork, consult the [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logo guidelines](https://brand.github.com/foundations/logo) and [Microsoft trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/). Obtain any required permission before publishing additional artwork or screenshots.
+Before redistributing the marks, consult the [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logo guidelines](https://brand.github.com/foundations/logo) and [Microsoft trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/). Obtain any required permission before publishing additional artwork or screenshots.
 
 ### Screenshots
 
@@ -162,6 +168,6 @@ python3 scripts/notices.py
 python3 scripts/notices.py --check
 ```
 
-Run `python3 scripts/notices.py --check --verify-artwork` to compare each launcher SVG with its pinned upstream file over HTTPS. This checks provenance. For trademarks, review the owner’s terms separately, including [section 6 of Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [OpenCode integration guidelines](https://opencode.ai/brand).
+Run `python3 scripts/notices.py --check --verify-artwork` to compare GitHub sources with pinned revisions over HTTPS and Clawd with the digest of the extension resource. This checks provenance. For trademarks, review the owner’s terms separately, including [section 6 of Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) and the [OpenCode integration guidelines](https://opencode.ai/brand).
 
 For each binary release, inspect the final package, include the required license texts, attribution notices and source availability information, and check permissions for included artwork. This source inventory alone does not establish redistribution permission.

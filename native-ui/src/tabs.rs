@@ -613,7 +613,7 @@ impl Tabs {
                             if acp.is_some() || builtin.is_some() {
                                 let paths = gladterm_control::AgentPath::detect();
                                 let (path, title, events) = match &acp {
-                                    Some(agent) => (agent.path(&paths), agent.name.as_str(), plugin.as_str()),
+                                    Some(agent) => (paths.find(&agent.program), agent.name.as_str(), plugin.as_str()),
                                     None => {
                                         let h = builtin.unwrap();
                                         (paths.find(h.program()), h.title(), h.program())

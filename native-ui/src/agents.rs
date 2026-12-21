@@ -1,14 +1,13 @@
 //! Local ACP overrides. Looking up an entry never starts its executable.
 use crate::i18n::{msg, tr};
 use anyhow::{Result, ensure};
-use gladterm_control::AgentPath;
 use gpui::{Image, ImageFormat};
 use resvg::{tiny_skia, usvg};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, LazyLock, RwLock},
 };
 
@@ -25,14 +24,6 @@ pub struct Agent {
 }
 
 impl Agent {
-    pub fn path(&self, paths: &AgentPath) -> Option<PathBuf> {
-        let path = paths.find(&self.program)?;
-        if self.id == "copilot" && path.canonicalize().ok()?.ends_with("copilot-shim/copilot") {
-            return None;
-        }
-        Some(path)
-    }
-
     pub fn hint(&self) -> String {
         let command = shlex::try_join(
             std::iter::once(self.program.as_str()).chain(self.args.iter().map(String::as_str)),

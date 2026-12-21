@@ -82,7 +82,15 @@ impl AgentPath {
             .iter()
             .map(|dir| dir.join(program))
             .chain(std::iter::once_with(fallback).flatten())
-            .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
+            .find(|file| {
+                // VS Code can put its own launcher ahead of a real Copilot CLI.
+                file.is_file()
+                    && access(file, Access::EXEC_OK).is_ok()
+                    && (program != "copilot"
+                        || file
+                            .canonicalize()
+                            .is_ok_and(|p| !p.ends_with("copilot-shim/copilot")))
+            })
     }
 }
 
@@ -685,6 +693,22 @@ fn desktop_finds_kimi_without_searching_its_directory_for_unrelated_commands() {
     let paths = AgentPath::new(OsStr::new(""), Some(home.path()), None);
     assert_eq!(paths.find("kimi"), Some(bin.join("kimi")));
     assert_eq!(paths.find("codex"), None);
+}
+
+#[test]
+fn copilot_skips_the_vscode_shim_and_finds_the_next_executable() {
+    use std::os::unix::fs::symlink;
+    let home = tempfile::tempdir().unwrap();
+    let shim = home.path().join("copilot-shim/copilot");
+    let real = home.path().join(".local/bin/copilot");
+    fs::create_dir_all(shim.parent().unwrap()).unwrap();
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::copy("/bin/true", &shim).unwrap();
+    symlink(&shim, home.path().join("copilot")).unwrap();
+    let paths = AgentPath::new(home.path().as_os_str(), Some(home.path()), None);
+    assert_eq!(paths.find("copilot"), None);
+    symlink("/bin/sh", &real).unwrap();
+    assert_eq!(paths.find("copilot"), Some(real));
 }
 
 #[test]

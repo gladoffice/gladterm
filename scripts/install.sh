@@ -19,8 +19,7 @@ if [[ $# == 1 && $1 == --payload ]]; then
         docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md
     exit 0
 fi
-# Only source builds embed the development artwork. Archives contain
-# the generated dependency and syntax notices alongside the binaries.
+# Archives combine dependency, artwork and syntax notices into a single file.
 if [[ -f Cargo.toml ]]; then
     notices+=(assets/harness/*-LICENSE assets/files/MATERIAL-LICENSE licenses/OpenCode-MIT.txt vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
 else

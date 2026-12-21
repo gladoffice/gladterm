@@ -138,6 +138,8 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py --freehand
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py --copilot
           native-ui/tests/run.sh native-ui/tests/preferences.py
           native-ui/tests/run.sh native-ui/tests/settings_search.py
           native-ui/tests/run.sh native-ui/tests/settings_files.py

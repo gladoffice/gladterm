@@ -24,7 +24,8 @@ Hover over the magnifying glass and choose **Terminal search**, or press **Ctrl+
 | **Alt+1** | The current terminal |
 | **Alt+2** | All terminals in this window, including split panes and SSH tabs |
 | **Alt+3** | Selected terminals. Move with **↑** and **↓**, toggle each pane with **Space**, then press **Enter** to apply. |
+| **Alt+4** | **Sessions** on the current terminal's daemon, including other windows and detached sessions. Results outside this window are read-only. |
 
-When searching multiple panes, each result identifies its source. With Quick Select off, **Ctrl+Shift+C** copies the full line and **Enter** jumps to that pane in Terminal if you control it. If some panes are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
+When searching multiple panes, each result identifies its source. With Quick Select off, **Ctrl+Shift+C** copies the full line and **Enter** jumps to that pane in Terminal if you control it in this window. **F3** and **Shift+F3** move between matches. Search never attaches a session or takes control. If some panes are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
 
 Terminal search reads the original grid and retained output. Chat display hooks only affect [reply search](../agents.md#long-conversations-and-search), which opens with **Ctrl+Shift+F** in Chat. Text hidden by a Chat hook may still appear in terminal search.

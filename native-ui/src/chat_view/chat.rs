@@ -379,6 +379,8 @@ impl Client {
         } else {
             px(((pane.w - 840.) / 2.).max(0.))
         };
+        let original = self.original_active();
+        let preview = self.original_visible();
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
         let watching = self.view.watching();
@@ -408,6 +410,8 @@ impl Client {
             "Draft only · F6 for Terminal"
         } else if s.status.is_empty() || chat.starting.is_some() {
             "Connecting…"
+        } else if original {
+            "Original prompt"
         } else if conflict {
             "Draft in Terminal"
         } else if s.idle && blocker.is_some() && !h.draft_only() {
@@ -550,6 +554,32 @@ impl Client {
                     )
                 },
             )
+            .when(self.native_target().is_some(), |row| {
+                let label = if original {
+                    "Show composer"
+                } else {
+                    "Original prompt"
+                };
+                let glyph = if original {
+                    crate::icon!("pencil", 16.)
+                } else {
+                    crate::icon!("terminal", 16.)
+                };
+                row.child(
+                    button(cx, label)
+                        .flex_none()
+                        .gap_1()
+                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                        .child(glyph)
+                        .when(px(pane.w) >= crate::theme::ui_width(cx, 780.), |b| {
+                            b.child(tr(label))
+                        })
+                        .tooltip(crate::tabs::tip(tr(label)))
+                        .on_click(cx.listener(move |client, _, w, cx| {
+                            client.request(Handoff::OriginalPrompt(!original), w, cx);
+                        })),
+                )
+            })
             .when(px(pane.w) >= crate::theme::ui_width(cx, 590.), |row| {
                 row.child(
                     action(cx, "Find replies")
@@ -658,13 +688,16 @@ impl Client {
                     .child(self.permission_panel(p, cx)),
             );
         }
-        if !watching {
+        if preview {
+            root = self.track_original(root.child(self.original_panel(cx)), cx);
+        }
+        if !watching && !original {
             root = root.child(self.chat_composer(pad + side, blocker, cx));
         }
         if let Some(status) = self.acp_status(cx) {
             root = root.child(status);
         }
-        if !info.is_empty() {
+        if !preview && !info.is_empty() {
             let prefs = cx.global::<Preferences>();
             let font = f32::from(prefs.status_size);
             root = root.child(

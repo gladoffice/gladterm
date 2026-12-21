@@ -212,6 +212,66 @@ class BuiltinViews(ProjectDesktop):
             check_hex("00 FF 47 6C 61 64 21 21")
             click(380, 380)
 
+    def test_git_merge_graph_and_changed_file_navigation(self):
+        def git(*args):
+            sp.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Demo",
+                    "-c",
+                    "user.email=demo@example.org",
+                    *args,
+                ],
+                check=True,
+                timeout=5,
+            )
+
+        git("init", "-qb", "main")
+        self.source.write_text("fn base() {}\n")
+        git("add", "src/main.rs")
+        git("commit", "-qm", "base")
+        git("switch", "-qc", "topic")
+        self.source.write_text("fn topic() {}\n")
+        git("commit", "-qam", "edit")
+        git("switch", "-q", "main")
+        git("merge", "--no-ff", "-qm", "merge", "topic")
+        with self.project_window():
+            x("key", "ctrl+shift+g")
+            wait(
+                "two colored merge rails",
+                lambda: (
+                    count((112, 182, 255), (1, 675, 21, 790)) > 30
+                    and count((209, 161, 255), (22, 700, 37, 790)) > 20
+                ),
+            )
+            click(96, 701)
+            wait("first-parent diff", added_row)
+            click(65, 852)  # File changes
+            wait(
+                "commit message instead of patch",
+                lambda: text_at((6, 679, 95, 708)) and not added_row(),
+            )
+            click(58, 743)  # src/main.rs
+            wait("jumped to file patch", added_row)
+            click(20, 852)  # Side-by-side diff
+
+            def replacement_row():
+                image = screen()
+                return next(
+                    (
+                        y + 8
+                        for y in range(678, 835)
+                        if image.getpixel((4, y)) == (53, 34, 44)
+                        and image.getpixel((640, y)) == (20, 45, 44)
+                    ),
+                    None,
+                )
+
+            y = wait("both sides of the edit on one row", replacement_row)
+            copy_row(52, y, "-fn base() {}")
+            copy_row(550, y, "+fn topic() {}")
+
     def test_file_history_commit_diff_and_working_changes(self):
         def git(*args):
             sp.run(

@@ -160,12 +160,49 @@ impl Draft {
         self.buffer.text.file()
     }
 
+    /// Project search reports byte columns. Clamp stale locations to the line.
+    pub(crate) fn jump_to_location(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+        let Some(start) = self.buffer.line_start(line) else {
+            return;
+        };
+        let text = &self.buffer.text;
+        let end = text.line_start(line).map_or(text.len(), |next| next - 1);
+        let at = text.floor_char_boundary(start.saturating_add(column).min(end));
+        self.buffer.history.typing = None;
+        self.buffer.head = self.caret_boundary(at);
+        self.buffer.anchor = self.buffer.head;
+        self.reveal = true;
+        cx.notify();
+    }
+
     pub(crate) fn go_to_line(&mut self, line: usize, w: &Window, cx: &mut Context<Self>) -> bool {
         let Some(start) = self.buffer.line_start(line) else {
             return false;
         };
         self.move_to(start, false, w, cx);
         true
+    }
+
+    pub(crate) fn file_selection(&self) -> Range<usize> {
+        self.buffer.selection()
+    }
+
+    pub(crate) fn apply_search(
+        &mut self,
+        selection: Range<usize>,
+        change: Option<(crop::Rope, usize)>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((tree, touched)) = change {
+            self.buffer
+                .commit_file(tree, (selection.start, selection.end), touched);
+            self.changed(cx);
+            w.notify_text_selection_changed(&self.focus);
+        } else {
+            self.buffer.anchor = selection.start;
+            self.move_to(selection.end, true, w, cx);
+        }
     }
 
     pub(crate) fn find_text(

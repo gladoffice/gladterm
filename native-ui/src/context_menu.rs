@@ -178,7 +178,8 @@ impl Client {
             "Ctrl+Shift+C",
             selected.is_some().then_some(Command::Copy),
         )];
-        if !self.view.watching() && matches!(self.mode, Mode::Terminal) {
+        if !self.view.watching() && (matches!(self.mode, Mode::Terminal) || self.original_active())
+        {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
         self.open_menu(selected.unwrap_or_default(), items, e, w, cx);

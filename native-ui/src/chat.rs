@@ -363,7 +363,7 @@ impl Profile {
         matches!(self.detector, Detector::Acp(_))
     }
 
-    fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
+    pub(crate) fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
         match &self.detector {
             Detector::Acp(_) => None,
             Detector::Native(h) => h.prompt_blocker(frame),
@@ -413,6 +413,7 @@ pub(crate) struct Chat {
     pub live: Option<Live>,
     pub review: Option<acp::Review>,
     pub details_open: bool,
+    pub original: chat_view::OriginalPrompt,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// The user asked this agent to exit.
@@ -460,6 +461,7 @@ impl Chat {
             live: None,
             review: None,
             details_open: false,
+            original: Default::default(),
             sending: false,
             starting: None,
             exiting: false,

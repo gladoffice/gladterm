@@ -61,7 +61,7 @@ def exercise(api):
                 == b"session"
             ),
         )
-        for target in ("Command palette", "Help", "Search tabs"):
+        for target in ("Project search", "Command palette", "Help", "Search tabs"):
             x("key", "ctrl+Tab")
             title(wid, target)
         x("key", "Escape")
@@ -72,7 +72,7 @@ def exercise(api):
             "search shortcuts",
             lambda: count(classic.TOOLBAR, (155, 62, 393, 183)) > 12000,
         )
-        click(213, 135)
+        click(213, 167)
         title(wid, "Command palette")
         x("key", "Escape")
         title(wid, "Session 1")

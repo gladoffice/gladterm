@@ -27,6 +27,7 @@ Drag from one edge of a character to the other to select just that character. Se
 | Shift+Insert or middle-click | Paste the Linux primary selection. A program using the mouse may receive the click itself. |
 | Right-click | Open the clipboard menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
 | Shift+right-click | Open the clipboard menu even when the program captures the mouse. |
+| Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. Remote connections, explicit sockets and programs capturing the mouse keep their own behavior. |
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.
@@ -37,11 +38,11 @@ Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one r
 
 Click the magnifying glass to open **Tab search** or, in a window with no tabs, **Commands**. Hover to choose **Tab search**, **Terminal search**, **Commands** or **Help**. **Ctrl+Tab** cycles through the available sections. Terminal search is available when this window has a terminal.
 
-Press **Ctrl+Alt+P** to search for a tab title or PTY number. **Tab** switches between the two searches and keeps your query. Click **Search all terminals** or press **Alt+2** to look for the same text on the current screen and in the retained history of every terminal in this window. Terminals in other windows and output that has scrolled out of history are outside the search.
+Press **Ctrl+Alt+P** to search for a tab title or PTY number. **Tab** switches between the two searches and keeps your query. Click **Search all terminals** or press **Alt+2** to look for the same text on the current screen and in the retained history of every terminal in this window. Results appear as each terminal responds. The current terminal goes first, and late results preserve your selection.
 
-1. Press **Ctrl+Shift+F** in Terminal for **Terminal search**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window or **Alt+3** for selected terminals.
+1. Press **Ctrl+Shift+F** in Terminal for **Terminal search**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window, **Alt+3** for selected terminals or **Alt+4** for sessions on the current daemon, including other windows and detached sessions.
 2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
-3. Select a match with **↑** or **↓**. Each nonempty logical line appears once, with the first match highlighted. Soft-wrapped rows are joined.
+3. Use **↑** or **↓** to select a line. Each logical line appears once, with all visible matches highlighted. **F3** and **Shift+F3** step through individual matches, including repeated text on the same line. **Enter** jumps to the physical row where the selected match starts, even on a soft-wrapped line.
 4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.
 5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 

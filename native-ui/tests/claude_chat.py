@@ -263,7 +263,7 @@ def select_heading(heading_y):
 
 
 def markdown_source(top):
-    click(765, top - 183)  # Source
+    click(765, top - 169)  # Source
 
     def preview_button():
         # Switching to source changes the height of the last reply.
@@ -467,7 +467,7 @@ if __name__ == "__main__":
                         clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
                     )
                     markdown_source(top)
-                    selection_actions(top - 138)
+                    selection_actions(top - 126)
                     click(TERMINAL_X, 25)
                     wait("original terminal", lambda: not chat_active())
                     conflict(
@@ -514,7 +514,7 @@ if __name__ == "__main__":
                         "table header and first row",
                         lambda: clipboard() == "Component\tState\nPTY\tConnected",
                     )
-                    click(821, top - 183)
+                    click(821, top - 169)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),
@@ -528,7 +528,7 @@ if __name__ == "__main__":
                     x("mousemove", 480, 356, "click", "--repeat", 6, "4")
                     # Compare the title, prose and code. Message actions can
                     # still be hovered, and the table selection remains visible.
-                    body = (75, top - 157, 795, top + 105)
+                    body = (75, top - 144, 795, top + 103)
                     footer = (75, 755, 865, 835)
                     wait(
                         "scroll to earlier messages",
@@ -545,14 +545,15 @@ if __name__ == "__main__":
                         img = screen()
                         return next(
                             (
-                                i
-                                for i in range(520, 800)
-                                if img.getpixel((i, 68)) == (32, 56, 80)
+                                (i + 10, y)
+                                for y in range(74, 160, 12)
+                                for i in range(380, 722)
+                                if img.getpixel((i, y)) == (32, 56, 80)
                             ),
                             None,
                         )
 
-                    click(wait("Latest above transcript", latest) + 10, 76)
+                    click(*wait("Latest above transcript", latest))
                     wait(
                         "restored latest reply without moving the editor",
                         lambda: (
@@ -575,7 +576,10 @@ if __name__ == "__main__":
                             ),
                             file=out,
                         )
-                    wait("permission opens paused grid", lambda: not chat_active())
+                    wait(
+                        "permission locks Send in Chat",
+                        lambda: chat_active() and not ready(),
+                    )
                     x("key", "Return")
                     time.sleep(0.2)
                     assert log.read_text().count('"submitted"') == 2

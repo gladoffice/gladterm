@@ -8,10 +8,21 @@ import subprocess as sp
 from pathlib import Path
 from time import sleep
 
+import classic
 from codex_chat import ready
 from crash import serve
 from editor import check_draft
-from flow import ROOT, chat_active, child_window, drag, screen, visible_windows, wait, x
+from flow import (
+    ROOT,
+    chat_active,
+    child_window,
+    click,
+    drag,
+    screen,
+    visible_windows,
+    wait,
+    x,
+)
 from long_chat import PTY, chat_window
 from sessions import close_window
 from workspace import title
@@ -22,6 +33,20 @@ DRAFT = "keep this message"
 def footer():
     # The notice only. The cell count and connection state are on the right.
     return screen().crop((0, 838, 700, 866)).tobytes()
+
+
+def prompt_y(column=3):
+    # The PTY fixture draws the cursor at row 2, column 3. It remains at
+    # those coordinates as we resize its cropped view inside Chat.
+    image = screen()
+    return next(
+        (
+            y
+            for y in range(125, 800)
+            if image.getpixel((20 + (column - 1) * 8, y)) == classic.CURSOR
+        ),
+        None,
+    )
 
 
 def exercise(daemon, api):
@@ -94,24 +119,21 @@ def exercise(daemon, api):
         check_draft(DRAFT)
         assert controlled() and received.read_bytes() == b""
 
-        # The same request now arrives live. Only this one leaves Chat.
+        # A fresh request reveals a live but noninteractive preview. Enter
+        # cannot accept it until the original prompt has been focused.
         ask()
-        wait("paused for the live request", lambda: not chat_active())
-        x("type", "y")
-        x("key", "Return")
-        sleep(0.3)
-        assert received.read_bytes() == b""
-        x("key", "F6")
-        wait("Chat reopened", chat_active)
-        sleep(1)
+        y = wait("original prompt visible above the Chat draft", prompt_y)
         blocked()
+        click(90, y)
+        wait("focus the original prompt", lambda: (prompt_y() or 0) > y + 50)
+        assert chat_active() and received.read_bytes() == b""
 
-        # Another request leaves Chat even while the first one is still open.
+        # A second request suspends that input and restores the local draft.
         hook("PermissionRequest", tool_name="Bash")
-        wait("paused for the second request", lambda: not chat_active())
-        x("key", "F6")
-        wait("Chat reopened again", chat_active)
-        sleep(1)
+        wait(
+            "second approval requires a new click", lambda: (prompt_y() or 900) < y + 30
+        )
+        blocked()
         hook("PostToolUse", tool_name="Bash")
         blocked()
         # A parallel Bash call can finish without ever asking for permission.
@@ -171,6 +193,36 @@ def exercise(daemon, api):
         before = received.read_bytes()
         assert reconnect() == quiet, "The warning outlived its message"
         assert received.read_bytes() == before
+
+        # Manually use and resize the real prompt, then get the draft back.
+        original = api.call("foreground", id=1)["target"]
+        click(749, 76)
+        top = wait("original prompt inside Chat", prompt_y)
+        drag(240, top - 35, 240, top - 145)
+        wait("prompt grew upward", lambda: (prompt_y() or 900) < top - 70)
+        x("type", "z")
+        edited_y = wait(
+            "original prompt displays the typed letter before pasting",
+            lambda: received.read_bytes() == before + b"z" and prompt_y(column=4),
+        )
+        text = "中文, test ➜"
+        sp.run(
+            ["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True
+        )
+        x("key", "ctrl+shift+v")
+        pasted = f"\x1b[200~{text}\x1b[201~".encode()
+        wait(
+            "paste reaches the same prompt without Enter",
+            lambda: received.read_bytes() == before + b"z" + pasted,
+        )
+        assert chat_active() and api.call("foreground", id=1)["target"] == original
+        click(749, 76)
+        wait(
+            "composer returns below the original draft",
+            lambda: (prompt_y(column=4) or 900) < edited_y - 50,
+        )
+        assert chat_active() and not ready()
+        check_draft(DRAFT)
 
 
 if __name__ == "__main__":

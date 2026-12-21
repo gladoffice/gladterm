@@ -166,10 +166,14 @@ impl Client {
         if self.view.watching() || !matches!(self.mode, Mode::Chat(Projection::Events { .. })) {
             return None;
         }
-        Some(self.feed.as_ref()?.draft)
+        Some(self.feed.as_ref()?.draft && !self.original_active())
     }
 
     pub(super) fn toggle_event_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.original_active() {
+            self.set_original(false, window, cx);
+            return;
+        }
         if let Some(open) = self.event_draft() {
             self.feed.as_mut().unwrap().draft = !open;
             self.configure_draft(!open, window, cx);
@@ -177,7 +181,12 @@ impl Client {
         }
     }
 
-    fn configure_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn configure_draft(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
             if open
                 && self.chat.as_ref().is_some_and(|chat| {
@@ -278,8 +287,8 @@ impl Client {
                             *composer = Some(chat.open());
                         }
                         if let Some(state) = conversation && this.in_chat() {
-                            // An approved tool stays pending until it finishes. Only a
-                            // new live request takes the user back to Terminal.
+                            // A fresh approval must never inherit terminal keystrokes.
+                            // The user explicitly focuses the preview to answer it.
                             let asked =
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
@@ -287,7 +296,15 @@ impl Client {
                             chat.review = approval;
                             // Confirm a delivered prompt before leaving Chat.
                             this.receive_chat(state, &mut doc, cx);
-                            if asked {
+                            if asked && this.native_target().is_some() && !this.composing(cx) {
+                                if matches!(this.handoff, Some(crate::Handoff::OriginalPrompt(true))) {
+                                    this.handoff = None;
+                                    this.ime_check = None;
+                                }
+                                if this.original_active() {
+                                    this.set_original(false, window, cx);
+                                }
+                            } else if asked {
                                 this.pause(
                                     "Permission requested. Click the terminal to review. Draft kept in this tab.",
                                     window, cx,

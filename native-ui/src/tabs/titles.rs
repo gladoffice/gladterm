@@ -19,9 +19,10 @@ use gpui::{
 
 use gladterm_control::Action as Cmd;
 
-pub(super) const SEARCH: [(Cmd, &str); 4] = [
+pub(super) const SEARCH: [(Cmd, &str); 5] = [
     (Cmd::Search, "Tab search"),
     (Cmd::Find, "Terminal search"),
+    (Cmd::ProjectSearch, "Project search"),
     (Cmd::Palette, "Commands"),
     (Cmd::Help, "Help"),
 ];
@@ -130,6 +131,7 @@ impl Tabs {
         match self.panel.as_ref()? {
             Panel::Titles(t) if t.rename.is_none() => Some((Cmd::Search, &t.input)),
             Panel::Find(f) if !f.chat => Some((Cmd::Find, &f.input)),
+            Panel::Project(p) => Some((Cmd::ProjectSearch, &p.input)),
             Panel::Commands(p) => Some((p.mode, &p.input)),
             _ => None,
         }
@@ -155,6 +157,7 @@ impl Tabs {
             }
         }
         match mode {
+            Cmd::ProjectSearch => self.open_project(None, w, cx),
             Cmd::Search => self.open_titles(None, w, cx),
             Cmd::Find => self.open_find(false, None, scope, w, cx),
             Cmd::Palette | Cmd::Help => self.open_palette(mode, w, cx),

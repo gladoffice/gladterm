@@ -74,42 +74,170 @@ fn pathspec<'a>(root: &Path, file: Option<&'a Path>) -> Option<&'a Path> {
     file.or_else(|| (!root.join(".git").exists()).then_some(Path::new(".")))
 }
 
+const PAGE: usize = 200;
+
+#[derive(Debug, Default)]
+pub(in crate::views) struct History {
+    pub graph: Vec<Node>,
+    pub columns: usize,
+    pub next: Option<Cursor>,
+}
+
+#[derive(Debug)]
+pub(in crate::views) struct Node {
+    pub lane: usize,
+    pub incoming: u8,
+    pub parents: u8,
+    pub refs: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(in crate::views) struct Cursor {
+    // At a page break we only need destinations of unfinished edges.
+    lanes: Vec<Option<String>>,
+    offset: usize,
+    last: String,
+}
+
+impl Cursor {
+    fn locate(&self, id: &str) -> Option<usize> {
+        self.lanes.iter().position(|v| v.as_deref() == Some(id))
+    }
+
+    fn vacancy(&self) -> usize {
+        self.lanes
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(self.lanes.len())
+    }
+
+    fn node(&mut self, id: &str, parents: &str, refs: String) -> Node {
+        let incoming = self
+            .lanes
+            .iter()
+            .take(8)
+            .enumerate()
+            .fold(0, |mask, (i, entry)| {
+                mask | (u8::from(entry.is_some()) << i)
+            });
+        let lane = self.locate(id).unwrap_or_else(|| self.vacancy());
+        if let Some(slot) = self.lanes.get_mut(lane) {
+            *slot = None;
+        }
+        let mut branches = 0;
+        for (i, parent) in parents.split_ascii_whitespace().enumerate() {
+            let column = self.locate(parent).unwrap_or_else(|| {
+                // Keep the first parent on the same rail. Other tips occupy holes,
+                // leaving unrelated rails in place until their own commit arrives.
+                let column = if i == 0 { lane } else { self.vacancy() };
+                if column == self.lanes.len() {
+                    self.lanes.push(None);
+                }
+                self.lanes[column] = Some(parent.into());
+                column
+            });
+            if column < 8 {
+                branches |= 1 << column;
+            }
+        }
+        while self.lanes.last().is_some_and(Option::is_none) {
+            self.lanes.pop();
+        }
+        self.offset += 1;
+        self.last.clear();
+        self.last.push_str(id);
+        Node {
+            lane,
+            incoming,
+            parents: branches,
+            refs,
+        }
+    }
+}
+
 pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, String> {
+    history_page(root, file, Cursor::default())
+}
+
+pub(in crate::views) fn next_page(
+    root: &Path,
+    file: Option<&Path>,
+    cursor: Cursor,
+) -> Result<Document, String> {
+    history_page(
+        root,
+        file.map(|p| super::relative_file(root, p)).transpose()?,
+        cursor,
+    )
+}
+
+fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<Document, String> {
     let mut cmd = git(root);
-    cmd.args([
-        "log",
-        "-201",
-        "--no-show-signature",
-        "--no-notes",
-        "--no-decorate",
-        "--encoding=UTF-8",
-        "--format=%H%x00%cs%x00%an%x00%s",
-        "--",
-    ])
-    .args(pathspec(root, file));
+    // Revisit one row at a page boundary. Don't join two histories if the
+    // branch tips moved between requests. --parents rewrites the graph when
+    // a path limits the walk, so hidden ancestors don't leave dangling rails.
+    let overlap = cursor.offset > 0;
+    cmd.arg("log")
+        .arg(format!("--max-count={}", PAGE + 1 + usize::from(overlap)))
+        .arg(format!("--skip={}", cursor.offset.saturating_sub(1)))
+        .args([
+            "--topo-order",
+            "--parents",
+            "--no-show-signature",
+            "--no-notes",
+            "--no-color",
+            "--decorate=full",
+            "--encoding=UTF-8",
+            "--format=%H%x00%P%x00%cs%x00%an%x00%D%x00%s",
+            "--branches",
+            "--remotes",
+            "--tags",
+            "HEAD",
+            "--",
+        ])
+        .args(pathspec(root, file));
     let (mut log, truncated) = run(&mut cmd)?;
     if truncated {
         log.truncate(log.rfind('\n').unwrap_or(0));
     }
-    let mut doc = Document {
-        truncated,
-        ..Default::default()
-    };
-    for line in log.lines() {
-        if doc.rows.len() == 200 {
-            doc.truncated = true;
+    let mut doc = Document::default();
+    let mut history = History::default();
+    let mut records = log.lines();
+    if overlap
+        && records
+            .next()
+            .and_then(|r| r.split_once('\0'))
+            .map(|(id, _)| id)
+            != Some(cursor.last.as_str())
+    {
+        return Err(tr("Cannot read the Git commit fields.").into());
+    }
+    let mut more = truncated;
+    for line in records {
+        if doc.rows.len() == PAGE {
+            more = true;
             break;
         }
-        let mut fields = line.splitn(4, '\0');
-        let (Some(id), Some(date), Some(author), Some(subject)) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
+        let mut fields = line.splitn(6, '\0');
+        let (Some(id), Some(parents), Some(date), Some(author), Some(refs), Some(subject)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
             return Err(tr("Cannot read the Git commit fields.").into());
         };
-        // Years past 9999 are valid, and Git leaves a malformed date empty.
-        if !full_id(id) || !date.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+        if !full_id(id)
+            || !parents.split_ascii_whitespace().all(full_id)
+            || !date.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+        {
             return Err(tr("Invalid commit ID or date returned by Git.").into());
         }
+        let node = cursor.node(id, parents, display(refs, &mut doc.truncated));
+        history.columns = history.columns.max(node.lane + 1).max(cursor.lanes.len());
+        history.graph.push(node);
         doc.rows.push(Row {
             text: display(subject, &mut doc.truncated),
             metadata: format!(
@@ -121,7 +249,31 @@ pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, Stri
             ..Default::default()
         });
     }
+    if more {
+        if doc.rows.is_empty() {
+            return Err(tr("Cannot read the Git commit fields.").into());
+        }
+        history.next = Some(cursor);
+    }
+    doc.history = Some(Box::new(history));
     Ok(doc)
+}
+
+#[derive(Debug, Default)]
+pub(in crate::views) struct Patch {
+    pub split: Vec<SplitLine>,
+    pub highlights: Vec<Option<std::ops::Range<usize>>>,
+    pub message: String,
+    pub files: Vec<Change>,
+}
+
+#[derive(Debug)]
+pub(in crate::views) struct Change {
+    pub status: char,
+    pub path: String,
+    pub previous_path: Option<String>,
+    pub path_in_project: Option<std::path::PathBuf>,
+    pub row: usize,
 }
 
 pub(super) fn diff(
@@ -136,7 +288,8 @@ pub(super) fn diff(
         }
         cmd.args([
             "show",
-            "--format=",
+            "--format=%H  %cs  %an%n%B%x00",
+            "--encoding=UTF-8",
             "--no-show-signature",
             "--no-notes",
             "--diff-merges=first-parent",
@@ -157,14 +310,71 @@ pub(super) fn diff(
         "--no-ext-diff",
         "--no-textconv",
         "--no-color",
-        "--no-renames",
+        "--relative",
+        "--raw",
+        "-z",
+        "--patch",
+        "--find-renames=50%",
+        "-l200",
         "--ignore-submodules=all",
         revision.unwrap_or("HEAD"),
         "--",
     ])
     .args(pathspec(root, file));
     let (text, truncated) = run(&mut cmd)?;
-    let mut doc = lines(&text, truncated);
+    let mut patch = Patch::default();
+    let mut clipped = truncated;
+    let changes = if revision.is_some() {
+        let (message, rest) = text.split_once('\0').unwrap_or((&text, ""));
+        patch.message = message
+            .trim_end()
+            .lines()
+            .map(|line| display(line, &mut clipped))
+            .collect::<Vec<_>>()
+            .join("\n");
+        rest.trim_start_matches(['\0', '\n'])
+    } else {
+        &text
+    };
+    let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
+    let mut records = raw.split_terminator('\0');
+    let mut doc = lines(body, clipped);
+    for (index, _) in doc
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.text.starts_with("diff --git "))
+    {
+        let Some(status) = records
+            .next()
+            .and_then(|r| r.split_ascii_whitespace().next_back())
+            .and_then(|s| s.chars().next())
+        else {
+            break;
+        };
+        let Some(path) = records.next() else { break };
+        let (previous_path, target) = if matches!(status, 'R' | 'C') {
+            let Some(dest) = records.next() else { break };
+            (Some(display(path, &mut doc.truncated)), dest)
+        } else {
+            (None, path)
+        };
+        // Raw records are NUL-delimited paths, never the quoted diff heading.
+        // A lossy path cannot be safely matched to an actual project file.
+        let path = root.join(target);
+        let path_in_project = (!target.contains(char::REPLACEMENT_CHARACTER)
+            && super::relative_file(root, &path).is_ok())
+        .then_some(path);
+        patch.files.push(Change {
+            status,
+            path_in_project,
+            previous_path,
+            path: display(target, &mut doc.truncated),
+            row: index,
+        });
+    }
+    patch.align(&doc.rows);
+    doc.patch = Some(Box::new(patch));
     for row in &mut doc.rows {
         let color = match row.text.as_bytes().first() {
             Some(b'+') => 0xb9df91,
@@ -177,4 +387,109 @@ pub(super) fn diff(
             .push((0..row.text.len(), crate::theme::syntax::Ink::Fixed(color)));
     }
     Ok(doc)
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(in crate::views) enum SplitLine {
+    Header(usize),
+    Sides([Option<usize>; 2]),
+}
+
+impl SplitLine {
+    pub fn first(self) -> usize {
+        match self {
+            Self::Header(line) => line,
+            Self::Sides([old, new]) => old.or(new).expect("a diff row has at least one side"),
+        }
+    }
+
+    fn contains(self, line: usize) -> bool {
+        match self {
+            Self::Header(index) => line == index,
+            Self::Sides(pair) => pair.contains(&Some(line)),
+        }
+    }
+}
+
+impl Patch {
+    pub fn split_index(&self, line: usize) -> usize {
+        self.split
+            .iter()
+            .position(|row| row.contains(line))
+            .unwrap_or(0)
+    }
+
+    // Only align verified hunks. A binary patch, a partial hunk at the byte
+    // limit, and rename headers must still render as readable single lines.
+    fn align(&mut self, rows: &[Row]) {
+        use crate::worker::rich::diff::{changed, hunk};
+
+        self.highlights.resize(rows.len(), None);
+        let mut i = 0;
+        while i < rows.len() {
+            self.split.push(SplitLine::Header(i));
+            let header = &rows[i].text;
+            i += 1;
+            let Some(h) = hunk(header, rows[i..].iter().map(|r| r.text.as_str())) else {
+                continue;
+            };
+            let end = i + h.count;
+            while i < end {
+                if rows[i].text.starts_with('\\') {
+                    self.split.push(SplitLine::Header(i));
+                    i += 1;
+                } else if rows[i].text.starts_with(['-', '+']) {
+                    let before = i;
+                    while i < end && rows[i].text.starts_with('-') {
+                        i += 1;
+                    }
+                    let after = i;
+                    while i < end && rows[i].text.starts_with('+') {
+                        i += 1;
+                    }
+                    let removed = after - before;
+                    let added = i - after;
+                    for k in 0..removed.max(added) {
+                        let left = before + k;
+                        let right = after + k;
+                        self.split.push(SplitLine::Sides([
+                            (k < removed).then_some(left),
+                            (k < added).then_some(right),
+                        ]));
+                        if removed == added {
+                            let (old, new) = changed(&rows[left].text, &rows[right].text);
+                            self.highlights[left] = (!old.is_empty()).then_some(old);
+                            self.highlights[right] = (!new.is_empty()).then_some(new);
+                        }
+                    }
+                } else {
+                    self.split.push(SplitLine::Sides([Some(i); 2]));
+                    i += 1;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn split_view_pairs_edits_and_highlights_whole_graphemes() {
+    let patch = lines(
+        "@@ -1,5 +1,6 @@\n context\n-旧值e\u{301}！\n+旧值a\u{301}！\n context\n-line\n+replacement\n+extra\n end",
+        false,
+    );
+    let mut model = Patch::default();
+    model.align(&patch.rows);
+    assert_eq!(model.split[1], SplitLine::Sides([Some(1); 2]));
+    assert_eq!(model.split[2], SplitLine::Sides([Some(2), Some(3)]));
+    assert_eq!(model.split.last().unwrap().first(), 8);
+    assert_eq!(model.split[5], SplitLine::Sides([None, Some(7)]));
+    assert_eq!(model.split_index(3), 2);
+    assert_eq!(
+        &patch.rows[2].text[model.highlights[2].clone().unwrap()],
+        "e\u{301}"
+    );
+    assert_eq!(
+        &patch.rows[3].text[model.highlights[3].clone().unwrap()],
+        "a\u{301}"
+    );
 }

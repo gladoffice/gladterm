@@ -6,6 +6,7 @@ pub(in crate::tabs) enum Scope {
     Current,
     All,
     Selected,
+    Sessions,
 }
 
 pub(super) struct Picker {
@@ -71,6 +72,7 @@ impl Find {
                 "1" => Scope::Current,
                 "2" => Scope::All,
                 "3" => Scope::Selected,
+                "4" => Scope::Sessions,
                 _ => return false,
             };
             if !e.is_held {
@@ -150,6 +152,7 @@ impl Find {
             .child(item(Scope::Current, "Current", "Alt+1"))
             .child(item(Scope::All, "All", "Alt+2"))
             .child(item(Scope::Selected, "Select…", "Alt+3"))
+            .child(item(Scope::Sessions, "Sessions", "Alt+4"))
             .when(active == Scope::Selected, |s| {
                 let count = match &self.picker {
                     Some(p) => p.checked.iter().filter(|&&b| b).count(),
@@ -177,7 +180,7 @@ impl Find {
             let checked = picker.checked[i];
             rows = rows.child(
                 div()
-                    .id(("search-source", source.key))
+                    .id(("search-source", i))
                     .role(Role::CheckBox)
                     .aria_label(source.label.clone())
                     .aria_toggled(checked.into())

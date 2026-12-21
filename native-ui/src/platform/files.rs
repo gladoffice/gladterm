@@ -1,5 +1,6 @@
 //! File access for UI features. A path can become a FIFO or a symlink
 //! between listing and opening it. Inspect the opened file before reading.
+pub mod watch;
 use crate::i18n::tr;
 use std::{
     collections::BTreeMap,
@@ -45,6 +46,47 @@ pub fn open_source(path: &str) -> io::Result<File> {
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
+}
+
+/// Keep the root pinned across the search. Linux can check every component
+/// in one openat2 call, instead of reopening the same parents for each file.
+pub struct SearchRoot<'a> {
+    path: &'a Path,
+    directory: File,
+}
+
+impl<'a> SearchRoot<'a> {
+    pub fn new(path: &'a Path) -> io::Result<Self> {
+        use std::os::fd::AsRawFd;
+        let directory = File::options()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(path)?;
+        // Inspect the opened root, even if a parent link or ".." masked it.
+        let absolute = fs::read_link(format!("/proc/self/fd/{}", directory.as_raw_fd()))?;
+        if ["/proc", "/sys", "/dev"]
+            .iter()
+            .any(|base| absolute.starts_with(base))
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(Self { path, directory })
+    }
+
+    pub fn open(&self, relative: &Path) -> io::Result<File> {
+        use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
+        match openat2(
+            &self.directory,
+            relative,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH | ResolveFlags::NO_XDEV,
+        ) {
+            Ok(fd) => Ok(fd.into()),
+            Err(rustix::io::Errno::NOSYS) => with_project_file(self.path, relative, open_no_follow),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
 /// Installed files, event logs and file-tree previews must keep their identity.

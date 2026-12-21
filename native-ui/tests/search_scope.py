@@ -74,6 +74,48 @@ def exercise(api):
         assert frame(2)["offset"] > 0
         assert frame(1)["offset"] == frame(3)["offset"] == frame(4)["offset"] == 0
 
+        # A session no tab owns is available only in the Sessions scope.
+        extra = api.call(
+            "spawn",
+            argv=["sh", "-c", "echo detachedscope; seq 101; exec cat"],
+            cols=100,
+            rows=40,
+        )["id"]
+        wait("detached scrollback", lambda: frame(extra)["history"] > 40)
+        x("key", "ctrl+shift+f")
+        title(wid, "Find")
+        paste("detachedscope")
+        x("key", "alt+4")
+        wait("detached result", highlighted)
+        copied("detachedscope")
+        x("key", "Return")
+        title(wid, "Find")
+        assert frame(extra)["offset"] == 0
+        assert not next(s for s in api.call("list")["sessions"] if s["id"] == extra)[
+            "controlled"
+        ]
+        x("key", "Escape")
+        title(wid, "Session 2")
+
+        # The wide glyph cannot fit in the last column. F3 must reach the
+        # second occurrence after that soft wrap without duplicating rows.
+        width = frame(2)["cols"]
+        history = frame(2)["history"]
+        # POSIX printf accepts octal bytes for 中 even in a non-UTF-8 shell.
+        send(rf"printf 'rep''eat%0*d\344\270\255rep''eat\n' {width - 7} 0; seq 101")
+        wait("wrapped line", lambda: frame(2)["history"] > history + 95)
+        x("key", "ctrl+shift+f")
+        title(wid, "Find")
+        paste("repeat")
+        wait(
+            "active occurrence",
+            lambda: count((255, 223, 140), (40, 100, 905, 740)) > 250,
+        )
+        copied("repeat" + "0" * (width - 7) + "中repeat")
+        x("key", 69, "Return")  # Physical F3 on Xvfb.
+        title(wid, "Session 2")
+        wait("matching continuation row", lambda: visible(frame(2)).startswith("中repeat"))
+
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":

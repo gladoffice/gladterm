@@ -93,12 +93,28 @@ impl Tabs {
         if k.modifiers == Modifiers::default()
             || self.panel.is_some()
             || self.view_menu.is_some()
-            || self.groups.is_empty()
-            || self.active_page().is_some()
             || !w.is_window_active()
             || e.prefer_character_input
-            || self.tool_composing(cx)
         {
+            return false;
+        }
+        // A fixed dock can have keyboard focus while a terminal remains selected.
+        // Let the terminal route its own keys when it actually owns focus.
+        if self.groups.is_empty() || self.active_page().is_some() {
+            if self.keys.lookup(k) != Some(Cmd::ProjectSearch)
+                || self
+                    .active_page()
+                    .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx))
+                || self.tool_composing(cx)
+            {
+                return false;
+            }
+            if !e.is_held {
+                self.command(Cmd::ProjectSearch, w, cx);
+            }
+            return true;
+        }
+        if self.tool_composing(cx) {
             return false;
         }
         if let Some(i) = self.tab_shortcut(k, cx) {
@@ -166,8 +182,8 @@ impl Tabs {
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
         match cmd {
-            Sessions | Hosts | Plugins | Inbox | Files | Editor | Git | Palette | Keys | Help
-            | Settings | Minimize | Maximize | Fullscreen => return None,
+            Sessions | Hosts | Plugins | Inbox | ProjectSearch | Files | Editor | Git | Palette
+            | Keys | Help | Settings | Minimize | Maximize | Fullscreen => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -228,6 +244,7 @@ impl Tabs {
                 Some("Application controls scrolling")
             }
             Find | QuickSelect if page.in_chat() => None,
+            Copy | Paste | Primary if page.original_active() => None,
             _ if (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
                 && !matches!(page.mode, Mode::Terminal) =>
             {
@@ -262,6 +279,7 @@ impl Tabs {
         match cmd {
             NewTab => self.connect(None, Placement::Tab, w, cx),
             Search => self.open_titles(None, w, cx),
+            ProjectSearch => self.open_project(None, w, cx),
             Rename => self.open_titles(Some(i), w, cx),
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),

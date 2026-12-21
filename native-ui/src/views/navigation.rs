@@ -1,9 +1,7 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{
-    Entry, Follow, Kind, Load, OpenFile, ReturnFocus, UiColors, Views, data, msg, strip, tip, tr,
-};
+use super::{Follow, Kind, Load, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
@@ -143,7 +141,6 @@ fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
 
 struct Folder {
     root: PathBuf,
-    entries: Vec<Entry>,
     file: Option<PathBuf>,
 }
 
@@ -156,12 +153,8 @@ fn read_folder(path: PathBuf) -> Result<Folder, String> {
         root.pop();
         file
     });
-    let entries = data::load_dir(&root)?;
-    Ok(Folder {
-        root,
-        entries,
-        file,
-    })
+    std::fs::read_dir(&root).map_err(|e| msg("Cannot list {}. {}", &[&root.display(), &e]))?;
+    Ok(Folder { root, file })
 }
 
 impl Views {
@@ -230,7 +223,14 @@ impl Views {
         if self.editor_composing(cx) {
             return;
         }
-        if k.modifiers == Modifiers::secondary_key(cx) && k.key == "l" {
+        if k.key == "f4"
+            && (k.modifiers == Modifiers::secondary_key(cx)
+                || k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()))
+        {
+            if !event.is_held {
+                self.document_shortcut(k.modifiers.shift, w, cx);
+            }
+        } else if k.modifiers == Modifiers::secondary_key(cx) && k.key == "l" {
             w.focus(&self.nav.file_focus, cx);
             self.nav
                 .file_address
@@ -325,14 +325,35 @@ impl Views {
 
     pub(super) fn ask_change(
         &mut self,
-        item: Entry,
+        selection: super::multi::Batch,
         operation: Operation,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.busy() || !self.can_remove(&item.path, cx) {
+        let entries = super::multi::roots(&selection);
+        if !self.can_change(&entries, matches!(operation, Operation::Rename), cx) {
             return;
         }
+        let item = &entries[0];
+        let subject = if entries.len() == 1 {
+            super::display_path(&item.path)
+        } else {
+            let names = entries
+                .iter()
+                .take(3)
+                .map(|e| super::display_path(e.path.strip_prefix(&self.root).unwrap_or(&e.path)))
+                .collect::<Vec<_>>();
+            format!(
+                "{} · {}{}",
+                msg("{} selected", &[&entries.len()]),
+                names.join(", "),
+                if entries.len() > names.len() {
+                    "…"
+                } else {
+                    ""
+                }
+            )
+        };
         let (title, prompt) = match operation {
             Operation::Rename => {
                 let name = item
@@ -380,11 +401,12 @@ impl Views {
         let root = self.root.clone();
         Dialog::open(
             title,
-            super::display_path(&item.path),
+            subject,
             prompt,
             w,
             cx,
             move |input, dialog, _, cx| {
+                let item = &entries[0];
                 let change = match operation {
                     Operation::Rename => {
                         let path = named_path(item.path.parent().unwrap(), &input.unwrap())
@@ -402,7 +424,7 @@ impl Views {
                 };
                 views.update(cx, |v, cx| {
                     v.pin_directory(cx);
-                    v.change_entry(item.clone(), change, Some(dialog), cx);
+                    v.change_entries(entries.clone(), change, Some(dialog), cx);
                     if v.busy() {
                         Outcome::Pending
                     } else {
@@ -430,7 +452,7 @@ impl Views {
         self.nav.pending = None;
     }
 
-    pub(super) fn navigate(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn navigate(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.visit_folder(path, Visit::Manual, cx);
     }
 
@@ -473,46 +495,15 @@ impl Views {
     }
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
-        if matches!(visit, Visit::Manual | Visit::File)
-            && folder.file != self.file
-            && self.editor_protected(cx)
-            && let Some(path) = folder.file
-        {
-            self.restore_address(cx);
-            self.restore_file_address(cx);
-            return cx.emit(OpenFile {
-                path,
-                root: Some(folder.root),
-            });
-        }
-        if self.root != folder.root
-            && let Some(kind) = self.guard_edit(cx)
-        {
-            if visit == Visit::Follow {
-                self.pin_directory(cx);
-                self.notice = Some(tr("Save or discard your edits first.").into());
-            } else {
-                cx.emit(kind);
-            }
-            return;
-        }
         self.set_folder(folder.root, visit, cx);
-        self.dirs
-            .insert(self.root.clone(), Load::Ready(folder.entries));
-        self.rebuild_tree();
+        if self.visible.contains(&Kind::Files) {
+            self.expand(self.root.clone(), cx);
+        }
         if let Some(path) = folder.file {
             self.open_file(path, cx);
         } else {
             self.load_visible(cx);
         }
-    }
-
-    pub(crate) fn confirm_open(&mut self, file: OpenFile, cx: &mut Context<Self>) {
-        if let Some(root) = file.root {
-            // Saving replaces the file. Reload the tree with the new inode.
-            self.set_folder(root, Visit::Manual, cx);
-        }
-        self.restore_file(file.path, cx);
     }
 
     fn set_folder(&mut self, root: PathBuf, visit: Visit, cx: &mut Context<Self>) {
@@ -524,16 +515,14 @@ impl Views {
         if self.root != root {
             self.root = root;
             self.selection = None;
-            self.file = None;
             self.restore_file_address(cx);
             self.file_scope = false;
             self.git = super::git::Mode::History;
-            self.pages.clear();
+            self.git_panel = Default::default();
+            self.pages.remove(&Kind::Git);
         }
         self.restore_address(cx);
-        self.dirs.clear();
-        self.tree.clear();
-        self.tree_scroll = Default::default();
+        self.clear_dirs();
     }
 
     fn address_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -691,7 +680,7 @@ mod tests {
         std::fs::write(&file, "fn main() {}").unwrap();
         let folder = read_folder(file.clone()).unwrap();
         assert_eq!(folder.file, Some(file.clone()));
-        assert_eq!(folder.entries[0].path, file);
+        assert_eq!(folder.root, path);
         let mut history = History::new(&root);
         history.record(&folder.root, Visit::Manual);
         assert!(read_folder(root.join("missing")).is_err());

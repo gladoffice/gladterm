@@ -1,4 +1,4 @@
-//! Search snapshots of open panes. Typing, selecting and copying never move a PTY.
+//! Search snapshots of panes and detached sessions without taking control.
 mod scope;
 use super::{Client, Panel, Tabs, wire::Transcript};
 use crate::{
@@ -40,20 +40,34 @@ enum Notice {
     Error(String),
 }
 
-// Keep byte ranges in the original line. A case fold can change the byte
-// length of a character, and regex matches need not be as long as the query.
-type Hit = (usize, Range<usize>);
 type Replies = Result<async_channel::Receiver<Vec<String>>, &'static str>;
 
-fn matches(snapshot: &Transcript, find: impl Fn(&str) -> Option<Range<usize>>) -> Vec<Hit> {
-    snapshot
-        .lines
-        .iter()
-        .enumerate()
-        .rev()
-        .filter(|(_, (_, line))| !line.is_empty())
-        .filter_map(|(i, (_, line))| find(line).map(|range| (i, range)))
-        .collect()
+// Keep byte ranges in the original logical line. A case fold can change the
+// byte length of a character. Only repeated matches need a separate allocation.
+#[derive(Debug, PartialEq, Eq)]
+struct Hit {
+    line: usize,
+    first: Range<usize>,
+    more: Vec<Range<u32>>,
+}
+
+impl Hit {
+    fn new(line: usize, first: Range<usize>) -> Self {
+        Self {
+            line,
+            first,
+            more: Vec::new(),
+        }
+    }
+
+    fn span(&self, n: usize) -> Range<usize> {
+        if n == 0 {
+            self.first.clone()
+        } else {
+            let r = &self.more[n - 1];
+            r.start as usize..r.end as usize
+        }
+    }
 }
 
 fn quick_hits(snapshot: &Transcript, filter: &regex::Regex) -> Vec<Hit> {
@@ -76,7 +90,7 @@ fn quick_hits(snapshot: &Transcript, filter: &regex::Regex) -> Vec<Hit> {
             let m = item.get(1).unwrap_or_else(|| item.get(0).unwrap());
             let text = m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']);
             if filter.is_match(text) && seen.insert(text) {
-                hits.push((i, m.start()..m.start() + text.len()));
+                hits.push(Hit::new(i, m.start()..m.start() + text.len()));
             }
         }
     }
@@ -100,13 +114,32 @@ fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex, options: Options) -
     if options.quick_select {
         return quick_hits(snapshot, regex);
     }
-    matches(snapshot, |line| regex.find(line).map(|m| m.range()))
+    let mut hits = Vec::new();
+    for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
+        if line.is_empty() {
+            continue;
+        }
+        // An empty search lists lines, not every possible insertion point.
+        if regex.as_str().is_empty() {
+            hits.push(Hit::new(i, 0..0));
+            continue;
+        }
+        let mut spans = regex.find_iter(line);
+        if let Some(first) = spans.next() {
+            let mut hit = Hit::new(i, first.range());
+            hit.more
+                .extend(spans.map(|m| m.start() as u32..m.end() as u32));
+            hits.push(hit);
+        }
+    }
+    hits
 }
 
 #[derive(Clone)]
 struct Source {
-    key: u64,
+    key: Option<u64>,
     label: String,
+    host: Option<String>,
     current: bool,
     selected: bool,
     watching: bool,
@@ -116,6 +149,14 @@ struct Source {
 }
 
 impl Source {
+    fn label(id: u64, name: &str, host: Option<&str>) -> String {
+        let mut label = format!("{id} · {name}");
+        if let Some(host) = host {
+            label.push_str(&format!(" · {host}"));
+        }
+        label
+    }
+
     fn new(key: u64, page: &Client, current: bool, name: Option<&str>) -> Self {
         let name = match name {
             Some(name) => name,
@@ -124,13 +165,11 @@ impl Source {
                 .as_ref()
                 .map_or(tr("Terminal"), |c| c.harness.title.as_str()),
         };
-        let mut label = format!("{} · {name}", page.view.id);
-        if let Some(host) = page.route.host() {
-            label.push_str(&format!(" · {}", host.target));
-        }
+        let host = page.route.host().map(|h| h.target.clone());
         Self {
-            key,
-            label,
+            key: Some(key),
+            label: Self::label(page.view.id, name, host.as_deref()),
+            host,
             current,
             selected: current,
             watching: page.view.watching(),
@@ -152,8 +191,14 @@ impl Source {
 }
 
 struct Snapshot {
-    source: usize,
+    source: Source,
+    rank: usize,
     transcript: Transcript,
+}
+
+struct Search {
+    input: async_channel::Sender<(usize, Arc<Snapshot>)>,
+    _task: Task<()>,
 }
 
 pub(super) struct Find {
@@ -165,12 +210,16 @@ pub(super) struct Find {
     unavailable: Vec<String>,
     _subscription: Subscription,
     load: Option<Task<()>>,
-    snapshots: Arc<Vec<Snapshot>>,
+    snapshots: Vec<Arc<Snapshot>>,
+    loading: bool,
+    searched: usize,
     options: Options,
-    search: Option<Task<()>>,
+    search: Option<Search>,
     query: String,
     hits: Vec<(usize, Hit)>,
     selected: usize,
+    occurrence: usize,
+    navigated: bool,
     scroll: UniformListScrollHandle,
     notice: Notice,
 }
@@ -192,14 +241,16 @@ impl Find {
                 };
                 match result {
                     Ok(lines) => {
-                        f.snapshots = Arc::new(vec![Snapshot {
-                            source: 0,
+                        f.snapshots.push(Arc::new(Snapshot {
+                            source: f.sources[0].clone(),
+                            rank: 0,
                             transcript: Transcript {
                                 seq: 0,
                                 offset: 0,
+                                wraps: vec![],
                                 lines: lines.into_iter().map(|s| (0, s)).collect(),
                             },
-                        }]);
+                        }));
                         f.filter(cx);
                     }
                     Err(e) => f.notice = Notice::Error(tr(e).to_owned()),
@@ -210,60 +261,118 @@ impl Find {
     }
 
     fn reload(&mut self, cx: &mut Context<Tabs>) {
-        self.search = None;
-        self.snapshots = Arc::default();
+        self.snapshots.clear();
         self.unavailable.clear();
-        self.hits.clear();
-        self.selected = 0;
-        self.notice = Notice::Status(tr("Reading terminal history…"));
-        let selected = self
+        self.loading = true;
+        self.filter(cx);
+        let scope = self.scope;
+        let mut selected = self
             .sources
             .iter()
-            .enumerate()
-            .filter(|(_, s)| match self.scope {
+            .filter(|s| match scope {
                 Scope::Current => s.current,
-                Scope::All => true,
+                Scope::All | Scope::Sessions => true,
                 Scope::Selected => s.selected,
             })
-            .map(|(i, s)| (i, s.clone()))
+            .cloned()
             .collect::<Vec<_>>();
+        // Keep the picker in display order, but search the foreground first.
+        selected.sort_by_key(|s| !s.current);
+        let mut seen = HashSet::new();
+        selected.retain(|s| seen.insert((s.instance.clone(), s.id)));
+        let (tx, rx) = async_channel::bounded(4);
         let job = cx.background_spawn(async move {
-            // A slow SSH connection should occupy only its own slot.
-            let mut results = stream::iter(selected)
-                .map(
-                    |(i, s)| async move { (i, Transcript::load(&s.path, &s.instance, s.id).await) },
-                )
-                .buffer_unordered(4)
-                .collect::<Vec<_>>()
-                .await;
-            results.sort_unstable_by_key(|(source, _)| *source);
-            results
+            if scope == Scope::Sessions {
+                let current = &selected[0];
+                let path = current.path.clone();
+                let instance = current.instance.clone();
+                let host = current.host.clone();
+                let list = super::wire::SessionList::load(&path).await?;
+                if list.instance != instance {
+                    return Err(std::io::Error::other(
+                        "Service changed. Reconnect this tab before opening a session.",
+                    ));
+                }
+                selected.retain(|s| s.instance == instance);
+                for entry in list.entries {
+                    if seen.insert((instance.clone(), entry.id)) {
+                        selected.push(Source {
+                            key: None,
+                            label: Source::label(
+                                entry.id,
+                                entry.name.as_deref().unwrap_or(tr("Terminal")),
+                                host.as_deref(),
+                            ),
+                            host: host.clone(),
+                            current: false,
+                            selected: false,
+                            watching: true,
+                            path: path.clone(),
+                            instance: instance.clone(),
+                            id: entry.id,
+                        });
+                    }
+                }
+            }
+            // Schedule local snapshots ahead of SSH without changing result order.
+            let mut ranked = selected.into_iter().enumerate().collect::<Vec<_>>();
+            ranked.sort_by_key(|(_, source)| !source.current && source.host.is_some());
+            let mut stream = stream::iter(ranked)
+                .map(|(rank, source)| async move {
+                    let result = Transcript::load(&source.path, &source.instance, source.id).await;
+                    (rank, source, result)
+                })
+                .buffer_unordered(4);
+            while let Some(result) = stream.next().await {
+                if tx.send(result).await.is_err() {
+                    break;
+                }
+            }
+            Ok(())
         });
         self.load = Some(cx.spawn(async move |this, cx| {
-            let results = job.await;
+            while let Ok((rank, source, result)) = rx.recv().await {
+                let _ = this.update(cx, |tabs, cx| {
+                    let Some(Panel::Find(f)) = &mut tabs.panel else {
+                        return;
+                    };
+                    match result {
+                        Ok(transcript) => {
+                            let snap = Arc::new(Snapshot {
+                                source,
+                                rank,
+                                transcript,
+                            });
+                            if let Some(search) = &f.search {
+                                let _ = search.input.try_send((f.snapshots.len(), snap.clone()));
+                            }
+                            f.snapshots.push(snap);
+                        }
+                        Err(e) => {
+                            f.unavailable
+                                .push(format!("{} · {}", source.label, tr(&e.to_string())))
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+            let result = job.await;
             let _ = this.update(cx, |tabs, cx| {
                 let Some(Panel::Find(f)) = &mut tabs.panel else {
                     return;
                 };
-                let mut snapshots = Vec::new();
-                for (source, result) in results {
-                    match result {
-                        Ok(transcript) => snapshots.push(Snapshot { source, transcript }),
-                        Err(e) => f.unavailable.push(format!(
-                            "{} · {}",
-                            f.sources[source].label,
-                            tr(&e.to_string())
-                        )),
-                    }
+                f.loading = false;
+                if let Some(search) = &f.search {
+                    search.input.close();
                 }
-                if snapshots.is_empty() {
+                if let Err(error) = result {
+                    f.unavailable.push(tr(&error.to_string()).to_owned());
+                }
+                if f.snapshots.is_empty() {
                     f.notice = Notice::Error(msg(
                         "{}  ·  F5 to retry or Esc to go back.",
                         &[&f.unavailable[0]],
                     ));
-                } else {
-                    f.snapshots = Arc::new(snapshots);
-                    f.filter(cx);
                 }
                 cx.notify();
             });
@@ -274,7 +383,7 @@ impl Find {
     fn selected_row(&self) -> Option<(&Source, &Transcript, &Hit)> {
         let (s, hit) = self.hits.get(self.selected)?;
         let snap = &self.snapshots[*s];
-        Some((&self.sources[snap.source], &snap.transcript, hit))
+        Some((&snap.source, &snap.transcript, hit))
     }
 
     fn toggle(&mut self, toggle: Toggle, cx: &mut Context<Tabs>) {
@@ -295,79 +404,127 @@ impl Find {
         self.search = None;
         self.query = self.input.read(cx).text().to_owned();
         self.selected = 0;
+        self.occurrence = 0;
+        self.navigated = false;
         self.hits.clear();
-        if self.snapshots.is_empty() {
+        self.searched = 0;
+        if self.snapshots.is_empty() && !self.loading {
             return;
         }
         let options = self.options;
-        if self.snapshots.len() == 1
-            && !options.quick_select
-            && (self.query.is_empty() || !(options.regex || options.ignore_case))
-        {
-            let query = self.query.as_str();
-            let hits = matches(&self.snapshots[0].transcript, |line| {
-                line.find(query).map(|at| at..at + query.len())
-            });
-            return self.show_hits(hits.into_iter().map(|hit| (0, hit)).collect());
-        }
-        self.notice = Notice::Status(tr("Searching…"));
+        self.notice = Notice::Shortcuts;
         let query = self.query.clone();
-        let snapshots = self.snapshots.clone();
+        let (input, pending) = async_channel::unbounded::<(usize, Arc<Snapshot>)>();
+        let mut order = self.snapshots.iter().enumerate().collect::<Vec<_>>();
+        order.sort_unstable_by_key(|(_, s)| s.rank);
+        for (index, snapshot) in order {
+            input.try_send((index, snapshot.clone())).unwrap();
+        }
+        if !self.loading {
+            input.close();
+        }
+        let (tx, rx) = async_channel::bounded(4);
         let job = cx.background_spawn(async move {
-            async_io::Timer::after(Duration::from_millis(40)).await;
-            let regex = compile_query(&query, options)?;
-            let mut rows = Vec::new();
-            for (i, s) in snapshots.iter().enumerate() {
-                rows.extend(
-                    pattern_hits(&s.transcript, &regex, options)
-                        .into_iter()
-                        .map(|hit| (i, hit)),
-                );
+            if !query.is_empty() && (options.regex || pending.len() > 1) {
+                async_io::Timer::after(Duration::from_millis(40)).await;
             }
-            Ok(rows)
-        });
-        self.search = Some(cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |tabs, cx| {
-                if let Some(Panel::Find(f)) = &mut tabs.panel {
-                    match result {
-                        Ok(hits) => f.show_hits(hits),
-                        Err(regex::Error::Syntax(error)) => {
-                            let reason = error.lines().last().unwrap_or("Invalid pattern");
-                            f.notice = Notice::Error(msg(
-                                "Regex {}. Edit the pattern or press Alt+R for text.",
-                                &[&tr(reason)],
-                            ));
-                        }
-                        Err(_) => {
-                            f.notice =
-                                Notice::Error(tr("Query too complex. Try a shorter search.").into())
-                        }
-                    }
-                    cx.notify();
+            let regex = compile_query(&query, options)?;
+            while let Ok((index, snapshot)) = pending.recv().await {
+                let hits = pattern_hits(&snapshot.transcript, &regex, options);
+                if tx.send((index, hits)).await.is_err() {
+                    break;
                 }
-            });
-        }));
+            }
+            Ok::<_, regex::Error>(())
+        });
+        let task = cx.spawn(async move |this, cx| {
+            while let Ok((index, hits)) = rx.recv().await {
+                let _ = this.update(cx, |tabs, cx| {
+                    if let Some(Panel::Find(f)) = &mut tabs.panel {
+                        f.add_hits(index, hits);
+                        cx.notify();
+                    }
+                });
+            }
+            if let Err(error) = job.await {
+                let _ = this.update(cx, |tabs, cx| {
+                    if let Some(Panel::Find(f)) = &mut tabs.panel {
+                        f.notice = Notice::Error(match error {
+                            regex::Error::Syntax(error) => {
+                                let reason = error.lines().last().unwrap_or("Invalid pattern");
+                                msg(
+                                    "Regex {}. Edit the pattern or press Alt+R for text.",
+                                    &[&tr(reason)],
+                                )
+                            }
+                            _ => tr("Query too complex. Try a shorter search.").into(),
+                        });
+                        cx.notify();
+                    }
+                });
+            }
+        });
+        self.search = Some(Search { input, _task: task });
     }
 
-    fn show_hits(&mut self, hits: Vec<(usize, Hit)>) {
-        self.notice = Notice::Shortcuts;
-        self.hits = hits;
-        if !self.hits.is_empty() {
+    fn add_hits(&mut self, index: usize, hits: Vec<Hit>) {
+        self.searched += 1;
+        if hits.is_empty() {
+            return;
+        }
+        let rank = self.snapshots[index].rank;
+        let at = self
+            .hits
+            .partition_point(|(s, _)| self.snapshots[*s].rank < rank);
+        let moved = self.navigated && at <= self.selected;
+        if moved {
+            self.selected += hits.len();
+        }
+        self.hits
+            .splice(at..at, hits.into_iter().map(|h| (index, h)));
+        if moved {
+            self.scroll
+                .scroll_to_item(self.selected, ScrollStrategy::Center);
+        } else if at == 0 {
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
     }
 
+    fn step(&mut self, reverse: bool, by_match: bool) {
+        let n = self.hits.len();
+        if n == 0 {
+            return;
+        }
+        let last = self.hits[self.selected].1.more.len();
+        if by_match && reverse && self.occurrence > 0 {
+            self.occurrence -= 1;
+        } else if by_match && !reverse && self.occurrence < last {
+            self.occurrence += 1;
+        } else {
+            self.selected = (self.selected + if reverse { n - 1 } else { 1 }) % n;
+            self.occurrence = if reverse && by_match {
+                self.hits[self.selected].1.more.len()
+            } else {
+                0
+            };
+        }
+        self.navigated = true;
+        self.scroll
+            .scroll_to_item(self.selected, ScrollStrategy::Center);
+        self.notice = Notice::Shortcuts;
+    }
+
     fn copy(&mut self, cx: &mut Context<Tabs>) {
-        if let Some((_, snapshot, (i, span))) = self.selected_row() {
-            let line = &snapshot.lines[*i].1;
+        if let Some((_, snapshot, hit)) = self.selected_row() {
+            let line = &snapshot.lines[hit.line].1;
             let (text, notice) = if self.options.quick_select {
-                (&line[span.clone()], "Copied selected text.")
+                (&line[hit.first.clone()], "Copied selected text.")
             } else {
                 (line.as_str(), "Copied full line")
             };
             cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
             self.notice = Notice::Status(tr(notice));
+            self.navigated = true;
             cx.notify();
         }
     }
@@ -376,23 +533,47 @@ impl Find {
         let ui = crate::theme::Theme::get(cx).ui();
         range
             .map(|index| {
-                let (s, (i, ref span)) = self.hits[index];
-                let at = span.start;
+                let (s, ref hit) = self.hits[index];
+                let i = hit.line;
+                let active = if index == self.selected {
+                    self.occurrence
+                } else {
+                    0
+                };
+                let at = hit.span(active).start;
                 let snap = &self.snapshots[s];
                 let line = &snap.transcript.lines[i].1;
-                // Keep the first match visible even on a very long wrapped line.
+                // Keep the active occurrence visible even on a long wrapped line.
                 let start = line.ceil_char_boundary(at.saturating_sub(24));
                 let end = line.floor_char_boundary(line.len().min(at + 240));
-                let len = span.end.min(end) - at;
                 let shown = line[start..end].to_owned();
-                let text = StyledText::new(shown.clone()).with_highlights((len > 0).then_some((
-                    at - start..at - start + len,
-                    HighlightStyle {
-                        background_color: Some(rgb(0x65502b).into()),
-                        color: Some(rgb(0xffdf8c).into()),
-                        ..Default::default()
-                    },
-                )));
+                let mut highlights = Vec::new();
+                let from = if hit.first.end > start {
+                    0
+                } else {
+                    1 + hit.more.partition_point(|m| m.end as usize <= start)
+                };
+                for n in from..=hit.more.len() {
+                    let span = hit.span(n);
+                    if span.start >= end {
+                        break;
+                    }
+                    if span.is_empty() {
+                        continue;
+                    }
+                    let accent = index == self.selected && n == active && !hit.more.is_empty();
+                    highlights.push((
+                        span.start.max(start) - start..span.end.min(end) - start,
+                        HighlightStyle {
+                            background_color: Some(
+                                rgb(if accent { 0xffdf8c } else { 0x65502b }).into(),
+                            ),
+                            color: Some(rgb(if accent { 0x241900 } else { 0xffdf8c }).into()),
+                            ..Default::default()
+                        },
+                    ));
+                }
+                let text = StyledText::new(shown.clone()).with_highlights(highlights);
                 div()
                     .id(("match", index))
                     .role(Role::ListBoxOption)
@@ -411,7 +592,7 @@ impl Find {
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .when(index == self.selected, |s| s.bg(rgb(ui.selected)))
                     .when(self.scope != Scope::Current, |row| {
-                        let label = &self.sources[snap.source].label;
+                        let label = &snap.source.label;
                         row.aria_description(label.clone()).child(
                             div()
                                 .w(px(154.))
@@ -434,6 +615,8 @@ impl Find {
                     .on_click(cx.listener(move |tabs, _, _, cx| {
                         if let Some(Panel::Find(f)) = &mut tabs.panel {
                             f.selected = index;
+                            f.occurrence = 0;
+                            f.navigated = true;
                             f.notice = Notice::Shortcuts;
                             cx.notify();
                         }
@@ -445,15 +628,26 @@ impl Find {
     pub(super) fn render(&self, tabs: &Tabs, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let watching = self.selected_row().map_or(watching, |(s, _, _)| s.watching);
-        let count = if self.hits.is_empty() && !matches!(self.notice, Notice::Shortcuts) {
-            String::new()
-        } else if self.hits.is_empty() {
-            tr("No matches").to_owned()
-        } else if self.options.quick_select {
-            format!("{} / {}", self.selected + 1, self.hits.len())
-        } else {
-            msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
-        };
+        let busy = self.loading || self.searched < self.snapshots.len();
+        let mut count =
+            if self.hits.is_empty() && (busy || !matches!(self.notice, Notice::Shortcuts)) {
+                String::new()
+            } else if self.hits.is_empty() {
+                tr("No matches").to_owned()
+            } else if self.options.quick_select {
+                format!("{} / {}", self.selected + 1, self.hits.len())
+            } else {
+                msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
+            };
+        if let Some((_, hit)) = self.hits.get(self.selected)
+            && !hit.more.is_empty()
+        {
+            count.push_str(&format!(
+                "  ·  F3  {} / {}",
+                self.occurrence + 1,
+                hit.more.len() + 1
+            ));
+        }
         let footer = cx
             .global::<crate::theme::Preferences>()
             .status_bar(div())
@@ -462,6 +656,11 @@ impl Find {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
             Notice::Status(text) => footer.child(*text),
+            Notice::Shortcuts if busy => footer.child(tr(if self.loading {
+                "Reading terminal history…"
+            } else {
+                "Searching…"
+            })),
             Notice::Shortcuts => footer.child(tr(if self.options.quick_select && self.chat {
                 "URLs, paths and commit IDs   ·   Up/Down   Select     Enter   Copy     Esc   Return to Chat"
             } else if self.options.quick_select {
@@ -718,7 +917,9 @@ impl Tabs {
             unavailable: Vec::new(),
             _subscription: subscription,
             load: None,
-            snapshots: Arc::default(),
+            snapshots: Vec::new(),
+            loading: false,
+            searched: 0,
             options: Options {
                 quick_select,
                 ..Default::default()
@@ -727,6 +928,8 @@ impl Tabs {
             query: String::new(),
             hits: vec![],
             selected: 0,
+            occurrence: 0,
+            navigated: false,
             scroll: Default::default(),
             notice: Notice::Shortcuts,
         };
@@ -774,6 +977,14 @@ impl Tabs {
             cx.stop_propagation();
             return;
         }
+        if k.key == "f3"
+            && (k.modifiers == Modifiers::default() || k.modifiers == Modifiers::shift())
+        {
+            f.step(k.modifiers.shift, true);
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
         if k.modifiers != Modifiers::default() {
             return;
         }
@@ -781,14 +992,7 @@ impl Tabs {
             "escape" => self.show(window, cx),
             "f5" if !f.chat && !event.is_held => f.reload(cx),
             "up" | "down" if !f.hits.is_empty() => {
-                let n = f.hits.len();
-                f.selected = if k.key == "up" {
-                    (f.selected + n - 1) % n
-                } else {
-                    (f.selected + 1) % n
-                };
-                f.scroll.scroll_to_item(f.selected, ScrollStrategy::Center);
-                f.notice = Notice::Shortcuts;
+                f.step(k.key == "up", false);
                 cx.notify();
             }
             "enter" => {
@@ -799,10 +1003,12 @@ impl Tabs {
                 if f.options.quick_select || f.chat {
                     return f.copy(cx);
                 }
-                let Some((source, snapshot, (i, _))) = f.selected_row() else {
+                let Some((source, snapshot, hit)) = f.selected_row() else {
                     return;
                 };
-                let key = source.key;
+                let Some(key) = source.key else {
+                    return;
+                };
                 let Some((_, page)) = self.pages.iter().find(|(k, _)| *k == key) else {
                     return;
                 };
@@ -810,8 +1016,7 @@ impl Tabs {
                 if page.view.watching() {
                     return;
                 }
-                let i = *i;
-                let delta = snapshot.lines[i].0.saturating_sub(snapshot.offset);
+                let delta = snapshot.jump_delta(hit.line, hit.span(f.occurrence).start);
                 let result = page.view.jump(delta, snapshot.seq);
                 let rx = match result {
                     Ok(rx) => rx,
@@ -824,6 +1029,12 @@ impl Tabs {
                 let Some(Panel::Find(mut find)) = self.panel.take() else {
                     unreachable!()
                 };
+                // No further stream updates can be delivered while the panel
+                // is off screen. Keep the snapshot for a failed jump and F5.
+                find.load = None;
+                find.search = None;
+                find.loading = false;
+                find.searched = find.snapshots.len();
                 self.present(Panel::Busy, window, cx);
                 cx.spawn_in(window, async move |this, cx| {
                     let reply = rx.recv().await.unwrap_or_else(|_| {
@@ -881,6 +1092,7 @@ mod tests {
         let snapshot = Transcript {
             seq: 1,
             offset: 0,
+            wraps: vec![],
             lines: vec![
                 (1, "abc1234 /tmp/file.txt:23:5 src/main.rs".into()),
                 (
@@ -896,7 +1108,7 @@ mod tests {
         let hits = pattern_hits(&snapshot, "", options).unwrap();
         let items: Vec<_> = hits
             .into_iter()
-            .map(|(i, span)| (i, &snapshot.lines[i].1[span]))
+            .map(|hit| (hit.line, &snapshot.lines[hit.line].1[hit.first]))
             .collect();
         assert_eq!(
             items,
@@ -919,8 +1131,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(filtered.len(), 1);
-        let (i, span) = &filtered[0];
-        assert_eq!(&snapshot.lines[*i].1[span.clone()], "src/main.rs");
+        let hit = &filtered[0];
+        assert_eq!(
+            &snapshot.lines[hit.line].1[hit.first.clone()],
+            "src/main.rs"
+        );
     }
 
     #[test]
@@ -928,6 +1143,7 @@ mod tests {
         let snapshot = Transcript {
             seq: 1,
             offset: 0,
+            wraps: vec![],
             lines: vec![(1, "中文K.42".into()), (0, "Ka".into())],
         };
         let options = Options {
@@ -935,14 +1151,33 @@ mod tests {
             ..Options::default()
         };
         let hits = pattern_hits(&snapshot, "k.", options).unwrap();
-        assert_eq!(hits, [(0, 6..10)]);
+        assert_eq!(hits, [Hit::new(0, 6..10)]);
     }
 
     #[test]
-    fn regex_returns_first_span_per_nonempty_line_newest_first() {
+    fn jump_uses_actual_wrap_boundaries_after_wide_and_combining_glyphs() {
+        let snapshot = Transcript {
+            seq: 1,
+            offset: 1,
+            wraps: vec![(0, 4), (1, 5), (1, 13), (2, 5)],
+            lines: vec![
+                (6, "abcdxx".into()),
+                (4, "abcde中e\u{301}xx中".into()),
+                (1, "abcde中".into()),
+            ],
+        };
+        let hits = pattern_hits(&snapshot, "中", Options::default()).unwrap();
+        assert_eq!(snapshot.jump_delta(hits[0].line, hits[0].first.start), -1);
+        assert_eq!(snapshot.jump_delta(hits[1].line, hits[1].first.start), 2);
+        assert_eq!(snapshot.jump_delta(hits[1].line, hits[1].span(1).start), 1);
+    }
+
+    #[test]
+    fn regex_groups_all_occurrences_by_nonempty_line_newest_first() {
         let snapshot = Transcript {
             seq: 1,
             offset: 0,
+            wraps: vec![],
             lines: vec![
                 (2, "日志1和2".into()),
                 (1, String::new()),
@@ -954,9 +1189,13 @@ mod tests {
             ..Options::default()
         };
         let hits = pattern_hits(&snapshot, r"\d+", options).unwrap();
-        assert_eq!(hits, [(2, 6..9), (0, 6..7)]);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0], Hit::new(2, 6..9));
+        assert_eq!(hits[1].line, 0);
+        assert_eq!(hits[1].span(0), 6..7);
+        assert_eq!(hits[1].span(1), 10..11);
         let ends = pattern_hits(&snapshot, "$", options).unwrap();
-        assert_eq!(ends, [(2, 9..9), (0, 11..11)]);
+        assert_eq!(ends, [Hit::new(2, 9..9), Hit::new(0, 11..11)]);
         assert!(pattern_hits(&snapshot, "[", options).is_err());
     }
 }

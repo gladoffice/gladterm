@@ -136,6 +136,87 @@ fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools
 }
 
 #[test]
+fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
+    use std::process::Stdio;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-qb", "main"]);
+    // Put the merge at the bottom of the first page. Fast-import creates the
+    // real object graph with a single subprocess, even on a slow test host.
+    let mut import = Command::new("git")
+        .current_dir(root)
+        .env_clear()
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["fast-import", "--quiet"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = import.stdin.take().unwrap();
+    for i in 1..=203 {
+        let branch = if i == 3 { "topic" } else { "main" };
+        writeln!(input, "commit refs/heads/{branch}\nmark :{i}\ncommitter Demo <demo@example.org> 1700000000 +0000\ndata 4\n{i:04}").unwrap();
+        match i {
+            3 => writeln!(input, "from :1\nM 100644 inline topic.txt\ndata 4\nword").unwrap(),
+            4 => writeln!(
+                input,
+                "from :2\nmerge :3\nM 100644 inline topic.txt\ndata 4\nword"
+            )
+            .unwrap(),
+            _ => {}
+        }
+        writeln!(input).unwrap();
+    }
+    drop(input);
+    assert!(import.wait().unwrap().success());
+    run_git(root, &["tag", "test-release"]);
+    let first = load_view(root, None, View::History).unwrap();
+    assert_eq!(first.rows.len(), 200);
+    let history = first.history.unwrap();
+    assert!(history.graph[0].refs.contains("HEAD"));
+    assert!(history.graph[0].refs.contains("refs/tags/test-release"));
+    assert_eq!(history.graph[199].parents, 3);
+    let merge = &first.rows[199];
+    assert_eq!(merge.text, "0004");
+    let patch = load_view(root, None, View::Diff(merge.commit.clone())).unwrap();
+    let info = patch.patch.unwrap();
+    assert!(info.message.contains("0004"));
+    assert_eq!(info.files[0].path, "topic.txt");
+    assert_eq!(info.files[0].status, 'A');
+    assert!(
+        patch.rows[info.files[0].row]
+            .text
+            .starts_with("diff --git ")
+    );
+    assert!(patch.rows.iter().any(|row| row.text == "+word"));
+    let next = git::next_page(root, None, history.next.unwrap()).unwrap();
+    assert_eq!(next.rows.len(), 3);
+    let graph = next.history.unwrap();
+    assert_eq!(graph.graph[0].incoming, 3);
+    assert_eq!(graph.graph[2].parents, 0);
+    assert!(graph.next.is_none());
+}
+
+#[test]
+fn changes_keep_renames_and_patch_offsets_for_paths_with_spaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    fs::write(root.join("a file"), "before\n").unwrap();
+    fs::write(root.join("another"), "original\n").unwrap();
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "original"]);
+    run_git(root, &["mv", "a file", "renamed file"]);
+    fs::write(root.join("another"), "edited\n").unwrap();
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    let files = doc.patch.unwrap().files;
+    assert_eq!(files.len(), 2);
+    let rename = files.iter().find(|f| f.status == 'R').unwrap();
+    assert!(rename.path.contains("renamed file"));
+    assert!(doc.rows[rename.row].text.ends_with("b/renamed file"));
+}
+
+#[test]
 fn history_lists_commits_dated_after_the_year_9999() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -501,7 +582,8 @@ fn files_footer_shows_permissions_and_sizes_without_counting_directory_contents(
     fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
     let rows = load_dir(dir.path()).unwrap();
     let folder = rows[0].details.unwrap();
-    let sample = rows[1].details.unwrap();
+    assert!(rows[1].details.is_none());
+    let sample = rows[1].fetch_details().unwrap();
     assert_eq!(folder.permissions(), "drwxr-x--T  1750");
     assert_eq!(folder.size(), None);
     assert_eq!(sample.permissions(), "-rw-r-----  0640");
@@ -512,4 +594,58 @@ fn files_footer_shows_permissions_and_sizes_without_counting_directory_contents(
         .unwrap();
     let saved = save(dir.path(), &file, &source, b"saved").unwrap();
     assert_eq!(saved.details().size().as_deref(), Some("5 B"));
+}
+
+#[test]
+fn directory_preview_is_followed_by_all_files_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for number in (0..2200).rev() {
+        fs::File::create(root.join(format!("{number:04}"))).unwrap();
+    }
+    let mut shown = false;
+    let entries = list_directory(root, |first| {
+        assert!(!first.is_empty() && first.len() < 2200);
+        assert!(first.windows(2).all(|pair| pair[0].path < pair[1].path));
+        shown = true;
+    })
+    .unwrap();
+    assert!(shown);
+    assert_eq!(entries.len(), 2200);
+    for (number, entry) in entries.iter().enumerate() {
+        assert_eq!(entry.path, root.join(format!("{number:04}")));
+        assert!(entry.details.is_none());
+    }
+    let last = entries.last().unwrap();
+    fs::write(&last.path, b"updated").unwrap();
+    assert_eq!(last.fetch_details().unwrap().bytes, Some(7));
+}
+
+#[test]
+fn an_open_document_tracks_renames_and_detects_same_size_replacements() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("original.txt");
+    let renamed = root.join("renamed.txt");
+    fs::write(&path, "original").unwrap();
+    let source = load_view(root, Some(&path), View::Code)
+        .unwrap()
+        .source
+        .unwrap();
+    fs::rename(&path, &renamed).unwrap();
+    assert!(!source.changed_on_disk(root, &renamed));
+    fs::write(&path, "external").unwrap();
+    fs::rename(&path, &renamed).unwrap();
+    assert!(source.changed_on_disk(root, &renamed));
+    assert!(
+        save_text(
+            root,
+            &renamed,
+            &source,
+            Rope::from("edited"),
+            source.encoding
+        )
+        .is_err()
+    );
+    assert_eq!(fs::read_to_string(&renamed).unwrap(), "external");
 }

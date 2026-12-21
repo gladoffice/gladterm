@@ -1,5 +1,17 @@
 //! History, commit patches and working changes share a dock and a path selection.
 use super::*;
+use data::git::{self as log, History, Node, Patch};
+use gpui::{Bounds, PathBuilder, ScrollStrategy, canvas, fill, point, size};
+
+#[derive(Default)]
+pub(super) struct Panel {
+    back: Option<Box<Preview>>,
+    selected: Option<String>,
+    loading: Option<Task<()>>,
+    failure: Option<String>,
+    pub(super) files: bool,
+    pub(super) split: bool,
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -24,6 +36,7 @@ impl Views {
             self.git = Mode::History;
         }
         self.pages.remove(&Kind::Git);
+        self.git_panel = Panel::default();
     }
 
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -31,19 +44,24 @@ impl Views {
         for (label, mode) in [("History", Mode::History), ("Worktree", Mode::Worktree)] {
             modes = modes.child(button(ui, label, self.git == mode).on_click(cx.listener(
                 move |views, _, _, cx| {
-                    views.git = mode.clone();
-                    views.refresh(Kind::Git, cx);
+                    views.change_git_view(mode.clone(), cx);
                 },
             )));
         }
 
         let mut scope = div().flex().gap_1().pl_2();
         for (label, file) in [("Project", false), ("File", true)] {
-            if !file || self.file.is_some() {
+            if !file
+                || self
+                    .file
+                    .as_ref()
+                    .is_some_and(|p| p.starts_with(&self.root))
+            {
                 scope = scope.child(button(ui, label, self.file_scope == file).on_click(
                     cx.listener(move |views, _, _, cx| {
                         if views.file_scope != file {
                             views.file_scope = file;
+                            views.git_panel = Panel::default();
                             views.refresh(Kind::Git, cx);
                         }
                     }),
@@ -63,12 +81,17 @@ impl Views {
             .child(modes)
             .child(scope);
         if let Mode::Commit(id) = &self.git {
+            let hash = id.clone();
             bar = bar.child(
                 div()
                     .id("git-commit")
                     .flex_none()
                     .px_1()
-                    .tooltip(tip(id.clone()))
+                    .tooltip(tip(format!("{}  ·  {}", tr("Copy"), id)))
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(hash.clone()))
+                    })
                     .font(crate::fonts::Face::Terminal.current(cx))
                     .text_size(crate::theme::terminal_text(cx))
                     .line_height(crate::theme::terminal_text(cx) + px(5.))
@@ -88,52 +111,512 @@ impl Views {
                 .child(filename(path)),
         )
         .child(
-            button(ui, "Refresh", false)
-                .on_click(cx.listener(|views, _, _, cx| views.refresh(Kind::Git, cx))),
+            button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
+                views.git_panel = Panel::default();
+                views.refresh(Kind::Git, cx);
+            })),
         )
     }
 
-    pub(super) fn commit_row(
+    fn change_git_view(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        self.git_panel.loading = None;
+        self.git_panel.files = false;
+        if self.git == Mode::History
+            && mode != Mode::History
+            && let Some(Load::Ready(Page::Preview(page))) = self.pages.remove(&Kind::Git)
+        {
+            self.git_panel.back = Some(page);
+        }
+        self.git = mode;
+        if self.git == Mode::History {
+            if let Some(page) = self.git_panel.back.take() {
+                self.pages
+                    .insert(Kind::Git, Load::Ready(Page::Preview(page)));
+                cx.notify();
+                return;
+            }
+            self.git_panel = Panel::default();
+        }
+        self.refresh(Kind::Git, cx);
+    }
+
+    fn extend_history(&mut self, cursor: log::Cursor, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        let file = self.file.clone().filter(|_| self.file_scope);
+        let cancel = process::CancelOnDrop::default();
+        let flag = cancel.flag();
+        let job = cx.background_spawn(async move {
+            process::cancelable(flag, || log::next_page(&root, file.as_deref(), cursor))
+        });
+        self.git_panel.loading = Some(cx.spawn(async move |this, cx| {
+            let _cancel = cancel;
+            let result = job.await;
+            let _ = this.update(cx, |views, cx| {
+                views.git_panel.loading = None;
+                if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&Kind::Git)
+                    && let Some(history) = &mut page.doc.history
+                {
+                    match result {
+                        Ok(next) => {
+                            let next_graph = next.history.expect("Git history has graph rows");
+                            history.next = next_graph.next;
+                            history.columns = history.columns.max(next_graph.columns);
+                            history.graph.extend(next_graph.graph);
+                            page.doc.rows.extend(next.rows);
+                            page.doc.truncated |= next.truncated;
+                        }
+                        Err(error) => {
+                            history.next = None;
+                            views.git_panel.failure = Some(error);
+                        }
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    pub(super) fn history_list(
         &self,
-        item: Stateful<Div>,
+        pane: Div,
+        page: &Preview,
+        history: &History,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Div {
+        if page.doc.rows.is_empty() {
+            return pane.child(note(ui, tr("No commits for this selection.")));
+        }
+        let count = page.doc.rows.len();
+        let list = uniform_list(
+            "git-log",
+            count,
+            cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                    return Vec::new();
+                };
+                let Some(history) = &page.doc.history else {
+                    return Vec::new();
+                };
+                let near_end = range.end.saturating_add(12) >= count;
+                let rows = range
+                    .map(|index| views.commit_row(index, &page.doc.rows[index], history, ui, cx))
+                    .collect();
+                if near_end
+                    && views.git_panel.loading.is_none()
+                    && let Some(cursor) = &history.next
+                {
+                    views.extend_history(cursor.clone(), cx);
+                }
+                rows
+            }),
+        )
+        .track_scroll(&page.scroll)
+        .flex_1()
+        .min_h_0();
+        let mut footer = status_bar(ui, cx).text_color(rgb(ui.muted));
+        if let Some(error) = &self.git_panel.failure {
+            footer = footer
+                .child(
+                    button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
+                        views.change_git_view(Mode::History, cx);
+                    })),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_color(rgb(ui.warning))
+                        .child(error.clone()),
+                );
+        } else {
+            let hint = if self.git_panel.loading.is_some() {
+                tr("Loading…")
+            } else {
+                tr("Select a commit for its diff")
+            };
+            footer = footer
+                .child(div().flex_1().truncate().child(hint))
+                .child(format!(
+                    "{count}{}",
+                    if history.next.is_some() { "+" } else { "" }
+                ));
+        }
+        pane.child(list)
+            .children(crate::scrollbar::vertical(&page.scroll, cx))
+            .child(footer)
+    }
+
+    fn commit_row(
+        &self,
+        index: usize,
         row: &Row,
-        commit: &str,
+        history: &History,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let commit = commit.to_owned();
+        let commit = row
+            .commit
+            .clone()
+            .expect("Git history contains commit hashes");
+        let node = &history.graph[index];
+        let badge = reference(&node.refs);
         let metadata = StyledText::new(row.metadata.clone())
             .with_highlights([(0..8, Hsla::from(rgb(ui.link)).into())]);
-        item.tooltip(tip(row.text.clone()))
-            .h(
-                (crate::theme::pane_text(cx) + crate::theme::terminal_text(cx) + px(14.))
-                    .max(px(52.)),
-            )
+        let mut subject = div().flex().min_w_0().items_center().gap_1();
+        if let Some((label, color)) = badge {
+            let tint = lane_color(color, ui);
+            subject = subject.child(
+                div()
+                    .max_w(gpui::relative(0.42))
+                    .rounded_sm()
+                    .px_1()
+                    .truncate()
+                    .bg(rgb(Color(ui.field).mix(Color(tint), 14).0))
+                    .text_color(rgb(tint))
+                    .child(label),
+            );
+        }
+        let height =
+            (crate::theme::pane_text(cx) + crate::theme::terminal_text(cx) + px(14.)).max(px(52.));
+        let tip_text = format!("{}\n{}\n{}", row.text, row.metadata, node.refs)
+            .trim_end()
+            .to_owned();
+        div()
+            .id(("git-history", index))
+            .flex()
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .tooltip(tip(tip_text))
+            .h(height)
             .w_full()
-            .flex_col()
-            .justify_center()
-            .px_3()
-            .border_b_1()
-            .border_color(rgb(ui.border))
+            .items_center()
+            .pr_3()
+            .when(self.git_panel.selected.as_ref() == Some(&commit), |item| {
+                item.bg(rgb(ui.selected))
+            })
             .hover(move |s| s.bg(rgb(ui.hover)))
+            .child(graph(node, history.columns, ui))
             .child(
                 div()
-                    .truncate()
-                    .text_size(crate::theme::pane_text(cx))
-                    .child(row.text.clone()),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .font(crate::fonts::Face::Terminal.current(cx))
-                    .text_size(crate::theme::terminal_text(cx))
-                    .line_height(crate::theme::terminal_text(cx) + px(5.))
-                    .text_color(rgb(ui.muted))
-                    .child(metadata),
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .h_full()
+                    .border_b_1()
+                    .border_color(rgb(ui.border))
+                    .child(
+                        subject.child(div().flex_1().min_w_0().truncate().child(row.text.clone())),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font(crate::fonts::Face::Terminal.current(cx))
+                            .text_size(crate::theme::terminal_text(cx))
+                            .line_height(crate::theme::terminal_text(cx) + px(5.))
+                            .text_color(rgb(ui.muted))
+                            .child(metadata),
+                    ),
             )
             .on_click(cx.listener(move |views, _, _, cx| {
-                views.git = Mode::Commit(commit.clone());
-                views.refresh(Kind::Git, cx);
+                views.git_panel.selected = Some(commit.clone());
+                views.change_git_view(Mode::Commit(commit.clone()), cx);
             }))
     }
+
+    pub(super) fn split_patch(
+        &self,
+        patch: &Patch,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> gpui::UniformList {
+        use self::log::SplitLine;
+        uniform_list(
+            "git-split",
+            patch.split.len(),
+            cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                    return Vec::new();
+                };
+                let Some(patch) = &page.doc.patch else {
+                    return Vec::new();
+                };
+                let line = |index| views.page_row(Kind::Git, index, page, ui, cx);
+                range
+                    .map(|index| {
+                        let item = div().id(("git-pair", index)).flex().w_full();
+                        match patch.split[index] {
+                            SplitLine::Header(i) => item.child(line(i)),
+                            SplitLine::Sides(pair) => {
+                                item.children(pair.into_iter().enumerate().map(|(side, source)| {
+                                    div()
+                                        .id(("side", side))
+                                        .min_w_0()
+                                        .flex_1()
+                                        .overflow_hidden()
+                                        .when(side == 0, |s| {
+                                            s.border_r_1().border_color(rgb(ui.border))
+                                        })
+                                        .children(source.map(line))
+                                }))
+                            }
+                        }
+                    })
+                    .collect()
+            }),
+        )
+    }
+
+    pub(super) fn diff_toggle(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let toggle = if self.git_panel.split {
+            browser::tool("Unified diff", crate::icon!("rows-2", 16.), ui)
+        } else {
+            browser::tool("Side-by-side diff", crate::icon!("columns-2", 16.), ui)
+        };
+        toggle
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|views, _, _, cx| {
+                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&Kind::Git) else {
+                    return;
+                };
+                let Some(patch) = &page.doc.patch else { return };
+                // Anchor the new layout to the first visible original patch line.
+                let current = {
+                    let scroll = page.scroll.0.borrow();
+                    scroll.last_item_size.map_or(0, |sz| {
+                        (-scroll.base_handle.offset().y / sz.item.height) as usize
+                    })
+                };
+                let target = if views.git_panel.split {
+                    patch.split.get(current).map_or(0, |row| row.first())
+                } else {
+                    patch.split_index(current)
+                };
+                views.git_panel.split = !views.git_panel.split;
+                page.scroll
+                    .scroll_to_item_strict(target, ScrollStrategy::Top);
+                cx.notify();
+            }))
+    }
+
+    pub(super) fn changed_files_button(
+        &self,
+        patch: &Patch,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id("git-files")
+            .cursor_pointer()
+            .text_color(rgb(ui.link))
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .px_1()
+            .rounded_sm()
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|views, _, _, cx| {
+                views.git_panel.files = !views.git_panel.files;
+                cx.notify();
+            }))
+            .child(if self.git_panel.files {
+                tr("Back").to_owned()
+            } else {
+                format!("{} ({})", tr("File changes"), patch.files.len())
+            })
+    }
+
+    pub(super) fn changed_files(
+        &self,
+        pane: Div,
+        patch: &Patch,
+        page: &Preview,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Div {
+        let mut content = div()
+            .id("git-changes")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px_2()
+            .py_1();
+        if !patch.message.is_empty() {
+            content = content.child(
+                div()
+                    .whitespace_normal()
+                    .mb_2()
+                    .child(patch.message.clone()),
+            );
+        }
+        for change in &patch.files {
+            let line = if self.git_panel.split {
+                patch.split_index(change.row)
+            } else {
+                change.row
+            };
+            let scroll = page.scroll.clone();
+            let tone = match change.status {
+                'A' => lane_color(2, ui),
+                'D' => ui.error,
+                'R' => lane_color(1, ui),
+                _ => ui.link,
+            };
+            content = content.child(
+                div()
+                    .id(("git-file", line))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .py_1()
+                    .px_1()
+                    .rounded_sm()
+                    .hover(move |s| s.bg(rgb(ui.hover)))
+                    .tooltip(tip(match &change.previous_path {
+                        Some(old) => format!("{old}\n{}", change.path),
+                        None => change.path.clone(),
+                    }))
+                    .child(div().text_color(rgb(tone)).child(change.status.to_string()))
+                    .when_some(change.previous_path.as_ref(), |row, old| {
+                        row.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(rgb(ui.muted))
+                                .child(old.clone()),
+                        )
+                        .child(crate::icon!("arrow-right", 14.).text_color(rgb(ui.muted)))
+                    })
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .child(change.path.clone()),
+                    )
+                    .when_some(change.path_in_project.clone(), |row, path| {
+                        row.child(
+                            browser::tool(Related::LABEL, crate::icon!("bot", 16.), ui).on_click(
+                                cx.listener(move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(Related(path.clone()));
+                                }),
+                            ),
+                        )
+                    })
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |views, _, _, cx| {
+                        views.git_panel.files = false;
+                        scroll.scroll_to_item_strict(line, ScrollStrategy::Top);
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut footer = status_bar(ui, cx);
+        if !page.doc.rows.is_empty() {
+            footer = footer.child(self.changed_files_button(patch, ui, cx));
+        }
+        if page.doc.truncated {
+            footer = footer.child(
+                div()
+                    .text_color(rgb(ui.warning))
+                    .child(tr("Partial preview  ·  ")),
+            );
+        }
+        pane.child(content).child(footer)
+    }
+}
+
+fn reference(refs: &str) -> Option<(String, usize)> {
+    let first = refs.split(", ").next().filter(|s| !s.is_empty())?;
+    let (label, tone) = if let Some(branch) = first.strip_prefix("HEAD -> refs/heads/") {
+        (format!("HEAD · {branch}"), 0)
+    } else if let Some(branch) = first.strip_prefix("refs/heads/") {
+        (branch.to_owned(), 2)
+    } else if let Some(tag) = first.strip_prefix("tag: refs/tags/") {
+        (format!("tag: {tag}"), 3)
+    } else if let Some(branch) = first.strip_prefix("refs/remotes/") {
+        (branch.to_owned(), 1)
+    } else {
+        (first.to_owned(), 0)
+    };
+    Some((label, tone))
+}
+
+fn lane_color(lane: usize, ui: UiColors) -> u32 {
+    if Color(ui.field).is_light() {
+        [
+            0x1664b5, 0x8442b0, 0x107448, 0x995018, 0xbc365d, 0x076974, 0x6d56ab, 0x963c1e,
+        ][lane]
+    } else {
+        [
+            0x70b6ff, 0xd1a1ff, 0x58d9a1, 0xffbb70, 0xff8bab, 0x5cdbeb, 0xb2b0ff, 0xff9771,
+        ][lane]
+    }
+}
+
+// Drop to a simple node list for unusually tangled histories. Drawing only
+// part of an eight-plus-lane merge would imply connections that don't exist.
+fn graph(node: &Node, columns: usize, ui: UiColors) -> impl IntoElement {
+    let (lane, incoming, parents, columns) = if columns > 8 {
+        (0, 0, 0, 1)
+    } else {
+        (node.lane, node.incoming, node.parents, columns)
+    };
+    let step = if columns > 5 { 10. } else { 14. };
+    let width = px(28. + step * (columns - 1) as f32);
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, w, _| {
+            let mid = bounds.center().y;
+            let x = |i: usize| bounds.left() + px(14. + step * i as f32);
+            for col in 0..columns {
+                let color = rgb(lane_color(col, ui));
+                if incoming & (1 << col) != 0 {
+                    let bottom = if col == lane { mid } else { bounds.bottom() };
+                    w.paint_quad(fill(
+                        Bounds::from_corners(
+                            point(x(col) - px(1.), bounds.top()),
+                            point(x(col) + px(1.), bottom),
+                        ),
+                        color,
+                    ));
+                }
+                if parents & (1 << col) != 0 {
+                    let mut path = PathBuilder::stroke(px(2.));
+                    path.move_to(point(x(lane), mid));
+                    let bend = mid + bounds.size.height / 4.;
+                    path.cubic_bezier_to(
+                        point(x(col), bounds.bottom()),
+                        point(x(lane), bend),
+                        point(x(col), bend),
+                    );
+                    if let Ok(path) = path.build() {
+                        let edge = if incoming & (1 << col) == 0 {
+                            col
+                        } else {
+                            lane
+                        };
+                        w.paint_path(path, rgb(lane_color(edge, ui)));
+                    }
+                }
+            }
+            let radius = if parents.count_ones() > 1 { 5. } else { 4. };
+            let dot = |r: f32| {
+                Bounds::new(
+                    point(x(lane) - px(r), mid - px(r)),
+                    size(px(2. * r), px(2. * r)),
+                )
+            };
+            w.paint_quad(fill(dot(radius + 1.5), rgb(ui.field)).corner_radii(px(radius + 1.5)));
+            w.paint_quad(fill(dot(radius), rgb(lane_color(lane, ui))).corner_radii(px(radius)));
+            if parents.count_ones() > 1 {
+                w.paint_quad(fill(dot(2.), rgb(ui.field)).corner_radii(px(2.)));
+            }
+        },
+    )
+    .w(width)
+    .h_full()
+    .flex_none()
 }

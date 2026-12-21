@@ -242,7 +242,7 @@ def main(name, binary, mode=None):
                     "approval",
                     lambda: (
                         state() == "approval"
-                        and terminal_active()
+                        and chat_active()
                         and "approval-fixture.txt" in raw()
                     ),
                     timeout=20,
@@ -254,11 +254,14 @@ def main(name, binary, mode=None):
                     state() == "approval"
                     and not (project / "approval-fixture.txt").exists()
                 )
-                click(200, 150)
+                click(200, 545)
                 x("key", "Escape")
                 wait("rejected", lambda: state() != "approval", timeout=12)
                 assert not (project / "approval-fixture.txt").exists()
-                print(name, "blocked stray Enter and rejected the write from Terminal.")
+                print(
+                    name,
+                    "blocked stray Enter and rejected the write in the original prompt inside Chat.",
+                )
                 return
             exercise(api, daemon, wid, name, project, fixture)
         except Exception:

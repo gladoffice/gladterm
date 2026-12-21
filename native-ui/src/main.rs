@@ -9,6 +9,7 @@ mod dock_plugin;
 mod feed;
 mod fonts;
 mod grid;
+mod history;
 mod i18n;
 mod icons;
 use i18n::tr;
@@ -22,6 +23,7 @@ mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 mod plugins;
+mod project_search;
 mod rules;
 mod spacing;
 
@@ -70,6 +72,7 @@ enum Projection {
 #[derive(Clone)]
 enum Handoff {
     Chat,
+    OriginalPrompt(bool),
     EventDraft,
     Terminal,
 
@@ -172,6 +175,9 @@ impl Client {
             self.unconfirmed = false;
         }
         self.mode = mode;
+        if let Some(chat) = &mut self.chat {
+            chat.reset_original();
+        }
         self.conversation.reset(cx);
         self.grid.reset();
         if self.can_focus_input(window, cx) {
@@ -271,6 +277,7 @@ impl Client {
         self.handoff = None;
         match next {
             Handoff::Chat => self.enable(window, cx),
+            Handoff::OriginalPrompt(open) => self.set_original(open, window, cx),
             Handoff::EventDraft => self.toggle_event_draft(window, cx),
             Handoff::Terminal => self.terminal(window, cx),
             Handoff::Tab(action) => cx.emit(action),
@@ -401,6 +408,7 @@ impl Client {
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
             || matches!(self.mode, Mode::Chat(Projection::Events { .. }))
+                && !self.original_visible()
                 && previous.terminal == frame.terminal
                 && previous.exit == frame.exit
                 && previous.cols == frame.cols
@@ -417,7 +425,7 @@ impl Client {
         }
         if self.active
             && self.ime.update_caret()
-            && matches!(self.mode, Mode::Terminal)
+            && (matches!(self.mode, Mode::Terminal) || self.original_active())
             && window.is_window_active()
             && self.frame.cursor != frame.cursor
         {
@@ -457,7 +465,7 @@ impl Client {
     ) {
         self.switch(
             Mode::Review {
-                target: None,
+                target: self.native_target().cloned(),
                 seq,
                 preview,
                 data,
@@ -639,6 +647,14 @@ impl Client {
             "f6" => self.keyboard_switch(Handoff::Chat, window, cx),
             "f5" if matches!(self.mode, Mode::Chat(_)) => self.enable(window, cx),
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            _ if self.original_active() => {
+                if self.accepts_grid_input()
+                    && self.grid.mark.is_empty()
+                    && self.focus.is_focused(window)
+                {
+                    return self.terminal_key(e, window, cx);
+                }
+            }
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
                 return self.terminal_key(e, window, cx);
@@ -666,7 +682,9 @@ impl Client {
                 cx,
             );
         }
-        if self.viewport == Some(dims) || !matches!(self.mode, Mode::Terminal) {
+        if self.viewport == Some(dims)
+            || !(matches!(self.mode, Mode::Terminal) || self.original_active())
+        {
             return;
         }
         match self.view.resize(dims.0, dims.1) {
@@ -745,7 +763,9 @@ impl Render for Client {
         };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
-            Some(Handoff::Chat) => "Finish composing or press Escape first.",
+            Some(Handoff::Chat | Handoff::OriginalPrompt(_)) => {
+                "Finish composing or press Escape first."
+            }
             Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
             Some(Handoff::EventDraft) => {
                 "Finish or cancel IME. Esc toggles the draft · F6 stays here."

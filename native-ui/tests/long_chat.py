@@ -18,8 +18,8 @@ from scrollbars import drag
 from sessions import close_window
 from workspace import title
 
-# Draw only the prompt. Capture all input, including stray approval keys, without
-# interpreting it. The test drives the real hook producer separately.
+# Capture all input, including stray approval keys. Echo typed letters so the
+# next paste can target the displayed revision. Never interpret a command.
 PTY = r"""
 import os, signal, tty
 
@@ -33,6 +33,8 @@ with open("received", "wb", buffering=0) as received:
     draw()
     while data := os.read(0, 4096):
         received.write(data)
+        if data.isalpha():
+            os.write(1, data)
 """
 
 

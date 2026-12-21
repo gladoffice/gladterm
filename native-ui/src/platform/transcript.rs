@@ -127,6 +127,18 @@ impl Claude {
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
+    let text = claude_text(row)?;
+    Some(if row["type"] == "user" {
+        Event::Submitted { text: Some(text) }
+    } else {
+        Event::Message {
+            id: offset.to_string(),
+            text,
+        }
+    })
+}
+
+pub(crate) fn claude_text(row: &serde_json::Value) -> Option<String> {
     if row["isMeta"] == true || row["isSidechain"] == true {
         return None;
     }
@@ -145,15 +157,5 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
             .collect::<Vec<_>>()
             .join("\n"),
     };
-    if text.is_empty() {
-        return None;
-    }
-    Some(if kind == "user" {
-        Event::Submitted { text: Some(text) }
-    } else {
-        Event::Message {
-            id: offset.to_string(),
-            text,
-        }
-    })
+    (!text.is_empty()).then_some(text)
 }

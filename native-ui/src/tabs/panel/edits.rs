@@ -13,6 +13,7 @@ type Continue = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
 
 pub(in crate::tabs) struct Unsaved {
     next: Continue,
+    pending: Vec<gpui::FocusHandle>,
     views: Entity<Views>,
     focus: usize,
     saving: Option<Subscription>,
@@ -34,25 +35,73 @@ impl Tabs {
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        let mut pending = self
+            .docks
+            .views
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .dirty_documents(cx)
+            .map(|(_, focus)| focus.clone())
+            .collect::<Vec<_>>();
+        pending.reverse();
+        self.prompt_document(pending, Box::new(next), w, cx);
+    }
+
+    pub(in crate::tabs) fn ask_save_document(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let document = self
+            .docks
+            .views
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .editor_focus(Kind::Editor)
+            .unwrap();
+        self.prompt_document(vec![document], Box::new(next), w, cx);
+    }
+
+    fn prompt_document(
+        &mut self,
+        mut pending: Vec<gpui::FocusHandle>,
+        next: Continue,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let views = self.docks.views.clone().unwrap();
-        if views.read(cx).editor_composing(cx) {
-            self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+        // Keep discarded buffers intact until any later session prompt is
+        // accepted. Esc at any point returns to the editor without losing them.
+        while let Some(document) = pending.pop() {
+            if views.read(cx).editor_composing(cx) {
+                self.open_tool(Item::Builtin(Kind::Editor), w, cx);
+                return;
+            }
+            views.update(cx, |v, cx| v.select_buffer(&document, cx));
+            if !views.read(cx).current_protected(cx) {
+                continue;
+            }
+            let saving = views.read(cx).current_saving();
+            self.present(
+                Panel::Unsaved(Unsaved {
+                    pending,
+                    next,
+                    views,
+                    focus: 2,
+                    saving: None,
+                }),
+                w,
+                cx,
+            );
+            if saving {
+                self.resolve_edits(2, w, cx);
+            }
             return;
         }
-        let saving = views.read(cx).editor_saving();
-        self.present(
-            Panel::Unsaved(Unsaved {
-                next: Box::new(next),
-                views,
-                focus: 2,
-                saving: None,
-            }),
-            w,
-            cx,
-        );
-        if saving {
-            self.resolve_edits(2, w, cx);
-        }
+        next(self, w, cx);
     }
 
     pub(super) fn resolve_edits(&mut self, action: usize, w: &mut Window, cx: &mut Context<Self>) {
@@ -68,12 +117,12 @@ impl Tabs {
         }
         if action == 2 {
             prompt.saving = Some(cx.observe_in(&prompt.views, w, |tabs, views, w, cx| {
-                if views.read(cx).editor_saving() {
+                if views.read(cx).current_saving() {
                     return;
                 }
                 if let Some(Panel::Unsaved(prompt)) = &mut tabs.panel {
                     prompt.saving = None;
-                    if views.read(cx).editor_protected(cx) {
+                    if views.read(cx).current_protected(cx) {
                         cx.notify();
                     } else {
                         tabs.continue_close(w, cx);
@@ -89,7 +138,7 @@ impl Tabs {
 
     fn continue_close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(Panel::Unsaved(prompt)) = self.panel.take() {
-            (prompt.next)(self, w, cx);
+            self.prompt_document(prompt.pending, prompt.next, w, cx);
         }
     }
 

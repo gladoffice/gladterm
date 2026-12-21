@@ -68,10 +68,11 @@ cargo build --release --locked
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
+| Ctrl+Alt+F | 按文件名、文件内容或本机AI对话[搜索项目](docs/guide/workspace.md#search-a-project)。 |
 | Ctrl+Shift+F | 在终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-点击放大镜打开**标签页搜索**，没有标签页时则打开**命令**。悬停可选择**标签页搜索**、**终端搜索**、**命令**或**帮助**。在面板中按**Ctrl+Tab**依次切换可用分区，按**Tab**在两种搜索间切换并保留关键词。标签页搜索可匹配标题和PTY序号。按**Alt+2**可用同一关键词查找本窗口各终端保留的输出。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）或指定终端（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
+点击放大镜打开**标签页搜索**，没有标签页时则打开**命令**。悬停可选择**标签页搜索**、**终端搜索**、**项目搜索**、**命令**或**帮助**。在面板中按**Ctrl+Tab**依次切换可用分区，按**Tab**在标签页和终端搜索间切换并保留关键词。标签页搜索可匹配标题和PTY序号。按**Alt+2**可用同一关键词查找本窗口各终端保留的输出。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
 拖动标签页可连同其中的窗格一起调整顺序。拖动时，顶栏标签页旁的三个按钮会变成**拖放到新窗口**区域。把顶栏标签页拖到这里可[移走整组分屏](docs/guide/workspace.md#move-work-to-another-window)。拖动窗格标题、终端手柄或固定栏页签时只移走该视图。Shell会继续运行，编辑器里未保存的内容会随之移到新窗口。每个窗口都有独立的标签页、分屏和固定栏。只有主窗口会保存下次启动的布局。
 
@@ -110,7 +111,7 @@ cargo build --release --locked
 
 拖动右侧滚动条即可浏览长输出。在**设置→外观→垂直滚动条**中可以将其隐藏。
 
-在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。右键单击文件或文件夹，选择**重命名…**即可更名。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。文本编辑器可以编辑内存容得下的大文件。按**Ctrl+End**可跳到文件末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
+在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。右键单击文件或文件夹，选择**重命名…**即可更名。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。文本编辑器可以编辑内存容得下的大文件。按**Ctrl+End**可跳到文件末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
@@ -148,6 +149,8 @@ cargo build --release --locked
 
 在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
+在Claude Code或Codex的对话中，点[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)即可在对话下方操作正在运行的CLI。点**显示输入区**即可回到草稿。
+
 在Claude Code对话中，输入`/mo`后按**Tab**在本地补全`/model`，再按**Enter**打开Claude的模型选择器。点击[终端建议](docs/agents.md#native-commands-in-chat)可查看原程序的完整候选列表。在Codex对话中，按**Tab**打开原生补全。点击**添加到对话**会把终端中可识别的单行草稿追加到对话草稿末尾并清空原稿，不会发送。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 
 | 程序 | 新建标签页 | 新建窗口 |
@@ -166,6 +169,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点**复制代码**只得到代码。超过8列或含链接、图片、HTML的表格保留文本布局。
 - Codex、Claude Code和ACP的[工具卡片](docs/agents.md#tool-call-cards)可展开查看参数和结果。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
+- 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
 
 用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 

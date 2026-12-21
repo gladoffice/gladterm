@@ -1,0 +1,270 @@
+//! Multi-selection follows displayed tree order. Only explicit commands expand
+//! a selection into operations, so changing a selection never opens its files.
+use super::{Entry, UiColors, Views, msg, status_bar, tip, tr};
+use crate::platform::process::{self, CancelOnDrop};
+use gpui::{Context, Div, Task, div, prelude::*};
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
+
+pub(super) type Batch = Arc<[Entry]>;
+
+#[derive(Default)]
+pub(super) struct Selection {
+    anchor: Option<PathBuf>,
+    paths: HashSet<PathBuf>,
+    rows: Batch,
+    summary: Option<Summary>,
+    _load: Option<(Task<()>, CancelOnDrop)>,
+}
+
+impl Selection {
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn contains(&self, item: &Entry) -> bool {
+        self.paths.contains(&item.path)
+    }
+
+    pub fn batch(&self, item: &Entry) -> Batch {
+        if self.contains(item) {
+            self.rows.clone()
+        } else {
+            Arc::from([item.clone()])
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        !self.rows.is_empty()
+    }
+
+    pub fn footer(&self, ui: UiColors, cx: &gpui::App) -> gpui::Stateful<Div> {
+        let mut label = msg("{} selected", &[&self.rows.len()]);
+        let mut size = None;
+        if let Some(summary) = &self.summary {
+            label.push_str("   ");
+            label.push_str(
+                summary
+                    .permissions
+                    .as_deref()
+                    .unwrap_or_else(|| tr("Mixed")),
+            );
+            size.clone_from(&summary.size);
+        }
+        status_bar(ui, cx)
+            .id("file-details")
+            .justify_between()
+            .tooltip(tip(label.clone()))
+            .child(div().truncate().child(label))
+            .children(size.map(|size| div().flex_none().child(size)))
+    }
+}
+
+// Directory contents are deliberately excluded. Only add the sizes of files
+// explicitly selected, even when their parent is also selected.
+struct Summary {
+    permissions: Option<String>,
+    size: Option<String>,
+}
+
+fn summary(rows: &[Entry]) -> Option<Summary> {
+    let mut total = rows.first()?.fetch_details()?;
+    let mut mixed = false;
+    for entry in &rows[1..] {
+        if process::load_canceled() {
+            return None;
+        }
+        let info = entry.fetch_details()?;
+        mixed |= info.mode != total.mode || info.bytes.is_some() != total.bytes.is_some();
+        if let Some(bytes) = info.bytes {
+            total.bytes = Some(total.bytes.unwrap_or_default().saturating_add(bytes));
+        }
+    }
+    Some(Summary {
+        permissions: (!mixed).then(|| total.permissions()),
+        size: total.size(),
+    })
+}
+
+impl Views {
+    pub(super) fn prune_multiselection(&mut self) {
+        if !self.multi.active() {
+            return;
+        }
+        let visible = self
+            .tree
+            .iter()
+            .map(|(_, item)| item)
+            .filter(|item| self.multi.contains(item));
+        if !visible.map(|item| (&item.path, item.inode)).eq(self
+            .multi
+            .rows
+            .iter()
+            .map(|item| (&item.path, item.inode)))
+        {
+            self.multi.clear();
+        }
+    }
+
+    pub(super) fn refresh_summary_if_changed(
+        &mut self,
+        changed: &HashSet<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.multi.paths.is_disjoint(changed) {
+            self.refresh_summary(cx);
+        }
+    }
+
+    fn refresh_summary(&mut self, cx: &mut Context<Self>) {
+        let rows = self.multi.rows.clone();
+        let cancel = CancelOnDrop::default();
+        let flag = cancel.flag();
+        let job = cx.background_spawn(async move { process::cancelable(flag, || summary(&rows)) });
+        let task = cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                v.multi.summary = result;
+                cx.notify();
+            });
+        });
+        self.multi._load = Some((task, cancel));
+    }
+
+    fn set_selection(
+        &mut self,
+        rows: Vec<Entry>,
+        focus: PathBuf,
+        anchor: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = rows
+            .iter()
+            .find(|item| item.path == focus)
+            .or_else(|| rows.last())
+            .map(|item| item.path.clone());
+        self.multi.clear();
+        self.multi.anchor = anchor;
+        if rows.len() > 1 {
+            self.multi.paths = rows.iter().map(|item| item.path.clone()).collect();
+            self.multi.rows = rows.into();
+            self.refresh_summary(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn select_all_rows(&mut self, cx: &mut Context<Self>) {
+        let Some((_, first)) = self.tree.first() else {
+            return;
+        };
+        let rows = self
+            .tree
+            .iter()
+            .map(|(_, item)| item.as_ref().clone())
+            .collect();
+        self.set_selection(rows, first.path.clone(), None, cx);
+    }
+
+    pub(super) fn extend_selection(
+        &mut self,
+        index: usize,
+        range: bool,
+        toggle: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let path = self.tree[index].1.path.clone();
+        let anchor = self.multi.anchor.as_ref().or(self.selection.as_ref());
+        let start = if range {
+            self.tree
+                .iter()
+                .position(|(_, item)| Some(&item.path) == anchor)
+                .unwrap_or(index)
+        } else {
+            index
+        };
+        let span = start.min(index)..=start.max(index);
+        let rows = self
+            .tree
+            .iter()
+            .enumerate()
+            .filter(|(i, (_, item))| {
+                let selected =
+                    self.multi.contains(item) || self.selection.as_ref() == Some(&item.path);
+                if range {
+                    span.contains(i) || (toggle && selected)
+                } else {
+                    selected != (*i == index)
+                }
+            })
+            .map(|(_, (_, item))| item.as_ref().clone())
+            .collect();
+        let anchor = range.then(|| self.tree[start].1.path.clone());
+        self.set_selection(rows, path, anchor, cx);
+    }
+
+    pub(super) fn click_entry(
+        &mut self,
+        item: &Entry,
+        event: &gpui::ClickEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let modifiers = event.modifiers();
+        let toggle = modifiers.secondary(cx);
+        if toggle || modifiers.shift {
+            if let Some(index) = self.tree.iter().position(|(_, row)| row.path == item.path) {
+                self.extend_selection(index, modifiers.shift, toggle, cx);
+            }
+        } else {
+            self.multi.clear();
+            self.choose(item.clone(), cx);
+            if !item.is_dir && event.click_count() == 2 {
+                self.keep_document(cx);
+            }
+        }
+    }
+}
+
+// Visible descendants are contiguous and always follow their parent.
+pub(super) fn roots(entries: &[Entry]) -> Vec<Entry> {
+    let mut roots: Vec<Entry> = Vec::new();
+    for entry in entries {
+        if roots
+            .last()
+            .is_some_and(|parent| parent.is_dir && entry.path.starts_with(&parent.path))
+        {
+            continue;
+        }
+        roots.push(entry.clone());
+    }
+    roots
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::MetadataExt};
+
+    #[test]
+    fn summary_only_counts_files_selected_explicitly() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("large"), [0; 4096]).unwrap();
+        let file = home.path().join("picked");
+        fs::write(&file, "example").unwrap();
+        let rows = [folder, file].map(|path| {
+            let metadata = path.metadata().unwrap();
+            Entry {
+                inode: metadata.ino(),
+                path,
+                is_dir: metadata.is_dir(),
+                details: None,
+            }
+        });
+        let both = summary(&rows).unwrap();
+        assert_eq!(both.size.as_deref(), Some("7 B"));
+        assert!(both.permissions.is_none());
+        let only_folder = summary(&rows[..1]).unwrap();
+        assert!(only_folder.size.is_none());
+        assert!(only_folder.permissions.unwrap().starts_with('d'));
+    }
+}

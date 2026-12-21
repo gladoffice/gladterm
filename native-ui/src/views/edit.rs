@@ -1,5 +1,8 @@
 mod context;
+mod documents;
+pub(super) use documents::Documents;
 mod encoding;
+mod find_replace;
 mod language;
 mod navigate;
 
@@ -260,7 +263,7 @@ impl Views {
         }
     }
 
-    pub(crate) fn editor_protected(&self, cx: &App) -> bool {
+    pub(crate) fn current_protected(&self, cx: &App) -> bool {
         self.pages
             .get(&Kind::Editor)
             .is_some_and(|page| page.protected(cx))
@@ -268,7 +271,7 @@ impl Views {
 
     pub(crate) fn guard_edit(&mut self, cx: &mut Context<Self>) -> Option<Kind> {
         let kind = Kind::Editor;
-        if !self.editor_protected(cx) {
+        if !self.current_protected(cx) {
             return None;
         }
         self.restore_file_address(cx);
@@ -278,26 +281,6 @@ impl Views {
         }
         cx.notify();
         Some(kind)
-    }
-
-    pub(crate) fn take_editor(&mut self, source: &mut Views, cx: &mut Context<Self>) {
-        self.file = source.file.take();
-        self.restore_file_address(cx);
-        self.show_preview = source.show_preview;
-        self.viewport = std::mem::take(&mut source.viewport);
-        std::mem::swap(&mut self.editor_focus, &mut source.editor_focus);
-        if let Some(Load::Ready(mut page)) = source.pages.remove(&Kind::Editor) {
-            if let Page::Editor(edit) = &mut page {
-                edit.menu = None;
-                edit.language_filter = None;
-                edit.navigation = Default::default();
-                edit._updates = match &edit.buffer {
-                    Buffer::Code(e) => cx.observe(e, |_, _, cx| cx.notify()),
-                    Buffer::Hex(e) => cx.observe(e, |_, _, cx| cx.notify()),
-                };
-            }
-            self.pages.insert(Kind::Editor, Load::Ready(page));
-        }
     }
 
     pub(crate) fn clear_moved_file(&mut self, cx: &mut Context<Self>) {
@@ -317,11 +300,11 @@ impl Views {
         let (buffer, updates) = if let Some(text) = &original.text {
             let name = super::filename(self.file.as_ref().unwrap());
             let e = cx.new(|cx| Draft::code(text.clone(), name, self.editor_focus.clone(), cx));
-            let updates = cx.observe(&e, |_, _, cx| cx.notify());
+            let updates = cx.observe(&e, |v, _, cx| v.document_updated(cx));
             (Buffer::Code(e), updates)
         } else {
             let e = cx.new(|_| HexEditor::new(original.bytes.clone(), self.editor_focus.clone()));
-            let updates = cx.observe(&e, |_, _, cx| cx.notify());
+            let updates = cx.observe(&e, |v, _, cx| v.document_updated(cx));
             (Buffer::Hex(e), updates)
         };
         Edit {
@@ -341,7 +324,7 @@ impl Views {
         }
     }
 
-    pub(crate) fn editor_saving(&self) -> bool {
+    pub(crate) fn current_saving(&self) -> bool {
         matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit))) if edit.saving.is_some())
     }
 
@@ -352,18 +335,14 @@ impl Views {
         }
     }
 
-    pub(crate) fn discard_editor(&mut self, cx: &mut Context<Self>) {
-        if self.editor_protected(cx) {
-            self.refresh(Kind::Editor, cx);
-        }
-    }
-
     pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
-        let root = self.root.clone();
+        self.keep_document(cx);
+        let root = self.documents.root.clone();
         let Some(path) = self.file.clone() else {
             return;
         };
         let moving = self.moving();
+        let focus = self.editor_focus.clone();
         let Some(edit) = self.editor_mut() else {
             return;
         };
@@ -402,7 +381,7 @@ impl Views {
         edit.saving = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
-                let Some(edit) = views.editor_mut() else {
+                let Some(edit) = views.saving_document(&focus) else {
                     return;
                 };
                 edit.saving = None;

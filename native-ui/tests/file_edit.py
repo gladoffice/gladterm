@@ -22,6 +22,11 @@ from editor import check_draft, clipboard, keys
 from flow import click, count, return_to_main, screen, settings_window, wait, x
 
 
+def tabbed_hex():
+    # The first byte is selected one document-tab row below the address.
+    return count(classic.ACCENT, (640, 166, 675, 191)) > 150
+
+
 def toolbar():
     return screen().crop((887, 91, 934, 115))
 
@@ -479,6 +484,8 @@ class FileEdit(ProjectDesktop):
             expected = prefix + '  "value": 2}'
             wait("saved entire JSON backup", lambda: path.read_text() == expected)
             wait("editor finished saving", lambda: toolbar() == clean)
+            # Editing keeps the document pinned. Close it to test a disk read.
+            keys("ctrl+70")
             self.edit(2, hex_address)
             self.edit(1, lambda: not hex_address() and text_at((640, 162, 760, 189)))
             keys("ctrl+End", "ctrl+c")
@@ -644,9 +651,7 @@ class FileEdit(ProjectDesktop):
             self.edit_code()
             paste("fn kept() {}")
             click(58, file_row(2))
-            title(wid, "Unsaved changes")
-            keys("Escape")
-            title(wid, f"Session {self.sid}")
+            wait("second document opens without a prompt", tabbed_hex)
             click(185, 31)
             self.cancel_close_and_save(wid)
 
@@ -729,41 +734,97 @@ class FileEdit(ProjectDesktop):
             self.assertEqual(self.source.read_text(), "fn external() {}")
             click(380, 380)
 
-    def test_opening_another_file_waits_for_editor_save(self):
-        with self.project_window() as wid:
+    def test_switch_documents_retains_edits_and_undo(self):
+        original = self.source.read_text()
+        with self.project_window():
             self.edit_code()
             paste("fn saved() {}")
             click(58, file_row(2))
-            title(wid, "Unsaved changes")
-            keys("Return")
-            wait("next file opened", hex_address)
-            self.assertEqual(self.source.read_text(), "fn saved() {}")
+            wait("second document", tabbed_hex)
+            check_hex("00 FF 47 6C 61 64 21 21")
+            self.assertEqual(self.source.read_text(), original)
+            click(627, 149)
+            check_draft("fn saved() {}")
+            keys("ctrl+z")
+            check_draft(original)
+            keys("ctrl+shift+z")
+            check_draft("fn saved() {}")
+            keys("ctrl+s")
+            wait("first file saved", lambda: self.source.read_text() == "fn saved() {}")
             click(380, 380)
 
-    def test_file_addresses_wait_for_save_before_changing_folders(self):
-        with self.project_window() as wid:
+    def test_single_click_replaces_preview_and_double_click_keeps_it(self):
+        with self.project_window():
+            self.edit_code()
+            click(58, file_row(2))
+            wait("unmodified preview replaced", hex_address)
+            x("mousemove", 58, file_row(1), "click", "--repeat", 2, "--delay", 90, 1)
+            wait("source selected", lambda: text_at((640, 140, 733, 162)))
+            click(58, file_row(2))
+            wait("double-clicked source retained", tabbed_hex)
+            click(626, 149)
+            check_draft(self.source.read_text())
+            click(380, 380)
+
+    def test_reopen_a_closed_document_without_touching_an_unsaved_neighbor(self):
+        with self.project_window():
+            self.edit_code()
+            paste("fn kept() {}")
+            click(58, file_row(2))
+            wait("preview beside unsaved source", tabbed_hex)
+            keys("ctrl+70")  # Physical F4
+            wait("original document", lambda: text_at((640, 140, 733, 162)))
+            check_draft("fn kept() {}")
+            keys("ctrl+shift+70")
+            wait("binary reopened", tabbed_hex)
+            check_hex("00 FF 47 6C 61 64 21 21")
+            click(625, 149)
+            check_draft("fn kept() {}")
+            keys("ctrl+s")
+            wait("source saved", lambda: self.source.read_text() == "fn kept() {}")
+            click(380, 380)
+
+    def test_external_parent_rename_tracks_inactive_dirty_document(self):
+        original = self.source.read_text()
+        with self.project_window():
+            self.edit_code()
+            paste("fn kept() {}")
+            click(58, file_row(2))
+            wait("preview beside unsaved source", tabbed_hex)
+            moved = self.source.parent.rename("code") / self.source.name
+
+            def preview_follows_folder():
+                keys("ctrl+l", "ctrl+c")
+                return clipboard() == str(moved.resolve().with_name("z.bin"))
+
+            wait("preview follows the renamed directory", preview_follows_folder)
+            self.assertEqual(moved.read_text(), original)
+            click(625, 149)
+            check_draft("fn kept() {}")
+            keys("ctrl+s")
+            wait(
+                "source saved in renamed directory",
+                lambda: moved.read_text() == "fn kept() {}",
+            )
+            self.assertFalse(self.source.exists())
+            click(380, 380)
+
+    def test_file_addresses_keep_dirty_tabs_when_changing_folders(self):
+        with self.project_window():
             self.edit_code()
             paste("fn pending() {}")
             keys("ctrl+l")
             paste("src/z.bin")
             keys("Return")
-            title(wid, "Unsaved changes")
-            keys("Escape")
-            title(wid, f"Session {self.sid}")
-            check_draft("fn pending() {}")
-            self.assertTrue(src_folder())
-
-            click(138, 143)  # Files address
-            paste("src/z.bin")
-            keys("Return")
-            title(wid, "Unsaved changes")
-            keys("Return")
             wait(
                 "binary opened in its folder",
-                lambda: hex_address() and not src_folder(),
+                lambda: tabbed_hex() and not src_folder(),
             )
             check_hex("00 FF 47 6C 61 64 21 21")
-            self.assertEqual(self.source.read_text(), "fn pending() {}")
+            click(625, 149)
+            check_draft("fn pending() {}")
+            keys("ctrl+s")
+            wait("saved source", lambda: self.source.read_text() == "fn pending() {}")
             wait("saved source listed", lambda: file_visible(0))
             click(115, 396)
             keys("Home", "68", "ctrl+c")  # Physical F2
@@ -775,22 +836,51 @@ class FileEdit(ProjectDesktop):
             self.assertEqual(renamed.read_text(), "fn pending() {}")
             click(380, 380)
 
-    def test_editor_address_discards_edits_and_opens_file_in_subfolder(self):
+    def test_close_editor_resolves_each_dirty_document_separately(self):
+        other = Path("src/second.rs")
+        other.write_text("fn old() {}")
         original = self.source.read_text()
         with self.project_window() as wid:
             self.edit_code()
             paste("fn discard_me() {}")
-            keys("ctrl+l")
-            paste("src/z.bin")
+            click(58, file_row(2))
+            wait("new document", lambda: text_at((625, 170, 745, 192)))
+            paste("fn keep_me() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
             keys("Return")
+            wait("second document saved", lambda: other.read_text() == "fn keep_me() {}")
             title(wid, "Unsaved changes")
             keys("Left", "Return")
-            wait(
-                "binary opened in its folder",
-                lambda: hex_address() and not src_folder(),
-            )
-            check_hex("00 FF 47 6C 61 64 21 21")
+            title(wid, f"Session {self.sid}")
             self.assertEqual(self.source.read_text(), original)
+            click(58, file_row(1))
+            wait("first document reopened", lambda: text_at((640, 140, 733, 162)))
+            check_draft(original)
+            click(380, 380)
+
+    def test_inactive_file_renamed_during_save_prompt_is_still_saved(self):
+        other = Path("src/second.rs")
+        other.write_text("fn old() {}")
+        with self.project_window() as wid:
+            self.edit_code()
+            paste("fn first() {}")
+            click(58, file_row(2))
+            wait("second document", lambda: text_at((625, 170, 745, 192)))
+            paste("fn second() {}")
+            click(924, 69)
+            title(wid, "Unsaved changes")
+            bounds = (59, file_row(1) - 8, 151, file_row(1) + 8)
+            before = screen().crop(bounds)
+            first = self.source.rename("src/first.rs")
+            wait("rename appears in Files", lambda: screen().crop(bounds) != before)
+            keys("Return")
+            wait("saved second file", lambda: other.read_text() == "fn second() {}")
+            title(wid, "Unsaved changes")
+            keys("Return")
+            wait("saved renamed file", lambda: first.read_text() == "fn first() {}")
+            title(wid, f"Session {self.sid}")
+            self.assertFalse(self.source.exists())
             click(380, 380)
 
     def test_save_refuses_to_drop_extended_attributes(self):
@@ -804,6 +894,37 @@ class FileEdit(ProjectDesktop):
             self.assertEqual(os.getxattr(self.source, "user.review"), b"keep")
             check_draft("ab")
             self.discard()
+
+    def test_replace_captures_in_selection_and_undo_as_one_edit(self):
+        original = "fn greeting() {} // id1\r\nID2 id3 id4long\r\nid5\r\n"
+        self.source.write_bytes(original.encode())
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", "Down", "Home", "shift+End", "ctrl+h")
+            paste(r"id(\d)")
+            keys("alt+r", "alt+c", "alt+w", "alt+l", "Tab")
+            paste("猫$1")
+            keys("ctrl+alt+Return", "Escape")
+            changed = original.replace("ID2 id3", "猫2 猫3")
+            check_draft(changed)
+            keys("ctrl+z")
+            check_draft(original)
+            keys("ctrl+shift+z", "ctrl+s")
+            wait("saved replacement", lambda: self.source.read_bytes() == changed.encode())
+            self.done()
+
+    def test_replace_only_one_literal_with_dollar(self):
+        self.source.write_text("fn greeting() {} // apple apple\n")
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", "ctrl+h", *"apple", "Return", "Tab")
+            paste("$1")
+            keys("Return", "Escape", "ctrl+s")
+            wait(
+                "only first apple changed",
+                lambda: self.source.read_text() == "fn greeting() {} // $1 apple\n",
+            )
+            self.done()
 
     def test_go_to_line_find_and_replace_use_the_selected_match(self):
         self.source.write_bytes(

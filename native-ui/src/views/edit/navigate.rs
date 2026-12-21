@@ -1,29 +1,65 @@
-use super::{Buffer, Draft, Edit, UiColors, Views};
+use super::{
+    Buffer, Draft, Edit, UiColors, Views,
+    find_replace::{Action, Hit, Options, Search},
+};
 use crate::{
     chat_view::TextEdit,
     i18n::{msg, tr},
-    views::{browser::tool, strip},
+    platform::process::CancelOnDrop,
+    views::{
+        browser::{tool, tool_icon},
+        strip, tip,
+    },
 };
 use gpui::{
-    Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Window, div, prelude::*, px, rgb,
+    Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Task, Window, div, prelude::*, px,
+    rgb,
 };
+use std::ops::Range;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Find,
+    Replace,
     Line,
 }
 
 struct Prompt {
     mode: Mode,
     input: Entity<Draft>,
+    replacement: Option<Entity<Draft>>,
     error: Option<String>,
+    selected: Range<usize>,
+    revision: u64,
+    in_selection: bool,
+    empty_at: Option<usize>,
+    pending: Option<(Task<()>, CancelOnDrop)>,
+}
+
+impl Prompt {
+    fn composing(&self, cx: &gpui::App) -> bool {
+        self.input.read(cx).canceling_composition()
+            || self
+                .replacement
+                .as_ref()
+                .is_some_and(|field| field.read(cx).canceling_composition())
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Navigation {
     prompt: Option<Prompt>,
     last_find: String,
+    replace: String,
+    options: Options,
+}
+
+#[derive(Clone, Copy)]
+enum Toggle {
+    Case,
+    Word,
+    Regex,
+    Selection,
 }
 
 impl Edit {
@@ -58,69 +94,247 @@ impl Edit {
         let Some(prompt) = &self.navigation.prompt else {
             return pane;
         };
-        let mut bar = strip(ui, cx)
-            .id("editor-query")
-            .min_h(px(46.))
-            .border_b_1()
-            .child(match prompt.mode {
-                Mode::Line => tr("Go to line"),
-                Mode::Find => tr("Find"),
-            })
-            .child(div().min_w_0().flex_1().child(prompt.input.clone()));
-        let submit = |label, icon, previous| {
-            tool(label, icon, ui)
+        let submit = |label, icon, action| {
+            let key = match action {
+                Action::Next | Action::Replace => "Enter",
+                Action::Previous => "Shift+Enter",
+                Action::ReplaceAll => "Ctrl+Alt+Enter",
+            };
+            tool_icon(label, icon, ui)
+                .tooltip(tip(format!("{}    {key}", tr(label))))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(Self::listener(cx, move |edit, _, w, cx| {
-                    edit.submit_prompt(previous, w, cx)
+                    edit.submit_prompt(action, w, cx)
                 }))
         };
-        bar = match prompt.mode {
-            Mode::Line => bar.child(submit(
-                "Go to line",
-                crate::icon!("corner-down-left", 15.),
-                false,
-            )),
-            Mode::Find => bar
-                .child(submit("Find previous", crate::icon!("arrow-up", 15.), true))
-                .child(submit("Find next", crate::icon!("arrow-down", 15.), false)),
+        let toggle = |label, icon, key, kind, active| {
+            tool_icon(label, icon, ui)
+                .aria_selected(active)
+                .when(active, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
+                .tooltip(tip(format!("{}    {key}", tr(label))))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(Self::listener(cx, move |edit, _, _, cx| {
+                    edit.toggle_find(kind, cx)
+                }))
         };
-        pane.child(
+        let options = self.navigation.options;
+        let replacing = prompt.mode == Mode::Replace;
+        let bar = strip(ui, cx).min_h(px(40.)).py_1().flex_wrap();
+        let bar = if prompt.mode == Mode::Line {
+            bar.child(tr("Go to line"))
+                .child(div().min_w_0().flex_1().child(prompt.input.clone()))
+                .child(submit(
+                    "Go to line",
+                    crate::icon!("corner-down-left", 15.),
+                    Action::Next,
+                ))
+        } else {
+            let arrow = if replacing {
+                crate::icon!("chevron-down", 15.)
+            } else {
+                crate::icon!("chevron-right", 15.)
+            };
             bar.child(
-                tool("Close", crate::icon!("x", 15.), ui)
-                    .on_click(Self::listener(cx, |edit, _, w, cx| {
-                        edit.close_prompt(w, cx)
+                tool_icon("Replace", arrow, ui)
+                    .id("show-replace")
+                    .tooltip(tip(format!("{}    Ctrl+H", tr("Replace"))))
+                    .on_click(Self::listener(cx, move |edit, _, w, cx| {
+                        edit.open_prompt(if replacing { Mode::Find } else { Mode::Replace }, w, cx)
                     })),
-            ),
-        )
-        .when_some(prompt.error.as_ref(), |p, error| {
-            p.child(div().px_2().text_color(rgb(ui.error)).child(error.clone()))
-        })
+            )
+            .child(div().min_w(px(70.)).flex_1().child(prompt.input.clone()))
+            .child(toggle(
+                "Match case",
+                crate::icon!("case-sensitive", 16.),
+                "Alt+C",
+                Toggle::Case,
+                !options.ignore_case,
+            ))
+            .child(toggle(
+                "Whole word",
+                crate::icon!("whole-word", 16.),
+                "Alt+W",
+                Toggle::Word,
+                options.word,
+            ))
+            .child(toggle(
+                "Regex",
+                crate::icon!("regex", 16.),
+                "Alt+R",
+                Toggle::Regex,
+                options.regex,
+            ))
+            .when(prompt.in_selection || !prompt.selected.is_empty(), |bar| {
+                bar.child(toggle(
+                    "Find in selection",
+                    crate::icon!("scan-text", 16.),
+                    "Alt+L",
+                    Toggle::Selection,
+                    prompt.in_selection,
+                ))
+            })
+            .child(submit(
+                "Find previous",
+                crate::icon!("arrow-up", 15.),
+                Action::Previous,
+            ))
+            .child(submit(
+                "Find next",
+                crate::icon!("arrow-down", 15.),
+                Action::Next,
+            ))
+        };
+        let card = div()
+            .id("editor-query")
+            .flex_none()
+            .border_b_1()
+            .border_color(rgb(ui.border))
+            .child(
+                bar.child(
+                    tool("Close", crate::icon!("x", 15.), ui)
+                        .on_click(Self::listener(cx, |edit, _, w, cx| {
+                            edit.close_prompt(w, cx)
+                        })),
+                ),
+            )
+            .when_some(prompt.replacement.as_ref(), |p, input| {
+                p.child(
+                    strip(ui, cx)
+                        .pb_1()
+                        .pl(px(36.))
+                        .child(div().min_w_0().flex_1().child(input.clone()))
+                        .child(submit(
+                            "Replace",
+                            crate::icon!("replace", 16.),
+                            Action::Replace,
+                        ))
+                        .child(submit(
+                            "Replace all",
+                            crate::icon!("replace-all", 16.),
+                            Action::ReplaceAll,
+                        )),
+                )
+            })
+            .when_some(prompt.error.as_ref(), |p, error| {
+                p.child(div().px_2().text_color(rgb(ui.error)).child(error.clone()))
+            })
+            .when(prompt.pending.is_some(), |p| {
+                p.child(
+                    div()
+                        .px_2()
+                        .text_color(rgb(ui.muted))
+                        .child(tr("Searching…")),
+                )
+            });
+        pane.child(card)
+    }
+
+    fn toggle_find(&mut self, kind: Toggle, cx: &mut Context<Views>) {
+        let Some(p) = self.navigation.prompt.as_mut() else {
+            return;
+        };
+        let options = &mut self.navigation.options;
+        let value = match kind {
+            Toggle::Case => &mut options.ignore_case,
+            Toggle::Word => &mut options.word,
+            Toggle::Regex => &mut options.regex,
+            Toggle::Selection => {
+                if p.selected.is_empty() && !p.in_selection {
+                    return;
+                }
+                &mut p.in_selection
+            }
+        };
+        *value = !*value;
+        p.pending = None;
+        p.empty_at = None;
+        p.error = None;
+        cx.notify();
     }
 
     fn navigation_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Views>) {
         let k = &e.keystroke;
         let mods = k.modifiers;
         let prompt = self.navigation.prompt.as_ref();
-        if self.composing(cx) || prompt.is_some_and(|p| p.input.read(cx).canceling_composition()) {
+        if self.composing(cx) || prompt.is_some_and(|p| p.composing(cx)) {
             return;
         }
         let plain = mods == Modifiers::default();
+        let ctrl = Modifiers::secondary_key(cx);
+        let query = prompt.is_some_and(|p| p.input.read(cx).focus.is_focused(w));
+        let replacement = prompt.and_then(|p| p.replacement.as_ref());
+        let target = replacement.is_some_and(|f| f.read(cx).focus.is_focused(w));
         match k.key.as_str() {
-            "g" if mods == Modifiers::secondary_key(cx) => self.open_prompt(Mode::Line, w, cx),
-            "f" if mods == Modifiers::secondary_key(cx) => self.open_prompt(Mode::Find, w, cx),
+            "g" if mods == ctrl => self.open_prompt(Mode::Line, w, cx),
+            "f" if mods == ctrl => self.open_prompt(Mode::Find, w, cx),
+            "h" if mods == ctrl => self.open_prompt(Mode::Replace, w, cx),
             "escape" if plain && prompt.is_some() => self.close_prompt(w, cx),
-            "enter" if prompt.is_some_and(|p| p.input.read(cx).focus.is_focused(w)) => {
-                self.submit_prompt(mods.shift, w, cx)
+            "tab" if (plain || mods == Modifiers::shift()) && (query || target) => {
+                let Some(p) = prompt else { return };
+                let Some(field) = &p.replacement else { return };
+                Self::focus_query(if query { field } else { &p.input }, w, cx);
             }
+            "enter"
+                if (query || target)
+                    && replacement.is_some()
+                    && mods == (ctrl | Modifiers::alt()) =>
+            {
+                if !e.is_held {
+                    self.submit_prompt(Action::ReplaceAll, w, cx);
+                }
+            }
+            "enter" if target && plain => {
+                if !e.is_held {
+                    self.submit_prompt(Action::Replace, w, cx);
+                }
+            }
+            "enter" if query && (plain || mods == Modifiers::shift()) => self.submit_prompt(
+                if mods.shift {
+                    Action::Previous
+                } else {
+                    Action::Next
+                },
+                w,
+                cx,
+            ),
             "f3" if plain || mods == Modifiers::shift() => {
-                if prompt.is_none_or(|p| p.mode != Mode::Find) {
+                if prompt.is_none_or(|p| p.mode == Mode::Line) {
                     self.open_prompt(Mode::Find, w, cx);
                 }
-                self.submit_prompt(mods.shift, w, cx);
+                self.submit_prompt(
+                    if mods.shift {
+                        Action::Previous
+                    } else {
+                        Action::Next
+                    },
+                    w,
+                    cx,
+                );
+            }
+            key if mods == Modifiers::alt()
+                && prompt.is_some_and(|p| p.mode != Mode::Line)
+                && !e.prefer_character_input =>
+            {
+                let kind = match key {
+                    "c" => Toggle::Case,
+                    "w" => Toggle::Word,
+                    "r" => Toggle::Regex,
+                    "l" => Toggle::Selection,
+                    _ => return,
+                };
+                if !e.is_held {
+                    self.toggle_find(kind, cx);
+                }
             }
             _ => return,
         }
         cx.stop_propagation();
+        w.prevent_default();
+    }
+
+    fn focus_query(input: &Entity<Draft>, w: &mut Window, cx: &mut Context<Views>) {
+        w.focus(&input.read(cx).focus.clone(), cx);
+        input.update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
     }
 
     pub(super) fn open_prompt(&mut self, mode: Mode, w: &mut Window, cx: &mut Context<Views>) {
@@ -131,62 +345,224 @@ impl Edit {
         if code.canceling_composition() {
             return;
         }
-        let initial = match mode {
-            Mode::Line => code.line_column().0.to_string(),
-            Mode::Find => code
-                .find_selection()
-                .unwrap_or_else(|| self.navigation.last_find.clone()),
+        let revision = code.revision();
+        let mut selected = code.file_selection();
+        let mut in_selection = false;
+        let mut initial = if mode == Mode::Line {
+            code.line_column().0.to_string()
+        } else {
+            code.find_selection()
+                .unwrap_or_else(|| self.navigation.last_find.clone())
         };
+        if let Some(old) = self.navigation.prompt.as_ref() {
+            if old.composing(cx) {
+                return;
+            }
+            if let Some(value) = &old.replacement {
+                self.navigation.replace = value.read(cx).text().into();
+            }
+            if old.mode != Mode::Line && mode != Mode::Line && old.revision == revision {
+                initial = old.input.read(cx).text().into();
+                selected = old.selected.clone();
+                in_selection = old.in_selection;
+            }
+        }
         let input = cx.new(|cx| {
-            let mut field = Draft::pane_field("", cx);
+            let mut field = Draft::pane_field(if mode == Mode::Line { "" } else { tr("Find") }, cx);
             field.set_text(initial, cx);
             field
         });
-        w.focus(&input.read(cx).focus.clone(), cx);
-        input.update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+        let replacement = (mode == Mode::Replace).then(|| {
+            cx.new(|cx| {
+                let mut field = Draft::pane_field(tr("Replace"), cx);
+                field.set_text(self.navigation.replace.clone(), cx);
+                field
+            })
+        });
+        Self::focus_query(&input, w, cx);
         self.navigation.prompt = Some(Prompt {
             mode,
             input,
+            replacement,
             error: None,
+            selected,
+            revision,
+            in_selection,
+            empty_at: None,
+            pending: None,
         });
         cx.notify();
     }
 
     fn close_prompt(&mut self, w: &mut Window, cx: &mut Context<Views>) {
-        self.navigation.prompt = None;
+        if let Some(p) = self.navigation.prompt.take() {
+            if p.mode != Mode::Line {
+                self.navigation.last_find = p.input.read(cx).text().to_owned();
+            }
+            if let Some(value) = p.replacement {
+                self.navigation.replace = value.read(cx).text().to_owned();
+            }
+        }
         if let Buffer::Code(code) = &self.buffer {
             w.focus(&code.read(cx).focus.clone(), cx);
         }
         cx.notify();
     }
 
-    fn submit_prompt(&mut self, previous: bool, w: &mut Window, cx: &mut Context<Views>) {
+    fn submit_prompt(&mut self, action: Action, w: &mut Window, cx: &mut Context<Views>) {
         let Buffer::Code(code) = &self.buffer else {
             return;
         };
-        let Some(prompt) = &mut self.navigation.prompt else {
+        let Some(p) = &mut self.navigation.prompt else {
             return;
         };
-        let field = prompt.input.read(cx);
-        if field.canceling_composition() || code.read(cx).canceling_composition() {
+        if p.composing(cx) || code.read(cx).canceling_composition() {
             return;
         }
-        let query = field.text().to_owned();
-        match prompt.mode {
-            Mode::Line => {
-                if let Ok(line) = query.trim().parse()
-                    && code.update(cx, |draft, cx| draft.go_to_line(line, w, cx))
-                {
-                    return self.close_prompt(w, cx);
-                }
-                let lines = code.read(cx).line_count();
-                prompt.error = Some(msg("Enter a line number from 1 to {}.", &[&lines]));
+        let query = p.input.read(cx).text().to_owned();
+        if p.mode == Mode::Line {
+            if let Ok(line) = query.trim().parse()
+                && code.update(cx, |draft, cx| draft.go_to_line(line, w, cx))
+            {
+                return self.close_prompt(w, cx);
             }
-            Mode::Find if query.is_empty() => return,
-            Mode::Find => {
-                let found = code.update(cx, |draft, cx| draft.find_text(&query, previous, w, cx));
-                self.navigation.last_find = query;
-                prompt.error = (!found).then(|| tr("No matches. Try a shorter search.").into());
+            p.error = Some(msg(
+                "Enter a line number from 1 to {}.",
+                &[&code.read(cx).line_count()],
+            ));
+            cx.notify();
+            return;
+        }
+        p.pending = None;
+        p.error = None;
+        cx.notify();
+        if query.is_empty() {
+            return;
+        }
+        let draft = code.read(cx);
+        let revision = draft.revision();
+        if revision != p.revision {
+            p.selected = draft.file_selection();
+            p.revision = revision;
+            p.empty_at = None;
+            if p.in_selection {
+                p.selected = 0..0;
+            }
+        }
+        if p.in_selection && p.selected.is_empty() {
+            p.error = Some(tr("No matches").to_string());
+            return;
+        }
+        let options = self.navigation.options;
+        let selection = draft.file_selection();
+        let skip_empty = selection.is_empty()
+            && p.empty_at == Some(selection.start)
+            && self.navigation.last_find == query
+            && action != Action::Replace;
+        self.navigation.last_find = query.clone();
+        let replacement = p
+            .replacement
+            .as_ref()
+            .map(|field| field.read(cx).text().to_owned())
+            .unwrap_or_default();
+        let file = draft.file().clone();
+        let scope = if p.in_selection {
+            p.selected.clone()
+        } else {
+            0..file.byte_len()
+        };
+        let search = Search {
+            query,
+            options,
+            selection,
+            scope,
+            action,
+            replacement,
+            skip_empty,
+        };
+        // Keep simple searches responsive to repeated F3. Long scans use an
+        // immutable snapshot and are discarded if the document changes.
+        if file.byte_len() <= 128 * 1024
+            && options.literal()
+            && !p.in_selection
+            && matches!(action, Action::Next | Action::Previous)
+        {
+            let found = code.update(cx, |draft, cx| {
+                draft.find_text(&search.query, action == Action::Previous, w, cx)
+            });
+            p.error = (!found).then(|| tr("No matches. Try a shorter search.").into());
+            return;
+        }
+        let cancel = CancelOnDrop::default();
+        let flag = cancel.flag();
+        if file.byte_len() <= 16 * 1024 {
+            let result = search.scan(&file, &flag);
+            self.finish_search(result, w, cx);
+        } else {
+            let code = code.clone();
+            let job = cx.background_spawn(async move {
+                let result = search.scan(&file, &flag);
+                (search, result)
+            });
+            let task = cx.spawn_in(w, async move |this, cx| {
+                let (search, result) = job.await;
+                let _ = this.update_in(cx, |v, w, cx| {
+                    let Some(edit) = v.editor_mut() else { return };
+                    if !matches!(&edit.buffer, Buffer::Code(active) if active == &code) {
+                        return;
+                    }
+                    let Some(p) = edit.navigation.prompt.as_mut() else {
+                        return;
+                    };
+                    p.pending = None;
+                    cx.notify();
+                    let draft = code.read(cx);
+                    if !p.composing(cx)
+                        && !draft.canceling_composition()
+                        && draft.revision() == revision
+                        && draft.file_selection() == search.selection
+                        && p.input.read(cx).text() == search.query
+                        && p.replacement
+                            .as_ref()
+                            .is_none_or(|field| field.read(cx).text() == search.replacement)
+                    {
+                        edit.finish_search(result, w, cx);
+                    }
+                });
+            });
+            p.pending = Some((task, cancel));
+        }
+    }
+
+    fn finish_search(
+        &mut self,
+        result: Result<Option<Hit>, regex::Error>,
+        w: &mut Window,
+        cx: &mut Context<Views>,
+    ) {
+        let Buffer::Code(code) = &self.buffer else {
+            return;
+        };
+        let Some(p) = &mut self.navigation.prompt else {
+            return;
+        };
+        match result {
+            Err(_) => p.error = Some(tr("Invalid pattern").into()),
+            Ok(None) => p.error = Some(tr("No matches. Try a shorter search.").into()),
+            Ok(Some(hit)) => {
+                p.empty_at = hit.selection.is_empty().then_some(hit.selection.start);
+                if let Some((tree, _)) = &hit.change {
+                    if p.in_selection {
+                        p.selected.end =
+                            tree.byte_len() - (code.read(cx).file().byte_len() - p.selected.end);
+                    } else {
+                        p.selected = 0..0;
+                    }
+                }
+                code.update(cx, |draft, cx| {
+                    draft.apply_search(hit.selection, hit.change, w, cx)
+                });
+                p.revision = code.read(cx).revision();
             }
         }
         cx.notify();

@@ -1,6 +1,6 @@
 //! Local project files. The caller runs these operations off the UI thread.
 mod encoding;
-mod git;
+pub(super) mod git;
 pub(crate) mod syntax;
 
 use super::{
@@ -21,9 +21,9 @@ use std::{
     ops::Range,
     os::unix::fs::{DirEntryExt, MetadataExt},
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
 
-pub(super) const MAX_ENTRIES: usize = 2048;
 // Limit binary editing and Git output independently of file text.
 pub(crate) const BYTES: usize = 256 * 1024;
 const ROWS: usize = 4096;
@@ -57,6 +57,8 @@ pub struct Source {
 
 #[derive(Debug, Default)]
 pub struct Document {
+    pub(super) history: Option<Box<git::History>>,
+    pub(super) patch: Option<Box<git::Patch>>,
     pub source: Option<Source>,
     pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
@@ -75,7 +77,7 @@ pub struct Row {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(super) struct Details {
-    mode: u32,
+    pub(super) mode: u32,
     pub bytes: Option<u64>,
 }
 
@@ -120,6 +122,20 @@ impl Details {
 }
 
 impl Source {
+    pub(super) fn changed_on_disk(&self, root: &Path, path: &Path) -> bool {
+        let Ok(relative) = relative_file(root, path) else {
+            return true;
+        };
+        let metadata = files::with_project_file(root, relative, Path::symlink_metadata);
+        let old = &self.metadata;
+        metadata.ok().is_none_or(|now| {
+            now.dev() != old.dev()
+                || now.ino() != old.ino()
+                || now.len() != old.len()
+                || now.modified().ok() != old.modified().ok()
+        })
+    }
+
     pub(super) fn details(&self) -> Details {
         Details::new(&self.metadata)
     }
@@ -135,32 +151,65 @@ impl Row {
     }
 }
 
-pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
+impl Entry {
+    pub(super) fn fetch_details(&self) -> Option<Details> {
+        let meta = self.path.symlink_metadata().ok()?;
+        (self.inode == meta.ino()
+            && if self.is_dir {
+                meta.is_dir()
+            } else {
+                meta.is_file()
+            })
+        .then(|| Details::new(&meta))
+    }
+}
+
+#[cfg(test)]
+fn load_dir(path: &Path) -> Result<Vec<Arc<Entry>>, String> {
+    list_directory(path, |_| {})
+}
+
+/// Show a small sorted prefix while a slow listing runs. Only the complete
+/// directory is committed to the tree on refresh, preserving existing rows.
+pub(super) fn list_directory(
+    path: &Path,
+    mut preview: impl FnMut(&[Arc<Entry>]),
+) -> Result<Vec<Arc<Entry>>, String> {
     let error = |e: io::Error| msg("Cannot list {}. {}", &[&path.display(), &e]);
     let mut entries = Vec::new();
+    let sort = |items: &mut Vec<Arc<Entry>>| {
+        items.sort_unstable_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.path.cmp(&b.path)));
+    };
     for entry in fs::read_dir(path).map_err(error)? {
+        if crate::platform::process::load_canceled() {
+            return Err(error(io::ErrorKind::Interrupted.into()));
+        }
         let entry = entry.map_err(error)?;
         if entry.file_name() == ".git" {
             continue;
         }
-        let ty = entry.file_type().map_err(error)?;
+        let ty = match entry.file_type() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            result => result.map_err(error)?,
+        };
         // Never expand symlink cycles or try to preview a pipe or device.
         if ty.is_file() || ty.is_dir() {
-            let meta = entry.metadata();
-            entries.push(Entry {
-                details: meta.as_ref().ok().map(Details::new),
-                // Transfers compare the inode of the opened entry. At a mount
-                // point the directory records a different one.
-                inode: meta.map_or_else(|_| entry.ino(), |meta| meta.ino()),
+            // At a directory mount point readdir reports the covered inode.
+            // Regular files need no stat until selected.
+            let meta = ty.is_dir().then(|| entry.metadata().ok()).flatten();
+            entries.push(Arc::new(Entry {
+                details: meta.as_ref().map(Details::new),
+                inode: meta.map_or_else(|| entry.ino(), |meta| meta.ino()),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
-            });
-            if entries.len() == MAX_ENTRIES {
-                break;
+            }));
+            if entries.len() == 512 {
+                sort(&mut entries);
+                preview(&entries);
             }
         }
     }
-    entries.sort_unstable_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.path.cmp(&b.path)));
+    sort(&mut entries);
     Ok(entries)
 }
 

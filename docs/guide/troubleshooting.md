@@ -18,6 +18,8 @@ Use **F6** to switch views in a managed Chat session.
 
 If a colored prompt wraps beside Files and Editor and the caret moves into the prompt when you widen the window, check `bash --version` on the session host. GNU [Bash 5.3 patch 20](https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-020) and [Readline 8.3 patch 6](https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-006) correct the prompt width calculation. Use a package with the fix and start a new shell. Reattaching to a session keeps the existing shell process.
 
+If the host cannot upgrade yet, a short prompt avoids the wrap. At an empty Bash prompt, run `PS1='\$ '` to try it for this shell. To keep the path on its own line, try `PS1='\w\n\$ '` instead. Neither command changes the shell startup files. On affected versions, Readline can send a cursor move without an erase when you press Backspace. GladTerm must keep the original text for programs that deliberately move over it.
+
 To check a specific Bash build from a checkout, run `native-ui/tests/run.sh native-ui/tests/bash_resize.py /absolute/path/to/bash`. The test opens both panes and checks typing and erasing with an empty and a partially typed command.
 
 ## Sessions and startup

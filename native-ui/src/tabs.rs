@@ -14,6 +14,7 @@ mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
+mod project;
 mod settings_window;
 mod surface;
 mod titles;
@@ -43,6 +44,7 @@ pub(crate) use workspace::SavedWindow;
 pub enum Action {
     Run(gladterm_control::Action),
     ForegroundAcp,
+    OpenLocation(PathBuf, usize, usize),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
@@ -433,6 +435,13 @@ impl Tabs {
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
+            Action::OpenLocation(path, line, column) => {
+                if let Some(root) = path.parent().map(ToOwned::to_owned) {
+                    self.ensure_views(window, cx).update(cx, |views, cx| {
+                        views.open_location(root, path, Some(line), column, cx);
+                    });
+                }
+            }
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()
@@ -811,6 +820,16 @@ impl Tabs {
 }
 
 impl Client {
+    // An explicit socket can be forwarded. Resolve process paths only for
+    // terminals connected to the desktop's own local daemon.
+    pub(crate) fn local_terminal(&self, cx: &App) -> bool {
+        self.route.host().is_none()
+            && self
+                .tabs
+                .upgrade()
+                .is_some_and(|tabs| tabs.read(cx).launchers.is_some())
+    }
+
     pub(super) fn bind_inline(&mut self, inline: &wire::Inline) {
         use super::feed::Location;
         let native = Harness::lookup(&inline.reader).is_some();
@@ -1113,6 +1132,7 @@ impl Client {
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.blur(cx);
         self.area = None;
+        self.grid.drop_layouts();
         self.view.set_pacing(false, None);
         if matches!(self.mode, Mode::Chat(_)) {
             self.switch(Mode::Sleeping, window, cx);

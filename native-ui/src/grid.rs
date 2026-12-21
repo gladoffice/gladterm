@@ -1,16 +1,18 @@
 //! Terminal cells own their geometry. Only ASCII runs can be subdivided.
+mod blocks;
 mod hints;
 mod keyboard;
+mod layout;
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
     wire::{Frame, Run},
 };
 use gpui::{
-    App, Bounds, ClipboardItem, ContentMask, Context, Div, ElementInputHandler, EntityInputHandler,
-    FontStyle, FontWeight, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Size, TextRun, UTF16Selection, Window,
-    canvas, div, fill, font, outline, point, prelude::*, px, rgb, size,
+    App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, EntityInputHandler, Keystroke,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    ScrollDelta, ScrollEvent, Size, UTF16Selection, Window, canvas, div, fill, font, outline,
+    point, prelude::*, px, rgb, size,
 };
 use std::ops::Range;
 
@@ -19,11 +21,11 @@ const Y: f32 = 12.;
 
 use crate::theme::{Preferences, Theme};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Metrics {
     pub(super) font: f32,
     cw: f32,
-    ch: f32,
+    pub(crate) ch: f32,
 }
 
 impl Default for Metrics {
@@ -128,7 +130,8 @@ impl Drag {
 pub struct Grid {
     pub metrics: Metrics,
     releases: std::collections::HashMap<String, Vec<u8>>,
-    pub(super) hovered_link: Option<String>,
+    hovered_link: Option<String>,
+    hover_cell: Option<Cell>,
     selection: Option<Span>,
     drag: Option<Drag>,
     button: Option<u8>,
@@ -136,6 +139,7 @@ pub struct Grid {
     wheel: f32,
     pub mark: String,
     cursor_off: bool,
+    layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
 }
 
 impl Frame {
@@ -311,11 +315,17 @@ impl Grid {
     }
 
     pub fn cancel_gesture(&mut self) {
+        self.hover_cell = None;
+        self.hovered_link = None;
         self.releases.clear();
         self.drag = None;
         self.button = None;
         self.last_motion = None;
         self.wheel = 0.;
+    }
+
+    pub(super) fn drop_layouts(&self) {
+        self.layouts.take();
     }
 
     pub fn reset(&mut self) {
@@ -329,9 +339,8 @@ impl Grid {
         if f.terminal.keyboard != new.terminal.keyboard {
             self.releases.clear();
         }
-        if f.terminal.links != new.terminal.links {
-            self.hovered_link = None;
-        }
+        self.hover_cell = None;
+        self.hovered_link = None;
         if let Some((a, b)) = self.selection.or_else(|| self.drag.map(Drag::anchor))
             && (f.offset != new.offset
                 || f.cols != new.cols
@@ -356,9 +365,11 @@ impl Grid {
     }
 
     fn range(&self, frame: &Frame, row: usize) -> Range<usize> {
-        let Some((a, b)) = self.selection else {
-            return 0..0;
-        };
+        self.selection
+            .map_or(0..0, |span| Self::cell_range(frame, row, span))
+    }
+
+    fn cell_range(frame: &Frame, row: usize, (a, b): Span) -> Range<usize> {
         let ((y0, x0), (y1, x1)) = (a.min(b), a.max(b));
         if !(y0..=y1).contains(&row) {
             return 0..0;
@@ -380,12 +391,15 @@ impl Grid {
     }
 
     fn selected(&self, frame: &Frame) -> Option<String> {
-        let (a, b) = self.selection?;
+        Some(Self::span_text(frame, self.selection?))
+    }
+
+    fn span_text(frame: &Frame, (a, b): Span) -> String {
         let mut text = String::new();
         let end = a.0.max(b.0);
         for row in a.0.min(b.0)..=end {
             let start = text.len();
-            let range = self.range(frame, row);
+            let range = Self::cell_range(frame, row, (a, b));
             let mut column = range.start;
             for Run(x, s, _, _, _, width, _) in frame.lines[row].iter() {
                 if x + width <= range.start || *x >= range.end {
@@ -406,60 +420,8 @@ impl Grid {
                 }
             }
         }
-        Some(text)
+        text
     }
-}
-
-fn shape(
-    family: &gpui::Font,
-    m: Metrics,
-    text: gpui::SharedString,
-    flags: u8,
-    fg: gpui::Rgba,
-    window: &Window,
-) -> gpui::ShapedLine {
-    let mut face = family.clone();
-    if flags & 1 != 0 {
-        face.weight = FontWeight::BOLD;
-    }
-    if flags & 2 != 0 {
-        face.style = FontStyle::Italic;
-    }
-    let run = TextRun {
-        len: text.len(),
-        font: face,
-        color: fg.into(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let fixed = text.is_ascii().then_some(px(m.cw));
-    let mut line = window
-        .text_system()
-        .shape_line(text, px(m.font), &[run], fixed);
-    // GPUI forces one cell per glyph. A single arrow can occupy
-    // two or three cells. For ASCII, source byte offsets are column numbers.
-    if let Some(cell) = fixed
-        && line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>() < line.len()
-    {
-        let mut runs = line.runs.clone();
-        for run in &mut runs {
-            let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
-            for glyph in &mut glyphs {
-                glyph.position.x = cell * glyph.index as f32;
-            }
-            run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
-        }
-        *line = std::sync::Arc::new(gpui::LineLayout {
-            font_size: line.font_size,
-            width: cell * line.len() as f32,
-            ascent: line.ascent,
-            descent: line.descent,
-            runs,
-            len: line.len(),
-        });
-    }
-    line
 }
 
 impl Grid {
@@ -482,40 +444,38 @@ impl Grid {
                 size(px(width as f32 * m.cw), px(m.ch)),
             )
         };
+        // A Chat prompt or a smaller observer can expose just part of the grid.
+        let mask = window.content_mask().bounds;
+        let first = (f32::from(mask.top() - bounds.top()) / m.ch).floor() as usize;
+        let end = (f32::from(mask.bottom() - bounds.top()) / m.ch).ceil() as usize;
+        let visible = first.min(end).min(frame.rows)..end.min(frame.rows);
+        let mut layouts = self.layouts.borrow_mut();
+        layouts.prepare(&frame.lines[visible.clone()], &family, m, window);
         // Repaint only the glyphs touched by the selection or a block cursor.
-        let overlay = |row: usize,
-                       range: Range<usize>,
-                       bg,
-                       fg,
-                       window: &mut Window,
-                       cx: &mut App|
-         -> anyhow::Result<()> {
-            let area = rect(range.start, row, range.len());
-            window.paint_quad(fill(area, rgb(bg)));
-            for Run(x, text, _, _, flags, width, _) in frame.lines[row].iter() {
-                let left = range.start.max(*x);
-                let right = range.end.min(x + width);
-                if right <= left || text.trim().is_empty() {
-                    continue;
+        let overlay =
+            |row: usize, range: Range<usize>, bg, fg, window: &mut Window| -> anyhow::Result<()> {
+                let area = rect(range.start, row, range.len());
+                window.paint_quad(fill(area, rgb(bg)));
+                let runs = &frame.lines[row];
+                for (Run(x, _, _, _, _, width, _), line) in runs.iter().zip(layouts.row(runs)) {
+                    let left = range.start.max(*x);
+                    let right = range.end.min(x + width);
+                    if right > left {
+                        line.paint(
+                            rect(*x, row, *width).origin,
+                            rect(left, row, right - left),
+                            rgb(fg),
+                            window,
+                        )?;
+                    }
                 }
-                let line = shape(&family, m, text.clone(), *flags, rgb(fg), window);
-                let bounds = rect(left, row, right - left);
-                window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    line.paint(
-                        rect(*x, row, *width).origin,
-                        px(m.ch),
-                        gpui::TextAlign::Left,
-                        None,
-                        window,
-                        cx,
-                    )
-                })?;
-            }
-            Ok(())
-        };
+                Ok(())
+            };
         self.paint_pictures(frame, bounds, true, window)?;
-        for (row, runs) in frame.lines.iter().enumerate() {
-            for Run(x, text, fg, bg, flags, width, slots) in runs.iter() {
+        for row in visible.clone() {
+            let runs = &frame.lines[row];
+            for (Run(x, _, fg, bg, flags, width, slots), line) in runs.iter().zip(layouts.row(runs))
+            {
                 let area = rect(*x, row, *width);
                 if slots[1] != Some(17) {
                     window.paint_quad(fill(area, rgb(theme.resolve(*bg, slots[1]))));
@@ -524,19 +484,7 @@ impl Grid {
                 if flags & 16 != 0 {
                     fg.a = 0.62;
                 }
-                if !text.trim().is_empty() {
-                    let line = shape(&family, m, text.clone(), *flags, fg, window);
-                    window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
-                        line.paint(
-                            area.origin,
-                            px(m.ch),
-                            gpui::TextAlign::Left,
-                            None,
-                            window,
-                            cx,
-                        )
-                    })?;
-                }
+                line.paint(area.origin, area, fg, window)?;
                 for (bit, dy) in [(4, m.ch - 2.), (8, (m.ch / 2.).round())] {
                     if flags & bit != 0 {
                         let origin = area.origin + point(px(0.), px(dy));
@@ -549,14 +497,7 @@ impl Grid {
             }
             let range = self.range(frame, row);
             if !range.is_empty() {
-                overlay(
-                    row,
-                    range,
-                    theme.selection.0,
-                    theme.selected_text.0,
-                    window,
-                    cx,
-                )?;
+                overlay(row, range, theme.selection.0, theme.selected_text.0, window)?;
             }
         }
         self.paint_pictures(frame, bounds, false, window)?;
@@ -574,6 +515,7 @@ impl Grid {
             ));
         }
         if let Some((x, y)) = frame.cursor
+            && visible.contains(&y)
             && (!active || !self.cursor_off)
         {
             use crate::theme::CursorShape;
@@ -588,9 +530,7 @@ impl Grid {
             };
             let area = rect(range.start, y, range.len());
             let ink = rgb(theme.cursor.0);
-            let block = |fg, window: &mut Window, cx: &mut App| {
-                overlay(y, range, theme.cursor.0, fg, window, cx)
-            };
+            let block = |fg, window: &mut Window| overlay(y, range, theme.cursor.0, fg, window);
             let hollow = outline(area, ink, Default::default());
             let beam = fill(Bounds::new(area.origin, size(px(2.), px(m.ch))), ink);
             if !active {
@@ -604,34 +544,25 @@ impl Grid {
                     ink,
                 ));
             } else if frame.mode("cursor_block") {
-                block(theme.cursor_text.0, window, cx)?;
+                block(theme.cursor_text.0, window)?;
             } else if frame.mode("cursor_beam") {
                 window.paint_quad(beam);
             } else {
                 match default_shape {
                     CursorShape::HollowBlock => window.paint_quad(hollow),
                     CursorShape::VerticalBar => window.paint_quad(beam),
-                    CursorShape::SolidBlock => block(theme.background.0, window, cx)?,
+                    CursorShape::SolidBlock => block(theme.background.0, window)?,
                 }
             }
         }
         if !self.mark.is_empty() {
-            let line = shape(
-                &family,
-                m,
-                self.mark.as_str().into(),
-                0,
-                rgb(theme.background.0),
-                window,
-            );
+            let line = layout::shape(&family, m, &self.mark.as_str().into(), 0, window);
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());
-            window.paint_quad(fill(
-                Bounds::new(origin, size(line.width, px(m.ch))),
-                rgb(theme.foreground.0),
-            ));
-            line.paint(origin, px(m.ch), gpui::TextAlign::Left, None, window, cx)?;
+            let area = Bounds::new(origin, size(line.width, px(m.ch)));
+            window.paint_quad(fill(area, rgb(theme.foreground.0)));
+            layout::paint(&line, origin, area, rgb(theme.background.0), window)?;
         }
         Ok(())
     }
@@ -639,6 +570,10 @@ impl Grid {
 
 impl Client {
     fn local_position(&self, position: Point<Pixels>) -> Point<Pixels> {
+        if self.in_chat() {
+            return position - self.chat.as_ref().unwrap().original.origin.get()
+                + point(px(X), px(Y));
+        }
         let area = self.area.expect("mouse event on a visible grid");
         position - point(px(area.x), px(area.y))
     }
@@ -659,7 +594,7 @@ impl Client {
             || !self.active
             || !w.is_window_active()
             || !self.focus.is_focused(w)
-            || !matches!(self.mode, Mode::Terminal)
+            || !(matches!(self.mode, Mode::Terminal) || self.original_active())
             || self.frame.cursor.is_none()
             || self.frame.exit.is_some()
         {
@@ -680,17 +615,33 @@ impl Client {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
-        let input = self.accepts_input().then(|| cx.entity());
+        let input = self.accepts_grid_input().then(|| cx.entity());
+        let origin = self
+            .in_chat()
+            .then(|| self.chat.as_ref().unwrap().original.origin.clone());
+        let preview = self.in_chat() && !self.original_active();
         let canvas = canvas(
             |_, _, _| (),
-            move |bounds, (), window, cx| {
+            move |mut bounds, (), window, cx| {
+                if let Some(origin) = origin {
+                    // Clip the original grid, keeping its caret, mouse coordinates
+                    // and IME positions in the PTY's original row/column space.
+                    let m = grid.metrics;
+                    let rows = ((f32::from(bounds.size.height) / m.ch).round() as usize).max(1);
+                    let cols = ((f32::from(bounds.size.width) / m.cw) as usize).max(1);
+                    let (x, y) = frame.cursor.unwrap_or((0, frame.rows.saturating_sub(1)));
+                    let top = frame.rows.saturating_sub(rows).min(y.saturating_sub(1));
+                    let left = x.saturating_sub(cols.saturating_sub(1));
+                    bounds.origin -= m.offset(left, top);
+                    origin.set(bounds.origin);
+                }
                 if let Some(entity) = input {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 }
                 if let Err(e) = grid.paint(
                     &frame,
                     bounds,
-                    focus.is_focused(window) && window.is_window_active(),
+                    !preview && focus.is_focused(window) && window.is_window_active(),
                     window,
                     cx,
                 ) {
@@ -703,11 +654,21 @@ impl Client {
             .flex_1()
             .min_h_0()
             .px(px(X))
-            .py(px(Y))
+            .py(px(if self.in_chat() { 4. } else { Y }))
             .overflow_hidden()
             .child(canvas);
         if self.handoff.is_some() || matches!(self.mode, Mode::Review { .. } | Mode::Disconnected) {
             return body;
+        }
+        if preview {
+            return body.cursor_pointer().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|page, _, w, cx| {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    page.focus_original(w, cx);
+                }),
+            );
         }
         // Keep right-click routing installed even when the previous frame
         // showed a pending paste. Only local menu navigation is safe then.
@@ -715,12 +676,17 @@ impl Client {
             return body.on_mouse_down(MouseButton::Right, cx.listener(Self::down));
         }
         let mut body = body
+            .when(self.grid.hovered_link.is_some(), |s| s.cursor_pointer())
             .on_any_mouse_down(cx.listener(Self::down))
             .capture_any_mouse_up(cx.listener(Self::up))
             .on_mouse_move(cx.listener(Self::motion))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .on_scroll(cx.listener(Self::wheel));
-        if !self.view.watching() && self.frame.history > 0 && !self.frame.mode("alt") {
+        if !self.in_chat()
+            && !self.view.watching()
+            && self.frame.history > 0
+            && !self.frame.mode("alt")
+        {
             body = body.children(crate::scrollbar::vertical(
                 crate::scrollbar::Area::History {
                     client: cx.weak_entity(),
@@ -743,6 +709,20 @@ impl Client {
         self.can_type() && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
     }
 
+    // Control clients and file actions may only write to a full terminal.
+    // The clipped prompt is for local, explicit user input only.
+    pub(crate) fn accepts_grid_input(&self) -> bool {
+        self.accepts_input()
+            || (self.original_active()
+                && self.active
+                && self.menu.is_none()
+                && self.handoff.is_none()
+                && matches!(
+                    self.mode,
+                    Mode::Chat(crate::Projection::Events { checking: None, .. })
+                ))
+    }
+
     fn can_type(&self) -> bool {
         self.active
             && self.menu.is_none()
@@ -753,10 +733,10 @@ impl Client {
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
         if !data.is_empty()
-            && (self.accepts_input()
+            && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))
             && self.frame.exit.is_none()
-            && let Err(e) = self.view.input(data)
+            && let Err(e) = self.view.input(data, self.native_target().cloned())
         {
             // Continuing after a missing byte could execute a different command.
             self.pause(&e, window, cx);
@@ -885,6 +865,9 @@ impl Client {
             self.show_grid(window, cx);
             return;
         }
+        if self.original_active() {
+            self.focus_original(window, cx);
+        }
         let frame = &self.frame;
         if e.button == MouseButton::Left
             && e.modifiers.control
@@ -894,6 +877,14 @@ impl Client {
             return;
         }
         let report = self.mouse_to_program(e.modifiers) && frame.reports_mouse();
+        if e.button == MouseButton::Left
+            && e.modifiers == Modifiers::control()
+            && !report
+            && let Some(location) = self.location_at(self.cell(e.position), cx)
+        {
+            self.open_terminal_location(location, cx);
+            return;
+        }
         if e.button == MouseButton::Right && !report {
             let selected = self.grid.selected(frame);
             if e.modifiers == Modifiers::default()
@@ -978,13 +969,9 @@ impl Client {
         if !self.active {
             return;
         }
-        let frame = &self.frame;
         let point = self.cell(e.position);
-        let uri = frame.uri(point);
-        if self.grid.hovered_link.as_deref() != uri {
-            self.grid.hovered_link = uri.map(str::to_owned);
-            cx.notify();
-        }
+        self.hover_terminal_link(point, cx);
+        let frame = &self.frame;
         if let Some(drag) = self.grid.drag
             && e.dragging()
         {
@@ -1016,7 +1003,7 @@ impl Client {
 
     fn wheel(&mut self, e: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let frame = &self.frame;
-        if !self.accepts_input() {
+        if !self.accepts_grid_input() {
             return;
         }
         let to_program = self.mouse_to_program(e.modifiers);
@@ -1075,7 +1062,7 @@ impl Client {
 // An append-only sink. Already committed PTY input cannot be edited or queried by an IME.
 impl EntityInputHandler for Client {
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
-        if self.accepts_input()
+        if self.accepts_grid_input()
             && self.focus.is_focused(window)
             && window.is_window_active()
             && let Some(text) = item.text()
@@ -1091,6 +1078,7 @@ impl EntityInputHandler for Client {
                     }
                     self.preview(frame.seq, text, data, window, cx);
                 }
+                Ok(data) if self.original_active() => self.paste_original(data, window, cx),
                 Ok(data) => self.guarded_paste(data, frame.seq, None, window, cx),
                 Err(e) => self.status(e, cx),
             }
@@ -1142,7 +1130,7 @@ impl EntityInputHandler for Client {
         if !self.grid.mark.is_empty() {
             self.unmark_text(window, cx);
         }
-        if self.accepts_input() && self.focus.is_focused(window) && window.is_window_active() {
+        if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
             if text.chars().any(char::is_control) {
                 return self.status(
                     "Input contains control characters. Use Ctrl Shift V to paste.",
@@ -1161,7 +1149,7 @@ impl EntityInputHandler for Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.accepts_input() && self.focus.is_focused(window) && window.is_window_active() {
+        if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
             crate::observe_preedit(text, cx);
             self.grid.mark = text.to_owned();
             cx.notify();
@@ -1197,7 +1185,7 @@ impl EntityInputHandler for Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn frame() -> Frame {
+    pub(super) fn frame() -> Frame {
         let run =
             |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {

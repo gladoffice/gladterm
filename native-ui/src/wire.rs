@@ -143,19 +143,49 @@ impl Frame {
     }
 }
 
-type WireFrame = Frame<Option<Vec<Run>>, String>;
+// Decode runs directly from JSON without buffering the whole row to try
+// multiple enum variants. A numeric index always refers to the previous frame.
+enum Delta {
+    Previous(usize),
+    Updated(Vec<Run>),
+}
+
+impl<'de> Deserialize<'de> for Delta {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Delta;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a terminal row or previous row index")
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, i: u64) -> Result<Delta, E> {
+                usize::try_from(i).map(Delta::Previous).map_err(E::custom)
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, rows: A) -> Result<Delta, A::Error> {
+                Vec::deserialize(serde::de::value::SeqAccessDeserializer::new(rows))
+                    .map(Delta::Updated)
+            }
+        }
+        input.deserialize_any(Visitor)
+    }
+}
+
+type WireFrame = Frame<Option<Delta>, String>;
 
 impl WireFrame {
     fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
         let mut lines: Vec<Row> = Vec::with_capacity(self.lines.len());
         for (i, row) in self.lines.into_iter().enumerate() {
-            let line = match row {
-                None => base
-                    .get(i)
+            let line = match row.unwrap_or(Delta::Previous(i)) {
+                Delta::Previous(index) => base
+                    .get(index)
                     .cloned()
                     .ok_or_else(|| io::Error::other("missing initial row"))?,
                 // Runs are row-relative. Wraps still belong to each physical row.
-                Some(mut runs) => {
+                Delta::Updated(mut runs) => {
                     join_clusters(&mut runs);
                     match lines.last() {
                         Some(last) if last.as_ref() == runs.as_slice() => last.clone(),
@@ -411,9 +441,21 @@ pub struct Transcript {
     pub seq: u64,
     pub offset: i32,
     pub lines: Vec<(i32, String)>,
+    #[serde(default)]
+    pub wraps: Vec<(usize, usize)>,
 }
 
 impl Transcript {
+    pub fn jump_delta(&self, line: usize, byte: usize) -> i32 {
+        let start = self.wraps.partition_point(|&(i, _)| i < line);
+        let rows = self.wraps[start..].partition_point(|&(i, b)| i == line && b <= byte);
+        self.lines[line]
+            .0
+            .saturating_sub(rows as i32)
+            .max(0)
+            .saturating_sub(self.offset)
+    }
+
     pub async fn load(path: &str, instance: &str, id: u64) -> io::Result<Self> {
         let mut connection = Connection::open(path).await?;
         let data = connection
@@ -469,7 +511,7 @@ impl SessionList {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Foreground {
     pub group: u32,
     pub program: String,
@@ -829,13 +871,13 @@ impl View {
             None,
         )
     }
-    pub fn input(&self, data: Vec<u8>) -> Accepted {
+    pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
         self.send(
             Command::Input {
                 id: self.id,
                 data,
                 expected: None,
-                target: None,
+                target,
             },
             None,
         )
@@ -951,6 +993,7 @@ async fn write_commands(
             && let Command::Input {
                 data,
                 expected: None,
+                target,
                 ..
             } = &mut request
             && !submits_line(data)
@@ -961,11 +1004,15 @@ async fn write_commands(
                     (
                         Command::Input {
                             data: more,
+                            target: next_target,
                             expected: None,
                             ..
                         },
                         None,
-                    ) if data.len() + more.len() <= 4095 && !submits_line(&more) => {
+                    ) if *target == next_target
+                        && data.len() + more.len() <= 4095
+                        && !submits_line(&more) =>
+                    {
                         data.extend(more)
                     }
                     other => {
@@ -1028,7 +1075,7 @@ async fn poll(
         }
         let start = Instant::now();
         let bytes = conn
-            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"palette":true,"graphics":true,"wait":1000}))
+            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
             Ok(delta) => delta.apply(&base.0, &base.1)?,
@@ -1217,6 +1264,27 @@ mod tests {
         assert_eq!(frame.lines[3][0].2, 0xdd0000);
         assert_eq!(frame.lines[3][0].6, [None, Some(17)]);
         assert_eq!(frame.lines[4][0].6, [Some(1), Some(17)]);
+    }
+
+    #[test]
+    fn scroll_references_use_the_previous_viewport_even_when_the_source_row_was_replaced() {
+        let packet = r##"{
+            "seq":2,"cols":8,"rows":3,"offset":1,"history":1,"cursor":null,"modes":[],
+            "lines":[[[0,"before","#ffffff","#10151e",0,6]],0,1],"wraps":[1],"exit":null
+        }"##;
+        let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4, [None; 2])].into();
+        let next: Row = vec![Run(0, "done".into(), 0xffffff, 0x10151e, 0, 4, [None; 2])].into();
+        let base = [row, next, Arc::default()];
+        let parse = |packet: &str| {
+            serde_json::from_str::<WireFrame>(packet)
+                .unwrap()
+                .apply(&base, &Vec::new())
+        };
+        let frame = parse(packet).unwrap();
+        assert!(Arc::ptr_eq(&base[0], &frame.lines[1]));
+        assert!(Arc::ptr_eq(&base[1], &frame.lines[2]));
+        assert_eq!(frame.logical_lines(), ["before", "中文done"]);
+        assert!(parse(&packet.replace(",0,1]", ",0,3]")).is_err());
     }
 
     #[test]

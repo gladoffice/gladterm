@@ -1,11 +1,14 @@
-use super::{Cell, Client, Frame};
+mod location;
+use super::{Cell, Client, Frame, Grid};
 use crate::{
     Mode,
-    tabs::{activity_badge, tip},
+    i18n::msg,
+    tabs::{Action, activity_badge, tip},
     theme::Theme,
     tr,
 };
-use gpui::{App, Div, div, img, prelude::*, px, rgb};
+use gpui::{App, Context, Div, div, img, prelude::*, px, rgb};
+use location::Location;
 
 impl Frame {
     pub(super) fn uri(&self, (row, col): Cell) -> Option<&str> {
@@ -29,6 +32,97 @@ pub(super) fn browse(uri: &str, cx: &App) {
 }
 
 impl Client {
+    pub(super) fn location_at(&self, point: Cell, cx: &App) -> Option<Location> {
+        let frame = &self.frame;
+        if !matches!(self.mode, Mode::Terminal)
+            || self.view.watching()
+            || frame.mode("alt")
+            || frame.reports_mouse()
+            || frame.separator(point)
+        {
+            return None;
+        }
+        // Reuse the grid's wide-character and soft-wrap aware word boundaries.
+        // Skip the walk for ordinary rows without a location suffix.
+        if !frame.wraps.contains(&point.0)
+            && (point.0 == 0 || !frame.wraps.contains(&(point.0 - 1)))
+            && !frame.lines[point.0]
+                .iter()
+                .any(|r| r.1.contains([':', '#']))
+        {
+            return None;
+        }
+        let token = Grid::span_text(frame, frame.span(point, 2));
+        let location = Location::parse(&token)?;
+        self.local_terminal(cx).then_some(location)
+    }
+
+    pub(super) fn hover_terminal_link(&mut self, point: Cell, cx: &mut Context<Self>) {
+        if self.grid.hover_cell == Some(point) {
+            return;
+        }
+        self.grid.hover_cell = Some(point);
+        let hint = if let Some(uri) = self.frame.uri(point) {
+            Some(uri.to_owned())
+        } else {
+            self.location_at(point, cx).map(|location| {
+                format!(
+                    "{} · {}:{}",
+                    tr("Ctrl+click to open in Editor"),
+                    location.path.display(),
+                    location.line
+                )
+            })
+        };
+        if self.grid.hovered_link != hint {
+            self.grid.hovered_link = hint;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn open_terminal_location(&mut self, location: Location, cx: &mut Context<Self>) {
+        let rx = match self.view.foreground() {
+            Ok(rx) => rx,
+            Err(error) => return self.status(error, cx),
+        };
+        cx.spawn(async move |this, cx| {
+            // A terminal escape sequence can name any directory. Ask the local
+            // PTY owner for the live foreground process instead.
+            let job = rx
+                .recv()
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .and_then(|r| r.target);
+            let result = cx
+                .background_spawn(async move {
+                    let cwd = job
+                        .filter(|job| {
+                            !matches!(job.program.as_str(), "ssh" | "mosh-client" | "telnet")
+                        })
+                        .and_then(|job| crate::platform::process::working_directory(job.group).ok())
+                        .ok_or_else(|| {
+                            tr("Cannot read the working folder. Choose a running local terminal.")
+                                .to_owned()
+                        })?;
+                    let path = location.resolve(&cwd).map_err(|error| {
+                        msg("Cannot preview {}. {}", &[&location.path.display(), &error])
+                    })?;
+                    Ok::<_, String>(Action::OpenLocation(path, location.line, location.column))
+                })
+                .await;
+            let _ = this.update(cx, |page, cx| {
+                if page.active && matches!(page.mode, Mode::Terminal) {
+                    match result {
+                        Ok(action) => cx.emit(action),
+                        Err(error) => page.status(error, cx),
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn report_hint(&self, width: f32, cx: &App) -> Option<gpui::Stateful<Div>> {
         let t = &self.frame.terminal;
         let theme = Theme::get(cx);

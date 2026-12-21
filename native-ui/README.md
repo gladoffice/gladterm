@@ -192,6 +192,7 @@ native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py
+native-ui/tests/run.sh native-ui/tests/grid_reuse.py
 native-ui/tests/run.sh native-ui/tests/primary.py
 native-ui/tests/run.sh native-ui/tests/selection.py
 native-ui/tests/run.sh native-ui/tests/pressure.py
@@ -302,4 +303,6 @@ The [cache experiment](examples/shape_cache.rs) checks layout object identity fo
 | 2 | Change font size from 15 to 16 | 0 / 2000 | 117.758 ms |
 | 3 | None | 2000 / 2000 | 8.342 ms |
 
-This run demonstrates reuse. Other cores were compiling at the time, so these durations cannot predict interaction latency. In that build, `ShapedLine` itself occupied 2,984 bytes. In a worst-case 100 × 40 grid where every cell has independent styling, retaining another 4,000 full objects would cost about 11.38 MiB for their bodies alone. The client currently relies on GPUI's layout cache. Compare a lighter row cache if profiling identifies repeated lookup, string allocation or drawing-command construction as dominant costs.
+This run demonstrates reuse. Other cores were compiling at the time, so these durations cannot predict interaction latency. In that build, `ShapedLine` itself occupied 2,984 bytes. In a worst-case 100 × 40 grid where every cell has independent styling, retaining another 4,000 full objects would cost about 11.38 MiB for their bodies alone.
+
+The [grid](src/grid/layout.rs) keeps shared references to GPUI's color-independent `LineLayout` objects for visible rows. Scrolling moves the original immutable rows between screen positions when the host verifies their contents. A font or cell-size change drops the cached layouts. Hiding a tab releases them. This saves shaping and lookup work. The renderer still submits drawing commands for visible cells, including [straight borders and solid bars](src/grid/blocks.rs) drawn directly to the cell edges. The [scroll and resize test](tests/grid_reuse.py) checks actual pixels before and after scrolling, resizing, editing and moving the cursor.

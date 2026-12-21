@@ -10,7 +10,7 @@ use super::{
 use crate::{
     dock_plugin::PluginView,
     i18n::tr,
-    views::{Cd, Kind, OpenFile, ReturnFocus, Views},
+    views::{Cd, CloseDocument, Kind, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
 use std::{collections::HashMap, path::PathBuf};
@@ -660,14 +660,19 @@ impl Tabs {
                 tabs.change_terminal_directory(&cd.0, w, cx)
             })
             .detach();
-            cx.subscribe_in(&views, w, |tabs, views, file: &OpenFile, w, cx| {
+            cx.subscribe_in(&views, w, |tabs, views, _: &CloseDocument, w, cx| {
                 if tabs.panel.is_none() {
-                    let file = file.clone();
                     let views = views.clone();
-                    tabs.ask_save(w, cx, move |tabs, w, cx| {
-                        views.update(cx, |v, cx| v.confirm_open(file, cx));
+                    tabs.ask_save_document(w, cx, move |tabs, w, cx| {
+                        views.update(cx, |v, cx| v.close_document(cx));
                         tabs.open_tool(Item::Builtin(Kind::Editor), w, cx);
                     });
+                }
+            })
+            .detach();
+            cx.subscribe_in(&views, w, |tabs, _, file: &crate::views::Related, w, cx| {
+                if tabs.panel.is_none() {
+                    tabs.open_project(Some(file.0.clone()), w, cx);
                 }
             })
             .detach();

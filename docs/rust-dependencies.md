@@ -181,6 +181,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [elliptic-curve](https://crates.io/crates/elliptic-curve/0.14.3) | 0.14.3 | `Apache-2.0 OR MIT` | `.`, `mobile/core`, `pair` |
 | [embed-resource](https://crates.io/crates/embed-resource/3.0.12) | 3.0.12 | `MIT` | `native-ui`, `research/gui` |
 | [encoding_rs](https://crates.io/crates/encoding_rs/0.8.44) | 0.8.44 | `(Apache-2.0 OR MIT) AND BSD-3-Clause` | `native-ui`, `research/gui` |
+| [encoding_rs_io](https://crates.io/crates/encoding_rs_io/0.1.8) | 0.1.8 | `MIT OR Apache-2.0` | `native-ui` |
 | [endi](https://crates.io/crates/endi/1.1.1) | 1.1.1 | `MIT` | `native-ui`, `research/gui` |
 | [enum_dispatch](https://crates.io/crates/enum_dispatch/0.3.13) | 0.3.13 | `MIT OR Apache-2.0` | `mobile/core` |
 | [enumflags2](https://crates.io/crates/enumflags2/0.7.12) | 0.7.12 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
@@ -249,6 +250,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [gimli](https://crates.io/crates/gimli/0.34.1) | 0.34.1 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [gl_generator](https://crates.io/crates/gl_generator/0.14.0) | 0.14.0 | `Apache-2.0` | `native-ui`, `research/gui` |
 | [glob](https://crates.io/crates/glob/0.3.4) | 0.3.4 | `MIT OR Apache-2.0` | `mobile/core` |
+| [globset](https://crates.io/crates/globset/0.4.22) | 0.4.22 | `Unlicense OR MIT` | `native-ui` |
 | [glow](https://crates.io/crates/glow/0.18.0) | 0.18.0 | `MIT OR Apache-2.0 OR Zlib` | `native-ui`, `research/gui` |
 | [glutin_wgl_sys](https://crates.io/crates/glutin_wgl_sys/0.6.1) | 0.6.1 | `Apache-2.0` | `native-ui`, `research/gui` |
 | [goblin](https://crates.io/crates/goblin/0.8.2) | 0.8.2 | `MIT` | `mobile/core` |
@@ -271,6 +273,9 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [gpui_shared_string](https://crates.io/crates/gpui_shared_string/0.3.0) | 0.3.0 | `Apache-2.0` | `native-ui`, `research/gui` |
 | [gpui_sum_tree](https://crates.io/crates/gpui_sum_tree/0.3.0) | 0.3.0 | `Apache-2.0` | `native-ui`, `research/gui` |
 | [gpui_util](https://crates.io/crates/gpui_util/0.3.0) | 0.3.0 | `Apache-2.0` | `native-ui`, `research/gui` |
+| [grep-matcher](https://crates.io/crates/grep-matcher/0.1.9) | 0.1.9 | `Unlicense OR MIT` | `native-ui` |
+| [grep-regex](https://crates.io/crates/grep-regex/0.1.14) | 0.1.14 | `Unlicense OR MIT` | `native-ui` |
+| [grep-searcher](https://crates.io/crates/grep-searcher/0.1.17) | 0.1.17 | `Unlicense OR MIT` | `native-ui` |
 | [group](https://crates.io/crates/group/0.14.0) | 0.14.0 | `MIT/Apache-2.0` | `.`, `mobile/core`, `pair` |
 | [half](https://crates.io/crates/half/2.7.1) | 2.7.1 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [harfrust](https://crates.io/crates/harfrust/0.12.0) | 0.12.0 | `MIT` | `native-ui`, `research/gui` |
@@ -308,6 +313,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [idna](https://crates.io/crates/idna/1.1.0) | 1.1.0 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [idna_adapter](https://crates.io/crates/idna_adapter/1.2.2) | 1.2.2 | `Apache-2.0 OR MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [if-addrs](https://crates.io/crates/if-addrs/0.14.0) | 0.14.0 | `MIT OR BSD-3-Clause` | `native-ui` |
+| [ignore](https://crates.io/crates/ignore/0.4.34) | 0.4.34 | `Unlicense OR MIT` | `native-ui` |
 | [image](https://crates.io/crates/image/0.25.10) | 0.25.10 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [image-webp](https://crates.io/crates/image-webp/0.2.5) | 0.2.5 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [imagesize](https://crates.io/crates/imagesize/0.15.0) | 0.15.0 | `MIT` | `native-ui`, `research/gui` |

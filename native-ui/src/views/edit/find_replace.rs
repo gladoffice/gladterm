@@ -1,0 +1,252 @@
+//! Single-line patterns use the same matcher as project search. Scan a rope
+//! snapshot, leaving the live buffer (including undo) untouched until commit.
+use crate::project_search::pattern;
+use crop::Rope;
+use std::{
+    ops::Range,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Action {
+    Next,
+    Previous,
+    Replace,
+    ReplaceAll,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Options {
+    pub ignore_case: bool,
+    pub word: bool,
+    pub regex: bool,
+}
+
+impl Options {
+    pub fn literal(&self) -> bool {
+        !self.ignore_case && !self.word && !self.regex
+    }
+}
+
+pub(super) struct Search {
+    pub query: String,
+    pub options: Options,
+    pub action: Action,
+    pub replacement: String,
+    pub scope: Range<usize>,
+    pub selection: Range<usize>,
+    pub skip_empty: bool,
+}
+
+pub(super) struct Hit {
+    pub selection: Range<usize>,
+    pub change: Option<(Rope, usize)>,
+}
+
+impl Search {
+    pub fn scan(&self, file: &Rope, cancel: &AtomicBool) -> Result<Option<Hit>, regex::Error> {
+        let options = self.options;
+        let re = pattern(
+            &self.query,
+            !options.ignore_case,
+            options.word,
+            options.regex,
+        )?;
+        let mut tree = file.clone();
+        let mut touched = 0;
+        let mut first = None;
+        let all = self.action == Action::ReplaceAll;
+        let prev = self.action == Action::Previous;
+        let cursor = match self.action {
+            Action::Next => self.selection.end,
+            Action::Previous | Action::Replace => self.selection.start,
+            Action::ReplaceAll => self.scope.start,
+        };
+        let row = |offset| file.line_of_byte(offset);
+        let at = row(cursor.clamp(self.scope.start, self.scope.end));
+        let start = row(self.scope.start);
+        let end = row(self.scope.end);
+        // Revisit the cursor line only after wrapping to the other end.
+        let mut line = String::new();
+        let mut replacement = String::new();
+        for wrap in [false, true] {
+            let (low, high) = if prev == wrap { (at, end) } else { (start, at) };
+            for i in low..=high {
+                if cancel.load(Ordering::Relaxed) {
+                    return Ok(None);
+                }
+                let index = if prev { high - (i - low) } else { i };
+                let base = file.byte_of_line(index);
+                line.clear();
+                if index < file.line_len() {
+                    line.extend(file.line(index).chunks());
+                }
+                let mut previous = None;
+                for caps in re.captures_iter(&line) {
+                    let matched = caps.get(0).unwrap();
+                    let range = base + matched.start()..base + matched.end();
+                    if range.start < self.scope.start || range.end > self.scope.end {
+                        continue;
+                    }
+                    if !all {
+                        let in_direction = if prev {
+                            range.end <= cursor
+                        } else {
+                            range.start >= cursor
+                        };
+                        if in_direction == wrap {
+                            continue;
+                        }
+                        if self.skip_empty && range.is_empty() && range == self.selection {
+                            // If this is the only occurrence, wrapping still finds it.
+                            first = Some(range);
+                            continue;
+                        }
+                    }
+                    match self.action {
+                        Action::Next => {
+                            return Ok(Some(Hit {
+                                selection: range,
+                                change: None,
+                            }));
+                        }
+                        Action::Previous => previous = Some(range),
+                        Action::Replace | Action::ReplaceAll => {
+                            if cancel.load(Ordering::Relaxed) {
+                                return Ok(None);
+                            }
+                            replacement.clear();
+                            if options.regex {
+                                caps.expand(&self.replacement, &mut replacement);
+                            } else {
+                                replacement.push_str(&self.replacement);
+                            }
+                            let pos = tree.byte_len() - (file.byte_len() - range.start);
+                            first.get_or_insert(pos..pos + replacement.len());
+                            if replacement != matched.as_str() {
+                                touched += range.len() + replacement.len();
+                                tree.replace(pos..pos + range.len(), &replacement);
+                            }
+                            if !all {
+                                let caret = pos + replacement.len();
+                                return Ok(Some(Hit {
+                                    selection: caret..caret,
+                                    change: (touched > 0).then_some((tree, touched)),
+                                }));
+                            }
+                        }
+                    }
+                }
+                if let Some(selection) = previous {
+                    return Ok(Some(Hit {
+                        selection,
+                        change: None,
+                    }));
+                }
+            }
+            if all {
+                break;
+            }
+        }
+        Ok(first.map(|selection| Hit {
+            selection,
+            change: (touched > 0).then_some((tree, touched)),
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(text: &str, query: &str, replacement: &str) -> Search {
+        Search {
+            query: query.into(),
+            replacement: replacement.into(),
+            selection: 0..0,
+            scope: 0..text.len(),
+            options: Options::default(),
+            action: Action::ReplaceAll,
+            skip_empty: false,
+        }
+    }
+
+    fn result(search: &Search, text: &str) -> Hit {
+        search
+            .scan(&Rope::from(text), &AtomicBool::new(false))
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn captures_keep_line_endings_and_obey_selection() {
+        let text = "猫 a1 a2\r\nA3 a4a a5\r\n";
+        let mut s = sample(text, r"a(\d)", "猫$1");
+        s.options = Options {
+            ignore_case: true,
+            regex: true,
+            word: true,
+        };
+        s.scope = text.find("a2").unwrap()..text.find("a5").unwrap();
+        let hit = result(&s, text);
+        let changed = hit.change.unwrap().0.to_string();
+        assert_eq!(changed, "猫 a1 猫2\r\n猫3 a4a a5\r\n");
+        assert_eq!(&changed[hit.selection], "猫2");
+        assert_eq!(
+            result(&sample(text, "a", "$1"), text)
+                .change
+                .unwrap()
+                .0
+                .to_string(),
+            text.replace('a', "$1")
+        );
+    }
+
+    #[test]
+    fn regex_wraps_backwards_and_skips_an_empty_match() {
+        let text = "猫\nb\nc";
+        let mut s = sample(text, "^", "!");
+        s.options.regex = true;
+        s.action = Action::Previous;
+        s.skip_empty = true;
+        assert_eq!(result(&s, text).selection, 6..6);
+        s.action = Action::Next;
+        assert_eq!(result(&s, text).selection, 4..4);
+        assert_eq!(result(&Search { scope: 0..3, ..s }, text).selection, 0..0);
+        let mut s = sample(text, "^", "!");
+        s.options.regex = true;
+        assert_eq!(
+            result(&s, text).change.unwrap().0.to_string(),
+            "!猫\n!b\n!c"
+        );
+    }
+
+    #[test]
+    fn canceled_and_invalid_replacements_leave_the_file_untouched() {
+        let text = "a".repeat(200_000);
+        let file = Rope::from(text.as_str());
+        let mut s = sample(&text, "a", "foo");
+        assert!(s.scan(&file, &AtomicBool::new(true)).unwrap().is_none());
+        s.options.regex = true;
+        s.query = "(".to_string();
+        assert!(s.scan(&file, &AtomicBool::new(false)).is_err());
+        assert_eq!(file.to_string(), text);
+    }
+
+    #[test]
+    fn replace_one_changes_the_current_match_and_advances() {
+        let text = "abc abcd abc";
+        let mut s = sample(text, "abc", "ok");
+        s.options.word = true;
+        s.action = Action::Replace;
+        s.selection = 0..3;
+        let hit = result(&s, text);
+        let after = hit.change.unwrap().0.to_string();
+        assert_eq!(after, "ok abcd abc");
+        s.selection = hit.selection;
+        s.scope = 0..after.len();
+        assert_eq!(
+            result(&s, &after).change.unwrap().0.to_string(),
+            "ok abcd ok"
+        );
+    }
+}

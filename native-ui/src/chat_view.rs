@@ -5,6 +5,8 @@ mod chat;
 #[path = "editor.rs"]
 mod editor;
 mod layout;
+mod original;
+pub(crate) use original::OriginalPrompt;
 mod paint;
 mod sections;
 use gladterm_plugin::{Composer, Section};

@@ -46,7 +46,9 @@ def dialog_error():
 def choose(row, command, *, folder=False):
     y = file_row(row)
     groups = [
-        ["open", *(["cd"] if folder else []), "external", "reveal"],
+        ["open", "cd", "external", "reveal"]
+        if folder
+        else ["open", "external", "reveal", "related"],
         ["path", "relative", "name"],
         ["new", "mkdir"],
         ["cut", "copy", "paste"],
@@ -269,6 +271,43 @@ class FileBrowser(ProjectDesktop):
             copy_path(0, self.source.parent.resolve())
             wait("no recursive folder size", lambda: not text_at(size))
             self.assertTrue(text_at(permission))
+            click(370, 340)
+
+    def test_large_folder_ends_at_last_file(self):
+        big = Path("src/many")
+        big.mkdir()
+        for index in range(2300):
+            (big / f"part-{index:04}.txt").touch()
+        with self.project_window():
+            click(68, file_row(1))
+
+            def last_part():
+                # main.rs and z.bin come after the expanded "many" folder.
+                keys("End", "Up", "Up", "ctrl+shift+c")
+                return clipboard() == str(big.resolve() / "part-2299.txt")
+
+            wait("last sorted entry past 2048 files", last_part)
+            keys("Up", "alt+c")
+            wait("preceding entry in folder", lambda: clipboard() == "part-2298.txt")
+            click(370, 340)
+
+    def test_external_changes_preserve_selection_and_expansion(self):
+        with self.project_window():
+            keys("Down")
+            extra = self.source.with_name("another.rs")
+            extra.write_text("fn extra() {}")
+            wait("file added before the selection", lambda: file_visible(3))
+            keys("ctrl+alt+c")
+            wait("still on original file", lambda: clipboard() == "src/main.rs")
+            extra.unlink()
+            wait("external delete reflected", lambda: not file_visible(3))
+            self.source.parent.rename("code")
+
+            def renamed_path():
+                keys("ctrl+alt+c")
+                return clipboard() == "code/main.rs"
+
+            wait("expanded directory and selection moved together", renamed_path)
             click(370, 340)
 
     def test_refresh_reloads_directory_after_external_change(self):

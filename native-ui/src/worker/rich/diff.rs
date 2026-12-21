@@ -47,7 +47,7 @@ pub(crate) fn hunk<'a>(header: &str, body: impl Iterator<Item = &'a str>) -> Opt
 
 // Compare grapheme clusters, not bytes or scalars inside an emoji. Only pair
 // unambiguous one-line replacements, never unrelated insertions and deletions.
-fn changed(old: &str, new: &str) -> (Range<usize>, Range<usize>) {
+pub(crate) fn changed(old: &str, new: &str) -> (Range<usize>, Range<usize>) {
     fn common<'a>(a: impl Iterator<Item = &'a str>, b: impl Iterator<Item = &'a str>) -> usize {
         a.zip(b)
             .take_while(|(l, r)| l == r)

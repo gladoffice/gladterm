@@ -4,7 +4,7 @@
 
 In a fresh local Linux shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
-- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Switch back for approvals and commands. Exiting returns control to the shell.
+- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Choose **Original prompt** to interact with the CLI from Chat. Exiting returns control to the shell.
 - Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Click **Chat** to start a new ACP conversation in a separate tab using the foreground program's working directory. History, input and approvals stay in the original TUI. Return to the original tab to resume it.
 - For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
@@ -38,6 +38,12 @@ Click a message or tool heading to fold or reopen its contents. Choose **Source*
 Click the status next to the agent name to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
 
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
+
+### Use the original prompt inside Chat
+
+In Claude Code and Codex, choose **Original prompt** in the Chat header to type in the running CLI. GladTerm shows the part of its terminal around the cursor. Drag the divider to adjust the height or double-click it to reset. Choose **Show composer** to return to your local draft, or press **F6** for the full terminal. Both views keep the same PTY and process.
+
+When a draft, a blocked prompt or a permission request prevents sending, the original prompt can appear above your draft as a preview. Click inside the preview to give the CLI keyboard focus. Opening the preview never sends text or accepts a request. Use **F6** if the preview cuts off part of a decision.
 
 ### When both the terminal and Chat have drafts
 
@@ -145,7 +151,7 @@ When Claude Code offers a dim suggestion in its empty prompt, Chat shows the tex
 
 Direct sending to Claude requires idle hook status, the original program in the foreground, an empty prompt on the live screen, and bracketed paste enabled. Press F6 to check any text already on the original screen. Before sending, GladTerm checks the event file and the daemon rechecks the screen version and program. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. For a regular message, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate.
 
-A permission request pauses input and displays the original screen. Click the screen to handle the request yourself. You can reopen Chat to read while the tools run. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
+A new permission request pauses terminal input. Click the original prompt to handle the request yourself. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
 
 Missing display fragments can leave gaps in a reply. Once Claude reports that the turn has stopped, a delayed tool result updates the transcript without pausing input again. If the end event never arrives, press **F6** to check the original program before continuing.
 
@@ -178,6 +184,20 @@ The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext jou
 A record can be at most 1 MiB including its newline. The journal has a 16 MiB ceiling with space reserved for an error. If a turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
 
 The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
+
+### Search saved Claude Code and Codex messages
+
+Press **Ctrl+Alt+F** to open **Project search**, then **Alt+3** for **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences.
+
+- Use **Ctrl+L** to change the project folder. Results include conversations in its subfolders. Press **Alt+A** to toggle all local projects.
+- Use **↑** and **↓** to select a result. Press **Enter** to read the full message and **Ctrl+Shift+C** to copy it. From the list, the same shortcut copies just the excerpt. Use **Page Up** and **Page Down** to scroll a long message, **Home** and **End** to jump to its edges, and **Esc** to return to the list.
+- Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
+
+The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output and private reasoning. A visible message may still contain sensitive information.
+
+**Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools and Codex's apply_patch, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
+
+These searches create no persistent index, contact no remote services and never start an agent, resume a session or execute a recorded command.
 
 ## Tool call cards
 

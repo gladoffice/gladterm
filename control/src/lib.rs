@@ -82,6 +82,7 @@ catalog! {
         Reconnect "session.reconnect" "Reconnect" "Reconnect a disconnected pane to the same host service." [];
     }
     "Workspace" => {
+        ProjectSearch "project.search" "Project search" "Search local files and AI conversations." ["ctrl-alt-f"];
         Files "view.files" "Files" "Browse files in the local window project." ["ctrl-shift-b"];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];

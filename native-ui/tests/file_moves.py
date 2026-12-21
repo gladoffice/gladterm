@@ -30,6 +30,63 @@ def review_trash(row, *, folder=False):
 
 
 class FileMoves(ProjectDesktop):
+    def test_multiselect_copies_paths_and_pastes_both_files(self):
+        target = Path("vault")
+        target.mkdir()
+        with self.project_window():
+            wait("vault at end", lambda: file_visible(3))
+            keys("Down", "shift+Down", "ctrl+alt+c")
+            wait(
+                "copy selected rows in tree order",
+                lambda: clipboard() == "src/main.rs\nsrc/z.bin",
+            )
+            keys("ctrl+c", "End", "ctrl+v")
+            wait("both copies", lambda: (target / "z.bin").is_file())
+            for path in (self.source, Path("src/z.bin")):
+                self.assertEqual(path.read_bytes(), (target / path.name).read_bytes())
+            click(370, 340)
+
+    def test_ctrl_click_then_drag_selected_files(self):
+        target = Path("vault")
+        target.mkdir()
+        with self.project_window():
+            wait("vault at end", lambda: file_visible(3))
+            keys("Down")
+            x(
+                "keydown",
+                "Control_L",
+                "mousemove",
+                90,
+                file_row(2),
+                "click",
+                1,
+                "keyup",
+                "Control_L",
+            )
+            keys("alt+c")
+            wait("two names", lambda: clipboard() == "main.rs\nz.bin")
+            drag(92, file_row(1), 92, file_row(3))
+            wait("both moved", lambda: (target / "z.bin").is_file())
+            self.assertTrue((target / "main.rs").is_file())
+            self.assertEqual(list(Path("src").iterdir()), [])
+            click(370, 340)
+
+    def test_select_all_excludes_collapsed_children_and_trash_needs_confirmation(self):
+        extra = Path("second.txt")
+        extra.write_text("second")
+        with self.project_window():
+            click(96, file_row(0))
+            wait("only two root rows", lambda: not file_visible(2))
+            keys("ctrl+a", "alt+c")
+            wait("collapsed contents omitted", lambda: clipboard() == "src\nsecond.txt")
+            keys("Delete")
+            wait("review both", trash_dialog)
+            keys("Escape")
+            wait("cancel both", lambda: not trash_dialog())
+            self.assertTrue(self.source.exists())
+            self.assertTrue(extra.exists())
+            click(370, 340)
+
     def test_tree_shortcuts_copy_cut_paste_and_review_trash(self):
         target = Path("vault")
         target.mkdir()

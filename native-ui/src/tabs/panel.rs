@@ -14,6 +14,7 @@ pub(super) enum Panel {
     Commands(Box<super::palette::Palette>),
     ViewError(String),
     Find(Box<super::find::Find>),
+    Project(Box<super::project::Search>),
     Titles(super::titles::Titles),
     Busy,
     Closing,
@@ -33,6 +34,7 @@ impl Panel {
         match self {
             Self::Commands(p) => p.title(),
             Self::ViewError(_) => "GladTerm · View",
+            Self::Project(_) => "GladTerm · Project search",
             Self::Find(_) => "GladTerm · Find",
             Self::Titles(t) if t.rename.is_some() => "GladTerm · Rename tab",
             Self::Titles(_) => "GladTerm · Search tabs",
@@ -556,6 +558,9 @@ impl Tabs {
         if self.search_tab_key(key, window, cx) {
             return;
         }
+        if matches!(self.panel, Some(Panel::Project(_))) {
+            return self.project_key(key, window, cx);
+        }
         if matches!(self.panel, Some(Panel::Commands(_))) {
             return self.palette_key(key, window, cx);
         }
@@ -672,6 +677,7 @@ impl Tabs {
                     .is_some_and(|(_, p)| p.read(cx).view.watching()),
                 cx,
             ),
+            Panel::Project(p) => p.render(self, card, cx),
             Panel::Titles(t) => self.render_titles(t, card, cx),
             Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
             Panel::Closing => card

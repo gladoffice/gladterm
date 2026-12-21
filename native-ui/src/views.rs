@@ -2,6 +2,7 @@
 mod archive;
 mod browser;
 pub(crate) mod data;
+mod directory;
 mod edit;
 mod git;
 mod hex;
@@ -10,6 +11,7 @@ mod icons;
 mod image;
 mod inspection;
 mod media;
+mod multi;
 mod navigation;
 mod transfer;
 
@@ -28,6 +30,7 @@ use gpui::{
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -82,12 +85,15 @@ pub(crate) enum Follow {
 }
 
 pub(crate) struct Cd(pub PathBuf);
-#[derive(Clone)]
-pub(crate) struct OpenFile {
-    path: PathBuf,
-    root: Option<PathBuf>,
+pub(crate) struct Related(pub PathBuf);
+impl Related {
+    const LABEL: &'static str = "Related conversations";
+    const SHORTCUT: &'static str = "Alt+H";
 }
-impl EventEmitter<OpenFile> for Views {}
+impl EventEmitter<Related> for Views {}
+
+pub(crate) struct CloseDocument;
+impl EventEmitter<CloseDocument> for Views {}
 
 pub(crate) struct ReturnFocus;
 impl EventEmitter<Cd> for Views {}
@@ -104,16 +110,21 @@ pub(crate) struct Views {
     root: PathBuf,
     file: Option<PathBuf>,
     selection: Option<PathBuf>,
+    multi: multi::Selection,
+    documents: edit::Documents,
     editor_focus: FocusHandle,
     show_preview: bool,
     viewport: image::Viewport,
-    dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
-    tree: Vec<(usize, Entry)>,
+    dirs: HashMap<PathBuf, directory::Listing>,
+    monitor: Option<directory::Monitor>,
+    selected_info: Option<directory::Selected>,
+    tree: Vec<(usize, Arc<Entry>)>,
     tree_scroll: UniformListScrollHandle,
     visible: Vec<Kind>,
     pages: HashMap<Kind, Load<Page>>,
     file_scope: bool,
     git: git::Mode,
+    git_panel: git::Panel,
 }
 
 impl EventEmitter<Kind> for Views {}
@@ -131,26 +142,35 @@ impl Views {
             root,
             file: None,
             selection: None,
+            multi: Default::default(),
+            documents: Default::default(),
             editor_focus: cx.focus_handle(),
             show_preview: false,
             viewport: Default::default(),
             dirs: HashMap::new(),
+            monitor: None,
+            selected_info: None,
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
             visible: vec![],
             pages: HashMap::new(),
             file_scope: false,
             git: git::Mode::History,
+            git_panel: Default::default(),
         }
     }
 
     pub(crate) fn set_visible(&mut self, visible: &[Kind], cx: &mut Context<Self>) {
         if !visible.contains(&Kind::Files) {
             self.menu = None;
+            self.monitor = None;
+        }
+        if !visible.contains(&Kind::Git) {
+            self.git_panel = Default::default();
         }
         self.visible = visible.to_vec();
         self.pages
-            .retain(|kind, page| visible.contains(kind) || page.protected(cx));
+            .retain(|kind, _| *kind == Kind::Editor || visible.contains(kind));
         self.load_visible(cx);
     }
 
@@ -159,6 +179,8 @@ impl Views {
             if kind == Kind::Files {
                 if self.dirs.is_empty() {
                     self.expand(self.root.clone(), cx);
+                } else if self.monitor.is_none() {
+                    self.sync_watches(cx);
                 }
             } else if !self.pages.contains_key(&kind) {
                 self.load_page(
@@ -175,46 +197,6 @@ impl Views {
         cx.notify();
     }
 
-    fn expand(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let target = path.clone();
-        let job = cx.background_spawn(async move { data::load_dir(&target) });
-        let dir = path.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |views, cx| {
-                let state = match result {
-                    Ok(entries) => Load::Ready(entries),
-                    Err(error) => Load::Message(error),
-                };
-                views.dirs.insert(dir, state);
-                views.rebuild_tree();
-                cx.notify();
-            });
-        });
-        self.dirs.insert(path, Load::Pending { _task: task });
-    }
-
-    // Rebuild only on expansion/collapse. Scrolling only shapes visible names.
-    fn rebuild_tree(&mut self) {
-        fn append(
-            dirs: &HashMap<PathBuf, Load<Vec<Entry>>>,
-            path: &Path,
-            depth: usize,
-            rows: &mut Vec<(usize, Entry)>,
-        ) {
-            if let Some(Load::Ready(entries)) = dirs.get(path) {
-                for entry in entries {
-                    rows.push((depth, entry.clone()));
-                    if entry.is_dir {
-                        append(dirs, &entry.path, depth + 1, rows);
-                    }
-                }
-            }
-        }
-        self.tree.clear();
-        append(&self.dirs, &self.root, 0, &mut self.tree);
-    }
-
     // Saving replaces the file. Keep its tree row and clipboard entry usable.
     fn update_saved_entry(
         &mut self,
@@ -224,33 +206,35 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         if let Some(clip) = &mut self.clipboard
-            && clip.entry.path == path
+            && let Some(entry) = clip.entries.iter_mut().find(|e| e.path == path)
         {
-            clip.entry.inode = inode;
-            clip.entry.details = Some(details);
+            entry.inode = inode;
+            entry.details = Some(details);
         }
         let Some(parent) = path.parent() else { return };
-        match self.dirs.get_mut(parent) {
-            Some(Load::Ready(entries)) => {
-                if let Some(entry) = entries.iter_mut().find(|e| e.path == path) {
-                    entry.inode = inode;
-                    entry.details = Some(details);
-                    self.rebuild_tree();
-                }
-            }
-            // This listing may have read the folder before the replacement.
-            Some(Load::Pending { .. }) => self.expand(parent.to_owned(), cx),
-            _ => {}
+        if let Some(dir) = self.dirs.get_mut(parent)
+            && let Some(entry) = dir.entries.iter_mut().find(|e| e.path == path)
+        {
+            let entry = Arc::make_mut(entry);
+            entry.inode = inode;
+            entry.details = Some(details);
+            self.rebuild_tree();
+            cx.notify();
         }
     }
 
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
         if item.is_dir {
             self.selection = Some(item.path.clone());
-            if matches!(self.dirs.get(&item.path), None | Some(Load::Message(_))) {
+            if self
+                .dirs
+                .get(&item.path)
+                .is_none_or(|dir| dir.message.is_some())
+            {
                 self.expand(item.path, cx);
             } else {
                 self.dirs.retain(|dir, _| !dir.starts_with(&item.path));
+                self.sync_watches(cx);
                 self.rebuild_tree();
             }
         } else {
@@ -268,26 +252,17 @@ impl Views {
     }
 
     pub(crate) fn restore_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.selection = Some(path.clone());
-        self.file = Some(path);
-        self.restore_file_address(cx);
-        self.pages.remove(&Kind::Editor);
-        if self.file_scope {
-            self.reset_git();
-        }
-        self.load_visible(cx);
+        // Files may have followed a different terminal since this tab opened.
+        let root = path
+            .parent()
+            .filter(|_| path.is_absolute() && !path.starts_with(&self.root))
+            .unwrap_or(&self.root)
+            .to_owned();
+        self.preview_document(root, path, None, cx);
     }
 
     fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.cancel_navigation();
-        if self.editor_protected(cx) {
-            self.restore_file_address(cx);
-            if self.file.as_ref() == Some(&path) {
-                return cx.emit(Kind::Editor);
-            }
-            return cx.emit(OpenFile { path, root: None });
-        }
-        self.restore_file(path, cx);
+        self.preview_document(self.root.clone(), path, None, cx);
         cx.emit(Kind::Editor);
     }
 
@@ -309,7 +284,11 @@ impl Views {
         } else {
             None
         };
-        let root = self.root.clone();
+        let root = if kind == Kind::Editor {
+            self.documents.root.clone()
+        } else {
+            self.root.clone()
+        };
         let cancel = process::CancelOnDrop::default();
         let canceled = cancel.flag();
         let job = cx.background_spawn(async move {
@@ -345,6 +324,9 @@ impl Views {
                     Err(error) => Load::Message(error),
                 };
                 views.pages.insert(kind, state);
+                if kind == Kind::Editor {
+                    views.jump_to_location(cx);
+                }
                 cx.notify();
             });
         });
@@ -353,9 +335,7 @@ impl Views {
 
     fn refresh(&mut self, kind: Kind, cx: &mut Context<Self>) {
         if kind == Kind::Files {
-            self.dirs.clear();
-            self.tree.clear();
-            self.tree_scroll = Default::default();
+            self.clear_dirs();
         }
         self.pages.remove(&kind);
         self.load_visible(cx);
@@ -363,6 +343,7 @@ impl Views {
 
     fn collapse_folders(&mut self, cx: &mut Context<Self>) {
         self.dirs.retain(|dir, _| dir == &self.root);
+        self.sync_watches(cx);
         self.rebuild_tree();
         self.tree_scroll = Default::default();
         cx.notify();
@@ -378,11 +359,13 @@ impl Views {
 
     fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let (depth, entry) = &self.tree[index];
-        let selected = self.selection.as_ref() == Some(&entry.path);
+        let selected = self.selection.as_ref() == Some(&entry.path) || self.multi.contains(entry);
         let expanded = self.dirs.contains_key(&entry.path);
         let mut label = filename(&entry.path);
-        if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
-            && entries.is_empty()
+        if let Some(dir) = self.dirs.get(&entry.path)
+            && dir.complete
+            && dir.message.is_none()
+            && dir.entries.is_empty()
         {
             label.push_str(tr("  (empty)"));
         }
@@ -390,7 +373,15 @@ impl Views {
         let item = entry.clone();
         div()
             .id(("entry", index))
-            .map(|r| crate::tabs::draggable(r, entry.clone(), filename(&entry.path)))
+            .map(|r| {
+                let items = self.multi.batch(entry);
+                let label = if items.len() > 1 {
+                    msg("{} selected", &[&items.len()])
+                } else {
+                    filename(&entry.path)
+                };
+                crate::tabs::draggable(r, items, label)
+            })
             .when(entry.is_dir, |r| {
                 Self::drop_folder(r, entry.path.clone(), ui, cx)
             })
@@ -441,16 +432,16 @@ impl Views {
                     move |v, e: &gpui::MouseDownEvent, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
-                        v.entry_menu(Some(item.clone()), e.position, cx);
+                        v.entry_menu(Some(item.as_ref().clone()), e.position, cx);
                     }
                 }),
             )
             .child(div().min_w_0().truncate().child(label))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |views, _, _, cx| views.choose(item.clone(), cx)))
+            .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
     }
 
-    fn files(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+    fn files(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Div {
         let mut pane = div().flex_1().min_h_0().flex().flex_col();
         if let Some(text) = &self.notice {
             pane = pane.child(note(ui, text));
@@ -458,8 +449,10 @@ impl Views {
         pane = pane.children(self.transfer_status(ui, cx));
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
-                Some(Load::Message(e)) => e.as_str(),
-                Some(Load::Ready(_)) => tr("This folder is empty."),
+                Some(dir) if dir.complete => dir
+                    .message
+                    .as_deref()
+                    .unwrap_or_else(|| tr("This folder is empty.")),
                 _ => tr("Opening folder…"),
             };
             return pane.child(note(ui, text));
@@ -477,28 +470,14 @@ impl Views {
             .min_h_0(),
         );
         pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
-        if let Some(error) = self.dirs.values().find_map(|dir| match dir {
-            Load::Message(message) => Some(message.as_str()),
-            _ => None,
-        }) {
+        if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
             pane = pane.child(note(ui, error));
-        } else if self
-            .dirs
-            .values()
-            .any(|dir| matches!(dir, Load::Ready(items) if items.len() == data::MAX_ENTRIES))
-        {
-            pane = pane.child(note(
-                ui,
-                &msg("Showing up to {} items per folder.", &[&data::MAX_ENTRIES]),
-            ));
         }
-        if let Some(path) = &self.selection
-            && let Some(parent) = path.parent()
-            && let Some(Load::Ready(entries)) = self.dirs.get(parent)
-            && let Some(info) = entries
-                .iter()
-                .find(|e| e.path == *path)
-                .and_then(|e| e.details)
+        if self.multi.active() {
+            return pane.child(self.multi.footer(ui, cx));
+        }
+        if let Some(info) = self.file_details(cx)
+            && let Some(path) = &self.selection
         {
             let mode = info.permissions();
             let mut label = format!("{}   {mode}", filename(path));
@@ -531,9 +510,6 @@ impl Views {
             .flex()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
-        if let Some(commit) = &row.commit {
-            return self.commit_row(item, row, commit, ui, cx);
-        }
         let prefs = cx.global::<crate::theme::Preferences>();
         let colors = prefs.code();
         let light = Color(ui.field).is_light();
@@ -552,9 +528,38 @@ impl Views {
                 item = item.bg(rgb(if light { 0xffe6eb } else { 0x35222c }));
             }
         }
+        let split = kind == Kind::Git && self.git_panel.split;
+        let content = if let Some(range) = page
+            .doc
+            .patch
+            .as_ref()
+            .and_then(|patch| patch.highlights[index].clone())
+        {
+            let added = row.text.starts_with('+');
+            let bg = match (light, added) {
+                (false, true) => 0x285742,
+                (false, false) => 0x69333d,
+                (true, true) => 0xb9e8ca,
+                (true, false) => 0xffc7cf,
+            };
+            let ink = row.spans[0].1;
+            item = item.text_color(colors.syntax.paint(ink, light));
+            StyledText::new(row.text.clone()).with_highlights([(
+                range,
+                gpui::HighlightStyle {
+                    background_color: Some(rgb(bg).into()),
+                    ..Default::default()
+                },
+            )])
+        } else {
+            styled(row, light, colors.syntax)
+        };
         item.hover(move |s| s.bg(rgb(ui.hover)))
             .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
-            .child(div().flex_none().child(styled(row, light, colors.syntax)))
+            .when(split, |s| {
+                s.w_full().overflow_hidden().tooltip(tip(row.text.clone()))
+            })
+            .child(div().flex_none().child(content))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
                     && let Some(row) = page.doc.rows.get(index)
@@ -606,43 +611,51 @@ impl Views {
         };
         let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));
         let doc = &page.doc;
-        let history = kind == Kind::Git && self.git == git::Mode::History;
+        if let Some(history) = &doc.history {
+            return self.history_list(pane, page, history, ui, cx);
+        }
+        if let Some(patch) = &doc.patch
+            && (self.git_panel.files || (doc.rows.is_empty() && !patch.message.is_empty()))
+        {
+            return self.changed_files(pane, patch, page, ui, cx);
+        }
         if doc.rows.is_empty() {
             return pane.child(note(
                 ui,
-                match kind {
-                    Kind::Git if history => tr("No commits for this selection."),
-                    Kind::Git => tr("No tracked changes for this selection."),
-                    _ => tr("This file is empty."),
+                if kind == Kind::Git {
+                    tr("No tracked changes for this selection.")
+                } else {
+                    tr("This file is empty.")
                 },
             ));
         }
-        let list = uniform_list(
-            "content",
-            doc.rows.len(),
-            cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&kind) else {
-                    return Vec::new();
-                };
-                range
-                    .map(|i| views.page_row(kind, i, page, ui, cx))
-                    .collect()
-            }),
-        )
+        let split = kind == Kind::Git && self.git_panel.split;
+        let list = if split {
+            self.split_patch(page.doc.patch.as_ref().expect("Git patch"), ui, cx)
+        } else {
+            uniform_list(
+                "content",
+                doc.rows.len(),
+                cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                    let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&kind) else {
+                        return Vec::new();
+                    };
+                    range
+                        .map(|i| views.page_row(kind, i, page, ui, cx))
+                        .collect()
+                }),
+            )
+            .with_width_from_item(page.widest)
+            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        }
         .track_scroll(&page.scroll)
         .flex_1()
         .min_h_0()
-        .when(!history, |s| {
-            s.font(crate::fonts::Face::Editor.current(cx))
-                .with_width_from_item(page.widest)
-                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        });
+        .font(crate::fonts::Face::Editor.current(cx));
         let footer =
             status_bar(ui, cx).text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
-        } else if history {
-            tr("Select a commit for its diff").into()
         } else {
             tr("Click a line to copy").into()
         };
@@ -651,10 +664,18 @@ impl Views {
         }
         pane.child(list)
             .children(crate::scrollbar::vertical(&page.scroll, cx))
-            .child(footer.child(div().truncate().child(status)))
+            .child(
+                footer
+                    .when_some(doc.patch.as_ref(), |footer, patch| {
+                        footer
+                            .child(self.diff_toggle(ui, cx))
+                            .child(self.changed_files_button(patch, ui, cx))
+                    })
+                    .child(div().truncate().child(status)),
+            )
     }
 
-    pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_view(&mut self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let background = if kind == Kind::Editor && self.editing_text() {
@@ -679,6 +700,9 @@ impl Views {
                 s.capture_key_down(cx.listener(Self::file_address_key))
             })
             .child(self.toolbar(kind, ui, cx))
+            .when(kind == Kind::Editor, |s| {
+                s.children(self.document_tabs(ui, cx))
+            })
             .when(kind == Kind::Editor, |s| {
                 s.when_some(self.nav.file_error.as_ref(), |s, error| {
                     s.child(

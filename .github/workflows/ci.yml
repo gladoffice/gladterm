@@ -104,6 +104,13 @@ jobs:
         run: |
           tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
+          native-ui/tests/run.sh native-ui/tests/grid_reuse.py
+          native-ui/tests/run.sh native-ui/tests/terminal_locations.py
+          native-ui/tests/run.sh native-ui/tests/project_search.py
+          native-ui/tests/run.sh native-ui/tests/history_search.py
+          native-ui/tests/run.sh native-ui/tests/related.py
+          native-ui/tests/run.sh native-ui/tests/tab_titles.py
+          native-ui/tests/run.sh native-ui/tests/search_scope.py
           native-ui/tests/run.sh native-ui/tests/crash.py
           native-ui/tests/run.sh native-ui/tests/tabs.py
           native-ui/tests/run.sh native-ui/tests/tab_close.py

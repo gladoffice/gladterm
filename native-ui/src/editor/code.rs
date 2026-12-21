@@ -163,6 +163,16 @@ impl Draft {
         draft
     }
 
+    pub(crate) fn rename_code(&mut self, name: String, cx: &mut Context<Self>) {
+        let code = self.code.as_mut().unwrap();
+        if code.filename != name {
+            code.filename = name;
+            if code.language.is_none() {
+                self.set_code_language(None, cx);
+            }
+        }
+    }
+
     pub(crate) fn code_language(&self) -> (Option<&'static str>, &'static str) {
         let code = self.code.as_ref().unwrap();
         (code.language, code.active)

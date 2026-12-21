@@ -4,6 +4,7 @@ use crate::{
     context_menu::matches_shortcut,
     i18n::{msg, tr},
     theme::Preferences,
+    views::Related,
 };
 use gpui::{
     Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
@@ -17,6 +18,7 @@ pub(super) enum Command {
     Edit(TextEdit),
     Prompt(Mode),
     Location(usize, usize),
+    Related,
     Save,
     Wrap,
 }
@@ -90,6 +92,8 @@ impl Views {
             ),
             ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
             ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
+            ("Replace", "Ctrl+H", Some(Command::Prompt(Mode::Replace))),
+            (Related::LABEL, Related::SHORTCUT, Some(Command::Related)),
         ]);
         menu.group([("Save", "Ctrl+S", can_save.then_some(Command::Save))]);
         menu.push(tr("Wrap lines"), WRAP, Some(Command::Wrap))
@@ -121,6 +125,8 @@ impl Views {
             let command = if matches_shortcut(event, COPY_LOCATION, cx) {
                 let (first, last) = draft.caret_line_reference();
                 Command::Location(first, last)
+            } else if matches_shortcut(event, Related::SHORTCUT, cx) {
+                Command::Related
             } else if matches_shortcut(event, WRAP, cx) {
                 Command::Wrap
             } else {
@@ -176,6 +182,11 @@ impl Views {
                 }
             }
             Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),
+            Some(Command::Related) => {
+                if let Some(path) = self.file() {
+                    cx.emit(Related(path.to_owned()));
+                }
+            }
             Some(Command::Save) => self.save(cx),
             Some(Command::Wrap) => {
                 let mut prefs = cx.global::<Preferences>().clone();

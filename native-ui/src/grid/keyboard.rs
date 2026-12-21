@@ -165,7 +165,7 @@ impl Client {
             .enhanced(k, if e.is_held { 2 } else { 1 })
             .or_else(|| self.frame.key(k))
         {
-            if self.accepts_input()
+            if self.accepts_grid_input()
                 && self.frame.terminal.keyboard & 2 != 0
                 && !e.is_held
                 && let Some(up) = self.frame.enhanced(k, 3)

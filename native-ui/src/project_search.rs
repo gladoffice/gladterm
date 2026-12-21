@@ -1,0 +1,533 @@
+//! Local search runs on demand. A worker streams disk text or the editor's
+//! immutable snapshot through the same matcher, without a second file index.
+use crate::{i18n::msg, platform::files};
+use crop::Rope;
+use globset::{GlobBuilder, GlobMatcher};
+use grep_matcher::{LineTerminator, Matcher};
+use grep_regex::{RegexMatcher, RegexMatcherBuilder};
+use grep_searcher::{BinaryDetection, SearcherBuilder, sinks::UTF8};
+use ignore::{WalkBuilder, WalkState};
+use regex::{Regex, RegexBuilder};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    io::{self, Read},
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    },
+};
+
+#[derive(Clone, Default)]
+pub(crate) struct Options {
+    pub root: PathBuf,
+    pub query: String,
+    pub contents: bool,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+    pub hidden: bool,
+    pub ignored: bool,
+    /// Optional path filter, e.g. "*.rs" or "src/**/*.{js,ts}".
+    pub glob: String,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Hit {
+    pub path: PathBuf,
+    pub directory: bool,
+    /// One-based line number, or None for a name match.
+    pub line: Option<usize>,
+    /// UTF-8 byte column in the original line, before clipping the preview.
+    pub column: usize,
+    pub text: String,
+    /// Byte range in the preview.
+    pub matched: Range<usize>,
+}
+
+#[derive(Default)]
+pub(crate) struct Summary {
+    pub skipped: usize,
+}
+
+// Keep the editor's replacement semantics and project match semantics aligned.
+// Half-boundaries handle searches for terms such as "C++" and "@user".
+fn expression(query: &str, whole_word: bool, regex: bool) -> Cow<'_, str> {
+    let source = if regex {
+        Cow::Borrowed(query)
+    } else {
+        Cow::Owned(regex::escape(query))
+    };
+    if whole_word {
+        Cow::Owned(format!(r"\b{{start-half}}(?:{source})\b{{end-half}}"))
+    } else {
+        source
+    }
+}
+
+pub(crate) fn pattern(
+    query: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+    regex: bool,
+) -> Result<Regex, regex::Error> {
+    RegexBuilder::new(&expression(query, whole_word, regex))
+        .case_insensitive(!case_sensitive)
+        .multi_line(true)
+        .crlf(true)
+        .build()
+}
+
+struct Glob {
+    path: bool,
+    matcher: GlobMatcher,
+}
+
+impl Glob {
+    fn new(pattern: &str, case_sensitive: bool) -> Result<Self, String> {
+        let matcher = GlobBuilder::new(pattern)
+            .literal_separator(true)
+            .case_insensitive(!case_sensitive)
+            .build()
+            .map_err(|error| error.to_string())?
+            .compile_matcher();
+        Ok(Self {
+            path: pattern.contains('/'),
+            matcher,
+        })
+    }
+
+    fn accepts(&self, relative: &Path) -> bool {
+        if self.path {
+            self.matcher.is_match(relative)
+        } else {
+            relative
+                .file_name()
+                .is_some_and(|s| self.matcher.is_match(s))
+        }
+    }
+}
+
+enum Query {
+    Name(Regex, bool),
+    Wildcard(Glob),
+    Contents(RegexMatcher),
+}
+
+impl Query {
+    fn compile(options: &Options) -> Result<Self, String> {
+        let Options {
+            query,
+            case_sensitive,
+            whole_word,
+            regex,
+            ..
+        } = options;
+        if options.contents {
+            let matcher = RegexMatcherBuilder::new()
+                .case_insensitive(!case_sensitive)
+                .multi_line(true)
+                .crlf(true)
+                .ban_byte(Some(0))
+                .build(&expression(query, *whole_word, *regex))
+                .map_err(|error| error.to_string())?;
+            Ok(Self::Contents(matcher))
+        } else if !regex && query.contains(['*', '?']) {
+            Glob::new(query, *case_sensitive).map(Self::Wildcard)
+        } else {
+            let matcher = pattern(query, *case_sensitive, *whole_word, *regex)
+                .map_err(|error| error.to_string())?;
+            Ok(Self::Name(matcher, query.contains('/')))
+        }
+    }
+
+    fn name_hit(&self, relative: &Path, path: &Path, directory: bool) -> Option<Hit> {
+        let text = relative.to_string_lossy();
+        let name = text.rsplit('/').next()?;
+        let matched = match self {
+            Self::Name(regex, full) => {
+                let target = if *full { &*text } else { name };
+                let m = regex.find(target)?;
+                let offset = text.len() - target.len();
+                offset + m.start()..offset + m.end()
+            }
+            Self::Wildcard(glob) if glob.accepts(relative) => {
+                let len = if glob.path { text.len() } else { name.len() };
+                text.len() - len..text.len()
+            }
+            _ => return None,
+        };
+        Some(Hit {
+            path: path.to_owned(),
+            directory,
+            line: None,
+            column: 0,
+            text: text.into_owned(),
+            matched,
+        })
+    }
+}
+
+/// A change of query should stop even a long scan with no matches.
+struct Reader<'a, R> {
+    input: R,
+    stopped: &'a dyn Fn() -> bool,
+}
+
+impl<R: Read> Read for Reader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if (self.stopped)() {
+            Ok(0)
+        } else {
+            self.input.read(buf)
+        }
+    }
+}
+
+struct RopeReader<'a> {
+    chunks: crop::iter::Chunks<'a>,
+    rest: &'a [u8],
+}
+
+impl Read for RopeReader<'_> {
+    fn read(&mut self, mut buf: &mut [u8]) -> io::Result<usize> {
+        let available = buf.len();
+        while !buf.is_empty() {
+            if self.rest.is_empty() {
+                let Some(chunk) = self.chunks.next() else {
+                    break;
+                };
+                self.rest = chunk.as_bytes();
+            }
+            let n = self.rest.read(buf)?;
+            buf = &mut buf[n..];
+        }
+        Ok(available - buf.len())
+    }
+}
+
+fn line_hit(path: &Path, number: u64, line: &str, matcher: &RegexMatcher) -> Option<Hit> {
+    let line = line.trim_end_matches(['\n', '\r']);
+    let m = matcher.find(line.as_bytes()).unwrap()?;
+    // A user-supplied byte regex can match inside a UTF-8 character.
+    let column = line.floor_char_boundary(m.start());
+    let start = line.floor_char_boundary(column.saturating_sub(96));
+    let end = line.ceil_char_boundary((column + 384).min(line.len()));
+    Some(Hit {
+        path: path.to_owned(),
+        directory: false,
+        line: Some(number as usize),
+        column,
+        text: line[start..end].to_owned(),
+        matched: column - start..line.ceil_char_boundary(m.end()).min(end) - start,
+    })
+}
+
+/// Call off the UI thread. Returning false from emit stops all workers.
+pub(crate) fn search(
+    options: Options,
+    overlays: HashMap<PathBuf, Rope>,
+    cancelled: &AtomicBool,
+    emit: impl FnMut(Hit) -> bool + Send,
+) -> Result<Summary, String> {
+    if options.query.is_empty() || cancelled.load(Relaxed) {
+        return Ok(Summary::default());
+    }
+    let matcher = Query::compile(&options)?;
+    let filter = (!options.glob.is_empty())
+        .then(|| Glob::new(&options.glob, options.case_sensitive))
+        .transpose()?;
+    let root = &options.root;
+    let directory = files::SearchRoot::new(root)
+        .map_err(|error| msg("Cannot list {}. {}", &[&root.display(), &error]))?;
+
+    let skipped = AtomicUsize::new(0);
+    let done = AtomicBool::new(false);
+    let stopped = || cancelled.load(Relaxed) || done.load(Relaxed);
+    let emit = Mutex::new(emit);
+    let publish = |hit| {
+        let mut send = emit.lock().unwrap();
+        if stopped() || !send(hit) {
+            done.store(true, Relaxed);
+            return false;
+        }
+        true
+    };
+    // Do not descend into other mounted devices or virtual filesystems.
+    // A mounted directory can still be selected explicitly as a search root.
+    let walker = WalkBuilder::new(root)
+        .standard_filters(!options.ignored)
+        .require_git(false)
+        .hidden(!options.hidden)
+        .same_file_system(true)
+        .filter_entry(|e| e.file_name() != ".git")
+        .threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
+        .build_parallel();
+
+    walker.run(|| {
+        // Each worker reuses one buffer across files. The heap bound applies
+        // to an individual line, not a file. Drop all buffers after this query.
+        let mut reader = SearcherBuilder::new()
+            .line_terminator(LineTerminator::crlf())
+            .binary_detection(BinaryDetection::quit(0))
+            .heap_limit(Some(32 * 1024 * 1024))
+            .build();
+        let directory = &directory;
+        let query = &matcher;
+        let filter = filter.as_ref();
+        let overlays = &overlays;
+        let skipped = &skipped;
+        let publish = &publish;
+        let stopped = &stopped;
+        Box::new(move |result| {
+            if stopped() {
+                return WalkState::Quit;
+            }
+            let Ok(entry) = result else {
+                skipped.fetch_add(1, Relaxed);
+                return WalkState::Continue;
+            };
+            let Some(kind) = entry.file_type() else {
+                return WalkState::Continue;
+            };
+            if entry.depth() == 0 || !(kind.is_dir() || kind.is_file()) {
+                return WalkState::Continue;
+            }
+            let path = entry.path();
+            let relative = path.strip_prefix(root).unwrap();
+            if filter.is_some_and(|g| !g.accepts(relative)) {
+                return WalkState::Continue;
+            }
+            let Query::Contents(matcher) = query else {
+                if let Some(hit) = query.name_hit(relative, path, kind.is_dir())
+                    && !publish(hit)
+                {
+                    return WalkState::Quit;
+                }
+                return WalkState::Continue;
+            };
+            if kind.is_dir() {
+                return WalkState::Continue;
+            }
+            let mut scan = |input: &mut dyn Read| {
+                reader.search_reader(
+                    matcher,
+                    Reader { input, stopped },
+                    UTF8(|number, line| {
+                        Ok(line_hit(path, number, line, matcher).is_none_or(publish))
+                    }),
+                )
+            };
+            let result = if let Some(rope) = overlays.get(path) {
+                scan(&mut RopeReader {
+                    chunks: rope.chunks(),
+                    rest: &[],
+                })
+            } else {
+                directory.open(relative).and_then(|file| {
+                    let meta = file.metadata()?;
+                    if meta.is_file() {
+                        scan(&mut file.take(meta.len()))?;
+                    }
+                    Ok(())
+                })
+            };
+            if result.is_err() {
+                skipped.fetch_add(1, Relaxed);
+            }
+            WalkState::Continue
+        })
+    });
+    Ok(Summary {
+        skipped: skipped.into_inner(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    fn matches(options: &Options, overlays: HashMap<PathBuf, Rope>) -> Vec<Hit> {
+        let mut hits = vec![];
+        let summary = search(options.clone(), overlays, &AtomicBool::new(false), |hit| {
+            hits.push(hit);
+            true
+        })
+        .unwrap();
+        assert_eq!(summary.skipped, 0);
+        hits.sort_by(|a, b| a.path.cmp(&b.path));
+        hits
+    }
+
+    #[test]
+    fn names_match_leaf_or_path_and_respect_ignore_and_hidden_independently() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir(root.join("tests")).unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".gitignore"), "ignored.rs\n").unwrap();
+        for path in ["tests/A.RS", ".git/index.rs", "ignored.rs", ".hidden.rs"] {
+            fs::write(root.join(path), "").unwrap();
+        }
+        let mut opts = Options {
+            root: root.to_owned(),
+            query: "tests".into(),
+            ..Default::default()
+        };
+        let hits = matches(&opts, HashMap::new());
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].directory);
+        opts.query = "tests/A".into();
+        assert_eq!(matches(&opts, HashMap::new())[0].text, "tests/A.RS");
+        opts.query = "*.rs".into();
+        assert_eq!(matches(&opts, HashMap::new()).len(), 1);
+        opts.hidden = true;
+        assert_eq!(matches(&opts, HashMap::new()).len(), 2);
+        opts.ignored = true;
+        assert_eq!(matches(&opts, HashMap::new()).len(), 3);
+        opts.case_sensitive = true;
+        assert_eq!(matches(&opts, HashMap::new()).len(), 2);
+    }
+
+    #[test]
+    fn dirty_document_replaces_disk_and_matches_spanning_rope_chunks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let target = root.join("open.rs");
+        fs::write(&target, "old disk value").unwrap();
+        let text = format!("标题\r\n{}窗口缩放{}", "饿".repeat(3000), "文".repeat(500));
+        let overlays = HashMap::from([(target.clone(), Rope::from(text))]);
+        let mut opts = Options {
+            root: root.to_owned(),
+            query: "old disk".into(),
+            contents: true,
+            ..Default::default()
+        };
+        assert!(matches(&opts, overlays.clone()).is_empty());
+        opts.query = "窗口".into();
+        let mut hits = matches(&opts, overlays);
+        assert_eq!(hits.len(), 1);
+        let hit = hits.remove(0);
+        assert_eq!(hit.path, target);
+        assert_eq!(hit.line, Some(2));
+        assert_eq!(hit.column, 9000);
+        assert_eq!(&hit.text[hit.matched], "窗口");
+        assert!(hit.text.len() < 500);
+    }
+
+    #[test]
+    fn content_glob_regex_case_and_whole_word_use_editor_semantics() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("src/nested")).unwrap();
+        let data = "foo0x\r\nfoo1\r\nFOO2\r\nfoo\r\n";
+        for path in ["src/nested/file.txt", "src/nested/file.rs", "other.rs"] {
+            fs::write(root.join(path), data).unwrap();
+        }
+        let mut opts = Options {
+            root: root.to_owned(),
+            query: "foo[0-9]".into(),
+            contents: true,
+            case_sensitive: true,
+            regex: true,
+            whole_word: true,
+            glob: "src/**/*.{js,rs}".into(),
+            ..Default::default()
+        };
+        let hits = matches(&opts, HashMap::new());
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text, "foo1");
+        assert_eq!(hits[0].line, Some(2));
+        opts.query = "^foo[0-9]$".into();
+        opts.case_sensitive = false;
+        assert_eq!(matches(&opts, HashMap::new()).len(), 2);
+        let re = pattern("C++", true, true, false).unwrap();
+        assert!(re.is_match("use C++ today"));
+        assert!(!re.is_match("NewC++17"));
+    }
+
+    #[test]
+    fn bom_marked_utf16_is_searchable_and_links_and_binary_files_are_skipped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let file = root.join("utf16.txt");
+        let text: Vec<u8> = "\u{feff}title\n漢字"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        fs::write(&file, text).unwrap();
+        fs::write(root.join("binary"), "\0漢字").unwrap();
+        symlink(&file, root.join("link")).unwrap();
+        symlink(root, root.join("loop")).unwrap();
+        let opts = Options {
+            root: root.to_owned(),
+            query: "漢".into(),
+            contents: true,
+            ..Default::default()
+        };
+        let hits = matches(&opts, HashMap::new());
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text, "漢字");
+        assert_eq!(hits[0].line, Some(2));
+        assert_eq!(hits[0].column, 0);
+    }
+
+    #[test]
+    fn cancelled_or_replaced_queries_deliver_no_further_hits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for i in 0..8 {
+            let folder = root.join(i.to_string());
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join("many"), "needle\n".repeat(10000)).unwrap();
+        }
+        let opts = Options {
+            root: root.to_owned(),
+            query: "needle".into(),
+            contents: true,
+            ..Default::default()
+        };
+        for stop_by_flag in [true, false] {
+            let cancel = AtomicBool::new(false);
+            let mut count = 0;
+            search(opts.clone(), HashMap::new(), &cancel, |_| {
+                count += 1;
+                cancel.store(stop_by_flag, Relaxed);
+                stop_by_flag
+            })
+            .unwrap();
+            assert_eq!(count, 1);
+        }
+    }
+
+    #[test]
+    fn invalid_patterns_and_virtual_roots_do_not_look_like_empty_searches() {
+        let tmp = tempfile::tempdir().unwrap();
+        let link = tmp.path().join("link");
+        symlink(tmp.path(), &link).unwrap();
+        for root in [
+            link,
+            PathBuf::from("/proc"),
+            PathBuf::from("/sys"),
+            PathBuf::from("/dev"),
+        ] {
+            let opts = Options {
+                root,
+                query: "example".into(),
+                ..Default::default()
+            };
+            assert!(search(opts, HashMap::new(), &AtomicBool::new(false), |_| true).is_err());
+        }
+        let opts = Options {
+            root: tmp.path().into(),
+            query: "[".into(),
+            regex: true,
+            contents: true,
+            ..Default::default()
+        };
+        assert!(search(opts, HashMap::new(), &AtomicBool::new(false), |_| true).is_err());
+    }
+}

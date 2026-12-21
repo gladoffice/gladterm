@@ -8,6 +8,7 @@ use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 #[derive(Clone)]
 enum Action {
     Follow(Follow),
+    Mount(PathBuf),
     Editor(Option<u64>),
     Open,
     Cd,
@@ -112,11 +113,13 @@ impl Views {
         }
         // Query on opening, including sessions started in other processes.
         // The menu owns the pending load so closing it cancels delivery.
-        let loading = self.local_service.clone().map(|socket| {
-            let job =
-                cx.background_spawn(async move { crate::wire::SessionList::brief(&socket).await });
-            cx.spawn(async move |this, cx| {
-                let result = job.await;
+        let mounts = cx.background_spawn(async { crate::platform::ssh::mounts::folders() });
+        let sessions = self.local_service.clone().map(|socket| {
+            cx.background_spawn(async move { crate::wire::SessionList::brief(&socket).await })
+        });
+        let loading = cx.spawn(async move |this, cx| {
+            if let Some(sessions) = sessions {
+                let result = sessions.await;
                 let _ = this.update(cx, |v, cx| {
                     let Some(menu) = &mut v.menu else { return };
                     match result {
@@ -148,12 +151,29 @@ impl Views {
                     }
                     cx.notify();
                 });
-            })
+            }
+            let mounts = mounts.await;
+            if mounts.is_empty() {
+                return;
+            }
+            let _ = this.update(cx, |v, cx| {
+                let Some(menu) = &mut v.menu else { return };
+                menu.actions
+                    .push(tr("Mounted remote folders"), "", None)
+                    .divider = true;
+                for mount in mounts {
+                    let checked = v.follow == Follow::Fixed && v.root == mount.path;
+                    menu.actions
+                        .push(mount.label, mount.protocol, Some(Action::Mount(mount.path)))
+                        .checked = checked;
+                }
+                cx.notify();
+            });
         });
         self.menu = Some(Menu {
             entries: Batch::default(),
             actions,
-            _loading: loading,
+            _loading: Some(loading),
         });
         cx.notify();
     }
@@ -332,6 +352,10 @@ impl Views {
         cx.notify();
         match (action, entries.first().cloned()) {
             (Action::Editor(id), _) => self.editor_target = id,
+            (Action::Mount(path), _) => {
+                self.pin_directory(cx);
+                self.navigate(path, cx);
+            }
             (Action::Follow(mode), _) => {
                 self.cancel_navigation();
                 self.follow = mode;

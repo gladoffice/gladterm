@@ -1,0 +1,53 @@
+"""Open a desktop SFTP location and use it as the project search root."""
+
+import os
+import unittest
+from pathlib import Path
+
+import classic
+from builtin_views import ProjectDesktop, file_visible, src_folder
+from editor import clipboard, keys
+from flow import click, paste, screen, title, wait
+from project_search import jump
+
+
+def exercise(desktop, folder, backing):
+    target = folder / "test.rs"
+    original = backing / target.name
+    original.write_text("fn main() {}\n// remote_target\n")
+    desktop.source.write_text("// remote_target\n")
+    with desktop.project_window() as wid:
+        click(37, 103)
+        wait(
+            "mounted folder row",
+            lambda: screen().getpixel((43, 232)) == classic.TOOLBAR,
+        )
+        keys("End", "Return")
+        wait("mounted project", lambda: file_visible(0) and not src_folder())
+        keys("ctrl+l", "ctrl+c")
+        wait("mounted folder address", lambda: clipboard() == str(folder))
+        keys("Escape", "ctrl+alt+f")
+        title(wid, "Project search")
+        paste("remote_target")
+        jump(wid, target)
+        keys("shift+End", "ctrl+c")
+        wait("matched text", lambda: clipboard() == "remote_target")
+        paste("changed_on_mount")
+        keys("ctrl+s")
+        wait("saved", lambda: "changed_on_mount" in original.read_text())
+        desktop.assertEqual(desktop.source.read_text(), "// remote_target\n")
+        click(380, 380)
+
+
+class MountedFolders(ProjectDesktop):
+    def test_select_search_and_edit_mounted_folder(self):
+        # The private desktop has a GVfs tree with real files. No credentials,
+        # external hosts or system mounts are needed to run this case.
+        gvfs = Path(os.environ["XDG_RUNTIME_DIR"]) / "gvfs"
+        folder = gvfs / "sftp:host=workstation,user=dev"
+        folder.mkdir(parents=True)
+        exercise(self, folder, folder)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

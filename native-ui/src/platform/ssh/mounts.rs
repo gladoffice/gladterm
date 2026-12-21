@@ -1,0 +1,120 @@
+//! Discover desktop mounts without dialing an SSH destination or reading
+//! inside the remote folders. Only a user selection starts a folder load.
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+pub(crate) struct Mount {
+    pub path: PathBuf,
+    pub protocol: &'static str,
+    pub label: String,
+}
+
+pub(crate) fn folders() -> Vec<Mount> {
+    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
+    let mut mounts = sshfs(&table);
+    if let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
+        && runtime.is_absolute()
+    {
+        mounts.extend(sftp(&runtime.join("gvfs")));
+    }
+    mounts
+}
+
+fn sshfs(table: &[u8]) -> Vec<Mount> {
+    let mut mounts = Vec::new();
+    for row in table.split(|byte| *byte == b'\n') {
+        let Ok(line) = std::str::from_utf8(row) else {
+            continue;
+        };
+        let Some((fields, filesystem)) = line.split_once(" - ") else {
+            continue;
+        };
+        if !matches!(
+            filesystem.split(' ').next(),
+            Some("fuse.sshfs" | "fuse3.sshfs" | "sshfs")
+        ) {
+            continue;
+        }
+        let Some(point) = fields.split(' ').nth(4) else {
+            continue;
+        };
+        // Mountinfo escapes spaces, tabs, newlines and backslashes as octal.
+        // Control characters are unsuitable for the single-line address field.
+        if point.starts_with('/') && !point.contains("\\011") && !point.contains("\\012") {
+            let label = point.replace("\\040", " ").replace("\\134", "\\");
+            mounts.push(Mount {
+                path: PathBuf::from(&label),
+                protocol: "SSHFS",
+                label,
+            });
+        }
+    }
+    mounts.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    mounts.dedup_by(|a, b| a.path == b.path);
+    mounts
+}
+
+fn sftp(gvfs: &Path) -> Vec<Mount> {
+    let Ok(items) = fs::read_dir(gvfs) else {
+        return Vec::new();
+    };
+    let mut mounts = items
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?.strip_prefix("sftp:")?;
+            if name.chars().any(char::is_control)
+                || !name
+                    .split(',')
+                    .any(|kv| kv.starts_with("host=") && kv.len() > 5)
+                || !entry.file_type().ok()?.is_dir()
+            {
+                return None;
+            }
+            Some(Mount {
+                path: entry.path(),
+                protocol: "SFTP",
+                label: name.to_owned(),
+            })
+        })
+        .collect::<Vec<_>>();
+    mounts.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    mounts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sshfs_uses_mountpoints_not_ssh_destinations() {
+        let table = br"41 24 0:40 / /mnt/team\040files rw,nosuid shared:45 - fuse.sshfs user@machine:/src rw
+45 24 0:43 / /mnt/local rw - ext4 /dev/sda1 rw
+46 24 0:45 / /mnt/cloud rw - fuse.rclone example: rw
+47 24 0:46 / /mnt/back\134040slash ro - fuse.sshfs user@other:/ ro
+48 24 0:47 / /mnt/multi\012line ro - fuse.sshfs test:/ ro
+49 24 0:49 / /mnt/team\040files ro - fuse.sshfs user@other:/src ro";
+        let mounts = sshfs(table);
+        assert_eq!(mounts.len(), 2);
+        assert_eq!(mounts[0].path, Path::new(r"/mnt/back\040slash"));
+        assert_eq!(mounts[1].path, Path::new("/mnt/team files"));
+    }
+
+    #[test]
+    fn sftp_ignores_other_backends_files_and_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let target = path.join("sftp:user=user,host=workstation,port=2222");
+        fs::create_dir(&target).unwrap();
+        fs::create_dir(path.join("smb-share:server=other")).unwrap();
+        fs::write(path.join("sftp:host=file"), "").unwrap();
+        std::os::unix::fs::symlink(&target, path.join("sftp:host=link")).unwrap();
+        let entries = sftp(path);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, target);
+        fs::remove_dir(target).unwrap();
+        assert!(sftp(path).is_empty());
+    }
+}

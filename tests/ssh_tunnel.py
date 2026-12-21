@@ -20,8 +20,7 @@ AuthorizedKeysFile /home/gladterm/client.pub
 AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-AllowStreamLocalForwarding local
-MaxSessions 0
+{access}
 SshdAuthPath /sshd/lib/openssh/sshd-auth
 SshdSessionPath /sshd/lib/openssh/sshd-session
 LogLevel ERROR
@@ -30,8 +29,7 @@ LogLevel ERROR
 
 @contextmanager
 def isolated_server(server_socket):
-    """Provide an isolated SSH config and a fresh sshd per accepted connection."""
-    remote = Path(server_socket).absolute()
+    """Forward one socket, or pass None for an SFTP-only disposable project."""
     if not (SSHD / "sbin/sshd").exists():
         raise FileNotFoundError(
             "Extract openssh-server as described in tests/ssh_tunnel.py"
@@ -49,7 +47,19 @@ def isolated_server(server_socket):
             f"gladterm:x:{os.getuid()}:{os.getgid()}::/home/gladterm:/bin/sh\n"
         )
         (home / "group").write_text(f"gladterm:x:{os.getgid()}:\n")
-        (home / "config").write_text(CONFIG)
+        if server_socket is None:
+            project = root / "project"
+            project.mkdir()
+            mount = ["--bind", project, "/project"]
+            access = (
+                "MaxSessions 1\nDisableForwarding yes\n"
+                "Subsystem sftp internal-sftp\nForceCommand internal-sftp"
+            )
+        else:
+            remote = Path(server_socket).absolute()
+            mount = ["--ro-bind", remote, remote]
+            access = "AllowStreamLocalForwarding local\nMaxSessions 0"
+        (home / "config").write_text(CONFIG.format(access=access))
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         listener.settimeout(5)
@@ -79,7 +89,7 @@ def isolated_server(server_socket):
             "--ro-bind", home / "passwd", "/etc/passwd",
             "--ro-bind", home / "group", "/etc/group",
             "--ro-bind", home, "/home/gladterm", "--ro-bind", SSHD, "/sshd",
-            "--ro-bind", remote, remote,
+            *mount,
             "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/gladterm/config",
         ]
         # fmt: on

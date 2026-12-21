@@ -1,4 +1,5 @@
 //! The SSH process and its private socket live until the last route drops.
+pub mod mounts;
 use futures_util::lock::Mutex;
 use std::{
     fs, io,

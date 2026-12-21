@@ -22,9 +22,33 @@ The **host** runs the service, terminal engine, shell and programs. The **deskto
 Local and remote tabs can share a window. Check the SSH destination in the tab title before typing. **Ctrl+Shift+T** opens a shell on the active host. **Ctrl+Shift+O** lists that host's sessions. To go back, open Hosts and choose **Sessions** next to **This computer** or **Startup socket**.
 
 - In Watch, the controller sets the grid size and scroll position. You can copy text. Ask the controller to **Release**, then choose **Take control**. A change of controller can resize and redraw a TUI. A watch tab leaves other sessions and new shells independent.
-- Shells use host paths. Files, Editor, Git and local draft history stay on the desktop. For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
+- Shells use host paths. Files, Editor, Git and local draft history stay on the desktop. To work with remote files, [mount a project on the desktop](#open-a-mounted-remote-folder). For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
 - A window shares its SSH connection across tabs for that destination. Detaching the last tab releases the tunnel. After a drop, use **F5** or **Reconnect** in the disconnected pane. Inspect the screen before resuming. Queued input is never replayed.
 - `hosts.json` in the [desktop configuration directory](configuration.md) stores destinations and socket paths. OpenSSH handles keys and trust. **Forget** removes the profile and leaves active connections running. Detach that host's tabs before changing its socket.
+
+## Open a mounted remote folder
+
+Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as a Linux path. Your desktop manages authentication and access. Opening a remote terminal alone grants no file access through Files. The remote computer needs an SFTP server and can run without GladTerm.
+
+1. In GNOME Files, connect to `sftp://myhost/` and open your project. Alternatively, with SSHFS installed, mount a trusted project in an empty local folder. Replace the alias and remote path. This example starts read-only.
+
+   ```bash
+   mkdir "$HOME/work-project"
+   sshfs -o ro myhost:/srv/project "$HOME/work-project"
+   ```
+
+2. In GladTerm, open **Files** with **Ctrl+Shift+B**. Open the selector at the upper left and choose a location under **Mounted remote folders**. GladTerm lists current mounts when you open the menu. If the folder is missing, press **Ctrl+L** in Files and enter its local mount path. The folder stays fixed when you switch terminals.
+3. Press **Ctrl+Alt+F** for [project search](workspace.md#search-a-project). Check the folder, especially if you have multiple Files panes. Use **Alt+1** for names or **Alt+2** for contents. Press **Enter** on a result to open it. Start inside the mount because a search of its parent skips other filesystems.
+4. Select a file to open it in Editor. To save edits, mount with write access (omit `-o ro` when mounting). The account and filesystem must allow safe replacement, including creating a temporary file and renaming it. If saving fails, keep the draft open and copy your changes before disconnecting.
+5. Save your changes, move Files to a local folder and close documents from the mount. Eject the location in GNOME Files, or unmount the SSHFS example on the desktop.
+
+   ```bash
+   fusermount3 -u "$HOME/work-project"
+   ```
+
+Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
+
+In one [isolated Linux desktop test](../../native-ui/tests/remote_sshfs.py), GladTerm saved an edit over writable SSHFS 3.7.3 and the change appeared on the server. Finding the only match on the last line of a 16 MiB file took about 2 seconds from pasting the query to copying the selected result path. This included UI processing and clipboard polling on a busy machine. Both endpoints ran on the same computer. Network latency and mount caching can change the result. If another program adds a file on the server, the mount may still show the previous listing. Allow the cache to refresh and press **F5** in project search.
 
 ## Use an existing SSH setup from the shell
 

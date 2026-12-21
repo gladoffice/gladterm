@@ -10,7 +10,7 @@ In a fresh local Linux shell, run the program normally. The original interface a
 
 The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right.
 
-If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
+If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. Chat and local history search include follow-ups that Claude accepts between tool calls. They skip pending queue entries, background notifications and messages from other agents. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
 ### Bash and Zsh shortcuts
 
@@ -219,6 +219,8 @@ On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientpr
 | Claude Agent | `gladterm run claude --acp` | [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) via the Claude Agent SDK |
 | Codex | `gladterm run codex --acp` | [codex-acp](https://github.com/agentclientprotocol/codex-acp) via Codex App Server |
 | A trusted ACP server of your choice | `gladterm run my-agent --acp -- --stdio` | `my-agent` on PATH. Set the trailing arguments according to the program's instructions. |
+
+The Claude Agent SDK runs inside the external bridge. GladTerm does not bundle it or launch Claude in print mode. Starting an ACP bridge creates a separate process. To keep working in an existing Claude Code or Codex terminal, use **F6** in that terminal.
 
 The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
 

@@ -615,7 +615,11 @@ impl Client {
             chat.starting = None;
         }
         chat.state = state;
-        chat.populate(doc);
+        // Direct transcripts already contain the user's text. On reload,
+        // a different slice of history can reuse the same prompt numbers.
+        if self.direct_group().is_none() {
+            self.chat.as_ref().unwrap().populate(doc);
+        }
         self.finish_send(cx);
     }
 

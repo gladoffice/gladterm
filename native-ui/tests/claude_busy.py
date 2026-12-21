@@ -6,11 +6,23 @@ import threading
 
 from automation import APP
 from crash import window
-from flow import ROOT, chat_active, screen, terminal_active, wait, x
+from editor import clipboard
+from flow import ROOT, chat_active, click, paste, screen, terminal_active, wait, x
 from managed_shell import local_agent
 from workspace import send
 
 from tests.test_daemon import visible
+
+
+def user_cards():
+    # Each user prompt has a shaded body directly below its Copy button.
+    image = screen()
+    shade = (36, 36, 36)
+    return [
+        y - 18
+        for y in range(165, 570)
+        if image.getpixel((34, y)) == shade and image.getpixel((34, y - 1)) != shade
+    ]
 
 
 def exercise(api, fixture, gate, direct):
@@ -23,7 +35,11 @@ def exercise(api, fixture, gate, direct):
     assert bool(frame().get("inline")) != direct
     x("sleep", 0.6, "key", "F6")
     wait("Chat ready", lambda: chat_active() and fixture.ready(), timeout=30)
-    first, second = "Start the example", "Also include a test"
+    first, second = (
+        ("Read fixture file", "继续检查进度")
+        if direct
+        else ("Start the example", "Also include a test")
+    )
     x("sleep", 0.5)
     send(first)
     wait(
@@ -31,7 +47,8 @@ def exercise(api, fixture, gate, direct):
     )
     x("sleep", 1)
     wait("Send stays enabled during generation", fixture.ready)
-    send(second)
+    paste(second)
+    x("sleep", 0.3, "key", "Return")
     wait(
         "Claude queued the follow-up",
         lambda: second in visible(frame()) and "Queued" in visible(frame()),
@@ -49,6 +66,11 @@ def exercise(api, fixture, gate, direct):
         timeout=30,
     )
     assert len(api.call("list")["sessions"]) == 1
+    if direct:
+        wait("Chat shows both prompts", lambda: len(user_cards()) >= 2)
+        for y, prompt in zip(user_cards(), (first, second), strict=True):
+            click(821, y)
+            wait("Copy returns the displayed prompt", lambda p=prompt: clipboard() == p)
 
 
 if __name__ == "__main__":
@@ -66,6 +88,8 @@ if __name__ == "__main__":
         window(cli=[APP, "open", "--cd", project]),
     ):
         try:
+            if direct:
+                (project / "approval-fixture.txt").write_text("sandbox")
             exercise(api, fixture, gate, direct)
         except Exception:
             screen().save(ROOT / f"native-ui/target/failed-busy-{direct}.png")

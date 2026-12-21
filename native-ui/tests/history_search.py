@@ -28,6 +28,7 @@ def exercise():
     project = home / "demo"
     project.mkdir()
     prompt = "Earlier question\n请修复窗口缩放后的光标偏移"
+    follow_up = "继续检查进度"
     answer = "A separate project\n窗口缩放 regression resolved"
     claude = home / ".claude/projects/demo/session.jsonl"
     transcript(
@@ -37,6 +38,18 @@ def exercise():
             "cwd": str(project),
             "sessionId": "demo-session",
             "message": {"role": "user", "content": prompt},
+        },
+        {
+            "type": "attachment",
+            "cwd": str(project),
+            "sessionId": "demo-session",
+            "attachment": {
+                "type": "queued_command",
+                "commandMode": "prompt",
+                "humanTurn": True,
+                "origin": {"kind": "human"},
+                "prompt": follow_up,
+            },
         },
         {
             "type": "assistant",
@@ -75,6 +88,9 @@ def exercise():
             copied_result(answer.replace("\n", " "))
             keys("Return")
             copied_result(answer)
+            keys("Escape", "ctrl+a")
+            paste("检查进度")
+            copied_result(follow_up)
             keys("Escape", "Escape")
             title(wid, "Session 1")
             assert len(api.call("list")["sessions"]) == 1

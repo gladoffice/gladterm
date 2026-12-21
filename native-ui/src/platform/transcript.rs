@@ -134,8 +134,8 @@ impl Claude {
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
-    let text = claude_text(row)?;
-    Some(if row["type"] == "user" {
+    let (role, text) = claude_message(row)?;
+    Some(if role == "user" {
         Event::Submitted { text: Some(text) }
     } else {
         Event::Message {
@@ -145,15 +145,27 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
     })
 }
 
-pub(crate) fn claude_text(row: &serde_json::Value) -> Option<String> {
+pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> {
     if row["isMeta"] == true || row["isSidechain"] == true {
         return None;
     }
-    let kind = row["type"].as_str()?;
-    if !matches!(kind, "user" | "assistant") {
-        return None;
-    }
-    let content = &row["message"]["content"];
+    let (role, content) = match row["type"].as_str()? {
+        role @ ("user" | "assistant") => (role, &row["message"]["content"]),
+        // A follow-up consumed between tool calls is recorded here instead
+        // of a user row. Queue operations alone can be edited or canceled.
+        "attachment" => {
+            let a = &row["attachment"];
+            if a["type"] != "queued_command"
+                || a["commandMode"] != "prompt"
+                || a["humanTurn"] != true
+                || a["origin"]["kind"] != "human"
+            {
+                return None;
+            }
+            ("user", &a["prompt"])
+        }
+        _ => return None,
+    };
     let text = match content.as_str() {
         Some(s) => s.to_owned(),
         None => content
@@ -164,5 +176,5 @@ pub(crate) fn claude_text(row: &serde_json::Value) -> Option<String> {
             .collect::<Vec<_>>()
             .join("\n"),
     };
-    (!text.is_empty()).then_some(text)
+    (!text.is_empty()).then_some((role, text))
 }

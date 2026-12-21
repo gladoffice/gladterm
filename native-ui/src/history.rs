@@ -1,6 +1,6 @@
 //! Read-only search of visible messages in local CLI histories. Called only
 //! from the history scope on a worker. Results hold snippets and byte offsets.
-use crate::platform::{files, transcript::claude_text};
+use crate::platform::{files, transcript::claude_message};
 use regex::{Regex, RegexBuilder};
 use serde_json::Value;
 use std::{
@@ -377,7 +377,7 @@ fn scan(
 
 fn message(agent: Agent, row: &Value) -> Option<(Role, String)> {
     let (role, text) = match agent {
-        Agent::Claude => (row["type"].as_str()?, claude_text(row)?),
+        Agent::Claude => claude_message(row)?,
         Agent::Codex => {
             // event_msg mirrors response_item. Only the latter carries the
             // original text blocks, including the distinction from tool output.

@@ -92,19 +92,24 @@ class Provider(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         event("message_start", message=msg)
+        read = "Read fixture file" in str(data["messages"])
+        tool = "Read" if read else "Write"
         if (
-            "Request fixture write" in str(data["messages"])
-            and any(t.get("name") == "Write" for t in data.get("tools", []))
+            (read or "Request fixture write" in str(data["messages"]))
+            and any(t.get("name") == tool for t in data.get("tools", []))
             and not getattr(self.server, "requested", False)
         ):
             self.server.requested = True
+            args = {"file_path": str(Path.home() / "demo" / "approval-fixture.txt")}
+            if not read:
+                args["content"] = "fixture"
             event(
                 "content_block_start",
                 index=0,
                 content_block={
                     "type": "tool_use",
                     "id": "toolu_fixture",
-                    "name": "Write",
+                    "name": tool,
                     "input": {},
                 },
             )
@@ -113,14 +118,7 @@ class Provider(BaseHTTPRequestHandler):
                 index=0,
                 delta={
                     "type": "input_json_delta",
-                    "partial_json": json.dumps(
-                        {
-                            "file_path": str(
-                                Path.home() / "demo" / "approval-fixture.txt"
-                            ),
-                            "content": "fixture",
-                        }
-                    ),
+                    "partial_json": json.dumps(args),
                 },
             )
             event("content_block_stop", index=0)
@@ -135,6 +133,8 @@ class Provider(BaseHTTPRequestHandler):
             "content_block_start", index=0, content_block={"type": "text", "text": ""}
         )
         answer = SUGGESTION if getattr(self.server, "suggestions", False) else RESPONSE
+        if read:
+            answer = "Finished reading the fixture."
         event(
             "content_block_delta",
             index=0,

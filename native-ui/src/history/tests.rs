@@ -93,6 +93,40 @@ fn searches_visible_text_across_agents_and_archived_sessions() {
 }
 
 #[test]
+fn finds_human_follow_ups_between_claude_tool_calls_once() {
+    let home = tempfile::tempdir().unwrap();
+    let prompt = "继续检查进度";
+    let queued = |origin: &str, body: Value| {
+        json!({"type":"attachment","attachment":{"type":"queued_command",
+            "commandMode":"prompt","humanTurn":true,"origin":{"kind":origin},"prompt":body}})
+    };
+    log(
+        home.path(),
+        ".claude/projects/demo/session.jsonl",
+        &[
+            json!({"type":"user","message":{"content":"hi"}}),
+            json!({"type":"queue-operation","operation":"enqueue","content":prompt}),
+            json!({"type":"queue-operation","operation":"remove","reason":"absorbed_mid_turn","content":prompt}),
+            queued("human", json!(prompt)),
+            queued("peer", json!("hidden")),
+            queued(
+                "human",
+                json!([{"type":"text","text":"后续问题"},{"type":"tool_result","content":"hidden"}]),
+            ),
+            json!({"type":"attachment","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"hidden"}}),
+            json!({"type":"api-request-blob","message":{"content":prompt}}),
+        ],
+    );
+    for query in [prompt, "后续问题"] {
+        let hits = find(home.path(), query, None);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].role, Role::User);
+        assert_eq!(read_message(&hits[0]).unwrap(), query);
+    }
+    assert!(find(home.path(), "hidden", None).is_empty());
+}
+
+#[test]
 fn skips_large_records_and_reports_incomplete_results() {
     let home = tempfile::tempdir().unwrap();
     let path = log(

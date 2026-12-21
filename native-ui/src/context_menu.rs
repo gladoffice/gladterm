@@ -80,6 +80,8 @@ enum Command {
     Copy,
     Quote,
     Paste,
+    Screen,
+    Scrollback,
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
@@ -183,6 +185,13 @@ impl Client {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
         self.open_menu(selected.unwrap_or_default(), items, e, w, cx);
+        if let Some(menu) = &mut self.menu {
+            menu.actions.width = 330.;
+            menu.actions.group([
+                ("Save visible screen as PNG", "", Some(Command::Screen)),
+                ("Save all scrollback as PNG", "", Some(Command::Scrollback)),
+            ]);
+        }
     }
 
     pub(crate) fn document_menu(
@@ -225,6 +234,8 @@ impl Client {
                 cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }
+            Some(Command::Screen) => self.save_screen(false, cx),
+            Some(Command::Scrollback) => self.save_screen(true, cx),
             Some(Command::Quote) => {
                 if let Err(e) = self.conversation.insert_quote(&menu.selection, window, cx) {
                     self.status(e, cx);

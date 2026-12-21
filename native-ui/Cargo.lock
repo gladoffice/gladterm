@@ -1789,6 +1789,7 @@ dependencies = [
  "inotify",
  "libc",
  "mlua",
+ "png",
  "pulldown-cmark",
  "qrcode",
  "regex",

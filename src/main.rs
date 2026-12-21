@@ -104,6 +104,12 @@ enum Request {
         cols: u16,
         rows: u16,
     },
+    Capture {
+        instance: String,
+        id: u64,
+        seq: u64,
+        start: usize,
+    },
     Transcript {
         instance: String,
         id: u64,
@@ -521,6 +527,15 @@ impl Server {
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,
+            Request::Capture {
+                instance,
+                id,
+                seq,
+                start,
+            } => {
+                self.check_instance(Some(instance))?;
+                return self.session(id)?.capture(seq, start);
+            }
             Request::Transcript { instance, id } => {
                 self.check_instance(Some(instance))?;
                 return self.session(id)?.transcript();

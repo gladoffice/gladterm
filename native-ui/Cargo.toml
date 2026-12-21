@@ -32,6 +32,7 @@ ignore = "0.4"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
 infer = { version = "0.22", default-features = false }
 mlua = { version = "=0.12.3", features = ["lua54", "vendored", "serde"] }
+png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
 regex-syntax = "0.8"

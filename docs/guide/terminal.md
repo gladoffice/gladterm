@@ -33,12 +33,23 @@ Programs that capture the mouse can receive vertical and horizontal wheel events
 | Ctrl+Shift+C or Ctrl+Insert | Copy the selection. Plain Ctrl+C goes to the program by default. |
 | Ctrl+Shift+V | Paste the clipboard |
 | Shift+Insert or middle-click | Paste the Linux primary selection. A program using the mouse may receive the click itself. |
-| Right-click | Open the clipboard menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
-| Shift+right-click | Open the clipboard menu even when the program captures the mouse. |
+| Right-click | Open the terminal menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
+| Shift+right-click | Open the terminal menu even when the program captures the mouse. |
 | Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. Remote connections, explicit sockets and programs capturing the mouse keep their own behavior. |
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.
+
+## Save a terminal screenshot
+
+Right-click inside the terminal. Use **Shift+right-click** if the program captures the mouse or you enabled right-click paste.
+
+- **Save visible screen as PNG** captures the rows you can see, even when you have scrolled up.
+- **Save all scrollback as PNG** includes the oldest retained row through the live screen, up to 4,000 history rows plus the screen. If output changes during export, wait for the command to finish and try again. A full-screen program using the alternate screen has its own grid without the shell's history.
+
+The file is saved locally in **Pictures → GladTerm**. The status bar shows the path. Only the terminal grid is included. Tabs, other panes, selection and the blinking cursor stay out of the picture. Review the image for private data before sharing it.
+
+Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. You can save the visible screen while the old service is running.
 
 ## Scroll and find
 

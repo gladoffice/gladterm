@@ -53,7 +53,7 @@ impl Layouts {
         window: &Window,
     ) {
         self.update(visible, face, metrics, |run| {
-            shape(face, metrics, &run.1, run.4, window)
+            shape(face, metrics, &run.1, run.4, window.text_system())
         });
     }
 
@@ -105,7 +105,7 @@ pub(super) fn shape(
     m: Metrics,
     text: &SharedString,
     flags: u8,
-    window: &Window,
+    system: &gpui::WindowTextSystem,
 ) -> Arc<LineLayout> {
     let mut font = face.clone();
     if flags & 1 != 0 {
@@ -123,9 +123,7 @@ pub(super) fn shape(
         strikethrough: None,
     };
     let fixed = text.is_ascii().then_some(px(m.cw));
-    let line = window
-        .text_system()
-        .layout_line(text, px(m.font), &[style], fixed);
+    let line = system.layout_line(text, px(m.font), &[style], fixed);
     // GPUI forces one cell per glyph. An ASCII ligature can span two or
     // three cells, with the original byte offsets giving exact columns.
     if let Some(cell) = fixed

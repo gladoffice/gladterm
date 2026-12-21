@@ -498,6 +498,35 @@ os.write(1, b'\x1b[?1049l')
         self.assertNotIn("alt", restored["modes"])
         self.assertEqual(restored["lines"], primary["lines"])
 
+    def test_capture_preserves_styles_and_scroll_position(self):
+        self.spawn(
+            r"""
+for i in range(258):
+    print(f"\033[31mred-{i}中\033[m")
+print("live", flush=True)
+input()
+""",
+            rows=8,
+        )
+        self.wait_for("live")
+        self.rpc("scroll", id=self.sid, delta=17)
+        screen = self.wait_for("red-")
+        args = {"id": self.sid, "instance": self.rpc("list")["instance"], "seq": screen["seq"]}
+        first = self.rpc("capture", **args, start=0)
+        if os.getenv("GLADTERM_ENGINE") == "ghostty":
+            self.assertIn("Alacritty", first["error"])
+            self.assertEqual(self.wait_for("red-")["offset"], 17)
+            return
+        self.assertIn("red-0中", visible(first))
+        self.assertEqual(first["lines"][0][0][6][0], 1)
+        last = self.rpc("capture", **args, start=256)
+        self.assertIn("red-257中", visible(last))
+        self.assertIn("live", visible(last))
+        self.assertEqual(self.wait_for("red-")["offset"], 17)
+        self.type_bytes(b"z")
+        self.wait_for("live")
+        self.assertIn("error", self.rpc("capture", **args, start=0))
+
     def test_scrollback_evicts_oldest_rows_and_typing_returns_to_live_view(self):
         self.spawn(
             """

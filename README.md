@@ -120,6 +120,7 @@ Select an entry in **Files** to see its permissions and, for files, its size. Ri
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
+- Right-click the terminal grid to save a PNG of the visible screen or all retained rows. Use **Shift+right-click** to override mouse capture. Find the images in **Pictures → GladTerm**.
 - Double-click a word or triple-click a line. To select across screens, click, scroll and **Shift+click**, or scroll while dragging. Copy with **Ctrl+Shift+C** and paste with **Ctrl+Shift+V**. Enable **Ctrl+C** for selections and **Ctrl+V** independently in **Settings → Terminal**. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).

@@ -1,5 +1,6 @@
 //! Terminal cells own their geometry. Only ASCII runs can be subdivided.
 mod blocks;
+mod capture;
 mod decoration;
 mod hints;
 pub(crate) use hints::web_url;
@@ -150,6 +151,7 @@ pub struct Grid {
     wheel: mouse::Wheel,
     pub mark: String,
     cursor_off: bool,
+    saving: bool,
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
 }
 
@@ -474,7 +476,13 @@ impl Grid {
             }
         }
         if !self.mark.is_empty() {
-            let line = layout::shape(&family, m, &self.mark.as_str().into(), 0, window);
+            let line = layout::shape(
+                &family,
+                m,
+                &self.mark.as_str().into(),
+                0,
+                window.text_system(),
+            );
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());

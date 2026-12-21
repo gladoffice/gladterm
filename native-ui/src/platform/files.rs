@@ -13,6 +13,25 @@ use std::{
     process::{Command, Stdio},
 };
 
+pub fn screenshot_dir() -> io::Result<PathBuf> {
+    let pictures = Command::new("xdg-user-dir")
+        .arg("PICTURES")
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map(|s| PathBuf::from(s.trim_end_matches('\n')))
+        .filter(|p| p.is_absolute() && env::home_dir().as_ref() != Some(p))
+        .or_else(|| env::home_dir().map(|p| p.join("Pictures")))
+        .ok_or_else(|| io::Error::other("Pictures folder unavailable."))?;
+    let dir = pictures.join("GladTerm");
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    Ok(dir)
+}
+
 pub fn state_dir() -> io::Result<PathBuf> {
     let root = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)

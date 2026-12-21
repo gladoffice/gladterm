@@ -12,8 +12,16 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-pub fn application() -> Application {
-    Application::with_platform(Rc::new(Desktop(gpui_platform::current_platform(false))))
+pub struct Rasterizer(pub Arc<dyn PlatformTextSystem>);
+impl Global for Rasterizer {}
+
+pub fn application() -> (Application, Rasterizer) {
+    let platform = gpui_platform::current_platform(false);
+    let rasterizer = Rasterizer(platform.text_system());
+    (
+        Application::with_platform(Rc::new(Desktop(platform))),
+        rasterizer,
+    )
 }
 
 struct Desktop(Rc<dyn Platform>);

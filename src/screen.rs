@@ -148,6 +148,11 @@ pub trait Screen {
         ))
     }
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
+    fn capture(&self, _seq: u64, _start: usize) -> io::Result<Frame> {
+        Err(io::Error::other(
+            "Scrollback screenshots require the Alacritty backend.",
+        ))
+    }
 }
 
 pub const HISTORY_LIMIT: usize = 4000;
@@ -466,6 +471,36 @@ impl Screen for Alacritty {
 
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
         let grid = self.vt.grid();
+        self.render_rows(
+            seq,
+            exit,
+            -(grid.display_offset() as i32),
+            grid.screen_lines(),
+        )
+    }
+
+    fn capture(&self, seq: u64, start: usize) -> io::Result<Frame> {
+        let grid = self.vt.grid();
+        if start >= grid.total_lines() {
+            return Err(io::Error::other(
+                "Screenshot row outside the retained history.",
+            ));
+        }
+        // Keep individual requests small enough to yield to other PTYs.
+        let top = start as i32 - grid.history_size() as i32;
+        self.render_rows(seq, None, top, (grid.total_lines() - start).min(128))
+    }
+}
+
+impl Alacritty {
+    fn render_rows(
+        &self,
+        seq: u64,
+        exit: Option<String>,
+        top: i32,
+        rows: usize,
+    ) -> io::Result<Frame> {
+        let grid = self.vt.grid();
         let m = self.vt.mode();
         let mut modes: Vec<_> = [
             (M::APP_CURSOR, "app_cursor"),
@@ -493,9 +528,8 @@ impl Screen for Alacritty {
             CursorShape::HollowBlock | CursorShape::Hidden => {}
         }
         let p = grid.cursor.point;
-        let offset = grid.display_offset();
+        let offset = (-top).max(0) as usize;
         let cols = grid.columns();
-        let rows = grid.screen_lines();
         let cursor = (m.contains(M::SHOW_CURSOR) && offset == 0).then_some((p.column.0, p.line.0));
         let mut wraps = vec![];
         let mut lines = Vec::with_capacity(rows);
@@ -505,19 +539,16 @@ impl Screen for Alacritty {
             terminal.prompts.clear();
         }
         for y in &mut terminal.prompts {
-            *y += offset as i32
+            *y -= top
         }
-        let pictures = self.graphics.visible(
-            m.contains(M::ALT_SCREEN),
-            offset,
-            rows,
-            &mut terminal.images,
-        );
+        let pictures =
+            self.graphics
+                .visible(m.contains(M::ALT_SCREEN), -top, rows, &mut terminal.images);
         let plain = Glyph::default();
         let fg = self.color(plain.fg);
         let bg = self.color(plain.bg);
         for y in 0..rows {
-            let row = &grid[Line(y as i32 - offset as i32)];
+            let row = &grid[Line(top + y as i32)];
             if row[..].iter().all(|c| {
                 c.flags.is_empty()
                     && c.extra.is_none()

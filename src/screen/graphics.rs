@@ -85,7 +85,7 @@ impl Graphics {
     pub fn visible(
         &self,
         alt: bool,
-        offset: usize,
+        offset: i32,
         rows: usize,
         output: &mut Vec<Placement>,
     ) -> Vec<(u64, Rc<String>)> {
@@ -94,7 +94,7 @@ impl Graphics {
                 continue;
             }
             let mut view = p.view.clone();
-            view.y += offset as i32;
+            view.y += offset;
             if view.y < rows as i32 && view.y + view.rows as i32 > 0 {
                 output.push(view)
             }

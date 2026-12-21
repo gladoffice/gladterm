@@ -523,6 +523,17 @@ impl Session {
         Ok(())
     }
 
+    pub fn capture(&self, seq: u64, start: usize) -> io::Result<Vec<u8>> {
+        let screen = self.screen.borrow();
+        if seq != self.seq.get() || screen.sync_deadline().is_some() {
+            return Err(io::Error::other(
+                "Output changed. Take the screenshot again.",
+            ));
+        }
+        let frame = screen.capture(seq, start)?;
+        Ok(frame.encode(None, false, true, true, None)?)
+    }
+
     pub fn transcript(&self) -> io::Result<Vec<u8>> {
         let screen = self.screen.borrow();
         if screen.sync_deadline().is_some() {

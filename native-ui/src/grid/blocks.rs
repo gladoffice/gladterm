@@ -63,7 +63,7 @@ impl Symbol {
         self.rectangles(cell, |rect| window.paint_quad(fill(rect, color)));
     }
 
-    fn rectangles(self, cell: Bounds<Pixels>, mut emit: impl FnMut(Bounds<Pixels>)) {
+    pub(super) fn rectangles(self, cell: Bounds<Pixels>, mut emit: impl FnMut(Bounds<Pixels>)) {
         let mut draw = |l, t, r, b| emit(Bounds::from_corners(point(l, t), point(r, b)));
         match self {
             Self::Block {

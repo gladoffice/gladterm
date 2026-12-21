@@ -221,6 +221,39 @@ impl WireFrame {
 
 struct Connection(BufReader<local::Stream>);
 
+pub struct Capture {
+    connection: Connection,
+    instance: String,
+    id: u64,
+    seq: u64,
+}
+
+impl Capture {
+    pub async fn open(path: &str, instance: String, id: u64, seq: u64) -> io::Result<Self> {
+        Ok(Self {
+            connection: Connection::open(path).await?,
+            instance,
+            id,
+            seq,
+        })
+    }
+
+    pub async fn page(&mut self, start: usize) -> io::Result<Frame> {
+        let reply = self
+            .connection
+            .call(&json!({
+                "op": "capture", "instance": self.instance, "id": self.id,
+                "seq": self.seq, "start": start,
+            }))
+            .await?;
+        let frame: WireFrame = decode_reply(&reply)?;
+        if frame.seq != self.seq || frame.rows > 128 {
+            return Err(io::Error::other("Invalid terminal frame"));
+        }
+        frame.apply(&[], &Vec::new())
+    }
+}
+
 // Check the deadline first. A delayed executor may see both the timeout
 // and a reply as ready, but that reply must not release queued input.
 async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {

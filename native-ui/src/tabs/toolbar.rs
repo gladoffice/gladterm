@@ -626,7 +626,8 @@ impl Tabs {
                 let target = |id: &'static str, label: &'static str| {
                     div()
                         .id(id)
-                        .min_w_0()
+                        .flex_none()
+                        .max_w(gpui::relative(0.46))
                         .h(px(34.))
                         .px_2()
                         .rounded_md()

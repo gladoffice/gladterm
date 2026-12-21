@@ -198,6 +198,27 @@ On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientpr
 
 The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
 
+### Continuing a saved ACP conversation
+
+From the same directory where the agent worked, ask for its saved conversations. For example, with Google Antigravity installed and signed in, run the following command.
+
+```sh
+gladterm run agy --acp --list-sessions
+```
+
+GladTerm asks the local agent for each [session list](https://agentclientprotocol.com/protocol/v1/session-list) page in this directory. The output shows session IDs, update times and titles when provided. The command starts the agent to query metadata without opening a PTY or loading conversations. Use `--cd DIR` to choose another folder. For a custom command, use the same arguments after `--` for both listing and continuing.
+
+Replace `SESSION_ID` with the agent's ID from the first column. Choose how to open it.
+
+```sh
+gladterm run agy --acp --resume 'SESSION_ID'
+gladterm inline agy --acp --resume 'SESSION_ID'
+```
+
+The first opens a new GladTerm window. The second runs in the current GladTerm shell. If another window already runs the conversation, switch to it instead. For a detached GladTerm PTY, use `gladterm attach` with its numeric ID from `gladterm list`.
+
+GladTerm checks the agent's [session capabilities](https://agentclientprotocol.com/protocol/v1/session-setup). It prefers `session/load` and shows up to 32 recent assistant replies, each clipped after 64 KiB. Earlier user prompts, private reasoning, tool results and approvals stay out of the replay. If the agent supports only `session/resume`, it restores its context without replaying earlier messages. If the requested conversation cannot be restored, GladTerm stops. It never silently starts a new conversation or sends a prompt. Listing and continuing are independent capabilities. Some agents support only one.
+
 ### Reading live ACP status
 
 To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
@@ -222,13 +243,13 @@ Reattaching restores the latest reported values. Missing data stays absent. Thes
 
 ### Lifecycle and data
 
-The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/main.rs) and its diagnostic terminal. Each helper starts one agent, creates one new session, and handles at most one turn at a time. It provides a control socket in the private session directory. The UI verifies the peer process. The helper checks the turn and the current approval ID. The UI fetches approval details on demand from the running helper. Replaying a log cannot grant permission. This design trusts local programs running as the same system user and cannot isolate a malicious process running under that account. Start only programs you trust.
+The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/main.rs) and its diagnostic terminal. Each helper starts one agent, opens one new or explicitly selected session, and handles at most one turn at a time. It provides a control socket in the private session directory. The UI verifies the peer process. The helper checks the turn and the current approval ID. The UI fetches approval details on demand from the running helper. Replaying a log cannot grant permission. This design trusts local programs running as the same system user and cannot isolate a malicious process running under that account. Start only programs you trust.
 
 The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, reported configuration identifiers, usage and plan summaries, and errors in plaintext. The launch directory is provided separately when connecting. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. The helper [reclaims old turns](#long-conversations-and-search) as you work. If it runs out of space within a turn, check the last request before starting another session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
 
-Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 45 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
+Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
-GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, loading agent-side history, images, model switching, and client file and terminal RPCs are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
+GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal RPCs are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
 
 ### Reproducing the tests
 

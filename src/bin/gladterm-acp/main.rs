@@ -2,6 +2,7 @@
 //! console only. Neither terminal bytes nor the event log are RPC input.
 #[path = "../../../shared/acp.rs"]
 mod acp;
+mod history;
 #[path = "../../../shared/journal.rs"]
 mod journal;
 mod permission;
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     env, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{ExitCode, Stdio},
     time::Duration,
 };
@@ -121,16 +122,22 @@ impl Agent {
     }
 
     async fn setup(&mut self, id: u64, method: &str, params: Value) -> Result<Value> {
+        let mut replay = history::Replay::default();
         self.write(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
             .await?;
         loop {
-            let frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME).await?;
+            let mut frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME).await?;
             if frame["jsonrpc"] != "2.0" {
                 return Err("Expected ACP JSON-RPC 2.0 on stdout.".into());
             }
             if frame.get("method").is_some() {
                 if frame.get("id").is_some() {
                     self.unsupported(&frame).await?;
+                } else if method == "session/load"
+                    && frame["method"] == "session/update"
+                    && frame["params"]["sessionId"] == params["sessionId"]
+                {
+                    replay.update(&frame["params"]["update"]);
                 }
                 continue;
             }
@@ -140,11 +147,26 @@ impl Agent {
             if let Some(error) = frame.get("error") {
                 return Err(format!("{method} failed. {}", rpc_error(error)).into());
             }
-            return Ok(frame["result"].clone());
+            let result = &frame["result"];
+            if !result.is_object() {
+                return Err(
+                    format!("{method} returned invalid data. Check the agent version.").into(),
+                );
+            }
+            if let Some(expected) = params.get("sessionId")
+                && result.get("sessionId").is_some_and(|id| id != expected)
+            {
+                return Err(
+                    "The agent returned a different session. Check the ID with --list-sessions."
+                        .into(),
+                );
+            }
+            replay.publish(&mut self.log)?;
+            return Ok(frame["result"].take());
         }
     }
 
-    async fn initialize(&mut self) -> Result<()> {
+    async fn initialize(&mut self) -> Result<Value> {
         let init = self
             .setup(
                 1,
@@ -160,25 +182,42 @@ impl Agent {
             return Err("Choose an agent supporting ACP v1.".into());
         }
         self.child_updates = init["agentCapabilities"]["_meta"][status::CHILD_UPDATES] == true;
-        Ok(())
+        Ok(init["agentCapabilities"].clone())
     }
 
-    async fn start(&mut self) -> Result<()> {
-        self.initialize().await?;
-        let session = self
-            .setup(
-                2,
-                "session/new",
-                json!({
-                    "cwd":env::current_dir()?, "mcpServers":[]
-                }),
-            )
-            .await?;
-        self.session = session["sessionId"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .ok_or("Missing ACP session ID. Check the agent version.")?
-            .to_owned();
+    async fn start(&mut self, resume: Option<String>) -> Result<()> {
+        let caps = self.initialize().await?;
+        let mut params = json!({"cwd":env::current_dir()?, "mcpServers":[]});
+        let method = if let Some(id) = &resume {
+            params["sessionId"] = json!(id);
+            if caps["loadSession"] == true {
+                "session/load"
+            } else if caps["sessionCapabilities"]["resume"].is_object() {
+                "session/resume"
+            } else {
+                return Err(
+                    "This agent cannot continue a saved ACP session. Use its original CLI.".into(),
+                );
+            }
+        } else {
+            "session/new"
+        };
+        let session = self.setup(2, method, params).await?;
+        self.session = match resume {
+            Some(id) => {
+                if method == "session/resume" {
+                    println!("Session resumed. This agent does not replay earlier messages.");
+                } else {
+                    println!("Session loaded. Chat shows recent assistant replies from the agent.");
+                }
+                id
+            }
+            None => session["sessionId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or("Missing ACP session ID. Check the agent version.")?
+                .to_owned(),
+        };
         self.log.append(Event::Ready)?;
         self.report(Status::session(&session))?;
         println!("Connected with ACP v1. Press F6 to chat. Use Stop in Chat to cancel a turn.");
@@ -480,8 +519,8 @@ impl Agent {
         Ok(())
     }
 
-    async fn run(&mut self, listener: UnixListener) -> Result<()> {
-        timeout(STARTUP_TIMEOUT, self.start())
+    async fn run(&mut self, listener: UnixListener, resume: Option<String>) -> Result<()> {
+        timeout(STARTUP_TIMEOUT, self.start(resume))
             .await
             .map_err(|_| "ACP startup timed out. Check login and the agent configuration.")??;
         while self.phase != Phase::Exiting {
@@ -504,19 +543,51 @@ impl Agent {
 
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 
+enum Launch {
+    Check,
+    List,
+    Chat {
+        inline: bool,
+        resume: Option<String>,
+    },
+}
+
 async fn run() -> Result<()> {
     // Diagnostics are read-only even for a terminal attached over the wire.
     // Ctrl-S must not block the single RPC task on its next status line.
     use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
     use termios::SpecialCodeIndex as Key;
     use tokio::signal::unix::{SignalKind, signal};
-    let inline = env::var_os("GLADTERM_INLINE").is_some();
     let mut interrupt = signal(SignalKind::interrupt())?;
-    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check")) {
+    let mut args = env::args_os().skip(1);
+    let first = args.next().ok_or("Choose a project directory.")?;
+    if first == "--check" || first == "--list-sessions" {
         let temp = tempfile::tempdir()?;
         std::fs::File::create_new(temp.path().join("events.jsonl"))?;
-        return serve(false, &mut interrupt, Some(temp.path().to_owned())).await;
+        let launch = if first == "--check" {
+            env::set_current_dir(temp.path())?;
+            Launch::Check
+        } else {
+            Launch::List
+        };
+        return serve(launch, temp.path(), args, &mut interrupt).await;
     }
+    let dir = env::var_os("GLADTERM_EVENT_DIR")
+        .map(PathBuf::from)
+        .ok_or("Use gladterm run NAME --acp.")?;
+    let resume = if first == "--resume" {
+        let id = args
+            .next()
+            .and_then(|id| id.into_string().ok())
+            .filter(|id| !id.is_empty())
+            .ok_or("Pass an ACP session ID after --resume.")?;
+        env::set_current_dir(args.next().ok_or("Choose a project directory.")?)?;
+        Some(id)
+    } else {
+        env::set_current_dir(first)?;
+        None
+    };
+    let inline = env::var_os("GLADTERM_INLINE").is_some();
     let original = termios::tcgetattr(io::stdin())?;
     let mut tty = original.clone();
     tty.input_modes.remove(InputModes::IXON);
@@ -528,35 +599,25 @@ async fn run() -> Result<()> {
         tty.special_codes[Key::VSUSP] = 0;
     }
     termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
-    let result = serve(inline, &mut interrupt, None).await;
+    let result = serve(Launch::Chat { inline, resume }, &dir, args, &mut interrupt).await;
     // Never let queued diagnostics keystrokes reach the shell.
     termios::tcsetattr(io::stdin(), OptionalActions::Flush, &original)?;
     result
 }
 
 async fn serve(
-    inline: bool,
+    launch: Launch,
+    dir: &Path,
+    mut args: impl Iterator<Item = std::ffi::OsString>,
     interrupt: &mut tokio::signal::unix::Signal,
-    check_dir: Option<PathBuf>,
 ) -> Result<()> {
-    let check = check_dir.is_some();
-    let dir = check_dir
-        .or_else(|| env::var_os("GLADTERM_EVENT_DIR").map(PathBuf::from))
-        .ok_or("Use gladterm run NAME --acp.")?;
-    let mut args = env::args_os().skip(1);
-    let cwd = args.next().ok_or("Choose a project directory.")?;
     let program = args.next().ok_or("Choose an ACP agent.")?;
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
-    if check {
-        env::set_current_dir(&dir)?;
-    } else {
-        env::set_current_dir(cwd)?;
+    if let Launch::Chat { inline, .. } = &launch {
         println!("GladTerm ACP · diagnostics only · F6 opens Chat");
-    }
-    if inline {
-        println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
-    }
-    if !check {
+        if *inline {
+            println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
+        }
         println!("Starting {:?}…", program);
     }
     let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
@@ -600,16 +661,23 @@ async fn serve(
         log,
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
-    let result = if check {
-        timeout(STARTUP_TIMEOUT, agent.initialize())
+    let result = match launch {
+        Launch::List => tokio::select! {
+            _ = interrupt.recv() => Ok(()),
+            result = timeout(STARTUP_TIMEOUT, agent.list_sessions()) =>
+                result.map_err(|_| "Listing ACP sessions timed out. Check login and the agent configuration.")?,
+        },
+        Launch::Check => timeout(STARTUP_TIMEOUT, agent.initialize())
             .await
             .map_err(|_| "ACP initialization timed out. Check the command and arguments.")?
-    } else {
-        let listener = UnixListener::bind(dir.join("acp.sock"))?;
-        tokio::select! {
-            _ = interrupt.recv(), if inline => Ok(()),
-            result = agent.run(listener) => result,
-            _ = hangup.recv() => Ok(()),
+            .map(|_| ()),
+        Launch::Chat { inline, resume } => {
+            let listener = UnixListener::bind(dir.join("acp.sock"))?;
+            tokio::select! {
+                _ = interrupt.recv(), if inline => Ok(()),
+                result = agent.run(listener, resume) => result,
+                _ = hangup.recv() => Ok(()),
+            }
         }
     };
     if let Err(e) = &result

@@ -249,6 +249,128 @@ class AcpTests(AgentSession):
     def start_agent(self, script):
         return self.launch("python3", "--acp", "--detach", "--", "-c", script)
 
+    def test_agy_list_pages_use_the_project_without_creating_a_pty(self):
+        agent = self.home / ".local/bin/agy"
+        agent.parent.mkdir(parents=True)
+        agent.write_text(
+            "#!/usr/bin/python3\n" + WIRE + r"""
+import os, sys
+assert sys.argv[1:] == ["acp", "--process-per-session"]
+assert os.path.basename(os.getcwd()) == "test project"
+init = read()
+assert init["method"] == "initialize"
+caps = {"sessionCapabilities":{"list":{}}}
+send(id=init["id"], result={"protocolVersion":1,"agentCapabilities":caps})
+first = read()
+assert first["method"] == "session/list"
+assert first["params"] == {"cwd":os.getcwd()}
+send(id=first["id"], result={"sessions":[
+    {"sessionId":"one","title":"First\nline","cwd":os.getcwd()},
+    {"sessionId":"hidden","title":"private","cwd":"/other"},
+], "nextCursor":"opaque token =="})
+second = read()
+assert second["method"] == "session/list"
+assert second["params"] == {"cwd":os.getcwd(),"cursor":"opaque token =="}
+send(id=second["id"], result={"sessions":[
+    {"sessionId":"two","title":"Second","cwd":os.getcwd(),"updatedAt":"2026-01-02T03:04:05Z"},
+]})
+"""
+        )
+        agent.chmod(0o700)
+        (self.home / "test project").mkdir()
+        rows = self.cli("run", "agy", "--acp", "--list-sessions", "--cd", "test project")
+        self.assertEqual(
+            rows.splitlines(),
+            ["SESSION ID\tUPDATED\tTITLE", "one\t\tFirst line", "two\t2026-01-02T03:04:05Z\tSecond"],
+        )
+        self.assertFalse(self.service.exists())
+
+    def test_list_without_capability_fails_without_sending_a_request(self):
+        source = RPC + """
+import sys, pathlib
+pathlib.Path("after").write_text(sys.stdin.read())
+"""
+        proc = sp.run(
+            [ROOT / "gladterm", "run", "python3", "--acp", "--list-sessions", "--", "-c", source],
+            check=False, env=self.env, cwd=self.home, text=True, timeout=6, capture_output=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("cannot list", proc.stderr)
+        self.assertEqual((self.home / "after").read_text(), "")
+
+    def test_load_replays_only_replies_until_the_first_explicit_prompt(self):
+        source = WIRE + """
+import os
+caps = {"loadSession":True,"sessionCapabilities":{"resume":{}}}
+send(id=read()["id"], result={"protocolVersion":1,"agentCapabilities":caps})
+load = read()
+assert load["method"] == "session/load"
+assert load["params"] == {"sessionId":"chosen","cwd":os.getcwd(),"mcpServers":[]}
+def replay(kind, text, session="chosen", **fields):
+    send(method="session/update", params={"sessionId":session, "update":{
+        "sessionUpdate":kind,"content":{"type":"text","text":text}, **fields}})
+replay("agent_message_chunk", "private:foreign", "other")
+replay("agent_thought_chunk", "private:reasoning")
+replay("user_message_chunk", "private:question")
+replay("agent_message_chunk", "earlier ")
+replay("agent_message_chunk", "answer")
+replay("agent_message_chunk", "private:child", _meta={"opencode/child-session":{"id":"child"}})
+send(id=101, method="session/request_permission", params={"sessionId":"chosen"})
+assert read()["error"]["code"] == -32601
+send(id=load["id"],result={})
+prompt = read()
+assert prompt["method"] == "session/prompt"
+assert prompt["params"]["sessionId"] == "chosen"
+assert prompt["params"]["prompt"][0]["text"] == "next message"
+send(id=prompt["id"],result={"stopReason":"end_turn"})
+read()
+"""
+        self.launch("python3", "--acp", "--resume", "chosen", "--detach", "--", "-c", source)
+        self.wait("ready")
+        self.assertEqual(
+            [row["event"] for row in map(json.loads, self.log.read_text().splitlines())],
+            ["text", "ready"],
+        )
+        self.assertEqual(self.wait("text")["text"], "earlier answer")
+        self.assertNotIn("private:", self.log.read_text())
+        self.assertEqual(self.command("prompt", after=0, text="next message"), "Accepted")
+        self.wait("finished", "end_turn")
+
+    def test_resume_only_agent_receives_the_chosen_id(self):
+        source = WIRE + """
+send(id=read()["id"],result={"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"resume":{}}}})
+resume = read()
+assert resume["method"] == "session/resume" and resume["params"]["sessionId"] == "existing"
+send(id=resume["id"],result={})
+prompt = read()
+assert prompt["params"]["sessionId"] == "existing"
+send(id=prompt["id"],result={"stopReason":"end_turn"})
+read()
+"""
+        self.launch("python3", "--acp", "--resume", "existing", "--detach", "--", "-c", source)
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="continue"), "Accepted")
+        self.wait("finished", "end_turn")
+
+    def test_resume_does_not_create_new_session_if_unsupported(self):
+        self.launch("python3", "--acp", "--resume", "existing", "--detach", "--", "-c", RPC + "read()")
+        self.assertIn("cannot continue", self.wait("failed"))
+        self.assertNotIn('"ready"', self.log.read_text())
+
+    def test_mismatched_load_discards_replay(self):
+        source = WIRE + """
+send(id=read()["id"],result={"protocolVersion":1,"agentCapabilities":{"loadSession":True}})
+load = read()
+send(method="session/update",params={"sessionId":"old","update":{"sessionUpdate":"agent_message_chunk",
+    "content":{"type":"text","text":"private:provisional"}}})
+send(id=load["id"],result={"sessionId":"wrong"})
+read()
+"""
+        self.launch("python3", "--acp", "--resume", "old", "--detach", "--", "-c", source)
+        self.assertIn("different session", self.wait("failed"))
+        self.assertNotIn("private:", self.log.read_text())
+        self.assertNotIn('"ready"', self.log.read_text())
+
     def test_check_adapter_negotiates_once_without_starting_a_session(self):
         agent = self.home / "sample cli"
         agent.write_text(

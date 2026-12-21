@@ -688,6 +688,24 @@ mod tests {
     }
 
     #[test]
+    fn loaded_acp_replies_are_searchable_without_starting_a_live_turn() {
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        let screen = reader
+            .update(vec![
+                json!({"event":"text","data":{"id":"history-0","text":"Earlier response"}}),
+                json!({"event":"ready"}),
+            ])
+            .unwrap();
+        assert_eq!(screen.blocks.last().unwrap().text, "Earlier response");
+        assert_eq!(reader.recent_replies(), ["Earlier response"]);
+        assert_eq!(reader.conversation.prompts, 0);
+        assert!(reader.conversation.idle && !screen.readonly);
+    }
+
+    #[test]
     fn acp_reassembly_survives_split_lines_and_replaying_a_resolved_request() {
         let mut reader = EventLog {
             live: Some(Live::default()),

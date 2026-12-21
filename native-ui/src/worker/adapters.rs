@@ -338,7 +338,11 @@ impl EventLog {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
         match event {
-            Wire::Ready => self.apply(Event::Idle)?,
+            Wire::Ready => {
+                // session/load may have replayed replies before startup finished.
+                self.complete_chunk();
+                self.apply(Event::Idle)?;
+            }
             Wire::Status(info) => self.live.as_mut().unwrap().metrics = Some(info.into()),
             Wire::Submitted => {
                 self.reset_turn().running = true;

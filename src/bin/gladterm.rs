@@ -46,8 +46,10 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Default: a trusted NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
+  run NAME --acp --list-sessions [--cd DIR] [-- ARG ...]  List saved chats in this directory
+  run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]  Continue a saved chat
   inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
-  inline NAME --acp [-- ARG ...] Use an installed ACP agent in this shell
+  inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
   plugin install FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
@@ -262,6 +264,16 @@ fn acp_arguments(name: &str) -> Result<Vec<PathBuf>> {
     Ok(args)
 }
 
+fn resume_id(args: &[String]) -> Result<(&str, &[String])> {
+    let (id, rest) = args
+        .split_first()
+        .filter(|(id, _)| {
+            !id.trim().is_empty() && !id.starts_with("--") && !id.chars().any(char::is_control)
+        })
+        .ok_or("Pass an ACP session ID after --resume. Use --list-sessions to find one.")?;
+    Ok((id, rest))
+}
+
 fn inline(bin: &Path, args: &[String]) -> Result<()> {
     let (name, flags) = args
         .split_first()
@@ -273,13 +285,23 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         cmd.arg(&cwd);
         (cmd, name.clone())
     } else {
-        let extra = match flags {
-            [] if name == "opencode" => &[][..],
-            [mode] if mode == "--acp" => &[][..],
-            [mode, sep, extra @ ..] if mode == "--acp" && sep == "--" => extra,
-            _ => return Err("Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [-- ARG ...].".into()),
-        };
+        let usage = "Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [--resume ID] [-- ARG ...].";
         let mut cmd = Command::new(bin.join("gladterm-acp"));
+        let flags = match flags {
+            [] if name == "opencode" => &[][..],
+            [mode, next, rest @ ..] if mode == "--acp" && next == "--resume" => {
+                let (id, rest) = resume_id(rest)?;
+                cmd.args(["--resume", id]);
+                rest
+            }
+            [mode, rest @ ..] if mode == "--acp" => rest,
+            _ => return Err(usage.into()),
+        };
+        let extra = match flags {
+            [] => &[][..],
+            [sep, rest @ ..] if sep == "--" => rest,
+            _ => return Err(usage.into()),
+        };
         cmd.env("GLADTERM_INLINE", "1")
             .arg(&cwd)
             .args(acp_arguments(name)?)
@@ -360,6 +382,8 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     };
     let managed = matches!(action, "run" | "codex" | "claude");
     let mut mode = None;
+    let mut resume = None;
+    let mut list_sessions = false;
     let mut project = None;
     let mut workspace = None;
     let mut id = None;
@@ -396,10 +420,16 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                     return Err("Choose one launch mode: --native or --acp.".into());
                 }
             }
+            "--list-sessions" if action == "run" && !list_sessions => list_sessions = true,
+            "--resume" if action == "run" && resume.is_none() => {
+                let (id, rest) = resume_id(args)?;
+                resume = Some(id);
+                args = rest;
+            }
             "--" if action == "run" => break,
             _ if action == "run" => {
                 return Err(
-                    "Use gladterm run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]"
+                    "Use gladterm run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]. See gladterm run --help for ACP history."
                         .into(),
                 );
             }
@@ -429,6 +459,30 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),
     }
+    if mode == Some("--acp") && !local {
+        return Err("ACP requires a local session. Remove --socket.".into());
+    }
+    if (list_sessions || resume.is_some()) && mode != Some("--acp") {
+        return Err("Add --acp to list or resume an ACP session.".into());
+    }
+    if list_sessions {
+        if resume.is_some() || detach || workspace.is_some() {
+            return Err("Use --list-sessions without --resume, --detach or --workspace.".into());
+        }
+        let mut list = Command::new(bin.join("gladterm-acp"));
+        if let Some(dir) = project {
+            list.current_dir(dir);
+        }
+        let err = list
+            .arg("--list-sessions")
+            .args(acp_arguments(name)?)
+            .args(args)
+            .exec();
+        return Err(format!(
+            "Cannot list ACP sessions. Check the directory and GladTerm installation. {err}"
+        )
+        .into());
+    }
     let cmd = if detach { None } else { Some(client(bin, ui)?) };
     let mut instance = None;
     let id = if open {
@@ -440,9 +494,6 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         if managed {
             let mut extra = Vec::new();
             let (helper, reader) = if mode == Some("--acp") {
-                if !local {
-                    return Err("ACP requires a local session. Remove --socket.".into());
-                }
                 for arg in acp_arguments(name)? {
                     extra.push(serde_json::to_value(arg)?);
                 }
@@ -474,7 +525,11 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             }
             let cwd = project.clone().map_or_else(env::current_dir, Ok)?;
             request["cwd"] = serde_json::to_value(&cwd)?;
-            argv.extend([serde_json::to_value(launcher)?, serde_json::to_value(cwd)?]);
+            argv.push(serde_json::to_value(launcher)?);
+            if let Some(id) = resume {
+                argv.extend([json!("--resume"), json!(id)]);
+            }
+            argv.push(serde_json::to_value(cwd)?);
             argv.extend(extra);
             request["events"] = Value::String(reader);
         } else if let Some(dir) = &project {

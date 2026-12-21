@@ -214,10 +214,12 @@ Use `--ui gpui` for the desktop or `--ui gtk` for the reference grid. Use `--wat
 |---|---|
 | `gladterm claude`, `gladterm codex` | Start a built-in Linux integration with private local events. |
 | `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current Linux shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. |
-| `gladterm inline NAME --acp [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
+| `gladterm inline NAME --acp [--resume ID] [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
 | `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |
 | `gladterm run NAME --acp [-- ARG ...]` | Run local `opencode acp`, `claude-agent-acp`, `codex-acp` or another named stdio agent found in an absolute directory on PATH. |
+| `gladterm run NAME --acp --list-sessions [--cd DIR] [-- ARG ...]` | List the agent's saved conversations for the selected directory without starting a PTY. |
+| `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
 | `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |
 | `gladterm plugin remove FILE` | Remove the installed filename including its extension, such as `length.chat.lua`. |

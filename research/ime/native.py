@@ -20,7 +20,7 @@ from flow import (
     click,
     confirm_paste,
     count,
-    drag,
+    drag_to_new_window,
     review,
     screen,
     terminal_active,
@@ -138,7 +138,7 @@ def terminal(api, case):
             title(wid, "Sessions")
             key("End", "Return")
             title(wid, "Session 2")
-            drag(260, 26, 425, 26)
+            drag_to_new_window(260, 26, tabs=2)
             child_window(wid, "Session 2")
             key("Control_L")
             activate("rime")

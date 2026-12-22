@@ -20,10 +20,7 @@ _arguments -A '-*' \
 [[ $state == command ]] || return 1
 (( ${launcher[(Ie)$words[1]]} )) || return 1
 
-view=(
-  '--ui:desktop:(gpui gtk)'
-
-)
+view=('--ui:desktop:(gpui gtk)')
 case $words[1] in
   serve) _arguments '--engine:engine:(alacritty ghostty)' ;;
   mobile) _arguments '--control' ;;

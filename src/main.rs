@@ -28,7 +28,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
     task::{JoinSet, LocalSet},
     time::timeout,
@@ -630,18 +630,31 @@ impl Server {
             let mut reply =
                 result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
             reply.push(b'\n');
-            let sent = timeout(Duration::from_secs(5), w.write_all(&reply)).await;
+            let sent = send(&mut w, &reply).await;
             if stopping {
                 self.stop.notify_one();
-                return sent?;
+                return sent;
             }
-            match sent? {
+            match sent {
                 // Closing a tab cancels its long poll without reading the reply.
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
                 result => result?,
             }
         }
     }
+}
+
+// A large picture can need longer over a slow link. Only drop a client that
+// stops reading.
+async fn send(w: &mut (impl AsyncWrite + Unpin), mut data: &[u8]) -> io::Result<()> {
+    while !data.is_empty() {
+        let n = timeout(Duration::from_secs(5), w.write(data)).await??;
+        if n == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        data = &data[n..];
+    }
+    Ok(())
 }
 
 fn main() -> io::Result<()> {

@@ -248,6 +248,7 @@ impl Screen for Ghostty {
             rows: meta.rows.into(),
             offset: meta.offset,
             history: meta.history,
+            evicted: 0,
             cursor: meta.cursor.then_some((meta.x.into(), meta.y.into())),
             modes,
             lines,

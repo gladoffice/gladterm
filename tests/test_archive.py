@@ -1,12 +1,13 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import subprocess
 import tarfile
 import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
 
-from scripts.check_archive import check
+from scripts.check_archive import ROOT, check
 
 
 class PreviewArchive(unittest.TestCase):
@@ -20,6 +21,25 @@ class PreviewArchive(unittest.TestCase):
                 package.addfile(info, BytesIO(data))
             with self.assertRaisesRegex(ValueError, message):
                 check(archive)
+
+    def test_complete_archive(self):
+        payload = subprocess.check_output(
+            [ROOT / "scripts/install.sh", "--payload"], text=True
+        ).splitlines()
+        elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
+        icons = b"".join(p.read_bytes() for p in ROOT.glob("assets/harness/**/*.svg"))
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "gladterm-test-linux-x86_64.tar.gz"
+            with tarfile.open(archive, "w:gz") as package:
+                for name in [*payload, "THIRD-PARTY-LICENSES.txt"]:
+                    data = elf if "target/release/" in name else b"text"
+                    if name.endswith("/gladterm-ui"):
+                        data += icons
+                    info = tarfile.TarInfo(f"gladterm-test-linux-x86_64/{name}")
+                    info.size = len(data)
+                    info.mode = 0o755
+                    package.addfile(info, BytesIO(data))
+            check(archive)
 
     def test_screenshot_is_not_a_release_file(self):
         self.rejected("docs/screenshot.png", b"private", "unexpected files")

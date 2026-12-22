@@ -1,7 +1,7 @@
 # Source in Bash with the built or installed gladterm on PATH.
 _gladterm() {
     COMPREPLY=()
-    local cur=${COMP_WORDS[COMP_CWORD]} cmd choice remote=0 options=() conflict=
+    local cur=${COMP_WORDS[COMP_CWORD]} cmd choice remote=0 options=()
     # Parse complete arguments to the left of the cursor.
     set -- "${COMP_WORDS[@]:1:COMP_CWORD-1}"
 
@@ -126,7 +126,7 @@ _gladterm() {
 
     (( ! $# )) || return 0
     for choice in "${options[@]}"; do
-        if [[ $choice == "$cur"* && $choice != "$conflict" ]]; then COMPREPLY+=("$choice"); fi
+        if [[ $choice == "$cur"* ]]; then COMPREPLY+=("$choice"); fi
     done
 }
 complete -F _gladterm gladterm

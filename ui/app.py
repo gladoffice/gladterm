@@ -45,7 +45,7 @@ class Window(Gtk.Window):
         self.status("Ctrl Shift C / V   Copy / paste     ·     Close window to detach")
 
     def build_toolbar(self, box, session):
-        bar = self.bar = row(box, "bar")
+        bar = row(box, "bar")
         root = Path(__file__).resolve().parents[1]
         logo = root / "gladterm.svg"
         if not logo.is_file():
@@ -59,16 +59,16 @@ class Window(Gtk.Window):
             True,
             0,
         )
+
     def build_pages(self, box):
-        self.stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
-        box.pack_start(self.stack, True, True, 0)
         self.grid = Grid(self.raw_input, lambda n: self.view.send("scroll", delta=n))
         self.grid.connect("paste-rejected", lambda _, message: self.status(message))
         self.grid.set_halign(Gtk.Align.CENTER)
         self.grid.set_valign(Gtk.Align.CENTER)
         viewport = Gtk.ScrolledWindow()
         viewport.add(self.grid)
-        self.stack.add_named(viewport, "grid")
+        box.pack_start(viewport, True, True, 0)
+
     def status(self, message):
         self.notice.set_text(message)
         self.notice.set_tooltip_text(message)
@@ -118,6 +118,8 @@ class Window(Gtk.Window):
         self.meter.set_text(
             f"{frame['cols']} × {frame['rows']}   /   {frame['exit'] or 'LIVE'}   {frame['seq']}"
         )
+
+
 def run(path, session, instance=None):
     GLib.set_prgname("gladterm")
     Gdk.set_program_class("gladterm")

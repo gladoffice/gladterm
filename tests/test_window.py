@@ -1,7 +1,6 @@
 """Integration with a real PTY, GTK, unmodified programs and a private control socket."""
 
 import os
-import shutil
 import signal
 import subprocess
 import tempfile
@@ -37,11 +36,10 @@ class WindowTests(unittest.TestCase):
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
-    def start(self, *argv):
+    def start(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         home = Path(work.name)
-        shutil.copy(ROOT / "tests/guide.txt", home / "guide")
         path = str(home / "socket")
         daemon = subprocess.Popen(
             [
@@ -56,7 +54,6 @@ class WindowTests(unittest.TestCase):
                 "PATH": "/usr/bin:/bin",
                 "PS1": "$ ",
                 "LANG": "C.UTF-8",
-                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             },
         )
         self.daemon = daemon
@@ -67,7 +64,7 @@ class WindowTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
         self.sid = self.conn.call(
             "spawn",
-            argv=argv or ["/bin/bash", "--noprofile", "--norc", "-i"],
+            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
             cols=100,
             rows=40,
         )["id"]

@@ -202,6 +202,32 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             frame = self.wait_for("result:fresh", exited=True)
             self.assertNotIn("unread", visible(frame))
 
+    def test_last_output_of_an_inline_agent_reaches_the_screen_on_a_busy_service(self):
+        root = Path(__file__).resolve().parents[1]
+        for _ in range(2):
+            self.spawn("while True: print('busy' * 200)")
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "agent.py"
+            script.write_text(
+                "import os\n"
+                "data = b'\\x1b[?1049h' + b'x' * 32768 + b'\\x1b[?1049lDONE\\r\\n'\n"
+                "while data: data = data[os.write(1, data):]\n"
+            )
+            program = Path(tmp) / "claude"
+            program.write_text(f"#!/bin/sh\nexec /usr/bin/python3 -I {script}\n")
+            program.chmod(0o700)
+            shell = (
+                f"export PATH={tmp}:/usr/bin:/bin; "
+                f'"{root}/gladterm" inline claude; echo resumed; read -r line'
+            )
+            self.sid = self.rpc(
+                "spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8
+            )["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            frame = self.wait_for("resumed")
+            self.assertIn("DONE", visible(frame))
+            self.assertNotIn("alt", frame["modes"])
+
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
@@ -559,6 +585,32 @@ print("received", input())
             self.type_bytes(b"still responsive\r")
             self.wait_for("reply: still responsive", exited=True)
 
+    @unittest.skipIf(
+        os.getenv("GLADTERM_ENGINE") == "ghostty", "pictures need the Alacritty backend"
+    )
+    def test_slow_reader_gets_a_whole_picture(self):
+        self.spawn(r"""
+data = "A" * (4 * 1024 * 1024)
+size = 32768
+for i in range(0, len(data), size):
+    head = "a=T,f=24,s=1024,v=1024,c=2,r=2,C=1," if i == 0 else ""
+    more = int(i + size < len(data))
+    print(f"\x1b_G{head}m={more};{data[i:i + size]}\x1b\\", end="")
+print("ready", flush=True)
+input()
+""")
+        self.wait_for("ready")
+        with self.connect() as slow, slow.makefile("rb") as stream:
+            slow.sendall(request("poll", id=self.sid, after=0, wait=0, graphics=True))
+            reply = b""
+            # More than five seconds in total, but never without progress.
+            while not reply.endswith(b"\n"):
+                part = stream.readline(200_000)
+                self.assertTrue(part, "service disconnected a slow reader")
+                reply += part
+                time.sleep(0.3)
+        self.assertEqual(len(json.loads(reply)["pictures"][0][1]), 4 * 1024 * 1024)
+
     def test_foreground_typing_during_hidden_redraws_preserves_each_final_screen(self):
         busy = []
         for _ in range(4):
@@ -612,12 +664,20 @@ import os, time
 print("starting", flush=True)
 with open("build.log", "w") as log:
     for fd in (0,1,2): os.close(fd)
+    open("closed", "w").close()
     time.sleep(.65)
     log.write("complete\\n")
 """)
         self.wait_for("starting")
-        time.sleep(0.1)
-        self.assertIn("closed", self.type_bytes(b"unexpected")["error"])
+        deadline = time.monotonic() + 3
+        while not (log.parent / "closed").exists():
+            self.assertLess(time.monotonic(), deadline, "descriptors stayed open")
+            time.sleep(0.01)
+        # The service notices the hangup separately.
+        while "error" not in (reply := self.type_bytes(b"")):
+            self.assertLess(time.monotonic(), deadline, "input stayed open")
+            time.sleep(0.01)
+        self.assertIn("closed", reply["error"])
         frame = self.wait_for("starting", exited=True)
         self.assertEqual(frame["exit"], "exit status: 0")
         self.assertEqual(log.read_text(), "complete\n")
@@ -1133,17 +1193,23 @@ os.write(1, b'got '+first+second)
 import os,tty,time,signal
 signal.signal(signal.SIGHUP,signal.SIG_IGN)
 tty.setraw(0)
-os.write(1,b"Compose\x1b[?2026h choice")
+os.write(1,b"ready")
+os.read(0,1)
+os.write(1,b"\r\nCompose\x1b[?2026h choice")
 os.read(0,1)
 for fd in (0,1,2): os.close(fd)
 time.sleep(0.25)
 """)
+        self.wait_for("ready")
+        start = time.monotonic()
+        self.type_bytes(b"x")
         self.wait_for("Compose")
         self.type_bytes(b"x")
         # EOF alone must not flush the update before its watchdog fires.
         time.sleep(0.08)
         frame = self.rpc("poll", id=self.sid, after=0, wait=0)
-        if frame["exit"] is None:
+        # A delayed poll may correctly see the update its 150 ms watchdog released.
+        if frame["exit"] is None and time.monotonic() - start < 0.15:
             self.assertNotIn("choice", visible(frame))
         self.wait_for("Compose choice", exited=True)
 

@@ -2,6 +2,8 @@
 //! invoked as a one-way command hook. It never writes to the hook's stdout.
 #[path = "../../shared/journal.rs"]
 mod journal;
+#[path = "../../shared/claude_summary.rs"]
+mod summary;
 
 use journal::{Journal, Kind};
 use serde::Deserialize;
@@ -10,7 +12,7 @@ use std::{
     env,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
-    io::{self, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -70,7 +72,7 @@ fn launch(project: &Path, program: &Path) -> Result<()> {
 }
 
 // Skip unknown fields while parsing, including tool arguments, results,
-// transcripts, approval details and the assistant response repeated by Stop.
+// approval details and the assistant response repeated by Stop.
 #[derive(Deserialize)]
 struct Hook {
     session_id: String,
@@ -83,10 +85,10 @@ struct Hook {
     #[serde(rename = "final")]
     done: Option<bool>,
     tool_name: Option<String>,
+    transcript_path: Option<PathBuf>,
 }
 
-fn project(input: impl Read) -> Result<Option<Value>> {
-    let h: Hook = serde_json::from_reader(input)?;
+fn project(h: Hook) -> Result<Option<Value>> {
     let agent = h.agent_id.filter(|id| !id.is_empty());
     // Only approvals leave a subagent. Its messages and tools are not part of
     // the parent conversation.
@@ -146,10 +148,79 @@ fn mark(path: &Path) -> io::Result<()> {
         .map(drop)
 }
 
+// Read progress updates added since the previous hook. The lock keeps parallel
+// hooks from recording one twice. Skip history from before this launch.
+fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
+    let mut state = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(log.with_file_name("summaries"))?;
+    state.lock()?;
+    let mut saved = String::new();
+    state.read_to_string(&mut saved)?;
+    let mut file = match File::open(transcript) {
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let len = file
+        .as_ref()
+        .map_or(Ok(0), |f| f.metadata().map(|m| m.len()))?;
+    let mut offset = saved.parse().unwrap_or(len).min(len);
+    let mut found = Vec::new();
+    // A long gap has nothing current to show. Hooks must stay quick.
+    if len - offset > 4 * 1024 * 1024 {
+        offset = len;
+    } else if let Some(file) = &mut file {
+        file.seek(SeekFrom::Start(offset))?;
+        let mut reader = BufReader::new(file.take(len - offset));
+        let mut line = Vec::new();
+        while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
+            offset += line.len() as u64;
+            if let Ok(row) = serde_json::from_slice::<Value>(&line)
+                && let Some(text) = summary::text(&row)
+                && let Some(id) = row["uuid"].as_str()
+            {
+                // Older desktops read this as an ordinary complete message.
+                found.push(
+                    json!({"event":"message", "message_id":format!("{}{id}", summary::ID),
+                    "index":0, "delta":text, "final":true, "session_id":row["sessionId"]}),
+                );
+            }
+            line.clear();
+        }
+    }
+    state.set_len(0)?;
+    state.rewind()?;
+    write!(state, "{offset}")?;
+    Ok(found)
+}
+
 fn record(path: &Path, input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
-    match project(input) {
+    let hook = serde_json::from_reader::<_, Hook>(input);
+    // Later batches of one message cannot follow a new progress update.
+    let transcript = hook.as_ref().ok().and_then(|h| {
+        let parent = h.agent_id.as_deref().is_none_or(str::is_empty);
+        (parent && h.index.unwrap_or(0) == 0)
+            .then(|| h.transcript_path.clone())
+            .flatten()
+    });
+    match hook.map_err(Into::into).and_then(project) {
         Ok(Some(event)) => {
+            // A failed update must not cost the event. If the journal is
+            // full, the event below reports it.
+            for update in transcript
+                .and_then(|file| summaries(path, &file).ok())
+                .unwrap_or_default()
+            {
+                if update["session_id"] == event["session_id"] {
+                    let _ = log.append(&update, Kind::Record);
+                }
+            }
             let asks = event["phase"] == "PermissionRequest";
             let marker = event["agent"].as_str().map(|id| marker(path, id));
             if !asks && marker.as_ref().is_some_and(|file| !file.exists()) {
@@ -222,7 +293,7 @@ mod tests {
                 "tool_calls":[{"tool_input":"private","tool_response":"private"}],
                 "message_id":"m", "index":1, "delta":"", "final":true
             });
-            let event = project(input.to_string().as_bytes()).unwrap();
+            let event = project(serde_json::from_value(input).unwrap()).unwrap();
             if name == "SubagentStop" {
                 assert!(event.is_none());
                 continue;
@@ -259,7 +330,10 @@ mod tests {
                 }
                 _ => None,
             };
-            assert_eq!(project(input.to_string().as_bytes()).unwrap(), expected);
+            assert_eq!(
+                project(serde_json::from_value(input).unwrap()).unwrap(),
+                expected
+            );
         }
     }
 
@@ -295,11 +369,83 @@ mod tests {
     }
 
     #[test]
+    fn progress_updates_are_recorded_once_and_reasoning_never_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        File::create(&log).unwrap();
+        let transcript = dir.path().join("transcript");
+        let row = |id: &str, display: &str, text: &str| {
+            let block = json!({"type":"thinking","thinking":text,"signature":"private"});
+            format!(
+                "{}\n",
+                json!({"type":"assistant","sessionId":"one","uuid":id,
+                    "thinkingDisplay":display,"message":{"content":[block]}})
+            )
+        };
+        fs::write(&transcript, row("old", "updates", "Earlier run")).unwrap();
+        let hook = |name: &str| {
+            let event = json!({"session_id":"one","hook_event_name":name,
+                "tool_name":"Bash","transcript_path":transcript});
+            record(&log, event.to_string().as_bytes()).unwrap();
+        };
+        hook("SessionStart");
+        let mut file = File::options().append(true).open(&transcript).unwrap();
+        write!(
+            file,
+            "{}{}{}",
+            row("a", "updates", "Reading files"),
+            row("b", "updates", ""),
+            row("c", "full", "private")
+        )
+        .unwrap();
+        hook("PreToolUse");
+        hook("PostToolUse");
+        hook("Stop");
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(!text.contains("private") && !text.contains("Earlier run"));
+        let events: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(events.len(), 5);
+        assert_eq!(
+            events[1],
+            json!({"event":"message","message_id":"summary-a","index":0,
+                "delta":"Reading files","final":true,"session_id":"one"})
+        );
+    }
+
+    #[test]
+    fn a_progress_update_that_does_not_fit_never_hides_the_event_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        let transcript = dir.path().join("transcript");
+        File::create(&transcript).unwrap();
+        // One line fills the journal up to the reserve for a failure.
+        let mut full = vec![b' '; journal::LIMIT - journal::RESERVE];
+        *full.last_mut().unwrap() = b'\n';
+        fs::write(&log, full).unwrap();
+        let hook = |name: &str| {
+            let event = json!({"session_id":"one","hook_event_name":name,
+                "tool_name":"Bash","transcript_path":transcript});
+            record(&log, event.to_string().as_bytes())
+        };
+        let update = json!({"type":"assistant","sessionId":"one","uuid":"a",
+            "thinkingDisplay":"updates",
+            "message":{"content":[{"type":"thinking","thinking":"Reading"}]}});
+        // Start from the beginning of the transcript, as after an earlier hook.
+        summaries(&log, &transcript).unwrap();
+        fs::write(&transcript, format!("{update}\n")).unwrap();
+        hook("PermissionRequest").unwrap();
+        assert!(fs::read(&log).unwrap().ends_with(journal::ERROR));
+    }
+
+    #[test]
     fn compaction_does_not_restart_the_turn() {
         for (source, recorded) in [("startup", true), ("resume", true), ("compact", false)] {
             let input =
                 json!({"session_id":"one","hook_event_name":"SessionStart","source":source});
-            let event = project(input.to_string().as_bytes()).unwrap();
+            let event = project(serde_json::from_value(input).unwrap()).unwrap();
             assert_eq!(event.is_some(), recorded, "{source}");
         }
     }

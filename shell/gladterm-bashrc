@@ -9,10 +9,33 @@ builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
 # Files sends hex-escaped data after a private key. Readline caches PS1
 # during bind -x. Finish an empty line to let Bash rebuild the prompt, then
 # put the user's input and cursor back without sending any of it to Bash.
+# An empty line would run a command still waiting at PS2 or answer `read -e`,
+# so do this only at a new prompt: PROMPT_COMMAND marks one, and expanding
+# PS0 or PS2 clears the mark.
 if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
     unset GLADTERM_FOLDER_WIDGET
+    # Without these prompts, for example when one is read-only, the folder still
+    # changes but the prompt keeps the old name until the next Enter.
+    # shellcheck disable=SC2030,SC2031,SC2128,SC2178 # The subshell only probes.
+    if (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
+        # shellcheck disable=SC2016 # Bash expands this with each prompt, to nothing.
+        _gladterm_leave='${_gladterm_leave:$((_gladterm_ready=0)):0}'
+        PS0=$_gladterm_leave${PS0-}
+        PS2=$_gladterm_leave${PS2-}
+        # An array would not be exported to nested shells, so keep the user's type.
+        if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+            PROMPT_COMMAND+=(_gladterm_ready=1)
+        else
+            PROMPT_COMMAND=${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}_gladterm_ready=1
+        fi
+    fi
     function _gladterm_cd {
-        local encoded folder
+        local encoded folder refresh=redraw-current-line
+        if [[ ${_gladterm_ready-} == 1 && $PS0$PS2 == *"$_gladterm_leave"*"$_gladterm_leave"* ]] &&
+            builtin shopt -q promptvars; then
+            refresh=accept-line
+        fi
+        builtin bind "\"\e[996~\":$refresh"
         _gladterm_line=$READLINE_LINE
         _gladterm_point=$READLINE_POINT
         _gladterm_mark=$READLINE_MARK
@@ -29,7 +52,6 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
         unset _gladterm_line _gladterm_point _gladterm_mark
     }
     bind -x '"\e[997~":_gladterm_cd'
-    bind '"\e[996~":accept-line'
     bind -x '"\e[995~":_gladterm_restore_line'
     bind '"\e[998~":"\e[997~\e[996~\e[995~"'
 fi

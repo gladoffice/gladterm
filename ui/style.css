@@ -4,8 +4,3 @@ window, #base { background: #10151e; color: #d7e1ef; font: 11pt "Lato", sans-ser
 #tag, #meter { color: #a4b7ce; font: 10pt monospace; }
 #footer { background: #151d29; padding: 9px 18px; border-top: 1px solid #293447; }
 #status { color: #b7c8df; font-size: 10.5pt; }
-button { background: #253247; color: #d8e6fa; border: 1px solid #364662; border-radius: 6px;
-  min-height: 22px; box-shadow: none; text-shadow: none; padding: 5px 13px; font-weight: bold; }
-button:hover { background:#344967; }
-button:disabled { background:#1b2737; color:#7f90a6; }
-button#selected { background: #74dfbe; color: #112920; border-color: #74dfbe; }

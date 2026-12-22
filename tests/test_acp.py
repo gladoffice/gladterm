@@ -9,7 +9,9 @@ import tempfile
 import termios
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
+from unittest import mock
 
 from ui.wire import Connection
 
@@ -207,6 +209,15 @@ class AgentSession(unittest.TestCase):
             "PATH": "/usr/bin:/bin",
         }
         self.service = self.home / f"gladterm-{os.getuid()}/control"
+        # A failed launch may already have started the detached service.
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        if self.service.is_socket():
+            with closing(Connection(str(self.service))) as api:
+                for session in api.call("list")["sessions"]:
+                    api.call("close", id=session["id"])
+            self.cli("stop")
 
     def cli(self, *args):
         return sp.check_output(
@@ -219,8 +230,6 @@ class AgentSession(unittest.TestCase):
 
     def launch(self, *args):
         sid = int(self.cli("run", *args))
-        self.addCleanup(self.cli, "stop")
-        self.addCleanup(self.cli, "close", str(sid))
         self.directory = next(self.service.parent.glob("events-*"))
         self.log = self.directory / "events.jsonl"
         return sid
@@ -248,6 +257,21 @@ class AgentSession(unittest.TestCase):
 class AcpTests(AgentSession):
     def start_agent(self, script):
         return self.launch("python3", "--acp", "--detach", "--", "-c", script)
+
+    def test_failed_launch_leaves_no_service(self):
+        run = self.cli
+
+        def fail(*args):
+            run(*args)
+            raise sp.TimeoutExpired(args, 6)
+
+        with mock.patch.object(self, "cli", fail), self.assertRaises(sp.TimeoutExpired):
+            self.start_agent(RPC + "read()")
+        with socket.socket(socket.AF_UNIX) as service:
+            service.settimeout(5)
+            service.connect(str(self.service))
+            self.doCleanups()
+            self.assertEqual(service.recv(1), b"")
 
     def test_stream_json_keeps_only_the_live_review_and_one_reply(self):
         agent = self.home / ".local/bin/claude"

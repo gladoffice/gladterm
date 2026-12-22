@@ -123,24 +123,27 @@ def tunnel(server_socket, local_socket):
         # fmt: off
         client = [
             "ssh", "-NT", "-F", config, "-oStrictHostKeyChecking=yes",
-            "-oBatchMode=yes", "-oExitOnForwardFailure=yes",
+            "-oBatchMode=yes", "-oExitOnForwardFailure=yes", "-oConnectTimeout=5",
             "-L", f"{local}:{remote}", "workstation",
         ]
         # fmt: on
         env = {"HOME": str(config.parent), "PATH": "/usr/bin:/bin"}
-        with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh, accept():
+        with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh:
             try:
-                deadline = monotonic() + 5
-                while not local.is_socket():
-                    if ssh.poll() is not None or monotonic() >= deadline:
-                        raise RuntimeError("OpenSSH failed to start local forwarding")
-                    sleep(0.01)
-                original = local.lstat()
-                try:
-                    yield ssh
-                finally:
-                    with suppress(FileNotFoundError):
-                        if os.path.samestat(local.lstat(), original):
-                            local.unlink()
+                with accept():
+                    deadline = monotonic() + 5
+                    while not local.is_socket():
+                        if ssh.poll() is not None or monotonic() >= deadline:
+                            raise RuntimeError(
+                                "OpenSSH failed to start local forwarding"
+                            )
+                        sleep(0.01)
+                    original = local.lstat()
+                    try:
+                        yield ssh
+                    finally:
+                        with suppress(FileNotFoundError):
+                            if os.path.samestat(local.lstat(), original):
+                                local.unlink()
             finally:
                 ssh.terminate()

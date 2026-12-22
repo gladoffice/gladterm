@@ -2,8 +2,10 @@
 
 import json
 import os
+import pty
 import re
 import resource
+import select
 import socket
 import subprocess as sp
 import tempfile
@@ -17,6 +19,79 @@ from tests.test_daemon import visible
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class FolderKeyTests(unittest.TestCase):
+    """The private key that Files sends to change the folder of a Bash prompt."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = self.home / "new folder"
+        self.folder.mkdir()
+        self.marker = self.home / "marker"
+        (self.home / ".bashrc").write_text("PS1='P:\\w> '\n")
+        self.output = b""
+        self.pid, self.tty = pty.fork()
+        if self.pid == 0:
+            os.chdir(self.home)
+            rc = str(ROOT / "shell/gladterm-bashrc")
+            env = {
+                "HOME": str(self.home),
+                "TERM": "xterm-256color",
+                "PATH": "/usr/bin:/bin",
+                "GLADTERM_FOLDER_WIDGET": "1",
+            }
+            os.execve("/bin/bash", ["bash", "--noprofile", "--rcfile", rc, "-i"], env)
+        self.addCleanup(os.waitpid, self.pid, 0)
+        self.addCleanup(os.close, self.tty)
+        self.wait_for(b"P:~> ")
+
+    def wait_for(self, text):
+        deadline = time.monotonic() + 5
+        while text not in self.output:
+            left = deadline - time.monotonic()
+            self.assertGreater(left, 0, f"Expected {text!r}, saw {self.output!r}")
+            if select.select([self.tty], [], [], left)[0]:
+                self.output += os.read(self.tty, 65536)
+        self.output = self.output.split(text, 1)[1]
+
+    def change_folder(self):
+        path = "".join(f"\\x{byte:02x}" for byte in os.fsencode(self.folder))
+        os.write(self.tty, b"\x1b[998~" + path.encode() + b"~")
+        deadline = time.monotonic() + 5
+        while Path(f"/proc/{self.pid}/cwd").resolve() != self.folder.resolve():
+            self.assertLess(time.monotonic(), deadline, "folder change")
+            time.sleep(0.01)
+
+    def interrupt_and_check_folder(self):
+        # Ctrl+C discards unread input. Let Bash finish the private key first.
+        time.sleep(0.3)
+        os.write(self.tty, b"\x03")
+        self.wait_for(b"P:~/new folder> ")
+        self.assertFalse(self.marker.exists())
+
+    def test_unfinished_command_is_not_submitted(self):
+        os.write(self.tty, b"PS2='more> '\r")
+        self.wait_for(b"P:~> ")
+        os.write(self.tty, f"touch {self.marker} \\\r".encode())
+        self.wait_for(b"\x1b[?2004hmore> ")
+        self.change_folder()
+        self.interrupt_and_check_folder()
+
+    def test_read_prompt_is_not_answered(self):
+        os.write(self.tty, f"read -e -p 'name? ' a; touch {self.marker}\r".encode())
+        self.wait_for(b"\x1b[?2004hname? ")
+        self.change_folder()
+        self.interrupt_and_check_folder()
+
+    def test_typed_text_survives_at_the_new_prompt(self):
+        os.write(self.tty, b"echo ke")
+        self.wait_for(b"echo ke")
+        self.change_folder()
+        self.wait_for(b"P:~/new folder> ")
+        self.wait_for(b"echo ke")
+        os.write(self.tty, b"pt $PWD\r")
+        self.wait_for(f"\rkept {self.folder}".encode())
 
 
 class LauncherTests(unittest.TestCase):

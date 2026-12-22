@@ -212,10 +212,16 @@ struct Alacritty {
     parser: Processor,
     osc: OscLimit,
     scanner: protocol::Scanner,
+    /// Bytes of a synchronized update that has not ended.
+    held: Vec<u8>,
     info: Terminal,
     replies: Replies,
     reports: reports::Reports,
     graphics: graphics::Graphics,
+    /// History size and top row of the primary screen when the alternate
+    /// screen opened. A new width replaces that row.
+    primary: (usize, Option<*const Glyph>),
+    evicted: u64,
     sampled_seq: u64,
     compacted_lines: usize,
     history_reserve: usize,
@@ -237,9 +243,12 @@ impl Alacritty {
             vt: Term::new(config, &size, replies.clone()),
             replies,
             scanner: Default::default(),
+            held: Default::default(),
             info: Default::default(),
             reports: Default::default(),
             graphics: Default::default(),
+            primary: Default::default(),
+            evicted: 0,
             parser: Processor::new(),
             osc: OscLimit::default(),
             sampled_seq: 0,
@@ -266,6 +275,10 @@ impl Alacritty {
         };
         color
     }
+}
+
+fn is_flag_half(ch: char) -> bool {
+    ('\u{1f1e6}'..='\u{1f1ff}').contains(&ch)
 }
 
 // Render and search must handle concealed text and wide-cell spacers identically.
@@ -388,14 +401,19 @@ impl Screen for Alacritty {
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        let old = self.vt.grid().history_size();
-        if self.vt.grid().columns() != size.columns() {
+        let history = self.vt.grid().history_size();
+        let reflow = self.vt.grid().columns() != size.columns();
+        let top = (!reflow).then(|| self.row(0));
+        if reflow {
             // Column reflow replaces the ring.
             self.history_reserve = 0;
         }
         self.vt.resize(size);
-        let new = self.vt.grid().history_size();
-        self.shift(new as i32 - old as i32, new);
+        if !self.vt.mode().contains(M::ALT_SCREEN) {
+            self.follow(history, top)
+        } else if reflow {
+            self.primary.1 = None
+        }
         Ok(())
     }
     fn scroll(&mut self, delta: i32) {
@@ -466,7 +484,7 @@ impl Screen for Alacritty {
     }
 
     fn flush(&mut self) {
-        self.parser.stop_sync(&mut self.vt);
+        self.release()
     }
 
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
@@ -626,7 +644,16 @@ impl Alacritty {
                     + 16 * u8::from(f.contains(F::DIM));
                 let key = (fg, bg, style);
                 let simple = ch.is_ascii() && width == 1 && marks.is_empty();
-                if simple && previous == Some(key) {
+                if is_flag_half(ch)
+                    && let Some(last) = line.last_mut()
+                    && last.0 + 1 == x
+                    && last.5 == 1
+                    && last.1.chars().all(is_flag_half)
+                {
+                    // Two regional indicators make one flag across two cells.
+                    last.1.push(ch);
+                    last.5 = 2;
+                } else if simple && previous == Some(key) {
                     let last = line.last_mut().unwrap();
                     last.1.push(ch);
                     last.5 += 1;
@@ -648,6 +675,7 @@ impl Alacritty {
             rows,
             offset,
             history: grid.history_size(),
+            evicted: self.evicted,
             cursor,
             modes,
             lines,
@@ -702,6 +730,9 @@ pub struct Frame {
     pub rows: usize,
     pub offset: usize,
     pub history: usize,
+    /// Rows a full history has dropped since the session started. Rows
+    /// removed by clearing the history do not count.
+    pub evicted: u64,
     pub cursor: Option<(usize, i32)>,
     pub modes: Vec<&'static str>,
     #[serde(skip)]
@@ -1184,6 +1215,26 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn regional_indicators_pair_into_flags() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();
+        screen.advance("\u{1f1e8}\u{1f1f3}\u{1f1fa}\u{1f1f8}\u{1f1ef}|".as_bytes());
+        let frame = screen.frame(1, None).unwrap();
+        let runs: Vec<_> = frame.lines[0]
+            .iter()
+            .map(|run| (run.0, run.1.as_str(), run.5))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                (0, "\u{1f1e8}\u{1f1f3}", 2),
+                (2, "\u{1f1fa}\u{1f1f8}", 2),
+                (4, "\u{1f1ef}", 1),
+                (5, "|", 1),
+            ]
+        );
+    }
+
     #[test]
     fn space_before_wrapped_wide_character_is_not_a_spacer() {
         for &engine in ENGINES {

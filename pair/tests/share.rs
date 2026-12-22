@@ -1,8 +1,9 @@
 use gladterm_pair::Invitation;
 use std::{
     io::{Read, Write},
-    net::TcpListener,
+    net::{Shutdown, TcpListener, TcpStream},
     thread,
+    time::{Duration, Instant},
 };
 
 #[test]
@@ -28,6 +29,73 @@ fn scan_after_failed_pairing_then_read_large_screen() {
     device.read_exact(&mut screen).unwrap();
     assert_eq!(String::from_utf8(screen).unwrap(), "中文".repeat(30000));
     task.join().unwrap();
+}
+
+#[test]
+fn stalled_peers_are_dropped_while_a_slow_phone_can_pair() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = Invitation::new(&format!("ws://{}", relay.local_addr().unwrap())).unwrap();
+    let phone = Invitation::parse(&host.code()).unwrap();
+    thread::scope(|scope| {
+        let pinging = TcpStream::connect(addr).unwrap();
+        let tcp = listener.accept().unwrap().0;
+        scope.spawn(|| {
+            let start = Instant::now();
+            assert!(host.accept(tcp).is_err());
+            assert!(start.elapsed() < Duration::from_secs(10));
+        });
+        scope.spawn(move || {
+            let (mut socket, _) = tungstenite::client(format!("ws://{addr}/"), pinging).unwrap();
+            for _ in 0..12 {
+                if socket
+                    .send(tungstenite::Message::Ping("wait".into()))
+                    .is_err()
+                {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+
+        let mut dribbling = TcpStream::connect(addr).unwrap();
+        let tcp = listener.accept().unwrap().0;
+        scope.spawn(|| {
+            let start = Instant::now();
+            assert!(host.accept(tcp).is_err());
+            assert!(start.elapsed() < Duration::from_secs(20));
+        });
+        scope.spawn(move || {
+            for byte in b"GET / HTTP/1.1\r\nHost: 127.0.0.1" {
+                if dribbling.write_all(&[*byte]).is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+
+        // Delay the upgrade, key and proof by three seconds each.
+        scope.spawn(|| {
+            let mut from = relay.accept().unwrap().0;
+            let mut to = TcpStream::connect(addr).unwrap();
+            let (mut back, mut reply) = (to.try_clone().unwrap(), from.try_clone().unwrap());
+            scope.spawn(move || std::io::copy(&mut back, &mut reply));
+            let mut data = [0; 4096];
+            while let Ok(len @ 1..) = from.read(&mut data) {
+                thread::sleep(Duration::from_secs(3));
+                to.write_all(&data[..len]).unwrap();
+            }
+            let _ = to.shutdown(Shutdown::Both);
+        });
+        let slow = scope.spawn(|| phone.connect().unwrap());
+        let mut connection = host.accept(listener.accept().unwrap().0).unwrap();
+        let mut device = slow.join().unwrap();
+        connection.write_all(b"ok").unwrap();
+        let mut reply = [0; 2];
+        device.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"ok");
+    });
 }
 
 #[test]

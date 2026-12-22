@@ -102,3 +102,25 @@ fn pair_through_a_tls_terminating_websocket_proxy() {
     proxy.join().unwrap();
     desktop.join().unwrap();
 }
+
+#[test]
+fn proxy_pings_do_not_replace_phone_requests() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+    let phone = Invitation::parse(&host.code()).unwrap();
+    let desktop = thread::spawn(move || {
+        let mut connected = host.accept(listener.accept().unwrap().0).unwrap();
+        connected.set_timeout(Duration::from_secs(1)).unwrap();
+        let start = Instant::now();
+        assert!(connected.read(&mut [0]).is_err());
+        assert!(start.elapsed() < Duration::from_secs(3));
+    });
+    let mut stream = phone.connect().unwrap();
+    for _ in 0..20 {
+        if stream.socket.send(Message::Ping("proxy".into())).is_err() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    desktop.join().unwrap();
+}

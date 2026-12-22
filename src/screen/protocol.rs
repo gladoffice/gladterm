@@ -1,5 +1,9 @@
-use super::{Alacritty, Column, Dimensions, Line, M, graphics, reports};
+use super::{
+    Alacritty, Column, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
+};
 use crate::{overview::State, terminal::Terminal};
+
+const END_UPDATE: &[u8] = b"\x1b[?2026l";
 
 // Keep ANSI processing in vte. Only retain a fragmented string or a CSI whose
 // final byte has not arrived. Ordinary text is handed over in contiguous runs.
@@ -47,43 +51,148 @@ impl Alacritty {
         self.graphics.scroll(alt, delta, history)
     }
 
+    // Rows rotate in place when history is full. Identify one by its cell
+    // allocation so wrapped output counts too.
+    pub(super) fn row(&self, line: i32) -> *const Glyph {
+        &self.vt.grid()[Line(line)][Column(0)]
+    }
+
+    // How far a row that was at this line has moved up.
+    pub(super) fn risen(&self, row: *const Glyph, line: i32) -> i32 {
+        let depth = self.vt.grid().history_size() as i32;
+        (0..=line + depth)
+            .find(|n| std::ptr::eq(row, self.row(line - n)))
+            .unwrap_or_default()
+    }
+
+    // Rows that moved up without staying in the history have left it.
+    pub(super) fn count_evicted(&mut self, history: usize, delta: i32) {
+        let depth = self.vt.grid().history_size() as i32;
+        self.evicted += (history as i32 + delta - depth).max(0) as u64;
+    }
+
+    // Move the marks of the primary screen after a resize. Its old top row
+    // still exists unless a new width replaced every row.
+    pub(super) fn follow(&mut self, history: usize, top: Option<*const Glyph>) {
+        let grid = self.vt.grid();
+        let depth = grid.history_size();
+        let line = top.and_then(|top| {
+            (-(depth as i32)..grid.screen_lines() as i32)
+                .rev()
+                .find(|line| std::ptr::eq(top, self.row(*line)))
+        });
+        let delta = line.map_or(depth as i32 - history as i32, |line| -line);
+        self.count_evicted(history, delta);
+        self.shift(delta, depth)
+    }
+
     fn ansi(&mut self, data: &[u8]) {
-        if data.is_empty() {
-            return;
+        // Text scrolls at most one row per byte. The old top row must still
+        // be in the history afterwards.
+        for part in data.chunks(HISTORY_LIMIT) {
+            self.ansi_part(part)
         }
-        let tracked = !self.info.prompts.is_empty() || self.graphics.active();
+    }
+
+    fn ansi_part(&mut self, data: &[u8]) {
         let grid = self.vt.grid();
         let history = grid.history_size();
         let bottom = grid.screen_lines() as i32 - 1;
         let alt = self.vt.mode().contains(M::ALT_SCREEN);
-        // Rows rotate in place when history is full. Locate the old bottom
-        // row by its cell allocation so wrapped output counts too.
-        let anchor = tracked.then(|| std::ptr::from_ref(&grid[Line(bottom)][Column(0)]));
+        // Reverse index, insert line and scroll down carry the bottom row to
+        // the top. They never change the history.
+        let down = match data {
+            [27, b'M'] => true,
+            [27, b'[', params @ .., b'L' | b'T'] => !params.iter().any(u8::is_ascii_alphabetic),
+            _ => false,
+        };
+        // Scrolling reuses the top row of the alternate screen.
+        let line = if alt && !down { bottom } else { 0 };
+        let row = self.row(line);
         self.parser.advance(&mut self.vt, self.osc.apply(data));
-        let Some(anchor) = anchor else { return };
         if self.vt.mode().contains(M::ALT_SCREEN) != alt {
-            if alt {
-                self.graphics.clear(true, false)
+            if !alt {
+                self.primary = (history, Some(row));
+                return;
             }
+            self.graphics.clear(true, false);
+            let (history, top) = self.primary;
+            if top.is_none() && self.vt.grid().history_size() == HISTORY_LIMIT {
+                // A new width moved these by an unknown number of rows.
+                self.info.prompts.clear();
+                self.graphics.clear(false, false);
+                self.graphics.clear(false, true);
+            }
+            self.follow(history, top);
             return;
         }
-        let grid = self.vt.grid();
-        let depth = grid.history_size();
-        let delta = if depth >= super::HISTORY_LIMIT || alt {
-            (0..=bottom + depth as i32)
-                .find(|n| std::ptr::eq(anchor, &grid[Line(bottom - n)][Column(0)]))
-                .unwrap_or_default()
+        let depth = self.vt.grid().history_size();
+        let delta = if !down {
+            self.risen(row, line)
+        } else if alt {
+            (0..=bottom)
+                .find(|n| std::ptr::eq(row, self.row(*n)))
+                .map_or(0, |n| -n)
         } else {
-            depth.saturating_sub(history) as i32
+            0
         };
+        if !alt && history <= depth {
+            self.count_evicted(history, delta)
+        }
         if delta != 0 || history > depth {
             self.shift(delta, depth)
         }
     }
 
     pub(super) fn parse(&mut self, mut data: &[u8]) {
+        while !data.is_empty() {
+            data = if self.sync_deadline().is_some() {
+                self.hold(data)
+            } else {
+                self.scan(data, false)
+            }
+        }
+    }
+
+    // Keep a synchronized update as raw bytes until it ends, so images and
+    // marks meet the same screen as the text around them. vte only keeps the
+    // deadline. Returns what follows the update.
+    fn hold<'a>(&mut self, data: &'a [u8]) -> &'a [u8] {
+        let old = self.held.len();
+        self.held.extend_from_slice(data);
+        let from = old.saturating_sub(END_UPDATE.len() - 1);
+        let end = memchr::memmem::find(&self.held[from..], END_UPDATE)
+            .map(|i| from + i + END_UPDATE.len());
+        if end.is_none() && self.held.len() <= graphics::MAX_DATA {
+            return &[];
+        }
+        let end = end.unwrap_or(self.held.len());
+        self.held.truncate(end);
+        self.release();
+        &data[end - old..]
+    }
+
+    pub(super) fn release(&mut self) {
+        self.parser.stop_sync(&mut self.vt);
+        let held = std::mem::take(&mut self.held);
+        self.scan(&held, true);
+        // The held bytes can end by starting another update, which has no timer.
+        self.parser.stop_sync(&mut self.vt);
+    }
+
+    // Returns the rest once an update starts. While releasing one, ignore a
+    // second start inside it.
+    fn scan<'a>(&mut self, mut data: &'a [u8], releasing: bool) -> &'a [u8] {
         let mut scanner = std::mem::take(&mut self.scanner);
+        let mut rest: &[u8] = &[];
         while let Some(&first) = data.first() {
+            if self.sync_deadline().is_some() {
+                if !releasing {
+                    rest = data;
+                    break;
+                }
+                self.parser.stop_sync(&mut self.vt);
+            }
             if scanner.st {
                 scanner.st = false;
                 if first == b'\\' {
@@ -118,7 +227,8 @@ impl Alacritty {
                     if first == b'c' {
                         self.info = Terminal::default();
                         self.graphics.reset();
-                        self.reports = Default::default();
+                        self.reports.reset();
+                        self.primary = Default::default();
                     }
                     self.ansi(buf);
                     buf.clear();
@@ -186,6 +296,7 @@ impl Alacritty {
             scanner.discard = false;
         }
         self.scanner = scanner;
+        rest
     }
 
     fn csi(&mut self, data: &[u8]) {
@@ -392,5 +503,146 @@ mod tests {
         assert_eq!(t.report.unwrap().state, State::Working);
         screen.advance(b"\x1b]133;A\x07");
         assert!(screen.frame(3, None).unwrap().terminal.report.is_none());
+    }
+
+    #[test]
+    fn a_synchronized_update_places_images_and_marks_like_plain_output() {
+        let output = b"\x1b[?1049h\x1b[10;20H\x1b_Ga=T,f=24,s=1,v=1,C=1;AAAA\x1b\\";
+        for sync in [false, true] {
+            for split in [false, true] {
+                let (mut screen, _) = Engine::Alacritty.open(Size(40, 24)).unwrap();
+                let mut feed = |data: &[u8]| {
+                    for part in data.chunks(if split { 1 } else { data.len() }) {
+                        screen.advance(part)
+                    }
+                };
+                if sync {
+                    feed(b"\x1b[?2026h")
+                }
+                feed(output);
+                if sync {
+                    assert!(screen.sync_deadline().is_some());
+                    let held = screen.frame(1, None).unwrap();
+                    assert!(held.terminal.images.is_empty() && !held.modes.contains(&"alt"));
+                    // The end of the update and later output share one read.
+                    screen.advance(b"\x1b[?2026l\x1b[Hafter");
+                }
+                assert!(screen.sync_deadline().is_none());
+                let frame = screen.frame(1, None).unwrap();
+                let image = &frame.terminal.images[0];
+                assert_eq!((image.x, image.y), (19, 9));
+                assert_eq!(frame.lines[0].is_empty(), !sync);
+                screen.advance(b"\x1b[?1049l");
+                assert!(screen.frame(1, None).unwrap().terminal.images.is_empty());
+            }
+        }
+
+        // A timed-out update still moves earlier marks with its text.
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 3)).unwrap();
+        screen.advance(b"\x1b]133;A\x07$ \x1b[?2026h\n\n\x1b[?2026h\n\nend");
+        assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [0]);
+        screen.flush();
+        assert!(screen.sync_deadline().is_none());
+        assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [-2]);
+    }
+
+    #[test]
+    fn scrolling_down_never_throws_images_off_the_screen() {
+        for command in ["\x1bM", "\x1b[L", "\x1b[T"] {
+            let (mut screen, _) = Engine::Alacritty.open(Size(20, 24)).unwrap();
+            screen.advance(b"\x1b[?1049h\x1b[6H\x1b_Ga=T,f=24,s=1,v=1,C=1;AAAA\x1b\\\x1b[H");
+            screen.advance(command.as_bytes());
+            assert_eq!(screen.frame(1, None).unwrap().terminal.images[0].y, 6);
+            screen.advance(b"\x1b[24H\n\n");
+            assert_eq!(screen.frame(1, None).unwrap().terminal.images[0].y, 4);
+        }
+        // With a full history, marks on the primary screen stay in place.
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 24)).unwrap();
+        screen.advance(&[b'\n'; 4100]);
+        screen.advance(b"\x1b[6H\x1b]133;A\x07\x1b[H\x1bM");
+        assert_eq!(screen.frame(1, None).unwrap().terminal.prompts, [5]);
+    }
+
+    #[test]
+    fn resizing_under_a_full_screen_program_keeps_prompt_marks_on_their_rows() {
+        for full in [false, true] {
+            let run = |alt: bool, sizes: &[Size]| {
+                let (mut screen, _) = Engine::Alacritty.open(Size(20, 24)).unwrap();
+                if full {
+                    screen.advance(&[b'\n'; 4100]);
+                }
+                for i in 0..30 {
+                    screen.advance(format!("\x1b]133;A\x07$ {i}\r\n").as_bytes());
+                }
+                if alt {
+                    screen.advance(b"\x1b[?1049h");
+                }
+                for &size in sizes {
+                    screen.resize(size).unwrap();
+                }
+                if alt {
+                    screen.advance(b"\x1b[?1049l");
+                }
+                screen.frame(1, None).unwrap()
+            };
+            for sizes in [&[Size(20, 12)][..], &[Size(20, 12), Size(20, 24)]] {
+                let frame = run(true, sizes);
+                let plain = run(false, sizes);
+                assert_eq!(frame.terminal.prompts, plain.terminal.prompts);
+                assert_eq!(frame.evicted, plain.evicted);
+                let marked: Vec<_> = (0..frame.rows)
+                    .filter(|y| frame.terminal.prompts.contains(&(*y as i32)))
+                    .collect();
+                let prompts: Vec<_> = (0..frame.rows)
+                    .filter(|&y| frame.lines[y].first().is_some_and(|r| r.1.starts_with('$')))
+                    .collect();
+                assert!(!marked.is_empty());
+                assert_eq!(marked, prompts);
+            }
+            // Reflowing a full history leaves no way to find the rows again.
+            let frame = run(true, &[Size(30, 24)]);
+            assert_eq!(frame.terminal.prompts.is_empty(), full);
+        }
+    }
+
+    #[test]
+    fn a_reset_never_repeats_a_notice_number() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance(b"\x1b]9;a\x07");
+        let first = screen.activity().1.unwrap();
+        screen.advance(b"\x1bc");
+        assert!(screen.activity().1.is_none());
+        screen.advance(b"\x1b]9;a\x07");
+        assert_ne!(screen.activity().1.unwrap(), first);
+    }
+
+    #[test]
+    fn a_flush_never_leaves_another_update_open() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();
+        screen.advance(b"\x1b[?2026hlast\x1b[?2026h");
+        screen.flush();
+        assert!(screen.sync_deadline().is_none());
+    }
+
+    #[test]
+    fn evicted_counts_every_row_a_full_history_drops() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let mut evicted = |data: &[u8]| {
+            screen.advance(data);
+            screen.frame(1, None).unwrap().evicted
+        };
+        assert_eq!(evicted(&[b'\n'; 4003]), 0);
+        assert_eq!(evicted(&[b'\n'; 10]), 10);
+        // Rows above a fixed status line still enter the history.
+        assert_eq!(evicted(b"\x1b[1;3r\x1b[3H\n\n\n\n\n"), 15);
+        assert_eq!(evicted(b"\x1b[H\x1bM\x1b[L"), 15);
+        assert_eq!(evicted(b"\x1b[r\x1b[4H"), 15);
+        assert_eq!(evicted(&[b'\n'; 10_000]), 10_015);
+        assert_eq!(
+            evicted(b"\x1b_Ga=T,f=24,s=1,v=1,c=1,r=3;AAAA\x1b\\"),
+            10_017
+        );
+        assert_eq!(evicted(b"\x1b[?1049h\x1b[4H\n\n\x1b[?1049l"), 10_017);
+        assert_eq!(evicted(b"\x1b[3J"), 10_017);
     }
 }

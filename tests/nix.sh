@@ -6,6 +6,13 @@ work=$(mktemp -d)
 window=
 cleanup() {
     if [[ -n ${window:-} ]]; then kill "$window" 2>/dev/null || true; fi
+    # Stop only the private service, never one that belongs to the user.
+    if [[ ${XDG_RUNTIME_DIR:-} == "$work/runtime" && -x ${cli:-} ]]; then
+        for id in $("$cli" list --json 2>/dev/null | jq -r '.sessions[].id'); do
+            "$cli" close "$id" || true
+        done
+        "$cli" stop 2>/dev/null || true
+    fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT

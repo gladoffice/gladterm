@@ -4,7 +4,17 @@ set -euo pipefail
 script=$(realpath "$1")
 version=$(jq -r .version packaging/linux.json)
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+cleanup() {
+    # Stop only the private service, never one that belongs to the user.
+    if [[ ${XDG_RUNTIME_DIR:-} == "$work/runtime" && -x ${cli:-} ]]; then
+        for id in $("$cli" list --json 2>/dev/null | jq -r '.sessions[].id'); do
+            "$cli" close "$id" || true
+        done
+        "$cli" stop 2>/dev/null || true
+    fi
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
 export HOME="$work/test user" TMPDIR="$work/tmp" XDG_RUNTIME_DIR="$work/runtime"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
 mkdir -p "$HOME/.config/gladterm" "$TMPDIR"

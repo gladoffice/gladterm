@@ -70,7 +70,9 @@ def ssh_host(path, authorization):
             ["ssh-keygen", "-lf", home / "host.pub"], text=True
         ).split()[1]
         (home / "client.pub").write_text(authorization + "\n")
-        (home / "config").write_text(CONFIG.replace("MaxSessions 0", "MaxSessions 1"))
+        (home / "config").write_text(
+            CONFIG.format(access="AllowStreamLocalForwarding local\nMaxSessions 1")
+        )
         (home / "passwd").write_text(
             f"gladterm:x:{os.getuid()}:{os.getgid()}::/home/gladterm:/bin/sh\n"
         )

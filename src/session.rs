@@ -316,8 +316,17 @@ impl Session {
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_pty.take() {
                     // The launcher has reaped the agent. Its last screen update
-                    // can still be readable when the pidfd becomes ready.
-                    let _ = s.read_output::<16384>(pty.master.get_ref());
+                    // can still be readable when the pidfd becomes ready. One
+                    // read returns about 4 KiB. A surviving descendant can keep
+                    // writing, so stop at a limit.
+                    let mut left: usize = 256 * 1024;
+                    while left > 0
+                        && let Ok(n @ 1..) = s.read_output::<16384>(pty.master.get_ref())
+                    {
+                        // The agent has gone, so nobody waits for these replies.
+                        s.replies.queue.borrow_mut().clear();
+                        left = left.saturating_sub(n)
+                    }
                     s.switch_input();
                 }
                 s.events.take();

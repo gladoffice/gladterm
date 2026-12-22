@@ -355,8 +355,14 @@ impl Alacritty {
         if args.num("C") == 0 {
             let down = rows.min(nrows as usize).saturating_sub(1);
             let before = self.vt.grid().cursor.point.line.0;
+            let history = self.vt.grid().history_size();
+            let top = self.row(0);
             for _ in 0..down {
                 self.vt.linefeed()
+            }
+            if !alt {
+                let risen = self.risen(top, 0);
+                self.count_evicted(history, risen)
             }
             let shift = down as i32 + before - self.vt.grid().cursor.point.line.0;
             self.shift(shift, self.vt.grid().history_size());

@@ -54,6 +54,13 @@ fn priority(state: State) -> u8 {
 }
 
 impl Reports {
+    // A reset must not repeat a number that a client has already seen.
+    pub fn reset(&mut self) {
+        *self = Self {
+            serial: self.serial,
+            ..Default::default()
+        }
+    }
     pub fn notify(&mut self, state: State) {
         self.serial += 1;
         self.notice = Some((self.serial, state));

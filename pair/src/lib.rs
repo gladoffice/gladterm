@@ -12,9 +12,11 @@ use tungstenite::{
     protocol::WebSocketConfig, stream::MaybeTlsStream,
 };
 
-type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
+type Socket = WebSocket<MaybeTlsStream<Timed>>;
 const PREFIX: &str = "gladterm://pair/";
 const HANDSHAKE: Duration = Duration::from_secs(5);
+// A slow phone may use the full wait for its upgrade, key and proof.
+const ACCEPT: Duration = Duration::from_secs(15);
 const MAX: usize = u16::MAX as usize; // Noise ciphertext limit, including the 16-byte tag.
 
 pub struct Invitation {
@@ -128,6 +130,10 @@ impl Invitation {
                 .with_no_client_auth();
             Connector::Rustls(config.into())
         });
+        let tcp = Timed {
+            tcp,
+            deadline: None,
+        };
         let (socket, _) =
             client_tls_with_config(self.endpoint.clone(), tcp, Some(config()), connector).map_err(
                 |_| io::Error::other("Cannot open a WebSocket. Check the host or tunnel settings."),
@@ -137,6 +143,10 @@ impl Invitation {
 
     pub fn accept(&self, tcp: TcpStream) -> io::Result<Stream> {
         prepare(&tcp)?;
+        let tcp = Timed {
+            tcp,
+            deadline: Some(Instant::now() + ACCEPT),
+        };
         let socket = accept_with_config(MaybeTlsStream::Plain(tcp), Some(config()))
             .map_err(|_| io::Error::other("Expected a GladTerm WebSocket connection"))?;
         self.authenticate(socket, false)
@@ -185,8 +195,58 @@ impl Invitation {
                 return Err(invalid());
             }
         }
+        timed(&mut stream.socket).deadline = None;
         stream.set_timeout(Duration::from_secs(30))?;
         Ok(stream)
+    }
+}
+
+/// While a deadline is set, slow or partial traffic cannot extend it.
+struct Timed {
+    tcp: TcpStream,
+    deadline: Option<Instant>,
+}
+
+impl Timed {
+    fn limit(&self) -> io::Result<()> {
+        if let Some(deadline) = self.deadline {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.set_timeout(left.min(HANDSHAKE))?;
+        }
+        Ok(())
+    }
+
+    fn set_timeout(&self, timeout: Duration) -> io::Result<()> {
+        self.tcp.set_read_timeout(Some(timeout))?;
+        self.tcp.set_write_timeout(Some(timeout))
+    }
+}
+
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.limit()?;
+        self.tcp.read(buf)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.limit()?;
+        self.tcp.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.tcp.flush()
+    }
+}
+
+fn timed(socket: &mut Socket) -> &mut Timed {
+    match socket.get_mut() {
+        MaybeTlsStream::Plain(tcp) => tcp,
+        MaybeTlsStream::Rustls(tls) => &mut tls.sock,
+        _ => unreachable!(),
     }
 }
 
@@ -205,13 +265,18 @@ fn config() -> WebSocketConfig {
 }
 
 fn binary(socket: &mut Socket) -> io::Result<tungstenite::Bytes> {
+    let start = Instant::now();
+    let timeout = timed(socket).tcp.read_timeout()?;
     loop {
         match socket.read().map_err(|error| match error {
             tungstenite::Error::Io(error) => error,
             other => io::Error::other(other),
         })? {
             Message::Binary(bytes) => return Ok(bytes),
-            Message::Ping(_) | Message::Pong(_) => continue,
+            // Keepalives from a peer or proxy do not count as a message.
+            Message::Ping(_) | Message::Pong(_)
+                if timeout.is_none_or(|limit| start.elapsed() < limit) => {}
+            Message::Ping(_) | Message::Pong(_) => return Err(io::ErrorKind::TimedOut.into()),
             Message::Close(_) => return Err(io::ErrorKind::UnexpectedEof.into()),
             _ => return Err(invalid()),
         }
@@ -225,14 +290,8 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn set_timeout(&self, timeout: Duration) -> io::Result<()> {
-        let tcp = match self.socket.get_ref() {
-            MaybeTlsStream::Plain(tcp) => tcp,
-            MaybeTlsStream::Rustls(tls) => &tls.sock,
-            _ => unreachable!(),
-        };
-        tcp.set_read_timeout(Some(timeout))?;
-        tcp.set_write_timeout(Some(timeout))
+    pub fn set_timeout(&mut self, timeout: Duration) -> io::Result<()> {
+        timed(&mut self.socket).set_timeout(timeout)
     }
 }
 

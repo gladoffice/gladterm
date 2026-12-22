@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.7` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 

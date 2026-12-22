@@ -1,10 +1,14 @@
-# GladTerm v1.0.0-alpha.0.dev.7 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.8 pre-alpha for Linux
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-The first section lists what is new in dev.7. The sections after it cover the dev.4 to dev.6 previews, with instructions updated for the current version.
+The first section lists what is new in dev.8. The sections after it cover the dev.4 to dev.7 previews, with instructions updated for the current version.
 
-## What changed in dev.7
+## What changed in dev.8
+
+- **Copying from Claude Code and other programs works reliably.** Earlier versions ignored OSC 52, the terminal's own way to copy. Claude Code could show **copied** although its `wl-copy` helper had failed. The program in the focused pane now copies through GladTerm, also over SSH. Programs can never read your clipboard. See [Select, copy and paste](guide/terminal.md#select-copy-and-paste) to turn this off. After an upgrade, this needs a [restarted service](linux-release.md#switch-the-daemon).
+
+## Changes in dev.7
 
 ### Terminal and windows
 

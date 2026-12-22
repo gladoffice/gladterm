@@ -1,6 +1,6 @@
 [package]
 name = "gladterm-control"
-version = "1.0.0-alpha.0.dev.7"
+version = "1.0.0-alpha.0.dev.8"
 edition = "2024"
 publish = false
 license = "Apache-2.0"

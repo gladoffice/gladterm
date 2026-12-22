@@ -55,6 +55,13 @@ jobs:
           # ImageMagick 6 names this tool convert. Without it the font preview test skips.
           command -v magick || sudo ln -s convert /usr/bin/magick
 
+      - name: Remove the runner's Git LFS filter
+        # Git staging refuses clean filters, including those in user and system settings.
+        run: |
+          sudo git config --system --remove-section filter.lfs
+          git config --global --remove-section filter.lfs || true
+          if git config --get-regexp '^filter\.'; then exit 1; fi
+
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
@@ -107,6 +114,9 @@ jobs:
 
       - name: Exercise the terminal, Chat and accessibility in Xvfb
         run: |
+          # Run every test, then fail if any of them failed.
+          set +e
+          trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
           tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
           native-ui/tests/run.sh native-ui/tests/tools.py
@@ -198,3 +208,4 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
           native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
           native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py
+          exit "${failed:-0}"

@@ -11,9 +11,6 @@ impl Link {
         let Self::Copy(a, b) = self;
         (*a, *b)
     }
-    pub fn copies(&self) -> bool {
-        true
-    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Block {
@@ -47,20 +44,7 @@ pub enum SectionKind {
     /// Display only. The host never derives input or approval from a state.
     Activity {
         state: ActivityState,
-        /// A measured percentage (0..=100). Omit when unknown.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        progress: Option<u8>,
     },
-}
-
-/// A copyable summary value. The source remains in the section's blocks.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Fact {
-    pub label: String,
-    pub value: String,
-    /// Start a full-width row instead of sharing space with other facts.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wide: bool,
 }
 
 /// Group consecutive blocks. Sections are sorted, nonempty and never overlap.
@@ -74,9 +58,6 @@ pub struct Section {
     /// Zero-based index in Screen::blocks, independent of PTY coordinates.
     pub start: usize,
     pub count: usize,
-    /// Responsive columns between the header and the source.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub facts: Vec<Fact>,
 }
 
 /// The application owns the editor buffer, IME, clipboard and paste confirmation.

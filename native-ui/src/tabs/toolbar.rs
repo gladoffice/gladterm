@@ -3,14 +3,15 @@
 use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header};
 use crate::{
     BAR, Handoff,
+    context_menu::Actions,
     i18n::{msg, tr},
     theme::{Color, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
     AccessibleAction, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels,
-    Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, anchored, div, point,
-    prelude::*, px, rgb,
+    Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, div, point, prelude::*,
+    px, rgb,
 };
 
 pub(super) struct TabDrag(pub(super) u64);
@@ -109,17 +110,6 @@ pub(crate) fn tip(
     move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
-pub(super) fn cursor_marker(accent: Color) -> Div {
-    div()
-        .absolute()
-        .left(px(3.))
-        .top(px(6.))
-        .bottom(px(6.))
-        .w(px(2.))
-        .rounded_full()
-        .bg(rgb(accent.0))
-}
-
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     button_frame(cx, label, width, selected).child(tr(label))
 }
@@ -127,10 +117,7 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
 fn button_frame(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     let theme = Theme::get(cx);
     let hover = theme.toolbar.mix(theme.accent, 17);
-    div()
-        .id(label)
-        .role(Role::Button)
-        .aria_label(tr(label))
+    crate::button::button(label, tr(label))
         .flex()
         .flex_none()
         .items_center()
@@ -143,7 +130,6 @@ fn button_frame(cx: &gpui::App, label: &'static str, width: f32, selected: bool)
         .font_weight(FontWeight::MEDIUM)
         .text_size(ui_text(cx))
         .text_color(rgb(theme.toolbar.ink(0xc5d5e9)))
-        .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
         .when(selected, |s| {
             let accent = theme.accent;
@@ -214,17 +200,13 @@ impl Tabs {
             .render(super::welcome::Artwork::Mark, 24., window, cx);
         let logo = || {
             let label = tr("GladTerm settings");
-            div()
-                .id("settings")
-                .role(Role::Button)
-                .aria_label(label)
+            crate::button::button("settings", label)
                 .tooltip(tip(label))
                 .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
                 .size(px(36.))
-                .cursor_pointer()
                 .rounded_lg()
                 .hover(|s| s.bg(rgb(hover.0)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -588,10 +570,7 @@ impl Tabs {
             );
         }
         let tab_button = |cmd: Cmd, icon: gpui::Svg, action: Action| {
-            div()
-                .id(cmd.id())
-                .role(Role::Button)
-                .aria_label(command_title(cmd))
+            crate::button::button(cmd.id(), command_title(cmd))
                 .when(window.is_a11y_active(), |s| {
                     let shortcut = self.keys.label(cmd);
                     s.when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
@@ -602,7 +581,6 @@ impl Tabs {
                 .items_center()
                 .justify_center()
                 .rounded_md()
-                .cursor_pointer()
                 .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                 .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
                 .on_any_mouse_down(|_, w, _| w.prevent_default())
@@ -673,17 +651,13 @@ impl Tabs {
                         })),
                 )
                 .child(
-                    div()
-                        .id("new-pane")
-                        .role(Role::Button)
-                        .aria_label(tr("New pane"))
+                    crate::button::button("new-pane", tr("New pane"))
                         .flex_none()
                         .size(px(32.))
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded_md()
-                        .cursor_pointer()
                         .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                         .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
                         .child(
@@ -708,6 +682,7 @@ impl Tabs {
                         cx.listener(|t, over, w, cx| t.hover_launcher(false, true, over, w, cx)),
                     ),
                 )
+                .child(self.tools_button(window, cx))
             })
             .child(div().flex_none().w(px(12.)))
     }
@@ -790,46 +765,23 @@ impl Client {
                     })),
             );
         }
-        let mode = |name: &'static str, icon: &'static [u8], selected: bool| {
-            let label = tr(name);
-            let ink = if selected {
-                theme.accent.ink(0xffffff)
-            } else {
-                theme.foreground.0
-            };
-            div()
-                .id(name)
-                .role(Role::Button)
-                .aria_label(label)
+        let mode = |name, icon, selected: bool| {
+            crate::button::mode(name, icon, 32., selected, cx)
                 .when(selected || self.feed.is_some(), |s| {
                     s.aria_toggled(selected.into())
                 })
-                .size(px(32.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .cursor_pointer()
-                .tooltip(tip(label))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .when(selected, |s| s.bg(rgb(theme.accent.0)))
-                .when(!selected, |s| {
-                    s.hover(|s| s.bg(rgb(theme.background.mix(theme.accent, 20).0)))
-                })
-                .child(gpui::svg().data(icon).size(px(20.)).text_color(rgb(ink)))
         };
         let offer = self
             .acp_offer
             .as_ref()
             .filter(|_| self.feed.is_none() && self.frame.exit.is_none() && !self.view.watching());
-        let (name, icon): (_, &[u8]) = if offer.is_some() {
-            (
-                "Chat starts a new conversation in a new tab. Your current session and draft stay here.",
-                include_bytes!("../../../assets/chat.svg"),
-            )
+        let name = if offer.is_some() {
+            "Chat starts a new conversation in a new tab. Your current session and draft stay here."
         } else {
-            ("Chat mode", include_bytes!("../../../assets/chat.svg"))
+            "Chat mode"
         };
+        let chat = include_bytes!("../../../assets/chat.svg");
+        let terminal = include_bytes!("../../../assets/terminal.svg");
         bar.when(self.view.watching(), |bar| {
             bar.child(
                 button(cx, "Take control", 118., false)
@@ -841,28 +793,23 @@ impl Client {
         })
         .when(self.feed.is_some() || offer.is_some(), |bar| {
             bar.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .p(px(3.))
-                    .rounded_lg()
-                    .bg(rgb(theme.background.0))
-                    .map(|bar| {
-                        bar.child(mode(name, icon, reading).on_click(cx.listener(
-                            move |this, _, w, cx| {
+                crate::button::switch(3., cx)
+                    .child(
+                        mode(name, crate::icons::symbol("chat", chat, 20.), reading).on_click(
+                            cx.listener(move |this, _, w, cx| {
                                 let target = if this.acp_offer.is_some() {
                                     Handoff::Tab(Action::ForegroundAcp)
                                 } else {
                                     Handoff::Chat
                                 };
                                 this.request(target, w, cx)
-                            },
-                        )))
-                    })
+                            }),
+                        ),
+                    )
                     .child(
                         mode(
                             "Terminal mode",
-                            include_bytes!("../../../assets/terminal.svg"),
+                            crate::icons::symbol("terminal", terminal, 20.),
                             !reading,
                         )
                         .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
@@ -872,10 +819,13 @@ impl Client {
     }
 }
 
+pub(super) enum Content {
+    Actions(Actions<Handoff>),
+    Tools(super::tools::Menu),
+}
+
 pub(super) struct ViewMenu {
-    items: Vec<(&'static str, String, Handoff)>,
-    position: Point<Pixels>,
-    cursor: Option<usize>,
+    pub(super) content: Content,
     previous_focus: FocusHandle,
     focus: FocusHandle,
 }
@@ -888,18 +838,12 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let items = super::docks::EDGES
-            .into_iter()
-            .filter(|to| *to != side)
-            .map(|to| {
-                (
-                    to.label(),
-                    String::new(),
-                    Handoff::Tab(Action::MoveDock(side, to)),
-                )
-            })
-            .collect();
-        self.show_menu(items, position, w, cx);
+        let mut menu = Actions::new(position, vec![]);
+        for to in super::docks::EDGES.into_iter().filter(|to| *to != side) {
+            let action = Handoff::Tab(Action::MoveDock(side, to));
+            menu.push(tr(to.label()), "", Some(action));
+        }
+        self.show_menu(menu, w, cx);
     }
 
     fn tab_menu(
@@ -909,67 +853,77 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let current = index == self.group;
-        let mut items = vec![
-            (
-                "Rename tab",
-                if current {
-                    self.keys.label(Cmd::Rename)
-                } else {
-                    String::new()
-                },
-                Handoff::Tab(Action::RenameTab(index)),
-            ),
-            (
-                "Search",
-                self.keys.label(Cmd::Search),
-                Handoff::Tab(Action::Run(Cmd::Search)),
-            ),
-        ];
+        let mut menu = Actions::new(position, vec![]);
+        let rename = if index == self.group {
+            self.keys.label(Cmd::Rename)
+        } else {
+            String::new()
+        };
+        let mut add = |label: &'static str, key: String, action| {
+            menu.push(tr(label), key, Some(Handoff::Tab(action)));
+        };
+        add("Rename tab", rename, Action::RenameTab(index));
+        add(
+            "Search",
+            self.keys.label(Cmd::Search),
+            Action::Run(Cmd::Search),
+        );
         let selected = self.groups[index].selected;
         if self.tools.contains_key(&selected) {
             for side in super::docks::EDGES {
-                items.push((
-                    side.label(),
-                    String::new(),
-                    Handoff::Tab(Action::Pin(selected, side)),
-                ));
+                add(side.label(), String::new(), Action::Pin(selected, side));
             }
         }
-        let close = |target| Handoff::Tab(Action::Close(target));
-        items.push(("Close tab", String::new(), close(Close::Tab(index))));
+        let close = |target| Some(Handoff::Tab(Action::Close(target)));
+        menu.push(tr("Close tab"), "", close(Close::Tab(index)))
+            .divider = true;
         if self
             .pages
             .iter()
             .any(|(key, _)| self.groups[index].tree.contains(*key))
         {
-            items.push((
-                "Close tab and session",
-                String::new(),
-                close(Close::EndTab(index)),
-            ));
+            menu.push(tr("Close tab and session"), "", close(Close::EndTab(index)))
+                .danger = true;
         }
         if self.groups.len() > 1 {
-            items.push((
-                "Close other tabs",
-                String::new(),
-                close(Close::Others(index)),
-            ));
+            menu.push(tr("Close other tabs"), "", close(Close::Others(index)));
         }
         if index + 1 < self.groups.len() {
-            items.push((
-                "Close tabs to the right",
-                String::new(),
+            menu.push(
+                tr("Close tabs to the right"),
+                "",
                 close(Close::Right(index)),
-            ));
+            );
         }
-        self.show_menu(items, position, w, cx);
+        self.show_menu(menu, w, cx);
     }
 
-    fn show_menu(
+    pub(super) fn pane_menu(
         &mut self,
-        items: Vec<(&'static str, String, Handoff)>,
+        id: u64,
         position: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut menu = Actions::new(position, vec![]);
+        let label = if self.tools.contains_key(&id) {
+            "Close view"
+        } else {
+            "Close pane"
+        };
+        let close = Handoff::Tab(Action::Close(Close::Pane(id)));
+        menu.push(tr(label), "", Some(close));
+        self.show_menu(menu, w, cx);
+    }
+
+    fn show_menu(&mut self, mut actions: Actions<Handoff>, w: &mut Window, cx: &mut Context<Self>) {
+        actions.width = crate::theme::ui_width(cx, 318.).into();
+        self.show_content(Content::Actions(actions), w, cx);
+    }
+
+    pub(super) fn show_content(
+        &mut self,
+        content: Content,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -986,9 +940,7 @@ impl Tabs {
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
         self.view_menu = Some(ViewMenu {
-            items,
-            position,
-            cursor: None,
+            content,
             previous_focus,
             focus,
         });
@@ -1004,7 +956,7 @@ impl Tabs {
         }
     }
 
-    fn menu_action(
+    pub(super) fn menu_action(
         &mut self,
         target: Handoff,
         keyboard: bool,
@@ -1031,105 +983,39 @@ impl Tabs {
         let Some(menu) = &mut self.view_menu else {
             return;
         };
-        let n = menu.items.len();
-        match event.keystroke.key.as_str() {
-            "escape" => self.dismiss_menu(w, cx),
-            "home" => menu.cursor = Some(0),
-            "end" => menu.cursor = Some(n - 1),
-            "up" => menu.cursor = Some((menu.cursor.unwrap_or(0) + n - 1) % n),
-            "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
-            "enter"
-                if !event.is_held
-                    && let Some(i) = menu.cursor =>
-            {
-                let target = menu.items[i].2.clone();
-                self.menu_action(target, true, w, cx);
-            }
-            _ => return,
+        let actions = match &mut menu.content {
+            Content::Actions(actions) => actions,
+            Content::Tools(_) => return self.tools_key(event, w, cx),
+        };
+        match actions.key(event, cx) {
+            Some(Some(target)) => self.menu_action(target, true, w, cx),
+            Some(None) => self.dismiss_menu(w, cx),
+            None => cx.notify(),
         }
-        cx.notify();
     }
 
-    pub(super) fn render_view_menu(&self, menu: &ViewMenu, w: &Window, cx: &Context<Self>) -> Div {
-        // Keep the last command accessible even at the 360px minimum height.
-        let row_height =
-            ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
-        let theme = Theme::get(cx);
-        let position = menu.position;
-        let label = tr("Tab");
-        let mut popup = crate::context_menu::popup(cx)
-            .id("titlebar-menu")
-            .role(Role::Menu)
-            .aria_label(label)
-            .track_focus(&menu.focus)
-            .w(crate::theme::ui_width(cx, 318.))
-            .text_size(ui_text(cx))
-            .border_color(rgb(theme.toolbar.mix(theme.accent, 30).0))
-            .p(px(5.))
-            .on_mouse_down(MouseButton::Left, |_, w, cx| {
-                w.prevent_default();
-                cx.stop_propagation();
-            });
-        for (i, &(label, ref shortcut, ref target)) in menu.items.iter().enumerate() {
-            let target = target.clone();
-            if i > 0 && matches!(target, Handoff::Tab(Action::Close(Close::Tab(_)))) {
-                popup = popup.child(
-                    div()
-                        .mx_2()
-                        .my_1()
-                        .h(px(1.))
-                        .bg(rgb(theme.toolbar.mix(theme.accent, 18).0)),
-                );
-            }
-            popup = popup.child(
-                crate::context_menu::row(
-                    label,
-                    shortcut.clone(),
-                    menu.cursor == Some(i),
-                    true,
-                    match target {
-                        Handoff::Tab(Action::Run(cmd)) => crate::chat::Harness::from_action(cmd),
-                        _ => None,
-                    },
-                    cx,
-                )
-                .role(Role::MenuItem)
-                .aria_label(tr(label))
-                .when(!shortcut.is_empty(), |s| {
-                    s.aria_keyshortcuts(shortcut.clone())
-                })
-                .h(px(row_height))
-                .when(
-                    matches!(target, Handoff::Tab(Action::Close(Close::EndTab(_)))),
-                    |s| s.text_color(rgb(theme.ui().error)),
-                )
-                .when(menu.cursor == Some(i), |s| {
-                    s.aria_active_descendant()
-                        .relative()
-                        .child(cursor_marker(Color(theme.ui().link)))
-                })
-                .on_click(cx.listener(move |this, _, w, cx| {
-                    this.menu_action(target.clone(), false, w, cx);
-                })),
-            );
-        }
+    pub(super) fn render_view_menu(&self, menu: &ViewMenu, cx: &Context<Self>) -> Div {
         // Keep clicks outside the popup and unbound keys away from the PTY.
         div()
             .absolute()
             .inset_0()
             .occlude()
+            .track_focus(&menu.focus)
             .capture_key_down(cx.listener(Self::view_menu_key))
             .on_any_mouse_down(cx.listener(|this, _, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
-                this.dismiss_menu(w, cx);
+                this.dismiss_tools(w, cx);
             }))
-            .child(
-                anchored()
-                    .position(position)
-                    .snap_to_window_with_margin(px(6.))
-                    .child(popup),
-            )
+            .map(|s| match &menu.content {
+                Content::Tools(menu) => s.child(self.render_tools(menu, cx)),
+                Content::Actions(actions) => {
+                    s.child(actions.render(cx, |tabs, target, w, cx| match target {
+                        Some(target) => tabs.menu_action(target, false, w, cx),
+                        None => tabs.dismiss_menu(w, cx),
+                    }))
+                }
+            })
     }
 }
 
@@ -1204,12 +1090,8 @@ pub(super) fn window_buttons(
         } else {
             hover
         };
-        div()
-            .id(name)
-            .role(Role::Button)
-            .aria_label(label)
+        crate::button::button(name, label)
             .tooltip(tip(label))
-            .cursor_pointer()
             .w(px(38.))
             .h_full()
             .flex()

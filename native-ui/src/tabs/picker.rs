@@ -5,7 +5,7 @@ use super::{
     settings_window::SettingsWindow,
 };
 use crate::i18n::tr;
-use gpui::{Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, rgb};
+use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, prelude::*, rgb};
 use std::path::Path;
 
 pub(super) struct Picker {
@@ -19,18 +19,19 @@ pub(super) struct Picker {
 }
 
 pub(super) fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
-    control(ui, label).aria_label(tr(label)).child(tr(label))
+    control(ui, label, tr(label)).child(tr(label))
 }
 
-pub(super) fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
-    div()
-        .id(label)
-        .role(Role::Button)
+pub(super) fn control(
+    ui: crate::theme::UiColors,
+    id: &'static str,
+    label: impl Into<gpui::SharedString>,
+) -> gpui::Stateful<Div> {
+    crate::button::button(id, label)
         .px_3()
         .py_1()
         .rounded_md()
         .bg(rgb(ui.control))
-        .cursor_pointer()
         .hover(|s| s.bg(rgb(ui.hover)))
 }
 

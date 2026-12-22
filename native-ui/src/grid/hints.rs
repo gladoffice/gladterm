@@ -40,6 +40,7 @@ impl Client {
         let frame = &self.frame;
         if !matches!(self.mode, Mode::Terminal)
             || self.view.watching()
+            || !self.local_terminal(cx)
             || frame.mode("alt")
             || frame.reports_mouse()
             || frame.separator(point)
@@ -57,8 +58,7 @@ impl Client {
             return None;
         }
         let token = Grid::span_text(frame, frame.span(point, 2));
-        let location = Location::parse(&token)?;
-        self.local_terminal(cx).then_some(location)
+        Location::parse(&token)
     }
 
     pub(super) fn hover_terminal_link(&mut self, point: Cell, cx: &mut Context<Self>) {

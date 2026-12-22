@@ -52,7 +52,11 @@ impl Tabs {
                 if tabs.panel.is_none()
                     && tabs.dialog.is_none()
                     && tabs.session_ids().next().is_some()
-                    && tabs.sessions.as_ref().is_some_and(|s| s.route == route)
+                    && tabs
+                        .sessions
+                        .view
+                        .as_ref()
+                        .is_some_and(|s| s.route == route)
                     && other
                         .update(cx, |tabs, window, cx| {
                             tabs.open_tool(tabs.session_item(), window, cx);
@@ -64,7 +68,12 @@ impl Tabs {
                 }
             }
         }
-        if self.sessions.as_ref().is_some_and(|s| s.route == route) {
+        if self
+            .sessions
+            .view
+            .as_ref()
+            .is_some_and(|s| s.route == route)
+        {
             self.open_tool(self.session_item(), w, cx);
         } else {
             self.browse_route(route, w, cx);
@@ -74,8 +83,7 @@ impl Tabs {
     fn review_button(&self, focused: bool, cx: &Context<Self>) -> gpui::Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         let shortcut = self.keys.label(gladterm_control::Action::Sessions);
-        super::picker::control(ui, "show-sessions")
-            .aria_label(tr("Show sessions"))
+        super::picker::control(ui, "show-sessions", tr("Show sessions"))
             .flex()
             .items_center()
             .gap_2()
@@ -402,11 +410,7 @@ impl Tabs {
         let closing_with_kept =
             matches!(panel, Panel::DiscardWindow(_)) && !self.kept_drafts.is_empty();
         let button = |label: &'static str| {
-            div()
-                .id(label)
-                .role(gpui::Role::Button)
-                .aria_label(tr(label))
-                .cursor_pointer()
+            crate::button::button(label, tr(label))
                 .whitespace_nowrap()
                 .rounded_md()
                 .py_1()

@@ -2,7 +2,7 @@
 use super::{Color, Control, Editor, SettingsWindow, button, label, row, tip, tr};
 use gpui::{
     Anchor, Context, Div, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Pixels, Point, Role, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
+    Pixels, Point, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
     linear_gradient, prelude::*, px, rgb, rgba,
 };
 
@@ -206,10 +206,7 @@ impl Editor {
         let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
         let em = crate::theme::ui_text(cx);
         let sample_width = (em * 3.).max(px(54.));
-        let trigger = div()
-            .id("color-picker")
-            .role(Role::Button)
-            .aria_label(tr("Pick a color"))
+        let trigger = crate::button::button("color-picker", tr("Pick a color"))
             .aria_expanded(self.spectrum.is_some())
             .h(super::Draft::field_height(cx))
             .w(sample_width - px(8.))
@@ -218,7 +215,6 @@ impl Editor {
             .border_1()
             .border_color(rgb(ui.border))
             .bg(rgb(swatch.0))
-            .cursor_pointer()
             .hover(|e| e.border_2().border_color(rgb(ui.text)))
             .tooltip(tip(format!("{}  ·  Alt+3", tr("Pick a color"))));
         let field = div()

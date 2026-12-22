@@ -112,12 +112,14 @@ pub(super) struct Installed {
     pub featured: Vec<Agent>,
     pub structured: Vec<gladterm_control::Structured>,
     pub agents: Vec<Agent>,
+    pub error: Option<String>,
 }
 
 pub(super) fn installed() -> Installed {
     discover(&AgentPath::detect())
 }
 fn discover(paths: &AgentPath) -> Installed {
+    let error = agents::error();
     let programs = [(Action::Claude, "claude"), (Action::Codex, "codex")]
         .into_iter()
         .filter_map(|(action, name)| paths.find(name).map(|_| action))
@@ -142,6 +144,7 @@ fn discover(paths: &AgentPath) -> Installed {
         featured,
         agents,
         structured,
+        error,
     }
 }
 

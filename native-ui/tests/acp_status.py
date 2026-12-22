@@ -94,13 +94,17 @@ def exercise(project):
             wait("Chat visible", usage)
 
         initial = screen()
-        enlarge("alt+7")
+        enlarge("alt+8")
         wait("ACP statusline enlarged", lambda: screen().crop(bar) != initial.crop(bar))
         larger = screen()
         assert larger.crop(pty) == initial.crop(pty)
-        enlarge("alt+6")
+        enlarge("alt+7")
         wait("PTY bar enlarged", lambda: screen().crop(pty) != initial.crop(pty))
-        assert screen().crop(bar) == larger.crop(bar)
+        # The taller PTY bar moves the statusline up without changing it.
+        text = larger.crop((0, 812, 940, 834))
+        assert any(
+            screen().crop((0, 812 - up, 940, 834 - up)) == text for up in range(1, 12)
+        )
         events = next(
             project.parent.glob("gladterm-*/events-*/events.jsonl")
         ).read_text()

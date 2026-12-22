@@ -59,6 +59,7 @@
       ]
     },
     { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
+    { "id": "tools", "title": "Tools", "icon": "wrench", "rows": [{ "items": ["screenshot_folder"] }] },
     { "id": "about", "title": "About", "icon": "info", "rows": [{ "items": ["about"] }] }
   ],
   "fields": {
@@ -143,6 +144,10 @@
     "default_sidebar": {
       "title": "Show Sessions and Files by default", "description": "Open both tools on the left when starting without a saved layout or resetting the layout.",
       "type": "checkbox", "value": "default_sidebar", "keywords": "startup sidebar dock panes 启动 左栏 边栏 会话 文件"
+    },
+    "screenshot_folder": {
+      "title": "Screenshot folder", "description": "Choose where screenshots are saved.",
+      "type": "button", "value": "screenshot_folder", "keywords": "picture png capture save directory 截图 截屏 保存 文件夹 目录"
     },
     "reset_layout": {
       "title": "Reset layout", "description": "Return this window to the default layout without changing other settings.",

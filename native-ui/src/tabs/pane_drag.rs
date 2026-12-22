@@ -201,6 +201,14 @@ impl Tabs {
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |tabs, e: &gpui::MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        tabs.pane_menu(id, e.position, w, cx);
+                    }),
+                )
+                .on_mouse_down(
                     MouseButton::Middle,
                     cx.listener(move |tabs, _, w, cx| {
                         w.prevent_default();

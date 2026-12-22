@@ -76,7 +76,7 @@ impl Picker {
                 picker,
                 parked,
                 ..
-            }) = &mut tabs.sessions
+            }) = &mut tabs.sessions.view
                 && let Some(picker) = std::iter::once(picker)
                     .chain(parked.values_mut())
                     .find(|p| p.search == field)
@@ -265,16 +265,12 @@ impl Picker {
         label: &'static str,
         active: bool,
     ) -> gpui::Stateful<Div> {
-        div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(tr(label))
+        crate::button::button(id, tr(label))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
             .size(px(26.))
-            .cursor_pointer()
             .rounded_md()
             .bg(rgb(if active { ui.selected } else { ui.control }))
             .text_color(rgb(if active { ui.link } else { ui.text }))
@@ -314,13 +310,13 @@ impl Picker {
                         .child(crate::icon!("x", 15.))
                         .tooltip(tip(tr("Clear")))
                         .on_click(cx.listener(|tabs, _, w, cx| {
-                            if let Some(Sessions { picker, .. }) = &tabs.sessions
+                            if let Some(Sessions { picker, .. }) = &tabs.sessions.view
                                 && !picker.composing(cx)
                             {
                                 picker
                                     .search
                                     .update(cx, |field, cx| field.set_text(String::new(), cx));
-                                w.focus(&tabs.session_focus, cx);
+                                w.focus(&tabs.sessions.focus, cx);
                             }
                         })),
                 )
@@ -354,10 +350,10 @@ impl Picker {
                         crate::icon!("chevron-down", 15.)
                     })
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        if let Some(s) = &mut tabs.sessions {
+                        if let Some(s) = &mut tabs.sessions.view {
                             s.picker.expanded = !open;
                             s.picker.menu = None;
-                            w.focus(&tabs.session_focus, cx);
+                            w.focus(&tabs.sessions.focus, cx);
                             cx.notify();
                         }
                     })),
@@ -376,17 +372,13 @@ impl Picker {
             let expanded = self.menu.as_ref().is_some_and(|m| m.field == field);
             let active = self.filters.active(field) || expanded;
             bar = bar.child(
-                div()
-                    .id(("session-chip", field as usize))
-                    .role(Role::Button)
-                    .aria_label(label.clone())
+                crate::button::button(("session-chip", field as usize), label.clone())
                     .aria_expanded(expanded)
                     .flex()
                     .items_center()
                     .gap_1()
                     .px_2()
                     .py_1()
-                    .cursor_pointer()
                     .max_w(px(155.))
                     .rounded_md()
                     .bg(rgb(if active { ui.selected } else { ui.control }))
@@ -436,7 +428,7 @@ impl Picker {
             .border_color(rgb(ui.border))
             .bg(rgb(ui.popup))
             .on_mouse_down_out(cx.listener(|tabs, _, _, cx| {
-                if let Some(s) = &mut tabs.sessions {
+                if let Some(s) = &mut tabs.sessions.view {
                     s.picker.menu = None;
                     cx.notify();
                 }
@@ -492,7 +484,7 @@ impl Tabs {
     }
 
     fn toggle_menu(&mut self, field: Field, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Sessions { picker, .. }) = &mut self.sessions
+        if let Some(Sessions { picker, .. }) = &mut self.sessions.view
             && !picker.composing(cx)
         {
             picker.menu = if picker.menu.as_ref().is_some_and(|m| m.field == field) {
@@ -504,7 +496,7 @@ impl Tabs {
                     scroll: ScrollHandle::new(),
                 })
             };
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
             cx.notify();
         }
     }
@@ -517,7 +509,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Sessions { picker, list, .. }) = &mut self.sessions
+        if let Some(Sessions { picker, list, .. }) = &mut self.sessions.view
             && let Some(menu) = &mut picker.menu
         {
             picker.filters.choose(field, index, &list.entries);
@@ -531,19 +523,19 @@ impl Tabs {
             } else {
                 picker.filter_rows(list);
             }
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
             cx.notify();
         }
     }
 
     fn reverse_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Sessions { picker, list, .. }) = &mut self.sessions
+        if let Some(Sessions { picker, list, .. }) = &mut self.sessions.view
             && !picker.composing(cx)
         {
             picker.filters.reverse();
             picker.rebuild(list);
             picker.reveal();
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
             cx.notify();
         }
     }
@@ -554,7 +546,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Sessions { picker, .. }) = &mut self.sessions
+        if let Some(Sessions { picker, .. }) = &mut self.sessions.view
             && !picker.composing(cx)
         {
             picker.toggle(index);
@@ -563,7 +555,7 @@ impl Tabs {
             {
                 picker.cursor = row;
             }
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
             cx.notify();
         }
     }
@@ -576,7 +568,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         use gladterm_control::Action as Cmd;
-        let Some(Sessions { picker, list, .. }) = &mut self.sessions else {
+        let Some(Sessions { picker, list, .. }) = &mut self.sessions.view else {
             return;
         };
         if !w.is_window_active() || e.prefer_character_input || picker.composing(cx) {
@@ -626,7 +618,7 @@ impl Tabs {
         } else if key == "tab" && (plain || mods == Modifiers::shift()) {
             picker.filters.cycle_status(!plain);
             picker.filter_rows(list);
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
             cx.notify();
         } else if mods == Modifiers::alt() && !e.is_held && matches!(key, "a" | "delete") {
             self.request_batch(
@@ -639,7 +631,7 @@ impl Tabs {
                 cx,
             );
         } else if focused && plain && key == "escape" {
-            w.focus(&self.session_focus, cx);
+            w.focus(&self.sessions.focus, cx);
         } else if focused && !(plain && matches!(key, "up" | "down" | "enter" | "f2" | "f5")) {
             return;
         } else if !focused && mods == Modifiers::secondary_key(cx) && key == "a" {
@@ -691,6 +683,7 @@ impl Tabs {
                     "a" if !e.is_held
                         && self
                             .sessions
+                            .view
                             .as_ref()
                             .and_then(|s| self.access_target(&s.route, &s.list, cx))
                             .is_some() =>
@@ -717,8 +710,7 @@ impl Tabs {
         narrow: bool,
         cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
-        let ui = Theme::get(cx).ui();
-        let mut rows = div()
+        let rows = div()
             .id("session-list")
             .role(Role::List)
             .aria_label(tr("Sessions"))
@@ -727,310 +719,387 @@ impl Tabs {
             .overflow_y_scroll()
             .track_scroll(&picker.scroll);
         if picker.items.is_empty() {
+            let ui = Theme::get(cx).ui();
             return rows.child(div().py_2().text_color(rgb(ui.muted)).child(tr(
                 "No matching sessions. Clear the search or change the filter.",
             )));
         }
-        for (index, item) in picker.items.iter().enumerate() {
-            let row = match item {
-                Item::Row(row) => *row,
+        rows.children(picker.items.iter().enumerate().map(|(index, item)| {
+            match item {
+                Item::Row(row) => self
+                    .session_row(route, list, picker, *row, cx)
+                    .render(narrow, cx),
                 Item::Heading { title, count } => {
                     let folded = picker.folded.contains(title);
-                    let title = title.clone();
-                    rows = rows.child(
+                    session_heading(index, title.clone(), *count, folded, cx)
+                }
+            }
+        }))
+        .children(crate::scrollbar::vertical(&picker.scroll, cx))
+    }
+
+    fn session_row(
+        &self,
+        route: &Route,
+        list: &wire::SessionList,
+        picker: &Picker,
+        row: usize,
+        cx: &Context<Self>,
+    ) -> SessionRow {
+        let ui = Theme::get(cx).ui();
+        let i = picker.rows[row];
+        let entry = &list.entries[i];
+        let tab = self.session_index(route, &list.instance, entry.id, cx);
+        let draft = self.kept_draft(&list.instance, entry.id)
+            || tab.is_some_and(|t| self.pages[t].1.read(cx).conversation.has_draft(cx));
+        let harness = entry
+            .agent
+            .as_deref()
+            .and_then(crate::chat::Harness::lookup);
+        let chat = tab.and_then(|i| self.pages[i].1.read(cx).chat.as_ref());
+        let program = harness
+            .map(|h| h.title())
+            .or_else(|| chat.map(|c| c.harness.title.as_str()))
+            .or(entry.agent.as_deref())
+            .or(entry.program.as_deref());
+        let session = session_title(entry.id);
+        let title = entry.name.as_deref().unwrap_or(&session);
+        let state = if entry.exit.is_some() {
+            tr("Finished").to_owned()
+        } else {
+            format!("PID {}", entry.pid)
+        };
+        let directory = filter::directory(entry);
+        let mut details = vec![];
+        if let Some(program) = program {
+            details.push(program);
+        }
+        details.push(&state);
+        if let Some(name) = &entry.workspace {
+            details.push(name);
+        }
+        details.push(&directory);
+        let details = details.join("  ·  ");
+        let (label, subtitle, description) = if let Some(name) = &entry.name {
+            (
+                name.clone(),
+                format!("{}  ·  {details}", entry.id),
+                format!("{session}  ·  {details}"),
+            )
+        } else {
+            (entry.id.to_string(), details.clone(), details)
+        };
+        let action = match tab {
+            Some(t) if Some(t) == self.current => "Current",
+            Some(_) => "Switch",
+            None if entry.controlled => "Watch",
+            None if entry.exit.is_some() => "View",
+            None => "Attach",
+        };
+        let warning = tab.is_none() && entry.controlled;
+        let (status, color) = crate::tabs::board::status(entry.state, ui);
+        let checked = picker
+            .marked
+            .as_ref()
+            .is_some_and(|marked| marked.contains(&i));
+        SessionRow {
+            id: entry.id,
+            title: title.to_owned(),
+            label,
+            subtitle,
+            description,
+            action,
+            status,
+            color,
+            mark: entry
+                .agent
+                .as_deref()
+                .and_then(|name| crate::icons::agent_mark(name, 18.))
+                .or_else(|| chat.map(|c| c.harness.mark(18.))),
+            named: entry.name.is_some(),
+            finished: entry.exit.is_some(),
+            can_end: self.can_end(tab, entry, &list.instance, cx),
+            draft,
+            warning,
+            checked,
+            selected: row == picker.cursor,
+            menu_open: picker.menu.is_some(),
+        }
+    }
+}
+
+fn session_heading(
+    index: usize,
+    title: String,
+    count: usize,
+    folded: bool,
+    cx: &Context<Tabs>,
+) -> gpui::Stateful<Div> {
+    let ui = Theme::get(cx).ui();
+    crate::button::button(("session-group", index), title.clone())
+        .aria_expanded(!folded)
+        .flex()
+        .items_center()
+        .gap_1()
+        .h(px(32.))
+        .px_1()
+        .rounded_md()
+        .hover(|s| s.bg(rgb(ui.hover)))
+        .text_color(rgb(ui.link))
+        .text_size(crate::theme::pane_text(cx))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .tooltip(tip(title.clone()))
+        .child(if folded {
+            crate::icon!("chevron-right", 14.)
+        } else {
+            crate::icon!("chevron-down", 14.)
+        })
+        .child(div().min_w_0().truncate().child(title.clone()))
+        .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
+        .on_click(cx.listener(move |tabs, _, w, cx| {
+            if let Some(Sessions { picker, list, .. }) = &mut tabs.sessions.view {
+                if !picker.folded.remove(&title) {
+                    picker.folded.insert(title.clone());
+                }
+                picker.rebuild(list);
+                w.focus(&tabs.sessions.focus, cx);
+                cx.notify();
+            }
+        }))
+}
+
+// One list entry, resolved against this window's tabs and drafts.
+struct SessionRow {
+    id: u64,
+    title: String,
+    label: String,
+    subtitle: String,
+    description: String,
+    action: &'static str,
+    status: &'static str,
+    color: u32,
+    mark: Option<Div>,
+    named: bool,
+    finished: bool,
+    can_end: bool,
+    draft: bool,
+    warning: bool,
+    checked: bool,
+    selected: bool,
+    menu_open: bool,
+}
+
+// Rows hold the session ID. The list can change before a click arrives.
+fn row_index(tabs: &Tabs, id: u64) -> Option<usize> {
+    tabs.sessions.view.as_ref()?.list.index_of(id)
+}
+
+impl SessionRow {
+    fn render(self, narrow: bool, cx: &Context<Tabs>) -> gpui::Stateful<Div> {
+        let ui = Theme::get(cx).ui();
+        let end = self.can_end.then(|| self.end_actions(narrow, cx));
+        let Self {
+            id,
+            title,
+            label,
+            subtitle,
+            description,
+            action,
+            status,
+            color,
+            mark,
+            named,
+            draft,
+            warning,
+            checked,
+            selected,
+            menu_open,
+            ..
+        } = self;
+        let detail = if narrow {
+            format!("{} · {status} · {description}", tr(action))
+        } else {
+            description
+        };
+        div()
+            .id(("session-row", id))
+            .role(Role::ListItem)
+            .aria_label(title.clone())
+            .aria_description(detail.clone())
+            .aria_selected(selected)
+            .when(selected && !menu_open, |s| s.aria_active_descendant())
+            .flex()
+            .items_center()
+            .h((crate::theme::pane_text(cx) * 2. + px(14.)).max(px(48.)))
+            .rounded_md()
+            .px_1()
+            .gap_1()
+            .text_size(crate::theme::pane_text(cx))
+            .when(selected, |s| s.bg(rgb(ui.selected)))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .on_click(cx.listener(move |tabs, _, w, cx| {
+                if let Some(s) = &mut tabs.sessions.view
+                    && let Some(i) = s.list.index_of(id)
+                {
+                    s.picker.select(i);
+                    tabs.choose(i, false, w, cx)
+                }
+            }))
+            .child(
+                div()
+                    .id(("mark-session", id))
+                    .role(Role::CheckBox)
+                    .aria_label(tr("Toggle selection    Space"))
+                    .aria_description(title.clone())
+                    .aria_toggled(checked.into())
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(18.))
+                    .h_full()
+                    .child(crate::icons::checkbox(checked, ui))
+                    .tooltip(tip(tr("Toggle selection    Space")))
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        cx.stop_propagation();
+                        if let Some(i) = row_index(tabs, id) {
+                            tabs.toggle_sessions(Some(i), w, cx);
+                        }
+                    })),
+            )
+            .children(mark)
+            .child(
+                div()
+                    .id(("session-name", id))
+                    .min_w_0()
+                    .flex_1()
+                    .line_height(crate::theme::pane_text(cx) + px(4.))
+                    .tooltip(tip(format!("{title}  ·  {detail}")))
+                    .child(
                         div()
-                            .id(("session-group", index))
-                            .role(Role::Button)
-                            .aria_label(title.clone())
-                            .aria_expanded(!folded)
                             .flex()
                             .items_center()
                             .gap_1()
-                            .h(px(32.))
-                            .px_1()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(ui.hover)))
-                            .text_color(rgb(ui.link))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .when(!named, |s| s.flex_none())
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(label),
+                            )
+                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(rgb(color))
+                                    .child(status),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .truncate()
                             .text_size(crate::theme::pane_text(cx))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .tooltip(tip(title.clone()))
-                            .child(if folded {
-                                crate::icon!("chevron-right", 14.)
-                            } else {
-                                crate::icon!("chevron-down", 14.)
+                            .text_color(rgb(ui.muted))
+                            .when(narrow, |s| {
+                                s.text_color(rgb(if draft || warning {
+                                    ui.warning
+                                } else {
+                                    ui.link
+                                }))
                             })
-                            .child(div().min_w_0().truncate().child(title.clone()))
-                            .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
-                            .on_click(cx.listener(move |tabs, _, w, cx| {
-                                if let Some(Sessions { picker, list, .. }) = &mut tabs.sessions {
-                                    if !picker.folded.remove(&title) {
-                                        picker.folded.insert(title.clone());
-                                    }
-                                    picker.rebuild(list);
-                                    w.focus(&tabs.session_focus, cx);
-                                    cx.notify();
+                            .child(if narrow {
+                                if draft {
+                                    format!("{} · {}", tr(action), tr("Draft"))
+                                } else {
+                                    tr(action).to_owned()
                                 }
-                            })),
-                    );
-                    continue;
-                }
-            };
-            let i = picker.rows[row];
-            let entry = &list.entries[i];
-            let tab = self.session_index(route, &list.instance, entry.id, cx);
-            let draft = self.kept_draft(&list.instance, entry.id)
-                || tab.is_some_and(|t| self.pages[t].1.read(cx).conversation.has_draft(cx));
-            let harness = entry
-                .agent
-                .as_deref()
-                .and_then(crate::chat::Harness::lookup);
-            let chat = tab.and_then(|i| self.pages[i].1.read(cx).chat.as_ref());
-            let program = harness
-                .map(|h| h.title())
-                .or_else(|| chat.map(|c| c.harness.title.as_str()))
-                .or(entry.agent.as_deref())
-                .or(entry.program.as_deref());
-            let session = session_title(entry.id);
-            let title = entry.name.as_deref().unwrap_or(&session);
-            let state = if entry.exit.is_some() {
-                tr("Finished").to_owned()
-            } else {
-                format!("PID {}", entry.pid)
-            };
-            let directory = filter::directory(entry);
-            let mut details = vec![];
-            if let Some(program) = program {
-                details.push(program);
-            }
-            details.push(&state);
-            if let Some(name) = &entry.workspace {
-                details.push(name);
-            }
-            details.push(&directory);
-            let details = details.join("  ·  ");
-            let (label, subtitle, description) = if let Some(name) = &entry.name {
-                (
-                    name.clone(),
-                    format!("{}  ·  {details}", entry.id),
-                    format!("{session}  ·  {details}"),
-                )
-            } else {
-                (entry.id.to_string(), details.clone(), details)
-            };
-            let action = match tab {
-                Some(t) if Some(t) == self.current => "Current",
-                Some(_) => "Switch",
-                None if entry.controlled => "Watch",
-                None if entry.exit.is_some() => "View",
-                None => "Attach",
-            };
-            let warning = tab.is_none() && entry.controlled;
-            let (status, color) = crate::tabs::board::status(entry.state, ui);
-            let detail = if narrow {
-                format!("{} · {status} · {description}", tr(action))
-            } else {
-                description
-            };
-            let checked = picker
-                .marked
-                .as_ref()
-                .is_some_and(|marked| marked.contains(&i));
-            let id = entry.id;
-            let end_label = if entry.exit.is_some() {
-                "Remove session"
-            } else {
-                "End session"
-            };
-            let current = move |tabs: &Tabs| tabs.sessions.as_ref()?.list.index_of(id);
-            let cell = div()
-                .id(("session-row", id))
-                .role(Role::ListItem)
-                .aria_label(title.to_owned())
-                .aria_description(detail.clone())
-                .aria_selected(row == picker.cursor)
-                .when(row == picker.cursor && picker.menu.is_none(), |s| {
-                    s.aria_active_descendant()
+                            } else {
+                                subtitle
+                            }),
+                    ),
+            )
+            .when(!narrow, |row| {
+                row.when(draft, |s| {
+                    s.child(
+                        div()
+                            .text_size(crate::theme::pane_text(cx))
+                            .text_color(rgb(ui.warning))
+                            .child(tr("Draft")),
+                    )
                 })
+                .child(
+                    div()
+                        .text_color(rgb(if warning { ui.warning } else { ui.link }))
+                        .child(tr(action)),
+                )
+            })
+            .children(end.into_iter().flatten())
+    }
+
+    fn end_actions(&self, narrow: bool, cx: &Context<Tabs>) -> [gpui::Stateful<Div>; 2] {
+        let ui = Theme::get(cx).ui();
+        let id = self.id;
+        let finished = self.finished;
+        let end_label = if finished {
+            "Remove session"
+        } else {
+            "End session"
+        };
+        [
+            div()
+                .id(("session-rename", id))
+                .role(Role::Button)
+                .aria_label(tr("Rename session"))
+                .aria_description(self.title.clone())
+                .rounded_md()
+                .flex_none()
                 .flex()
                 .items_center()
-                .h((crate::theme::pane_text(cx) * 2. + px(14.)).max(px(48.)))
+                .justify_center()
+                .size(px(23.))
+                .text_color(rgb(ui.muted))
+                .hover(|s| s.text_color(rgb(ui.link)))
+                .tooltip(tip(tr("Rename session    F2")))
+                .child(crate::icon!("pencil", 14.))
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    cx.stop_propagation();
+                    if let Some(i) = row_index(tabs, id) {
+                        tabs.rename_session(i, w, cx);
+                    }
+                })),
+            div()
+                .id(("end-session", id))
+                .role(Role::Button)
+                .aria_label(tr(end_label))
+                .aria_description(self.title.clone())
                 .rounded_md()
                 .px_1()
-                .gap_1()
-                .text_size(crate::theme::pane_text(cx))
-                .when(row == picker.cursor, |s| s.bg(rgb(ui.selected)))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(ui.hover)))
-                .on_click(cx.listener(move |tabs, _, w, cx| {
-                    if let Some(s) = &mut tabs.sessions
-                        && let Some(i) = s.list.index_of(id)
-                    {
-                        s.picker.select(i);
-                        tabs.choose(i, false, w, cx)
+                .py_1()
+                .bg(rgb(0x432733))
+                .hover(|s| s.bg(rgb(0x61313a)))
+                .text_color(rgb(0xffb2b5))
+                .map(|s| {
+                    if narrow {
+                        s.tooltip(tip(tr(end_label))).child(if finished {
+                            crate::icon!("trash", 15.)
+                        } else {
+                            crate::icon!("square", 15.)
+                        })
+                    } else {
+                        s.child(tr(if finished { "Remove" } else { "End" }))
                     }
-                }))
-                .child(
-                    div()
-                        .id(("mark-session", id))
-                        .role(Role::CheckBox)
-                        .aria_label(tr("Toggle selection    Space"))
-                        .aria_description(title.to_owned())
-                        .aria_toggled(checked.into())
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w(px(18.))
-                        .h_full()
-                        .child(crate::icons::checkbox(checked, ui))
-                        .tooltip(tip(tr("Toggle selection    Space")))
-                        .on_click(cx.listener(move |tabs, _, w, cx| {
-                            cx.stop_propagation();
-                            if let Some(i) = current(tabs) {
-                                tabs.toggle_sessions(Some(i), w, cx);
-                            }
-                        })),
-                )
-                .when_some(
-                    entry
-                        .agent
-                        .as_deref()
-                        .and_then(|name| crate::icons::agent_mark(name, 18.))
-                        .or_else(|| chat.map(|c| c.harness.mark(18.))),
-                    |d, mark| d.child(mark),
-                )
-                .child(
-                    div()
-                        .id(("session-name", id))
-                        .min_w_0()
-                        .flex_1()
-                        .line_height(crate::theme::pane_text(cx) + px(4.))
-                        .tooltip(tip(format!("{title}  ·  {detail}")))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .overflow_hidden()
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .truncate()
-                                        .when(entry.name.is_none(), |s| s.flex_none())
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .child(label),
-                                )
-                                .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_color(rgb(color))
-                                        .child(status),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(crate::theme::pane_text(cx))
-                                .text_color(rgb(ui.muted))
-                                .when(narrow, |s| {
-                                    s.text_color(rgb(if draft || warning {
-                                        ui.warning
-                                    } else {
-                                        ui.link
-                                    }))
-                                })
-                                .child(if narrow {
-                                    if draft {
-                                        format!("{} · {}", tr(action), tr("Draft"))
-                                    } else {
-                                        tr(action).to_owned()
-                                    }
-                                } else {
-                                    subtitle
-                                }),
-                        ),
-                )
-                .when(!narrow, |row| {
-                    row.when(draft, |s| {
-                        s.child(
-                            div()
-                                .text_size(crate::theme::pane_text(cx))
-                                .text_color(rgb(ui.warning))
-                                .child(tr("Draft")),
-                        )
-                    })
-                    .child(
-                        div()
-                            .text_color(rgb(if warning { ui.warning } else { ui.link }))
-                            .child(tr(action)),
-                    )
                 })
-                .when(self.can_end(tab, entry, &list.instance, cx), |row| {
-                    row.child(
-                        div()
-                            .id(("session-rename", id))
-                            .role(Role::Button)
-                            .aria_label(tr("Rename session"))
-                            .aria_description(title.to_owned())
-                            .rounded_md()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(23.))
-                            .text_color(rgb(ui.muted))
-                            .hover(|s| s.text_color(rgb(ui.link)))
-                            .tooltip(tip(tr("Rename session    F2")))
-                            .child(crate::icon!("pencil", 14.))
-                            .on_click(cx.listener(move |tabs, _, w, cx| {
-                                cx.stop_propagation();
-                                if let Some(i) = current(tabs) {
-                                    tabs.rename_session(i, w, cx);
-                                }
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id(("end-session", id))
-                            .role(Role::Button)
-                            .aria_label(tr(end_label))
-                            .aria_description(title.to_owned())
-                            .rounded_md()
-                            .px_1()
-                            .py_1()
-                            .bg(rgb(0x432733))
-                            .hover(|s| s.bg(rgb(0x61313a)))
-                            .text_color(rgb(0xffb2b5))
-                            .map(|s| {
-                                if narrow {
-                                    s.tooltip(tip(tr(end_label)))
-                                        .child(if entry.exit.is_some() {
-                                            crate::icon!("trash", 15.)
-                                        } else {
-                                            crate::icon!("square", 15.)
-                                        })
-                                } else {
-                                    s.child(tr(if entry.exit.is_some() {
-                                        "Remove"
-                                    } else {
-                                        "End"
-                                    }))
-                                }
-                            })
-                            .on_click(cx.listener(move |tabs, _, w, cx| {
-                                cx.stop_propagation();
-                                if let Some(i) = current(tabs) {
-                                    tabs.confirm_end(i, w, cx);
-                                }
-                            })),
-                    )
-                });
-            rows = rows.child(cell);
-        }
-        rows.children(crate::scrollbar::vertical(&picker.scroll, cx))
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    cx.stop_propagation();
+                    if let Some(i) = row_index(tabs, id) {
+                        tabs.confirm_end(i, w, cx);
+                    }
+                })),
+        ]
     }
 }
 
@@ -1041,7 +1110,7 @@ impl Tabs {
             list,
             picker,
             ..
-        }) = &self.sessions
+        }) = &self.sessions.view
         else {
             return;
         };
@@ -1061,7 +1130,7 @@ impl Tabs {
         let route = route.clone();
         let value = entry.name.clone().unwrap_or_default();
         let parent = cx.weak_entity();
-        w.focus(&self.session_focus, cx);
+        w.focus(&self.sessions.focus, cx);
         w.set_window_title(tr("GladTerm · Rename session"));
         Dialog::open(
             tr("Rename session"),
@@ -1135,7 +1204,7 @@ impl Tabs {
             });
             let _ = this.update(cx, |tabs, cx| {
                 if result.is_ok()
-                    && let Some(sessions) = &mut tabs.sessions
+                    && let Some(sessions) = &mut tabs.sessions.view
                     && let Some(index) = sessions.list.index_of(id)
                 {
                     sessions.list.entries[index].name = updated;

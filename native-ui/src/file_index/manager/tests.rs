@@ -12,13 +12,16 @@ fn disk_choices_skip_network_virtual_bind_and_duplicate_mounts() {
 49 36 0:28 / /mnt/team rw - fuse.sshfs example:/ rw
 50 36 0:29 / /mnt/virt rw - tmpfs tmpfs rw
 51 36 7:0 / /snap/pkg ro - ext4 /dev/loop0 ro
-52 36 43:0 / /mnt/block rw - ext4 /dev/nbd0 rw";
+52 36 43:0 / /mnt/block rw - ext4 /dev/nbd0 rw
+53 36 8:5 / /run/media/me/USB rw - exfat /dev/sdb1 rw
+54 36 8:6 / /run/other rw - ext4 /dev/sdc1 rw";
     assert_eq!(
         disks(table),
         [
             Path::new("/"),
             Path::new("/home"),
-            Path::new("/media/Big Drive")
+            Path::new("/media/Big Drive"),
+            Path::new("/run/media/me/USB")
         ]
     );
 }
@@ -106,6 +109,24 @@ fn exclusions_refresh_and_deletion() {
     assert!(load().unwrap().entries.is_empty());
     run(Action::Automatic(false));
     assert!(!read(&dir).unwrap().automatic);
+
+    // Without read access the outer folder cannot be rebuilt, but the inner one can.
+    if !rustix::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt;
+        let inner = root.join("inner");
+        fs::create_dir(&inner).unwrap();
+        run(Action::Build(root.clone(), false));
+        run(Action::Build(inner.clone(), false));
+        let access = |mode| fs::set_permissions(&root, fs::Permissions::from_mode(mode)).unwrap();
+        access(0o300);
+        let result = apply(Action::Exclude(inner.join("private")), &cancel);
+        access(0o700);
+        assert!(result.is_err());
+        let entries = load().unwrap().entries;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].root, inner);
+        run(Action::Delete(inner, false));
+    }
 
     let guard = files::open_no_follow(&dir).unwrap();
     guard.lock().unwrap();

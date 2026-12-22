@@ -9,6 +9,7 @@ from automation import APP, BASH
 from builtin_views import ProjectDesktop, added_row, copy_row, file_row, text_at
 from crash import window
 from editor import check_draft, clipboard, keys
+from file_edit import paste
 from flow import capture, child_window, click, count, screen, wait, x
 from hosts import local_service
 from launch_menu import hover_panes
@@ -68,6 +69,8 @@ class SourceControl(ProjectDesktop):
             title(wid, "Session 1")
             keys("ctrl+shift+g")
             wait("project commit", lambda: text_at((49, 677, 95, 708)))
+            # Reading an empty clipboard would end the first wait too early.
+            sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
 
             click(332, 356)
             send("cd ../two")
@@ -288,6 +291,31 @@ class SourceControl(ProjectDesktop):
             self.assertEqual(self.source.read_text(), "fn staged() {}\n")
             click(670, 150)
             check_draft("x")
+            click(380, 380)
+
+    def test_saving_another_file_keeps_the_open_patch(self):
+        other = self.source.with_name("other.rs")
+        other.write_text("fn other() {}\n")
+        with self.project_window():
+            click(142, file_row(2))
+            wait("opened other file", lambda: text_at((611, 137, 766, 165)))
+            click(380, 380)
+            self.open_list()
+            click(65, 759)
+            wait("working change", added_row)
+            click(670, 150)
+            paste("fn saved() {}")
+            keys("ctrl+s")
+            wait("other file saved", lambda: other.read_text() == "fn saved() {}")
+            x("sleep", 1)
+            self.assertTrue(added_row(), "patch still open")
+            click(286, 658)  # Back
+            wait("changed files", self.list_ready)
+            click(918, 759)
+            wait(
+                "reloaded list can stage",
+                lambda: git("diff", "--cached", "--name-only") == "src/main.rs\n",
+            )
             click(380, 380)
 
     def test_stage_the_reviewed_patch_from_its_toolbar(self):

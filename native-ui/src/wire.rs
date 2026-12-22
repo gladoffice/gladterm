@@ -5,7 +5,7 @@ use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::{
     future,
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -95,6 +95,9 @@ pub struct Frame<R = Row, I = Arc<gpui::RenderImage>> {
     pub rows: usize,
     pub offset: usize,
     pub history: usize,
+    /// Rows dropped from a full history. Older services never report them.
+    #[serde(default)]
+    pub evicted: usize,
     pub cursor: Option<(usize, usize)>,
     pub modes: Vec<String>,
     pub lines: Vec<R>,
@@ -117,6 +120,7 @@ impl Frame {
             && self.rows == next.rows
             && self.offset == next.offset
             && self.history == next.history
+            && self.evicted == next.evicted
             && self.exit == next.exit
             && self.modes == next.modes
             && self.wraps == next.wraps
@@ -173,9 +177,27 @@ impl<'de> Deserialize<'de> for Delta {
 
 type WireFrame = Frame<Option<Delta>, String>;
 
+// Runs are ordered, never overlap and end inside the grid.
+fn fits(runs: &[Run], cols: usize) -> bool {
+    runs.iter()
+        .try_fold(0, |end, run| {
+            (run.0 >= end && run.0 <= cols && run.5 <= cols - run.0).then(|| run.0 + run.5)
+        })
+        .is_some()
+}
+
 impl WireFrame {
     fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
-        let mut lines: Vec<Row> = Vec::with_capacity(self.lines.len());
+        // Painting and selection index these cells. A faulty host must not
+        // crash or stall local tabs. The service has the same size limits.
+        let invalid = || io::Error::other("Invalid terminal frame");
+        if !(1..=400).contains(&self.cols)
+            || !(1..=200).contains(&self.rows)
+            || self.lines.len() != self.rows
+        {
+            return Err(invalid());
+        }
+        let mut lines: Vec<Row> = Vec::with_capacity(self.rows);
         for (i, row) in self.lines.into_iter().enumerate() {
             let line = match row.unwrap_or(Delta::Previous(i)) {
                 Delta::Previous(index) => base
@@ -184,6 +206,9 @@ impl WireFrame {
                     .ok_or_else(|| io::Error::other("missing initial row"))?,
                 // Runs are row-relative. Wraps still belong to each physical row.
                 Delta::Updated(mut runs) => {
+                    if !fits(&runs, self.cols) {
+                        return Err(invalid());
+                    }
                     join_clusters(&mut runs);
                     match lines.last() {
                         Some(last) if last.as_ref() == runs.as_slice() => last.clone(),
@@ -192,10 +217,6 @@ impl WireFrame {
                 }
             };
             lines.push(line);
-        }
-        // Painting indexes these rows. A faulty host must not crash local tabs.
-        if self.cols == 0 || self.rows == 0 || lines.len() != self.rows {
-            return Err(io::Error::other("Invalid terminal frame"));
         }
         Ok(Frame {
             pictures: crate::grid::pictures::resolve(
@@ -211,6 +232,7 @@ impl WireFrame {
             rows: self.rows,
             offset: self.offset,
             history: self.history,
+            evicted: self.evicted,
             cursor: self.cursor,
             modes: self.modes,
             wraps: self.wraps,
@@ -252,6 +274,18 @@ impl Capture {
         }
         frame.apply(&[], &Vec::new())
     }
+}
+
+/// Read the current screen of a session whose hidden view no longer polls.
+pub async fn screen(path: &str, instance: &str, id: u64) -> io::Result<Frame> {
+    let reply = Connection::open(path)
+        .await?
+        .call(&json!({
+            "op": "poll", "instance": instance, "id": id, "after": 0,
+            "palette": true, "graphics": true, "wait": 0,
+        }))
+        .await?;
+    decode_reply::<WireFrame>(&reply)?.apply(&[], &Vec::new())
 }
 
 // Check the deadline first. A delayed executor may see both the timeout
@@ -324,21 +358,28 @@ impl Connection {
     async fn call(&mut self, data: &impl Serialize) -> io::Result<Vec<u8>> {
         let mut message = serde_json::to_vec(data)?;
         message.push(b'\n');
+        let mut reply = Vec::new();
         timed(async {
             self.0.get_mut().write_all(&message).await?;
-            let mut reply = Vec::new();
-            (&mut self.0)
-                .take(16 * 1024 * 1024)
-                .read_until(b'\n', &mut reply)
-                .await?;
-            if !reply.ends_with(b"\n") {
+            self.0.fill_buf().await.map(|_| ())
+        })
+        .await?;
+        // A picture may take long on a slow link. Give up only once it stops.
+        loop {
+            let bytes = timed(self.0.fill_buf()).await?;
+            let end = bytes.iter().position(|b| *b == b'\n').map(|i| i + 1);
+            let read = end.unwrap_or(bytes.len());
+            reply.extend_from_slice(&bytes[..read]);
+            self.0.consume(read);
+            if end.is_some() {
+                return Ok(reply);
+            }
+            if read == 0 || reply.len() >= 16 * 1024 * 1024 {
                 return Err(io::Error::other(
                     "Connection closed before the reply finished.",
                 ));
             }
-            Ok(reply)
-        })
-        .await
+        }
     }
 
     async fn command(&mut self, request: &impl Serialize) -> io::Result<()> {
@@ -642,10 +683,11 @@ enum Command {
     #[serde(skip)]
     End(End),
     #[serde(skip)]
-    ClaudeFollowUp {
+    Prompt {
         id: u64,
         instance: String,
-        frame: Box<Frame>,
+        harness: crate::chat::Harness,
+        inline: Option<Box<Inline>>,
         review: crate::feed::Review,
         target: Foreground,
         data: Vec<u8>,
@@ -832,9 +874,10 @@ impl Session {
         }
         let mut frames = Connection::open(path).await?;
         // A new connection has no delta base. Get the first complete screen
-        // before the window can deliver even a single keystroke.
+        // before the window can deliver even a single keystroke. Pictures can
+        // take long on a slow link, so the next poll brings them.
         let bytes = frames
-            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"graphics":true,"wait":0}))
+            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
             .await?;
         let frame: WireFrame = decode_reply(&bytes)?;
         Ok(Self {
@@ -868,13 +911,12 @@ impl Session {
         let (commands, queue) = async_channel::bounded(128);
         let (pacing, intervals) = async_channel::bounded(1);
         let (events, updates) = async_channel::bounded(1);
-        let seq = frame.seq;
         let base = (frame.lines.clone(), frame.pictures.clone());
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
             let result = future::or(write_commands(&mut control, &queue, &events), async {
-                poll(frames, id, seq, base, intervals, &events)
+                poll(frames, id, 0, base, intervals, &events)
                     .await
                     .map(|()| None)
             })
@@ -1009,17 +1051,19 @@ impl View {
             target,
         })
     }
-    pub fn claude_follow_up(
+    pub fn prompt(
         &self,
         data: Vec<u8>,
         target: Foreground,
+        harness: crate::chat::Harness,
         frame: &Frame,
         review: crate::feed::Review,
     ) -> Result<Receiver<Response>, String> {
-        self.request(Command::ClaudeFollowUp {
+        self.request(Command::Prompt {
             instance: self.instance.clone(),
             id: self.id,
-            frame: Box::new(frame.clone()),
+            harness,
+            inline: frame.inline.clone(),
             review,
             target,
             data,
@@ -1115,12 +1159,14 @@ async fn write_commands(
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
         }
-        // A spinner can outrun the paint stream. Sample once on the control
-        // connection before the sole write, keeping the daemon's exact guard.
-        if let Command::ClaudeFollowUp {
+        // Spinners and status lines outrun the paint stream. Sample once on the
+        // control connection and require an empty live prompt. The daemon then
+        // accepts the sole write only for that exact frame.
+        if let Command::Prompt {
             id,
             instance,
-            frame,
+            harness,
+            inline,
             review,
             target,
             data,
@@ -1135,13 +1181,9 @@ async fn write_commands(
             if queue.is_closed() {
                 break;
             }
-            if !crate::chat::Harness::same_claude_prompt(&frame, &latest)
-                || matches!(&review, Review::Transcript(t) if !t.current())
-            {
+            if inline != latest.inline || !harness.accepts_prompt(&latest) {
                 if let Some(done) = done {
-                    let _ = done.try_send(Err(
-                        "Draft or session changed. Check the message and send again.".into(),
-                    ));
+                    let _ = done.try_send(Err(crate::chat::PROMPT_CHANGED.into()));
                 }
                 continue;
             }
@@ -1154,13 +1196,12 @@ async fn write_commands(
                     revision,
                     data,
                 },
-                Review::Transcript(_) => Command::Input {
+                Review::Transcript(_) | Review::Viewport(_) => Command::Input {
                     id,
                     expected: Some(latest.seq),
                     target: Some(target),
                     data,
                 },
-                Review::Viewport(_) => unreachable!(),
             };
         }
         // Only combine keys waiting at the previous input reply. A slow wake
@@ -1510,6 +1551,35 @@ mod tests {
         assert!(Arc::ptr_eq(&row, &frame.lines[1]));
         assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
         assert_eq!(frame.logical_lines(), ["ok", "ok", "", ""]);
+    }
+
+    #[test]
+    fn a_frame_outside_the_grid_limits_is_rejected() {
+        let apply = |cols: usize, runs: &str| {
+            let packet = format!(
+                r##"{{"seq":1,"cols":{cols},"rows":1,"offset":0,"history":0,"cursor":null,
+                    "modes":[],"lines":[{runs}],"wraps":[],"exit":null}}"##
+            );
+            serde_json::from_str::<WireFrame>(&packet)
+                .unwrap()
+                .apply(&[], &Vec::new())
+        };
+        let run =
+            |x: usize, width: usize| format!(r##"[{x},"a:1","#ffffff","#000000",0,{width}]"##);
+        assert_eq!(apply(400, "[]").unwrap().evicted, 0);
+        assert!(apply(8, &format!("[{},{}]", run(0, 3), run(5, 3))).is_ok());
+        for cols in [0, 401, 1_000_000_000_000_000] {
+            assert!(apply(cols, "[]").is_err());
+        }
+        for runs in [
+            run(0, 9),
+            run(9, 0),
+            run(8, usize::MAX),
+            format!("{},{}", run(0, 3), run(2, 3)),
+            format!("{},{}", run(5, 3), run(0, 3)),
+        ] {
+            assert!(apply(8, &format!("[{runs}]")).is_err(), "{runs}");
+        }
     }
 
     #[test]

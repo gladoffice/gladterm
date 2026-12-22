@@ -12,8 +12,17 @@ import classic
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
-from flow import CLI, ROOT, chat_active, count, keep_sessions, screen, wait, x
-from quick_select import highlighted
+from flow import (
+    CLI,
+    ROOT,
+    chat_active,
+    count,
+    highlighted,
+    keep_sessions,
+    screen,
+    wait,
+    x,
+)
 from scrollbars import drag
 from sessions import close_window
 from workspace import title

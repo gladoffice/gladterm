@@ -47,7 +47,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 New tabs and splits inherit the [current directory](../docs/guide/workspace.md#launch-a-tab-or-split) of the session leader on Linux. Try `cd src` in a shell opened at the repository root, press **Ctrl+Shift+T** and run `pwd`. If the leader’s directory is unavailable, the service tries the launch directory and then its own directory. An explicit starting directory takes precedence. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
-To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Drag over a line and press **Ctrl+Shift+C** to copy it. Use **Shift+right-click** to [save a terminal screenshot](../docs/guide/terminal.md#save-a-terminal-screenshot). Close the window, choose **Keep running**, list sessions and replace `1` with the actual ID in the final command.
+To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Drag over a line and press **Ctrl+Shift+C** to copy it. Use the wrench to [save a screenshot](../docs/guide/terminal.md#save-a-screenshot). Close the window, choose **Keep running**, list sessions and replace `1` with the actual ID in the final command.
 
 ```bash
 ./gladterm open --ui gpui -- /bin/bash --noprofile --norc -i
@@ -68,7 +68,7 @@ See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipbo
 - **Search.** Click the magnifying glass to search tab names, session numbers and terminal output across this window. Hover to choose **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Use **Ctrl+Tab** and **Ctrl+Shift+Tab** to change sections. Manage [local indexes](../docs/guide/index.md) in Settings.
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Shift+click extends a selection across scrollback. Scrolling while dragging extends it to the row under the pointer. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
 - **Context menus.** Chat copies visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
-- **Terminal search.** In Terminal, press **Ctrl+Shift+F** to search the current screen and retained history. [Choose terminals](../docs/guide/quick-select.md#choose-terminals) to search across tabs and splits in this window. The default Alacritty backend allows 4,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Search or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. In Chat, **Ctrl+Shift+F** searches [recent replies](../docs/agents.md#long-conversations-and-search).
+- **Terminal search.** In Terminal, press **Ctrl+Shift+F** to search the current screen and retained history. [Choose terminals](../docs/guide/terminal.md#choose-terminals) to search across tabs and splits in this window. The default Alacritty backend allows 4,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Search or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. In Chat, **Ctrl+Shift+F** searches [recent replies](../docs/agents.md#long-conversations-and-search).
 - **[Settings](../docs/theme.md).** Press **Ctrl+,** to open a separate window. **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search and About. Appearance controls the window, terminal and editor palettes, opacity and blur. Terminal controls wheel scrolling and right-click behavior. Choose the interface language and regional CJK glyphs on the [Language page](../docs/languages.md). Set font families, sizes and Chat width on the third page. New windows load [settings.json](../docs/theme.md#edit-the-file-by-hand). Launch from a shell to diagnose invalid settings.
 
 [settings.json](settings.json) defines the sidebar, page and row order, grouping, spacing, preview placement, field types, bindings, choices, ranges, keywords and help text. The desktop embeds this layout at build time. Rust implements the controls, validation and specialized editors for launchers, SSH connections, plugins and keyboard shortcuts. **Ctrl+F** filters across pages. The code button edits [the current page’s configuration file](../docs/guide/configuration.md). The user’s `settings.json` contains preferences only. The layout file in this directory is a separate build input.
@@ -193,10 +193,11 @@ The title bar exposes controls, selected tabs and menu focus through GPUI's Acce
 
 ### Build and test commands
 
-X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
+X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-dbus, dbus-daemon, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
 
 - `native-ui/tests/run.sh native-ui/tests/toolbar.py` runs an isolated Weston desktop inside Xvfb. It checks menus, panels, view changes, Bash echo, title-bar dragging, full screen and restore, maximization and minimization. Install Weston 14 and NumPy as well.
 - `native-ui/tests/run.sh native-ui/tests/window_drop.py` uses the same Weston setup to move a live Bash between windows and type into the resulting split. The X11 drag tests are in `native-ui/tests/panes.py`.
+- `native-ui/tests/run.sh native-ui/tests/scroll_select.py` shares a drawn window through a private PipeWire and a fake portal. It never contacts your desktop. Install python3-dbus, pipewire-bin and the [GStreamer packages](../docs/guide/terminal.md#join-a-long-page-with-scroll-select). It skips without the tools.
 - `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` measures the Chat composer and original prompt of the same CLI after two turns with fixed local replies. See the [key-to-pixel method](../bench/desktop.md). It requires PyGObject and GDK 3.
 
 ```bash
@@ -210,13 +211,12 @@ native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py
-native-ui/tests/run.sh native-ui/tests/screenshot.py
+native-ui/tests/run.sh native-ui/tests/tools.py
 native-ui/tests/run.sh native-ui/tests/ime_paste.py
 native-ui/tests/run.sh native-ui/tests/grid_reuse.py
 native-ui/tests/run.sh native-ui/tests/primary.py
 native-ui/tests/run.sh native-ui/tests/selection.py
 native-ui/tests/run.sh native-ui/tests/pressure.py
-native-ui/tests/run.sh native-ui/tests/quick_select.py
 # Each requires the corresponding original CLI. Model replies come from a local fixture.
 native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --hooks
 native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --no-color
@@ -322,9 +322,9 @@ In the [100 Bash session measurement](../bench/desktop.md#the-cost-of-multiple-t
 
 ### Terminal screenshot export
 
-The [context menu](src/context_menu.rs) starts a background job in [grid/capture.rs](src/grid/capture.rs). A visible export uses the client’s current frame, including its scroll offset. A full export uses a separate read connection and fetches styled rows from the same service instance and revision. It uses neither the plaintext search transcript nor simulated scrolling. Each page reuses the terminal’s font shaping and palette. The encoder streams one physical row at a time into a private file and publishes the PNG only on success.
+The [Tools menu](src/tabs/tools.rs) starts a background job in [grid/capture.rs](src/grid/capture.rs). It uses the client's current frame, or asks the service for one if the tab is hidden. A separate read connection then fetches styled rows from the same service instance and revision. It uses neither the plaintext search transcript nor simulated scrolling. Each page reuses the terminal's font shaping and palette. The encoder streams one physical row at a time into a private file and publishes the PNG only on success.
 
-Run `GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/screenshot.py` to compare a scrolled viewport with the corresponding region in the full PNG. Inspect `native-ui/target/terminal-visible.png` and `native-ui/target/terminal-scrollback.png`. The test uses synthetic output. Never capture personal scrollback for a fixture.
+[platform/portal.rs](src/platform/portal.rs) asks the desktop for an area or a color. [Its test](tests/tools.py) runs a [stand-in service](tests/fake_portal.py) on a private D-Bus daemon. Never point it at your own session bus. Add `GLADTERM_CAPTURE=1` to keep pictures of the menus in `native-ui/target`. The test uses synthetic output. Never capture personal scrollback for a fixture.
 
 ### Why the grid caches row data
 

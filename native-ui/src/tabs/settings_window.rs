@@ -39,6 +39,7 @@ pub(super) enum Page {
     Keys,
     Terminal,
     Search,
+    Tools,
     About,
 }
 
@@ -64,7 +65,10 @@ impl Page {
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
             Icon::Terminal => crate::icon!("terminal", 18.),
-            Icon::Search => div().child(crate::icons::search().size(px(18.))),
+            Icon::Search => {
+                crate::icons::symbol("search", include_bytes!("../../../assets/search.svg"), 18.)
+            }
+            Icon::Wrench => crate::icon!("wrench", 18.),
             Icon::Info => crate::icon!("info", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
         }
@@ -236,6 +240,7 @@ impl SettingsWindow {
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
             if tabs.panel.is_some()
+                || tabs.dialog.is_some()
                 || tabs.tool_composing(cx)
                 || tabs
                     .active_page()
@@ -271,6 +276,9 @@ impl SettingsWindow {
         if !self.prepare_editor(page, w, cx) {
             return;
         }
+        if page != Page::Hosts {
+            self.hosts.stop_sharing();
+        }
         self.page = page;
         w.set_window_title(tr(match page {
             Page::Hosts => "GladTerm · Hosts",
@@ -285,9 +293,12 @@ impl SettingsWindow {
             }
             Page::Hosts => self.hosts.focus(w, cx),
             Page::Keys => self.focus_shortcuts(w, cx),
-            Page::Appearance | Page::Language | Page::Terminal | Page::Plugins | Page::About => {
-                w.focus(&self.focus, cx)
-            }
+            Page::Appearance
+            | Page::Language
+            | Page::Terminal
+            | Page::Tools
+            | Page::Plugins
+            | Page::About => w.focus(&self.focus, cx),
             _ => {}
         }
 
@@ -422,12 +433,8 @@ impl Render for SettingsWindow {
             .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
         self.drag.resume(w, cx, |s| &mut s.drag);
         let action = |id: &'static str, label: &'static str, selected: bool| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
+            crate::button::button(id, label)
                 .tooltip(toolbar::tip(label))
-                .cursor_pointer()
                 .flex()
                 .items_center()
                 .justify_center()
@@ -551,7 +558,10 @@ impl Render for SettingsWindow {
                     .child(icon.flex_none())
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .when(filtering, |d| d.child(count.to_string()))
-                    .tooltip(toolbar::tip(format!("{label}    Ctrl+{}", (i + 1) % 10)))
+                    .tooltip(toolbar::tip(match i {
+                        0..=9 => format!("{label}    Ctrl+{}", (i + 1) % 10),
+                        _ => label.to_owned(),
+                    }))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |s, _, w, cx| s.select(page, w, cx))),
             );

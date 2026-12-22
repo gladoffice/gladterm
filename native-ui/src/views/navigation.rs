@@ -158,6 +158,22 @@ fn read_folder(path: PathBuf) -> Result<Folder, String> {
     Ok(Folder { root, file })
 }
 
+/// The file as the tree lists it, and the new root if the current one lacks it.
+fn locate(root: &Path, file: &Path) -> Result<(Option<PathBuf>, PathBuf), String> {
+    let file = file
+        .canonicalize()
+        .map_err(|e| msg("Cannot preview {}. {}", &[&file.display(), &e]))?;
+    if let Ok(base) = root.canonicalize()
+        && let Ok(relative) = file.strip_prefix(base)
+    {
+        return Ok((None, root.join(relative)));
+    }
+    let folder = file.parent().unwrap_or(&file);
+    let root = super::data::git::source::location(folder)
+        .map_or_else(|_| folder.to_owned(), |(root, _)| root);
+    Ok((Some(root), file))
+}
+
 impl Views {
     pub(crate) fn address_composing(&self, cx: &App) -> bool {
         self.nav.address.read(cx).canceling_composition()
@@ -216,6 +232,11 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.files_menu_key(event, w, cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         if self.edit_menu_key(event, w, cx) {
             return;
         }
@@ -460,6 +481,40 @@ impl Views {
 
     pub(super) fn cancel_navigation(&mut self) {
         self.nav.pending = None;
+    }
+
+    /// Select a file in the tree without opening it. The folder and what it
+    /// follows change only if the file is somewhere else.
+    pub(crate) fn show_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.notice = None;
+        let root = self.root.clone();
+        let job = cx.background_spawn(async move { locate(&root, &path) });
+        self.nav.pending = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                v.cancel_navigation();
+                match result {
+                    Ok((root, path)) => {
+                        if let Some(root) = root {
+                            v.set_folder(root, Visit::Manual, cx);
+                        }
+                        v.multi.clear();
+                        for dir in path.ancestors().skip(1) {
+                            if !dir.starts_with(&v.root) {
+                                break;
+                            }
+                            v.expand(dir.to_owned(), cx);
+                        }
+                        v.selection = Some(path);
+                        v.revealing = true;
+                        v.finish_reveal();
+                    }
+                    Err(error) => v.notice = Some(error),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     pub(crate) fn can_reveal_path(&self, cx: &App) -> bool {

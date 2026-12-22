@@ -82,6 +82,15 @@ impl Edit {
         self.document.saving.get() || self.dirty(cx)
     }
 
+    /// The text of a file that is not loaded in parts.
+    pub(super) fn whole_text(&self) -> Option<(&Entity<Draft>, Arc<Source>)> {
+        let original = self.document.original.borrow();
+        match &self.buffer {
+            Buffer::Code(code) if original.page.is_none() => Some((code, original.clone())),
+            _ => None,
+        }
+    }
+
     pub(super) fn toolbar(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
         if self.document.saving.get() {
             return bar.child(tr("Saving…"));
@@ -89,9 +98,11 @@ impl Edit {
         bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, _, cx| v.save(cx))))
             .child(
                 button(ui, "Discard", false).on_click(cx.listener(move |v, _, w, cx| {
-                    let Some(path) = &v.file else {
+                    let Some(path) = v.file.clone() else {
                         return;
                     };
+                    let Some(edit) = v.editor_mut() else { return };
+                    let document = Rc::downgrade(&edit.document);
                     let parent = cx.weak_entity();
                     Dialog::open(
                         tr("Discard edits"),
@@ -105,8 +116,23 @@ impl Edit {
                         w,
                         cx,
                         move |_, _, _, cx| {
-                            parent.update(cx, |v, cx| v.reload_document(super::View::Code, cx))?;
-                            Ok(Outcome::Done)
+                            // Another window can switch or replace the document
+                            // while this prompt is open.
+                            parent.update(cx, |v, cx| {
+                                let named = v.file.as_ref() == Some(&path)
+                                    && v.editor_mut().is_some_and(|edit| {
+                                        !edit.document.saving.get()
+                                            && document
+                                                .upgrade()
+                                                .is_some_and(|d| Rc::ptr_eq(&d, &edit.document))
+                                    });
+                                anyhow::ensure!(
+                                    named,
+                                    tr("The open file changed. Nothing was discarded.")
+                                );
+                                v.reload_document(super::View::Code, cx);
+                                Ok(Outcome::Done)
+                            })?
                         },
                     );
                 })),
@@ -188,19 +214,30 @@ impl Page {
         }
     }
 
-    fn source_label(&self) -> &'static str {
+    /// The ways to view this file: a name, an icon and whether it is the preview.
+    /// A switch appears only when there is a choice.
+    fn modes(&self) -> Vec<(&'static str, Div, bool)> {
+        let Some(preview) = self.inspection().and_then(Inspection::mode) else {
+            return vec![];
+        };
         let binary = match self {
             Self::Editor(edit) => matches!(edit.buffer, Buffer::Hex(_)),
             Self::Preview(page) => page.doc.binary,
         };
-        if binary { "Hex" } else { "Text" }
+        let (name, icon) = if binary {
+            ("Hex", crate::icon!("binary", 16.))
+        } else {
+            ("Text", crate::icon!("file-text", 16.))
+        };
+        let (label, picture) = preview;
+        vec![(name, icon, false), (label, picture, true)]
     }
 }
 
 impl Views {
     pub(super) fn editing_text(&self) -> bool {
         matches!(self.page.as_ref(), Some(Load::Ready(Page::Editor(edit)))
-            if matches!(edit.buffer, Buffer::Code(_)) && !(self.show_preview && edit.inspection.is_some()))
+            if matches!(edit.buffer, Buffer::Code(_)) && self.markdown.is_none() && !(self.show_preview && edit.inspection.is_some()))
     }
 
     // Reuse the pending page's focus so a late disk read cannot steal focus back.
@@ -216,6 +253,16 @@ impl Views {
     }
 
     pub(super) fn editor_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        // Stay at the right edge while a file loads, fails or has edits.
+        let bar = self.file_actions(ui, cx);
+        if self.file.is_some() {
+            self.menu_button(bar, ui, cx)
+        } else {
+            bar
+        }
+    }
+
+    fn file_actions(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let mut bar = strip(ui, cx)
             .min_h(px(50.))
             .border_b_1()
@@ -224,30 +271,38 @@ impl Views {
             return bar;
         };
         if let Load::Ready(page) = state {
+            let protected = state.protected(cx);
+            let modes = if self.markdown_text(cx).is_some() {
+                // The preview follows unsaved edits.
+                vec![
+                    ("Code", crate::icon!("code-xml", 16.), false),
+                    ("Preview", crate::icon!("eye", 16.), true),
+                ]
+            } else if protected {
+                vec![]
+            } else {
+                page.modes()
+            };
+            if !modes.is_empty() {
+                let mut switch = crate::button::switch(2., cx);
+                for (label, icon, preview) in modes {
+                    let selected = self.show_preview == preview;
+                    switch = switch.child(
+                        crate::button::mode(label, icon, 24., selected, cx)
+                            .aria_toggled(selected.into())
+                            .on_click(cx.listener(move |v, _, w, cx| {
+                                v.show_preview = preview;
+                                w.focus(&v.editor_focus, cx);
+                                cx.notify();
+                            })),
+                    );
+                }
+                bar = bar.child(switch);
+            }
             if let Page::Editor(edit) = page
-                && edit.protected(cx)
+                && protected
             {
                 return edit.toolbar(bar, ui, cx);
-            }
-            if let Some(preview) = page.inspection()
-                && !matches!(preview, Inspection::Description(_))
-            {
-                for (label, image) in [(page.source_label(), false), (preview.label(), true)] {
-                    bar = bar.child(button(ui, label, self.show_preview == image).on_click(
-                        cx.listener(move |v, _, w, cx| {
-                            v.show_preview = image;
-                            w.focus(&v.editor_focus, cx);
-                            cx.notify();
-                        }),
-                    ));
-                }
-            } else {
-                bar = bar.child(
-                    div()
-                        .px_1()
-                        .text_color(rgb(ui.muted))
-                        .child(tr(page.source_label())),
-                );
             }
         }
         bar.child(
@@ -296,6 +351,13 @@ impl Views {
             Some(Load::Ready(Page::Editor(edit))) => edit.error.as_deref(),
             _ => None,
         }
+    }
+
+    /// The preview has no search of its own. Continue in the source.
+    pub(super) fn find_in_code(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.show_preview = false;
+        w.focus(&self.editor_focus, cx);
+        self.edit_command(Some(context::Command::Prompt(navigate::Mode::Find)), w, cx);
     }
 
     pub(crate) fn save(&mut self, cx: &mut Context<Self>) {

@@ -6,7 +6,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     os::fd::AsFd,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -24,6 +24,9 @@ pub struct Changes {
 struct Group {
     source: Inotify,
     paths: HashMap<WatchDescriptor, PathBuf>,
+    // Subscribed directories that were deleted or moved. A moved one keeps its
+    // watch until another directory takes its place.
+    lost: HashSet<PathBuf>,
 }
 
 impl Group {
@@ -31,6 +34,7 @@ impl Group {
     // enumeration always has a corresponding follow-up scan.
     fn update(&mut self, paths: HashSet<PathBuf>) -> Changes {
         let mut watches = self.source.watches();
+        self.lost.retain(|path| paths.contains(path));
         let mut changes = Changes {
             subscription: true,
             directories: paths,
@@ -44,6 +48,13 @@ impl Group {
                 false
             }
         });
+        for path in &changes.directories {
+            self.add(path);
+        }
+        changes
+    }
+
+    fn add(&mut self, path: &Path) -> bool {
         let mask = WatchMask::CREATE
             | WatchMask::DELETE
             | WatchMask::MOVED_FROM
@@ -54,12 +65,34 @@ impl Group {
             | WatchMask::ATTRIB
             | WatchMask::ONLYDIR
             | WatchMask::DONT_FOLLOW;
-        for path in &changes.directories {
-            if let Ok(wd) = watches.add(path, mask) {
-                self.paths.insert(wd, path.clone());
+        let mut watches = self.source.watches();
+        let Ok(added) = watches.add(path, mask) else {
+            self.lost.insert(path.to_owned());
+            return false;
+        };
+        self.paths.retain(|wd, old| {
+            let keep = *wd == added || old.as_path() != path;
+            if !keep {
+                let _ = watches.remove(wd.clone());
+            }
+            keep
+        });
+        self.paths.insert(added, path.to_owned());
+        true
+    }
+
+    // Call once the events have settled. Watch a directory that took the place
+    // of a lost one, and report it because its entries were not observed. A file
+    // whose old name exists again was moved aside as a backup, not renamed.
+    fn finish(&mut self, changes: &mut Changes) {
+        for path in std::mem::take(&mut self.lost) {
+            if self.add(&path) {
+                changes.directories.insert(path);
             }
         }
-        changes
+        changes.renamed.retain(|(from, to)| {
+            from.symlink_metadata().is_err() || to.symlink_metadata().is_ok_and(|m| m.is_dir())
+        });
     }
 
     fn drain(&mut self, changes: &mut Changes) -> io::Result<()> {
@@ -76,7 +109,7 @@ impl Group {
                     continue;
                 }
                 if event.mask.contains(EventMask::IGNORED) {
-                    self.paths.remove(&event.wd);
+                    self.lost.extend(self.paths.remove(&event.wd));
                     continue;
                 }
                 let Some(path) = self.paths.get(&event.wd) else {
@@ -98,6 +131,10 @@ impl Group {
                         changes.renamed.push((from, path.join(name)));
                     }
                 }
+                if event.mask.contains(EventMask::MOVE_SELF) {
+                    let below = self.paths.values().filter(|dir| dir.starts_with(path));
+                    self.lost.extend(below.cloned());
+                }
                 changes.directories.insert(path.clone());
             }
         }
@@ -114,6 +151,7 @@ pub async fn monitor(
     let mut group = Group {
         source,
         paths: HashMap::new(),
+        lost: HashSet::new(),
     };
     loop {
         let mut changes = Changes::default();
@@ -127,12 +165,21 @@ pub async fn monitor(
             Some(Ok(paths)) => changes = group.update(paths),
             Some(Err(_)) => return Ok(()),
             None => {
-                Timer::after(Duration::from_millis(100)).await;
-                if let Err(e) = group.drain(&mut changes)
-                    && e.kind() != io::ErrorKind::WouldBlock
-                {
-                    return Err(e);
+                // An editor may move a file aside just before writing the new one.
+                // Give the latest rename time to settle, up to a limit.
+                for _ in 0..5 {
+                    Timer::after(Duration::from_millis(100)).await;
+                    let renamed = changes.renamed.len();
+                    if let Err(e) = group.drain(&mut changes)
+                        && e.kind() != io::ErrorKind::WouldBlock
+                    {
+                        return Err(e);
+                    }
+                    if changes.renamed.len() == renamed {
+                        break;
+                    }
                 }
+                group.finish(&mut changes);
             }
         }
         if updates.send(changes).await.is_err() {
@@ -150,6 +197,7 @@ fn watch_tracks_expanded_directories_and_forgets_collapsed_ones() {
     let mut group = Group {
         source: Inotify::init().unwrap(),
         paths: HashMap::new(),
+        lost: HashSet::new(),
     };
     let both = HashSet::from([root.to_owned(), child.clone()]);
     assert_eq!(group.update(both.clone()).directories, both);
@@ -170,4 +218,90 @@ fn watch_tracks_expanded_directories_and_forgets_collapsed_ones() {
     group.drain(&mut changed).unwrap();
     assert_eq!(changed.directories, HashSet::from([root.to_owned()]));
     assert!(!changed.metadata.contains(&from));
+}
+
+#[cfg(test)]
+fn watching(paths: &[&Path]) -> Group {
+    let mut group = Group {
+        source: Inotify::init().unwrap(),
+        paths: HashMap::new(),
+        lost: HashSet::new(),
+    };
+    group.update(paths.iter().map(|&path| path.to_owned()).collect());
+    group
+}
+
+#[cfg(test)]
+fn settled(group: &mut Group) -> Changes {
+    let mut changes = Changes::default();
+    group.drain(&mut changes).unwrap();
+    group.finish(&mut changes);
+    changes
+}
+
+#[test]
+fn a_backup_made_while_saving_is_not_a_rename() {
+    use std::fs::{create_dir, remove_file, rename, write};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut group = watching(&[root]);
+    let [file, backup, temporary] = ["a", "a~", "tmp"].map(|name| root.join(name));
+    write(&file, "old").unwrap();
+
+    // Vim writes a new file and then deletes the backup.
+    rename(&file, &backup).unwrap();
+    write(&file, "new").unwrap();
+    remove_file(&backup).unwrap();
+    let changes = settled(&mut group);
+    assert!(changes.renamed.is_empty());
+    assert!(changes.directories.contains(root));
+
+    // sed -i.bak keeps the backup and moves the new file into place.
+    write(&temporary, "newer").unwrap();
+    rename(&file, &backup).unwrap();
+    rename(&temporary, &file).unwrap();
+    assert_eq!(settled(&mut group).renamed, [(temporary, file.clone())]);
+
+    // Follow real renames, even if a new folder takes the old name.
+    let moved = root.join("b");
+    rename(&file, &moved).unwrap();
+    assert_eq!(settled(&mut group).renamed, [(file, moved)]);
+    let [folder, renamed] = ["src", "lib"].map(|name| root.join(name));
+    create_dir(&folder).unwrap();
+    rename(&folder, &renamed).unwrap();
+    create_dir(&folder).unwrap();
+    assert_eq!(settled(&mut group).renamed, [(folder, renamed)]);
+}
+
+#[test]
+fn a_directory_that_was_replaced_is_watched_again() {
+    use std::fs::{create_dir, create_dir_all, remove_dir_all, rename, write};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    let child = root.join("child");
+    let nested = child.join("nested");
+    create_dir_all(&nested).unwrap();
+    let mut group = watching(&[&root, &child, &nested]);
+    for moved in [false, true] {
+        if moved {
+            rename(&child, dir.path().join("elsewhere")).unwrap();
+        } else {
+            remove_dir_all(&child).unwrap();
+        }
+        create_dir(&child).unwrap();
+        assert!(settled(&mut group).directories.contains(&child));
+        create_dir(&nested).unwrap();
+        assert!(settled(&mut group).directories.contains(&nested));
+        write(child.join("file"), "").unwrap();
+        write(nested.join("file"), "").unwrap();
+        let changes = settled(&mut group);
+        assert_eq!(
+            changes.directories,
+            HashSet::from([child.clone(), nested.clone()])
+        );
+    }
+    write(dir.path().join("elsewhere/file"), "").unwrap();
+    let mut changes = Changes::default();
+    let error = group.drain(&mut changes).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
 }

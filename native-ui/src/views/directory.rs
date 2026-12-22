@@ -4,7 +4,7 @@ mod status;
 pub(super) use status::Status;
 
 use super::{
-    Entry, Views, data, editor_views, files_views, process,
+    Entry, Views, data, display_path, editor_views, files_views, msg, process,
     transfer::{Clip, Relocation},
 };
 use crate::platform::files::watch;
@@ -222,9 +222,8 @@ impl Views {
         if !changes.subscription
             && let Some(admin) = self.file_status.snapshot.watch.as_ref()
             && affected.contains(admin)
-            && let Some(repo) = admin.parent()
         {
-            Self::refresh_editor_marks(repo, cx);
+            Self::refresh_editor_marks(&self.file_status.snapshot.repo, cx);
         }
         if !changes.renamed.is_empty() {
             let moved = changes
@@ -355,9 +354,38 @@ impl Views {
                 if rescan {
                     views.scan(path, cx);
                 }
+                views.finish_reveal();
                 cx.notify();
             });
         }));
+    }
+
+    /// Scroll to the selected file once the folders above it are listed.
+    pub(super) fn finish_reveal(&mut self) {
+        if !self.revealing {
+            return;
+        }
+        let Some(path) = &self.selection else {
+            self.revealing = false;
+            return;
+        };
+        if let Some(index) = self.tree.iter().position(|(_, row)| &row.path == path) {
+            self.tree_scroll
+                .scroll_to_item(index, gpui::ScrollStrategy::Center);
+            self.revealing = false;
+        } else if path
+            .ancestors()
+            .skip(1)
+            .take_while(|dir| dir.starts_with(&self.root))
+            .all(|dir| {
+                self.dirs
+                    .get(dir)
+                    .is_none_or(|d| d.complete && d.task.is_none())
+            })
+        {
+            self.notice = Some(msg("Files does not list {}.", &[&display_path(path)]));
+            self.revealing = false;
+        }
     }
 
     pub(super) fn rebuild_tree(&mut self) {

@@ -6,12 +6,17 @@ use crate::{
     views::{Views, data::git::status, editor_views, files_views},
 };
 use gpui::{App, AppContext, Context, Div, Task, div, prelude::*, rgb};
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 #[derive(Default)]
 pub(in crate::views) struct Status {
     pub(super) snapshot: status::Snapshot,
     task: Option<Task<()>>,
+    // Files changed since the running query started.
+    dirty: bool,
 }
 
 impl Status {
@@ -56,37 +61,68 @@ impl Views {
         Self::refresh_editor_marks(repo, cx);
         for files in files_views(cx) {
             if files.read(cx).root.starts_with(repo) {
-                files.update(cx, |view, cx| view.queue_status(cx));
+                files.update(cx, |view, cx| {
+                    // Show the user's own Git action without waiting for an older query.
+                    view.file_status.task = None;
+                    view.queue_status(cx)
+                });
             }
         }
     }
 
+    // Canceling a query on every write would never show a slow repository's
+    // status while files keep changing. Finish it, then query once more.
     pub(in crate::views) fn queue_status(&mut self, cx: &mut Context<Self>) {
         if !self.visible {
             return;
         }
+        self.file_status.dirty = true;
+        if self.file_status.task.is_some() {
+            return;
+        }
         let root = self.root.clone();
         let cancel = process::CancelOnDrop::default();
-        let flag = cancel.flag();
-        let job = cx.background_spawn(async move {
-            async_io::Timer::after(Duration::from_millis(250)).await;
-            process::cancelable(flag, || status::load(&root).unwrap_or_default())
-        });
         self.file_status.task = Some(cx.spawn(async move |this, cx| {
-            let _cancel = cancel;
-            let snapshot = job.await;
-            let _ = this.update(cx, |v, cx| {
-                let current = &mut v.file_status.snapshot;
-                let sync = current.watch != snapshot.watch;
-                let repaint = current.paths != snapshot.paths;
-                *current = snapshot;
-                if sync && v.monitor.is_some() {
-                    v.sync_watches(cx);
+            let mut pause = Duration::from_millis(250);
+            loop {
+                async_io::Timer::after(pause).await;
+                if this.update(cx, |v, _| v.file_status.dirty = false).is_err() {
+                    return;
                 }
-                if repaint {
-                    cx.notify();
+                let started = Instant::now();
+                let (root, flag) = (root.clone(), cancel.flag());
+                let snapshot = cx
+                    .background_spawn(async move {
+                        process::cancelable(flag, || status::load(&root).unwrap_or_default())
+                    })
+                    .await;
+                // Keep a slow repository from using a core while files change.
+                pause = (started.elapsed() * 4)
+                    .clamp(Duration::from_millis(250), Duration::from_secs(5));
+                let again = this.update(cx, |v, cx| {
+                    v.show_status(snapshot, cx);
+                    if !v.file_status.dirty {
+                        v.file_status.task = None;
+                    }
+                    v.file_status.dirty
+                });
+                if !again.unwrap_or(false) {
+                    return;
                 }
-            });
+            }
         }));
+    }
+
+    fn show_status(&mut self, snapshot: status::Snapshot, cx: &mut Context<Self>) {
+        let current = &mut self.file_status.snapshot;
+        let sync = current.watch != snapshot.watch;
+        let repaint = current.paths != snapshot.paths;
+        *current = snapshot;
+        if sync && self.monitor.is_some() {
+            self.sync_watches(cx);
+        }
+        if repaint {
+            cx.notify();
+        }
     }
 }

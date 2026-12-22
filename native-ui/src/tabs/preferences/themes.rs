@@ -220,12 +220,8 @@ impl Editor {
             .items_end()
             .child(self.dropdown(Menu::Theme(layer), cx))
             .child(
-                div()
-                    .id(("edit-theme", layer as usize))
-                    .role(Role::Button)
-                    .aria_label(name.clone())
+                crate::button::button(("edit-theme", layer as usize), name.clone())
                     .tooltip(tip(name))
-                    .cursor_pointer()
                     .flex()
                     .flex_none()
                     .items_center()
@@ -265,12 +261,8 @@ impl Editor {
             .child(self.dropdown(Menu::Color, cx))
             .child(self.color_field(cx))
             .child(
-                div()
-                    .id("restore-color")
-                    .role(Role::Button)
-                    .aria_label(tr("Restore color"))
+                crate::button::button("restore-color", tr("Restore color"))
                     .tooltip(tip(tr("Restore color")))
-                    .cursor_pointer()
                     .p_2()
                     .mb_1()
                     .rounded_md()
@@ -323,6 +315,8 @@ pub(super) struct Dialog {
     index: usize,
     import: Option<Family>,
     included: [bool; 3],
+    // The save dialog already asked before returning an existing file.
+    confirmed: Option<std::path::PathBuf>,
 }
 impl SettingsWindow {
     pub(super) fn show_themes(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -352,7 +346,14 @@ impl SettingsWindow {
         let p = &mut self.editor;
         if a == Action::Reset {
             let l = p.layer;
-            if let Err(e) = p.options.select_family(l, l.default_id(), &p.library) {
+            let kept = if l == Layer::Terminal {
+                p.preserve_editor()
+            } else {
+                Ok(())
+            };
+            if let Err(e) =
+                kept.and_then(|_| p.options.select_family(l, l.default_id(), &p.library))
+            {
                 p.error = Some(e.to_string());
             }
             self.close_themes(w, cx);
@@ -392,6 +393,7 @@ impl SettingsWindow {
             index: 0,
             import: None,
             included: [false; 3],
+            confirmed: None,
         });
         cx.notify();
     }
@@ -428,6 +430,11 @@ impl SettingsWindow {
                             }
                         }
                         let id = p.library.add(file)?;
+                        if d.included[Layer::Terminal as usize]
+                            && !d.included[Layer::Editor as usize]
+                        {
+                            p.preserve_editor()?;
+                        }
                         for k in Layer::ALL {
                             if d.included[k as usize] {
                                 p.options.select_family(k, &id, &p.library)?;
@@ -451,15 +458,25 @@ impl SettingsWindow {
                         .trim_end_matches(".gladtheme.json");
                     p.options
                         .export(name.into(), (a == Action::Export).then_some(l))
-                        .write(Path::new(&text))?;
+                        .write(
+                            Path::new(&text),
+                            d.confirmed.as_deref() == Some(Path::new(&text)),
+                        )?;
                 }
                 Action::Rename | Action::Delete => {
                     let old = p.options.id(l).to_owned();
                     let new = if a == Action::Rename {
-                        let mut f = p.library.get(&old).unwrap().clone();
+                        let mut f = p
+                            .library
+                            .get(&old)
+                            .ok_or_else(|| anyhow::anyhow!(msg("Theme not found: {}", &[&old])))?
+                            .clone();
                         f.name = text;
                         Some(p.library.add(f)?)
                     } else {
+                        if p.options.id(Layer::Terminal) == old {
+                            p.preserve_editor()?;
+                        }
                         None
                     };
                     p.library.users.retain(|(id, _)| id != &old);
@@ -542,7 +559,8 @@ impl SettingsWindow {
                 {
                     match value {
                         Ok(Some(v)) => {
-                            input.update(cx, |f, cx| f.set_text(v.display().to_string(), cx))
+                            input.update(cx, |f, cx| f.set_text(v.display().to_string(), cx));
+                            d.confirmed = Some(v);
                         }
                         Ok(None) => return,
                         Err(e) => d.error = Some(format!("{e:#}")),
@@ -636,11 +654,7 @@ impl SettingsWindow {
                             .child(div().flex_1().min_w_0().child(d.input.clone()))
                             .when(a.path(), |r| {
                                 r.child(
-                                    div()
-                                        .id("browse-theme")
-                                        .role(Role::Button)
-                                        .aria_label(tr("Theme file"))
-                                        .cursor_pointer()
+                                    crate::button::button("browse-theme", tr("Theme file"))
                                         .p_2()
                                         .hover(|s| s.bg(rgb(ui.hover)))
                                         .child(crate::icon!("folder-open", 18.))

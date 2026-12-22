@@ -1,6 +1,7 @@
 """Navigate a real project with the GPUI Files dock in an isolated HOME."""
 
 import os
+import shutil
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -50,7 +51,7 @@ def choose(row, command, *, folder=False):
         ["open", "cd", "external", "reveal"]
         if folder
         else ["open", "external", "reveal", "related"],
-        ["path", "relative", "name"],
+        ["path", "relative", "name", *(["tree"] if folder else [])],
         ["new", "mkdir"],
         ["cut", "copy", "paste"],
         ["rename", "move"],
@@ -82,6 +83,12 @@ def address(path):
     click(138, 143)
     paste(path)
     keys("Return")
+
+
+def follow(y):
+    # Sessions join the open menu once the service has listed them.
+    wait("session in the menu", lambda: text_at((54, y - 6, 116, y + 8)))
+    click(62, y)
 
 
 class FileBrowser(ProjectDesktop):
@@ -137,7 +144,7 @@ class FileBrowser(ProjectDesktop):
             wait("tooltip dismissed", lambda: not tooltip())
             for y, area, path in [
                 (143, (112, 132, 215, 151), Path.cwd()),
-                (108, (615, 101, 824, 119), self.source.resolve()),
+                (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
                 end = screen().crop(area)
                 click(area[0] + 12, y)
@@ -229,13 +236,13 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             y = file_row(0)
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
-            wait("last command visible", lambda: text_at((164, y + 504, 490, y + 532)))
+            wait("last command visible", lambda: text_at((164, y + 536, 490, y + 564)))
             before = screen()
             # Check both sides of the divider and the last shortcut in the popup.
             self.assertTrue(text_at((403, y + 12, 489, y + 32)))
-            self.assertTrue(text_at((404, y + 504, 489, y + 532)))
+            self.assertTrue(text_at((404, y + 536, 489, y + 564)))
             self.assertNotEqual(before.getpixel((320, y + 137)), classic.TOOLBAR)
-            box = (157, y + 5, 497, y + 530)
+            box = (157, y + 5, 497, y + 562)
             x("mousemove", 299, y + 210, "click", 5, "mousemove", 540, y)
             wait(
                 "no scrolling or scrollbar",
@@ -389,12 +396,25 @@ class FileBrowser(ProjectDesktop):
             wait("expanded directory and selection moved together", renamed_path)
             click(370, 340)
 
+    def test_replaced_folder_stays_expanded_and_watched(self):
+        fresh = Path.cwd().parent / "fresh"
+        fresh.mkdir()
+        (fresh / "one.txt").write_text("1")
+        folder = self.source.parent
+        with self.project_window():
+            shutil.rmtree(folder)
+            fresh.rename(folder)
+            wait("replacement listed", lambda: file_visible(1) and not file_visible(2))
+            (folder / "two.txt").write_text("2")
+            wait("later change in the replacement", lambda: file_visible(2))
+            click(370, 340)
+
     def test_refresh_reloads_directory_after_external_change(self):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((223, 94, 239, 110)), "visible refresh icon")
-            click(231, 103)
+            self.assertTrue(text_at((196, 94, 212, 110)), "visible refresh icon")
+            click(204, 103)
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)
@@ -492,7 +512,7 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
-            click(201, 103)  # Create
+            click(177, 103)  # Create
             keys("Up", "Return")  # New folder
             paste("../outside")
             keys("Return")
@@ -573,7 +593,7 @@ class FileBrowser(ProjectDesktop):
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
             click(37, 103)
-            click(62, 182)  # Session 1
+            follow(182)  # Session 1
             wait("show background tab files", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             title(wid, "Session 2")
@@ -606,7 +626,7 @@ class FileBrowser(ProjectDesktop):
                 title(other, "Session 2")
                 focus(files)
                 click(37, 103)
-                click(62, 218)  # Session 2 has a controller in a separate process.
+                follow(218)  # Session 2 has a controller in a separate process.
                 wait("follow the other window", lambda: at(root / "src"))
                 focus(other)
                 x("type", "cd ..")
@@ -630,7 +650,7 @@ class FileBrowser(ProjectDesktop):
             self.assertEqual(int(sid), 3)
             focus(files)
             click(37, 103)
-            click(62, 250)  # A session started after the first menu opened.
+            follow(250)  # A session started after the first menu opened.
             wait("follow a shell without a tab", lambda: at(background))
             self.assertEqual(controllers(), {1: True, 2: False, 3: False})
             click(37, 103)

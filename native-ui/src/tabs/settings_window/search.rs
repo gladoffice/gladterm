@@ -8,8 +8,8 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Role, Subscription, Window,
-    div, prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Window, div,
+    prelude::*, px, rgb,
 };
 
 pub(super) struct Search {
@@ -71,13 +71,12 @@ fn rank(query: &str, name: &str, context: &str) -> u8 {
 
 impl Search {
     pub(super) fn new(cx: &mut Context<SettingsWindow>) -> Self {
-        let input = cx.new(|cx| {
-            let mut field = Draft::field("", tr("Search settings"), cx);
-            field.single_line = true;
-            field
-        });
+        let input = cx.new(|cx| Draft::field("", tr("Search settings"), cx));
         let sub = cx.observe(&input, |s, _, cx| {
             s.editor.scroll_top();
+            if s.filtering(cx) {
+                s.hosts.stop_sharing();
+            }
             cx.notify();
         });
         Self {
@@ -266,14 +265,10 @@ impl SettingsWindow {
             let target = hit.target;
             let spec = control.spec();
             let title = format!("{}  /  {}", tr(hit.page.label()), hit.detail);
-            let jump = div()
-                .id(("match", i))
-                .role(Role::Button)
-                .aria_label(title.clone())
+            let jump = crate::button::button(("match", i), title.clone())
                 .flex()
                 .items_center()
                 .gap_1()
-                .cursor_pointer()
                 .text_color(rgb(ui.link))
                 .text_size(crate::theme::ui_text(cx))
                 .hover(|s| s.underline())
@@ -387,17 +382,13 @@ impl SettingsWindow {
     pub(super) fn search_box(&self, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let button = |name: &'static str| {
-            div()
-                .id(name)
-                .role(Role::Button)
-                .aria_label(tr(name))
+            crate::button::button(name, tr(name))
                 .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
                 .size(px(26.))
                 .rounded_md()
-                .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .text_color(rgb(ui.link))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

@@ -37,6 +37,13 @@ def src_folder(offset=0):
     return any(n > 20 and rgb in folder_colors for n, rgb in colors)
 
 
+def collapse_folders():
+    click(231, 103)  # Files menu
+    # The menu stays below its button, inside the pane.
+    wait("Files menu", lambda: screen().getpixel((241, 150)) == classic.TOOLBAR)
+    click(150, 172)
+
+
 def hex_address():
     # The first byte is selected in a newly opened Hex editor.
     return count(classic.ACCENT, (640, 136, 675, 161)) > 150
@@ -194,7 +201,7 @@ class BuiltinViews(ProjectDesktop):
                 lambda: count(classic.FUNCTION, (612, 136, 818, 159)),
             )
             capture_view("builtin-code")
-            click(204, 104)
+            collapse_folders()
             wait("collapsed src folder", lambda: not file_visible(2))
             # The editor survives collapsing the tree.
             click(670, 150)
@@ -202,7 +209,7 @@ class BuiltinViews(ProjectDesktop):
             click(142, file_row(0))
             wait("reopened src folder", lambda: file_visible(2))
             self.source.write_text("fn changed() {}\n\t// 中文\n")
-            click(920, 110)
+            click(892, 110)
             wait("new line after refresh", lambda: text_at((638, 161, 737, 183)))
             click(670, 150)
             check_draft(self.source.read_text())

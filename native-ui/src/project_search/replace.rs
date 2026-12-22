@@ -120,6 +120,8 @@ impl Replacement {
             groups.entry(hit.path.clone()).or_default().push(hit);
         }
         let mut batch = Batch::default();
+        let unix = self.value.replace("\r\n", "\n");
+        let windows = unix.replace('\n', "\r\n");
         // Source and edited ropes share unmodified chunks. Drop the whole
         // preview on Back; keep inverse edits only until leaving the report.
         let mut budget = 64 * 1024 * 1024;
@@ -160,6 +162,19 @@ impl Replacement {
                     break;
                 };
                 let before = text.line(i).to_string();
+                let offset = text.byte_of_line(i);
+                // The last line may have no ending of its own. Follow the one above.
+                let end = offset + before.len();
+                let ending = if end < text.byte_len() {
+                    Some(end)
+                } else {
+                    offset.checked_sub(2)
+                };
+                let value = if ending.is_some_and(|at| text.byte(at) == b'\r') {
+                    &windows
+                } else {
+                    &unix
+                };
                 let start =
                     before.floor_char_boundary(hit.column.saturating_sub(96).min(before.len()));
                 if !before[start..].starts_with(&hit.text)
@@ -175,7 +190,7 @@ impl Replacement {
                 let mut last = 0;
                 let mut first = None;
                 let references = if self.captures {
-                    self.value.matches('$').count()
+                    value.matches('$').count()
                 } else {
                     0
                 };
@@ -188,16 +203,16 @@ impl Replacement {
                     last = matched.end();
                     let at = after.len();
                     if at
-                        .saturating_add(self.value.len())
+                        .saturating_add(value.len())
                         .saturating_add(references.saturating_mul(matched.len()))
                         > remaining
                     {
                         return Err(narrow());
                     }
                     if self.captures {
-                        caps.expand(&self.value, &mut after);
+                        caps.expand(value, &mut after);
                     } else {
-                        after.push_str(&self.value);
+                        after.push_str(value);
                     }
                     if &after[at..] != matched.as_str() {
                         first.get_or_insert(matched.start());
@@ -214,9 +229,8 @@ impl Replacement {
                     path: path.clone(),
                     line: hit.line,
                     before: snippet(&before, at),
-                    after: snippet(&after, at),
+                    after: snippet(&after, at).replace("\r\n", "\n"),
                 });
-                let offset = text.byte_of_line(i);
                 next.replace(offset..offset + before.len(), &after);
             }
             if stale {
@@ -291,6 +305,22 @@ mod tests {
         assert!(undo.next().unwrap().save(root, &dirty).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
         assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "external");
+    }
+
+    #[test]
+    fn a_multiline_value_uses_the_line_endings_of_each_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::write(root.join("unix"), "key\nkey").unwrap();
+        fs::write(root.join("windows"), "key\r\nkey").unwrap();
+        let batch = plan(root, HashSet::new(), false, "a\nb");
+        assert!(batch.changes.iter().all(|change| change.after == "a\nb"));
+        for edit in batch.edits {
+            edit.save(root, &HashSet::new()).unwrap();
+        }
+        let saved = |name| fs::read_to_string(root.join(name)).unwrap();
+        assert_eq!(saved("unix"), "a\nb\na\nb");
+        assert_eq!(saved("windows"), "a\r\nb\r\na\r\nb");
     }
 
     #[test]

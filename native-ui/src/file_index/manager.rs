@@ -243,11 +243,13 @@ fn change(
         }
     }
     save(dir, &rules)?;
+    // One folder that cannot be rebuilt must not cost the others their index.
+    let mut result = Ok(());
     for (root, contents) in rebuild {
         cancelled_or_continue(cancel)?;
-        build(&root, contents, &rules, cancel)?;
+        result = result.and(build(&root, contents, &rules, cancel));
     }
-    Ok(())
+    result
 }
 
 // The foreground takes priority over an automatic pass. The directory lock

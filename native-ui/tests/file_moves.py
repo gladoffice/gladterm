@@ -4,7 +4,14 @@ import unittest
 from pathlib import Path
 
 import classic
-from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
+from builtin_views import (
+    ProjectDesktop,
+    collapse_folders,
+    file_row,
+    file_visible,
+    src_folder,
+    text_at,
+)
 from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, copy_path, dialog_error
@@ -221,6 +228,34 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(renamed.exists())
             click(370, 340)
 
+    def test_external_save_with_a_backup_keeps_the_original_document(self):
+        backup = self.source.with_name("main.rs~")
+        with self.project_window():
+            click(92, file_row(1))
+            wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
+            # sed -i.bak keeps the old file. Vim deletes it after writing.
+            for kept in [True, False]:
+                text = f"fn kept_{kept}() {{}}"
+                self.source.rename(backup)
+                self.source.write_text(text)
+                if not kept:
+                    backup.unlink()
+                click(670, 149)
+
+                def reloaded(text=text):
+                    keys("ctrl+a", "ctrl+c")
+                    return clipboard() == text
+
+                wait("text written by the other program", reloaded)
+                paste("fn updated() {}")
+                keys("ctrl+s")
+                wait(
+                    "saved under the original name",
+                    lambda: self.source.read_text() == "fn updated() {}",
+                )
+                self.assertEqual(backup.exists(), kept)
+            click(370, 340)
+
     def test_rename_preserves_existing_entries_and_rejects_parent_paths(self):
         other = Path("src/other.rs")
         other.write_text("unchanged")
@@ -406,7 +441,7 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(self.source.exists())
             self.assertEqual(moved.read_bytes(), original)
             self.assertEqual((copied / "main.rs").read_bytes(), original)
-            click(204, 104)  # Collapse all folders.
+            collapse_folders()
             wait("only root entries", lambda: not file_visible(3))
             copy_path(2, moved)
             click(370, 340)

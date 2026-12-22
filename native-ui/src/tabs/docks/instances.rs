@@ -1,6 +1,6 @@
 //! A tool is identified independently of its current tab, dock or window.
 use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
-use crate::views::{Follow, OpenFile, instances};
+use crate::views::{Follow, OpenFile, ShowInFiles, instances};
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
     path::PathBuf,
@@ -77,6 +77,14 @@ impl Tabs {
             .unwrap_or(Item::Sessions(0))
     }
 
+    // The pane that session commands act on, when one is open.
+    pub(in crate::tabs) fn session_pane(&self) -> Option<u64> {
+        self.recent().find_map(|i| match i {
+            Item::Sessions(id) => Some(*id),
+            _ => None,
+        })
+    }
+
     pub(in crate::tabs) fn session_ids(&self) -> impl Iterator<Item = u64> + '_ {
         self.items().filter_map(|i| {
             if let Item::Sessions(id) = i {
@@ -100,7 +108,7 @@ impl Tabs {
             self.sync_folder_sources(cx);
         }
         match item {
-            Item::Sessions(id) => self.activate_session_pane(*id, cx),
+            Item::Sessions(id) => self.sessions.activate(*id, cx),
             Item::Builtin(Kind::Editor, id) => instances::used_editor(*id, cx),
             _ => {}
         }
@@ -120,6 +128,20 @@ impl Tabs {
             return None;
         }
         self.docks.panes.get(item).map(|p| p.view.clone())
+    }
+
+    pub(in crate::tabs) fn focused_views(&self, w: &Window, cx: &App) -> Option<Entity<Views>> {
+        self.docks
+            .panes
+            .values()
+            .find(|p| {
+                p.focus.contains_focused(w, cx)
+                    || p.view
+                        .read(cx)
+                        .editor_focus()
+                        .is_some_and(|focus| focus.contains_focused(w, cx))
+            })
+            .map(|p| p.view.clone())
     }
 
     pub(in crate::tabs) fn editors(&self) -> Vec<Entity<Views>> {
@@ -257,6 +279,13 @@ impl Tabs {
             );
         }
         if kind == Kind::Editor {
+            subscriptions.push(
+                cx.subscribe_in(&view, w, |tabs, _, file: &ShowInFiles, w, cx| {
+                    if tabs.panel.is_none() && !tabs.tool_composing(cx) {
+                        tabs.show_in_files(file.0.clone(), w, cx);
+                    }
+                }),
+            );
             subscriptions.push(cx.subscribe_in(
                 &view,
                 w,
@@ -296,6 +325,18 @@ impl Tabs {
                 _subscriptions: subscriptions,
             },
         );
+    }
+
+    fn show_in_files(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        let files = self
+            .recent()
+            .find(|item| matches!(item, Item::Builtin(Kind::Files, _)) && self.tool_visible(item))
+            .cloned()
+            .unwrap_or_else(|| self.builtin(Kind::Files));
+        self.open_tool(files.clone(), w, cx);
+        self.docks.panes[&files]
+            .view
+            .update(cx, |v, cx| v.show_file(path, cx));
     }
 
     pub(in crate::tabs) fn open_chat_path(
@@ -360,7 +401,8 @@ impl Tabs {
             let item = Item::Builtin(Kind::Editor, id);
             if window.window_id() != w.window_handle().window_id() {
                 let _ = window.update(cx, |tabs, w, cx| {
-                    if tabs.panel.is_none() && tabs.editor(&item).is_some() {
+                    if tabs.panel.is_none() && tabs.dialog.is_none() && tabs.editor(&item).is_some()
+                    {
                         tabs.receive_file(item, file, w, cx);
                     }
                     w.activate_window();

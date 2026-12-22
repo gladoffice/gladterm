@@ -1,5 +1,5 @@
-//! Selections use physical rows from the oldest retained row, while rendering
-//! and application mouse protocols continue to use viewport coordinates.
+//! Selections count physical rows from the start of the output, including rows
+//! that a full history has dropped, while rendering and application mouse protocols continue to use viewport coordinates.
 use super::{Cell, Client, Drag, Frame, Grid, Run, Span};
 use crate::wire::Transcript;
 use gpui::{AppContext, ClipboardItem, Context};
@@ -7,7 +7,9 @@ use std::{collections::BTreeMap, ops::Range, rc::Rc, sync::Arc};
 
 impl Frame {
     fn top(&self) -> usize {
-        self.history.saturating_sub(self.offset)
+        self.evicted
+            .saturating_add(self.history)
+            .saturating_sub(self.offset)
     }
 
     pub(super) fn absolute(&self, (row, col): Cell) -> Cell {
@@ -103,6 +105,12 @@ impl Grid {
             };
             saved.rows.insert(row, line);
         }
+        // Rows dropped from full history can only return in this selection.
+        let ends = [a.0, b.0, anchor.0.0, anchor.1.0];
+        let kept = ends.into_iter().min().unwrap()..=ends.into_iter().max().unwrap();
+        saved
+            .rows
+            .retain(|row, _| *row >= new.evicted || kept.contains(row));
         for row in to..to + new.rows {
             if let Some(Row::Cells(runs, wrap)) = saved.rows.remove(&row)
                 && selected.contains(&row)
@@ -184,11 +192,11 @@ impl Saved {
     // A scrollbar jump or a burst of wheel events can skip entire viewports.
     // Reconstruct only skipped rows, using the emulator's own byte boundaries
     // rather than measuring Unicode with the currently selected display font.
-    fn fill(&mut self, transcript: &Transcript, span: Span) {
+    fn fill(&mut self, transcript: &Transcript, evicted: usize, span: Span) {
         let first = span.0.0.min(span.1.0);
         let last = span.0.0.max(span.1.0);
         let mut wraps = transcript.wraps.iter().peekable();
-        let mut row = 0;
+        let mut row = evicted;
         for (i, (_, line)) in transcript.lines.iter().enumerate() {
             let mut start = 0;
             loop {
@@ -250,7 +258,7 @@ impl Client {
             return;
         };
         let weak = Rc::downgrade(saved);
-        let seq = self.frame.seq;
+        let (seq, evicted) = (self.frame.seq, self.frame.evicted);
         let path = self.route.path().to_owned();
         let instance = self.view.instance.clone();
         let id = self.view.id;
@@ -264,16 +272,19 @@ impl Client {
                 if page.grid.selection != Some(span) || !weak.ptr_eq(&Rc::downgrade(saved)) {
                     return;
                 }
-                let transcript = match result {
-                    Ok(t) if t.seq == seq || t.seq == page.frame.seq => t,
+                let (transcript, evicted) = match result {
+                    Ok(t) if t.seq == seq => (t, evicted),
+                    Ok(t) if t.seq == page.frame.seq => (t, page.frame.evicted),
                     Ok(_) => {
                         return page.status("Output changed. Select the text again.", cx);
                     }
                     Err(e) => return page.status(e.to_string(), cx),
                 };
-                saved.borrow_mut().fill(&transcript, span);
-                if let Some(text) = page.grid.selected(&page.frame) {
-                    page.publish_selection(dest, text, cx);
+                saved.borrow_mut().fill(&transcript, evicted, span);
+                match page.grid.selected(&page.frame) {
+                    Some(text) => page.publish_selection(dest, text, cx),
+                    // A full history dropped rows that were never on screen.
+                    None => page.status("Output changed. Select the text again.", cx),
                 }
             });
         })
@@ -318,6 +329,59 @@ mod tests {
     }
 
     #[test]
+    fn selection_survives_output_while_scrolled_up_in_a_full_history() {
+        let mut old = frame();
+        old.history = 4000;
+        old.offset = 10;
+        let mut next = old.clone();
+        next.offset = 11;
+        next.evicted = 1;
+        assert!(!old.same_grid(&next));
+        let anchor = Drag::Text(old.absolute((0, 0)));
+        let mut g = Grid {
+            anchor: Some(anchor),
+            drag: Some(anchor),
+            selection: Some((old.absolute((0, 0)), old.absolute((2, 3)))),
+            ..Grid::default()
+        };
+        g.pointer = point(px(X + g.metrics.cw * 4.), px(Y + g.metrics.ch * 2.));
+        g.invalidate(&old, &next);
+        assert!(g.drag.is_some());
+        assert_eq!(g.range(&next, 2), 0..4);
+        assert_eq!(g.selected(&next).as_deref(), Some("go中e\u{301} go\nhome"));
+    }
+
+    #[test]
+    fn a_click_does_not_retain_rows_dropped_from_a_full_history() {
+        let mut old = frame();
+        old.history = 4000;
+        let mut g = Grid {
+            anchor: Some(Drag::Text(old.absolute((0, 0)))),
+            ..Grid::default()
+        };
+        for evicted in 1..=10_000 {
+            let mut next = old.clone();
+            next.evicted = evicted;
+            g.invalidate(&old, &next);
+            old = next;
+        }
+        assert!(g.saved.unwrap().borrow().rows.len() <= 4001);
+    }
+
+    #[test]
+    fn a_transcript_starts_after_the_dropped_rows() {
+        let transcript = Transcript {
+            seq: 1,
+            offset: 0,
+            lines: vec![(1, "first".into()), (0, "second".into())],
+            wraps: vec![],
+        };
+        let mut saved = Saved::default();
+        saved.fill(&transcript, 7, ((7, 0), (8, 2)));
+        assert_eq!(saved.rows.keys().copied().collect::<Vec<_>>(), [7, 8]);
+    }
+
+    #[test]
     fn shift_anchor_retains_both_directions_across_a_page_jump() {
         let mut past = frame();
         past.history = 5;
@@ -349,7 +413,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .borrow_mut()
-            .fill(&transcript, g.selection.unwrap());
+            .fill(&transcript, 0, g.selection.unwrap());
         assert_eq!(
             g.selected(&past).as_deref(),
             Some("ome\n中e\u{301} go\ngo中")

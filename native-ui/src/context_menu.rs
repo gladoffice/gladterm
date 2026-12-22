@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{
     App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Stateful, Window, anchored,
+    MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored,
     deferred, div, prelude::*, px, rgb,
 };
 
@@ -35,15 +35,26 @@ pub fn row(
     harness: Option<crate::chat::Harness>,
     cx: &App,
 ) -> Stateful<Div> {
-    menu_row(tr(label).into(), key.into(), selected, enabled, harness, cx).id(label)
+    let mark = harness.map(|h| h.mark(17.));
+    menu_row(
+        tr(label).into(),
+        key.into(),
+        selected,
+        enabled,
+        false,
+        mark,
+        cx,
+    )
+    .id(label)
 }
 
-fn menu_row(
+pub(crate) fn menu_row(
     label: SharedString,
     key: SharedString,
     selected: bool,
     enabled: bool,
-    harness: Option<crate::chat::Harness>,
+    wrap: bool,
+    mark: Option<Div>,
     cx: &App,
 ) -> Div {
     let ui = Theme::get(cx).ui();
@@ -51,7 +62,13 @@ fn menu_row(
         .flex()
         .items_center()
         .justify_between()
-        .h(px(32.))
+        .map(|s| {
+            if wrap {
+                s.min_h(px(32.)).py_1()
+            } else {
+                s.h(px(32.))
+            }
+        })
         .px_3()
         .rounded_md()
         .when(selected, |s| {
@@ -63,8 +80,14 @@ fn menu_row(
         })
         .when(!enabled, |s| s.opacity(0.52))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .when_some(harness, |s, h| s.child(h.mark(17.).mr_2()))
-        .child(div().min_w_0().flex_1().truncate().child(label))
+        .children(mark.map(|mark| mark.mr_2()))
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .when(!wrap, |s| s.truncate())
+                .child(label),
+        )
         .child(
             div()
                 .text_size(crate::theme::ui_text(cx))
@@ -80,8 +103,6 @@ enum Command {
     Copy,
     Quote,
     Paste,
-    Screen,
-    Scrollback,
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
@@ -96,12 +117,12 @@ pub(crate) struct Actions<C> {
     items: Vec<Item<C>>,
     cursor: Option<usize>,
     scroll: ScrollHandle,
-    width: f32,
+    pub width: f32,
 }
 
 pub(crate) struct Item<C> {
     label: SharedString,
-    shortcut: &'static str,
+    shortcut: SharedString,
     command: Option<C>,
     pub divider: bool,
     pub checked: bool,
@@ -125,13 +146,13 @@ pub(crate) fn matches_shortcut(e: &KeyDownEvent, shortcut: &str, cx: &App) -> bo
         && e.keystroke.key.eq_ignore_ascii_case(key)
 }
 
-const MENU_MARGIN: Pixels = px(6.);
+pub(crate) const MENU_MARGIN: Pixels = px(6.);
 
 #[derive(IntoElement)]
-struct Panel {
-    panel: Stateful<Div>,
-    scroll: ScrollHandle,
-    width: f32,
+pub(crate) struct Panel {
+    pub panel: Stateful<Div>,
+    pub scroll: ScrollHandle,
+    pub width: Pixels,
 }
 
 impl RenderOnce for Panel {
@@ -139,7 +160,7 @@ impl RenderOnce for Panel {
         let size = w.viewport_size();
         let margin = MENU_MARGIN * 2.;
         self.panel
-            .w(px(self.width).min(size.width - margin))
+            .w(self.width.min(size.width - margin))
             .max_h(size.height - margin)
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
@@ -185,13 +206,6 @@ impl Client {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
         self.open_menu(selected.unwrap_or_default(), items, e, w, cx);
-        if let Some(menu) = &mut self.menu {
-            menu.actions.width = 330.;
-            menu.actions.group([
-                ("Save visible screen as PNG", "", Some(Command::Screen)),
-                ("Save all scrollback as PNG", "", Some(Command::Scrollback)),
-            ]);
-        }
     }
 
     pub(crate) fn document_menu(
@@ -234,8 +248,6 @@ impl Client {
                 cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }
-            Some(Command::Screen) => self.save_screen(false, cx),
-            Some(Command::Scrollback) => self.save_screen(true, cx),
             Some(Command::Quote) => {
                 if let Err(e) = self.conversation.insert_quote(&menu.selection, window, cx) {
                     self.status(e, cx);
@@ -280,17 +292,10 @@ impl<C: Clone + 'static> Actions<C> {
     pub(crate) fn push(
         &mut self,
         label: impl Into<SharedString>,
-        shortcut: &'static str,
+        shortcut: impl Into<SharedString>,
         command: Option<C>,
     ) -> &mut Item<C> {
-        self.items.push(Item {
-            label: label.into(),
-            shortcut,
-            command,
-            divider: false,
-            checked: false,
-            danger: false,
-        });
+        self.items.push(Item::new(label, shortcut, command));
         self.items.last_mut().unwrap()
     }
 
@@ -318,27 +323,17 @@ impl<C: Clone + 'static> Actions<C> {
         if let Some(item) = self
             .items
             .iter()
-            .find(|item| matches_shortcut(e, item.shortcut, cx))
+            .find(|item| item.command.is_some() && matches_shortcut(e, &item.shortcut, cx))
         {
             return item.command.clone().map(Some);
         }
         if !plain {
             return None;
         }
-        let n = self.items.len();
         match key {
             "escape" => return Some(None),
             "up" | "down" | "home" | "end" => {
-                let forward = matches!(key, "down" | "home");
-                let start = match key {
-                    "down" => self.cursor.map_or(0, |i| i + 1),
-                    "up" => self.cursor.unwrap_or(0) + n - 1,
-                    "home" => 0,
-                    _ => n - 1,
-                };
-                self.cursor = (0..n)
-                    .map(|d| (start + if forward { d } else { n - d }) % n)
-                    .find(|&i| self.items[i].command.is_some());
+                self.cursor = step(&self.items, self.cursor, key);
                 if let Some(i) = self.cursor {
                     self.scroll.scroll_to_item(i);
                 }
@@ -353,26 +348,61 @@ impl<C: Clone + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
-        let ui = Theme::get(cx).ui();
-        let mut panel = popup(cx)
-            .id("edit-menu")
-            .occlude()
+        let panel = self
+            .panel("edit-menu", false, cx, apply)
             .on_mouse_down_out(cx.listener(move |v, _, w, cx| apply(v, None, w, cx)));
+        div().absolute().child(
+            deferred(
+                anchored()
+                    .position(self.position)
+                    .snap_to_window_with_margin(MENU_MARGIN)
+                    .child(Panel {
+                        panel,
+                        width: px(self.width),
+                        scroll: self.scroll.clone(),
+                    }),
+            )
+            .priority(4),
+        )
+    }
+
+    /// The rows alone, for a menu that belongs to a button. Long labels wrap,
+    /// since the pane may be narrower than they are.
+    pub(crate) fn rows<T: 'static>(
+        &self,
+        cx: &Context<T>,
+        apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
+    ) -> Stateful<Div> {
+        self.panel("toolbar-menu", true, cx, apply)
+    }
+
+    fn panel<T: 'static>(
+        &self,
+        id: &'static str,
+        wrap: bool,
+        cx: &Context<T>,
+        apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
+    ) -> Stateful<Div> {
+        let ui = Theme::get(cx).ui();
+        let mut panel = popup(cx).id(id).role(Role::Menu).occlude();
         for (i, item) in self.items.iter().enumerate() {
-            let shortcut = match item.shortcut {
+            let shortcut = match item.shortcut.as_ref() {
                 "Delete" => tr("DELETE"),
                 "Enter" => tr("ENTER"),
                 key => tr(key),
             };
             let row = menu_row(
                 item.label.clone(),
-                shortcut.into(),
+                shortcut.to_owned().into(),
                 self.cursor == Some(i),
                 item.command.is_some(),
+                wrap,
                 None,
                 cx,
             )
             .id(("menu-command", i))
+            .role(Role::MenuItem)
+            .aria_label(item.label.clone())
             .when(item.danger, |s| s.text_color(rgb(ui.error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
             .when_some(item.command.clone(), |s, action| {
@@ -389,16 +419,38 @@ impl<C: Clone + 'static> Actions<C> {
                     .child(row),
             );
         }
-        deferred(
-            anchored()
-                .position(self.position)
-                .snap_to_window_with_margin(MENU_MARGIN)
-                .child(Panel {
-                    panel,
-                    width: self.width,
-                    scroll: self.scroll.clone(),
-                }),
-        )
-        .priority(4)
+        panel
     }
+}
+
+impl<C> Item<C> {
+    fn new(
+        label: impl Into<SharedString>,
+        shortcut: impl Into<SharedString>,
+        command: Option<C>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            shortcut: shortcut.into(),
+            command,
+            divider: false,
+            checked: false,
+            danger: false,
+        }
+    }
+}
+
+/// Move to the next enabled row and wrap around at either end.
+fn step<C>(items: &[Item<C>], cursor: Option<usize>, key: &str) -> Option<usize> {
+    let n = items.len();
+    let forward = matches!(key, "down" | "home");
+    let start = match key {
+        "down" => cursor.map_or(0, |i| i + 1),
+        "up" => cursor.unwrap_or(0) + n - 1,
+        "home" => 0,
+        _ => n - 1,
+    };
+    (0..n)
+        .map(|d| (start + if forward { d } else { n - d }) % n)
+        .find(|&i| items[i].command.is_some())
 }

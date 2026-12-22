@@ -5,9 +5,9 @@ Open **Settings → Search** (**Ctrl+9** in Settings) to choose which folders to
 1. Select a disk or partition, use **Add folder…** (**Alt+O**), or copy an absolute path and press **Ctrl+V**. Use **F5** to refresh the list after mounting a drive.
 2. Select **File names** (**Alt+1**) or **File contents** (**Alt+2**). The indexes are independent. Choose **Build index** (**Alt+B**). For a content index, check the folder and privacy warning and confirm with **Y** or decline with **Esc**.
 3. To cover the whole computer, repeat for each local filesystem you want to search. Indexing `/` does not cross into a separate mount such as `/home`. A full disk can take a long time to scan.
-4. Press **Ctrl+Alt+F** to open **File**, then choose **All indexed folders** (**Alt+A**). A single query searches names across selected roots and text in folders with a content index. Choose **Search filenames only** (**Alt+1**) to skip text. Select a result and press **Enter** to open it. **Ctrl+Shift+C** copies the path. To replace text, select a single folder and turn off **Search filenames only**.
+4. Press **Ctrl+Alt+F** to open **File**, then choose **All indexed folders** (**Alt+A**). A single query searches names across selected roots and text in folders with a content index. Choose **Search filenames only** (**Alt+1**) to skip text. A folder you added yourself is searched even if a parent folder’s ignore rules skip it. Select a result and press **Enter** to open it. **Ctrl+Shift+C** copies the path. To replace text, select a single folder and turn off **Search filenames only**.
 
-To exclude a folder in Settings, choose **Exclude folder…** (**Alt+E**) or paste its absolute path with **Alt+V**. Changing an exclusion removes affected indexes and rebuilds any containing folders. If you cancel that rebuild, build those indexes again. Removing an exclusion does not automatically add a deleted root back to the list.
+To exclude a folder in Settings, choose **Exclude folder…** (**Alt+E**) or paste its absolute path with **Alt+V**. Changing an exclusion removes affected indexes and rebuilds any containing folders. If you cancel that rebuild or a folder cannot be rebuilt, build the missing indexes again. Removing an exclusion does not automatically add a deleted root back to the list.
 
 Automatic updates are optional. Press **Alt+A** in **Settings → Search** to toggle them. While the app is running, the first low-priority check starts after 30 seconds. Subsequent checks start five minutes after the last pass. Only existing indexes are refreshed. You can also rebuild an index manually.
 
@@ -27,7 +27,7 @@ Search for literal text such as `load_config` or `窗口`. **Indexed** means Gla
 
 Enter a filename, a pattern such as `*.rs` or part of a relative path such as `src/editor`. Each indexed search checks the saved folder list for directory changes and updates to ignore rules. If you rename a file inside `src`, GladTerm rescans the changed branch and copies the other saved names into a replacement list. Editing only the text inside a file leaves the list unchanged. A change at the selected root, to an inherited ignore rule or to a list with skipped entries can require a full scan.
 
-GladTerm tries to refresh once per query. When the list is missing, unreadable, busy or changing too quickly, the panel reports **Live** and searches directly. Including hidden or ignored files also runs a live search. Use **Build index** to force a fresh scan. If there are skipped entries, check folder permissions or choose a smaller folder.
+GladTerm tries to refresh once per query. When the list is missing, unreadable, busy or changing too quickly, the panel reports **Live** and searches directly. Including hidden or ignored files also runs a live search. Use **Build index** to force a fresh scan. Folders you cannot open are counted as skipped. If there are skipped entries, check folder permissions or choose a smaller folder.
 
 ## Privacy and removal
 

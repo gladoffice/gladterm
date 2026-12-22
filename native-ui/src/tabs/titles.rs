@@ -124,7 +124,7 @@ impl Tabs {
         }
         match mode {
             Cmd::FileSearch | Cmd::HistorySearch => self.open_project(mode, None, w, cx),
-            Cmd::Search => self.open_find(false, None, Scope::All, w, cx),
+            Cmd::Search => self.open_find(None, Scope::All, w, cx),
             Cmd::Palette | Cmd::Help => self.open_palette(mode, w, cx),
             _ => unreachable!(),
         }

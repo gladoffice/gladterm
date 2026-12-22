@@ -15,6 +15,6 @@ For example, turn on **Regex** (**Alt+R**), find `item_(\d+)` and replace it wit
 
 Only the reviewed local files can change. If the search hits its 2,000-result limit, narrow the folder, pattern or query first. The review uses up to 64 MiB for source snapshots and changed lines. Narrow the search if a file does not fit.
 
-Save or discard unsaved editor changes first. GladTerm skips dirty documents, binary data, files outside the search folder, symbolic links, hard links and text that is not UTF-8. UTF-8 byte order marks and line endings are preserved. Files you do not own or cannot safely replace keep their original contents.
+Save or discard unsaved editor changes first. GladTerm skips dirty documents, binary data, files outside the search folder, symbolic links, hard links and text that is not UTF-8. UTF-8 byte order marks and line endings are preserved. Line breaks in the replacement text use the line endings of each file. Files you do not own or cannot safely replace keep their original contents.
 
 GladTerm rechecks unsaved edits and compares each disk file with the snapshot taken for the preview before saving or undoing. A conflict leaves the file alone. Review the error, refresh the search with **F5** and preview the remaining changes.

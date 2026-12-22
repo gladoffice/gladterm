@@ -1,0 +1,224 @@
+//! Results of tools that belong to the window, such as a saved picture. A
+//! notice never takes keyboard focus.
+use super::{Action, Tabs};
+use crate::{
+    button::button,
+    context_menu::popup,
+    i18n::{msg, tr},
+    platform::files,
+    theme::Theme,
+};
+use gpui::{
+    ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, div, prelude::*, px,
+    relative, rgb,
+};
+use std::{path::PathBuf, time::Duration};
+
+enum Subject {
+    Message,
+    Picture(PathBuf),
+    Color(u32),
+}
+
+pub(super) struct Notice {
+    message: String,
+    subject: Subject,
+    // Errors, warnings and work in progress stay.
+    expiry: Option<Task<()>>,
+}
+
+impl Notice {
+    pub(super) fn message(message: String) -> Self {
+        Self {
+            message,
+            subject: Subject::Message,
+            expiry: None,
+        }
+    }
+
+    fn result(message: String, subject: Subject, cx: &Context<Tabs>) -> Self {
+        Self {
+            message,
+            subject,
+            expiry: Some(cx.spawn(async |this, cx| {
+                async_io::Timer::after(Duration::from_secs(10)).await;
+                let _ = this.update(cx, |tabs, cx| tabs.set_notice(None, cx));
+            })),
+        }
+    }
+}
+
+impl Tabs {
+    fn set_notice(&mut self, notice: Option<Notice>, cx: &mut Context<Self>) {
+        self.notice = notice;
+        cx.notify();
+    }
+
+    /// Show where a picture went, or why there is none.
+    pub(super) fn finish_screenshot(
+        &mut self,
+        result: anyhow::Result<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let notice = match result {
+            Ok(path) => {
+                let message = msg("Screenshot saved to {}", &[&path.display()]);
+                Notice::result(message, Subject::Picture(path), cx)
+            }
+            Err(e) => Notice::message(msg("Could not save screenshot. {}", &[&tr(&e.to_string())])),
+        };
+        self.set_notice(Some(notice), cx);
+    }
+
+    /// The user canceled. Take back any sign of progress.
+    pub(super) fn clear_notice(&mut self, cx: &mut Context<Self>) {
+        self.set_notice(None, cx);
+    }
+
+    pub(super) fn show_progress(&mut self, message: &'static str, cx: &mut Context<Self>) {
+        self.set_notice(Some(Notice::message(tr(message).into())), cx);
+    }
+
+    /// Add a sentence to the current notice and keep it until dismissed.
+    pub(super) fn warn_notice(&mut self, warning: &'static str, cx: &mut Context<Self>) {
+        if let Some(notice) = &mut self.notice {
+            notice.message = format!("{}\n{}", notice.message, tr(warning));
+            notice.expiry = None;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn finish_color(&mut self, result: anyhow::Result<u32>, cx: &mut Context<Self>) {
+        let notice = match result {
+            Ok(color) => {
+                let hex = format!("#{color:06x}");
+                cx.write_to_clipboard(ClipboardItem::new_string(hex.clone()));
+                Notice::result(msg("Copied {}", &[&hex]), Subject::Color(color), cx)
+            }
+            Err(e) => Notice::message(msg("Could not pick a color. {}", &[&tr(&e.to_string())])),
+        };
+        self.set_notice(Some(notice), cx);
+    }
+
+    /// The viewer in Editor limits the size of a picture. The system has no such limit.
+    pub(super) fn open_tall_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let open = cx.background_spawn(async move { files::open_default(&path) });
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = open.await {
+                let _ = this.update(cx, |tabs, cx| {
+                    tabs.set_notice(Some(Notice::message(e.to_string())), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let read = cx.background_spawn(async move { std::fs::read(path) });
+        cx.spawn(async move |this, cx| {
+            let bytes = read.await;
+            let _ = this.update(cx, |tabs, cx| {
+                let notice = match bytes {
+                    Ok(bytes) => {
+                        let image = Image::from_bytes(ImageFormat::Png, bytes);
+                        cx.write_to_clipboard(ClipboardItem::new_image(&image));
+                        Notice::result(tr("Image copied.").into(), Subject::Message, cx)
+                    }
+                    Err(e) => Notice::message(e.to_string()),
+                };
+                tabs.set_notice(Some(notice), cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn render_notice(&self, notice: &Notice, cx: &Context<Self>) -> impl IntoElement {
+        let ui = Theme::get(cx).ui();
+        let action = |label: &'static str| {
+            button(label, tr(label))
+                .flex_none()
+                .px_2()
+                .rounded_md()
+                .text_color(rgb(ui.link))
+                .hover(|s| s.bg(rgb(ui.hover)))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        };
+        let close = action("Close")
+            .h(px(22.))
+            .flex()
+            .items_center()
+            .child(crate::icon!("x", 15.))
+            .on_click(cx.listener(|tabs, _, _, cx| tabs.clear_notice(cx)));
+        let actions = match &notice.subject {
+            Subject::Picture(path) => {
+                let copy = path.display().to_string();
+                let (open, image, folder) = (path.clone(), path.clone(), path.clone());
+                Some(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .child(action("Open").child(tr("Open")).on_click(cx.listener(
+                            move |tabs, _, w, cx| {
+                                tabs.clear_notice(cx);
+                                tabs.choose_action(Action::OpenPicture(open.clone()), w, cx);
+                            },
+                        )))
+                        .child(action("Copy image").child(tr("Copy image")).on_click(
+                            cx.listener(move |tabs, _, _, cx| tabs.copy_picture(image.clone(), cx)),
+                        ))
+                        .child(action("Copy path").child(tr("Copy path")).on_click(
+                            move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                            },
+                        ))
+                        .child(
+                            action("Open containing folder")
+                                .child(tr("Open containing folder"))
+                                .on_click(move |_, _, cx| cx.reveal_path(&folder)),
+                        ),
+                )
+            }
+            _ => None,
+        };
+        let swatch = match notice.subject {
+            Subject::Color(color) => Some(
+                div()
+                    .flex_none()
+                    .mt(px(2.))
+                    .size(px(18.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(ui.border))
+                    .bg(rgb(color)),
+            ),
+            _ => None,
+        };
+        popup(cx)
+            .id("window-notice")
+            .role(Role::Status)
+            .aria_label(notice.message.clone())
+            .occlude()
+            .absolute()
+            .top(px(crate::BAR + 8.))
+            .right(px(16.))
+            .max_w(relative(0.9))
+            .line_height(px(22.))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap_2()
+                    .pl_2()
+                    .children(swatch)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_normal()
+                            .child(notice.message.clone()),
+                    )
+                    .child(close),
+            )
+            .children(actions)
+    }
+}

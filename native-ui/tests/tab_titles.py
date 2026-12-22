@@ -102,8 +102,17 @@ def exercise(api):
         x("type", "nothing")
         x("key", "Return")
         title(wid, "Find")
+
+        def query():
+            return screen().crop((75, 122, 865, 152))
+
+        entered = query()
         x("key", "ctrl+a")
+        wait("query selected", lambda: query() != entered)
+        selected = query()
         paste("服务")
+        # Copying replaces the clipboard, so the query must be pasted first.
+        wait("query pasted", lambda: query() != selected)
         copied("服务端")
         x("key", "Return")
         title(wid, "Session 2 · 服务端")
@@ -153,8 +162,10 @@ def exercise(api):
         screen().save("native-ui/target/tabs-named.png")
         x("key", "ctrl+shift+r")
         title(wid, "Rename tab")
-        paste("not\nallowed")
+        paste("one\nline")  # Names stay on one line.
         x("key", "Return")
+        title(wid, "Session 2 · one line")
+        x("key", "ctrl+shift+r")
         title(wid, "Rename tab")
         x("key", "ctrl+a", "BackSpace", "Return")
         title(wid, "Session 2")

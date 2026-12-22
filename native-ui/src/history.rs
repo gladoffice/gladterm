@@ -94,8 +94,9 @@ pub fn related_file(file: &Path, cancelled: &AtomicBool, emit: impl FnMut(Hit) -
 enum Target<'a> {
     Text {
         regex: Regex,
+        // The query as JSON may write it. None parses every record.
+        raw: Option<Regex>,
         root: Option<&'a Path>,
-        escaped: bool,
     },
     Related(&'a Path),
 }
@@ -105,17 +106,23 @@ impl<'a> Target<'a> {
         if query.trim().is_empty() {
             return None;
         }
-        let regex = RegexBuilder::new(&regex::escape(query))
-            .case_insensitive(true)
-            .build()
-            .ok()?;
-        let escaped = query
-            .chars()
-            .any(|c| c < ' ' || matches!(c, '"' | '\\' | '/'));
+        let build = |pattern: &str| {
+            RegexBuilder::new(pattern)
+                .case_insensitive(true)
+                .build()
+                .ok()
+        };
+        // A line break in a message can also join two JSON strings.
+        let raw = if query.contains(|c| c < ' ') {
+            None
+        } else {
+            let json = query.replace('\\', r"\\").replace('"', r#"\""#);
+            build(&regex::escape(&json).replace('/', r"\\?/"))
+        };
         Some(Self::Text {
-            regex,
+            regex: build(&regex::escape(query))?,
+            raw,
             root,
-            escaped,
         })
     }
 
@@ -187,7 +194,7 @@ impl<'a> Target<'a> {
     // Character escapes can hide a literal in otherwise searchable JSON.
     fn candidate(&self, line: &str) -> bool {
         let found = match self {
-            Self::Text { regex, escaped, .. } => *escaped || regex.is_match(line),
+            Self::Text { raw, .. } => raw.as_ref().is_none_or(|raw| raw.is_match(line)),
             Self::Related(path) => path
                 .file_name()
                 .and_then(|n| n.to_str())

@@ -140,14 +140,18 @@ impl Family {
         value.check()?;
         Ok(value)
     }
-    pub fn write(&self, path: &Path) -> Result<()> {
+    pub fn write(&self, path: &Path, replace: bool) -> Result<()> {
         self.check()?;
         ensure!(
             path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
             tr("Use an absolute file path ending in .gladtheme.json.")
         );
         let file = Preferences::stage(path, &serde_json::to_vec_pretty(self)?)?;
-        file.persist_noclobber(path)?;
+        if replace {
+            file.persist(path)?;
+        } else {
+            file.persist_noclobber(path)?;
+        }
         Ok(())
     }
 }
@@ -265,26 +269,34 @@ impl Preferences {
         self.paint[0].copy_layer(f.dark, l);
         self.paint[1].copy_layer(f.light, l);
     }
-    pub fn hydrate(&mut self, lib: &Library) -> Result<()> {
+    /// A theme that cannot be used keeps its saved ID and the default colors.
+    /// Its file may return. Returns the first reason to show the user.
+    pub fn load_themes(&mut self) -> Option<String> {
+        let mut lib = Library::default();
+        let mut error = None;
         for l in Layer::ALL {
             let id = self.id(l).to_owned();
-            self.select_family(l, &id, lib)?;
-        }
-        Ok(())
-    }
-    pub(super) fn load_themes(&mut self) -> Result<()> {
-        let mut lib = Library::default();
-        for l in Layer::ALL {
-            let id = self.id(l);
             if let Some(name) = id.strip_prefix("user:")
-                && lib.get(id).is_none()
+                && lib.get(&id).is_none()
             {
-                let file = Family::read(&path(name)?)?;
-                ensure!(name == file.name, msg("Theme not found: {}", &[&name]));
-                lib.users.push((id.into(), file));
+                match path(name).and_then(|p| Family::read(&p)) {
+                    Ok(file) if file.name == name => lib.users.push((id, file)),
+                    Ok(_) => {}
+                    Err(e) => {
+                        error.get_or_insert_with(|| {
+                            format!("{} · {e:#}", msg("Theme not found: {}", &[&name]))
+                        });
+                    }
+                }
             }
         }
-        self.hydrate(&lib)
+        for l in Layer::ALL {
+            let id = self.id(l).to_owned();
+            if let Err(e) = self.select_family(l, &id, &lib) {
+                error.get_or_insert_with(|| e.to_string());
+            }
+        }
+        error
     }
 }
 
@@ -350,7 +362,7 @@ impl Library {
             if let Some((_, prior)) = self.original.iter().find(|(key, _)| key == id) {
                 ensure!(prior == f, tr("Enter a different theme name."));
             } else {
-                f.write(&path(&f.name)?)?;
+                f.write(&path(&f.name)?, false)?;
                 self.original.push((id.clone(), f.clone()));
             }
         }
@@ -362,14 +374,7 @@ impl Library {
         })?;
         for (id, old) in &self.original {
             if self.get(id).is_none() {
-                let file = path(&old.name)?;
-                if file.exists() {
-                    ensure!(
-                        Family::read(&file)? == *old,
-                        msg("Check permissions for {}", &[&file.display()])
-                    );
-                    fs::remove_file(file)?;
-                }
+                old.retire(&path(&old.name)?)?;
             }
         }
         self.original = self.users.clone();
@@ -377,6 +382,14 @@ impl Library {
     }
 }
 impl Family {
+    // Keep a file that someone edited after Settings read it.
+    fn retire(&self, file: &Path) -> Result<()> {
+        if Self::read(file).is_ok_and(|saved| saved == *self) {
+            fs::remove_file(file)
+                .with_context(|| msg("Check permissions for {}", &[&file.display()]))?;
+        }
+        Ok(())
+    }
     pub fn clear(&mut self, l: Layer) {
         for parts in [&mut self.light, &mut self.dark] {
             parts.copy_layer(Parts::default(), l);
@@ -399,9 +412,9 @@ mod tests {
         assert_eq!(lib.list(Layer::Ui).count(), 10);
         for (id, pair) in BUILTINS.iter() {
             let file = dir.path().join(format!("{id}{SUFFIX}"));
-            pair.write(&file)?;
+            pair.write(&file, false)?;
             assert_eq!(Family::read(&file)?, *pair);
-            assert!(pair.write(&file).is_err());
+            assert!(pair.write(&file, false).is_err());
             if pair.has(Layer::Terminal) {
                 p.select_family(Layer::Terminal, id, &lib)?;
                 assert_eq!(p.paint[0].editor, pair.dark.editor);
@@ -420,6 +433,53 @@ mod tests {
         assert_eq!(p.terminal(), original.terminal.unwrap());
         assert_eq!(p.code(), original.editor.unwrap());
         Ok(())
+    }
+
+    #[test]
+    fn a_missing_theme_keeps_its_id_and_uses_default_colors() {
+        let id = "user:Missing 6c1f";
+        let mut p = Preferences {
+            color_scheme: id.into(),
+            terminal_theme: id.into(),
+            editor_theme: "catppuccin".into(),
+            ..Preferences::default()
+        };
+        assert!(p.load_themes().unwrap().contains("Missing 6c1f"));
+        assert_eq!((p.id(Layer::Ui), p.id(Layer::Terminal)), (id, id));
+        let [dark, _] = defaults();
+        assert_eq!(
+            (p.paint[0].ui, p.paint[0].terminal),
+            (dark.ui, dark.terminal)
+        );
+        // Other layers still load.
+        assert_eq!(
+            p.paint[0].editor,
+            builtin("catppuccin").unwrap().dark.editor
+        );
+        assert!(Preferences::default().load_themes().is_none());
+    }
+
+    #[test]
+    fn replace_only_a_confirmed_export_and_retire_only_an_unchanged_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(format!("Mine{SUFFIX}"));
+        let mine = builtin("github").unwrap();
+        let other = builtin("catppuccin").unwrap();
+        mine.write(&file, false)?;
+        assert!(other.write(&file, false).is_err());
+        assert_eq!(Family::read(&file)?, *mine);
+        other.write(&file, true)?;
+        assert_eq!(Family::read(&file)?, *other);
+
+        mine.retire(&file)?;
+        assert_eq!(Family::read(&file)?, *other);
+        fs::write(&file, "{")?;
+        other.retire(&file)?;
+        assert!(file.exists());
+        other.write(&file, true)?;
+        other.retire(&file)?;
+        assert!(!file.exists());
+        other.retire(&file)
     }
 
     #[test]

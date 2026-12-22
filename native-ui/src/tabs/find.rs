@@ -18,7 +18,7 @@ pub(super) use scope::Scope;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
-    sync::{Arc, LazyLock},
+    sync::Arc,
     time::Duration,
 };
 
@@ -26,14 +26,12 @@ use std::{
 struct Options {
     ignore_case: bool,
     regex: bool,
-    quick_select: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Toggle {
     Case,
     Regex,
-    QuickSelect,
 }
 
 enum Notice {
@@ -72,33 +70,6 @@ impl Hit {
     }
 }
 
-fn quick_hits(snapshot: &Transcript, filter: &regex::Regex) -> Vec<Hit> {
-    // Match whole URLs before their path or a commit ID inside them. Only the
-    // path alternative consumes a leading delimiter, outside capture 1.
-    static ITEM: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(
-            r#"(?x)
-                (?i:https?)://(?:[^\s<>"'`()，。]|\([^\s()]*\))+
-                | (?:^|[\s<("'`=:\[：]) ([\w.~-]*/[^\s<>"'`():,\]，。]+)
-                | \b(?:[[:xdigit:]]{7,40}|[[:xdigit:]]{64})\b
-            "#,
-        )
-        .unwrap()
-    });
-    let mut hits = Vec::new();
-    let mut seen = HashSet::new();
-    for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
-        for item in ITEM.captures_iter(line) {
-            let m = item.get(1).unwrap_or_else(|| item.get(0).unwrap());
-            let text = m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']);
-            if filter.is_match(text) && seen.insert(text) {
-                hits.push(Hit::new(i, m.start()..m.start() + text.len()));
-            }
-        }
-    }
-    hits
-}
-
 fn compile_query(query: &str, options: Options) -> Result<regex::Regex, regex::Error> {
     let escaped;
     let pattern = if options.regex {
@@ -112,10 +83,7 @@ fn compile_query(query: &str, options: Options) -> Result<regex::Regex, regex::E
         .build()
 }
 
-fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex, options: Options) -> Vec<Hit> {
-    if options.quick_select {
-        return quick_hits(snapshot, regex);
-    }
+fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
         if line.is_empty() {
@@ -462,7 +430,6 @@ impl Find {
         match toggle {
             Toggle::Case => self.options.ignore_case ^= true,
             Toggle::Regex => self.options.regex ^= true,
-            Toggle::QuickSelect => self.options.quick_select ^= true,
         }
         self.filter(cx);
         cx.notify();
@@ -508,11 +475,11 @@ impl Find {
                 async_io::Timer::after(Duration::from_millis(40)).await;
             }
             let regex = compile_query(&query, options)?;
-            if options.regex && !options.quick_select {
+            if options.regex {
                 let _ = tx.send(Matches::Pattern(regex.clone())).await;
             }
             while let Ok((index, snapshot)) = pending.recv().await {
-                let hits = pattern_hits(&snapshot.transcript, &regex, options);
+                let hits = pattern_hits(&snapshot.transcript, &regex);
                 if tx.send(Matches::Lines(index, hits)).await.is_err() {
                     break;
                 }
@@ -622,12 +589,7 @@ impl Find {
         let (text, notice) = if let Some(pane) = self.selected_pane() {
             (pane.title.as_str(), "Copied selected text.")
         } else if let Some((_, snapshot, hit)) = self.selected_row() {
-            let line = &snapshot.lines[hit.line].1;
-            if self.options.quick_select {
-                (&line[hit.first.clone()], "Copied selected text.")
-            } else {
-                (line.as_str(), "Copied full line")
-            }
+            (snapshot.lines[hit.line].1.as_str(), "Copied full line")
         } else {
             return;
         };
@@ -755,7 +717,7 @@ impl Find {
             String::new()
         } else if self.len() == 0 {
             tr("No matches").to_owned()
-        } else if self.options.quick_select || !self.titles.is_empty() {
+        } else if !self.titles.is_empty() {
             format!("{} / {}", self.selected + 1, self.len())
         } else {
             msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
@@ -782,11 +744,7 @@ impl Find {
             } else {
                 "Searching…"
             })),
-            Notice::Shortcuts => footer.child(tr(if self.options.quick_select && self.chat {
-                "URLs, paths and commit IDs   ·   Up/Down   Select     Enter   Copy     Esc   Return to Chat"
-            } else if self.options.quick_select {
-                "URLs, paths and commit IDs   ·   Up/Down   Select     Enter   Copy     F5   Refresh     Esc   Back"
-            } else if self.chat {
+            Notice::Shortcuts => footer.child(tr(if self.chat {
                 "Recent replies   ·   Up/Down   Select     Enter   Copy line     Esc   Return to Chat"
             } else if watching {
                 "Read only   ·   Up/Down   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
@@ -796,21 +754,15 @@ impl Find {
         };
         let copy = if self.selected_pane().is_some() {
             "Copy title"
-        } else if self.options.quick_select {
-            "Copy match"
         } else {
             "Copy line"
         };
-        let copy_button = div()
-            .id(copy)
-            .role(Role::Button)
-            .aria_label(tr(copy))
+        let copy_button = crate::button::button(copy, tr(copy))
             .px_3()
             .py_1()
             .rounded_md()
             .bg(rgb(ui.control))
             .text_color(rgb(ui.text))
-            .cursor_pointer()
             .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr(copy))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -916,12 +868,6 @@ impl Find {
                     !self.options.ignore_case,
                 ))
                 .child(toggle("Regex", "Alt+R", Toggle::Regex, self.options.regex))
-                .child(toggle(
-                    "Quick Select",
-                    "Alt+Q",
-                    Toggle::QuickSelect,
-                    self.options.quick_select,
-                ))
                 .child(div().flex_1())
                 .when(watching, |row| {
                     row.child(
@@ -952,9 +898,9 @@ impl Find {
 }
 
 impl Tabs {
-    pub(super) fn find(&mut self, quick_select: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((_, client)) = self.active_page() else {
-            return self.open_find(quick_select, None, Scope::All, window, cx);
+            return self.open_find(None, Scope::All, window, cx);
         };
         let client = client.read(cx);
         let replies = match &client.mode {
@@ -968,7 +914,7 @@ impl Tabs {
             }
             _ => None,
         };
-        self.open_find(quick_select, replies, Scope::Current, window, cx);
+        self.open_find(replies, Scope::Current, window, cx);
     }
 
     fn present_find(&mut self, find: Box<Find>, window: &mut Window, cx: &mut Context<Self>) {
@@ -979,7 +925,6 @@ impl Tabs {
 
     pub(super) fn open_find(
         &mut self,
-        quick_select: bool,
         replies: Option<Replies>,
         scope: Scope,
         window: &mut Window,
@@ -1035,7 +980,6 @@ impl Tabs {
             searched: 0,
             options: Options {
                 ignore_case: scope == Scope::All,
-                quick_select,
                 ..Default::default()
             },
             search: None,
@@ -1077,7 +1021,6 @@ impl Tabs {
             let toggle = match k.key.as_str() {
                 "c" => Toggle::Case,
                 "r" => Toggle::Regex,
-                "q" => Toggle::QuickSelect,
                 _ => return,
             };
             if !event.is_held {
@@ -1118,7 +1061,7 @@ impl Tabs {
                     let key = pane.key;
                     return self.open_pane_hit(key, window, cx);
                 }
-                if f.options.quick_select || f.chat {
+                if f.chat {
                     return f.copy(cx);
                 }
                 let Some((source, snapshot, hit)) = f.selected_row() else {
@@ -1201,59 +1144,7 @@ mod tests {
         Ok(super::pattern_hits(
             snapshot,
             &compile_query(query, options)?,
-            options,
         ))
-    }
-
-    #[test]
-    fn quick_select_keeps_distinct_items_with_original_spelling_and_newest_context() {
-        let snapshot = Transcript {
-            seq: 1,
-            offset: 0,
-            wraps: vec![],
-            lines: vec![
-                (1, "abc1234 /tmp/file.txt:23:5 src/main.rs".into()),
-                (
-                    0,
-                    "中文(https://example.org/a_(b)?id=abc1234), abc1234 ~/文档/log.txt。".into(),
-                ),
-            ],
-        };
-        let options = Options {
-            quick_select: true,
-            ..Options::default()
-        };
-        let hits = pattern_hits(&snapshot, "", options).unwrap();
-        let items: Vec<_> = hits
-            .into_iter()
-            .map(|hit| (hit.line, &snapshot.lines[hit.line].1[hit.first]))
-            .collect();
-        assert_eq!(
-            items,
-            [
-                (1, "https://example.org/a_(b)?id=abc1234"),
-                (1, "abc1234"),
-                (1, "~/文档/log.txt"),
-                (0, "/tmp/file.txt"),
-                (0, "src/main.rs"),
-            ]
-        );
-        let filtered = pattern_hits(
-            &snapshot,
-            r"^SRC/.*\.rs$",
-            Options {
-                regex: true,
-                ignore_case: true,
-                ..options
-            },
-        )
-        .unwrap();
-        assert_eq!(filtered.len(), 1);
-        let hit = &filtered[0];
-        assert_eq!(
-            &snapshot.lines[hit.line].1[hit.first.clone()],
-            "src/main.rs"
-        );
     }
 
     #[test]

@@ -61,11 +61,6 @@ def exercise(api, app):
         assert not owned, f"Unexpected helpers {owned}"
         print(count, "tabs", fields, flush=True)
 
-    def copied():
-        x("key", "ctrl+a", "ctrl+c")
-        sleep(0.1)
-        return sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
-
     wid = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[0]
     x("windowmove", wid, 0, 0, "windowfocus", wid, "mousemove", 1200, 980)
     selected(1)

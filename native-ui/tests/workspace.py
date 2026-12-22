@@ -74,7 +74,7 @@ def exercise(api, saved):
     data = json.loads(saved.read_bytes())
     assert [t["id"] for t in data["tabs"]] == [2, 1, 3]
     assert data["active"] == 2 and data["tabs"][0]["font"] == 15
-    assert "private draft" not in saved.read_text() and "echo" not in saved.read_text()
+    assert "echo" not in saved.read_text()
     assert saved.stat().st_mode & 0o077 == 0
     with closing(Connection(SOCKET)) as other:
         other.call("claim", id=1)

@@ -296,12 +296,23 @@ pub(in crate::views) struct Change {
 
 fn check_filters(cmd: &mut Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
-    let (keys, truncated) = run(cmd.args(["config", "-z", "--list", "--name-only"]))?;
-    if truncated
-        || keys
-            .split('\0')
-            .any(|k| k.starts_with("filter.") && (k.ends_with(".clean") || k.ends_with(".process")))
-    {
+    let (list, truncated) =
+        run(cmd.args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
+    let mut fields = list.split_terminator('\0');
+    let mut filter = truncated;
+    while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+        // Git 2.54 also runs hooks from configuration, and core.hooksPath does
+        // not disable them. Never run one that came with the repository.
+        if matches!(scope, "local" | "worktree")
+            && key.starts_with("hook.")
+            && key.ends_with(".command")
+        {
+            return Err(tr("Use Git in the terminal for this repository.").into());
+        }
+        filter |=
+            key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process"));
+    }
+    if filter {
         return Err(tr(
             "Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.",
         )
@@ -369,12 +380,13 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);
-    for (index, _) in doc
+    let mut sections = doc
         .rows
         .iter()
         .enumerate()
         .filter(|(_, r)| r.text.starts_with("diff --git "))
-    {
+        .peekable();
+    while let Some((index, heading)) = sections.next() {
         let Some(status) = records
             .next()
             .and_then(|r| r.split_ascii_whitespace().next_back())
@@ -382,6 +394,10 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
         else {
             break;
         };
+        if status == 'T' {
+            // Git writes a type change as a deletion followed by a creation.
+            sections.next_if(|(_, next)| next.text == heading.text);
+        }
         let Some(path) = records.next() else { break };
         let (previous_path, target) = if matches!(status, 'R' | 'C') {
             let Some(dest) = records.next() else { break };

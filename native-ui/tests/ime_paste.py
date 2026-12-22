@@ -77,7 +77,8 @@ class Paste(Desktop):
             paste = "\x1b[200~甲\n乙\x1b[201~".encode()
             wait("bracketed CJK", lambda: path.read_bytes() == paste)
             wait("paste echoed", lambda: "乙" in self.raw())
-            x("key", "z")
+            # The grid ignores keys until the service confirms the paste.
+            x("sleep", 0.3, "key", "z")
             wait("typing resumed", lambda: path.read_bytes().endswith(b"z"))
             self.assertEqual(path.read_bytes(), paste + b"z")
 

@@ -129,7 +129,7 @@ Large folders show an initial batch while Files finishes sorting the full list i
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. Each Files pane remembers its own last 128 locations. A failed navigation leaves the current tree intact.
-- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it. In **Fixed folder** mode, right-click and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. While following a terminal, the command is **Open folder** and switches to **Fixed folder**.
+- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it. **Copy file tree** in a folder’s menu [copies its structure as text](#copy-a-file-tree). In **Fixed folder** mode, right-click and choose **Set as root folder** or press **Enter** to make it the root of this tree. The shell stays in its current directory. While following a terminal, the command is **Open folder** and switches to **Fixed folder**.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Right-click blank space in the tree or click **Create** above the address to act on the root folder, even if the tree is empty or a subfolder is selected. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
 - Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. Right-click blank space and choose **Paste** to paste into the current root. Files panes in the same GladTerm process share a clipboard, even across windows. Cut leaves the original in place until Paste succeeds.
@@ -137,9 +137,19 @@ Large folders show an initial batch while Files finishes sorting the full list i
 - Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits in any open Editor before moving a file or its parent to another folder or to Trash. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
+#### Copy a file tree
+
+Point at the menu button at the right end of the Files toolbar, click it or press **Alt+M** in Files. **Copy file tree** copies the root folder. **Collapse all folders** appears while a subfolder is expanded. To copy another folder, right-click it and choose **Copy file tree**.
+
+The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It shows hidden entries but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
+
+The list stops at 20,000 entries or 64 levels of folders and says so in its last line. A message above the tree confirms the copy with the number of entries. Closing the pane cancels a copy in progress.
+
+#### Git badges and selections
+
 **Git status.** In a working tree, a green **A** marks added or untracked files, amber **M** marks modifications or renames, and red **U** marks conflicts. Folders summarize changes below them. A red **D** followed by a number counts deleted files. The count beside the address covers the whole displayed tree. For example, **D2** means Git reports two deletions.
 
-Status loads in the background. Badges can be absent if Git is unavailable, the repository uses clean or process filters, or the status query times out or returns more than 256 KiB. Check `git status` in the terminal for the full list.
+Status loads in the background. Badges can be absent if Git is unavailable, the repository uses clean or process filters or defines hooks in its Git configuration, or the status query times out or returns more than 256 KiB. Check `git status` in the terminal for the full list.
 
 **Selecting several entries.** Ctrl-click to toggle a file or folder. Shift-click or hold Shift while navigating with **Up**, **Down**, **Home** or **End** to select a range. **Ctrl+A** selects all listed rows, including expanded children. **Esc** returns to a single selection. The footer shows the selected count, common permissions or **Mixed**, and the total size of individually selected files.
 
@@ -209,7 +219,7 @@ File searches stay on the selected filesystem. Choose a mounted folder directly 
 
 Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
 
-Editor opens text in **Text**, binary data in **Hex** and supported pictures in **Image**. Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
+Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
 
 Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in Editor to close a document. **Ctrl+Shift+F4** reopens the last closed file from disk. Press **Ctrl+S** or click **Save** to write the current document. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
@@ -227,7 +237,7 @@ Double-click an identifier to select it, including digits and underscores. In `s
 
 With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cuts it. Both work across soft wraps. Use **Ctrl+Z** to undo a cut. With a selection, the commands affect only the selected characters.
 
-Press **Ctrl+/** to toggle comments on the current line or all lines touched by a selection. The editor uses the language shown in the status bar. For example, it inserts `//` in Rust, `#` in Python and paired markers in CSS and HTML. Press the shortcut again to uncomment or **Ctrl+Z** to undo the whole edit. Plain text, strict JSON and unknown languages stay unchanged.
+Press **Ctrl+/** to toggle comments on the current line or all lines touched by a selection or an extra caret. The editor uses the language shown in the status bar. For example, it inserts `//` in Rust, `#` in Python and paired markers in CSS and HTML. Press the shortcut again to uncomment or **Ctrl+Z** to undo the whole edit. Plain text, strict JSON and unknown languages stay unchanged.
 
 Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection. Press **Ctrl+Shift+C** in the text editor to copy the same kind of reference using the caret or selected lines.
 
@@ -245,6 +255,25 @@ The current line is highlighted across the text area, including wrapped rows and
 | Encoding | If the text looks wrong, click the encoding before editing, choose **Reopen** and select the correct encoding. **Refresh** restores automatic detection. To change the encoding on disk, choose **Convert**, select an encoding and save. If saving would lose characters, choose UTF-8. |
 
 The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte order mark, plus GBK, GB18030, Big5, Shift_JIS, EUC-JP, EUC-KR, windows-1252 and windows-1251.
+
+Point at the menu button at the right end of the address bar, click it or press **Alt+M** in Editor. Choose a command with the arrow keys and **Enter**, or press **Esc** to close the menu. The commands work for every file in Editor, including images, PDFs and files without a preview.
+
+- **Open with default app** opens the file through GIO. The other app reads the file on disk, so save your edits first.
+- **Show in Files pane** selects the file in the Files pane you used last in this window, preferring a visible one. Without a Files pane, it opens one in the left dock. If the file is inside the current folder, the pane keeps that folder and what it follows. Otherwise it switches to **Fixed folder** at the root of the file’s Git repository, or at its parent folder outside a repository. Hidden and ignored files appear like any other. Files does not list the contents of `.git` inside a project, so the pane says so and leaves the folder unchanged. For a file opened through a symbolic link, it selects the target.
+- **Open containing folder** shows the file in the system file manager. Desktops with the file manager portal select the file. Others open its folder.
+
+#### Read Markdown
+
+Open a `.md`, `.markdown`, `.mdown` or `.mkd` file and click **Preview** in the address bar to read it as a document. Click **Code** to edit the source. Every document opens in Code and keeps its own choice until you close it. Preview follows unsaved edits and changes on disk.
+
+Preview covers GitHub Flavored Markdown: tables, task lists, alerts, footnotes, emoji names, highlighted code with a copy button and the HTML common in README files, such as centered pictures and `<details>`. It draws `$…$`, `$$…$$` and `math` blocks as formulas and `mermaid` blocks as diagrams. If one of them has an error, its source appears with the reason.
+
+- Scroll with the arrow keys, **Page Up**, **Page Down**, **Space**, **Home** and **End**.
+- Drag to select text across paragraphs and press **Ctrl+C**. Double-click selects a word and a triple click selects the block. **Ctrl+A** and **Ctrl+C** copy the Markdown source of the whole file.
+- **Ctrl+F** switches to Code and opens Find there.
+- Web links open in the system browser. Links to local files open in Editor and links to headings scroll to them.
+
+Preview never uses the network. A picture on the web appears as a link with its description. GladTerm draws supported diagrams itself: flowchart, sequence, class, state, entity relationship, Gantt, pie, Git graph, mind map, timeline, user journey, quadrant and XY charts. Files over 16 MiB open only in Code.
 
 #### Inspect bytes and images
 
@@ -268,13 +297,13 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 #### Save safely
 
-When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads a changed file if it has no local edits. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
+When you switch back to a document or Files detects a change in a watched folder, Editor checks the file and reloads a changed file if it has no local edits. Changed text keeps your line, column and scroll position but clears undo history. If a program moves the old file aside as a backup while saving, the document keeps its original name. If another program changes a file with unsaved edits, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
 
 **Text** opens UTF-8 files over 64 MiB in [editable pages](large-files.md). Navigate by byte range or jump directly to a file search result. Search and editing commands inside Editor apply to the current page. Saving copies the rest from disk and requires space for a replacement file. Smaller files load in full and support other encodings. Edits and undo share unchanged sections of the document.
 
 For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
 
-**Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
+**Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 
@@ -295,7 +324,7 @@ Before [staging or committing](git.md), check the path and branch. If you have a
 
 Choose **Source Control** to [stage a file or hunk, manage branches or commit staged changes](git.md). Choose **Blame** to see who last changed a line in a tracked file. This also works for an initial commit.
 
-Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+Use trusted projects. History and Worktree need local Git and an initial commit. Git preview queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters or hooks defined in the repository’s Git configuration.
 
 ## Sessions and Inbox
 
@@ -373,7 +402,7 @@ In Sessions, choose **End** to stop a running program or **Remove** to delete a 
 
 **Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and session number, then press **Y** to confirm or **Esc** to return to the list.
 
-**End all** or **Alt+Delete** opens a confirmation for the eligible sessions on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm.
+**End all** or **Alt+Delete** opens a confirmation for the eligible sessions on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm. If this ends every tab in the window and a docked Editor has unsaved changes, GladTerm offers to save them first. The Editor and its files stay open, even if you choose **Don’t save**.
 
 The batch buttons change to **Attach selected** and **End selected** when you mark rows. **End filtered** applies when you filter without marking rows. Both batch actions use the displayed list. Sessions created afterward are excluded. If someone else takes control in the meantime, the affected session stays with them and the other changes still apply. Press **F5** to refresh before choosing another action.
 

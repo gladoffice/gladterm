@@ -171,6 +171,14 @@ impl Tabs {
         group.tree.for_each_pane(&mut |id| {
             keys.insert(id);
         });
+        // can_move_view checks the active tab. A background tab can move too.
+        if self
+            .pages
+            .iter()
+            .any(|(id, page)| keys.contains(id) && page.read(cx).sending())
+        {
+            return None;
+        }
         let tools = self
             .tools
             .iter()

@@ -72,7 +72,7 @@ class FileStructure(ProjectDesktop):
                 background = frame.getpixel((885, top))
                 return {
                     x
-                    for x in range(622, 690)
+                    for x in range(636, 690)
                     if frame.getpixel((x, top)) != background
                     and frame.crop((x, top, x + 1, top + 16)).getcolors(1)
                 }

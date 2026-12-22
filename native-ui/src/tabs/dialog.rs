@@ -161,7 +161,7 @@ impl Dialog {
     fn install(dialog: Option<Entity<Self>>, w: &mut Window, cx: &mut App) {
         if let Some(parent) = w.root::<Tabs>().flatten() {
             parent.update(cx, |tabs, cx| {
-                if dialog.is_none() && tabs.session_focus.is_focused(w) {
+                if dialog.is_none() && tabs.sessions.focus.is_focused(w) {
                     tabs.focus_sessions(w, cx);
                 }
                 tabs.dialog = dialog;
@@ -204,7 +204,6 @@ impl Dialog {
                 {
                     Some(cx.new(|cx| {
                         let mut field = Draft::field(*label, *label, cx);
-                        field.single_line = true;
                         field.set_text(value.clone(), cx);
                         w.focus(&field.focus, cx);
                         field.select_prefix(*select, w, cx);
@@ -387,11 +386,7 @@ impl Render for Dialog {
                     .child(self.title.clone()),
             )
             .child(
-                div()
-                    .id("close-dialog")
-                    .role(Role::Button)
-                    .aria_label(tr("Close"))
-                    .cursor_pointer()
+                crate::button::button("close-dialog", tr("Close"))
                     .rounded_md()
                     .p_1()
                     .hover(|s| s.bg(rgb(ui.hover)))

@@ -9,7 +9,7 @@ from time import sleep
 import classic
 from automation import APP, BASH, HOME
 from crash import window
-from editor import keys
+from editor import clipboard, keys
 from flow import ROOT, Connection, click, count, screen, terminal_active, wait, x
 from tab_titles import paste
 from workspace import send, title
@@ -35,6 +35,16 @@ def settings(wid):
 def exercise(api, wid, command):
     title(wid, "Session 1")
     settings(wid)
+    paste("unsaved-id")
+    sleep(0.65)
+    keys("ctrl+n")  # Keep the edited form instead of starting another.
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"empty", check=True)
+    keys("ctrl+a")
+    keys("ctrl+c")
+    wait("unsaved agent kept", lambda: clipboard() == "unsaved-id")
+    keys("End")
+    click(262, 725)  # Discard. A new empty form takes the text below.
+    sleep(0.3)
     for value in (
         "test-cli",
         "Orchid",

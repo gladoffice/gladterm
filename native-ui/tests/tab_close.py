@@ -144,7 +144,7 @@ def exercise(api, wid):
     x("key", "Escape")
     empty_workspace()
     assert {s["pid"] for s in api.call("list")["sessions"]} == before
-    click(146, 26)
+    x("key", "ctrl+shift+p")
     title(wid, "Command palette")
     send("tab.new")
     title(wid, "Session 12")
@@ -188,7 +188,7 @@ def exercise(api, wid):
     click(24, 68)
     wait("Files selected again", lambda: screen().getpixel((24, 85)) == classic.ACCENT)
     click(362, 68)
-    x("mousemove", 1200, 980)
+    x("mousemove", 650, 700)
     wait(
         "Files tab removed from the sidebar",
         lambda: screen().crop((82, 56, 128, 86)).getcolors(1),

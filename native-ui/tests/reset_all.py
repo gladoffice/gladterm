@@ -55,6 +55,15 @@ def exercise(api, wid, config):
     x("key", "ctrl+shift+t")
     title(wid, "Session 2")
 
+    # A malformed file must not block the command that repairs it.
+    ui.write_text('{"wheel_lines": 7,')
+    open_settings(wid)
+    x("key", "alt+shift+r")
+    wait("confirmation over a load error", confirmation)
+    x("key", "Tab", "Return")
+    return_to_main(wid)
+    assert json.loads(ui.read_bytes())["wheel_lines"] == 3
+
 
 if __name__ == "__main__":
     if os.environ.get("GLADTERM_NATIVE_TEST") != "1":

@@ -20,7 +20,7 @@ use crate::{
         rich::{Gutter, Ink, Line, Marker},
     },
 };
-pub(crate) use editor::{Draft, TextEdit};
+pub(crate) use editor::{Draft, Snapshot, TextEdit};
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
     KeyDownEvent, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
@@ -29,32 +29,75 @@ use gpui::{
 use std::{ops::Range, rc::Rc};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
+// Persian words and combined emoji need these between two characters.
+const JOIN: char = '\u{200d}';
+const JOIN_LETTERS: char = '\u{200c}';
+
+// Scotland's flag is a black flag followed by invisible tags that spell gbsct.
+const FLAG: char = '\u{1f3f4}';
+
+/// Count the tags after a black flag, but only if they complete a region code.
+/// Longer or unfinished runs could hide text.
+fn flag_tags(rest: impl Iterator<Item = char>) -> usize {
+    let mut count = 0;
+    for ch in rest {
+        match ch {
+            '\u{e0030}'..='\u{e0039}' | '\u{e0061}'..='\u{e007a}' if count < 7 => count += 1,
+            '\u{e007f}' if count > 2 => return count + 1,
+            _ => break,
+        }
+    }
+    0
+}
+
+/// Fonts can draw private-use icons, emoji newer than our Unicode tables and
+/// a few format characters, such as Arabic number signs. Those count as visible.
+fn invisible(ch: char) -> bool {
     use GeneralCategory::*;
-    if text.len() > 8192 {
-        return Err("Shorten the draft to 8 KiB before pasting.");
+    match get_general_category(ch) {
+        Control | LineSeparator | ParagraphSeparator | SpaceSeparator => true,
+        Format => !matches!(
+            ch,
+            '\u{600}'..='\u{605}'
+                | '\u{6dd}'
+                | '\u{70f}'
+                | '\u{890}'..='\u{891}'
+                | '\u{8e2}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+        ),
+        // Reserved for invisible characters, or never assigned to any.
+        Unassigned => {
+            matches!(
+                ch,
+                '\u{2065}' | '\u{fdd0}'..='\u{fdef}' | '\u{fff0}'..='\u{fff8}' | '\u{e0000}'..='\u{e0fff}'
+            ) || u32::from(ch) & 0xfffe == 0xfffe
+        }
+        _ => false,
+    }
+}
+
+pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
+    if text.len() > 65536 {
+        return Err("Enter a non-empty message up to 64 KiB.");
     }
     // Only checked multiline prompts get interior LF. Never add a
     // terminator or pass an embedded bracketed-paste terminator.
     if multiline && text.ends_with('\n') {
         return Err("Remove the trailing newline before reviewing your prompt.");
     }
-    if text.is_empty()
-        || text.chars().any(|ch| {
-            ch != ' '
-                && !(multiline && ch == '\n')
-                && matches!(
-                    get_general_category(ch),
-                    Control
-                        | Format
-                        | PrivateUse
-                        | Unassigned
-                        | LineSeparator
-                        | ParagraphSeparator
-                        | SpaceSeparator
-                )
-        })
-    {
+    let mut chars = text.chars();
+    let mut valid = !text.is_empty();
+    while valid && let Some(ch) = chars.next() {
+        if ch == FLAG {
+            let tags = flag_tags(chars.clone());
+            chars.by_ref().take(tags).for_each(drop);
+        }
+        valid =
+            matches!(ch, ' ' | JOIN | JOIN_LETTERS) || (multiline && ch == '\n') || !invisible(ch);
+    }
+    if !valid {
         return Err(if multiline {
             "Remove controls and invisible separators before pasting."
         } else {
@@ -62,6 +105,45 @@ pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
         });
     }
     Ok(())
+}
+
+/// Text copied from web pages and terminals often carries no-break spaces, color
+/// codes and other characters nobody can see. Keep what check_paste accepts,
+/// including everything visible, and drop the rest.
+pub fn clean_paste(text: &str) -> String {
+    use GeneralCategory::*;
+    let normalized = text.replace("\r\n", "\n");
+    let mut out = String::with_capacity(normalized.len());
+    let mut chars = normalized.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\n' | '\r' | '\u{85}' => out.push('\n'),
+            '\t' => out.push_str("    "),
+            JOIN | JOIN_LETTERS if out.ends_with(|c: char| !c.is_ascii()) => out.push(ch),
+            FLAG => {
+                out.push(ch);
+                let tags = flag_tags(chars.clone());
+                out.extend(chars.by_ref().take(tags));
+            }
+            // Remove a whole CSI sequence, or its visible tail would remain.
+            '\x1b' if chars.next_if_eq(&'[').is_some() => {
+                while chars.next_if(|c| matches!(c, ' '..='?')).is_some() {}
+                chars.next_if(|c| matches!(c, '@'..='~'));
+            }
+            _ => match get_general_category(ch) {
+                LineSeparator | ParagraphSeparator => out.push('\n'),
+                SpaceSeparator => out.push(' '),
+                _ if invisible(ch) => {}
+                _ => out.push(ch),
+            },
+        }
+    }
+    out.truncate(out.trim_end_matches('\n').len());
+    // An invisible first character must not turn a message into a command.
+    if out.starts_with(['!', '/']) && !text.starts_with(['!', '/']) {
+        return text.to_owned();
+    }
+    out
 }
 
 fn selection_highlight(light: bool) -> HighlightStyle {
@@ -86,11 +168,7 @@ enum Fragment {
 
 // Plugin offsets count Unicode scalar values. Convert monotonically, only
 // splitting around visible controls. No per-word or per-character elements.
-fn fragments(
-    block: &Block,
-    interactive: bool,
-    marks: &[(Range<usize>, Ink)],
-) -> Vec<(Range<usize>, Fragment)> {
+fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>, Fragment)> {
     let mut result = Vec::new();
     let mut chars = block.text.char_indices();
     let mut scalar = 0;
@@ -112,9 +190,6 @@ fn fragments(
         end = range.end;
     }
     for (i, link) in block.links.iter().enumerate() {
-        if !interactive && !link.copies() {
-            continue;
-        }
         let (a, b) = link.bounds();
         let start = at(a);
         if end < start {
@@ -225,6 +300,10 @@ pub struct ChatView {
     selection: Option<Selection>,
     focus: FocusHandle,
     pub(crate) editor: Entity<Draft>,
+    /// Prompts Claude has not read yet.
+    queue: Vec<String>,
+    /// The transcript already lists a prompt when Claude queues it.
+    queue_listed: bool,
 }
 
 impl ChatView {
@@ -237,21 +316,14 @@ impl ChatView {
             selection: None,
             focus: cx.focus_handle(),
             editor: cx.new(|cx| Draft::new(cx)),
+            queue: vec![],
+            queue_listed: false,
         }
     }
 
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
-        if blocks == self.blocks {
-            if sections == self.layout.sections {
-                return;
-            }
-            if self.layout.only_progress_changed(&sections) {
-                // Header-only updates must not interrupt a drag or invalidate
-                // a selection. The progress track can change the header height.
-                Rc::make_mut(&mut self.layout).sections = sections;
-                self.rows.remeasure_items(0..self.layout.len(blocks.len()));
-                return;
-            }
+        if blocks == self.blocks && sections == self.layout.sections {
+            return;
         }
         let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         let count = layout.len(blocks.len());
@@ -612,8 +684,7 @@ impl ChatView {
                 .when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
         };
         let mut spans = Vec::new();
-        let interactive = false;
-        for (range, part) in fragments(block, interactive, marks) {
+        for (range, part) in fragments(block, marks) {
             let selected = self
                 .selection
                 .as_ref()
@@ -734,7 +805,7 @@ mod tests {
             "\u{202e}abc",
             "a\u{2028}b",
             "\u{85}",
-            &"a".repeat(8193),
+            &"a".repeat(65537),
         ] {
             assert!(check_paste(text, false).is_err());
         }
@@ -746,6 +817,53 @@ mod tests {
         for text in ["line\n", "a\rb", "a\n\x1b[201~", "a\t", "a\u{202e}b"] {
             assert!(check_paste(text, true).is_err());
         }
+    }
+
+    #[test]
+    fn pasted_text_is_cleaned_without_changing_visible_words() {
+        for (text, expected) in [
+            ("三个按钮。 ·\u{a0}summary", "三个按钮。 · summary"),
+            ("\x1b[1;31mred\x1b[0m\tend\r\n", "red    end"),
+            ("a\u{2028}b\u{200b}c\u{feff}\u{202e}", "a\nbc"),
+            ("a\n\x1b[201~b", "a\nb"),
+            ("❯ ⎿ e\u{301} 🙂", "❯ ⎿ e\u{301} 🙂"),
+            ("/model\u{a0}opus\n", "/model opus"),
+            (
+                "می\u{200c}خواهم 👩\u{200d}💻",
+                "می\u{200c}خواهم 👩\u{200d}💻",
+            ),
+            ("a\u{200d}b", "ab"),
+            // A flag keeps its tags only when they are complete.
+            ("🏴\u{e0067}\u{e0062}x", "🏴x"),
+            ("🏴\u{e0067}\u{200b}", "🏴"),
+            ("a\u{e0062}\u{e007f}\u{e0fff}\u{ffff}b", "ab"),
+        ] {
+            assert_eq!(clean_paste(text), expected);
+            assert!(check_paste(expected, true).is_ok(), "{expected:?}");
+        }
+        for text in ["\u{200b}!ls", "\x1b[0m/clear"] {
+            assert_eq!(clean_paste(text), text);
+            assert!(check_paste(text, true).is_err());
+        }
+    }
+
+    #[test]
+    fn visible_icons_new_emoji_and_flags_survive_sending() {
+        for text in [
+            "\u{e0b0} main \u{f0001}",
+            // Unassigned in Unicode 16.
+            "new \u{1fac8}",
+            "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f} flag",
+            "\u{600}12",
+        ] {
+            assert_eq!(clean_paste(text), text);
+            assert!(check_paste(text, true).is_ok(), "{text:?}");
+        }
+        // Tags must not carry hidden text.
+        let hidden = format!("🏴{}\u{e007f}", "\u{e0061}".repeat(8));
+        assert_eq!(clean_paste(&hidden), "🏴");
+        assert!(check_paste(&hidden, true).is_err());
+        assert!(check_paste("a\u{202e}b", true).is_err());
     }
 
     #[test]
@@ -798,7 +916,7 @@ mod tests {
                 links: vec![],
             },
         ];
-        let pieces = fragments(&blocks[0], true, &[]);
+        let pieces = fragments(&blocks[0], &[]);
         assert_eq!(
             pieces,
             vec![

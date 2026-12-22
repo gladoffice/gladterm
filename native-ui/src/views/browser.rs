@@ -1,4 +1,5 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
+use super::dropdown::Place;
 use super::multi::Batch;
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
@@ -6,7 +7,7 @@ use crate::context_menu::{Actions, matches_shortcut};
 use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
 #[derive(Clone)]
-enum Action {
+pub(super) enum Action {
     Follow(Follow),
     Mount(PathBuf),
     Editor(Option<u64>),
@@ -19,6 +20,11 @@ enum Action {
     CopyPath,
     CopyRelative,
     CopyName,
+    CopyTree,
+    Collapse,
+    Default(PathBuf),
+    Show(PathBuf),
+    Containing(PathBuf),
     Move,
     Rename,
     Trash,
@@ -27,8 +33,11 @@ enum Action {
 }
 
 type Binding = (&'static str, &'static str, Action);
-const EXTERNAL: Binding = ("Open with default app", "Ctrl+Enter", Action::External);
-const REVEAL: Binding = ("Open containing folder", "Alt+R", Action::Reveal);
+pub(super) const COPY_TREE: &str = "Copy file tree";
+pub(super) const CONTAINING: &str = "Open containing folder";
+pub(super) const OPEN_EXTERNAL: &str = "Open with default app";
+const EXTERNAL: Binding = (OPEN_EXTERNAL, "Ctrl+Enter", Action::External);
+const REVEAL: Binding = (CONTAINING, "Alt+R", Action::Reveal);
 const FILE: &[Binding] = &[
     ("Open in Editor", "Enter", Action::Open),
     EXTERNAL,
@@ -41,11 +50,11 @@ const FOLDER: &[Binding] = &[
     EXTERNAL,
     REVEAL,
 ];
-const PATHS: &[Binding] = &[
-    ("Copy path", "Ctrl+Shift+C", Action::CopyPath),
-    ("Copy relative path", "Ctrl+Alt+C", Action::CopyRelative),
-    ("Copy name", "Alt+C", Action::CopyName),
-];
+const PATH: Binding = ("Copy path", "Ctrl+Shift+C", Action::CopyPath);
+const RELATIVE: Binding = ("Copy relative path", "Ctrl+Alt+C", Action::CopyRelative);
+const NAME: Binding = ("Copy name", "Alt+C", Action::CopyName);
+const PATHS: &[Binding] = &[PATH, RELATIVE, NAME];
+const FOLDER_PATHS: &[Binding] = &[PATH, RELATIVE, NAME, (COPY_TREE, "", Action::CopyTree)];
 const CREATE: &[Binding] = &[
     ("New file", "Ctrl+N", Action::Create(false)),
     ("New folder", "Ctrl+Shift+N", Action::Create(true)),
@@ -61,16 +70,17 @@ const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
 fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
     match entries {
         [_, _, ..] => &[PATHS, &[CUT, COPY], &[MOVE], TRASH],
-        [e] if e.is_dir => &[FOLDER, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
+        [e] if e.is_dir => &[FOLDER, FOLDER_PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
         [_] => &[FILE, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
         [] => &[CREATE, &[PASTE]],
     }
 }
 
 pub(super) struct Menu {
-    entries: Batch,
-    actions: Actions<Action>,
-    _loading: Option<Task<()>>,
+    pub(super) entries: Batch,
+    pub(super) actions: Actions<Action>,
+    pub(super) place: Place,
+    pub(super) _loading: Option<Task<()>>,
 }
 
 impl Views {
@@ -205,6 +215,7 @@ impl Views {
         self.menu = Some(Menu {
             entries: Batch::default(),
             actions,
+            place: Place::Pointer,
             _loading: Some(loading),
         });
         cx.notify();
@@ -228,6 +239,7 @@ impl Views {
         self.menu = Some(Menu {
             entries: Batch::default(),
             actions,
+            place: Place::Pointer,
             _loading: None,
         });
         cx.notify();
@@ -271,7 +283,7 @@ impl Views {
                 } else {
                     label
                 };
-                let row = actions.push(tr(label), shortcut, enabled.then(|| action.clone()));
+                let row = actions.push(tr(label), *shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
                 row.danger = matches!(action, Action::Trash);
             }
@@ -279,6 +291,7 @@ impl Views {
         self.menu = Some(Menu {
             entries,
             actions,
+            place: Place::Pointer,
             _loading: None,
         });
         cx.notify();
@@ -290,6 +303,9 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if let Some(handled) = self.dropdown_key(e, w, cx) {
+            return handled;
+        }
         let Some(menu) = &mut self.menu else {
             return false;
         };
@@ -301,9 +317,17 @@ impl Views {
         true
     }
 
-    fn menu_command(&mut self, action: Option<Action>, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn menu_command(
+        &mut self,
+        action: Option<Action>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(menu) = self.menu.take() else { return };
         cx.notify();
+        if let Place::Focused(Some(previous)) = &menu.place {
+            w.focus(previous, cx);
+        }
         if let Some(action) = action {
             self.apply(action, menu.entries, w, cx);
         }
@@ -410,7 +434,15 @@ impl Views {
                     );
                 }
             }
-            (_, None) => unreachable!("only creation and paste target the root folder"),
+            (Action::CopyTree, target) => self.copy_tree(
+                target.map_or_else(|| self.root.clone(), |item| item.path),
+                cx,
+            ),
+            (Action::Collapse, _) => self.collapse_folders(cx),
+            (Action::Default(path), _) => self.open_external(path, cx),
+            (Action::Show(path), _) => cx.emit(ShowInFiles(path)),
+            (Action::Containing(path), _) => self.open_containing(path, cx),
+            (_, None) => unreachable!("other commands need an entry"),
             (action @ (Action::CopyPath | Action::CopyRelative | Action::CopyName), Some(_)) => {
                 let paths: Option<Vec<_>> = entries
                     .iter()
@@ -457,19 +489,54 @@ impl Views {
                 if matches!(action, Action::Reveal) {
                     path.pop();
                 }
-                let job =
-                    cx.background_spawn(async move { crate::platform::files::open_default(&path) });
-                cx.spawn(async move |this, cx| {
-                    if let Err(e) = job.await {
-                        let _ = this.update(cx, |v, cx| {
-                            v.notice = Some(msg("Check the default app and GIO. {}", &[&e]));
-                            cx.notify();
-                        });
-                    }
-                })
-                .detach();
+                self.open_external(path, cx);
             }
         }
+    }
+
+    pub(super) fn open_external(&self, path: PathBuf, cx: &Context<Self>) {
+        let file = path.clone();
+        let job = cx.background_spawn(async move { crate::platform::files::open_default(&path) });
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = job.await {
+                let _ = this.update(cx, |v, cx| {
+                    let error = msg("Check the default app and GIO. {}", &[&e]);
+                    match v.kind {
+                        super::Kind::Editor if v.file.as_ref() == Some(&file) => {
+                            v.nav.file_error = Some(error)
+                        }
+                        super::Kind::Editor => {}
+                        _ => v.notice = Some(error),
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn open_containing(&self, path: PathBuf, cx: &Context<Self>) {
+        let job = cx.background_spawn(async move {
+            // The file manager selects a file it can open, otherwise show the folder.
+            if crate::platform::files::open_no_follow(&path).is_ok() {
+                return Ok(path);
+            }
+            let folder = path.parent().unwrap_or(&path);
+            std::fs::read_dir(folder)
+                .map(|_| folder.to_owned())
+                .map_err(|e| msg("Cannot list {}. {}", &[&folder.display(), &e]))
+        });
+        cx.spawn(async move |this, cx| {
+            let target = job.await;
+            let _ = this.update(cx, |v, cx| {
+                match target {
+                    Ok(path) => cx.reveal_path(&path),
+                    Err(error) => v.nav.file_error = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(super) fn git_toolbar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -479,9 +546,6 @@ impl Views {
             .flex_col()
             .child(self.git_bar(ui, cx))
             .when_some(self.notice.as_ref(), |d, text| d.child(note(ui, text)))
-            .when_some(self.menu.as_ref(), |d, m| {
-                d.child(m.actions.render(cx, Self::menu_command))
-            })
     }
 
     pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -506,17 +570,13 @@ impl Views {
             .gap_1()
             .child(self.folder_field(cx))
             .child(
-                div()
-                    .id("git-folder-source")
-                    .role(gpui::Role::Button)
-                    .aria_label(label.clone())
+                crate::button::button("git-folder-source", label.clone())
                     .flex_none()
                     .flex()
                     .items_center()
                     .h(px(24.))
                     .px_1()
                     .rounded_md()
-                    .cursor_pointer()
                     .bg(rgb(ui.control))
                     .hover(move |r| r.bg(rgb(ui.hover)))
                     .when(self.menu.is_none(), |s| s.tooltip(tip(label)))
@@ -624,16 +684,6 @@ impl Views {
                 tool("Create", crate::icon!("plus", 16.), ui)
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::root_menu)),
             )
-            .when(self.dirs.len() > 1, |b| {
-                b.child(
-                    tool(
-                        "Collapse all folders",
-                        crate::icon!("chevrons-down-up", 16.),
-                        ui,
-                    )
-                    .on_click(cx.listener(|v, _, _, cx| v.collapse_folders(cx))),
-                )
-            })
             .child(
                 tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
                     |v, _, _, cx| {
@@ -646,11 +696,8 @@ impl Views {
             .flex_none()
             .flex()
             .flex_col()
-            .child(bar)
+            .child(self.menu_button(bar, ui, cx))
             .child(self.navigation_bar(ui, cx))
-            .when_some(self.menu.as_ref(), |d, m| {
-                d.child(m.actions.render(cx, Self::menu_command))
-            })
     }
 }
 
@@ -659,10 +706,7 @@ pub(super) fn tool(label: &'static str, icon: gpui::Div, ui: UiColors) -> Statef
 }
 
 pub(super) fn tool_icon(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {
-    div()
-        .id(label)
-        .role(gpui::Role::Button)
-        .aria_label(tr(label))
+    crate::button::button(label, tr(label))
         .size(px(24.))
         .flex_none()
         .flex()
@@ -670,7 +714,6 @@ pub(super) fn tool_icon(label: &'static str, icon: gpui::Div, ui: UiColors) -> S
         .justify_center()
         .rounded_md()
         .text_color(rgb(ui.text))
-        .cursor_pointer()
         .hover(move |s| s.bg(rgb(ui.hover)))
         .child(icon)
 }

@@ -30,16 +30,8 @@ pub(super) struct Activities {
     pub any_finished_open: bool,
 }
 
-pub(super) fn same_view(before: &Section, after: &Section) -> bool {
-    let same_kind = match (before.kind, after.kind) {
-        // Progress lives in the header, so a tick cannot hide new detail.
-        (SectionKind::Activity { state: a, .. }, SectionKind::Activity { state: b, .. }) => a == b,
-        _ => before.kind == after.kind,
-    };
-    same_kind
-        && before.title == after.title
-        && before.facts == after.facts
-        && before.count == after.count
+fn same_view(before: &Section, after: &Section) -> bool {
+    before.kind == after.kind && before.title == after.title && before.count == after.count
 }
 
 #[derive(Default, Clone, Copy)]
@@ -50,15 +42,6 @@ struct View {
 }
 
 impl Layout {
-    pub fn only_progress_changed(&self, sections: &[Section]) -> bool {
-        self.sections.len() == sections.len()
-            && self
-                .sections
-                .iter()
-                .zip(sections)
-                .all(|(a, b)| a.id == b.id && a.start == b.start && same_view(a, b))
-    }
-
     pub fn project(
         &self,
         before: &[Block],
@@ -106,7 +89,7 @@ impl Layout {
             self.rows.push(Row::Header(index));
             next = s.start + s.count;
             let view = self.views[index];
-            if let SectionKind::Activity { state, .. } = s.kind {
+            if let SectionKind::Activity { state } = s.kind {
                 let summary = &mut self.activities;
                 summary.total += 1;
                 match state {
@@ -234,7 +217,6 @@ mod tests {
             kind: SectionKind::Diff,
             start: 0,
             count: 4,
-            facts: vec![],
         };
         let mut lines: [Line; 4] = Default::default();
         crate::worker::rich::diff::decorate(&blocks, &mut lines);
@@ -264,7 +246,6 @@ mod tests {
             id: "work".into(),
             title: "Build".into(),
             kind: SectionKind::Card,
-            facts: vec![],
 
             start,
             count: 1,

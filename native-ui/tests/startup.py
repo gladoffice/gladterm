@@ -61,10 +61,10 @@ def exercise(api):
         wait("dock narrows terminal", lambda: frame(3)["cols"] < 80)
         send("n=14")
         settings(wid)
-        click(272, 566)
+        click(278, 606)
         keys("Escape")
         assert attached() == {1, 2, 3}
-        click(272, 566)
+        click(278, 606)
         keys("Tab", "Return")
         wait(
             "reset keeps the active terminal",
@@ -89,8 +89,8 @@ def exercise(api):
         title(wid, "Session 4")
         assert attached() == {3, 4}
         settings(wid)
-        click(234, 453)
-        click(234, 527)
+        click(234, 454)
+        click(234, 565)
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1140, 800)
@@ -110,7 +110,7 @@ def exercise(api):
         x("windowsize", wid, 940, 866)
         wait("resized", lambda: frame(6)["cols"] < 80)
         settings(wid)
-        click(234, 490)
+        click(234, 528)
         keys("ctrl+s")
         return_to_main(wid)
         close(wid)
@@ -119,7 +119,7 @@ def exercise(api):
     with window() as wid:
         title(wid, "Session 7")
         settings(wid)
-        click(234, 453)
+        click(234, 454)
         keys("ctrl+s")
         return_to_main(wid)
         x("windowsize", wid, 1130, 801)

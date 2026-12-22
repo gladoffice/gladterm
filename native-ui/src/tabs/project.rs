@@ -752,7 +752,11 @@ impl Tabs {
             folder,
             location: Default::default(),
             glob,
-            replacement: cx.new(|cx| Draft::field(tr("Replace"), tr("Replace"), cx)),
+            replacement: cx.new(|cx| {
+                let mut field = Draft::field(tr("Replace"), tr("Replace"), cx);
+                field.keep_breaks = true;
+                field
+            }),
             replace: false,
             review: None,
             complete: false,
@@ -1053,10 +1057,7 @@ impl Search {
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let text = tr(label);
-        let mut button = div()
-            .id(label)
-            .role(Role::Button)
-            .aria_label(text)
+        let mut button = crate::button::button(label, text)
             .aria_toggled(selected.into())
             .flex()
             .min_w_0()
@@ -1067,7 +1068,6 @@ impl Search {
             .rounded_md()
             .bg(rgb(if selected { ui.selected } else { ui.control }))
             .text_color(rgb(if selected { ui.link } else { ui.muted }))
-            .cursor_pointer()
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
             .tooltip(super::tip(format!("{text}    Alt+{}", key.to_uppercase())))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

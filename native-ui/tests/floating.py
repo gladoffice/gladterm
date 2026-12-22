@@ -148,8 +148,8 @@ class FloatingPanels(Desktop):
         with self.window():
             parent = x("getwindowfocus")
             original = x("getwindowgeometry", parent)
-            click(332, 26)
-            title("Command palette")
+            click(296, 26)
+            title("Find")
             x("key", "Escape")
             title(f"Session {self.sid}")
             click(28, 26)

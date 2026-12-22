@@ -3,6 +3,7 @@
 pub mod acp;
 #[path = "agent.rs"]
 mod agent;
+pub(crate) use agent::summary;
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -21,7 +22,6 @@ pub struct Request {
     pub records: Vec<serde_json::Value>,
 }
 
-use gladterm_plugin::SectionKind;
 use std::{
     io,
     path::Path,
@@ -33,7 +33,6 @@ use std::{
     thread,
 };
 const LIMIT: usize = 1024 * 1024;
-const MAX_FACTS: usize = 6;
 const MAX_BLOCKS: usize = 200;
 const MAX_LINKS: usize = 64;
 
@@ -91,26 +90,6 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
         if !valid_id(&section.id) || !ids.insert(&section.id) || !caption(&section.title, 120) {
             return Err("Give every section a unique ID and a short title".into());
         }
-        if matches!(
-            section.kind,
-            SectionKind::Activity {
-                progress: Some(101..),
-                ..
-            }
-        ) {
-            return Err("Set progress to an integer from 0 to 100 or omit it".into());
-        }
-        if section.facts.len() > MAX_FACTS {
-            return Err("Use at most six facts on a card".into());
-        }
-        for (i, fact) in section.facts.iter().enumerate() {
-            if !caption(&fact.label, 24)
-                || !caption(&fact.value, 160)
-                || section.facts[..i].iter().any(|f| f.label == fact.label)
-            {
-                return Err("Use distinct fact labels up to 24 characters and single-line values up to 160 characters".into());
-            }
-        }
         end = section.start + section.count;
     }
     Ok(())
@@ -122,12 +101,7 @@ fn validate(document: &Screen) -> Result<(), String> {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
     validate_layout(document)?;
-    let mut size = document
-        .sections
-        .iter()
-        .flat_map(|s| &s.facts)
-        .map(|f| f.label.chars().count() + f.value.chars().count())
-        .sum::<usize>();
+    let mut size = 0;
     let mut buttons = 0;
     for block in blocks {
         let n = block.text.chars().count();

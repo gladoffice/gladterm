@@ -6,6 +6,14 @@ use super::{
     pane_drag::Source,
 };
 use gpui::{Context, Window};
+use std::cmp::Ordering;
+
+impl crate::Client {
+    // The reply belongs to the window that sent the message.
+    pub(super) fn sending(&self) -> bool {
+        self.chat.as_ref().is_some_and(|chat| chat.awaiting_reply())
+    }
+}
 
 impl Tabs {
     pub(super) fn launch_tool(
@@ -28,6 +36,7 @@ impl Tabs {
                 let client = p.read(cx);
                 client.handoff.is_some()
                     || client.composing(cx)
+                    || client.sending()
                     || matches!(
                         client.mode,
                         super::Mode::Review { .. } | super::Mode::Sending { .. }
@@ -86,8 +95,12 @@ impl Tabs {
                 }
                 if !group.tree.remove(key) {
                     self.groups.remove(i);
-                    if i < self.group {
-                        self.group -= 1;
+                    match i.cmp(&self.group) {
+                        Ordering::Less => self.group -= 1,
+                        // The active tab is gone, so there is no last tab to
+                        // record. select_view sets the new index below.
+                        Ordering::Equal => self.group = self.groups.len(),
+                        Ordering::Greater => {}
                     }
                 } else if group.selected == key {
                     group.selected = group.tree.first();

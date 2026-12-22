@@ -64,9 +64,12 @@ def exercise(wid):
 
     SCRIPT.write_text(
         """
+        local kind
         function window(e)
           if e.kind == "title-changed" then while true do end end
-          return { title = e.kind .. " " .. e.width }
+          -- Closing Settings also moves the focus, right after the reload.
+          if e.kind ~= "window-focus-changed" then kind = e.kind end
+          return { title = kind .. " " .. e.width }
         end
         """
     )

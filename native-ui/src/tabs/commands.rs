@@ -126,6 +126,11 @@ impl Tabs {
                     | Cmd::Editor
                     | Cmd::Git
                     | Cmd::Sessions
+                    | Cmd::Tools
+                    | Cmd::ScreenshotArea
+                    | Cmd::ScreenshotAll
+                    | Cmd::ScreenshotScroll
+                    | Cmd::PickColor
             ) || self
                 .active_page()
                 .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
@@ -134,8 +139,8 @@ impl Tabs {
         }
         // Sessions opens new shells on the host shown in its picker.
         if matches!(cmd, Cmd::Sessions | Cmd::NewTab)
-            && self.sessions.is_some()
-            && self.session_focus.contains_focused(w, cx)
+            && self.sessions.view.is_some()
+            && self.sessions.focus.contains_focused(w, cx)
         {
             return false;
         }
@@ -196,7 +201,8 @@ impl Tabs {
         match cmd {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize
-            | Fullscreen => return None,
+            | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
+            | PickColor => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -243,8 +249,7 @@ impl Tabs {
             _ => {}
         }
         let Some(page) = page else {
-            return (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
-                .then_some("Return to Terminal first");
+            return (cmd.is_grid() || cmd == Find).then_some("Return to Terminal first");
         };
         match cmd {
             ClearScrollback if page.view.watching() => {
@@ -255,11 +260,9 @@ impl Tabs {
             {
                 Some("Application controls scrolling")
             }
-            Find | QuickSelect if page.in_chat() => None,
+            Find if page.in_chat() => None,
             Copy | Paste | Primary if page.original_active() => None,
-            _ if (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
-                && !matches!(page.mode, Mode::Terminal) =>
-            {
+            _ if (cmd.is_grid() || cmd == Find) && !matches!(page.mode, Mode::Terminal) => {
                 Some("Return to Terminal first")
             }
             _ => None,
@@ -386,13 +389,19 @@ impl Tabs {
                 };
                 self.open_tool(self.builtin(kind), w, cx);
             }
-            Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
+            Find => self.find(w, cx),
 
             Minimize => w.minimize_window(),
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
             Palette | Help => self.open_palette(cmd, w, cx),
+            Tools => self.open_tools(true, w, cx),
+            ScreenshotArea => self.screenshot_area(cx),
+            ScreenshotAll => return self.capture_current(w, cx),
+            ScreenshotScroll if self.scroll_shot_active() => self.stop_scroll_shot(cx),
+            ScreenshotScroll => self.start_scroll_shot(w, cx),
+            PickColor => self.pick_color(cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
                 self.terminal()

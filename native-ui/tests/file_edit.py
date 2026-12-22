@@ -20,6 +20,7 @@ from builtin_views import (
 from crash import title
 from editor import check_draft, clipboard, keys
 from flow import click, count, return_to_main, screen, settings_window, wait, x
+from PIL import Image
 
 
 def tabbed_hex():
@@ -80,7 +81,7 @@ class FileEdit(ProjectDesktop):
         click(380, 380)
 
     def discard(self):
-        click(907, 104)  # Discard
+        click(879, 104)  # Discard
         wait(
             "discard confirmation",
             lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700,
@@ -297,7 +298,7 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+comma")
             settings_window(wid, "GladTerm · Settings")
             keys("ctrl+8")
-            click(272, 566)
+            click(278, 643)
             keys("Tab", "Return", "Escape", "Escape")
             return_to_main(wid)
             self.assertEqual(self.source.read_text(), original)
@@ -900,6 +901,7 @@ class FileEdit(ProjectDesktop):
             keys("Return")
             wait("saved second file", lambda: other.read_text() == "fn second() {}")
             title(wid, "Unsaved changes")
+            x("sleep", 0.5)  # Keys are ignored until the first save has finished.
             keys("Return")
             wait("saved renamed file", lambda: first.read_text() == "fn first() {}")
             title(wid, f"Session {self.sid}")
@@ -938,6 +940,119 @@ class FileEdit(ProjectDesktop):
                 lambda: self.source.read_bytes() == changed.encode(),
             )
             self.done()
+
+    def test_replacing_line_ends_advances_to_the_next_line(self):
+        self.source.write_text("fn greeting() {}\nb\nc")
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", "ctrl+h")
+            paste("$")
+            keys("alt+r", "Tab")
+            paste(";")
+            keys("Return", "Return", "Escape", "ctrl+s")
+            wait(
+                "one semicolon on each of two lines",
+                lambda: self.source.read_text() == "fn greeting() {};\nb;\nc",
+            )
+            self.done()
+
+    def test_up_and_down_cross_layout_blocks_and_find_a_scrolled_away_caret(self):
+        lines = ["fn greeting() {}"] + [f"// line {n:03} of 300" for n in range(1, 300)]
+        self.source.write_text("\n".join(lines))
+
+        def current(index):
+            keys("ctrl+c")
+            wait(f"line {index}", lambda: clipboard() == lines[index] + "\n")
+
+        def press(key, times):
+            for _ in range(times // 40):
+                x("key", "--delay", 25, *[key] * 40)
+
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home")
+            press("Down", 280)
+            current(280)
+            press("Up", 240)
+            current(40)
+            x("mousemove", 760, 400, "click", "--repeat", 60, "--delay", 10, 5)
+            keys("Down")
+            current(41)
+            click(380, 380)
+
+    def test_up_visits_every_row_of_wrapped_lines_between_blocks(self):
+        lines = [f"// line {n:03} " + "wrapped " * 20 for n in range(1, 120)]
+        self.source.write_text("\n".join(["fn greeting() {}"] + lines))
+
+        def current():
+            sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"-", check=True)
+            keys("ctrl+c")
+            wait("copied line", lambda: clipboard() != "-")
+            return clipboard()
+
+        def press(key, times):
+            for _ in range(times // 40):
+                x("key", "--delay", 25, *[key] * 40)
+
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", *["Right"] * 5)
+            press("Down", 40)
+            before = current()
+            press("Down", 200)
+            self.assertNotEqual(current(), before)
+            press("Up", 200)
+            self.assertEqual(current(), before)
+            click(380, 380)
+
+    def test_external_change_keeps_the_line_and_a_deleted_file_returns(self):
+        lines = ["fn greeting() {}"] + [f"// line {n:03}" for n in range(1, 300)]
+        text = "\n".join(lines) + "\n"
+        self.source.write_text(text)
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+g", *"200", "Return")
+            changed = text.replace("line 199", "changed")
+            self.source.write_text(changed)
+
+            def reloaded():
+                keys("ctrl+c")
+                return clipboard() == "// changed\n"
+
+            wait("same line in the new text", reloaded)
+
+            def first_line():
+                return screen().getpixel((930, 155)) == classic.CURRENT_LINE
+
+            keys("ctrl+Home")
+            wait("caret on the first line", first_line)
+            self.source.unlink()
+            wait("missing file", lambda: not first_line())
+            self.source.write_text(text)
+            wait("file text returned", first_line)
+            click(700, 149)
+            check_draft(text)
+            click(380, 380)
+
+    def test_large_image_preview_follows_the_file(self):
+        def write(color):
+            # Random rows cannot be compressed below the editable hex limit.
+            noise = Image.frombytes("RGB", (400, 300), os.urandom(400 * 300 * 3))
+            image = Image.new("RGB", (400, 600), color)
+            image.paste(noise, (0, 300))
+            image.save("src/a.png")
+
+        def shows(color):
+            return lambda: count(color, (600, 150, 920, 560)) > 5000
+
+        write("red")
+        self.assertGreater(Path("src/a.png").stat().st_size, 256 * 1024)
+        with self.project_window():
+            click(58, file_row(1))
+            wait("first image", shows((255, 0, 0)))
+            write("blue")
+            wait("regenerated image", shows((0, 0, 255)))
+            click(380, 380)
 
     def test_replace_only_one_literal_with_dollar(self):
         self.source.write_text("fn greeting() {} // apple apple\n")

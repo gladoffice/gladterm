@@ -27,6 +27,8 @@ pub(super) enum Update {
     Failed(String),
     Encoding,
     Segment(String, EntityId, Option<(usize, usize)>),
+    /// Another program changed the text on disk.
+    Reread(String, Option<Arc<Inspection>>),
     Reload(View),
 }
 
@@ -138,7 +140,7 @@ impl Views {
             _sync: sync,
             error: None,
         };
-        if self.show_preview && edit.protected(cx) {
+        if self.show_preview && !self.markdown_file() && edit.protected(cx) {
             self.show_preview = false;
         }
         edit
@@ -182,7 +184,7 @@ impl Views {
                 edit.buffer.follow(other, cx);
                 edit.revision = other.revision(cx);
                 if edit.dirty(cx) && active {
-                    self.show_preview = false;
+                    self.show_preview &= self.markdown_file();
                     self.keep_document(cx);
                 }
             }
@@ -203,7 +205,18 @@ impl Views {
                 } else {
                     None
                 };
-                edit.replace_segment(name, position, cx);
+                edit.replace_segment(name, position.map(|(l, c)| (l, c, None)), cx);
+            }
+            Update::Reread(name, inspection) => {
+                let Buffer::Code(draft) = &edit.buffer else {
+                    return;
+                };
+                let place = draft.read(cx).place();
+                edit.replace_segment(name, Some(place), cx);
+                edit.inspection.clone_from(inspection);
+                if active {
+                    self.refresh_git_changes(cx);
+                }
             }
             Update::Encoding => edit.error = None,
             Update::Saved(inspection) => {

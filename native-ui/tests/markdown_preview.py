@@ -1,0 +1,190 @@
+"""Read Markdown files as documents and return to their source."""
+
+import json
+import os
+import shutil
+import unittest
+from pathlib import Path
+
+from builtin_views import ProjectDesktop, capture_view, file_row
+from editor import clipboard
+from flow import click, count, drag, wait, x
+from PIL import Image
+
+SAMPLE = Path(__file__).parent / "data/markdown"
+CODE, PREVIEW = 827, 852
+PAGE = (600, 140, 930, 840)
+RED, BLUE = (255, 0, 0), (0, 0, 255)
+SOURCE = """# Title
+
+First *paragraph* **with <b>bold</b>** `code`.
+
+[jump](#the-end) [notes](notes.md)
+
+{filler}
+## The end
+
+Last words.
+"""
+
+
+def press(*keys):
+    x("key", *keys)
+
+
+def copied(xpos, ypos, clicks):
+    """Select by repeated clicks and return the clipboard."""
+    x("mousemove", xpos, ypos, "click", "--repeat", clicks, "--delay", 60, 1)
+    press("ctrl+c")
+    x("sleep", 0.2)
+    return clipboard()
+
+
+class MarkdownPreview(ProjectDesktop):
+    def setUp(self):
+        super().setUp()
+        for path in Path("src").iterdir():
+            path.unlink()
+        for path in SAMPLE.iterdir():
+            shutil.copy(path, Path("src"))
+        frames = [Image.new("RGB", (48, 48), color) for color in (RED, BLUE)]
+        frames[0].save(
+            "src/animation.gif",
+            save_all=True,
+            append_images=frames[1:],
+            duration=400,
+            loop=0,
+        )
+        filler = "".join(f"Paragraph {n}.\n\n" for n in range(60))
+        self.document = Path("src/a.md")
+        self.document.write_text(SOURCE.format(filler=filler))
+
+    def open_document(self):
+        click(58, file_row(1))
+        wait("source", lambda: copied(680, 156, 3).strip() == "# Title")
+        click(PREVIEW, 110)
+        wait("title", lambda: copied(620, 172, 3) == "Title")
+
+    def test_select_copy_follow_links_and_find(self):
+        with self.project_window():
+            self.open_document()
+            self.assertEqual(copied(680, 231, 2), "paragraph")
+            press("ctrl+a", "ctrl+c")
+            wait("source", lambda: clipboard() == self.document.read_text())
+
+            # Drag from the title into the first paragraph.
+            drag(597, 179, 930, 231)
+            press("ctrl+c")
+            wait(
+                "text of two blocks",
+                lambda: clipboard() == "Title\n\nFirst paragraph with bold code.",
+            )
+
+            click(610, 269)  # jump
+            wait("end of the document", lambda: copied(620, 800, 3) == "Last words.")
+            press("Home")
+            wait("title again", lambda: copied(620, 172, 3) == "Title")
+
+            press("ctrl+f")
+            x("sleep", 0.4)
+            x("type", "Last")
+            press("Return", "Escape", "ctrl+c")
+            wait("match in the source", lambda: clipboard() == "Last")
+
+            click(PREVIEW, 110)
+            press("Home")
+            wait("preview", lambda: copied(620, 172, 3) == "Title")
+            click(655, 269)  # notes
+            wait(
+                "linked file as source",
+                lambda: copied(660, 156, 3).strip() == "# Notes",
+            )
+            click(380, 380)
+
+    def test_follow_edits_and_changes_on_disk(self):
+        with self.project_window():
+            self.open_document()
+            click(CODE, 110)
+            x("sleep", 0.3)
+            press("ctrl+Home", "End")
+            x("type", " one")
+            x("sleep", 0.3)
+            click(770, 110)  # Save and Discard moved Preview.
+            wait("unsaved text", lambda: copied(620, 172, 3) == "Title one")
+            press("ctrl+s")
+            wait("saved", lambda: self.document.read_text().startswith("# Title one\n"))
+            text = self.document.read_text().replace("# Title one", "# Title two")
+            self.document.write_text(text)
+            wait("text from disk", lambda: copied(620, 172, 3) == "Title two")
+            click(380, 380)
+
+    def test_hostile_document(self):
+        document = Path("src/z-hostile.md")
+        with document.open("a") as out:
+            out.write("https:// " * 50_000 + "\n\n")
+            out.write("www.a.b" + "!" * 100_000 + "\n\n")
+            out.write("www.a.b " * 20_000 + "\n\n")
+            out.write("<table><tr>" + "<td>" * 5_000 + "</tr>")
+            out.write("<tr><td>x</td></tr>" * 5_000 + "</table>\n\n")
+            out.write("<details>" * 2_000 + "\n\n" + "Hidden.\n\n" * 2_000)
+            out.write("</details>" * 2_000 + "\n\n")
+            out.write("```\n" + "x" * 1_000_000 + "\n```\n\nLast words.\n")
+        with self.project_window():
+            click(58, file_row(7))
+            x("sleep", 0.6)
+            click(PREVIEW, 110)
+            wait("logo", lambda: count((0x25, 0x63, 0xEB), PAGE) > 4000)
+            self.assertEqual(copied(620, 172, 3), "Start")
+            capture_view("markdown-hostile")
+            press("End")
+            wait("end of the document", lambda: copied(620, 800, 3) == "Last words.")
+            press("Home")
+            wait("title again", lambda: copied(620, 172, 3) == "Start")
+            click(380, 380)
+
+    def test_closed_tab_does_not_lend_its_folder(self):
+        Path("top.md").write_text("# Top\n")
+        with self.project_window():
+            for row, title in ((1, "Title"), (8, "Top")):
+                x("mousemove", 58, file_row(row), "click", "--repeat", 2, 1)
+                x("sleep", 0.8)
+                click(PREVIEW, 110)
+                x("sleep", 0.6)
+                capture_view(f"markdown-tabs-{title}")
+            click(760, 600)
+            press("ctrl+70")  # Physical F4
+            x("sleep", 0.6)
+            capture_view("markdown-tabs-closed")
+            wait("first document", lambda: copied(620, 172, 3) == "Title")
+            click(655, 269)  # notes
+            wait(
+                "file beside the first document",
+                lambda: copied(660, 190, 3).strip() == "# Notes",
+            )
+            click(380, 380)
+
+    def test_sample(self):
+        directory = Path.home() / ".config/gladterm"
+        directory.mkdir(parents=True, exist_ok=True)
+        for mode in ("light", "dark"):
+            (directory / "settings.json").write_text(json.dumps({"appearance": mode}))
+            with self.project_window():
+                click(58, file_row(6))
+                x("sleep", 0.6)
+                click(PREVIEW, 110)
+                logo = {"light": (0x25, 0x63, 0xEB), "dark": (0xFB, 0xBF, 0x24)}[mode]
+                wait("logo for the theme", lambda c=logo: count(c, PAGE) > 4000)
+                capture_view(f"markdown-{mode}")
+                if os.getenv("GLADTERM_CAPTURE"):
+                    for page in range(9):
+                        x("sleep", 0.8)
+                        capture_view(f"markdown-{mode}-{page}")
+                        press("Next")
+                press("End")
+                for color in (RED, BLUE):
+                    wait("animation", lambda c=color: count(c, PAGE) > 2000)
+                click(380, 380)
+
+
+if __name__ == "__main__":
+    unittest.main()

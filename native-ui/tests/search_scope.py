@@ -4,8 +4,7 @@ import os
 
 from crash import serve, shell, window
 from daily import copied
-from flow import count, paste, screen, wait, x
-from quick_select import highlighted
+from flow import count, highlighted, paste, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -81,7 +80,10 @@ def exercise(api):
         x("key", "ctrl+alt+p")
         title(wid, "Find")
         paste("buildscope")
-        wait("matching lines under both split titles", lambda: highlights() > 3.5 * single)
+        wait(
+            "matching lines under both split titles",
+            lambda: highlights() > 3.5 * single,
+        )
         copied("BuildScope")
         x("key", 69)
         copied("buildscope 2")
@@ -134,7 +136,10 @@ def exercise(api):
         copied("repeat" + "0" * (width - 7) + "中repeat")
         x("key", 69, "Return")  # Physical F3 on Xvfb.
         title(wid, "Session 2")
-        wait("matching continuation row", lambda: visible(frame(2)).startswith("中repeat"))
+        wait(
+            "matching continuation row",
+            lambda: visible(frame(2)).startswith("中repeat"),
+        )
 
 
 if __name__ == "__main__":

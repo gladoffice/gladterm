@@ -26,6 +26,53 @@ def wait_for_form(number):
     )
 
 
+def keep_changes_on_disk(wid, config):
+    settings = config / "settings.json"
+    changed = json.dumps(json.loads(settings.read_text()) | {"font_size": 17})
+    # Change the file while Settings is open, then break it before Settings opens.
+    for text, before_open in ((changed, False), ('{"font_size": 17,', True)):
+        if before_open:
+            settings.write_text(text)
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        x("key", "ctrl+8")
+        wait_for_form("8")
+        if not before_open:
+            settings.write_text(text)
+        x("key", "Tab", "space", "ctrl+s", "sleep", 0.6)
+        title(wid, "Settings")  # Refusing to save keeps the window open.
+        assert settings.read_text() == text
+        click(804, 131)
+        wait(
+            "unsaved choice kept",
+            lambda: '"right_click_copy_paste": true' in copy_json(),
+        )
+        x("key", "ctrl+s", "sleep", 0.6)
+        title(wid, "Settings")
+        assert settings.read_text() == text
+        x("key", "Escape")
+        wait_for_form("8")
+        x("key", "Escape")
+        return_to_main(wid)
+
+    settings.write_text(changed)
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    x("key", "ctrl+7")
+    wait_for_form("7")
+    click(804, 131)
+    keys = config / "keys.json"
+    wait("shortcuts JSON", lambda: copy_json() == keys.read_text().strip())
+    keys.write_text("{}")
+    paste('{"tab.new": "ctrl-shift-y"}')
+    x("key", "ctrl+s", "sleep", 0.6)
+    assert keys.read_text() == "{}"
+    x("key", "Escape")
+    wait_for_form("7")
+    x("key", "Escape")
+    return_to_main(wid)
+
+
 def exercise(api):
     shell(api)
     config = Path.home() / ".config/gladterm"
@@ -94,6 +141,7 @@ def exercise(api):
         title(wid, "Session 2")
         assert json.loads((config / "hosts.json").read_text()) == files[1][2]
         assert json.loads((config / "acp.json").read_text())[0]["id"] == "sample"
+        keep_changes_on_disk(wid, config)
 
 
 if __name__ == "__main__":

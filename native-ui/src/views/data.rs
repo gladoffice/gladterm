@@ -55,6 +55,8 @@ pub struct Source {
     pub bytes: Vec<u8>,
     pub text: Option<Rope>,
     pub encoding: Encoding,
+    /// The user picked the encoding, so do not detect it again.
+    chosen: bool,
     metadata: fs::Metadata,
 }
 
@@ -65,6 +67,8 @@ pub struct Document {
     pub source: Option<Source>,
     pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
+    /// The file behind a partial preview, to notice when it changes.
+    pub(super) metadata: Option<fs::Metadata>,
     pub truncated: bool,
     pub binary: bool,
 }
@@ -127,19 +131,88 @@ pub(crate) fn byte_size(bytes: u64) -> String {
     format!("{bytes} B")
 }
 
-impl Source {
-    pub(super) fn changed_on_disk(&self, root: &Path, path: &Path) -> bool {
-        let Ok(relative) = relative_file(root, path) else {
-            return true;
+pub(super) fn changed_on_disk(old: &fs::Metadata, root: &Path, path: &Path) -> bool {
+    let Ok(relative) = relative_file(root, path) else {
+        return true;
+    };
+    let metadata = files::with_project_file(root, relative, Path::symlink_metadata);
+    metadata.ok().is_none_or(|now| {
+        now.dev() != old.dev()
+            || now.ino() != old.ino()
+            || now.len() != old.len()
+            || now.modified().ok() != old.modified().ok()
+    })
+}
+
+/// What an open document should do after its file was reported as changed.
+#[derive(Debug)]
+pub(super) enum Reread {
+    Same,
+    /// Only the metadata changed.
+    Touched(Source),
+    Text(Source, Option<Inspection>),
+    /// Load it again. The file is gone, binary or unreadable.
+    Other,
+}
+
+/// Read a changed text file without replacing the open document. Skip the new
+/// content if local edits have to be resolved first.
+pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) -> Reread {
+    if !changed_on_disk(&source.metadata, root, path) {
+        return Reread::Same;
+    }
+    if let Some(metadata) = source.touched(root, path) {
+        return Reread::Touched(Source {
+            metadata,
+            ..source.clone()
+        });
+    }
+    if edited || source.text.is_none() {
+        return Reread::Other;
+    }
+    let read = |view| {
+        let doc = load_view(root, Some(path), view)?;
+        let Some(mut next) = doc.source.filter(|next| next.text.is_some()) else {
+            return Ok(Reread::Other);
         };
-        let metadata = files::with_project_file(root, relative, Path::symlink_metadata);
-        let old = &self.metadata;
-        metadata.ok().is_none_or(|now| {
-            now.dev() != old.dev()
-                || now.ino() != old.ino()
-                || now.len() != old.len()
-                || now.modified().ok() != old.modified().ok()
+        if let (Some(old), Some(page)) = (source.page, next.page)
+            && old.start > 0
+        {
+            let at = old.start.min(page.total - 1);
+            next = load_segment(root, path, &next, Segment::At(at))?;
+        }
+        Ok::<_, String>(Reread::Text(next, doc.inspection))
+    };
+    let chosen = source
+        .chosen
+        .then(|| View::Encoded(source.encoding.without_bom()));
+    // The file can change again during the read.
+    chosen
+        .into_iter()
+        .chain([View::Code])
+        .flat_map(|view| std::iter::repeat_n(view, 3))
+        .find_map(|view| read(view).ok())
+        .unwrap_or(Reread::Other)
+}
+
+impl Source {
+    /// The new metadata of a file whose content is still the same. A page says
+    /// nothing about the rest of its file.
+    fn touched(&self, root: &Path, path: &Path) -> Option<fs::Metadata> {
+        if self.page.is_some() {
+            return None;
+        }
+        let relative = relative_file(root, path).ok()?;
+        files::with_project_file(root, relative, |target| {
+            let mut file = files::open_no_follow(target)?;
+            let metadata = file.metadata()?;
+            let same = metadata.is_file()
+                && metadata.len() == self.metadata.len()
+                && self.unchanged(&mut file)?
+                && paged::same_version(&metadata, &file.metadata()?);
+            Ok(same.then_some(metadata))
         })
+        .ok()?
     }
 
     pub(super) fn details(&self) -> Details {
@@ -274,40 +347,44 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
                 ..Default::default()
             });
         }
-        let text = if encoding.without_bom() == Encoding::UTF8 {
-            let text = if truncated {
-                // A partial decode may leave the first bytes of a scalar unread.
-                let used = prefix.len() + encoding.signature_bytes().len();
-                read_utf8(&mut f, prefix, &bytes[used..], &metadata)?
-            } else {
-                Rope::from(prefix)
-            };
-            // The rope itself is the exact disk snapshot for UTF-8.
-            bytes = Vec::new();
-            text
-        } else if truncated {
-            f.take(metadata.len().saturating_sub(bytes.len() as u64) + 1)
-                .read_to_end(&mut bytes)?;
-            Rope::from(
-                encoding
-                    .decode(&bytes, false)
-                    .ok_or_else(|| decode_error(encoding))?,
-            )
+        let utf8 = encoding.without_bom() == Encoding::UTF8;
+        let text = if !truncated {
+            Ok(Rope::from(prefix))
+        } else if utf8 {
+            // A partial decode may leave the first bytes of a scalar unread.
+            let used = prefix.len() + encoding.signature_bytes().len();
+            read_utf8(&mut f, prefix, &bytes[used..], &metadata)
         } else {
-            Rope::from(prefix)
+            (&mut f)
+                .take(metadata.len().saturating_sub(bytes.len() as u64) + 1)
+                .read_to_end(&mut bytes)?;
+            encoding
+                .decode(&bytes, false)
+                .map(Rope::from)
+                .ok_or_else(|| decode_error(encoding))
         };
-        let source = Source {
-            page: None,
-            bytes,
-            metadata,
-            encoding,
-            text: Some(text),
-        };
-        return Ok(Document {
-            inspection: inspection(&source),
-            source: Some(source),
-            ..Default::default()
-        });
+        match text {
+            // Only the start of the file looked like text. Show its bytes
+            // unless the user chose the encoding.
+            Err(e)
+                if e.kind() == io::ErrorKind::InvalidData && !matches!(kind, View::Encoded(_)) => {}
+            text => {
+                let source = Source {
+                    page: None,
+                    text: Some(text?),
+                    // The rope itself is the exact disk snapshot for UTF-8.
+                    bytes: if utf8 { Vec::new() } else { bytes },
+                    metadata,
+                    encoding,
+                    chosen: matches!(kind, View::Encoded(_)),
+                };
+                return Ok(Document {
+                    inspection: inspection(&source),
+                    source: Some(source),
+                    ..Default::default()
+                });
+            }
+        }
     }
     let inspection = if raster {
         f.rewind()?;
@@ -316,7 +393,10 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
         Inspection::binary(&f, mime, page)
     };
     let mut doc = if truncated {
-        hex_dump(&bytes)
+        Document {
+            metadata: Some(metadata),
+            ..hex_dump(&bytes)
+        }
     } else {
         Document {
             source: Some(Source {
@@ -324,6 +404,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
                 bytes,
                 metadata,
                 encoding: Encoding::UTF8,
+                chosen: false,
                 text: None,
             }),
             binary: true,
@@ -335,10 +416,13 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
 }
 
 fn decode_error(encoding: Encoding) -> io::Error {
-    io::Error::other(msg(
-        "Cannot decode as {}. Refresh to restore automatic detection.",
-        &[&encoding.label()],
-    ))
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        msg(
+            "Cannot decode as {}. Refresh to restore automatic detection.",
+            &[&encoding.label()],
+        ),
+    )
 }
 
 /// Read a search candidate without invoking media previews or guessing a
@@ -372,6 +456,7 @@ pub(crate) fn search_text(mut file: fs::File, budget: usize) -> io::Result<Sourc
         bytes: Vec::new(),
         text: Some(text),
         encoding,
+        chosen: false,
         metadata,
     })
 }
@@ -415,7 +500,11 @@ fn read_utf8(
         buf.copy_within(used..size, 0);
     }
     let now = file.metadata()?;
-    if carry != 0 || meta.len() != now.len() || meta.modified()? != now.modified()? {
+    // Text appended to a busy log does not affect the part already read.
+    if carry != 0
+        || now.len() < meta.len()
+        || now.len() == meta.len() && meta.modified()? != now.modified()?
+    {
         return Err(io::Error::other(tr(
             "The file changed. Refresh to reopen it.",
         )));
@@ -507,6 +596,7 @@ pub fn save_text(
             bytes,
             text: Some(text),
             encoding,
+            chosen: original.chosen || encoding != original.encoding,
             metadata: original.metadata.clone(),
         },
     )
@@ -532,6 +622,7 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
             bytes: bytes.to_vec(),
             text: None,
             encoding: Encoding::UTF8,
+            chosen: false,
             metadata: original.metadata.clone(),
         },
     )

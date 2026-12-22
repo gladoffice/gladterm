@@ -191,7 +191,7 @@ impl Tabs {
     // Browsing another host changes both the source of alerts and where
     // opening an alert should attach, even while the current tab stays local.
     fn board_target<'a>(&'a self, cx: &'a gpui::App) -> Option<(&'a Route, &'a str, Placement)> {
-        if let Some(s) = &self.sessions {
+        if let Some(s) = &self.sessions.view {
             Some((&s.route, &s.list.instance, Placement::FromSessions))
         } else {
             let page = self.active_page()?.1.read(cx);
@@ -206,7 +206,7 @@ impl Tabs {
         }
         let Some((route, instance, _)) = self.board_target(cx) else {
             // A tool pane needs the session list before it can open alerts.
-            if self.session_load.is_none() {
+            if self.sessions.load.is_none() {
                 self.board = None;
             }
             return;
@@ -244,6 +244,7 @@ impl Tabs {
                         Ok(data) => {
                             let refresh = tabs
                                 .sessions
+                                .view
                                 .as_ref()
                                 .is_some_and(|s| list_changed(&s.list, &data));
                             let recovered = b.error.take().is_some();
@@ -327,7 +328,7 @@ impl Tabs {
         };
         let loading = || tr("Loading sessions…").to_owned();
         let Some((route, _, _)) = self.board_target(cx) else {
-            return root.child(notice(self.session_error.clone().unwrap_or_else(loading)));
+            return root.child(notice(self.sessions.error.clone().unwrap_or_else(loading)));
         };
         let host = route
             .host()
@@ -431,14 +432,14 @@ impl Tabs {
     }
 
     pub(super) fn sync_activity(&mut self, cx: &gpui::App) -> bool {
-        let Some(mut sessions) = self.sessions.take() else {
+        let Some(mut sessions) = self.sessions.view.take() else {
             return false;
         };
         let changed = self.resolve_states(&mut sessions.list, cx);
         if changed {
             sessions.rebuild_pickers();
         }
-        self.sessions = Some(sessions);
+        self.sessions.view = Some(sessions);
         changed
     }
 

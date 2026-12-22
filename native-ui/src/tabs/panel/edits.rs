@@ -6,7 +6,13 @@ use gpui::{
     prelude::*, rgb,
 };
 
-type Continue = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
+type Run = Box<dyn FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>)>;
+
+struct Continue {
+    run: Run,
+    // Unsaved buffers close with the view. Ending sessions keeps them open.
+    discards: bool,
+}
 
 pub(in crate::tabs) struct Unsaved {
     next: Continue,
@@ -17,6 +23,23 @@ pub(in crate::tabs) struct Unsaved {
 }
 
 const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];
+
+fn unsaved_documents(
+    editors: &[Entity<Views>],
+    cx: &gpui::App,
+) -> Vec<(Entity<Views>, gpui::FocusHandle)> {
+    let mut pending = Vec::new();
+    for v in editors {
+        pending.extend(
+            v.read(cx)
+                .documents_to_confirm(editors, cx)
+                .into_iter()
+                .map(|focus| (v.clone(), focus)),
+        );
+    }
+    pending.reverse();
+    pending
+}
 
 impl Tabs {
     pub(in crate::tabs) fn unsaved_editor(&self, cx: &gpui::App) -> bool {
@@ -29,13 +52,18 @@ impl Tabs {
             .any(|v| !v.read(cx).documents_to_confirm(closing, cx).is_empty())
     }
 
-    pub(in crate::tabs) fn ask_save(
+    /// Offer to save before ending sessions. The editors stay open either way.
+    pub(super) fn ask_save_and_keep(
         &mut self,
         w: &mut Window,
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        self.ask_save_views(self.editors(), w, cx, next);
+        let next = Continue {
+            run: Box::new(next),
+            discards: false,
+        };
+        self.prompt_document(unsaved_documents(&self.editors(), cx), next, w, cx);
     }
 
     pub(in crate::tabs) fn ask_save_views(
@@ -45,17 +73,11 @@ impl Tabs {
         cx: &mut Context<Self>,
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let mut pending = Vec::new();
-        for v in &closing {
-            pending.extend(
-                v.read(cx)
-                    .documents_to_confirm(&closing, cx)
-                    .into_iter()
-                    .map(|focus| (v.clone(), focus)),
-            );
-        }
-        pending.reverse();
-        self.prompt_document(pending, Box::new(next), w, cx);
+        let next = Continue {
+            run: Box::new(next),
+            discards: true,
+        };
+        self.prompt_document(unsaved_documents(&closing, cx), next, w, cx);
     }
 
     pub(in crate::tabs) fn ask_save_document(
@@ -66,7 +88,11 @@ impl Tabs {
         next: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let document = view.read(cx).editor_focus().unwrap();
-        self.prompt_document(vec![(view.clone(), document)], Box::new(next), w, cx);
+        let next = Continue {
+            run: Box::new(next),
+            discards: true,
+        };
+        self.prompt_document(vec![(view.clone(), document)], next, w, cx);
     }
 
     fn prompt_document(
@@ -106,7 +132,7 @@ impl Tabs {
             }
             return;
         }
-        next(self, w, cx);
+        (next.run)(self, w, cx);
     }
 
     pub(super) fn resolve_edits(&mut self, action: usize, w: &mut Window, cx: &mut Context<Self>) {
@@ -207,11 +233,13 @@ impl Tabs {
             detail = detail.child(div().mt_2().child(tr("Saving…")));
         } else {
             detail = detail
-                .child(
-                    div()
-                        .mt_2()
-                        .child(tr("Changes you haven’t saved will be discarded.")),
-                )
+                .when(prompt.next.discards, |detail| {
+                    detail.child(
+                        div()
+                            .mt_2()
+                            .child(tr("Changes you haven’t saved will be discarded.")),
+                    )
+                })
                 .when_some(views.editor_error(), |div, error| {
                     div.child(
                         gpui::div()

@@ -86,6 +86,26 @@ pub(crate) fn detect(filename: &str, text: &str) -> &'static str {
     }
 }
 
+/// The language named after the opening fence of a Markdown code block.
+pub(crate) fn fence(tag: &str) -> &'static str {
+    let tag = match tag {
+        "" | "text" | "txt" | "plain" | "plaintext" => return PLAIN,
+        "shell" | "console" | "shell-session" | "zsh" => "sh",
+        "golang" => "go",
+        "c++" => "cpp",
+        "csharp" | "c#" => "cs",
+        "docker" => "dockerfile",
+        "jsonc" | "json5" => return "JSONC",
+        _ => tag,
+    };
+    match detect(&format!("fence.{tag}"), "") {
+        PLAIN => SYNTAXES
+            .find_syntax_by_token(tag)
+            .map_or(PLAIN, |syntax| syntax.name.as_str()),
+        language => language,
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn spans(filename: &str, text: &str) -> Vec<(Range<usize>, Token)> {
     highlight(detect(filename, text), text)

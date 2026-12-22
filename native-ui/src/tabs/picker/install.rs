@@ -175,8 +175,7 @@ impl Preview {
                         }),
                 )
                 .child(
-                    super::control(ui, "back")
-                        .aria_label(tr("Back"))
+                    super::control(ui, "back", tr("Back"))
                         .flex()
                         .items_center()
                         .justify_center()

@@ -175,7 +175,13 @@ impl Tabs {
         };
         let group = self.groups.pop().unwrap();
         match landing {
-            Landing::Tab(slot) => self.groups.insert(slot, group),
+            Landing::Tab(slot) => {
+                // Keep pointing at the active tab, which becomes the last one.
+                if !self.groups.is_empty() && slot <= self.group {
+                    self.group += 1;
+                }
+                self.groups.insert(slot, group);
+            }
             Landing::Pane(key, Some((axis, before))) => self.groups[self.group]
                 .tree
                 .split_with(key, group.tree, axis, before),

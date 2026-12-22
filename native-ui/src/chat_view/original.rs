@@ -52,7 +52,7 @@ impl Client {
         self.native_target().is_some()
             && self.chat.as_ref().is_some_and(|chat| {
                 chat.original.active
-                    || chat.state.permission
+                    || chat.permission_blocks(&self.frame)
                     || (chat.state.idle
                         && !chat.sending
                         && chat.starting.is_none()

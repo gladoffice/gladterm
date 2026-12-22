@@ -20,16 +20,71 @@ impl Page {
             _ => "settings.json",
         }
     }
+
+    // A file that does not exist yet reads as an empty one.
+    fn read_file(self) -> anyhow::Result<String> {
+        let name = self.source_name();
+        let file = crate::plugin_paths::config_dir()
+            .and_then(|dir| std::fs::read_to_string(dir.join(name)));
+        match file {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(match self {
+                Self::Hosts | Self::Acp => "[]",
+                _ => "{}",
+            }
+            .into()),
+            file => file.map_err(|e| {
+                anyhow::anyhow!("{} · {e}", msg("Check permissions for {}", &[&name]))
+            }),
+        }
+    }
+}
+
+fn parse(text: &str) -> anyhow::Result<Preferences> {
+    serde_json::from_str(text)
+        .map_err(|e| anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"])))
+}
+
+// A theme whose file is missing keeps its ID and the default colors, as at
+// startup. Refuse one only if this edit introduced it.
+fn select_themes(
+    options: &mut Preferences,
+    draft: &Preferences,
+    library: &Library,
+) -> anyhow::Result<()> {
+    for layer in Layer::ALL {
+        let id = options.id(layer).to_owned();
+        if let Err(e) = options.select_family(layer, &id, library)
+            && draft.id(layer) != id
+        {
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn on_disk() -> anyhow::Result<Preferences> {
+    parse(&Page::Appearance.read_file()?)
+}
+
+pub(super) fn unreadable(error: &anyhow::Error) -> String {
+    format!(
+        "{error:#} · {}",
+        tr("Fix the file, then reopen Settings before saving.")
+    )
+}
+
+pub(super) fn changed(page: Page) -> String {
+    msg(
+        "{} changed on disk. Copy the edits you need, then reopen Settings.",
+        &[&page.source_name()],
+    )
 }
 
 impl Editor {
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
-            let mut options: Preferences =
-                serde_json::from_str(&source.field.read(cx).file().to_string()).map_err(|e| {
-                    anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"]))
-                })?;
-            options.hydrate(&self.library)?;
+            let mut options = parse(&source.field.read(cx).file().to_string())?;
+            select_themes(&mut options, &self.options, &self.library)?;
             options.validate()?;
             self.options = options;
             self.error = None;
@@ -48,6 +103,11 @@ impl Editor {
     ) -> Div {
         let ui = Theme::get(cx).ui();
         let source = self.source.as_ref().unwrap();
+        let error = if source.original.is_some() {
+            self.error.as_ref()
+        } else {
+            self.failure()
+        };
         let buttons = row()
             .justify_end()
             .child(
@@ -78,7 +138,7 @@ impl Editor {
                 .bg(rgb(cx.global::<Preferences>().code().background.0))
                 .child(source.field.clone()),
         )
-        .when_some(self.error.clone(), |d, message| {
+        .when_some(error.cloned(), |d, message| {
             d.child(label(cx, ui, message).text_color(rgb(ui.error)))
         })
         .child(buttons)
@@ -104,7 +164,7 @@ impl SettingsWindow {
         }
         if page == Page::Acp
             && let Some(form) = &mut self.editor.acp
-            && !form.can_edit_source(cx)
+            && !form.can_leave(cx)
         {
             return;
         }
@@ -112,22 +172,10 @@ impl SettingsWindow {
         let independent = matches!(page, Page::Keys | Page::Hosts | Page::Acp);
         let mut error = None;
         let text = if independent {
-            let file = crate::plugin_paths::config_dir()
-                .and_then(|dir| std::fs::read_to_string(dir.join(page.source_name())));
-            match file {
-                Ok(text) => text,
-                Err(e) if e.kind() == ErrorKind::NotFound => {
-                    if page == Page::Keys { "{}" } else { "[]" }.to_string()
-                }
-                Err(e) => {
-                    error = Some(
-                        msg("Check permissions for {}", &[&page.source_name()])
-                            + " · "
-                            + &e.to_string(),
-                    );
-                    String::new()
-                }
-            }
+            page.read_file().unwrap_or_else(|e| {
+                error = Some(e.to_string());
+                String::new()
+            })
         } else {
             if let Err(e) = editor.sync(cx).and_then(|_| editor.stage_colors()) {
                 editor.error = Some(e.to_string());
@@ -136,6 +184,9 @@ impl SettingsWindow {
             }
             serde_json::to_string_pretty(&editor.options).unwrap()
         };
+        if page == Page::Hosts {
+            self.hosts.stop_sharing();
+        }
         let focus = cx.focus_handle();
         editor.source = Some(Source {
             read_failed: error.is_some(),
@@ -157,6 +208,18 @@ impl SettingsWindow {
             return;
         }
         let text = source.field.read(cx).file().to_string();
+        if let Some(original) = &source.original {
+            let error = match self.page.read_file() {
+                Ok(disk) if disk == *original => None,
+                Ok(_) => Some(changed(self.page)),
+                Err(e) => Some(e.to_string()),
+            };
+            if error.is_some() {
+                self.editor.error = error;
+                cx.notify();
+                return;
+            }
+        }
         let result: anyhow::Result<()> = match self.page {
             Page::Keys => self
                 .main
@@ -214,7 +277,7 @@ impl SettingsWindow {
         p.source = None;
         p.error = None;
         match self.page {
-            Page::Appearance | Page::Language | Page::Terminal | Page::Fonts => {
+            Page::Appearance | Page::Language | Page::Terminal | Page::Tools | Page::Fonts => {
                 p.selected = 0;
                 p.refresh_hex(cx);
                 p.select_face(p.face, w, cx);
@@ -228,5 +291,24 @@ impl SettingsWindow {
         }
         cx.notify();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_edits_keep_a_missing_theme_but_cannot_choose_one() {
+        let library = Library::default();
+        let mut draft = Preferences::default();
+        draft.set_id(Layer::Terminal, "user:Gone".into());
+        let mut options = draft.clone();
+        options.wheel_lines = 7;
+        select_themes(&mut options, &draft, &library).unwrap();
+        assert_eq!(options.id(Layer::Terminal), "user:Gone");
+        assert!(options.paint == draft.paint);
+        options.set_id(Layer::Ui, "user:Other".into());
+        assert!(select_themes(&mut options, &draft, &library).is_err());
     }
 }

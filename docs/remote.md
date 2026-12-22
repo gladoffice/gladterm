@@ -16,11 +16,11 @@ Use this for a quick look at a running terminal or for a short handoff. You need
 2. Press **Ctrl+Shift+H** in a local window. Choose **Share this computer**, select **Wi-Fi / LAN** and choose the Wi-Fi or Ethernet address on the same network as the other device. Ignore container and VPN interfaces unless you intend to use them.
 3. Keep **Read only** for viewing. **Allow control** lets the connected device claim an available terminal and run commands as you. Both options reveal all session screens, including anything private on them.
 4. Choose **Create pairing code**. On the phone, scan in GladTerm. On a second Linux desktop, copy the invitation privately, open **Ctrl+Shift+H → Join with code** and choose **Paste invitation and connect**. Treat the code like a password. Anyone who gets it first can connect immediately. Avoid shared clipboard histories and screenshots.
-5. Choose a session to watch. To type, select **Take control**, check the screen and send one line. **Enter** is a separate action. Closing the host panel or choosing **Stop sharing** ends the connection without ending the terminal.
+5. Choose a session to watch. To type, select **Take control**, check the screen and send one line. **Enter** is a separate action. Keep the sharing panel open. Choosing **Stop sharing**, closing Settings, switching to another settings page or searching settings ends the connection without ending the terminal.
 
 Each invitation lasts two minutes and accepts one device once. Reopen sharing to reconnect. If you leave the phone on the session list for 30 seconds without a request, the connection can time out. The listener binds to the selected private IPv4 address on a temporary port. If you cannot connect, check that the devices can talk to each other on that Wi-Fi, that you selected the right network and that the host firewall allows the connection. Guest networks often isolate clients.
 
-This is a restricted text viewer. It does not create sessions, manage files, reproduce the full terminal grid or provide structured Chat. Use SSH below for full remote tabs or unattended access. Closing the panel while sharing stops the helper. A disconnect can leave the last input outcome unknown. Check the original screen before typing again.
+This is a restricted text viewer. It does not create sessions, manage files, reproduce the full terminal grid or provide structured Chat. Use SSH below for full remote tabs or unattended access. Closing or leaving the panel while sharing stops the helper. A disconnect can leave the last input outcome unknown. Check the original screen before typing again.
 
 ### Use your own Cloudflare Tunnel
 
@@ -172,7 +172,7 @@ PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mo
 cargo test --locked --manifest-path pair/Cargo.toml
 ```
 
-The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that closing the host panel ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that opening another settings page on the host ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
 
 ### Check pairing on two devices
 

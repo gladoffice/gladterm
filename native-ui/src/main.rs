@@ -1,6 +1,8 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 #![deny(unsafe_code)]
 mod agents;
+mod button;
+mod capture;
 mod chat;
 mod context_menu;
 #[path = "../../shared/desktop_shell.rs"]
@@ -848,6 +850,8 @@ fn main() -> Result<()> {
         .map(|arg| arg.parse::<u64>())
         .transpose()
         .context(usage)?;
+    // Query fonts while the session connects and the GPU starts.
+    std::thread::spawn(|| std::sync::LazyLock::force(&platform::fonts::EMOJI));
     let mut project = std::env::current_dir()?;
     let mut access = Access::Control;
     let mut temporary = false;
@@ -865,8 +869,10 @@ fn main() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let preferences = theme::Preferences::load()?;
+    let mut preferences = theme::Preferences::load()?;
     i18n::set_language(preferences.language);
+    // Repeat the check in the user's language to explain any default colors.
+    let theme_error = preferences.load_themes();
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(
@@ -892,6 +898,9 @@ fn main() -> Result<()> {
             eprintln!("Cannot load bundled fonts: {e}");
         }
         cx.set_global(preferences);
+        if let Some(message) = theme_error {
+            cx.set_global(theme::LoadNotice(message));
+        }
         let bounds = saved
             .as_ref()
             .ok()

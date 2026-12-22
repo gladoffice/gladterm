@@ -7,7 +7,17 @@ import threading
 from automation import APP
 from crash import window
 from editor import clipboard
-from flow import ROOT, chat_active, click, paste, screen, terminal_active, wait, x
+from flow import (
+    ROOT,
+    capture,
+    chat_active,
+    click,
+    paste,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from managed_shell import local_agent
 from workspace import send
 
@@ -66,7 +76,11 @@ def new_chat(api, fixture, gate, edit):
     click(wait("Claude in New", native_claude) + 7, 70)
     wait("new Claude Chat", lambda: chat_active() and fixture.ready(), timeout=45)
     x("sleep", 1.3)
-    first, second, third = ("Choose a color", "Describe the sea", "Which season is next")
+    first, second, third = (
+        "Choose a color",
+        "Describe the sea",
+        "Which season is next",
+    )
     if not edit:
         gate.set()
         for text in [first, second, third]:
@@ -129,13 +143,16 @@ def exercise(api, fixture, gate, direct):
     )
     x("sleep", 1)
     wait("Send stays enabled during generation", fixture.ready)
-    paste(second)
+    # Text copied from Claude's own screen contains no-break spaces.
+    paste(second.replace(" ", "\u00a0") + "\n")
     x("sleep", 0.3, "key", "Return")
     wait(
         "Claude queued the follow-up",
         lambda: second in visible(frame()) and "Queued" in visible(frame()),
     )
     wait("Chat accepts input before Claude processes the queue", fixture.ready)
+    x("sleep", 0.8)
+    capture(f"chat-queued-{'direct' if direct else 'managed'}")
     gate.set()
     wait(
         "Claude processed the follow-up",

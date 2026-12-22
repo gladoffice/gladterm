@@ -4,10 +4,8 @@ import os
 
 from automation import APP, panes, run
 from crash import shell, window
-from editor import clipboard
 from flow import keep_sessions, wait, x
 from hosts import local_service
-from quick_select import highlighted
 from workspace import palette, send, title
 
 
@@ -29,14 +27,6 @@ def exercise(api, wid):
     wait("one row forward", lambda: frame()["offset"] == 0)
     assert "desktop" in cli("perform", "terminal.clear_scrollback", reject=True)
     assert frame()["history"] > 45
-    palette(wid, "terminal.quick_select", "Find")
-
-    wait("URLs highlighted", highlighted)
-    x("key", "Return")
-    wait("only the URL copied", lambda: clipboard() == "https://example.org/help")
-    x("key", "Escape")
-    title(wid, "Session 1")
-
     palette(wid, "pane.split_left", "Session 2")
     first = panes(pid)[0]["pane"]
     assert int(cli("get-pane-direction", "right")) == first
@@ -74,6 +64,4 @@ if __name__ == "__main__":
     keep_sessions()
     with local_service() as api, window(shell(api)["id"], cli=[APP]) as wid:
         exercise(api, wid)
-    print(
-        "Line scroll, Quick Select, split direction, cycling and safe tab closure passed."
-    )
+    print("Line scroll, split direction, cycling and safe tab closure passed.")

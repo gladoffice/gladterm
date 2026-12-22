@@ -73,7 +73,7 @@ impl Tabs {
             list,
             picker,
             ..
-        }) = &self.sessions
+        }) = &self.sessions.view
         else {
             return;
         };
@@ -113,7 +113,7 @@ impl Tabs {
     }
 
     fn run_sessions(&mut self, action: Confirm, w: &mut Window, cx: &mut Context<Self>) {
-        let Sessions { route, list, .. } = self.sessions.as_ref().unwrap();
+        let Sessions { route, list, .. } = self.sessions.view.as_ref().unwrap();
         let route = route.clone();
         let instance = list.instance.clone();
         match action {
@@ -205,11 +205,21 @@ impl Tabs {
             })
             && self.unsaved_editor(cx)
         {
-            return self.ask_save(w, cx, move |tabs, w, cx| {
-                tabs.discard_editor(cx);
-                tabs.end_sessions(route, instance, ids, w, cx);
+            return self.ask_save_and_keep(w, cx, move |tabs, w, cx| {
+                tabs.end_confirmed(route, instance, ids, w, cx);
             });
         }
+        self.end_confirmed(route, instance, ids, w, cx);
+    }
+
+    fn end_confirmed(
+        &mut self,
+        route: Route,
+        instance: String,
+        ids: Vec<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.present(Panel::Busy, w, cx);
         let commands = ids
             .into_iter()

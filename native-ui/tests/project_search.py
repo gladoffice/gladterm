@@ -72,6 +72,13 @@ class ProjectSearch(ProjectDesktop):
         conflict.write_text("tag1\n")
         with self.project_window() as wid:
             search(wid, Path.cwd(), r"tag(\d)", "alt+r")
+
+            def found():
+                keys("ctrl+shift+c")
+                return clipboard() != r"tag(\d)"
+
+            # The query must be pasted before the clipboard changes again.
+            wait("first results", found)
             keys("alt+e")
             paste(r"name_$1")
 

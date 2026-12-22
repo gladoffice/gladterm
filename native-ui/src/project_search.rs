@@ -319,7 +319,7 @@ pub(crate) fn search(
     Ok(total)
 }
 
-// Visit a nested location separately only when it is on another mount.
+// Visit a nested location separately only when its parent's search omits it.
 // One parallel walk at a time keeps the thread and buffer count independent
 // of how many folders are configured.
 fn search_folders(
@@ -351,7 +351,12 @@ fn search_folders(
             continue;
         };
         if visited.iter().any(|(path, mount): &(PathBuf, u64)| {
-            *mount == info.stx_mnt_id && root.starts_with(path)
+            *mount == info.stx_mnt_id
+                && root.starts_with(path)
+                && walk(&options, path, excluded, Some(*mount), Some(&root))
+                    .build()
+                    .flatten()
+                    .any(|entry| entry.path() == root)
         }) {
             continue;
         }
@@ -387,6 +392,38 @@ fn search_folders(
     Ok(summary)
 }
 
+// Do not descend into other mounted devices or virtual filesystems.
+// A mounted directory can still be selected explicitly as a search root.
+// With a target, list only the folders that lead to it.
+fn walk(
+    options: &Options,
+    root: &Path,
+    excluded: &[PathBuf],
+    mount: Option<u64>,
+    target: Option<&Path>,
+) -> WalkBuilder {
+    let excluded = excluded.to_owned();
+    let target = target.map(Path::to_owned);
+    let mut walk = WalkBuilder::new(root);
+    walk.standard_filters(!options.ignored)
+        .require_git(false)
+        .hidden(!options.hidden)
+        .same_file_system(true)
+        .filter_entry(move |e| {
+            let path = e.path();
+            e.file_name() != ".git"
+                && target.as_ref().is_none_or(|t| t.starts_with(path))
+                && !excluded.iter().any(|p| path.starts_with(p))
+                && mount.is_none_or(|id| {
+                    !file_index::sensitive(path)
+                        && (!e.file_type().is_some_and(|kind| kind.is_dir())
+                            || file_index::directory_info(path)
+                                .is_ok_and(|info| info.stx_mnt_id == id))
+                })
+        });
+    walk
+}
+
 fn search_folder(
     options: &Options,
     matcher: &Query,
@@ -399,7 +436,6 @@ fn search_folder(
         .then(|| Glob::new(&options.glob, options.case_sensitive))
         .transpose()?;
     let root = &options.root;
-    let excluded_paths = exclusions.to_owned();
     let mount = options
         .all_indexed
         .then(|| file_index::directory_info(root).map(|d| d.stx_mnt_id))
@@ -476,24 +512,7 @@ fn search_folder(
         }
         true
     };
-    // Do not descend into other mounted devices or virtual filesystems.
-    // A mounted directory can still be selected explicitly as a search root.
-    let walker = WalkBuilder::new(root)
-        .standard_filters(!options.ignored)
-        .require_git(false)
-        .hidden(!options.hidden)
-        .same_file_system(true)
-        .filter_entry(move |e| {
-            let path = e.path();
-            e.file_name() != ".git"
-                && !excluded_paths.iter().any(|p| path.starts_with(p))
-                && mount.is_none_or(|id| {
-                    !file_index::sensitive(path)
-                        && (!e.file_type().is_some_and(|kind| kind.is_dir())
-                            || file_index::directory_info(path)
-                                .is_ok_and(|info| info.stx_mnt_id == id))
-                })
-        })
+    let walker = walk(options, root, exclusions, mount, None)
         .threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
         .build_parallel();
 
@@ -607,7 +626,11 @@ mod tests {
             fs::create_dir_all(parent).unwrap();
             fs::write(parent.join("hit.txt"), "found one").unwrap();
         }
-        for contents in [true, false] {
+        // A folder added on its own is searched even if its parent ignores it.
+        for (contents, ignored) in [(true, false), (false, false), (true, true), (false, true)] {
+            if ignored {
+                fs::write(a.join(".ignore"), "nested/\n").unwrap();
+            }
             let options = Options {
                 query: if contents { "found" } else { "hit" }.into(),
                 contents,

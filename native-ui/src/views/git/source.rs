@@ -19,6 +19,7 @@ pub(super) struct Source {
     scroll: UniformListScrollHandle,
     committed: bool,
     writing: bool,
+    stale: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -38,6 +39,14 @@ impl Source {
             start += files.len();
         }
         self.repo = Some(Arc::new(repo));
+    }
+}
+
+impl Panel {
+    /// The changed file whose patch is open from Source Control.
+    pub(in crate::views) fn patch_path(&self) -> Option<&str> {
+        let source = self.source.as_ref()?;
+        Some(&source.repo.as_ref()?.items[source.patch?].path)
     }
 }
 
@@ -92,8 +101,12 @@ impl Views {
     }
 
     pub(super) fn open_source(&mut self, cx: &mut Context<Self>) {
-        if self.git_panel.source.is_some() {
+        if let Some(source) = &self.git_panel.source {
+            let stale = source.stale;
             self.close_source_patch(cx);
+            if stale {
+                self.refresh_git_source(cx);
+            }
             return;
         }
         self.git_panel.clear();
@@ -101,9 +114,13 @@ impl Views {
         self.git = Mode::History;
         self.page = Some(Load::Message(String::new()));
         self.git_panel.source = Some(Box::default());
-        self.git_panel
-            .draft
-            .get_or_insert_with(|| cx.new(|cx| Draft::pane_field(tr("Commit message"), cx)));
+        self.git_panel.draft.get_or_insert_with(|| {
+            cx.new(|cx| {
+                let mut field = Draft::pane_field(tr("Commit message"), cx);
+                field.keep_breaks = true;
+                field
+            })
+        });
         self.refresh_git_source(cx);
     }
 
@@ -118,6 +135,21 @@ impl Views {
         }
     }
 
+    // A saved file cannot change blame, which shows HEAD. Keep an open patch or
+    // branch list in place and reload the changes on Back.
+    pub(in crate::views) fn files_changed(&mut self, cx: &mut Context<Self>) {
+        if self.git_panel.blame.is_some() {
+            return;
+        }
+        if let Some(source) = &mut self.git_panel.source
+            && (source.patch.is_some() || source.branches.is_some())
+        {
+            source.stale = true;
+            return;
+        }
+        self.refresh_git_source(cx);
+    }
+
     pub(crate) fn refresh_git_source(&mut self, cx: &mut Context<Self>) {
         if !self.git_panel.source_open() || self.git_panel.loading.is_some() {
             return;
@@ -127,6 +159,9 @@ impl Views {
             return;
         }
         self.close_source_patch(cx);
+        if let Some(source) = &mut self.git_panel.source {
+            source.stale = false;
+        }
         let root = self.root.clone();
         let job = cx.background_spawn(async move { Repo::load(&root) });
         self.git_panel.failure = None;
@@ -451,8 +486,15 @@ impl Views {
                                     'D' | 'U' => ui.error,
                                     _ => ui.link,
                                 };
+                                let hint = if item.blocked {
+                                    let advice = tr("Use Git in the terminal for this repository.");
+                                    format!("{}\n{advice}", item.path)
+                                } else {
+                                    item.path.clone()
+                                };
                                 row.hover(move |s| s.bg(rgb(ui.hover)))
-                                    .tooltip(tip(item.path.clone()))
+                                    .tooltip(tip(hint))
+                                    .when(item.blocked, |row| row.opacity(0.5))
                                     .child(
                                         div().text_color(rgb(tone)).child(item.status.to_string()),
                                     )
@@ -463,16 +505,17 @@ impl Views {
                                             .truncate()
                                             .child(item.path.clone()),
                                     )
-                                    .when(!busy && !conflicts, |row| {
+                                    .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(stage_button(index, item.group, ui, cx))
                                     })
-                                    .when(!busy && item.group != Group::Conflicts, |row| {
-                                        row.cursor_pointer().on_click(
-                                            cx.listener(move |v, _, _, cx| {
-                                                v.source_patch(index, cx)
-                                            }),
-                                        )
-                                    })
+                                    .when(
+                                        !busy && !item.blocked && item.group != Group::Conflicts,
+                                        |row| {
+                                            row.cursor_pointer().on_click(cx.listener(
+                                                move |v, _, _, cx| v.source_patch(index, cx),
+                                            ))
+                                        },
+                                    )
                             }
                         })
                     })

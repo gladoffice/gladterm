@@ -3,7 +3,7 @@
 import json
 import os
 import subprocess as sp
-from contextlib import closing
+from contextlib import chdir, closing
 from pathlib import Path
 
 from crash import window
@@ -11,6 +11,7 @@ from flow import (
     ROOT,
     Connection,
     child_window,
+    click,
     drag_to_new_window,
     keep_sessions,
     visible_windows,
@@ -248,14 +249,15 @@ def exercise(api, wid):
         assert active["pane"] == original
         title(wid, f"Session {active['session']}")
 
-    # A Chat action must report a failed launch to the caller and leave the
-    # original shell usable when its recorded directory no longer exists.
+    # Renaming the project directory must not stop a Chat action from opening
+    # beside the shell, and that shell must stay usable.
     cli("activate-pane", "--pane-id", left)
     project.rename(HOME / "Moved")
-    assert "working directory" in cli("perform", "chat.claude", reject=True)
+    assert int(cli("perform", "chat.claude")) in {p["pane"] for p in panes(pid)}
+    cli("activate-pane", "--pane-id", left)
     title(wid, "Session 2 · Private build")
     send("echo $((7*11))")
-    wait("shell after failed Chat launch", lambda: "\n77\n" in visible(frame(2)))
+    wait("shell after the Chat launch", lambda: "\n77\n" in visible(frame(2)))
 
     cli("activate-pane", "--pane-id", first["pane"])
     title(wid, "Session 1")
@@ -349,12 +351,39 @@ def detached_workspace(api):
         wait("last window releases its endpoint", lambda: not socket.exists())
 
 
+def dialog_keeps_the_keyboard(api):
+    folder = HOME / "names"
+    folder.mkdir()
+    sid = api.call("spawn", argv=BASH, cwd=str(folder), cols=80, rows=24)["id"]
+
+    def frame():
+        return api.call("poll", id=sid, after=0, wait=0)
+
+    # Files opens the folder that started the desktop.
+    with chdir(folder), window(sid, cli=[APP]) as wid:
+        title(wid, f"Session {sid}")
+        wait("shell prompt", lambda: "bracketed" in frame()["modes"])
+        pid = int(x("getwindowpid", wid))
+        (pane,) = panes(pid)
+        columns = frame()["cols"]
+        x("key", "ctrl+shift+b")
+        wait("Files beside the shell", lambda: frame()["cols"] < columns)
+        click(175, 103)  # Create
+        x("key", "Down", "Return", "sleep", 0.3)  # New file
+        x("type", "ab")
+        target = ("cli", "--window", pid)
+        run(*target, "activate-pane", "--pane-id", pane["pane"], reject=True)
+        x("type", "cd")
+        x("key", "Return")
+        wait("file named in the dialog", (folder / "abcd").is_file)
+        assert "cd" not in visible(frame())
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     keep_sessions()
-    # Reach the missing-directory error even on machines without Claude.
-    # The executable should never start because chdir fails first.
+    # The Chat action needs an executable named claude. Never start a real one.
     (HOME / "claude").symlink_to("/usr/bin/false")
     os.environ["PATH"] = f"{HOME}:{ROOT}/target/x11/usr/bin:/usr/bin:/bin"
     control = HOME / f"gladterm-{os.getuid()}/control"
@@ -378,6 +407,7 @@ if __name__ == "__main__":
                 exercise(api, first_window)
                 reattach_after_detach(api)
                 detached_workspace(api)
+                dialog_keeps_the_keyboard(api)
             print("CLI, Lua, MCP permissions and detached window routing passed")
         finally:
             daemon.terminate()

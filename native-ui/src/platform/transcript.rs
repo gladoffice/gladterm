@@ -1,6 +1,7 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
 use super::{files::open_no_follow, log::Revision};
+use crate::worker::summary;
 use anyhow::{Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
@@ -107,6 +108,100 @@ impl QueueBookmark {
     }
 }
 
+/// Prompts Claude holds until it can read them, in the order it lists them.
+#[derive(Default)]
+pub(crate) struct Queue {
+    log: PathBuf,
+    offset: u64,
+    items: Vec<String>,
+}
+
+impl Queue {
+    /// Return the list only when it changed.
+    pub fn poll(&mut self, group: u32) -> Option<Vec<String>> {
+        let before = self.visible();
+        match Claude::locate(group) {
+            Some(claude) => {
+                if self.log != claude.log {
+                    *self = Self {
+                        log: claude.log,
+                        ..Default::default()
+                    };
+                }
+                // Another process may be writing the last line. Try it later.
+                let _ = self.read();
+                if claude.status == "idle" {
+                    self.items.clear();
+                }
+            }
+            None => self.items.clear(),
+        }
+        let after = self.visible();
+        (before != after).then_some(after)
+    }
+
+    // Agents and background tasks report through the same queue.
+    fn visible(&self) -> Vec<String> {
+        const INTERNAL: [&str; 3] = [
+            "<task-notification",
+            "<agent-message",
+            "<cross-session-message",
+        ];
+        self.items
+            .iter()
+            .filter(|s| !s.trim().is_empty() && !INTERNAL.iter().any(|tag| s.starts_with(tag)))
+            .cloned()
+            .collect()
+    }
+
+    fn read(&mut self) -> Result<()> {
+        let mut file = open_no_follow(&self.log)?;
+        let info = file.metadata()?;
+        ensure!(info.is_file());
+        if info.len() < self.offset {
+            self.offset = 0;
+            self.items.clear();
+        }
+        let start = self.offset.max(info.len().saturating_sub(4 * 1024 * 1024));
+        file.seek(SeekFrom::Start(start))?;
+        let mut reader = BufReader::new(file.take(info.len() - start));
+        if start > self.offset {
+            self.offset = start + reader.skip_until(b'\n')? as u64;
+        }
+        let mut line = Vec::new();
+        while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
+            self.offset += line.len() as u64;
+            // Tool results can be large. Parse only the rows needed here.
+            if std::str::from_utf8(&line).is_ok_and(|s| s.contains("\"queue-operation\""))
+                && let Ok(row) = serde_json::from_slice::<serde_json::Value>(&line)
+                && row["type"] == "queue-operation"
+            {
+                self.apply(
+                    row["operation"].as_str().unwrap_or_default(),
+                    row["content"].as_str(),
+                );
+            }
+            line.clear();
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, operation: &str, text: Option<&str>) {
+        let found = text.and_then(|text| self.items.iter().position(|item| item == text));
+        match operation {
+            "enqueue" => self.items.push(text.unwrap_or_default().to_owned()),
+            "dequeue" if !self.items.is_empty() => {
+                self.items.remove(0);
+            }
+            "remove" | "popAll" if found.is_some() => {
+                self.items.remove(found.unwrap());
+            }
+            "popAll" => self.items.clear(),
+            _ => {}
+        }
+    }
+}
+
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
         let home = env::var_os("CLAUDE_CONFIG_DIR")
@@ -167,9 +262,9 @@ impl Claude {
         self.status == "busy" && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
-    pub fn events(&self, offset: &mut u64) -> Result<(Vec<Event>, Option<String>)> {
+    pub fn events(&self, offset: &mut u64) -> Result<(Vec<Event>, Vec<String>)> {
         let mut events = Vec::new();
-        let mut queued = None;
+        let mut queued = Vec::new();
         if let Some(revision) = self.revision {
             let mut file = open_no_follow(&self.log)?;
             let info = file.metadata()?;
@@ -193,7 +288,12 @@ impl Claude {
                 *offset += buf.len() as u64;
                 let row: serde_json::Value = serde_json::from_slice(&buf)?;
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
-                    queued = row["content"].as_str().map(str::to_owned);
+                    queued.extend(row["content"].as_str().map(str::to_owned));
+                } else if let Some(text) = summary::text(&row) {
+                    events.push(Event::Message {
+                        id: format!("{}{offset}", summary::ID),
+                        text,
+                    });
                 } else if let Some(event) = message(&row, *offset) {
                     events.push(event);
                 }
@@ -261,6 +361,58 @@ pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> 
 mod tests {
     use super::*;
     use std::{fs::File, io::Write};
+
+    #[test]
+    fn queue_follows_every_operation_and_hides_internal_messages() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let mut queue = Queue {
+            log,
+            ..Default::default()
+        };
+        let mut step = |operation: &str, content: Option<&str>| {
+            let row = serde_json::json!({"type":"queue-operation","operation":operation,
+                "content":content});
+            writeln!(file, "{row}").unwrap();
+            queue.read().unwrap();
+            queue.visible()
+        };
+        assert_eq!(step("enqueue", Some("one")), ["one"]);
+        assert_eq!(
+            step("enqueue", Some("<task-notification>x</task-notification>")),
+            ["one"]
+        );
+        assert_eq!(step("enqueue", Some("two")), ["one", "two"]);
+        assert_eq!(step("dequeue", None), ["two"]);
+        assert_eq!(step("enqueue", Some("two")), ["two", "two"]);
+        assert_eq!(step("remove", Some("two")), ["two"]);
+        assert_eq!(step("remove", Some("unknown")), ["two"]);
+        assert!(step("popAll", Some("two")).is_empty());
+    }
+
+    #[test]
+    fn one_read_reports_every_queued_prompt() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let queue = ["mine", "<task-notification>x</task-notification>"];
+        for text in queue {
+            let row = serde_json::json!({"type":"queue-operation","operation":"enqueue",
+                "content":text});
+            writeln!(file, "{row}").unwrap();
+        }
+        let stamp = Revision::new(&file.metadata().unwrap());
+        let claude = Claude {
+            session: log.clone(),
+            stamp,
+            log,
+            revision: Some(stamp),
+            status: "busy".into(),
+        };
+        let (_, queued) = claude.events(&mut 0).unwrap();
+        assert_eq!(queued, queue);
+    }
 
     #[test]
     fn only_a_matching_withdrawal_after_the_local_submission_counts() {

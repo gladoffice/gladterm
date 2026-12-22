@@ -55,15 +55,13 @@ impl SettingsWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        {
-            let p = &mut self.editor;
-            p.languages = None;
-            if let Some(lang) = chosen {
-                p.options.language = lang;
-            }
-            w.focus(&self.focus, cx);
-            cx.notify();
+        let p = &mut self.editor;
+        p.languages = None;
+        if let Some(lang) = chosen {
+            p.options.language = lang;
         }
+        w.focus(&self.focus, cx);
+        cx.notify();
     }
 
     pub(super) fn language_key(

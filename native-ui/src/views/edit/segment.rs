@@ -12,10 +12,10 @@ use crate::{
     views::{browser::tool_icon, editor_views, filename, tip},
 };
 use gpui::{
-    Context, Div, HitboxBehavior, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, canvas,
-    div, prelude::*, px, relative, rgb,
+    Context, Div, HitboxBehavior, KeyDownEvent, ListOffset, Modifiers, MouseButton, MouseDownEvent,
+    canvas, div, prelude::*, px, relative, rgb,
 };
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 #[derive(Clone, Copy)]
 pub(super) enum Target {
@@ -184,7 +184,7 @@ impl Edit {
     pub(super) fn replace_segment(
         &mut self,
         name: &str,
-        location: Option<(usize, usize)>,
+        place: Option<(usize, usize, Option<ListOffset>)>,
         cx: &mut Context<Views>,
     ) {
         self.dismiss_popups();
@@ -199,12 +199,25 @@ impl Edit {
             if language.is_some() {
                 draft.set_code_language(language, cx);
             }
-            if let Some((line, column)) = location {
+            if let Some((line, column, top)) = place {
                 draft.jump_to_location(line, column, cx);
+                draft.restore_top(top);
             }
         });
         self.revision = 0;
     }
+}
+
+/// A peer can hold a private composition that this view does not know about.
+pub(super) fn peer_editing(path: &Path, cx: &Context<Views>) -> bool {
+    editor_views(cx)
+        .into_iter()
+        .filter(|v| v.entity_id() != cx.entity_id())
+        .any(|v| {
+            v.read(cx)
+                .document_at(path)
+                .is_some_and(|e| e.protected(cx))
+        })
 }
 
 impl Views {
@@ -248,15 +261,7 @@ impl Views {
                 if !Arc::ptr_eq(&edit.document.original.borrow(), &original) {
                     return;
                 }
-                let peer_editing = editor_views(cx)
-                    .into_iter()
-                    .filter(|v| v.entity_id() != cx.entity_id())
-                    .any(|v| {
-                        v.read(cx)
-                            .document_at(&path)
-                            .is_some_and(|e| e.protected(cx))
-                    });
-                if edit.protected(cx) || peer_editing {
+                if edit.protected(cx) || peer_editing(&path, cx) {
                     edit.error = Some(tr("Save or discard your edits first.").into());
                     return;
                 }

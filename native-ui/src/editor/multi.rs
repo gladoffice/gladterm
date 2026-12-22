@@ -11,7 +11,7 @@ pub(super) enum Batch<'a> {
 }
 
 impl Buffer {
-    fn sorted_selections(&self) -> Vec<Range<usize>> {
+    pub(super) fn sorted_selections(&self) -> Vec<Range<usize>> {
         let mut ranges = self.extra.clone();
         let primary = self.selection();
         ranges.insert(ranges.partition_point(|r| r.start < primary.start), primary);
@@ -98,8 +98,10 @@ impl Buffer {
                     ""
                 }
             };
-            // Adjacent cursors may delete the same grapheme. Consume it once.
+            // Cursors may delete the same grapheme, or one around a selection.
+            // Consume it once.
             range.start = range.start.max(consumed);
+            range.end = range.end.max(range.start);
             consumed = range.end;
             let start = tree.byte_len() - (self.text.len() - range.start);
             if range.len() != insert.len() || self.text.file().byte_slice(range.clone()) != insert {
@@ -221,5 +223,19 @@ mod tests {
         assert_eq!(b.text.file(), "猫");
         assert!(b.extra.is_empty());
         assert_eq!(b.head, 0);
+    }
+
+    #[test]
+    fn deleting_a_grapheme_around_another_selection_consumes_both() {
+        let family = "👨\u{200d}👩\u{200d}👧";
+        let mut b = file(&format!("{family}!"));
+        b.set_selection(7..11);
+        assert_eq!(&*b.text.slice(b.selection()), "👩");
+        b.toggle_cursor(0);
+        b.batch(Batch::Delete { forward: true }, false);
+        assert_eq!(b.text.file(), "!");
+        assert!(b.extra.is_empty());
+        assert!(b.undo());
+        assert_eq!(b.text.file().to_string(), format!("{family}!"));
     }
 }

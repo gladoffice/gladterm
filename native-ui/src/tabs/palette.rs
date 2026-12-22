@@ -328,7 +328,7 @@ impl Palette {
     }
 
     fn searches_replies(&self, cmd: Cmd) -> bool {
-        self.chat_commands && matches!(cmd, Cmd::Find | Cmd::QuickSelect)
+        self.chat_commands && cmd == Cmd::Find
     }
 
     fn labels(&self, spec: &Spec) -> (&'static str, &'static str) {

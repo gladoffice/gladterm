@@ -8,10 +8,30 @@ use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
 use queue::Sent;
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+/// How long one press of Send keeps looking for a quiet moment.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
 use crate::worker::{Live, acp, profile::Detector};
+
+pub(crate) const PROMPT_CHANGED: &str =
+    "Draft or session changed. Check the message and send again.";
+
+// These refusals all come before the first byte reaches the program. Any other
+// failure leaves delivery unknown and must never be tried again.
+fn refused_before_writing(reason: &str) -> bool {
+    [
+        PROMPT_CHANGED,
+        "Conversation changed. Check the latest message before sending.",
+        "screen changed; review the new frame before pasting",
+    ]
+    .contains(&reason)
+}
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Blocker {
@@ -31,13 +51,10 @@ impl Blocker {
 }
 
 impl Harness {
-    pub(crate) fn same_claude_prompt(a: &Frame, b: &Frame) -> bool {
-        a.inline == b.inline
-            && a.cols == b.cols
-            && a.rows == b.rows
-            && a.modes == b.modes
-            && Self::Claude.same_surface(a, b)
-            && claude_prompt(b).is_some()
+    /// The original program shows an empty prompt that takes typed text now.
+    /// A dialog or a draft replaces it, whatever the event log says.
+    pub(crate) fn accepts_prompt(self, frame: &Frame) -> bool {
+        self.prompt_blocker(frame).is_none()
     }
 
     fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
@@ -369,11 +386,8 @@ impl Profile {
             };
         }
         let multiline = matches!(self.detector, Detector::Native(_));
-        if trimmed.starts_with(['!', '/']) {
-            if !multiline || !text.starts_with(['!', '/']) {
-                return Err("Use F6 to run commands in the original terminal.");
-            }
-            return chat_view::check_paste(text, false);
+        if trimmed.starts_with(['!', '/']) && (!multiline || !text.starts_with(['!', '/'])) {
+            return Err("Use F6 to run commands in the original terminal.");
         }
         if !multiline && text.contains('\n') {
             return Err("This adapter sends one line at a time. Use F6 for multiline input.");
@@ -438,6 +452,8 @@ pub(crate) struct Chat {
     pub original: chat_view::OriginalPrompt,
     pub sending: bool,
     pub starting: Option<Task<()>>,
+    /// A request was just logged. Its dialog may not be on screen yet.
+    asking: Option<Task<()>>,
     /// The user asked this agent to exit.
     pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
@@ -487,6 +503,7 @@ impl Chat {
             original: Default::default(),
             sending: false,
             starting: None,
+            asking: None,
             exiting: false,
             sent: VecDeque::new(),
             pending: None,
@@ -503,6 +520,22 @@ impl Chat {
             monospace: false,
             side: false,
         }
+    }
+
+    /// The log settles a request only when its whole tool batch ends, long after
+    /// the answer. Claude replaces its prompt with the dialog, so an empty live
+    /// prompt shows that nothing is waiting for the user.
+    pub fn permission_blocks(&self, frame: &Frame) -> bool {
+        let answered = matches!(self.harness.detector, Detector::Native(Harness::Claude))
+            && self.asking.is_none()
+            && Harness::Claude.accepts_prompt(frame);
+        self.state.permission && !answered
+    }
+
+    /// The task belongs to the window that sent the message, so its page must
+    /// stay there until the reply arrives.
+    pub fn awaiting_reply(&self) -> bool {
+        self.pending.is_some()
     }
 
     pub fn leave_pty_chat(&mut self) {
@@ -622,7 +655,7 @@ impl Client {
             let mut seq = self.frame.seq;
             chat.starting = Some(cx.spawn(async move |this, cx| {
                 loop {
-                    async_io::Timer::after(std::time::Duration::from_millis(180)).await;
+                    async_io::Timer::after(Duration::from_millis(180)).await;
                     let waiting = this.update(cx, |this, cx| {
                         if this.in_chat() && this.frame.seq != seq {
                             seq = this.frame.seq;
@@ -649,6 +682,15 @@ impl Client {
                 chat.sending = false;
             }
         }
+        if state.asked {
+            chat.asking = Some(cx.spawn(async move |this, cx| {
+                async_io::Timer::after(Duration::from_secs(1)).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.chat.as_mut().unwrap().asking = None;
+                    cx.notify();
+                });
+            }));
+        }
         chat.state = state;
         // Direct transcripts already contain the user's text. On reload,
         // a different slice of history can reuse the same prompt numbers.
@@ -661,17 +703,35 @@ impl Client {
     // Direct Claude writes the user record only when it processes the queue.
     // An exact live enqueue already confirms delivery, but does not reserve
     // a prompt number because the user can still edit the queued text.
-    pub(super) fn confirm_queued(&mut self, text: &str, cx: &mut Context<Self>) {
+    pub(super) fn confirm_queued(&mut self, queued: &[String], cx: &mut Context<Self>) {
         if let Some(chat) = &mut self.chat
             && chat.sending
             && chat.pending.is_none()
-            && chat.sent.back().is_some_and(|s| s.text == text)
+            && let Some(sent) = chat.sent.pop_back_if(|s| queued.contains(&s.text))
         {
-            chat.sent.pop_back();
             chat.sending = false;
-            self.conversation.clear_sent_draft(text, cx);
+            self.conversation.clear_sent_draft(&sent.text, cx);
             self.status("Sent   ·   F6   Original terminal", cx);
         }
+    }
+
+    pub(super) fn receive_queue(&mut self, items: Vec<String>, cx: &mut Context<Self>) {
+        // An exact entry in Claude's own queue confirms delivery. A managed
+        // session also logs the submission, which places it in the transcript.
+        let managed = self.direct_group().is_none();
+        if managed
+            && let Some(chat) = &mut self.chat
+            && chat.sending
+            && chat.pending.is_none()
+            && let Some(sent) = chat.sent.back()
+            && items.contains(&sent.text)
+        {
+            chat.sending = false;
+            self.conversation.clear_sent_draft(&sent.text, cx);
+            self.status("Sent   ·   F6   Original terminal", cx);
+        }
+        self.conversation.set_queue(items, managed);
+        cx.notify();
     }
 
     fn finish_send(&mut self, cx: &mut Context<Self>) {
@@ -720,7 +780,7 @@ impl Client {
             "Read-only. Reattach with control to send messages."
         } else if chat.harness.is_acp() && chat.state.permission {
             "Review the tool request above."
-        } else if chat.state.permission {
+        } else if chat.permission_blocks(&self.frame) {
             "F6: review the permission request."
         } else if chat.harness.draft_only() {
             return chat.harness.prompt_blocker(&self.frame);
@@ -767,7 +827,7 @@ impl Client {
         if !self.active || self.handoff.is_some() || !window.is_window_active() {
             return;
         }
-        let text = match self.conversation.editable_text(cx) {
+        let draft = match self.conversation.editable_text(cx) {
             Ok(s) if s.trim().is_empty() => return self.status("Write a message first.", cx),
             Ok(s) => s.to_owned(),
             Err(e) => return self.status(e, cx),
@@ -776,8 +836,20 @@ impl Client {
             return self.status(reason.message(), cx);
         }
         let harness = &self.chat.as_ref().unwrap().harness;
+        // ACP carries any text. A terminal prompt only accepts printable text.
+        let text = if harness.is_acp() {
+            draft.clone()
+        } else {
+            chat_view::clean_paste(&draft)
+        };
         if let Err(e) = harness.check_draft(&text) {
             return self.status(e, cx);
+        }
+        if text != draft && !self.conversation.transformed(&draft, text.clone(), cx) {
+            return self.status(
+                "Draft or session changed. Check the message and send again.",
+                cx,
+            );
         }
         let native = matches!(harness.detector, Detector::Native(_));
         let intent = if complete {
@@ -802,11 +874,7 @@ impl Client {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
-            let frame = self.frame.clone();
-            let follow_up = intent == Intent::Message
-                && matches!(harness.detector, Detector::Native(Harness::Claude))
-                && !self.chat.as_ref().unwrap().state.idle;
-            let expected = revision.clone();
+            let seen = (!native).then(|| (revision.clone(), self.frame.seq));
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
@@ -818,10 +886,10 @@ impl Client {
                     };
                     *checking = None;
                     cx.notify();
-                    if *review != Some(expected)
-                        || frame.seq != this.frame.seq
-                            && !(follow_up && Harness::same_claude_prompt(&frame, &this.frame))
-                        || this.send_blocker().is_some()
+                    // Native prompts are checked again right before the write.
+                    if seen.is_some_and(|(revision, seq)| {
+                        *review != Some(revision) || seq != this.frame.seq
+                    }) || this.send_blocker().is_some()
                         || !this.active
                         || !w.is_window_active()
                         || this.handoff.is_some()
@@ -852,13 +920,51 @@ impl Client {
                                 );
                             }
                         }
-                        Ok(Ok(_)) => this.write_message(text, intent, w, cx),
+                        Ok(Ok(_)) => this.write_message(text, intent, Instant::now() + PATIENCE, w, cx),
                     }
                 });
             }));
             return self.status("Checking message…", cx);
         }
-        self.write_message(text, intent, window, cx);
+        self.write_message(text, intent, Instant::now() + PATIENCE, window, cx);
+    }
+
+    // A busy program repaints between the check and the write. The service then
+    // refuses the write before any byte is sent, so checking everything again
+    // cannot send a message twice.
+    fn send_again(
+        &mut self,
+        text: String,
+        intent: Intent,
+        until: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if Instant::now() >= until {
+            return self.status(PROMPT_CHANGED, cx);
+        }
+        let chat = self.chat.as_mut().unwrap();
+        chat.sending = true;
+        chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
+            async_io::Timer::after(Duration::from_millis(60)).await;
+            let _ = this.update_in(cx, |this, w, cx| {
+                let chat = this.chat.as_mut().unwrap();
+                chat.pending = None;
+                chat.sending = false;
+                cx.notify();
+                if !this.active
+                    || !w.is_window_active()
+                    || this.handoff.is_some()
+                    || this.conversation.editable_text(cx) != Ok(&text)
+                {
+                    this.status(PROMPT_CHANGED, cx);
+                } else if let Some(reason) = this.send_blocker() {
+                    this.status(reason.message(), cx);
+                } else {
+                    this.write_message(text, intent, until, w, cx);
+                }
+            });
+        }));
     }
 
     pub(crate) fn acp_command(
@@ -1026,6 +1132,7 @@ impl Client {
         &mut self,
         text: String,
         intent: Intent,
+        until: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1037,7 +1144,17 @@ impl Client {
         else {
             return;
         };
-        if self.review_changed(revision) {
+        let native = match self.chat.as_ref().unwrap().harness.detector {
+            Detector::Native(h) => Some(h),
+            _ => None,
+        };
+        // The write itself samples a native prompt. Only the event log, which
+        // announces permission requests, has to be read up to its end.
+        if native.is_some() {
+            if matches!(revision, Review::Log(_)) && self.review_changed(revision) {
+                return self.send_again(text, intent, until, window, cx);
+            }
+        } else if self.review_changed(revision) {
             return self.status(
                 "Conversation changed. Check the latest message before sending.",
                 cx,
@@ -1072,9 +1189,9 @@ impl Client {
         } else {
             None
         };
-        let write = if follow_up {
+        let write = if let Some(harness) = native {
             self.view
-                .claude_follow_up(data, target.clone(), &self.frame, revision.clone())
+                .prompt(data, target.clone(), harness, &self.frame, revision.clone())
         } else {
             self.write_prompt(data, target, revision)
         };
@@ -1114,9 +1231,14 @@ impl Client {
         chat.sending = true;
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            let _ = this.update_in(cx, |this, w, cx| {
                 this.unconfirmed |= received.is_err();
                 let chat = this.chat.as_mut().unwrap();
+                if matches!(&received, Ok(Err(reason)) if refused_before_writing(reason)) {
+                    chat.pending = None;
+                    chat.sending = false;
+                    return this.send_again(text, intent, until, w, cx);
+                }
                 if viewport && matches!(received,Ok(Ok(_))) {
                     // With no event channel we can confirm only the guarded
                     // write, never that the CLI has accepted a model turn.
@@ -1287,6 +1409,7 @@ mod tests {
             rows: 4,
             offset: 0,
             history: 0,
+            evicted: 0,
             cursor: Some((2, 1)),
             modes: vec!["bracketed".into()],
             exit: None,
@@ -1362,19 +1485,42 @@ mod tests {
     }
 
     #[test]
-    fn commands_require_a_single_native_line_and_model_control_is_not_an_acp_prompt() {
+    fn an_answered_request_stops_blocking_once_the_prompt_returns() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        chat.state.permission = true;
+        let prompt = idle();
+        let mut dialog = idle();
+        dialog.lines[1] = vec![].into();
+        assert!(!chat.permission_blocks(&prompt));
+        assert!(chat.permission_blocks(&dialog));
+        // The log can announce a request before its dialog is painted.
+        chat.asking = Some(Task::ready(()));
+        assert!(chat.permission_blocks(&prompt));
+        let mut codex = Chat::new("codex", None).unwrap();
+        codex.state.permission = true;
+        assert!(codex.permission_blocks(&prompt));
+    }
+
+    #[test]
+    fn only_refusals_before_the_write_are_checked_again() {
+        assert!(refused_before_writing(PROMPT_CHANGED));
+        for reason in [
+            "Delivery unknown. Check the terminal before continuing.",
+            "Foreground application changed. Reopen Chat and check the prompt.",
+            "Broken pipe (os error 32)",
+        ] {
+            assert!(!refused_before_writing(reason));
+        }
+    }
+
+    #[test]
+    fn commands_start_the_draft_and_model_control_is_not_an_acp_prompt() {
         for h in [Harness::Claude, Harness::Codex] {
             let native = Profile::native(h);
-            for command in ["/model", "!echo hello", "/help 合集"] {
+            for command in ["/model", "!echo hello", "/help 合集", "/plan\nfirst step"] {
                 assert!(native.check_draft(command).is_ok());
             }
-            for bad in [
-                " /model",
-                "  !echo hello",
-                "!echo ok\necho next",
-                "/model\n",
-                "/help\r",
-            ] {
+            for bad in [" /model", "  !echo hello", "/model\n", "/help\r"] {
                 assert!(native.check_draft(bad).is_err());
             }
             assert!(native.check_draft("message\n/normal text").is_ok());

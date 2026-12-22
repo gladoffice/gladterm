@@ -44,10 +44,12 @@ impl Inspection {
         result.unwrap_or_else(|e| Self::Description(format!("{mime} · {e}")))
     }
 
-    pub(super) fn label(&self) -> &'static str {
+    /// A description belongs under the bytes, so it is not a mode of its own.
+    pub(super) fn mode(&self) -> Option<(&'static str, Div)> {
         match self {
-            Self::Image(_) => "Image",
-            _ => "Preview",
+            Self::Image(_) => Some(("Image", crate::icon!("image", 16.))),
+            Self::Media { .. } | Self::Archive(_) => Some(("Preview", crate::icon!("eye", 16.))),
+            Self::Description(_) => None,
         }
     }
 

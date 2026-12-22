@@ -2,9 +2,10 @@
 
 import os
 import shutil
+import signal
 import subprocess as sp
 import unittest
-from contextlib import contextmanager
+from contextlib import chdir, contextmanager
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -146,6 +147,11 @@ def count(color, bounds):
     return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
 
 
+def highlighted():
+    """Whether the search panel marks a match."""
+    return count((101, 80, 43), (40, 100, 905, 740)) > 250
+
+
 def _mode_active(button, other, left, top):
     image = ImageGrab.grab(
         xdisplay=os.environ["DISPLAY"],
@@ -178,9 +184,7 @@ def terminal_active(left=0, top=0):
     # Take control and Copy draft can occupy the same space as the pink
     # Reconnect label while the original screen remains visible.
     actions = bar.crop((708, 0, 811, 21)).getcolors(4096)
-    reconnect = sum(
-        n for n, (r, g, b) in actions if r > 200 and r - g > 60 and b > g
-    )
+    reconnect = sum(n for n, (r, g, b) in actions if r > 200 and r - g > 60 and b > g)
     return (
         sum(n for n, rgb in logo if rgb == (14, 165, 233)) > 100
         and reconnect < 5
@@ -284,3 +288,66 @@ class Desktop(unittest.TestCase):
 def paste(text):
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
     x("key", "ctrl+v")
+
+
+class PasteReview(Desktop):
+    def test_output_during_review_cancels_the_paste_and_the_following_enter(self):
+        # These modules import this one, so load them only when it runs as a test.
+        from crash import window
+        from file_browser import choose, file_visible
+        from hosts import local_service
+
+        from tests.test_daemon import visible
+
+        trigger = self.output_trigger()
+        project = Path.home() / "project"
+        (project / "src").mkdir(parents=True)
+        script = (
+            r"(while read go; do printf '\nbackground update %s\n' $go; done "
+            '< "$HOME/trigger") & exec bash --noprofile --norc -i'
+        )
+        cli = [CLI[0], "open", "--", "sh", "-ec", script]
+        with chdir(project), local_service() as api, window(cli=cli) as wid:
+
+            def raw():
+                return visible(api.call("poll", id=1, after=0, wait=0))
+
+            title(wid, "Session 1")
+            x("type", "echo $((8+9))")
+            wait("pending command", lambda: "$ echo $((8+9))" in raw())
+            x("key", "ctrl+shift+b")
+            wait("project tree", lambda: file_visible(0))
+
+            def open_review():
+                choose(0, "cd", folder=True)
+                wait("review", review)
+
+            open_review()
+            os.write(trigger, b"1\n")
+            wait("output during review", lambda: "background update 1" in raw())
+            wait("review canceled by output", lambda: not review())
+            click(370, 340)  # Resume typing in the terminal.
+            sleep(0.3)
+
+            # Now confirm and press Return before the window can show the output.
+            open_review()
+            app = int(x("getwindowpid", wid))
+            os.kill(app, signal.SIGSTOP)
+            try:
+                os.write(trigger, b"2\n")
+                wait("output behind review", lambda: "background update 2" in raw())
+                confirm_paste()
+                x("key", "Return")
+            finally:
+                os.kill(app, signal.SIGCONT)
+            wait("canceled review", lambda: not review())
+            sleep(0.4)
+            self.assertNotIn("cd --", raw())
+            self.assertNotIn("\n17\n", raw())
+            click(370, 340)
+            x("key", "Return")
+            wait("explicit Return", lambda: "\n17\n" in raw())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

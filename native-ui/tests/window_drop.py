@@ -26,7 +26,7 @@ def exercise(app, api):
     x("key", "ctrl+shift+t")
     wait("two tabs", lambda: len(panes(app.pid)) == 2)
     sleep(0.3)
-    drag(243, 106, 417, 106)
+    drag(293, 106, 510, 106)  # The "New window" target follows "New tab".
     wait(
         "two desktops",
         lambda: len(json.loads(run("cli", "list-windows", "--json"))) == 2,

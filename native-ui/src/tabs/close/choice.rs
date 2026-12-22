@@ -464,8 +464,7 @@ impl Tabs {
             } else {
                 tr(label).to_owned()
             };
-            picker::control(ui, label)
-                .aria_label(text.clone())
+            picker::control(ui, label, text.clone())
                 .child(text)
                 .border_2()
                 .border_color(if choice.focus == action {

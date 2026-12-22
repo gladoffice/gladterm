@@ -20,14 +20,24 @@ use std::{
 
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_DECODED: u64 = 128 * 1024 * 1024;
+const MAX_SIDE: u32 = 8192;
 
 #[derive(Debug)]
 pub(crate) struct Picture(Result<(Arc<RenderImage>, String), Failure>);
 
 #[derive(Debug)]
-enum Failure {
+pub(super) enum Failure {
     TooLarge,
     Invalid,
+}
+
+impl Failure {
+    pub(super) fn message(&self) -> &'static str {
+        match self {
+            Self::TooLarge => tr("Image too large. Open a smaller image or inspect the source."),
+            Self::Invalid => tr("Cannot decode this image. Check the source or open another file."),
+        }
+    }
 }
 
 impl From<ImageError> for Failure {
@@ -46,6 +56,8 @@ pub(super) struct Viewport {
     pub(super) scroll: ScrollHandle,
     pub(super) archive: gpui::UniformListScrollHandle,
     pub(super) page_field: Option<gpui::Entity<crate::chat_view::Draft>>,
+    /// Where a Markdown preview was, as an offset in its source.
+    pub(super) markdown: usize,
     step: usize,
 }
 
@@ -56,6 +68,7 @@ impl Default for Viewport {
             step: 1,
             archive: Default::default(),
             page_field: None,
+            markdown: 0,
         }
     }
 }
@@ -90,18 +103,10 @@ impl Picture {
         let (image, label) = match &self.0 {
             Ok(data) => data,
             Err(error) => {
-                let message = match error {
-                    Failure::TooLarge => {
-                        tr("Image too large. Open a smaller image or inspect the source.")
-                    }
-                    Failure::Invalid => {
-                        tr("Cannot decode this image. Check the source or open another file.")
-                    }
-                };
                 return div()
                     .p_3()
                     .whitespace_normal()
-                    .child(message)
+                    .child(error.message())
                     .into_any_element();
             }
         };
@@ -284,19 +289,36 @@ fn decode(bytes: &[u8]) -> Result<(Arc<RenderImage>, String), Failure> {
         label.push_str("  ·  ");
         label.push_str(&msg("{} frames", &[&frames.len()]));
     }
-    // RenderImage expects straight-alpha BGRA, including SVG output.
-    for frame in &mut frames {
+    swap_channels(&mut frames);
+    Ok((Arc::new(RenderImage::new(frames)), label))
+}
+
+/// Whether the viewer can show this picture, judged by its header.
+pub(crate) fn fits(path: &std::path::Path) -> bool {
+    path.metadata().is_ok_and(|info| info.len() <= MAX_FILE)
+        && image::image_dimensions(path).is_ok_and(|(width, height)| {
+            width.max(height) <= MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= MAX_DECODED
+        })
+}
+
+/// RenderImage expects straight-alpha BGRA, including SVG output.
+pub(crate) fn swap_channels(frames: &mut [Frame]) {
+    for frame in frames {
         for pixel in frame.buffer_mut().pixels_mut() {
             pixel.0.swap(0, 2);
         }
     }
-    Ok((Arc::new(RenderImage::new(frames)), label))
+}
+
+/// Decode a raster image, or nothing if the bytes are not one.
+pub(super) fn frames(bytes: &[u8]) -> Option<Result<Vec<Frame>, Failure>> {
+    raster_format(bytes).map(|format| raster(bytes, format))
 }
 
 fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
     let mut limits = Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_DECODED);
 
     let input = Cursor::new(bytes);
@@ -356,7 +378,7 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Ve
     Ok(frames)
 }
 
-const SVG_LIMIT: usize = 4 * 1024 * 1024;
+pub(super) const SVG_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(super) fn from_svg(text: &crop::Rope) -> Picture {
     if text.byte_len() > SVG_LIMIT {
@@ -370,11 +392,27 @@ fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
+    let fonts = text.contains("<text").then(fonts);
+    let (frame, size) = draw(text, fonts, |size| 1536. / size.width().max(size.height()))?;
+    let label = format!("SVG  ·  {} × {}", size.width(), size.height());
+    Ok((frame, label))
+}
+
+pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
         Arc::new(db)
     });
+    FONTS.clone()
+}
+
+/// Draw an SVG at the scale chosen for its own size.
+pub(super) fn draw(
+    text: &str,
+    fonts: Option<Arc<usvg::fontdb::Database>>,
+    scale: impl FnOnce(usvg::Size) -> f32,
+) -> Result<(Frame, usvg::Size), Failure> {
     let mut options = usvg::Options {
         // Never resolve paths supplied by a project or run a second, unbounded
         // decoder for images embedded in a data URI.
@@ -384,12 +422,12 @@ fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
         },
         ..Default::default()
     };
-    if text.contains("<text") {
-        options.fontdb = FONTS.clone();
+    if let Some(fonts) = fonts {
+        options.fontdb = fonts;
     }
     let tree = usvg::Tree::from_str(text, &options).map_err(|_| Failure::Invalid)?;
     let size = tree.size();
-    let scale = 1536. / size.width().max(size.height());
+    let scale = scale(size);
     let output = size.scale_by(scale).ok_or(Failure::Invalid)?.to_int_size();
     let (w, h) = (output.width(), output.height());
     let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or(Failure::TooLarge)?;
@@ -399,8 +437,7 @@ fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
         &mut pixmap.as_mut(),
     );
     let pixels = RgbaImage::from_raw(w, h, pixmap.take_demultiplied()).ok_or(Failure::Invalid)?;
-    let label = format!("SVG  ·  {} × {}", size.width(), size.height());
-    Ok((Frame::new(pixels), label))
+    Ok((Frame::new(pixels), size))
 }
 
 #[cfg(test)]

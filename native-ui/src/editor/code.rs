@@ -5,8 +5,8 @@ use super::{Buffer, Draft};
 use crate::views::data::syntax;
 use gpui::{
     App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, Styled, StyledText,
-    Task, TextAlign, TextLayout, Window, canvas, combine_highlights, fill, font, point, px, rgb,
-    size,
+    Task, TextAlign, TextLayout, TextSystem, Window, canvas, combine_highlights, fill, font, point,
+    px, rgb, size,
 };
 use std::{ops::Range, sync::Arc, time::Duration};
 
@@ -41,42 +41,147 @@ pub(super) struct Gutter {
 
 impl Gutter {
     fn paint_changes(&self, row: usize, bounds: Bounds<Pixels>, light: bool, w: &mut Window) {
-        let changes = &self.changes;
-        if changes.is_empty() {
-            return;
-        }
-        let i = changes.partition_point(|(range, _)| range.end <= row && range.start < row);
-        let Some((lines, removed)) = changes.get(i) else {
-            return;
-        };
-        let color = match (light, *removed == 0) {
-            (true, true) => 0x188245,
-            (false, true) => 0x52c77b,
-            (true, false) => 0xb57700,
-            (false, false) => 0xe9b949,
-        };
-        if lines.contains(&row) {
-            w.paint_quad(fill(bounds, rgb(color)));
-        } else if lines.is_empty() && (lines.start == row || row == self.last) {
-            let y = if lines.start == row {
-                bounds.top()
-            } else {
-                bounds.bottom() - px(3.)
-            };
-            let tick = Bounds::new(point(bounds.left() - px(2.), y), size(px(7.), px(3.)));
-            w.paint_quad(fill(tick, rgb(if light { 0xc53538 } else { 0xf36c70 })));
+        if let Some((mark, color)) = change_mark(&self.changes, row, self.last, bounds, light) {
+            w.paint_quad(fill(mark, rgb(color)));
         }
     }
+}
+
+/// Where and in which color a line's strip shows that Git sees a change.
+fn change_mark(
+    changes: &[(Range<usize>, usize)],
+    row: usize,
+    last: usize,
+    bounds: Bounds<Pixels>,
+    light: bool,
+) -> Option<(Bounds<Pixels>, u32)> {
+    let i = changes.partition_point(|(range, _)| range.end <= row && range.start < row);
+    let (lines, removed) = changes.get(i)?;
+    let color = match (light, *removed == 0) {
+        (true, true) => 0x188245,
+        (false, true) => 0x52c77b,
+        (true, false) => 0xb57700,
+        (false, false) => 0xe9b949,
+    };
+    if lines.contains(&row) {
+        Some((bounds, color))
+    } else if lines.is_empty() && (lines.start == row || row == last) {
+        let y = if lines.start == row {
+            bounds.top()
+        } else {
+            bounds.bottom() - px(3.)
+        };
+        let tick = Bounds::new(point(bounds.left() - px(2.), y), size(px(7.), px(3.)));
+        Some((tick, if light { 0xc53538 } else { 0xf36c70 }))
+    } else {
+        None
+    }
+}
+
+/// The open file for a picture of it. The rope makes this cheap to copy.
+pub(crate) struct Snapshot {
+    pub text: crop::Rope,
+    pub language: &'static str,
+    pub gutter: Pixels,
+    /// The width of the text column in the pane, if it was painted.
+    pub column: Option<Pixels>,
+    changes: Arc<[(Range<usize>, usize)]>,
+    indent: usize,
+}
+
+impl Snapshot {
+    #[cfg(test)]
+    pub fn sample(
+        text: &str,
+        language: &'static str,
+        gutter: Pixels,
+        column: Option<Pixels>,
+    ) -> Self {
+        Self {
+            text: text.into(),
+            language,
+            gutter,
+            column,
+            changes: Arc::default(),
+            indent: 4,
+        }
+    }
+
+    /// Byte ranges to lay out one at a time, split exactly like the view.
+    pub fn blocks(&self, bytes: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
+        super::viewport::blocks(&self.text, bytes)
+    }
+
+    pub fn guides<'a>(&self, line: &'a str) -> impl Iterator<Item = usize> + 'a {
+        structure::guides(line, self.indent)
+    }
+
+    pub fn change_mark(
+        &self,
+        row: usize,
+        bounds: Bounds<Pixels>,
+        light: bool,
+    ) -> Option<(Bounds<Pixels>, u32)> {
+        let last = self.text.line_of_byte(self.text.byte_len());
+        change_mark(&self.changes, row, last, bounds, light)
+    }
+}
+
+impl Draft {
+    pub(crate) fn snapshot(&self, cx: &App) -> Snapshot {
+        let code = self.code.as_ref().unwrap();
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let font = px(crate::fonts::Face::Editor.size(prefs));
+        let family = prefs.editor_family.clone();
+        let gutter = gutter_width(self.line_count(), family, font, cx.text_system());
+        Snapshot {
+            text: self.file().clone(),
+            language: code.comment_language(),
+            gutter,
+            column: self.viewport.as_ref().and_then(|v| v.column(gutter)),
+            changes: code.changes.clone(),
+            indent: code.structure.indent,
+        }
+    }
+
+    /// The lines touched by each selection, in order and without overlaps.
+    pub(crate) fn selected_lines(&self) -> Vec<Range<usize>> {
+        let selection = self.buffer.selection();
+        selected_lines(self.file(), self.buffer.extra.iter().chain([&selection]))
+    }
+}
+
+fn selected_lines<'a>(
+    text: &crop::Rope,
+    ranges: impl Iterator<Item = &'a Range<usize>>,
+) -> Vec<Range<usize>> {
+    let mut selected: Vec<_> = ranges
+        .filter(|r| !r.is_empty())
+        .map(|r| {
+            let last = text.line_of_byte(r.end);
+            // A selection up to the start of a line does not include it.
+            let end = last + usize::from(text.byte_of_line(last) < r.end);
+            text.line_of_byte(r.start)..end
+        })
+        .collect();
+    selected.sort_unstable_by_key(|r| r.start);
+    let mut lines: Vec<Range<usize>> = Vec::new();
+    for r in selected {
+        match lines.last_mut() {
+            Some(previous) if r.start <= previous.end => previous.end = previous.end.max(r.end),
+            _ => lines.push(r),
+        }
+    }
+    lines
 }
 
 pub(super) fn gutter_width(
     lines: usize,
     family: SharedString,
     font_size: Pixels,
-    window: &Window,
+    system: &TextSystem,
 ) -> Pixels {
     let digits = (lines.ilog10() + 1).max(2);
-    let system = window.text_system();
     let digit = system
         .advance(system.resolve_font(&font(family)), font_size, '0')
         .map_or(font_size, |advance| advance.width);
@@ -359,6 +464,29 @@ impl Buffer {
         self.replace(None, &self.line_break(self.selection().start));
     }
 
+    /// The line ending of this file, taken from its first line.
+    fn newline(&self) -> Option<&'static str> {
+        let rope = self.text.file();
+        let end = rope.byte_of_line(1.min(rope.line_len()));
+        if end == 0 || rope.byte(end - 1) != b'\n' {
+            None
+        } else if end >= 2 && rope.byte(end - 2) == b'\r' {
+            Some("\r\n")
+        } else {
+            Some("\n")
+        }
+    }
+
+    /// Text from another program follows the line endings of this file.
+    pub(super) fn paste_code(&mut self, text: &str) {
+        let text = match self.newline() {
+            Some("\n") => text.replace("\r\n", "\n"),
+            Some(newline) => text.replace("\r\n", "\n").replace('\n', newline),
+            None => text.to_owned(),
+        };
+        self.replace(None, &text);
+    }
+
     pub(super) fn line_break(&self, start: usize) -> String {
         let rope = self.text.file();
         let line = rope.byte_of_line(rope.line_of_byte(start));
@@ -367,9 +495,7 @@ impl Buffer {
             .chars()
             .take_while(|c| matches!(c, ' ' | '\t'))
             .collect();
-        let end = rope.byte_of_line(1.min(rope.line_len()));
-        let crlf = end >= 2 && rope.byte(end - 2) == b'\r' && rope.byte(end - 1) == b'\n';
-        let newline = if crlf { "\r\n" } else { "\n" };
+        let newline = self.newline().unwrap_or("\n");
         format!("{newline}{indent}")
     }
 }
@@ -581,6 +707,22 @@ fn enter_carries_indent_and_line_endings_into_the_new_line() {
     assert_eq!(buffer.text.file().to_string(), "fn main() {\r\n\t// 你好");
 }
 
+#[test]
+fn pasted_lines_take_the_line_endings_of_the_file() {
+    for (file, pasted, expected) in [
+        ("a\r\n", "x\ny\r\nz", "x\r\ny\r\nza\r\n"),
+        ("a\n", "x\r\ny", "x\nya\n"),
+        ("a", "x\r\ny", "x\r\nya"),
+    ] {
+        let mut buffer = Buffer {
+            text: super::Text::File(crop::Rope::from(file)),
+            ..Default::default()
+        };
+        buffer.paste_code(pasted);
+        assert_eq!(buffer.text.file().to_string(), expected);
+    }
+}
+
 // Keep colors on unchanged text while typing. Discard tokens touched by the edit.
 fn rebase<T>(spans: &mut Vec<(Range<usize>, T)>, old: &str, new: &str) {
     let start = old
@@ -616,4 +758,16 @@ fn unchanged_colors_survive_typing_without_splitting_unicode() {
     assert_eq!(&after[spans[1].0.clone()], "123");
     rebase(&mut spans, after, before);
     assert_eq!(spans, [(0..2, 1), (11..14, 3)]);
+}
+
+#[test]
+#[allow(clippy::single_range_in_vec_init)]
+fn selected_lines_skip_a_line_that_is_only_reached_and_join_cursors() {
+    let text = "one\ntwo\nthree\nfour";
+    let lines = |ranges: &[Range<usize>]| selected_lines(&crop::Rope::from(text), ranges.iter());
+    assert!(lines(&[2..2]).is_empty());
+    assert_eq!(lines(&[0..4]), [0..1]);
+    assert_eq!(lines(&[2..5]), [0..2]);
+    assert_eq!(lines(&[14..18, 0..1, 1..2]), [0..1, 3..4]);
+    assert_eq!(lines(&[0..text.len()]), [0..4]);
 }

@@ -231,7 +231,20 @@ def exercise(api):
         x("type", "echo keep-shell")
         wait("original draft", lambda: "echo keep-shell" in raw(1))
         hover_plus()
-        click(266, 73)  # Codex in a new tab
+
+        # The position depends on the other installed agents. Find Codex by color.
+        def codex():
+            image = screen()
+            return next(
+                (
+                    i
+                    for i in range(130, 370)
+                    if image.getpixel((i, 71)) == (119, 153, 255)
+                ),
+                None,
+            )
+
+        click(wait("Codex in the launcher", codex) + 8, 72)
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))

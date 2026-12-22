@@ -126,6 +126,7 @@ fn read(file: &File, metadata: Metadata, encoding: Encoding, page: Page) -> io::
         text: Some(Rope::from(text)),
         bytes: Vec::new(),
         encoding,
+        chosen: false,
         metadata,
     })
 }
@@ -219,6 +220,9 @@ pub fn segment_location(
         offset(file, original, line, column)
     })
     .map_err(|e| msg("Cannot preview {}. {}", &[&relative.display(), &e]))?;
+    // Tools can report a column in characters, or in an older version of the
+    // file. Keep it inside the last line and at the start of a character.
+    let at = at.min(original.page.unwrap().total.saturating_sub(1));
     let source = load_segment(root, path, original, Segment::At(at))?;
     let text = source.text.as_ref().unwrap();
     let start = source
@@ -226,7 +230,10 @@ pub fn segment_location(
         .unwrap()
         .start
         .max(source.encoding.signature_bytes().len() as u64);
-    let local = (at - start) as usize;
+    let mut local = (at.saturating_sub(start) as usize).min(text.byte_len());
+    while !text.is_char_boundary(local) {
+        local -= 1;
+    }
     let row = text.line_of_byte(local);
     let col = local - text.byte_of_line(row);
     Ok((source, row + 1, col))
@@ -330,6 +337,13 @@ mod tests {
         let target = cut - head.len() + 4;
         let (second, line, col) = segment_location(root, &path, &first, 2, target).unwrap();
         assert_eq!((second.page.unwrap().start, line, col), (cut as u64, 1, 4));
+        let (inside, line, col) = segment_location(root, &path, &first, 2, target + 1).unwrap();
+        assert_eq!((inside.page, line, col), (second.page, 1, 4));
+        for (line, column) in [(2, usize::MAX), (3, usize::MAX)] {
+            let (last, line, col) = segment_location(root, &path, &first, line, column).unwrap();
+            assert_eq!(last.page.unwrap().end, total);
+            assert_eq!((line, col), (1, STEP as usize - 1));
+        }
         let tail = load_segment(root, &path, &second, Segment::At(total - 1)).unwrap();
         assert_eq!(tail.page.unwrap().end, total);
         assert_eq!(tail.text.unwrap().byte_len(), STEP as usize);

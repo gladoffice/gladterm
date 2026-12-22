@@ -151,7 +151,6 @@ pub struct Grid {
     wheel: mouse::Wheel,
     pub mark: String,
     cursor_off: bool,
-    saving: bool,
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
 }
 
@@ -481,6 +480,7 @@ impl Grid {
                 m,
                 &self.mark.as_str().into(),
                 0,
+                2, // A composed symbol takes at most two cells.
                 window.text_system(),
             );
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
@@ -1122,6 +1122,7 @@ mod tests {
             rows: 3,
             offset: 0,
             history: 0,
+            evicted: 0,
             cursor: None,
             modes: vec![],
             exit: None,

@@ -394,3 +394,29 @@ fn exclusion_of_root_or_parent_rejects_build_before_writing() {
     }
     assert!(!index.dir.exists());
 }
+
+#[test]
+fn an_unreadable_folder_is_skipped_until_access_is_granted() {
+    use std::os::unix::fs::PermissionsExt;
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let index = snapshot(temp.path());
+    let locked = index.root.join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("inner"), "").unwrap();
+    fs::write(index.root.join("name"), "").unwrap();
+    let access = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+    access(0);
+    let stats = index.build(&[], &AtomicBool::new(false));
+    let found = results(&index);
+    access(0o700);
+    assert_eq!(stats.unwrap().skipped, 1);
+    assert_eq!(
+        found.unwrap(),
+        [("locked".into(), true), ("name".into(), false)]
+    );
+    let found = results(&index).unwrap();
+    assert!(found.contains(&("locked/inner".into(), false)));
+}

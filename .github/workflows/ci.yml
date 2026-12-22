@@ -51,7 +51,9 @@ jobs:
             poppler-utils ffmpeg imagemagick fontconfig 7zip \
             libglib2.0-bin shared-mime-info dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
             fcitx5 fcitx5-rime rime-data-luna-pinyin x11-utils \
-            xvfb xauth xdotool xclip xcompmgr python3-tk vim-tiny zsh python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0
+            xvfb xauth xdotool xclip xcompmgr python3-tk vim-tiny zsh python3-pil python3-dbus pipewire-bin gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good python3-gi python3-gi-cairo gir1.2-gtk-3.0
+          # ImageMagick 6 names this tool convert. Without it the font preview test skips.
+          command -v magick || sudo ln -s convert /usr/bin/magick
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -77,7 +79,10 @@ jobs:
           cargo build --release --locked --example startup
           ./gladterm --version
           tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
+          tests/run.sh tests.test_grid tests.test_window
           tests/chat-shell.sh
+          tests/completion-bash.sh
+          tests/completion-zsh.zsh
 
       - name: Test the control and mobile libraries
         run: |
@@ -104,13 +109,18 @@ jobs:
         run: |
           tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
-          native-ui/tests/run.sh native-ui/tests/screenshot.py
+          native-ui/tests/run.sh native-ui/tests/tools.py
+          native-ui/tests/run.sh native-ui/tests/scroll_select.py
+          native-ui/tests/run.sh native-ui/tests/symbols.py
+          native-ui/tests/run.sh native-ui/tests/long_fields.py
           native-ui/tests/run.sh native-ui/tests/grid_modes.py
           native-ui/tests/run.sh native-ui/tests/grid_reuse.py
           native-ui/tests/run.sh native-ui/tests/terminal_locations.py
           native-ui/tests/run.sh native-ui/tests/chat_links.py
           native-ui/tests/run.sh native-ui/tests/chat_table.py
           native-ui/tests/run.sh native-ui/tests/ime_paste.py
+          native-ui/tests/run.sh native-ui/tests/pressure.py
+          native-ui/tests/run.sh native-ui/tests/flow.py
           native-ui/tests/run.sh native-ui/tests/selection.py
           native-ui/tests/run.sh native-ui/tests/project_search.py
           native-ui/tests/run.sh native-ui/tests/history_search.py
@@ -120,6 +130,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/crash.py
           native-ui/tests/run.sh native-ui/tests/tabs.py
           native-ui/tests/run.sh native-ui/tests/tab_close.py
+          native-ui/tests/run.sh native-ui/tests/end_tab.py
           native-ui/tests/run.sh native-ui/tests/closing.py
           native-ui/tests/run.sh native-ui/tests/last_window.py
           native-ui/tests/run.sh native-ui/tests/panes.py
@@ -136,6 +147,9 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/workspace.py --failures
           native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
           native-ui/tests/run.sh native-ui/tests/session_order.py
+          native-ui/tests/run.sh native-ui/tests/sessions.py
+          native-ui/tests/run.sh native-ui/tests/session_end.py
+          native-ui/tests/run.sh native-ui/tests/end_all.py
           native-ui/tests/run.sh native-ui/tests/launcher.py
           native-ui/tests/run.sh native-ui/tests/startup.py
           native-ui/tests/run.sh native-ui/tests/launch_menu.py
@@ -148,6 +162,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/preferences.py
           native-ui/tests/run.sh native-ui/tests/settings_search.py
           native-ui/tests/run.sh native-ui/tests/settings_files.py
+          native-ui/tests/run.sh native-ui/tests/reset_all.py
           native-ui/tests/run.sh native-ui/tests/font_selection.py
           native-ui/tests/run.sh native-ui/tests/palette.py
           native-ui/tests/run.sh native-ui/tests/appearance.py
@@ -155,6 +170,8 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/drag_tabs.py
           native-ui/tests/run.sh native-ui/tests/language.py
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
+          native-ui/tests/run.sh native-ui/tests/pane_menus.py
+          native-ui/tests/run.sh native-ui/tests/view_pictures.py
           native-ui/tests/run.sh native-ui/tests/git_source.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
           native-ui/tests/run.sh native-ui/tests/file_previews.py

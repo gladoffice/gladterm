@@ -10,7 +10,7 @@ use crate::{
 };
 use gpui::{
     Context, Div, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, PathPromptOptions, Pixels,
-    Point, Role, Task, Window, div, point, prelude::*, px, rgb,
+    Point, Task, Window, div, point, prelude::*, px, rgb,
 };
 use std::time::Duration;
 
@@ -104,10 +104,7 @@ impl Search {
         let source = &self.location.source;
         let label = Views::mode_label(source);
         let button = |id: &'static str, text: String| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(text.clone())
+            crate::button::button(id, text.clone())
                 .flex()
                 .items_center()
                 .flex_none()
@@ -115,7 +112,6 @@ impl Search {
                 .rounded_md()
                 .px_1()
                 .text_color(rgb(ui.muted))
-                .cursor_pointer()
                 .hover(move |s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                 .when(self.location.menu.is_none(), |s| s.tooltip(tip(text)))
         };

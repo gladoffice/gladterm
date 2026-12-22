@@ -25,9 +25,8 @@ pub(super) fn load(cx: &mut Context<SettingsWindow>) {
         cx.update(|cx| cx.set_global(Monospace(fonts)));
         let _ = this.update(cx, |tabs, cx| {
             let p = &mut tabs.editor;
-            if let Some(face) = p.face
-                && let Some(menu) = &mut p.picker.menu
-            {
+            let face = p.face.unwrap_or(Face::Terminal);
+            if let Some(menu) = &mut p.picker.menu {
                 menu.rank(&p.families, face, &cx.global::<Monospace>().0);
                 cx.notify();
             }
@@ -309,10 +308,7 @@ impl Editor {
         let ui = self.options.colors().ui();
         let title = tr(&Control::Font.spec().parts[slot]);
         let menu = self.picker.menu.as_ref().filter(|m| m.slot == slot);
-        let control = div()
-            .id(("font-open", slot))
-            .role(Role::Button)
-            .aria_label(title)
+        let control = crate::button::button(("font-open", slot), title)
             .aria_expanded(menu.is_some())
             .size(super::Draft::field_height(cx))
             .flex_none()
@@ -320,7 +316,6 @@ impl Editor {
             .items_center()
             .justify_center()
             .rounded_md()
-            .cursor_pointer()
             .bg(rgb(ui.control))
             .text_color(rgb(ui.text))
             .hover(|s| s.bg(rgb(ui.hover)))
@@ -349,12 +344,8 @@ impl Editor {
                     slot > 0 && !self.font[slot].read(cx).text().is_empty(),
                     |s| {
                         s.child(
-                            div()
-                                .id(("auto-font", slot))
-                                .role(Role::Button)
-                                .aria_label(tr("Auto"))
+                            crate::button::button(("auto-font", slot), tr("Auto"))
                                 .tooltip(tip(tr("Auto")))
-                                .cursor_pointer()
                                 .child(crate::icon!("x", 16.))
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(move |tabs, _, w, cx| {

@@ -67,8 +67,8 @@ class Spacing(ProjectDesktop):
             wait(
                 "editor operators split",
                 lambda: (
-                    screen().crop((672, 149, 690, 163))
-                    != image.crop((672, 149, 690, 163))
+                    screen().crop((686, 149, 704, 163))
+                    != image.crop((686, 149, 704, 163))
                 ),
             )
             plain = screen()
@@ -77,7 +77,7 @@ class Spacing(ProjectDesktop):
                     i for i, line in enumerate(terminal) if line.strip("'") == name
                 )
                 for origin, center in [
-                    (627 + 3 * 9, 156 + 21 * row),
+                    (641 + 3 * 9, 156 + 21 * row),
                     (278 + terminal[idx].index("z") * 9, 74 + 19 * idx),
                 ]:
                     for col in (1, len(name) - 1):

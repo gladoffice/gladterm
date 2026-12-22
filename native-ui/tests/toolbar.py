@@ -100,11 +100,6 @@ def exercise(api, bounds):
         click(left + xpos, top + 25)
         x("mousemove", left + 180, top + 30)
 
-    def selected_icon(xpos):
-        # Compare the dark strokes in the center of the highlighted square.
-        center = left + xpos
-        return pixels()[top + 16 : top + 36, center - 10 : center + 10, 1] < 120
-
     def settings_visible():
         image = pixels()
         return ((image == classic.PANEL).all(axis=-1)).sum() > 80_000

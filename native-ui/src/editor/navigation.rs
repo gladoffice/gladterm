@@ -5,12 +5,15 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 impl Buffer {
+    // Count displayed characters near the start of a line. Beyond that, take the
+    // rope's UTF-16 offset instead of walking megabytes for each caret position.
     fn line_column(&self) -> (usize, usize) {
         let row = self.text.line(self.head);
         let start = self.text.line_start(row).unwrap();
         let size = self.head - start;
-        let width = if self.text.utf16(self.head) - self.text.utf16(start) == size {
-            size
+        let units = self.text.utf16(self.head) - self.text.utf16(start);
+        let width = if units == size || size > super::storage::LONG {
+            units
         } else if let super::Text::File(rope) = &self.text {
             rope.byte_slice(start..self.head).graphemes().count()
         } else {
@@ -42,7 +45,10 @@ impl Buffer {
     }
 
     pub(super) fn selected_rows(&self) -> std::ops::RangeInclusive<usize> {
-        let range = self.selection();
+        self.rows(self.selection())
+    }
+
+    pub(super) fn rows(&self, range: Range<usize>) -> std::ops::RangeInclusive<usize> {
         let start = self.text.line(range.start);
         let last = if range.is_empty() {
             start
@@ -162,6 +168,8 @@ impl Draft {
 
     /// Project search reports byte columns. Clamp stale locations to the line.
     pub(crate) fn jump_to_location(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+        // The file can be shorter than when the location was recorded.
+        let line = line.min(self.line_count());
         let Some(start) = self.buffer.line_start(line) else {
             return;
         };
@@ -261,6 +269,22 @@ mod tests {
         file.set_selection(end..end);
         file.replace(None, "末");
         assert_eq!(file.text.input(), "你好\r\n中e\u{301}🙂\r\n末");
+    }
+
+    #[test]
+    fn very_long_lines_use_indexed_columns_and_bounded_words() {
+        let line = "e\u{301}".repeat(2 * 1024 * 1024);
+        let mut b = Buffer {
+            text: super::super::Text::File(crop::Rope::from(line.as_str())),
+            ..Default::default()
+        };
+        b.head = "e\u{301}".len() * 4;
+        assert_eq!(b.line_column(), (1, 5));
+        b.head = line.len();
+        assert_eq!(b.line_column(), (1, line.chars().count() + 1));
+        let middle = line.len() / 6 * 3;
+        let word = b.text.word(middle);
+        assert!(word.contains(&middle) && word.len() <= 2 * super::super::storage::LONG);
     }
 
     #[test]

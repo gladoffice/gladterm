@@ -86,15 +86,11 @@ impl Device {
             writable: false,
             pending: false,
             draft: cx.new(|cx| {
-                let mut draft = Draft::new(cx);
-                draft.composer = Some(gladterm_plugin::Composer {
-                    label: tr("Send text").into(),
-                    placeholder: tr("Type one line, then press Enter separately.").into(),
-                    rows: 1,
-                    monospace: true,
-                    side: false,
-                });
-                draft
+                Draft::terminal_field(
+                    tr("Send text"),
+                    tr("Type one line, then press Enter separately."),
+                    cx,
+                )
             }),
             notice: None,
         }
@@ -241,14 +237,10 @@ impl Render for Device {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let button = |label: &'static str, id: gpui::ElementId| {
-            div()
-                .id(id)
-                .role(gpui::Role::Button)
-                .aria_label(tr(label))
+            crate::button::button(id, tr(label))
                 .px_3()
                 .py_1()
                 .rounded_md()
-                .cursor_pointer()
                 .bg(rgb(ui.control))
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .child(tr(label))

@@ -111,10 +111,7 @@ impl Find {
             self.scope
         };
         let item = |scope, label: &'static str, binding: &'static str| {
-            div()
-                .id(label)
-                .role(Role::Button)
-                .aria_label(tr(label))
+            crate::button::button(label, tr(label))
                 .aria_toggled((scope == active).into())
                 .flex()
                 .items_center()
@@ -122,7 +119,6 @@ impl Find {
                 .rounded_md()
                 .px_2()
                 .py_1()
-                .cursor_pointer()
                 .bg(rgb(ui.control))
                 .text_color(rgb(ui.muted))
                 .when(scope == active, |s| {

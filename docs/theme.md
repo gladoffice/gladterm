@@ -68,7 +68,7 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 **Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. Descriptions shown by **Help** in Settings use a subtle accent tint and appear 1 px smaller than Global UI, with a minimum size of 10 px. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
 
-Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All eight roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
+Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All eight roles share the regional Source Han Sans family as their last bundled fallback, followed by the system’s color emoji font, the bundled Symbols Nerd Font Mono for prompt and file icons, and then other system fonts. On Linux, that is the color font Fontconfig selects for `emoji`, or the bundled Noto Color Emoji when there is none. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**. For one-column symbols such as ⏺ and ✻, the terminal tries Symbols Nerd Font Mono and the bundled JuliaMono just before the regional family. Emoji and flags use the color font first. A symbol that is still wider than its cells shrinks to fit.
 
 Choosing a font role also selects the corresponding example. Click another preview tab to compare the result while keeping the same font controls open. The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
@@ -112,7 +112,7 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 Click the code button in Appearance, Language, Fonts & layout or Terminal to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
-To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
+To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field. If the file changed or could not be read since Settings opened, Save leaves it alone and keeps your edits in the form. Copy what you need from the JSON view, then reopen Settings.
 
 ```json
 {
@@ -171,7 +171,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`.
+Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`. If GladTerm cannot read a custom theme at startup, it uses the default colors, shows the reason over the terminal and keeps your setting. Restore or fix the file and reopen GladTerm.
 
 ```json
 {

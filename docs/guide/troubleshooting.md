@@ -18,7 +18,7 @@ Use **F6** to switch between the original program and Chat in a managed Claude C
 
 ## A new feature is missing after an update
 
-Check the launcher first. `gladterm --version` and `gladterm-daily --version` identify separate installations. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save the visible screen](terminal.md#save-a-terminal-screenshot) while an old service still lacks scrollback export.
+Check the launcher first. `gladterm --version` and `gladterm-daily --version` identify separate installations. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
 
 Use the same profile to list sessions and check for work in detached shells. When all sessions have finished and the list is empty, follow the [service update steps](README.md#update-or-uninstall) or [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
 

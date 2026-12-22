@@ -10,16 +10,19 @@ mod cross_window;
 mod docks;
 mod launcher;
 pub(super) mod layout;
+mod notice;
 mod palette;
 mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
 mod project;
+mod scroll_shot;
 mod settings_window;
 mod surface;
 mod titles;
 mod toolbar;
+mod tools;
 mod welcome;
 use super::chat::Harness;
 use docks::Docks;
@@ -46,10 +49,12 @@ pub enum Action {
     Run(gladterm_control::Action),
     ForegroundAcp,
     OpenLocation(PathBuf, usize, usize),
+    OpenPicture(PathBuf),
     ChatPath(PathBuf, usize, usize),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
+    Capture(gpui::EntityId),
     Open,
     Access,
     NewWindow(Option<String>),
@@ -143,16 +148,16 @@ pub struct Tabs {
     title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
     launcher: launcher::Launcher,
+    tools_button: tools::Button,
+    notice: Option<notice::Notice>,
     input_menu: Option<Box<input_menu::InputMenu>>,
     view_menu: Option<toolbar::ViewMenu>,
-    sessions: Option<panel::Sessions>,
-    session_focus: gpui::FocusHandle,
-    session_load: Option<gpui::Task<()>>,
-    session_error: Option<String>,
+    sessions: panel::SessionState,
     panel: Option<Panel>,
     panel_motion: dialog::Motion,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
+    scroll_shot: Option<scroll_shot::ScrollShot>,
 }
 
 impl Tabs {
@@ -224,16 +229,16 @@ impl Tabs {
             title_drag: Default::default(),
             scroll: ScrollHandle::new(),
             launcher: Default::default(),
+            tools_button: Default::default(),
+            notice: None,
             input_menu: None,
             view_menu: None,
-            sessions: None,
-            session_focus: cx.focus_handle(),
-            session_load: None,
-            session_error: None,
+            sessions: panel::SessionState::new(cx),
             panel: None,
             panel_motion: Default::default(),
             dialog: None,
             panel_focus: cx.focus_handle(),
+            scroll_shot: None,
         };
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
@@ -446,6 +451,13 @@ impl Tabs {
                         });
                 }
             }
+            Action::OpenPicture(path) if !crate::views::fits(&path) => {
+                self.open_tall_picture(path, cx);
+            }
+            Action::OpenPicture(path) => {
+                self.ensure_views(crate::views::Kind::Editor, window, cx)
+                    .update(cx, |views, cx| views.open_picture(path, cx));
+            }
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()
@@ -467,6 +479,7 @@ impl Tabs {
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
+            Action::Capture(view) => self.capture_view(view, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
@@ -560,7 +573,7 @@ impl Tabs {
         let (route, instance, parent) = if let Placement::First(instance) = &placement {
             (self.primary.clone(), Some(instance.clone()), None)
         } else if matches!(placement, Placement::FromSessions) {
-            let Some(sessions) = self.sessions.as_ref() else {
+            let Some(sessions) = self.sessions.view.as_ref() else {
                 return;
             };
             let parent = origin.parent.filter(|&id| {
@@ -824,7 +837,7 @@ impl Tabs {
         }
         self.title(window, cx);
         self.refresh_layout(window, cx);
-        if self.sessions_visible() && self.sessions.is_some() {
+        if self.sessions_visible() && self.sessions.view.is_some() {
             self.focus_sessions(window, cx);
         } else {
             window.focus(&self.panel_focus, cx);

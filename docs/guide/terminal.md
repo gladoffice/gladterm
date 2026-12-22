@@ -40,16 +40,46 @@ Programs that capture the mouse can receive vertical and horizontal wheel events
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.
 
-## Save a terminal screenshot
+## Save a screenshot
 
-Right-click inside the terminal. Use **Shift+right-click** if the program captures the mouse or you enabled right-click paste.
+Hover over the wrench at the right of the tabs, or click it, and point at **Screenshot**. Press **Ctrl+Shift+J** to open the same menu from the keyboard. The arrow keys move through it, **→** or **Enter** opens a submenu, **←** goes back and **Esc** closes one level at a time.
 
-- **Save visible screen as PNG** captures the rows you can see, even when you have scrolled up.
-- **Save all scrollback as PNG** includes the oldest retained row through the live screen, up to 4,000 history rows plus the screen. If output changes during export, wait for the command to finish and try again. A full-screen program using the alternate screen has its own grid without the shell's history.
+- **Select an area** (**Ctrl+Shift+S**) opens the screenshot dialog of your desktop, where you choose any part of any monitor. GladTerm moves the result to your screenshot folder, so the copy that desktops such as GNOME save in their own folder goes away. Canceling saves nothing. This needs `xdg-desktop-portal` with a backend for your desktop.
+- **All scrollback** lists every open view that can save its whole content, the current one first. A terminal includes the oldest retained row through the live screen, up to 4,000 history rows plus the screen. A tab in the background is saved without switching to it. If output changes during export, wait for the command to finish and try again. A full-screen program using the alternate screen has its own grid without the shell's history.
+- **Scroll select** is experimental. It [joins a page of any application](#join-a-long-page-with-scroll-select) while you scroll.
 
-The file is saved locally in **Pictures → GladTerm**. The status bar shows the path. Only the terminal grid is included. Tabs, other panes, selection and the blinking cursor stay out of the picture. Review the image for private data before sharing it.
+Bind **Screenshot the whole view** (`screenshot.all`) in Keyboard shortcuts to save the current view directly.
 
-Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. You can save the visible screen while the old service is running.
+Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor. Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
+
+Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. Until then the notice reports that the session service is too old. **Select an area** works with any service.
+
+### Save a whole file or diff
+
+**All scrollback** also lists open text files and Git diffs, and saves each as one tall picture.
+
+- **Editor** saves the complete text, including unsaved edits and folded lines, with line numbers, Git marks and the current theme and font. Lines wrap as in the pane. With **Wrap lines** off, the picture grows up to 2,400 pixels of text and wraps only longer lines. If you select text, only the selected lines are saved, as whole lines.
+- **Git** saves the open diff, unified or side by side. A diff that the view shows only in part ends with a note.
+
+A picture holds up to 10,000 rows and 160 million pixels. For more, select fewer lines or open the diff of a single file. Hex views, archives, images, files over 64 MiB, the file tree, commit history and the Source Control list cannot be saved this way.
+
+### Join a long page with Scroll select
+
+**Scroll select** makes one tall picture of anything that scrolls, in any application. It is experimental and needs Linux.
+
+1. Bring the application to the place where the picture should start. Choose **Tools > Screenshot > Scroll select** and pick the window or screen in the dialog of your desktop. Prefer the window. Other windows cannot cover it in the picture.
+2. Drag over the part that scrolls, without side bars and toolbars. With no area marked, **Enter** takes everything. **Esc** cancels. If GladTerm covers the application on a shared screen, choose **Retake in 3 seconds** and bring the application to the front.
+3. Scroll slowly down in the application. Then come back and press the red **Stop** button, which replaces the wrench.
+
+GladTerm saves the picture in the [screenshot folder](#save-a-screenshot). It joins two frames only when their overlap leaves one clear answer. Scroll by less than half of the marked height at a time. After a larger jump, scroll back up until the earlier rows are visible again and continue from there. If the end did not fit, the notice says that content may be missing. A long run of identical rows gives no clear answer either and is left out. Bars that stay in place appear once. The picture ends at 30,000 pixels.
+
+Your desktop asks each time and shows that the screen is shared until you stop. GladTerm remembers no permission, hides the pointer and sends no input to the application. Frames stay on this computer.
+
+The desktop needs the ScreenCast portal and PipeWire. On Debian and Ubuntu, install `gstreamer1.0-tools`, `gstreamer1.0-pipewire`, `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good`. GladTerm names a missing package. In an X11 session it works only if the desktop offers the same portal. Many do not.
+
+## Pick a color
+
+Choose **Pick a color** in the Tools menu, then click any point on your screens. GladTerm copies the color as `#rrggbb` and shows it in a notice. This uses the same desktop service as **Select an area**.
 
 ## Scroll and find
 
@@ -59,7 +89,7 @@ Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal** with **A
 
 Enter a tab title, PTY number or text from terminal output. **All** combines tab and pane matches with matches on the screens and in the retained history of this window’s terminals. Press **Enter** on a tab or pane to focus it. Output results arrive as each terminal responds.
 
-1. Press **Ctrl+Shift+F** in Terminal to start with **Current**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window, **Alt+3** for selected terminals or **Alt+4** for sessions on the current daemon, including other windows and detached sessions.
+1. Press **Ctrl+Shift+F** in Terminal to start with **Current**. [Choose terminals](#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window, **Alt+3** for selected terminals or **Alt+4** for sessions on the current daemon, including other windows and detached sessions.
 2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
 3. Use **↑** or **↓** to select a line. Each logical line appears once, with all visible matches highlighted. **F3** and **Shift+F3** step through individual matches, including repeated text on the same line. **Enter** jumps to the physical row where the selected match starts, even on a soft-wrapped line.
 4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.
@@ -69,7 +99,20 @@ Terminal search reads each selected screen and its retained history. The default
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
-For a single URL, path or commit ID, press **Alt+Q** in the **Terminal** search panel or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
+### Choose terminals
+
+Press **Ctrl+Shift+F** in Terminal for **Current**. Click the magnifying glass or press **Ctrl+Alt+P** for **All**, which searches tab titles, panes and retained output in this window.
+
+| Shortcut in **Terminal** | Where to search |
+|---|---|
+| **Alt+1** | The current terminal |
+| **Alt+2** | All terminals in this window, including split panes and SSH tabs |
+| **Alt+3** | Selected terminals. Move with **↑** and **↓**, toggle each pane with **Space**, then press **Enter** to apply. |
+| **Alt+4** | **Sessions** on the current terminal's daemon, including other windows and detached sessions. Results outside this window are read-only. |
+
+When searching multiple panes, each result identifies its source. Press **Enter** on a tab or pane to focus it. For output matches, **Ctrl+Shift+C** copies the full line and **Enter** jumps to that line if you control the session in this window. **F3** and **Shift+F3** move between matches. Search never attaches a session or takes control. If some panes are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
+
+Terminal search reads the original grid and retained output. Chat display hooks only affect [reply search](../agents.md#long-conversations-and-search), which opens with **Ctrl+Shift+F** in Chat. Text hidden by a Chat hook may still appear in terminal search.
 
 ## Input methods
 

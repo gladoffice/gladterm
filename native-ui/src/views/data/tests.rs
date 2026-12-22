@@ -137,6 +137,68 @@ fn automatic_files_status_skips_git_clean_filters() {
 }
 
 #[test]
+fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own() {
+    // The ignore file belongs to the user, so pin HOME in a child process.
+    let Some(home) = std::env::var_os("GLADTERM_STATUS_TEST_HOME") else {
+        let home = tempfile::tempdir().unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .env_clear()
+            .env("HOME", home.path())
+            .env("GLADTERM_STATUS_TEST_HOME", home.path())
+            .args([
+                "--exact",
+                "views::data::tests::files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(home.path().join("project/kept").is_file());
+        return;
+    };
+    let home = Path::new(&home);
+    let root = home.join("project");
+    fs::create_dir_all(root.join(".idea")).unwrap();
+    fs::create_dir_all(home.join(".config/git")).unwrap();
+    fs::write(home.join(".config/git/ignore"), ".idea/\n").unwrap();
+    fs::write(root.join(".idea/workspace"), "").unwrap();
+    fs::write(root.join("kept"), "").unwrap();
+    run_git(&root, &["init", "-q"]);
+    let paths = git::status::load(&root).unwrap().paths;
+    assert!(paths[&root.join("kept")].added);
+    assert_eq!(paths.len(), 1);
+    // Skip every other global setting, such as this filter.
+    fs::write(
+        home.join(".gitconfig"),
+        "[filter \"x\"]\n\tclean = false\n[core]\n\texcludesFile = ~/own\n",
+    )
+    .unwrap();
+    fs::write(home.join("own"), "kept\n").unwrap();
+    let paths = git::status::load(&root).unwrap().paths;
+    assert!(!paths.contains_key(&root.join("kept")));
+    assert!(paths[&root.join(".idea/workspace")].added);
+    run_git(&root, &["config", "core.excludesFile", "/dev/null"]);
+    assert_eq!(git::status::load(&root).unwrap().paths.len(), 3);
+}
+
+#[test]
+fn files_status_watches_the_index_of_a_linked_worktree() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let main = base.join("main");
+    let linked = base.join("linked");
+    fs::create_dir(&main).unwrap();
+    run_git(&main, &["init", "-q"]);
+    run_git(&main, &["commit", "-qm", "base", "--allow-empty"]);
+    run_git(
+        &main,
+        &["worktree", "add", "-q", "-b", "topic", "../linked"],
+    );
+    let snapshot = git::status::load(&linked).unwrap();
+    assert_eq!(snapshot.watch.unwrap(), main.join(".git/worktrees/linked"));
+    assert_eq!(snapshot.repo, linked);
+}
+
+#[test]
 fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -257,6 +319,30 @@ fn changes_keep_renames_and_patch_offsets_for_paths_with_spaces() {
     let rename = files.iter().find(|f| f.status == 'R').unwrap();
     assert!(rename.path.contains("renamed file"));
     assert!(doc.rows[rename.row].text.ends_with("b/renamed file"));
+}
+
+#[test]
+fn a_type_change_does_not_shift_the_files_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    for name in ["one", "two", "zed"] {
+        fs::write(root.join(name), "before\n").unwrap();
+    }
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "original"]);
+    fs::remove_file(root.join("one")).unwrap();
+    symlink("two", root.join("one")).unwrap();
+    for name in ["two", "zed"] {
+        fs::write(root.join(name), "after\n").unwrap();
+    }
+    let doc = load_view(root, None, View::Diff(None)).unwrap();
+    let files = doc.patch.unwrap().files;
+    assert_eq!(files.iter().map(|f| f.status).collect::<String>(), "TMM");
+    for (file, name) in files.iter().zip(["one", "two", "zed"]) {
+        assert_eq!(file.path, name);
+        assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
+    }
 }
 
 #[test]
@@ -676,10 +762,10 @@ fn an_open_document_tracks_renames_and_detects_same_size_replacements() {
         .source
         .unwrap();
     fs::rename(&path, &renamed).unwrap();
-    assert!(!source.changed_on_disk(root, &renamed));
+    assert!(!changed_on_disk(&source.metadata, root, &renamed));
     fs::write(&path, "external").unwrap();
     fs::rename(&path, &renamed).unwrap();
-    assert!(source.changed_on_disk(root, &renamed));
+    assert!(changed_on_disk(&source.metadata, root, &renamed));
     assert!(
         save_text(
             root,
@@ -691,4 +777,112 @@ fn an_open_document_tracks_renames_and_detects_same_size_replacements() {
         .is_err()
     );
     assert_eq!(fs::read_to_string(&renamed).unwrap(), "external");
+}
+
+#[test]
+fn a_touched_file_keeps_its_document_and_a_changed_page_stays_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("notes.txt");
+    let open = || {
+        load_view(root, Some(&path), View::Code)
+            .unwrap()
+            .source
+            .unwrap()
+    };
+    fs::write(&path, "one\ntwo\n").unwrap();
+    let source = open();
+    assert!(matches!(reread(&source, root, &path, false), Reread::Same));
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    let Reread::Touched(touched) = reread(&source, root, &path, true) else {
+        panic!("the content is the same");
+    };
+    assert!(matches!(reread(&touched, root, &path, false), Reread::Same));
+
+    fs::write(&path, "one\n2\n").unwrap();
+    assert!(matches!(reread(&touched, root, &path, true), Reread::Other));
+    let Reread::Text(next, _) = reread(&touched, root, &path, false) else {
+        panic!("the text changed");
+    };
+    assert_eq!(next.text.unwrap(), "one\n2\n");
+    fs::remove_file(&path).unwrap();
+    assert!(matches!(
+        reread(&touched, root, &path, false),
+        Reread::Other
+    ));
+
+    let line = "0123456789abcde\n";
+    fs::write(&path, line.repeat(5 * 1024 * 1024)).unwrap();
+    let middle = load_segment(root, &path, &open(), Segment::At(40 * 1024 * 1024)).unwrap();
+    let mut log = fs::File::options().append(true).open(&path).unwrap();
+    io::Write::write_all(&mut log, b"appended\n").unwrap();
+    let Reread::Text(next, _) = reread(&middle, root, &path, false) else {
+        panic!("the log grew");
+    };
+    let (old, new) = (middle.page.unwrap(), next.page.unwrap());
+    assert_eq!((new.start, new.end), (old.start, old.end));
+    assert_eq!(new.total, old.total + 9);
+}
+
+#[test]
+fn a_changed_file_keeps_the_chosen_encoding_while_it_still_fits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("notes.txt");
+    let encoding = *Encoding::ALL
+        .iter()
+        .find(|e| e.label() == "Shift_JIS")
+        .unwrap();
+    fs::write(&path, "one").unwrap();
+    let source = load_view(root, Some(&path), View::Encoded(encoding))
+        .unwrap()
+        .source
+        .unwrap();
+    let source = save_text(root, &path, &source, "two".into(), encoding).unwrap();
+    for (text, expected) in [("three", encoding), ("中文", Encoding::UTF8)] {
+        fs::write(&path, text).unwrap();
+        let Reread::Text(next, _) = reread(&source, root, &path, false) else {
+            panic!("the text changed");
+        };
+        assert_eq!(next.encoding, expected);
+        assert_eq!(next.text.unwrap(), text);
+    }
+}
+
+#[test]
+fn a_log_that_grows_during_the_read_still_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("build.log");
+    fs::write(&path, "one\n").unwrap();
+    let before = fs::metadata(&path).unwrap();
+    let read = || {
+        let mut file = fs::File::open(&path).unwrap();
+        read_utf8(&mut file, String::new(), &[], &before)
+    };
+    fs::write(&path, "one\ntwo\n").unwrap();
+    assert_eq!(read().unwrap(), "one\n");
+    fs::write(&path, "1\n").unwrap();
+    assert!(read().is_err());
+}
+
+#[test]
+fn text_with_a_late_control_or_legacy_byte_opens_as_partial_hex() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("build.log");
+    for tail in [&b"\x1b[0m"[..], b"\0", b"\xe9 legacy"] {
+        let mut bytes = vec![b'a'; BYTES + 10];
+        bytes.extend_from_slice(tail);
+        fs::write(&path, bytes).unwrap();
+        let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+        assert!(doc.binary && doc.truncated && doc.source.is_none());
+        assert_eq!(doc.rows.len(), ROWS);
+        assert!(!changed_on_disk(
+            doc.metadata.as_ref().unwrap(),
+            dir.path(),
+            &path
+        ));
+        let explicit = View::Encoded(Encoding::UTF8);
+        assert!(load_view(dir.path(), Some(&path), explicit).is_err());
+    }
 }

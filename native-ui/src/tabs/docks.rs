@@ -306,6 +306,12 @@ impl Snapshot {
     }
 }
 
+impl Snapshot {
+    pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
+        self.slots.iter().flat_map(|slot| &slot.items)
+    }
+}
+
 impl Docks {
     pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
         Snapshot {
@@ -369,7 +375,6 @@ impl Tabs {
         }
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
             for item in saved.items {
-                item.reserve_id();
                 if self.docks.edge(&item).is_none() {
                     self.docks.slots[side as usize].select(item);
                 }
@@ -604,7 +609,7 @@ impl Tabs {
     }
 
     pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
-        self.sessions_composing(cx)
+        self.sessions.composing(cx)
             || self.docks.panes.values().any(|p| {
                 p.view.read(cx).address_composing(cx) || p.view.read(cx).editor_composing(cx)
             })
@@ -837,16 +842,12 @@ impl Tabs {
             ));
         }
         let button = |icon: gpui::Div, label: &'static str| {
-            div()
-                .id(label)
-                .role(gpui::Role::Button)
-                .aria_label(tr(label))
+            crate::button::button(label, tr(label))
                 .flex_none()
                 .size(px(24.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .rounded_md()
                 .tooltip(tip(tr(label)))
                 .child(icon)
@@ -997,12 +998,6 @@ impl Tabs {
             }
             _ if self.tool_id(item).is_some() => w.focus(&self.panel_focus, cx),
             _ => {}
-        }
-    }
-
-    pub(super) fn discard_editor(&self, cx: &mut Context<Self>) {
-        for view in self.editors() {
-            view.update(cx, |v, cx| v.discard_editor(cx));
         }
     }
 

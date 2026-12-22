@@ -10,7 +10,7 @@ from crash import title
 from editor import check_draft, clipboard, keys
 from file_edit import paste
 from file_previews import dominant
-from flow import click, count, screen, wait
+from flow import child_window, click, count, screen, wait, x
 from launch_menu import hover_panes
 from PIL import Image
 from sessions import close_window
@@ -54,6 +54,52 @@ class SharedEditor(ProjectDesktop):
             )
             click(73, 147)
             check_draft("one\ntwo\nthree")
+            click(380, 380)
+
+    def test_discard_prompt_never_reloads_a_document_opened_from_another_window(self):
+        original = self.source.read_text()
+        other = self.source.with_name("other.rs")
+        other.write_text("fn other() {}\n")
+        with self.project_window() as wid:
+            hover_panes()
+            click(380, 164)
+            click(260, 73)
+            files = child_window(wid, "Files")
+            wait("Files in the second window", lambda: text_at((26, 170, 85, 186)))
+            keys("ctrl+l")
+            paste(str(self.source.parent.resolve()))
+            keys("Return")
+            wait("source folder", lambda: text_at((26, 212, 85, 228)))
+
+            def focus(window):
+                x("windowraise", window, "windowfocus", window, "sleep", 0.2)
+
+            focus(wid)
+            self.open_source()
+            paste("fn kept_first() {}")
+            click(58, file_row(2))
+            wait("second document", lambda: text_at((640, 166, 733, 188)))
+            click(700, 176)
+            paste("fn kept_second() {}")
+            click(627, 149)
+            check_draft("fn kept_first() {}")
+            click(879, 104)  # Discard
+            wait(
+                "discard confirmation",
+                lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700,
+            )
+            focus(files)
+            click(58, file_row(1))
+            x("sleep", 0.5)
+            focus(wid)
+            keys("Tab", "Return", "Escape")
+            click(58, file_row(2))
+            wait("other document", lambda: text_at((640, 166, 733, 188)))
+            click(700, 176)
+            check_draft("fn kept_second() {}")
+            self.assertEqual(self.source.read_text(), original)
+            keys("ctrl+s")
+            wait("draft saved", lambda: other.read_text() == "fn kept_second() {}")
             click(380, 380)
 
     def test_scrolling_and_typing_in_one_view_keep_the_other_at_eof(self):
@@ -112,6 +158,8 @@ class SharedEditor(ProjectDesktop):
                 "last view saved the shared text",
                 lambda: self.source.read_text() == "only one prompt",
             )
+            # The Editor takes focus once it has closed the saved document.
+            wait("Open Files button", lambda: text_at((600, 180, 670, 198)))
             click(380, 380)
 
     def test_closing_both_views_asks_once_and_cancel_preserves_both(self):
@@ -193,14 +241,14 @@ class SharedEditor(ProjectDesktop):
         with self.project_window():
             click(58, file_row(1))
             wait("SVG preview", lambda: count((0, 255, 0), (675, 345, 825, 530)) > 500)
-            click(824, 110)
+            click(838, 110)
             check_draft(original)
             paste(updated)
             self.open_left(svg)
             check_draft(updated)
             keys("ctrl+s")
             wait("saved the updated SVG", lambda: svg.read_text() == updated)
-            click(875, 110)
+            click(862, 110)
             wait(
                 "shared preview",
                 lambda: count((255, 0, 0), (675, 345, 825, 530)) > 500,

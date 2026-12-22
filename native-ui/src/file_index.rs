@@ -70,9 +70,11 @@ fn cancelled_or_continue(cancelled: &AtomicBool) -> io::Result<()> {
 }
 
 pub(crate) fn sensitive(path: &Path) -> bool {
-    ["/proc", "/dev", "/sys", "/run", "/etc/ssl/private"]
-        .iter()
-        .any(|base| path.starts_with(base))
+    // Many distributions mount removable drives below /run/media.
+    (path.starts_with("/run") && !path.starts_with("/run/media"))
+        || ["/proc", "/dev", "/sys", "/etc/ssl/private"]
+            .iter()
+            .any(|base| path.starts_with(base))
         || path.components().any(|part| {
             matches!(
                 part.as_os_str().as_bytes(),
@@ -108,6 +110,8 @@ pub(crate) fn directory_info(path: &Path) -> io::Result<Statx> {
 
 // A newly created ignore file changes the parent. Check for edits in place
 // only where rules already existed. Parent and global rules affect all rows.
+// Rules in a directory that cannot be entered apply to nothing. Granting access
+// changes the directory.
 fn rule(path: &Path, hash: &mut DefaultHasher) -> io::Result<bool> {
     match path.symlink_metadata() {
         Ok(m) => {
@@ -117,7 +121,9 @@ fn rule(path: &Path, hash: &mut DefaultHasher) -> io::Result<bool> {
         Err(error)
             if matches!(
                 error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                io::ErrorKind::NotFound
+                    | io::ErrorKind::NotADirectory
+                    | io::ErrorKind::PermissionDenied
             ) =>
         {
             Ok(false)
@@ -144,7 +150,7 @@ fn stamp(path: &Path, check_rules: bool, root: bool) -> io::Result<(u64, bool)> 
             }
         }
         // An existing .git directory may gain an exclude file later.
-        rules |= path.join(".git").try_exists()?;
+        rules |= path.join(".git").exists();
         if root && let Some(global) = ignore::gitignore::gitconfig_excludes_path() {
             rule(&global, &mut hash)?;
         }
@@ -260,8 +266,22 @@ impl Builder<'_> {
             }
             let path = entry.path().strip_prefix(self.root).unwrap();
             let (stamp, rules) = if kind.is_dir() {
-                let (value, rules) = stamp(entry.path(), true, false)?;
-                (Some(value), rules)
+                match stamp(entry.path(), true, false) {
+                    Ok((value, rules)) => (Some(value), rules),
+                    // It can disappear or be replaced right after it is listed.
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound
+                                | io::ErrorKind::NotADirectory
+                                | io::ErrorKind::PermissionDenied
+                        ) =>
+                    {
+                        self.stats.skipped += 1;
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
             } else {
                 (None, false)
             };

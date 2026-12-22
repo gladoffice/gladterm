@@ -29,6 +29,7 @@ mod undo;
 mod viewport;
 #[path = "editor/wrap.rs"]
 mod wrap;
+pub(crate) use code::Snapshot;
 use storage::Text;
 use suggestions::Suggestions;
 
@@ -207,6 +208,19 @@ fn from_utf16(text: &str, units: Range<usize>) -> Range<usize> {
     offset(units.start)..offset(units.end.max(units.start))
 }
 
+// A second line would be out of sight in a one-row field.
+fn join_lines(text: &str) -> String {
+    text.trim_end_matches(['\r', '\n'])
+        .replace("\r\n", " ")
+        .replace(['\r', '\n'], " ")
+}
+
+#[test]
+fn text_pasted_into_a_one_row_field_stays_on_one_line() {
+    assert_eq!(join_lines("host.example\r\n"), "host.example");
+    assert_eq!(join_lines("a\r\nb\nc"), "a b c");
+}
+
 pub(crate) struct Draft {
     pub focus: FocusHandle,
     pub composer: Option<gladterm_plugin::Composer>,
@@ -216,12 +230,15 @@ pub(crate) struct Draft {
     unmarked_since_render: bool,
     layout: Option<TextLayout>,
     viewport: Option<Box<viewport::Viewport>>,
+    top: Option<gpui::ListOffset>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     reveal: bool,
     pane: Option<gpui::Size<Pixels>>,
     grow: bool,
     pub(crate) single_line: bool,
+    /// Keep line breaks in a one-row field, such as a commit message or replacement.
+    pub(crate) keep_breaks: bool,
     pub(crate) path: bool,
     field_face: Face,
 }
@@ -243,9 +260,10 @@ impl Draft {
         crate::theme::ui_text(cx) + px(6. + 2. * (Self::FIELD_PADDING + 1.))
     }
 
-    /// A one-row field in the interface font.
+    /// A one-row field in the interface font. Long text scrolls sideways.
     pub fn field(label: impl Into<String>, placeholder: impl Into<String>, cx: &App) -> Self {
         let mut field = Self::new(cx);
+        field.single_line = true;
         field.composer = Some(gladterm_plugin::Composer {
             label: label.into(),
             placeholder: placeholder.into(),
@@ -258,8 +276,18 @@ impl Draft {
 
     pub fn pane_field(placeholder: impl Into<String>, cx: &App) -> Self {
         let mut field = Self::field("", placeholder, cx);
-        field.single_line = true;
         field.field_face = Face::Pane;
+        field
+    }
+
+    /// A one-row field for hosts, commands and other terminal text.
+    pub fn terminal_field(
+        label: impl Into<String>,
+        placeholder: impl Into<String>,
+        cx: &App,
+    ) -> Self {
+        let mut field = Self::field(label, placeholder, cx);
+        field.field_face = Face::Terminal;
         field
     }
 
@@ -273,12 +301,14 @@ impl Draft {
             unmarked_since_render: false,
             layout: None,
             viewport: None,
+            top: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
             reveal: false,
             pane: None,
             grow: false,
             single_line: false,
+            keep_breaks: false,
             path: false,
             field_face: Face::Interface,
         }
@@ -352,6 +382,10 @@ impl Draft {
     pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
         self.buffer.replace(None, text);
         self.changed(cx);
+    }
+
+    fn one_line(&self) -> bool {
+        self.single_line && !self.keep_breaks
     }
 
     pub fn append(&mut self, text: &str, cx: &mut Context<Self>) {
@@ -455,7 +489,14 @@ impl Draft {
             TextEdit::SelectAll => self.select_prefix(self.buffer.text.len(), window, cx),
             TextEdit::Paste => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.insert(&text, cx);
+                    if self.one_line() {
+                        self.insert(&join_lines(&text), cx);
+                    } else if self.code.is_some() {
+                        self.buffer.paste_code(&text);
+                        self.changed(cx);
+                    } else {
+                        self.insert(&text, cx);
+                    }
                 }
             }
             TextEdit::Copy | TextEdit::Cut => {
@@ -539,6 +580,7 @@ impl Draft {
                 self.buffer.split_code_line();
                 self.changed(cx);
             }
+            (false, "enter") if self.one_line() => return,
             (false, "enter") => self.insert("\n", cx),
             (false, "escape") if !self.buffer.extra.is_empty() => {
                 self.buffer.extra.clear();
@@ -587,11 +629,8 @@ impl Draft {
                 self.move_to(index, extend, window, cx);
             }
             (false, "up" | "down") => {
-                if let Some((mut point, height)) = self.position(self.buffer.head) {
-                    point.y += height * if key == "up" { -0.5 } else { 1.5 };
-                    if let Some(index) = self.hit(point) {
-                        self.move_to(index, extend, window, cx);
-                    }
+                if let Some(index) = self.vertical(key == "up", window) {
+                    self.move_to(index, extend, window, cx);
                 }
             }
             _ => return, // Ordinary text comes exclusively through EntityInputHandler.
@@ -831,8 +870,12 @@ impl Render for Draft {
         let prefs = cx.global::<crate::theme::Preferences>();
         if self.code.is_some() {
             let font = px(Face::Editor.size(prefs));
-            let gutter =
-                code::gutter_width(self.line_count(), prefs.editor_family.clone(), font, window);
+            let gutter = code::gutter_width(
+                self.line_count(),
+                prefs.editor_family.clone(),
+                font,
+                window.text_system(),
+            );
             return self.render_file(
                 viewport::Style {
                     gutter,

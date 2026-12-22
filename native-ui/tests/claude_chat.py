@@ -464,7 +464,7 @@ if __name__ == "__main__":
                     )
                     assert log.read_text().count('"submitted"') == 1
                     top = code_header()
-                    click(862, top + 14)
+                    click(891, top + 14)
                     assert (
                         clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
                     )
@@ -549,7 +549,7 @@ if __name__ == "__main__":
                             (
                                 (i + 10, y)
                                 for y in range(74, 160, 12)
-                                for i in range(380, 722)
+                                for i in range(380, 830)
                                 if img.getpixel((i, y)) == (32, 56, 80)
                             ),
                             None,

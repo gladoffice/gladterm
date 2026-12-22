@@ -73,8 +73,7 @@ impl Find {
         let selected = self.titles.get(self.selected).copied();
         self.titles.clear();
         let query = self.query.as_str();
-        if self.chat || self.options.quick_select || (query.is_empty() && self.scope != Scope::All)
-        {
+        if self.chat || (query.is_empty() && self.scope != Scope::All) {
             return;
         }
         let lower = self.options.ignore_case.then(|| query.to_lowercase());

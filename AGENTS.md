@@ -33,6 +33,6 @@ Start with the [source and test map](CONTRIBUTING.md#find-the-code-and-a-test). 
 
 ## Further reading
 
-[Daily use](README.md) · [Daemon and grid](docs/architecture.md) · [Remote access](docs/remote.md) · [Startup](docs/startup.md) · [Automation](docs/automation.md) · [Plugins](docs/worker.md) · [Chat adapters](docs/chat-adapters.md) · [Agent sessions](docs/agents.md) · [Website](site/README.md)
+[Daily use](README.md) · [Daemon and grid](docs/architecture.md) · [Remote access](docs/remote.md) · [Startup](docs/startup.md) · [Automation](docs/automation.md) · [Plugins](docs/worker.md) · [Chat adapters](docs/chat-adapters.md) · [Agent sessions](docs/agents.md) · [Website](site/README.md) · [Code reviews](docs/reviews.md)
 
 Keep lasting constraints here. Update the appropriate guide alongside feature changes. Omit session progress and temporary decisions.

@@ -34,6 +34,18 @@ def exercise(api):
 
         wait("unfiltered live preview", preview)
         hint = wait("search placeholder", search_ink)
+        # Suggestions must work before the Fonts page has ever been opened.
+        filter_by("Font name")
+        wait("font result", lambda: not preview())
+        click(500, 297)  # Primary font
+        x("key", "ctrl+a")
+        paste("DejaVu Sans Mo")
+        wait(
+            "suggested font in search results",
+            lambda: count(classic.SELECTED, (234, 316, 792, 370)) > 1600,
+        )
+        x("key", "Escape", "ctrl+a", "ctrl+c")
+        wait("original font restored", lambda: clipboard() == "JetBrains Mono")
         filter_by("Search")
         wait("search results", lambda: not preview())
         typed = search_ink()

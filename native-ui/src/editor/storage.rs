@@ -5,6 +5,9 @@ use crop::Rope;
 use std::{borrow::Cow, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
+/// Segment at most this many bytes to either side of a position in a long line.
+pub(super) const LONG: usize = 32 * 1024;
+
 #[derive(Debug)]
 pub(super) enum Text {
     Input(String),
@@ -121,9 +124,12 @@ impl Text {
     }
 
     pub fn word(&self, at: usize) -> Range<usize> {
-        let range = self.whole_line(at);
-        let start = range.start;
-        let word = word_at(&self.slice(range), at - start);
+        let line = self.whole_line(at);
+        let start = self
+            .floor_char_boundary(at.saturating_sub(LONG))
+            .max(line.start);
+        let end = self.floor_char_boundary(at + LONG).min(line.end);
+        let word = word_at(&self.slice(start..end), at - start);
         start + word.start..start + word.end
     }
 

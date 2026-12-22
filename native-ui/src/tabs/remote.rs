@@ -103,14 +103,7 @@ impl Hosts {
     pub(super) fn new(cx: &mut Context<SettingsWindow>) -> Self {
         let mut input = |text: String, placeholder: &str| {
             cx.new(|cx| {
-                let mut field = Draft::new(cx);
-                field.composer = Some(gladterm_plugin::Composer {
-                    label: "SSH".into(),
-                    placeholder: tr(placeholder).into(),
-                    rows: 1,
-                    monospace: true,
-                    side: false,
-                });
+                let mut field = Draft::terminal_field("SSH", tr(placeholder), cx);
                 field.set_text(text, cx);
                 field
             })
@@ -164,6 +157,13 @@ impl Hosts {
     pub(super) fn focus(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         if self.pairing.is_none() {
             w.focus(&self.target.read(cx).focus.clone(), cx);
+        }
+    }
+
+    // Nothing on another page would show that a device is connected.
+    pub(super) fn stop_sharing(&mut self) {
+        if matches!(self.pairing, Some(Pairing::Share(_))) {
+            self.pairing = None;
         }
     }
 

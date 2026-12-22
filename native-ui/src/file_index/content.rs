@@ -27,18 +27,11 @@ pub(super) const CONTENT: Format = Format {
 const MAX_ENTRIES: u64 = 4 * 1024 * 1024;
 const WIDTH: usize = 2048;
 
-pub(crate) fn build(root: &Path, cancelled: &AtomicBool) -> io::Result<Stats> {
-    create(&Snapshot::new(root, CONTENT)?, &[], false, cancelled)
-}
-
 pub(crate) fn build_excluding(
     root: &Path,
     excluded: &[PathBuf],
     cancelled: &AtomicBool,
 ) -> io::Result<Stats> {
-    if excluded.is_empty() {
-        return build(root, cancelled);
-    }
     create(&Snapshot::new(root, CONTENT)?, excluded, false, cancelled)
 }
 

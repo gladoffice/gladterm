@@ -29,6 +29,16 @@ from sessions import close_window
 from workspace import title
 
 DRAFT = "keep this message"
+# Claude replaces its prompt with a dialog while it waits for an approval.
+FIXTURE = (
+    PTY.replace("{line}", "{line[:-13]} processing ─", 1)
+    .replace("❯", "{mark}")
+    .replace(
+        "    os.write",
+        '    mark = "?" if os.path.exists("asking") else "❯"\n    os.write',
+        1,
+    )
+)
 
 
 def footer():
@@ -60,7 +70,7 @@ def exercise(daemon, api):
             str(program),
             "-I",
             "-c",
-            PTY.replace("{line}", "{line[:-13]} processing ─", 1),
+            FIXTURE,
         ],
         cwd=str(home),
         cols=100,
@@ -81,11 +91,18 @@ def exercise(daemon, api):
             timeout=5,
         )
 
-    def ask():
+    def dialog(shown):
+        asking = home / "asking"
+        asking.touch() if shown else asking.unlink(missing_ok=True)
+        os.kill(api.call("list")["sessions"][0]["pid"], signal.SIGWINCH)
+
+    def ask(shown=True):
         hook("UserPromptSubmit")
         hook("PermissionRequest", tool_name="Bash")
+        dialog(shown)
 
     def finish():
+        dialog(False)
         hook("PostToolUse", tool_name="Bash")
         hook("Stop")
 
@@ -103,14 +120,17 @@ def exercise(daemon, api):
         assert received.read_bytes() == b""
 
     hook("SessionStart")
-    ask()
+    # The log ends in an old request, but the program is back at its prompt.
+    ask(shown=False)
     with chat_window() as parent:
         title(parent, "Session 1")
         wait("Chat with an earlier request", chat_active)
         sleep(1)
         assert chat_active(), "Replaying a request left Chat"
         x("type", DRAFT)
-        blocked()
+        wait("an answered request does not block the prompt", ready)
+        check_draft(DRAFT)
+        assert received.read_bytes() == b""
         finish()
         wait("request settled", ready)
 
@@ -149,6 +169,11 @@ def exercise(daemon, api):
             lambda: api.call("overview")["sessions"][0]["state"] == "approval",
         )
         blocked()
+        # The empty prompt is back, so the last request was answered. Claude
+        # reports the batch only after every tool in it has finished.
+        dialog(False)
+        wait("follow-ups while the approved tools run", ready)
+        assert api.call("overview")["sessions"][0]["state"] == "approval"
         hook("PostToolBatch")
         wait(
             "batch settled, model still working",
@@ -204,8 +229,13 @@ def exercise(daemon, api):
 
         # Manually use and resize the real prompt, then get the draft back.
         original = api.call("foreground", id=1)["target"]
-        click(749, 76)
-        top = wait("original prompt inside Chat", prompt_y)
+        ask()
+        y = wait("request above the draft", prompt_y)
+        click(90, y)
+        top = wait(
+            "original prompt inside Chat",
+            lambda: (at := prompt_y() or 0) > y + 50 and at,
+        )
         drag(240, top - 35, 240, top - 145)
         wait("prompt grew upward", lambda: (prompt_y() or 900) < top - 70)
         x("type", "z")

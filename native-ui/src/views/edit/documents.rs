@@ -1,15 +1,22 @@
 //! Keep the current document in Views for the existing editor and preview
 //! renderers. Only the inactive tabs park their GPUI buffers here.
-use super::{Buffer, Edit, Kind, Load, Page, Views};
+use super::{
+    Buffer, Edit, Kind, Load, Page, Views,
+    data::{self, Reread},
+    segment::peer_editing,
+    shared::Update,
+};
 use crate::{
     i18n::tr,
+    platform::process,
     theme::UiColors,
-    views::{CloseDocument, display_path, filename, icons, image, tip},
+    views::{CloseDocument, View, display_path, filename, icons, image, tip},
 };
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Default)]
@@ -21,6 +28,8 @@ pub(in crate::views) struct Documents {
     scroll: ScrollHandle,
     location: Option<(usize, usize)>,
     check: Option<gpui::Task<()>>,
+    // The file changed again while `check` was running.
+    recheck: bool,
     closed: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -137,6 +146,13 @@ impl Views {
         cx.emit(Kind::Editor);
     }
 
+    /// Show a file in this Editor alone. Files panes keep their selection.
+    pub(crate) fn open_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if let Some(folder) = path.parent().map(ToOwned::to_owned) {
+            self.open_location(folder, path, None, 0, cx);
+        }
+    }
+
     pub(in crate::views) fn jump_to_location(&mut self, cx: &mut Context<Self>) {
         if let Some((line, col)) = self.documents.location.take()
             && let Some(Edit {
@@ -167,38 +183,112 @@ impl Views {
         let Some(path) = self.file.clone() else {
             return;
         };
-        let root = self.documents.root.clone();
-        let Some(edit) = self.editor_mut() else {
+        // Restarting would never finish a large file that keeps changing.
+        if self.documents.check.is_some() {
+            self.documents.recheck = true;
             return;
+        }
+        self.documents.recheck = false;
+        let root = self.documents.root.clone();
+        let edit = match self.page.as_ref() {
+            Some(Load::Ready(Page::Editor(edit))) => edit,
+            Some(Load::Ready(Page::Preview(page))) => {
+                if let Some(metadata) = page.doc.metadata.clone() {
+                    self.reload_after(move || data::changed_on_disk(&metadata, &root, &path), cx);
+                }
+                return;
+            }
+            // A missing file can return, for example after switching branches.
+            Some(Load::Message(_)) => {
+                self.reload_after(
+                    move || data::load_view(&root, Some(&path), View::Code).is_ok(),
+                    cx,
+                );
+                return;
+            }
+            _ => return,
         };
         if edit.document.saving.get() {
             return;
         }
+        let edited = edit.dirty(cx);
         let source = edit.document.original.borrow().clone();
+        let cancel = process::CancelOnDrop::default();
+        let flag = cancel.flag();
+        let target = path.clone();
         let job = cx.background_spawn(async move {
-            let changed = source.changed_on_disk(&root, &path);
-            (source, changed)
+            let result =
+                process::cancelable(flag, || data::reread(&source, &root, &target, edited));
+            (source, result)
         });
         self.documents.check = Some(cx.spawn(async move |this, cx| {
-            let (source, changed) = job.await;
-            if changed {
-                let _ = this.update(cx, |v, cx| {
-                    let Some(edit) = v.editor_mut() else { return };
-                    if !std::sync::Arc::ptr_eq(&edit.document.original.borrow(), &source)
-                        || edit.document.saving.get()
-                    {
-                        return;
+            let _cancel = cancel;
+            let (source, result) = job.await;
+            let _ = this.update(cx, |v, cx| {
+                let Some(edit) = v.editor_mut() else { return };
+                if !Arc::ptr_eq(&edit.document.original.borrow(), &source)
+                    || edit.document.saving.get()
+                {
+                    return;
+                }
+                match result {
+                    Reread::Same => {}
+                    Reread::Touched(source) => {
+                        edit.document.original.replace(Arc::new(source));
                     }
-                    if edit.dirty(cx) {
+                    _ if edit.dirty(cx) || peer_editing(&path, cx) => {
                         edit.error = Some(
                             tr("File changed on disk. Copy your edits before reloading.").into(),
                         );
                         cx.notify();
-                    } else {
-                        v.reload_document(crate::views::View::Code, cx);
+                    }
+                    Reread::Text(source, inspection) => {
+                        edit.document.encoding.set(source.encoding);
+                        edit.document.original.replace(Arc::new(source));
+                        edit.document.saved_revision.set(0);
+                        edit.document.emit(
+                            Update::Reread(filename(&path), inspection.map(Arc::new)),
+                            cx,
+                        );
+                    }
+                    Reread::Other => v.reload_document(View::Code, cx),
+                }
+            });
+            let _ = this.update(cx, Self::finish_check);
+        }));
+    }
+
+    fn finish_check(&mut self, cx: &mut Context<Self>) {
+        self.documents.check = None;
+        if self.documents.recheck {
+            self.check_document_change(cx);
+        }
+    }
+
+    /// Load the active file again if `changed` finds a reason in the background.
+    fn reload_after(
+        &mut self,
+        changed: impl FnOnce() -> bool + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let cancel = process::CancelOnDrop::default();
+        let flag = cancel.flag();
+        let job = cx.background_spawn(async move { process::cancelable(flag, changed) });
+        // Parking or closing the document drops this task.
+        self.documents.check = Some(cx.spawn(async move |this, cx| {
+            let _cancel = cancel;
+            if job.await {
+                let _ = this.update(cx, |v, cx| {
+                    if !matches!(
+                        v.page.as_ref(),
+                        None | Some(Load::Pending { .. } | Load::Ready(Page::Editor(_)))
+                    ) {
+                        v.reload_document(View::Code, cx);
+                        cx.notify();
                     }
                 });
             }
+            let _ = this.update(cx, Self::finish_check);
         }));
     }
 
@@ -225,6 +315,7 @@ impl Views {
 
     fn park(&mut self, cx: &mut Context<Self>) {
         self.documents.check = None;
+        self.close_markdown(cx);
         if self.current_protected(cx) {
             self.keep_document(cx);
         }
@@ -266,7 +357,7 @@ impl Views {
     }
 
     fn switched(&mut self, cx: &mut Context<Self>) {
-        if self.show_preview && self.current_protected(cx) {
+        if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }
         self.restore_file_address(cx);
@@ -403,7 +494,11 @@ impl Views {
         if self.documents.preview == self.file {
             self.documents.preview = None;
         }
+        // The next tab needs a preview with its own folder and focus.
+        self.close_markdown(cx);
         self.page = None;
+        self.show_preview = false;
+        self.documents.check = None;
         if let Some(path) = self.file.take() {
             self.remember_closed(self.documents.root.clone(), path);
         }
@@ -414,15 +509,6 @@ impl Views {
         self.switched(cx);
         self.check_document_change(cx);
         self.refresh_git_changes(cx);
-    }
-
-    pub(crate) fn discard_editor(&mut self, cx: &mut Context<Self>) {
-        self.page = None;
-        self.documents.others.clear();
-        self.documents.active = 0;
-        self.documents.preview.clone_from(&self.file);
-        self.documents.location = None;
-        self.load_visible(cx);
     }
 
     pub(in crate::views) fn move_documents(

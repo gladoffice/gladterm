@@ -28,17 +28,8 @@ impl Share {
         Self {
             network: (!addresses.is_empty()).then_some(0),
             addresses,
-            tunnel: cx.new(|cx| {
-                let mut field = Draft::new(cx);
-                field.composer = Some(gladterm_plugin::Composer {
-                    label: "Cloudflare".into(),
-                    placeholder: "https://term.example.com".into(),
-                    rows: 1,
-                    monospace: true,
-                    side: false,
-                });
-                field
-            }),
+            tunnel: cx
+                .new(|cx| Draft::terminal_field("Cloudflare", "https://term.example.com", cx)),
             control: false,
             state: State::Setup,
             task: None,
@@ -113,14 +104,10 @@ impl Render for Share {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let button = |label: &'static str, active: bool| {
-            div()
-                .id(label)
-                .role(gpui::Role::Button)
-                .aria_label(tr(label))
+            crate::button::button(label, tr(label))
                 .px_3()
                 .py_1()
                 .rounded_md()
-                .cursor_pointer()
                 .bg(rgb(if active { ui.accent } else { ui.control }))
                 .when(active, |s| s.text_color(rgb(ui.on_accent)))
                 .hover(|s| s.bg(rgb(if active { ui.accent_hover } else { ui.hover })))

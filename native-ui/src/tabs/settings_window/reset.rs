@@ -8,6 +8,10 @@ use crate::{
     theme::Preferences,
 };
 use gpui::{Context, Window};
+use std::{
+    fs,
+    io::{ErrorKind, Write},
+};
 
 impl SettingsWindow {
     pub(in crate::tabs) fn ask_reset_layout(
@@ -60,7 +64,18 @@ impl SettingsWindow {
     }
     fn finish_reset(&self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
         self.main.update(cx, |tabs, w, cx| -> anyhow::Result<()> {
-            let previous = Preferences::load()?;
+            // Keep the exact bytes. Reset must also repair a malformed file.
+            let path = crate::plugin_paths::config_dir()?.join("settings.json");
+            let previous = match fs::read(&path) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == ErrorKind::NotFound => None,
+                Err(e) => {
+                    anyhow::bail!(
+                        "{} · {e}",
+                        msg("Check permissions for {}", &[&path.display()])
+                    )
+                }
+            };
             let defaults = Preferences::default();
             defaults.save().map_err(|e| {
                 anyhow::anyhow!(msg(
@@ -69,7 +84,13 @@ impl SettingsWindow {
                 ))
             })?;
             if let Err(e) = tabs.keys.reset() {
-                previous.save()?;
+                if let Some(bytes) = previous {
+                    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+                    file.write_all(&bytes)?;
+                    file.persist(&path)?;
+                } else {
+                    fs::remove_file(&path)?;
+                }
                 return Err(e);
             }
             tabs.apply_preferences(defaults, w, cx);

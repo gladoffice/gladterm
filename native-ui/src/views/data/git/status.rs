@@ -1,8 +1,9 @@
 //! Git's NUL-delimited paths are relative to the worktree, even for nested roots.
-use super::{check_filters, git, run_bytes};
+use super::{check_filters, git, run_bytes, run_output};
 use std::{
     collections::HashMap,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
+    fs,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -18,7 +19,32 @@ pub(in crate::views) struct Marks {
 #[derive(Default)]
 pub(in crate::views) struct Snapshot {
     pub paths: HashMap<PathBuf, Marks>,
+    pub repo: PathBuf,
     pub watch: Option<PathBuf>,
+}
+
+// Automatic queries skip the user's configuration. Pass only the ignore file,
+// unless the repository selects its own.
+fn global_excludes(root: &Path) -> Option<OsString> {
+    let path = ignore::gitignore::gitconfig_excludes_path().filter(|path| path.is_file())?;
+    let mut query = git(root);
+    query.args(["config", "--get", "core.excludesFile"]);
+    let (own, _) = run_output(&mut query, true).ok()?;
+    own.is_empty().then(|| {
+        let mut setting = OsString::from("core.excludesFile=");
+        setting.push(path);
+        setting
+    })
+}
+
+// A linked worktree has a file that names its administrative directory.
+fn admin(top: &Path) -> Option<PathBuf> {
+    let path = top.join(".git");
+    if path.is_dir() {
+        return Some(path);
+    }
+    let link = fs::read_to_string(path).ok()?;
+    Some(top.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
 pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
@@ -30,8 +56,12 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
         return None;
     }
     check_filters(&mut git(root)).ok()?;
+    let mut cmd = git(root);
+    if let Some(setting) = global_excludes(root) {
+        cmd.arg("-c").arg(setting);
+    }
     let (bytes, truncated) = run_bytes(
-        git(root).args([
+        cmd.args([
             "status",
             "--porcelain=v1",
             "-z",
@@ -48,7 +78,8 @@ pub(in crate::views) fn load(root: &Path) -> Option<Snapshot> {
     }
     Some(Snapshot {
         paths: parse(&bytes, top, root)?,
-        watch: metadata.is_dir().then(|| top.join(".git")),
+        repo: top.to_owned(),
+        watch: admin(top),
     })
 }
 

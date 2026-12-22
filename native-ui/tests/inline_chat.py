@@ -61,7 +61,7 @@ def exercise(api, wid):
         wait("Claude received prompt", lambda: any(prompt in p for p in inputs))
         y = wait("rendered Rust code", code_header, timeout=30)
         sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"cleared", check=True)
-        click(863, y + 15)
+        click(891, y + 15)
         expected = RESPONSE.split("```rust\n")[1].split("\n```")[0]
         wait("copy from Chat", lambda: clipboard() == expected)
         wait("ready to leave Chat", ready)

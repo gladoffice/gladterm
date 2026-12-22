@@ -9,6 +9,8 @@ use serde_json::Value;
 mod adapters;
 #[path = "../../shared/approvals.rs"]
 mod approvals;
+#[path = "../../shared/claude_summary.rs"]
+pub(crate) mod summary;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Source {
@@ -27,6 +29,9 @@ impl From<super::profile::Harness> for Source {
         }
     }
 }
+
+// Bytes of transcript text on screen, below the document limit in validate().
+const MAX_TEXT: usize = 65000;
 
 enum Entry {
     User(usize, Option<String>),
@@ -107,7 +112,7 @@ impl EventLog {
             super::Direct::Transcript(events) => {
                 for event in events {
                     self.apply(event)?;
-                    self.trim()?;
+                    self.trim();
                 }
             }
             super::Direct::Viewport(text) => {
@@ -139,7 +144,7 @@ impl EventLog {
             } else {
                 self.native_record(r)?;
             }
-            self.trim()?;
+            self.trim();
         }
         Ok(())
     }
@@ -214,14 +219,14 @@ impl EventLog {
         }
         self.bind(Source::Adapter, &record.session)?;
         self.apply(record.event)?;
-        self.trim()
+        self.trim();
+        Ok(())
     }
 
-    fn trim(&mut self) -> Result<(), String> {
+    fn trim(&mut self) {
         while self.entries.len() > MAX_BLOCKS - 2 {
             self.discard(1);
         }
-        Ok(())
     }
 
     fn unfinished_claude_message(&self, count: usize) -> bool {
@@ -291,11 +296,11 @@ impl EventLog {
                 self.status = "Thinking";
             }
             MessageDelta { id, text } => {
-                self.message(&id, &text, None, false)?;
+                self.message(&id, &text, false)?;
                 self.status = "Writing";
             }
             Message { id, text } => {
-                self.message(&id, &text, None, true)?;
+                self.message(&id, &text, true)?;
                 self.status = "Message received";
             }
             MessageEnd { id } => {
@@ -355,13 +360,7 @@ impl EventLog {
         self.screen()
     }
 
-    fn message(
-        &mut self,
-        id: &str,
-        delta: &str,
-        index: Option<u64>,
-        final_batch: bool,
-    ) -> Result<(), String> {
+    fn message(&mut self, id: &str, delta: &str, final_batch: bool) -> Result<(), String> {
         let found = self
             .entries
             .iter_mut()
@@ -373,11 +372,11 @@ impl EventLog {
             ..
         }) = found
         {
-            if next.is_none() || index.is_some_and(|i| Some(i) != *next) {
+            if next.is_none() {
                 return Err(tr("Missing or repeated message batch. Check Terminal.").into());
             }
             // Codex sends the complete item even after a late attachment.
-            if index.is_none() && final_batch {
+            if final_batch {
                 body.clear();
             }
             *display = None;
@@ -388,9 +387,6 @@ impl EventLog {
                 next.map(|i| i + 1)
             };
         } else {
-            if index.is_some_and(|i| i != 0) {
-                return Err(tr("Missing the first Claude batch. Check Terminal.").into());
-            }
             self.entries.push(Entry::Message {
                 id: id.into(),
                 body: delta.into(),
@@ -484,10 +480,10 @@ impl EventLog {
                     Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
                     Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
                 };
-                if rows + n > MAX_BLOCKS || bytes + len > 65000 {
+                if rows + n > MAX_BLOCKS || bytes + len > MAX_TEXT {
                     // Show the end of a long reply in the space that is left.
                     if matches!(entry, Entry::Message { .. }) && rows < MAX_BLOCKS {
-                        room = Some((MAX_BLOCKS - rows, 65000 - bytes));
+                        room = Some((MAX_BLOCKS - rows, MAX_TEXT - bytes));
                     }
                     start_entry = if room.is_some() || i + 1 == self.entries.len() {
                         i
@@ -510,22 +506,26 @@ impl EventLog {
                         kind: SectionKind::Card,
                         start: screen.blocks.len(),
                         count: 1,
-                        facts: vec![],
                     });
-                    screen.blocks.push(paragraph(
-                        text.as_deref()
-                            .unwrap_or_else(|| {
-                                tr(if self.live.is_some() {
-                                    "Prompt sent · text kept in the sending tab"
-                                } else {
-                                    "Sent from terminal"
-                                })
-                            })
-                            .replace(['\n', '\r', '\0', '\u{2029}'], " "),
-                        "body",
-                    ));
+                    let full = text.as_deref().unwrap_or_else(|| {
+                        tr(if self.live.is_some() {
+                            "Prompt sent · text kept in the sending tab"
+                        } else {
+                            "Sent from terminal"
+                        })
+                    });
+                    // A prompt typed in the terminal has no size limit.
+                    let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
+                    let mut text = shown.replace(['\n', '\r', '\0', '\u{2029}'], " ");
+                    if shown.len() < full.len() {
+                        text.push_str(" …");
+                    }
+                    screen.blocks.push(paragraph(text, "body"));
                 }
-                Entry::Message { body, display, .. } if !body.is_empty() => {
+                Entry::Message {
+                    id, body, display, ..
+                } if !body.is_empty() => {
+                    let update = id.starts_with(summary::ID);
                     let body = display.as_ref().unwrap_or(body);
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
@@ -552,8 +552,10 @@ impl EventLog {
                         screen.blocks.push(paragraph(self.reply_line(line), style));
                     }
                     screen.sections.push(Section {
-                        id: format!("message-{i}"),
-                        title: tr(if self.source == Some(Source::Acp) {
+                        id: format!("{}{i}", if update { summary::ID } else { "message-" }),
+                        title: tr(if update {
+                            "Summary"
+                        } else if self.source == Some(Source::Acp) {
                             "Agent stream"
                         } else {
                             "Assistant"
@@ -562,7 +564,6 @@ impl EventLog {
                         kind: SectionKind::Card,
                         start,
                         count: screen.blocks.len() - start,
-                        facts: vec![],
                     });
                 }
                 Entry::Tool { name, phase, .. } => {
@@ -570,13 +571,9 @@ impl EventLog {
                     screen.sections.push(Section {
                         id: format!("tool-{i}"),
                         title: title.into(),
-                        kind: SectionKind::Activity {
-                            state,
-                            progress: None,
-                        },
+                        kind: SectionKind::Activity { state },
                         start: screen.blocks.len(),
                         count: 1,
-                        facts: vec![],
                     });
                     screen
                         .blocks
@@ -596,10 +593,7 @@ mod tests {
     use serde_json::json;
 
     fn activity(state: ActivityState) -> SectionKind {
-        SectionKind::Activity {
-            state,
-            progress: None,
-        }
+        SectionKind::Activity { state }
     }
 
     #[test]
@@ -673,6 +667,21 @@ mod tests {
         assert!(screen.readonly && reader.conversation.permission);
         assert!(!screen.blocks.last().unwrap().links.is_empty());
         super::super::validate(&screen).unwrap();
+    }
+
+    #[test]
+    fn an_oversized_prompt_is_cut_with_a_visible_mark() {
+        for unit in ["x", "中"] {
+            let mut reader = EventLog::default();
+            let screen = reader
+                .direct(super::super::Direct::Transcript(vec![Event::Submitted {
+                    text: Some(unit.repeat(70_000)),
+                }]))
+                .unwrap();
+            super::super::validate(&screen).unwrap();
+            let shown = screen.blocks[0].text.strip_suffix(" …").unwrap();
+            assert_eq!(shown, unit.repeat(MAX_TEXT / unit.len()));
+        }
     }
 
     #[test]

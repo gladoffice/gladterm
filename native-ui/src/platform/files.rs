@@ -11,9 +11,20 @@ use std::{
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    time::SystemTime,
 };
 
-pub fn screenshot_dir() -> io::Result<PathBuf> {
+/// Use the folder from Settings. An empty value means Pictures/GladTerm.
+pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
+    if !custom.is_empty() {
+        if !Path::new(custom).is_absolute() {
+            return Err(io::Error::other(
+                "Use an absolute path for screenshot_folder or leave it empty.",
+            ));
+        }
+        fs::create_dir_all(custom)?;
+        return Ok(custom.into());
+    }
     let pictures = Command::new("xdg-user-dir")
         .arg("PICTURES")
         .output()
@@ -30,6 +41,22 @@ pub fn screenshot_dir() -> io::Result<PathBuf> {
         .mode(0o700)
         .create(&dir)?;
     Ok(dir)
+}
+
+/// Write the picture to the file, then persist it under the returned name.
+pub fn new_screenshot(folder: &str) -> anyhow::Result<(tempfile::NamedTempFile, PathBuf)> {
+    let dir = screenshot_dir(folder)?;
+    Ok((
+        tempfile::NamedTempFile::new_in(&dir)?,
+        screenshot_path(&dir)?,
+    ))
+}
+
+pub fn screenshot_path(dir: &Path) -> anyhow::Result<PathBuf> {
+    let time = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)?
+        .as_millis();
+    Ok(dir.join(format!("GladTerm-{time}.png")))
 }
 
 pub fn state_dir() -> io::Result<PathBuf> {
@@ -257,6 +284,13 @@ pub fn trash(source: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_screenshot_folder_is_refused() {
+        for folder in ["~/x", "x"] {
+            assert!(super::screenshot_dir(folder).is_err(), "{folder}");
+        }
+    }
 
     #[test]
     fn atomic_rename_moves_entries_and_never_replaces_one() -> io::Result<()> {

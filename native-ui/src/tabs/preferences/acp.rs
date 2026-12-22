@@ -10,6 +10,7 @@ use std::sync::Arc;
 pub(super) struct Form {
     selected: Option<String>,
     pub fields: [Entity<Draft>; 5],
+    saved: [String; 5],
     _changes: Vec<Subscription>,
     preview: Option<Arc<Image>>,
     svg: String,
@@ -82,28 +83,26 @@ impl Form {
                 })
             })
             .collect();
-        Self {
+        let failed = agents::error();
+        let mut form = Self {
             fields,
+            saved: Default::default(),
             selected,
             _changes: changes,
             preview: item.icon,
             svg: item.svg,
-            notice: String::new(),
-            error: false,
+            error: failed.is_some(),
+            notice: failed.unwrap_or_default(),
             check: None,
             highlighted: None,
             scroll: Default::default(),
-        }
+        };
+        form.saved = form.values(cx);
+        form
     }
 
-    pub(super) fn can_edit_source(&mut self, cx: &mut Context<SettingsWindow>) -> bool {
-        let saved = self
-            .selected
-            .as_deref()
-            .and_then(acp::resolve)
-            .unwrap_or_default();
-        let args = shlex::try_join(saved.args.iter().map(String::as_str)).unwrap_or_default();
-        if self.values(cx) == [saved.id, saved.name, saved.program, args, saved.svg] {
+    pub(super) fn can_leave(&mut self, cx: &mut Context<SettingsWindow>) -> bool {
+        if self.values(cx) == self.saved {
             return true;
         }
         self.report(Err(anyhow::anyhow!(tr(
@@ -172,7 +171,7 @@ impl Form {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .on_click(cx.listener(|t, _, w, cx| t.acp_form(None, w, cx))),
+                    .on_click(cx.listener(|t, _, w, cx| t.open_acp(None, w, cx))),
             );
         let mut list = div()
             .id("agents")
@@ -208,7 +207,7 @@ impl Form {
                     )
                     .child(div().flex_1().min_w_0().truncate().child(agent.name))
                     .when(custom, |s| s.child(crate::icon!("check", 14.)))
-                    .on_click(cx.listener(move |t, _, w, cx| t.acp_form(Some(id.clone()), w, cx))),
+                    .on_click(cx.listener(move |t, _, w, cx| t.open_acp(Some(id.clone()), w, cx))),
             );
         }
         let block = |i: usize, title: &str| {
@@ -279,6 +278,11 @@ impl Form {
             .selected
             .as_deref()
             .filter(|key| agents::get(key).is_some());
+        let selected = self.selected.clone();
+        let discard = (self.values(cx) != self.saved).then(|| {
+            button(cx, ui, tr("Discard"))
+                .on_click(cx.listener(move |t, _, w, cx| t.acp_form(selected.clone(), w, cx)))
+        });
         let actions = row()
             .when_some(reset, |s, id| {
                 let title = if acp::AGENTS.iter().any(|a| a.program == id) {
@@ -292,6 +296,7 @@ impl Form {
                         .on_click(cx.listener(move |t, _, w, cx| t.remove_acp(title, w, cx))),
                 )
             })
+            .children(discard)
             .child(div().flex_1())
             .child(
                 button(cx, ui, tr("Check adapter"))
@@ -361,6 +366,12 @@ impl SettingsWindow {
     fn current_acp(&mut self) -> Option<&mut Form> {
         let p = &mut self.editor;
         p.acp.as_mut()
+    }
+
+    fn open_acp(&mut self, selected: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
+        if self.current_acp().is_none_or(|f| f.can_leave(cx)) {
+            self.acp_form(selected, w, cx);
+        }
     }
 
     pub(super) fn acp_form(
@@ -508,7 +519,7 @@ impl SettingsWindow {
             "escape" => self.close(w, cx),
             "s" if mods.control => self.save_acp(w, cx),
             "enter" if mods.control => self.check_acp(cx),
-            "n" if mods.control => self.acp_form(None, w, cx),
+            "n" if mods.control => self.open_acp(None, w, cx),
             "tab" => {
                 let at = f
                     .fields

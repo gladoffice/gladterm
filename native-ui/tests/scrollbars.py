@@ -197,7 +197,7 @@ class FileScrollbars(ProjectDesktop):
             blue = classic.FUNCTION
             wait("first function", lambda: count(blue, (610, 135, 780, 165)))
             image = screen()
-            right = max(i for i in range(900, 940) if image.getpixel((i, 156))[1] > 55)
+            right = max(i for i in range(900, 937) if image.getpixel((i, 156))[1] > 55)
             drag(right, 156, 841)
             wait("last function appears", lambda: count(blue, (610, 735, 780, 826)))
             self.assertFalse(count(blue, (610, 135, 780, 165)))

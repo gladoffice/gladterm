@@ -89,17 +89,16 @@ def exercise():
                     lambda: count(classic.CONTROL, (227, 268, 870, 368)) > 34000,
                 )
                 assert all(s["controlled"] for s in api.call("list")["sessions"])
-                # Closing the share invalidates an already connected viewer.
+                # Another settings page hides the share, so it must end.
                 x(
                     "windowraise",
                     sharing,
                     "windowfocus",
                     sharing,
                     "key",
-                    "Escape",
-                    "Escape",
+                    "ctrl+1",
                 )
-                title(host, "Session 1")
+                sleep(0.3)
                 x("windowraise", joining, "windowfocus", joining)
                 sleep(0.3)
                 wait(

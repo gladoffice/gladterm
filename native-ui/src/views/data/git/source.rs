@@ -24,6 +24,8 @@ pub struct Item {
     pub group: Group,
     pub status: char,
     pub path: String,
+    /// A nested repository or another entry that only Git itself can handle.
+    pub blocked: bool,
     stamp: Option<(SystemTime, u64)>,
 }
 
@@ -142,7 +144,7 @@ impl Repo {
             if row.starts_with("# ") {
                 continue;
             }
-            let mut add = |group, status, path: &str| -> Result<(), String> {
+            let mut add = |group, status, path: &str, submodule: bool| -> Result<(), String> {
                 if path.is_empty()
                     || path.chars().any(char::is_control)
                     || !Path::new(path)
@@ -151,39 +153,41 @@ impl Repo {
                 {
                     return Err(unsupported());
                 }
-                let stamp = if matches!(group, Group::Changes | Group::Untracked) {
-                    stamp(&root.join(path))?
-                } else {
+                let stamp = if submodule {
                     None
+                } else if matches!(group, Group::Changes | Group::Untracked) {
+                    stamp(&root.join(path)).ok()
+                } else {
+                    Some(None)
                 };
                 items.push(Item {
                     group,
                     status,
                     path: path.into(),
-                    stamp,
+                    blocked: stamp.is_none(),
+                    stamp: stamp.flatten(),
                 });
                 Ok(())
             };
             if let Some(path) = row.strip_prefix("? ") {
-                add(Group::Untracked, '?', path)?;
+                add(Group::Untracked, '?', path, false)?;
             } else if row.starts_with("u ") {
                 add(
                     Group::Conflicts,
                     'U',
                     row.splitn(11, ' ').nth(10).ok_or_else(unsupported)?,
+                    false,
                 )?;
             } else if row.starts_with("1 ") {
                 // -z plus splitn preserves leading spaces, quotes and pathspec characters.
                 let mut parts = row.splitn(9, ' ').skip(1);
                 let mut xy = parts.next().ok_or_else(unsupported)?.chars();
-                if parts.next() != Some("N...") {
-                    return Err(unsupported());
-                }
+                let submodule = parts.next().ok_or_else(unsupported)? != "N...";
                 let path = parts.nth(5).ok_or_else(unsupported)?;
                 for group in [Group::Staged, Group::Changes] {
                     let status = xy.next().ok_or_else(unsupported)?;
                     if status != '.' {
-                        add(group, status, path)?;
+                        add(group, status, path, submodule)?;
                     }
                 }
             } else {
@@ -201,6 +205,9 @@ impl Repo {
     }
 
     fn review(&self, item: Option<&Item>) -> Result<(), String> {
+        if item.is_some_and(|item| item.blocked) {
+            return Err(unsupported());
+        }
         // Recheck the index IDs and branch without restatting every untracked file.
         let (root, dir) = location(&self.root)?;
         if self.root != root || self.dir != dir || self.snapshot != status(&root)? {
@@ -307,7 +314,14 @@ impl Repo {
         } else {
             &["post-checkout", "reference-transaction"]
         };
-        if hook_names.iter().any(|name| hooks.join(name).exists()) {
+        // Each line has a key and an event. The key can contain spaces.
+        let events = setting(&["config", "--get-regexp", r"^hook\..*\.event$"])?;
+        if hook_names.iter().any(|name| hooks.join(name).exists())
+            || events
+                .lines()
+                .filter_map(|line| line.rsplit(' ').next())
+                .any(|event| hook_names.contains(&event))
+        {
             return Err(unsupported());
         }
         Ok(())
@@ -326,7 +340,8 @@ impl Repo {
                 if item.group != Group::Staged {
                     cmd.arg("add");
                 } else if self.snapshot.starts_with("# branch.oid (initial)\0") {
-                    cmd.args(["rm", "--cached", "--quiet"]);
+                    // Without a commit, Git refuses to unstage a file edited since.
+                    cmd.args(["rm", "--cached", "--force", "--quiet"]);
                 } else {
                     cmd.args(["restore", "--staged"]);
                 }
@@ -431,9 +446,14 @@ mod tests {
         let repo = Repo::load(&sub).unwrap();
         let staged = find(&repo, Group::Staged, path);
         assert_eq!(added(&repo, staged), "+first");
+        // Edits made since staging must not prevent unstaging.
+        fs::write(root.join(path), "edited\n").unwrap();
+        let repo = Repo::load(&sub).unwrap();
+        assert_eq!(find(&repo, Group::Staged, path), staged);
         repo.apply(&Action::Toggle(staged)).unwrap();
         assert!(git_at(root, &["ls-files"]).is_empty());
-        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "first\n");
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "edited\n");
+        fs::write(root.join(path), "first\n").unwrap();
         let repo = Repo::load(&sub).unwrap();
         repo.apply(&Action::Toggle(find(&repo, Group::Untracked, path)))
             .unwrap();
@@ -484,6 +504,85 @@ mod tests {
         assert!(repo.apply(&commit).is_err());
         assert!(!root.join(".git/refs/heads/main").exists());
         assert_eq!(git_at(root, &["show", ":tracked"]), "changed again");
+    }
+
+    #[test]
+    fn hooks_from_repository_configuration_block_every_write() {
+        let dir = repository();
+        let root = dir.path();
+        fs::write(root.join("new"), "text").unwrap();
+        fs::write(root.join("staged"), "text").unwrap();
+        git_at(root, &["add", "staged"]);
+        let repo = Repo::load(root).unwrap();
+        let toggle = Action::Toggle(find(&repo, Group::Untracked, "new"));
+        git_at(root, &["config", "hook.a b.command", "touch ran"]);
+        git_at(root, &["config", "hook.a b.event", "post-index-change"]);
+        for action in [
+            &toggle,
+            &Action::Commit("Update".into()),
+            &Action::Create("topic".into()),
+        ] {
+            assert!(repo.apply(action).is_err());
+        }
+        assert!(Repo::load(root).is_err());
+        assert_eq!(git_at(root, &["ls-files"]), "staged\n");
+        assert!(!root.join("ran").exists());
+        git_at(root, &["config", "--remove-section", "hook.a b"]);
+        repo.apply(&toggle).unwrap();
+    }
+
+    #[test]
+    fn global_hooks_block_only_the_operations_they_apply_to() {
+        // Global configuration belongs to the user, so pin HOME in a child.
+        let Some(home) = std::env::var_os("GLADTERM_HOOK_TEST_HOME") else {
+            let home = tempdir().unwrap();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .env("HOME", home.path())
+                .env("GLADTERM_HOOK_TEST_HOME", home.path())
+                .args([
+                    "--exact",
+                    "views::data::git::source::tests::global_hooks_block_only_the_operations_they_apply_to",
+                ])
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(home.path().join(".gitconfig").is_file());
+            return;
+        };
+        let hook = |event: &str| {
+            let text = format!("[hook \"my check\"]\n\tcommand = true\n\tevent = {event}\n");
+            fs::write(Path::new(&home).join(".gitconfig"), text).unwrap();
+        };
+        let dir = repository();
+        let root = dir.path();
+        fs::write(root.join("file"), "text").unwrap();
+        hook("pre-commit");
+        Repo::load(root).unwrap().apply(&Action::Toggle(0)).unwrap();
+        let commit = Action::Commit("Update".into());
+        assert!(Repo::load(root).unwrap().apply(&commit).is_err());
+        hook("pre-push");
+        Repo::load(root).unwrap().apply(&commit).unwrap();
+        assert_eq!(git_at(root, &["log", "-1", "--format=%s"]), "Update\n");
+    }
+
+    #[test]
+    fn a_nested_repository_is_listed_without_blocking_other_files() {
+        let dir = repository();
+        let root = dir.path();
+        let nested = root.join("nested");
+        fs::create_dir(&nested).unwrap();
+        git_at(&nested, &["init", "-q"]);
+        fs::write(nested.join("inner"), "text").unwrap();
+        fs::write(root.join("file"), "text").unwrap();
+        let repo = Repo::load(root).unwrap();
+        let index = find(&repo, Group::Untracked, "nested/");
+        assert!(repo.items[index].blocked);
+        assert!(repo.patch(index).is_err());
+        assert!(repo.apply(&Action::Toggle(index)).is_err());
+        repo.apply(&Action::Toggle(find(&repo, Group::Untracked, "file")))
+            .unwrap();
+        assert_eq!(git_at(root, &["ls-files"]), "file\n");
     }
 
     #[test]

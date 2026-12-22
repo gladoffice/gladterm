@@ -12,7 +12,7 @@ Each field keeps up to 128 edits and 1 MiB of changed text in memory. An edit la
 
 ## Multiple selections in the file editor
 
-- Press **Ctrl+D** to select the word at the caret. Press it again to add the next exact occurrence. You can also select a fragment first. **Ctrl+Shift+L** selects every occurrence of the current word or single-line selection.
+- Press **Ctrl+D** to select the word at the caret. Press it again to add the next exact occurrence. You can also select a fragment first. **Ctrl+Shift+L** selects every occurrence of the current word or single-line selection, up to 10,000. Use **Replace all** for more.
 - For a pattern, open **Find** with **Ctrl+F**, enter the query and press **Alt+Enter**. This selects all matches and returns focus to the editor. The search honors case, whole words, regular expressions and the current search scope.
 - **Alt+click** adds or removes a caret. Type, paste, press Enter or delete at every caret. Copy and Cut join selected fragments in document order with a newline.
 - **Esc** drops the extra selections. **Ctrl+Z** undoes a batch together.

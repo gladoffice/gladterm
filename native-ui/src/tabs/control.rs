@@ -199,7 +199,10 @@ impl Tabs {
             ))));
         }
         ensure!(
-            self.panel.is_none() && self.view_menu.is_none() && self.drag.is_none(),
+            self.panel.is_none()
+                && self.dialog.is_none()
+                && self.view_menu.is_none()
+                && self.drag.is_none(),
             "Finish the open dialog or drag first."
         );
         ensure!(!self.tool_composing(cx), "Finish IME input first.");
@@ -268,6 +271,10 @@ impl Tabs {
                         bail!("Use the desktop for clipboard actions.")
                     }
                     Action::ClearScrollback => bail!("Clear scrollback in the desktop."),
+                    // The system dialog answers to a person, not to a script.
+                    Action::ScreenshotArea | Action::ScreenshotScroll | Action::PickColor => {
+                        bail!("Use the desktop to select an area or pick a color.")
+                    }
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

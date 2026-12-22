@@ -8,6 +8,7 @@ import classic
 from crash import serve, shell, window
 from flow import ROOT, click, count, screen, wait, x
 from preferences import settings
+from tab_titles import paste
 from workspace import title
 
 
@@ -61,15 +62,34 @@ def exercise(wid):
         if g > 170 and r < 100 and b < 100:
             return (r, g, b)
 
-    picked = wait("green accent preview", green)
+    wait("green accent preview", green)
     x("key", "Return")
-    wait("close picker and keep shade", lambda: not spectrum() and shown(picked))
+    # The preview can differ from the saved hex color by one level.
+    picked = wait("close picker and keep shade", lambda: not spectrum() and green())
+    assert shown(picked)
     assert json.loads(config.read_bytes()) == {"language": "en"}
     x("key", "ctrl+s")
     title(wid, "Session 1")
     assert (
         classic.theme(config, "color_scheme")["dark"]["ui"]["accent"]
         == "#" + bytes(picked).hex()
+    )
+    # Resetting the terminal theme keeps edits to an editor theme that follows it.
+    settings(wid, picked)
+    click(906, 260)
+    x("key", "Home", "Return")
+    paste("#11ca87")
+    wait("edited editor color", lambda: shown((17, 202, 135)))
+    click(672, 260)
+    x("key", "Home", "Return")
+    wait("terminal color", lambda: not shown((17, 202, 135)))
+    click(864, 328)
+    x("key", "Up", "Return")  # Restore defaults
+    x("key", "ctrl+s")
+    title(wid, "Session 1")
+    assert (
+        classic.theme(config, "editor_theme")["dark"]["editor"]["foreground"]
+        == "#11ca87"
     )
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")

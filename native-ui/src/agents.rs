@@ -12,6 +12,7 @@ use std::{
 };
 
 #[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct Agent {
     pub id: String,
     pub name: String,
@@ -116,6 +117,15 @@ fn parse(data: &[u8]) -> Result<Vec<Agent>> {
 
 static SAVED: LazyLock<RwLock<Result<Vec<Agent>>>> = LazyLock::new(|| RwLock::new(load()));
 
+/// Why saved agents are missing. Try again in case the file has been repaired.
+pub fn error() -> Option<String> {
+    let mut saved = SAVED.write().unwrap();
+    if saved.is_err() {
+        *saved = load();
+    }
+    saved.as_ref().err().map(|e| format!("acp.json · {e:#}"))
+}
+
 pub fn custom() -> Vec<Agent> {
     SAVED.read().unwrap().as_ref().cloned().unwrap_or_default()
 }
@@ -157,6 +167,15 @@ fn save(entries: Vec<Agent>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reject_unknown_keys_instead_of_dropping_them_on_the_next_save() {
+        let entry = r#"{"id":"test-cli","name":"Test","program":"test-cli","args":[]}"#;
+        assert!(parse(format!("[{entry}]").as_bytes()).is_ok());
+        let newer = entry.replace("\"args\"", "\"env\":{},\"args\"");
+        let error = parse(format!("[{newer}]").as_bytes()).err().unwrap();
+        assert!(error.to_string().contains("env"), "{error}");
+    }
+
     #[test]
     fn rasterize_a_user_logo_without_opening_external_resources() {
         let icon=logo(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 12"><rect width="32" height="12" fill="red"/></svg>"#).unwrap();

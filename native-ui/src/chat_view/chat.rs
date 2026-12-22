@@ -7,7 +7,7 @@ use crate::{
     Handoff,
     chat::{Blocker, Profile},
 };
-use gladterm_plugin::SectionKind;
+use gladterm_plugin::{Block, Section, SectionKind};
 use gpui::{
     App, ClipboardItem, Context, Div, FontWeight, MouseButton, Window, div, prelude::*, px, rgb,
     size,
@@ -23,11 +23,8 @@ fn accent_on_dark(accent: Color) -> u32 {
 }
 
 fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
-    div()
-        .id(label)
+    crate::button::button(label, tr(label))
         .font(crate::fonts::Face::Interface.current(cx))
-        .role(gpui::Role::Button)
-        .aria_label(tr(label))
         .px_2()
         .h(px(27.))
         .flex()
@@ -37,7 +34,6 @@ fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(0x9caec6))
         .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
-        .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
 }
 
@@ -46,12 +42,8 @@ pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div>
 }
 
 pub(super) fn copy_icon(label: &'static str, id: usize, light: bool) -> gpui::Stateful<Div> {
-    div()
-        .id((label, id))
-        .role(gpui::Role::Button)
-        .aria_label(tr(label))
+    crate::button::button((label, id), tr(label))
         .tooltip(crate::tabs::tip(tr(label)))
-        .cursor_pointer()
         .flex()
         .flex_none()
         .items_center()
@@ -74,6 +66,28 @@ pub(super) fn close_button(cx: &gpui::App) -> gpui::Stateful<Div> {
         .child(crate::icon!("x", 15.))
 }
 
+// Match from the newest prompt back. The same text may have been sent and
+// answered before, or be queued more than once.
+fn split_queue<'a>(
+    queue: &'a [String],
+    sections: &[Section],
+    blocks: &[Block],
+) -> (Vec<usize>, Vec<&'a str>) {
+    let mut cards = Vec::new();
+    let mut rest = Vec::new();
+    for text in queue.iter().rev() {
+        let card = sections.iter().enumerate().rev().find(|(i, s)| {
+            s.id.starts_with("user-") && blocks[s.start].text == *text && !cards.contains(i)
+        });
+        match card {
+            Some((i, _)) => cards.push(i),
+            None => rest.push(text.as_str()),
+        }
+    }
+    rest.reverse();
+    (cards, rest)
+}
+
 impl ChatView {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
         let d = self.editor.read(cx);
@@ -82,6 +96,64 @@ impl ChatView {
 
     pub(crate) fn follow_chat(&self) {
         self.rows.set_follow_mode(gpui::FollowMode::Tail);
+    }
+
+    pub(crate) fn set_queue(&mut self, items: Vec<String>, listed: bool) {
+        self.queue = items;
+        self.queue_listed = listed;
+    }
+
+    fn split_queue(&self) -> (Vec<usize>, Vec<&str>) {
+        let sections = if self.queue_listed {
+            &self.layout.sections[..]
+        } else {
+            &[]
+        };
+        split_queue(&self.queue, sections, &self.blocks)
+    }
+
+    /// List queued prompts that the transcript does not show yet.
+    fn queued(&self, margin: gpui::Pixels, cx: &App) -> Option<gpui::Stateful<Div>> {
+        let (_, rest) = self.split_queue();
+        let theme = Theme::get(cx);
+        let muted = theme.chat.ink(0xa9bbd1);
+        (!rest.is_empty()).then(|| {
+            div()
+                .id("queued-prompts")
+                .role(gpui::Role::List)
+                .aria_label(tr("Queued"))
+                .flex_none()
+                .max_h(px(150.))
+                .overflow_y_scroll()
+                .mx(margin)
+                .mb_2()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .text_size(crate::theme::ui_text(cx))
+                .text_color(rgb(muted))
+                .children(rest.into_iter().map(|text| {
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_start()
+                        .gap_2()
+                        .px_3()
+                        .py_1()
+                        .rounded_lg()
+                        .bg(rgb(theme.message.0))
+                        .child(crate::icon!("clock", 14.).mt(px(3.)).text_color(rgb(muted)))
+                        .child(div().flex_none().child(tr("Queued")))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .line_clamp(3)
+                                .text_color(rgb(theme.message.ink(0xe4efff)))
+                                .child(text.trim().to_owned()),
+                        )
+                }))
+        })
     }
 
     pub(super) fn message_header(
@@ -94,14 +166,16 @@ impl ChatView {
         let source = self.layout.clone();
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
+        let summary = section.id.starts_with(crate::worker::summary::ID);
+        let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
         let badge = match section.kind {
-            SectionKind::Activity { state, .. } => Some(super::sections::activity_badge(state)),
+            SectionKind::Activity { state } => Some(super::sections::activity_badge(state)),
             _ => None,
         };
         let tool = badge.is_some();
         let background = if tool { theme.tab } else { theme.chat };
-        let title = if user {
+        let title = if user || summary {
             tr(&section.title).to_owned()
         } else if tool {
             section.title.clone()
@@ -121,7 +195,13 @@ impl ChatView {
                     .bg(rgb(background.0))
                     .when(folded, |s| s.rounded_b_md())
             })
-            .py(px(if tool { 4. } else { 8. }))
+            .py(px(if summary {
+                0.
+            } else if tool {
+                4.
+            } else {
+                8.
+            }))
             .min_w_0();
         let heading = div()
             .id("fold-message")
@@ -133,7 +213,7 @@ impl ChatView {
             .gap_2()
             .h(px(27.))
             .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
-            .when(!user && !tool, |s| s.child(h.mark(21.)))
+            .when(!user && !tool && !summary, |s| s.child(h.mark(21.)))
             .when(user, |s| {
                 s.child(crate::icon!("circle-user-round", 18.).text_color(rgb(theme.accent.0)))
             })
@@ -152,8 +232,25 @@ impl ChatView {
             })
             .text_size(crate::theme::ui_text(cx))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(background.ink(0xeff4fc)))
+            .text_color(rgb(background.ink(if summary {
+                0x8fa6c3
+            } else {
+                0xeff4fc
+            })))
             .child(div().min_w_0().truncate().child(title))
+            .when(queued, |s| {
+                s.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_1()
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(rgb(background.ink(0xa9bbd1)))
+                        .child(crate::icon!("clock", 14.))
+                        .child(tr("Queued")),
+                )
+            })
             .child(super::sections::chevron(folded).text_color(rgb(background.ink(0x8fa6c3))))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
@@ -260,7 +357,7 @@ impl ChatView {
             .border_color(rgb(theme.ui().border));
         let mut spans = vec![];
         let mut start = 0;
-        let parts = super::fragments(b, false, &[]);
+        let parts = super::fragments(b, &[]);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
             let mut cell = div()
@@ -344,6 +441,9 @@ impl ChatView {
                 .rounded_lg()
                 .py_2()
                 .px_4();
+        }
+        if s.id.starts_with(crate::worker::summary::ID) {
+            return row.text_color(rgb(theme.chat.ink(0xa9bbd1)));
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {
             return row
@@ -431,7 +531,7 @@ impl Client {
             "Exited"
         } else if watching {
             "Watching"
-        } else if s.permission {
+        } else if chat.permission_blocks(&self.frame) {
             if h.is_acp() {
                 "Permission required"
             } else {
@@ -468,7 +568,7 @@ impl Client {
             .is_some_and(|live| live.running && !live.cancelling);
         let turn = s.prompts;
         let paused = blocker.is_some() && s.idle && !h.draft_only();
-        let alert = !watching && (s.permission || conflict || paused);
+        let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
         let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
@@ -690,6 +790,7 @@ impl Client {
         } else {
             messages.child(self.conversation.scroller(side, cx))
         });
+        root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();
         let info: Vec<_> = h
             .footer(&self.frame)
@@ -1105,5 +1206,39 @@ impl Client {
                     .on_click(cx.listener(|c, _, w, cx| c.request(Handoff::EventDraft, w, cx))),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_queued_prompts_each_mark_their_own_card() {
+        let blocks = ["continue", "Working", "continue"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let sections = ["user-0", "message-1", "user-1"];
+        let sections: Vec<_> = sections
+            .into_iter()
+            .enumerate()
+            .map(|(start, id)| Section {
+                id: id.into(),
+                title: "You".into(),
+                kind: SectionKind::Card,
+                start,
+                count: 1,
+            })
+            .collect();
+        let queue = ["continue", "continue", "continue"].map(String::from);
+        let (cards, rest) = split_queue(&queue[..2], &sections, &blocks);
+        assert_eq!(cards, [2, 0]);
+        assert!(rest.is_empty());
+        // Only a prompt without a card of its own needs a separate row.
+        let (cards, rest) = split_queue(&queue, &sections, &blocks);
+        assert_eq!(cards, [2, 0]);
+        assert_eq!(rest, ["continue"]);
     }
 }

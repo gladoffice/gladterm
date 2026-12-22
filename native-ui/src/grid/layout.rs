@@ -5,7 +5,7 @@ use gpui::{
     Bounds, ContentMask, Font, FontStyle, FontWeight, LineLayout, Pixels, Point, Rgba,
     SharedString, TextRun, Window, point, px,
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 pub(super) enum Ink {
     Blank,
@@ -53,7 +53,7 @@ impl Layouts {
         window: &Window,
     ) {
         self.update(visible, face, metrics, |run| {
-            shape(face, metrics, &run.1, run.4, window.text_system())
+            shape(face, metrics, &run.1, run.4, run.5, window.text_system())
         });
     }
 
@@ -105,9 +105,20 @@ pub(super) fn shape(
     m: Metrics,
     text: &SharedString,
     flags: u8,
+    cells: usize,
     system: &gpui::WindowTextSystem,
 ) -> Arc<LineLayout> {
+    let mut chars = text.chars();
+    let symbol = chars
+        .next()
+        .filter(|&ch| chars.next().is_none() && is_loose_symbol(ch));
     let mut font = face.clone();
+    let emoji = is_emoji(text, cells);
+    if emoji {
+        font = crate::fonts::emoji(font);
+    } else if symbol.is_some() && cells == 1 {
+        font = crate::fonts::symbols(font);
+    }
     if flags & 1 != 0 {
         font.weight = FontWeight::BOLD;
     }
@@ -146,7 +157,68 @@ pub(super) fn shape(
             len: line.len,
         });
     }
+    if (emoji || symbol.is_some())
+        && let [run] = line.runs.as_slice()
+        && let [glyph] = &run.glyphs[..]
+    {
+        // Color glyphs may have no outline. Use the advance for those.
+        let ink = symbol
+            .filter(|_| !emoji)
+            .and_then(|ch| {
+                system
+                    .typographic_bounds(run.font_id, line.font_size, ch)
+                    .ok()
+            })
+            .filter(|ink| ink.size.width > px(0.))
+            .map_or(px(0.)..line.width, |ink| ink.left()..ink.right());
+        let (scale, shift) = fit(ink, px(m.cw * cells as f32));
+        if scale < 1. || shift != px(0.) {
+            let mut glyph = glyph.clone();
+            glyph.position.x += shift;
+            return Arc::new(LineLayout {
+                font_size: line.font_size * scale,
+                width: line.width * scale,
+                ascent: line.ascent * scale,
+                descent: line.descent * scale,
+                runs: vec![gpui::ShapedRun {
+                    font_id: run.font_id,
+                    glyphs: gpui::ShapedGlyphs::from_vec(vec![glyph]),
+                }],
+                len: line.len,
+            });
+        }
+    }
     line
+}
+
+fn is_emoji(text: &str, cells: usize) -> bool {
+    text.contains('\u{fe0f}')
+        || cells >= 2
+            && !text.contains('\u{fe0e}')
+            && text.starts_with(|ch| {
+                matches!(ch, '\u{1f000}'..='\u{1faff}' | '\u{2300}'..='\u{27bf}' | '\u{2b00}'..='\u{2bff}')
+            })
+}
+
+// Bullets and stars often come from a fallback font with wider glyphs. Leave
+// letters alone, and shapes that join their neighbors at the cell edge.
+fn is_loose_symbol(ch: char) -> bool {
+    !ch.is_ascii()
+        && !ch.is_alphanumeric()
+        && !matches!(ch, '\u{2500}'..='\u{259f}' | '\u{e0b0}'..='\u{e0d7}' | '\u{1fb00}'..='\u{1fbff}')
+}
+
+/// The scale and shift that keep a glyph's ink inside its cells.
+fn fit(ink: Range<Pixels>, width: Pixels) -> (f32, Pixels) {
+    let scale = (width / (ink.end - ink.start)).min(1.);
+    let left = ink.start * scale;
+    let right = ink.end * scale;
+    let shift = if left < px(0.) || scale < 1. {
+        -left
+    } else {
+        (width - right).min(px(0.))
+    };
+    (scale, shift)
 }
 
 // Keep just the GPUI glyph layout, independent of color, screen position,
@@ -204,6 +276,28 @@ mod tests {
     use super::*;
     use crate::wire::Frame;
     use gpui::font;
+
+    #[test]
+    fn symbols_from_wider_fonts_stay_inside_their_cells() {
+        let place = |left: f32, right: f32| {
+            let (scale, shift) = fit(px(left)..px(right), px(8.));
+            (
+                scale,
+                f32::from(px(left) * scale + shift),
+                f32::from(px(right) * scale + shift),
+            )
+        };
+        assert_eq!(place(1., 7.), (1., 1., 7.));
+        assert_eq!(place(2., 10.), (1., 0., 8.));
+        assert_eq!(place(-1., 6.), (1., 0., 7.));
+        let (scale, left, right) = place(2., 12.);
+        assert_eq!((scale, left), (0.8, 0.));
+        assert!((right - 8.).abs() < 0.001);
+        assert!(is_loose_symbol('⏺') && is_loose_symbol('✻'));
+        assert!(!is_loose_symbol('é') && !is_loose_symbol('中') && !is_loose_symbol('╭'));
+        assert!(is_emoji("😀", 2) && is_emoji("✅", 2) && is_emoji("🇨🇳", 2) && is_emoji("❤️", 1));
+        assert!(!is_emoji("❤", 1) && !is_emoji("✻", 1) && !is_emoji("。", 2) && !is_emoji("中", 2));
+    }
 
     #[test]
     fn only_shape_new_runs_when_rows_scroll_and_discard_evicted_layouts() {

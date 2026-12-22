@@ -476,7 +476,7 @@ impl Views {
             if view.visible && affected.iter().any(|path| path.starts_with(&view.root)) {
                 git.update(cx, |v, cx| {
                     if v.git_panel.source_open() {
-                        v.refresh_git_source(cx);
+                        v.files_changed(cx);
                     } else if v.git == git::Mode::Worktree {
                         v.refresh(cx);
                     }

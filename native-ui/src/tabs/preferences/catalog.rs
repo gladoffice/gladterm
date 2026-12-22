@@ -45,6 +45,7 @@ pub enum Icon {
     Keyboard,
     Terminal,
     Search,
+    Wrench,
     Info,
 }
 

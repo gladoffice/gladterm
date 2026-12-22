@@ -118,10 +118,7 @@ impl Logo {
 pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
     let ui = crate::theme::Theme::get(cx).ui();
     let button = |id: &'static str, label: &'static str, icon: gpui::Div| {
-        div()
-            .id(id)
-            .role(gpui::Role::Button)
-            .aria_label(label)
+        crate::button::button(id, label)
             .flex()
             .items_center()
             .gap_2()
@@ -129,7 +126,6 @@ pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
             .px_4()
             .py_2()
             .line_height(crate::theme::ui_text(cx) + px(6.))
-            .cursor_pointer()
             .child(icon)
             .child(label)
     };

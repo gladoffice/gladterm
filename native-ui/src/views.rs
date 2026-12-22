@@ -1,20 +1,25 @@
 //! Local project views. Selection belongs to the window, not a PTY.
 mod archive;
 mod browser;
+mod capture;
 pub(crate) mod data;
 mod directory;
+mod dropdown;
 mod edit;
 mod git;
 mod hex;
 #[cfg_attr(feature = "distribution", path = "views/distribution_icons.rs")]
 mod icons;
 mod image;
+pub(crate) use image::{fits, swap_channels};
 mod inspection;
 pub(crate) mod instances;
+mod markdown;
 pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
 mod navigation;
+mod outline;
 mod transfer;
 
 use crate::{
@@ -118,6 +123,10 @@ impl Related {
 }
 impl EventEmitter<Related> for Views {}
 
+/// Select this file in a Files pane of the same window.
+pub(crate) struct ShowInFiles(pub PathBuf);
+impl EventEmitter<ShowInFiles> for Views {}
+
 pub(crate) struct CloseDocument;
 impl EventEmitter<CloseDocument> for Views {}
 
@@ -132,14 +141,18 @@ pub(crate) struct Views {
     pub(crate) follow: Follow,
     pub(crate) local_service: Option<String>,
     menu: Option<browser::Menu>,
+    dropdown: dropdown::Dropdown,
+    outline: Option<Task<()>>,
     pub(crate) notice: Option<String>,
     root: PathBuf,
     file: Option<PathBuf>,
     selection: Option<PathBuf>,
+    revealing: bool,
     multi: multi::Selection,
     documents: edit::Documents,
     editor_focus: FocusHandle,
     show_preview: bool,
+    markdown: Option<gpui::Entity<markdown::Preview>>,
     viewport: image::Viewport,
     dirs: HashMap<PathBuf, directory::Listing>,
     monitor: Option<directory::Monitor>,
@@ -175,14 +188,18 @@ impl Views {
             },
             local_service,
             menu: None,
+            dropdown: Default::default(),
+            outline: None,
             notice: None,
             root,
             file: None,
             selection: None,
+            revealing: false,
             multi: Default::default(),
             documents: Default::default(),
             editor_focus: cx.focus_handle(),
             show_preview: false,
+            markdown: None,
             viewport: Default::default(),
             dirs: HashMap::new(),
             monitor: None,
@@ -218,6 +235,8 @@ impl Views {
         self.visible = visible;
         if !visible {
             self.menu = None;
+            self.dropdown = Default::default();
+            self.close_markdown(cx);
             match self.kind {
                 Kind::Files => {
                     self.monitor = None;
@@ -373,7 +392,9 @@ impl Views {
                 let state = match result {
                     Ok((mut doc, widest)) => {
                         if kind == Kind::Editor {
-                            views.show_preview = auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
+                            // Loading a Markdown file again keeps the chosen mode.
+                            views.show_preview = auto && views.show_preview && views.markdown_file()
+                                || auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
                         }
                         if let Some(source) = doc.source.take() {
                             let edit = views.new_editor(source, doc.inspection, cx);
@@ -586,7 +607,7 @@ impl Views {
         let light = Color(ui.field).is_light();
         let size = f32::from(prefs.editor_size);
         let mut item = item
-            .h(px((size + 6.).max(21.)))
+            .h(px(git::row_height(size)))
             .items_center()
             .px_2()
             .text_size(px(size))
@@ -596,10 +617,8 @@ impl Views {
             if row.text.starts_with("@@ ") {
                 item = item.children(self.hunk_button(index, ui, cx));
             }
-            if row.text.starts_with('+') && !row.text.starts_with("+++") {
-                item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
-            } else if row.text.starts_with('-') && !row.text.starts_with("---") {
-                item = item.bg(rgb(if light { 0xffe6eb } else { 0x35222c }));
+            if let Some(color) = git::line_background(&row.text, light) {
+                item = item.bg(rgb(color));
             }
         }
         let split = kind == Kind::Git && self.git_panel.split;
@@ -609,13 +628,7 @@ impl Views {
             .as_ref()
             .and_then(|patch| patch.highlights[index].clone())
         {
-            let added = row.text.starts_with('+');
-            let bg = match (light, added) {
-                (false, true) => 0x285742,
-                (false, false) => 0x69333d,
-                (true, true) => 0xb9e8ca,
-                (true, false) => 0xffc7cf,
-            };
+            let bg = git::changed_background(&row.text, light);
             let ink = row.spans[0].1;
             item = item.text_color(colors.syntax.paint(ink, light));
             StyledText::new(row.text.clone()).with_highlights([(
@@ -659,6 +672,11 @@ impl Views {
                 ui,
                 cx,
             ));
+        }
+        if let Some(preview) = &self.markdown {
+            return pane
+                .on_key_down(cx.listener(Self::markdown_key))
+                .child(preview.clone());
         }
         let page = match state {
             None => {
@@ -750,6 +768,7 @@ impl Views {
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
+        self.sync_markdown(cx);
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let background = if kind == Kind::Editor && self.editing_text() {
@@ -774,6 +793,7 @@ impl Views {
                 s.capture_key_down(cx.listener(Self::file_address_key))
             })
             .child(self.toolbar(ui, cx))
+            .children(self.popup(cx))
             .when(kind == Kind::Editor, |s| {
                 s.children(self.document_tabs(ui, cx))
             })
@@ -845,14 +865,12 @@ fn strip(ui: UiColors, cx: &gpui::App) -> Div {
 }
 
 fn button(ui: UiColors, label: &'static str, active: bool) -> Stateful<Div> {
-    div()
-        .id(label)
+    crate::button::button(label, tr(label))
         .px(px(7.))
         .h(px(23.))
         .min_w_0()
         .flex()
         .items_center()
-        .cursor_pointer()
         .tooltip(tip(tr(label)))
         .rounded_md()
         .bg(rgb(ui.control))

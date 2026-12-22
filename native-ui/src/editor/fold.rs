@@ -12,7 +12,7 @@ pub(super) struct Fold {
 }
 
 impl Fold {
-    fn hides(&self, at: usize, eof: usize) -> bool {
+    pub(super) fn hides(&self, at: usize, eof: usize) -> bool {
         self.hidden.contains(&at) || at == eof && self.hidden.end == at
     }
 }

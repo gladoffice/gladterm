@@ -1,7 +1,7 @@
 //! Toggle comments on logical lines, even when only a wrapped fragment is visible.
 use super::Buffer;
 use crop::RopeSlice;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 enum Comment {
     Line(&'static str),
@@ -149,6 +149,27 @@ fn indent(line: RopeSlice<'_>) -> usize {
 
 fn starts_with(line: RopeSlice<'_>, token: &str) -> bool {
     line.bytes().take(token.len()).eq(token.bytes())
+        // `REMOTE` is a command, not a `REM` comment.
+        && !(token.ends_with(char::is_alphabetic)
+            && line.byte_len() > token.len()
+            && !line.byte(token.len()).is_ascii_whitespace())
+}
+
+/// The first comment closes before the end, so the outer markers don't match.
+fn separate(inner: &str, open: &str, close: &str) -> bool {
+    // An ERB comment can surround other tags that share its closing marker.
+    let open = if open == "<%#" { "<%" } else { open };
+    let mut opened = 0;
+    let mut from = 0;
+    for (at, _) in inner.match_indices(close) {
+        opened += inner[from..at].matches(open).count();
+        if opened == 0 {
+            return true;
+        }
+        opened -= 1;
+        from = at + close.len();
+    }
+    false
 }
 
 impl Buffer {
@@ -156,7 +177,18 @@ impl Buffer {
         let Some(style) = style(language) else {
             return false;
         };
-        let rows = self.selected_rows();
+        // Several cursors can share a line. Merge their rows in file order.
+        let mut groups: Vec<RangeInclusive<usize>> = Vec::new();
+        for range in self.sorted_selections() {
+            let rows = self.rows(range);
+            match groups.last_mut() {
+                Some(last) if rows.start() <= last.end() => {
+                    *last = *last.start()..=*rows.end().max(last.end());
+                }
+                _ => groups.push(rows),
+            }
+        }
+        let rows = || groups.iter().cloned().flatten();
         let file = self.text.file();
         // The last, empty line after a newline has a caret but no Rope::line.
         let line = |row| {
@@ -167,12 +199,13 @@ impl Buffer {
             }
         };
         let mut tree = file.clone();
-        let mut after = (self.anchor, self.head);
+        let mut after = vec![self.anchor, self.head];
+        after.extend(self.extra.iter().flat_map(|r| [r.start, r.end]));
         let mut touched = 0;
         // Edit from right to left so the original offsets stay valid. Keep the
         // caret inside paired markers and preserve backward selections.
         let mut replace = |span: Range<usize>, text: &str, closing: bool| {
-            for pos in [&mut after.0, &mut after.1] {
+            for pos in &mut after {
                 if *pos > span.start || (*pos == span.start && !closing) {
                     *pos = span.start + text.len() + pos.saturating_sub(span.end);
                 }
@@ -184,7 +217,7 @@ impl Buffer {
             Comment::Line(token) => {
                 let mut column = usize::MAX;
                 let mut remove = true;
-                for row in rows.clone() {
+                for row in rows() {
                     let text = line(row);
                     let n = indent(text);
                     if n < text.byte_len() {
@@ -194,7 +227,7 @@ impl Buffer {
                     }
                 }
                 let prefix = format!("{token} ");
-                for row in rows.rev() {
+                for row in rows().rev() {
                     let text = line(row);
                     let n = indent(text);
                     let start = file.byte_of_line(row);
@@ -214,35 +247,67 @@ impl Buffer {
                 }
             }
             Comment::Block(open, close) => {
-                let start = file.byte_of_line(*rows.start());
-                let end = file.byte_of_line(*rows.end()) + line(*rows.end()).byte_len();
-                let text = file.byte_slice(start..end);
-                let left = start + text.bytes().take_while(u8::is_ascii_whitespace).count();
-                let right = left.max(
-                    end - text
-                        .bytes()
-                        .rev()
-                        .take_while(u8::is_ascii_whitespace)
-                        .count(),
-                );
-                let body = file.byte_slice(left..right);
-                if body.byte_len() >= open.len() + close.len()
-                    && starts_with(body, open)
-                    && body.bytes().rev().take(close.len()).eq(close.bytes().rev())
+                let spans: Vec<_> = groups
+                    .iter()
+                    .map(|rows| {
+                        let start = file.byte_of_line(*rows.start());
+                        let end = file.byte_of_line(*rows.end()) + line(*rows.end()).byte_len();
+                        let text = file.byte_slice(start..end);
+                        let left = start + text.bytes().take_while(u8::is_ascii_whitespace).count();
+                        let right = left.max(
+                            end - text
+                                .bytes()
+                                .rev()
+                                .take_while(u8::is_ascii_whitespace)
+                                .count(),
+                        );
+                        left..right
+                    })
+                    .collect();
+                let remove = spans.iter().all(|span| {
+                    let body = file.byte_slice(span.clone());
+                    body.byte_len() >= open.len() + close.len()
+                        && starts_with(body, open)
+                        && body.bytes().rev().take(close.len()).eq(close.bytes().rev())
+                        && !separate(
+                            &body
+                                .byte_slice(open.len()..body.byte_len() - close.len())
+                                .to_string(),
+                            open,
+                            close,
+                        )
+                });
+                for Range {
+                    start: left,
+                    end: right,
+                } in spans.into_iter().rev()
                 {
-                    let a = left + open.len();
-                    let b = right - close.len();
-                    let a = a + usize::from(a < b && file.byte(a) == b' ');
-                    let b = b - usize::from(b > a && file.byte(b - 1) == b' ');
-                    replace(b..right, "", true);
-                    replace(left..a, "", false);
-                } else {
-                    replace(right..right, &format!(" {close}"), true);
-                    replace(left..left, &format!("{open} "), false);
+                    if remove {
+                        let a = left + open.len();
+                        let b = right - close.len();
+                        let a = a + usize::from(a < b && file.byte(a) == b' ');
+                        let b = b - usize::from(b > a && file.byte(b - 1) == b' ');
+                        replace(b..right, "", true);
+                        replace(left..a, "", false);
+                    } else {
+                        replace(right..right, &format!(" {close}"), true);
+                        replace(left..left, &format!("{open} "), false);
+                    }
                 }
             }
         }
-        self.commit_file(tree, after, touched);
+        // Removing markers can bring two cursors together.
+        let primary = after[0].min(after[1])..after[0].max(after[1]);
+        let mut extra: Vec<_> = after[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[start, end]| start..end)
+            .collect();
+        extra.dedup();
+        extra.retain(|r| *r != primary);
+        self.commit_file(tree, (after[0], after[1]), touched);
+        self.extra = extra;
         true
     }
 }
@@ -329,6 +394,57 @@ mod tests {
             assert_eq!(marked, format!("{prefix}{text}"));
             b.toggle_comment(syntax::detect("script", &marked));
             assert_eq!(b.text.file().to_string(), text);
+        }
+    }
+
+    #[test]
+    fn unwrapping_requires_the_outer_markers_to_match() {
+        for (language, text) in [
+            ("CSS", "/* a */ color: red; /* b */"),
+            ("HTML", "<!-- a --><p/><!-- b -->"),
+            ("HTML (Rails)", "<%# a %><%= b %><%# c %>"),
+        ] {
+            let mut b = file(text);
+            b.toggle_comment(language);
+            assert!(b.text.file().to_string().contains(text), "{language}");
+        }
+        // Commenting a line that contains a comment is still reversible.
+        for (language, text) in [
+            ("CSS", "p /* a */ {}"),
+            ("OCaml", "(* a *) x (* b *) y"),
+            ("HTML (Rails)", "<%= a %> <%= b %> c"),
+        ] {
+            let mut b = file(text);
+            b.toggle_comment(language);
+            assert_ne!(b.text.file().to_string(), text);
+            b.toggle_comment(language);
+            assert_eq!(b.text.file().to_string(), text);
+        }
+        let mut b = file("REMOTE.exe\r\nREM");
+        b.toggle_comment("Batch File");
+        assert_eq!(b.text.file().to_string(), "REM REMOTE.exe\r\nREM");
+        b.set_selection(b.text.len()..b.text.len());
+        b.toggle_comment("Batch File");
+        assert_eq!(b.text.file().to_string(), "REM REMOTE.exe\r\n");
+    }
+
+    #[test]
+    fn every_cursor_toggles_its_line_once_and_stays_in_place() {
+        for (language, marked) in [
+            ("Rust", "// a\nb\n// c\n// d"),
+            ("CSS", "/* a */\nb\n/* c */\n/* d */"),
+        ] {
+            let mut b = file("a\nb\nc\nd");
+            b.set_selection(5..5);
+            b.toggle_cursor(0);
+            b.toggle_cursor(7);
+            b.toggle_cursor(1);
+            b.toggle_comment(language);
+            assert_eq!(b.text.file().to_string(), marked);
+            b.toggle_comment(language);
+            assert_eq!(b.text.file().to_string(), "a\nb\nc\nd");
+            b.input(None, "x");
+            assert_eq!(b.text.file().to_string(), "xax\nb\ncx\ndx");
         }
     }
 

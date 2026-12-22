@@ -73,6 +73,7 @@ pub(super) enum Control {
     RememberWindow,
     DefaultSidebar,
     ResetLayout,
+    ScreenshotFolder,
     RightClickCopyPaste,
     CtrlVPaste,
     CtrlCCopy,
@@ -223,8 +224,8 @@ pub(super) struct Editor {
     languages: Option<language::Picker>,
     acp: Option<acp::Form>,
     pub(super) source: Option<source::Source>,
-    wrap_at_open: bool,
-    close_at_open: (ClosePolicy, ClosePolicy),
+    // The file when Settings opened, or why it could not be read.
+    opened: Result<Preferences, String>,
     menu_scroll: gpui::ScrollHandle,
     face: Option<Face>,
     options: Preferences,
@@ -243,12 +244,55 @@ pub(super) struct Editor {
 fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<Draft> {
     cx.new(|cx| {
         let mut f = Draft::field(label, "", cx);
-        f.single_line = true;
         f.set_text(text, cx);
         f
     })
 }
+
+// Close choices and line wrapping can be remembered while Settings is open.
+// Any other change on disk belongs to someone else and must not be overwritten.
+fn merge_saved(
+    options: &Preferences,
+    opened: &Preferences,
+    disk: &Preferences,
+    current: &Preferences,
+) -> Option<Preferences> {
+    let mut merged = options.clone();
+    let mut expected = opened.clone();
+    macro_rules! remembered {
+        ($($field:ident)+) => {$(
+            if options.$field == opened.$field {
+                merged.$field = disk.$field;
+                expected.$field = disk.$field;
+            } else if disk.$field == current.$field {
+                expected.$field = disk.$field;
+            }
+        )+};
+    }
+    remembered!(editor_wrap close_tab close_window);
+    // A save can fail after writing these options. Allow another attempt.
+    let mut written = options.clone();
+    written.paint = disk.paint;
+    (expected == *disk || written == *disk).then_some(merged)
+}
+
 impl Editor {
+    fn merge_disk(&mut self, current: &Preferences) -> anyhow::Result<()> {
+        let opened = self
+            .opened
+            .as_ref()
+            .map_err(|e| anyhow::Error::msg(e.clone()))?;
+        let disk = source::on_disk().map_err(|e| anyhow::Error::msg(source::unreadable(&e)))?;
+        self.options = merge_saved(&self.options, opened, &disk, current)
+            .ok_or_else(|| anyhow::Error::msg(source::changed(Page::Appearance)))?;
+        Ok(())
+    }
+
+    // A load error stays visible until Settings reopens.
+    fn failure(&self) -> Option<&String> {
+        self.error.as_ref().or(self.opened.as_ref().err())
+    }
+
     pub(super) fn font_match(&self, q: &str) -> bool {
         self.families
             .iter()
@@ -566,15 +610,17 @@ impl super::Tabs {
 
 impl SettingsWindow {
     pub(super) fn preferences(cx: &mut Context<Self>) -> Editor {
-        let (mut options, error) = match Preferences::load() {
-            Ok(options) => (options, None),
-            Err(error) => (
+        // Read first. A change while loading must not look like the opened file.
+        let opened = source::on_disk();
+        let (mut options, opened) = match Preferences::load().and_then(|p| Ok((p, opened?))) {
+            Ok((options, opened)) => (options, Ok(opened)),
+            Err(e) => (
                 cx.global::<Preferences>().clone(),
-                Some(format!("{error:#}")),
+                Err(source::unreadable(&e)),
             ),
         };
         let (library, error) = match Library::load() {
-            Ok(lib) => (lib, error),
+            Ok(lib) => (lib, None),
             Err(e) => (Library::default(), Some(e.to_string())),
         };
         let labels = &Control::Font.spec().parts;
@@ -614,8 +660,7 @@ impl SettingsWindow {
             languages: None,
             acp: None,
             source: None,
-            wrap_at_open: options.editor_wrap,
-            close_at_open: (options.close_tab, options.close_window),
+            opened,
             menu: None,
             preview: Preview::Terminal,
             menu_scroll: gpui::ScrollHandle::new(),
@@ -633,7 +678,8 @@ impl SettingsWindow {
         }
     }
 
-    pub(super) fn load_font_names(&mut self, cx: &App) {
+    pub(super) fn load_font_names(&mut self, cx: &mut Context<Self>) {
+        fonts::load(cx);
         if self.editor.families.is_empty() {
             self.editor.families = cx.text_system().all_font_names();
         }
@@ -647,12 +693,11 @@ impl SettingsWindow {
     ) -> bool {
         if page == Page::Fonts {
             self.load_font_names(cx);
-            fonts::load(cx);
         }
         let p = &mut self.editor;
         if matches!(
             page,
-            Page::Appearance | Page::Language | Page::Terminal | Page::Fonts
+            Page::Appearance | Page::Language | Page::Terminal | Page::Tools | Page::Fonts
         ) && p.face.is_some() != (page == Page::Fonts)
         {
             if let Err(e) = p.sync(cx) {
@@ -707,20 +752,8 @@ impl SettingsWindow {
         }
         if save {
             p.picker.close();
-            // The main window can remember a choice while Settings is open.
-            if p.source.is_none() {
-                let current = cx.global::<Preferences>();
-                if p.wrap_at_open == p.options.editor_wrap {
-                    p.options.editor_wrap = current.editor_wrap;
-                }
-                if p.close_at_open.0 == p.options.close_tab {
-                    p.options.close_tab = current.close_tab;
-                }
-                if p.close_at_open.1 == p.options.close_window {
-                    p.options.close_window = current.close_window;
-                }
-            }
             if let Err(e) = p.read_edits(cx).and_then(|_| {
+                p.merge_disk(cx.global::<Preferences>())?;
                 p.stage_colors()?;
                 p.library.save(&p.options)
             }) {
@@ -768,11 +801,46 @@ impl SettingsWindow {
         cx.notify();
     }
 
+    fn choose_screenshot_folder(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let picker = cx.prompt_for_paths(gpui::PathPromptOptions {
+            directories: true,
+            files: false,
+            multiple: false,
+            prompt: Some(tr("Choose folder…").into()),
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let picked = async {
+                let Some(path) = picker.await??.and_then(|mut paths| paths.pop()) else {
+                    return Ok(None);
+                };
+                path.into_os_string()
+                    .into_string()
+                    .map(Some)
+                    .map_err(|_| anyhow::anyhow!(tr("Use a UTF-8 path.")))
+            }
+            .await;
+            let _ = this.update(cx, |settings, cx| {
+                let p = &mut settings.editor;
+                match picked {
+                    Ok(Some(path)) => {
+                        p.options.screenshot_folder = path;
+                        p.error = None;
+                    }
+                    Ok(None) => return,
+                    Err(e) => p.error = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn activate_preference(&mut self, control: Control, w: &mut Window, cx: &mut Context<Self>) {
         match control {
             Control::ResetLayout => {
                 self.ask_reset_layout(self.editor.options.default_sidebar, w, cx)
             }
+            Control::ScreenshotFolder => self.choose_screenshot_folder(w, cx),
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::CloseTab | Control::CloseWindow => {
@@ -797,12 +865,8 @@ impl SettingsWindow {
                     p.reset_page(page);
                     p.error = None;
                     match page {
-                        Page::Language | Page::Terminal => {
-                            p.cursor = Some(if page == Page::Terminal {
-                                Control::RightClickCopyPaste
-                            } else {
-                                Control::Language
-                            });
+                        Page::Language | Page::Terminal | Page::Tools => {
+                            p.cursor = page.section().fields().next().map(|(id, _)| id);
                             w.focus(&focus, cx);
                         }
                         Page::Appearance => {
@@ -1001,10 +1065,7 @@ impl SettingsWindow {
 }
 
 pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Div> {
-    div()
-        .id(label)
-        .role(Role::Button)
-        .aria_label(label)
+    crate::button::button(label, label)
         .px_3()
         .py(px(3.))
         .rounded_md()
@@ -1012,7 +1073,6 @@ pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Di
         .text_size(crate::theme::ui_text(cx))
         .bg(rgb(ui.control))
         .hover(|s| s.bg(rgb(ui.hover)))
-        .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(label)
 }
@@ -1131,10 +1191,7 @@ impl Editor {
             .gap(px(2.))
             .children(colors.into_iter().enumerate().map(|(i, color)| {
                 let slot = 6 + i;
-                div()
-                    .id(("ansi", i))
-                    .role(Role::Button)
-                    .aria_label(format!("ANSI {i}  ·  #{:06x}", color.0))
+                crate::button::button(("ansi", i), format!("ANSI {i}  ·  #{:06x}", color.0))
                     .aria_selected(self.layer == Layer::Terminal && self.selected == slot)
                     .flex_1()
                     .h(px(16.))
@@ -1147,7 +1204,6 @@ impl Editor {
                         |s| s.border_2().border_color(rgb(color.ink(0xffffff))),
                     )
                     .hover(|s| s.border_2().border_color(rgb(color.ink(0xffffff))))
-                    .cursor_pointer()
                     .tooltip(tip(format!("ANSI {i}  ·  #{:06x}", color.0)))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
@@ -1638,6 +1694,29 @@ impl Editor {
                 .max_w(crate::theme::ui_width(cx, 260.)),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
+            Widget::Button if c == Control::ScreenshotFolder => {
+                let folder = &self.options.screenshot_folder;
+                let choose = tr("Choose folder…");
+                row()
+                    .flex_wrap()
+                    .child(label(cx, ui, name))
+                    .child(div().min_w_0().truncate().text_color(rgb(ui.muted)).child(
+                        if folder.is_empty() {
+                            "Pictures/GladTerm".to_owned()
+                        } else {
+                            folder.clone()
+                        },
+                    ))
+                    .child(self.command(c, button(cx, ui, choose), cx))
+                    .when(!folder.is_empty(), |s| {
+                        s.child(button(cx, ui, tr("Reset")).on_click(cx.listener(
+                            |settings, _, _, cx| {
+                                settings.editor.options.screenshot_folder.clear();
+                                cx.notify();
+                            },
+                        )))
+                    })
+            }
             Widget::Button => div().child(self.command(c, button(cx, ui, name), cx)),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
@@ -1818,7 +1897,7 @@ impl Editor {
         cx: &Context<SettingsWindow>,
     ) -> Div {
         let ui = self.options.colors().ui();
-        let error = self.error.as_ref().filter(|_| !self.picker.suggesting());
+        let error = self.failure().filter(|_| !self.picker.suggesting());
         let status = error.cloned().or_else(|| {
             (page == Some(Page::Appearance) && self.options.background_blur).then(|| {
                 tr(if self.options.background_opacity == 100 {
@@ -1874,6 +1953,36 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_keeps_remembered_choices_and_refuses_other_changes_on_disk() {
+        let opened = Preferences::default();
+        let mut options = opened.clone();
+        options.wheel_lines = 7;
+        let save = |options: &Preferences, disk: &Preferences, current: &Preferences| {
+            merge_saved(options, &opened, disk, current)
+        };
+        assert!(save(&options, &opened, &opened).unwrap() == options);
+
+        // The main window remembered both choices in the file and in memory.
+        let mut disk = opened.clone();
+        disk.editor_wrap = !opened.editor_wrap;
+        disk.close_tab = ClosePolicy::Keep;
+        let merged = save(&options, &disk, &disk).unwrap();
+        assert!(merged.editor_wrap == disk.editor_wrap && merged.close_tab == ClosePolicy::Keep);
+        assert_eq!(merged.wheel_lines, 7);
+        options.close_tab = ClosePolicy::End;
+        let merged = save(&options, &disk, &disk).unwrap();
+        assert!(merged.close_tab == ClosePolicy::End);
+        // Another program chose a different value for the same option.
+        assert!(save(&options, &disk, &opened).is_none());
+
+        let mut disk = opened.clone();
+        disk.font_size += 1;
+        assert!(save(&options, &disk, &opened).is_none());
+        // The previous attempt wrote the file before it failed.
+        assert!(save(&options, &options, &opened).is_some());
+    }
 
     #[test]
     fn steppers_accept_exactly_the_saved_ranges() {

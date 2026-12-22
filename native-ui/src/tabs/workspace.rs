@@ -86,6 +86,15 @@ impl SavedWindow {
     }
 }
 impl Workspace {
+    // Every window opens and loads on its own. Keep new tools in one of them
+    // from taking an ID that another is still about to restore.
+    fn reserve_ids(&self) {
+        let tools = self.tools.iter().map(|(_, item)| item);
+        for item in tools.chain(self.docks.items()) {
+            item.reserve_id();
+        }
+    }
+
     fn retain_sessions(&mut self, list: &wire::SessionList) -> bool {
         // Built-in tools are local. A replacement daemon may reuse PTY numbers.
         let same_service = self.instance == list.instance;
@@ -383,6 +392,10 @@ impl Tabs {
         } else {
             Ok(None)
         };
+        if let Ok(Some(SavedWindow::Layout { layout, windows })) = &saved {
+            layout.reserve_ids();
+            windows.iter().for_each(Workspace::reserve_ids);
+        }
         let job = cx.background_spawn(async move {
             let list = wire::SessionList::load(&path).await?;
             let layout = saved.map_err(|error| {
@@ -448,7 +461,6 @@ impl Tabs {
                     );
                 }
                 for (id, item) in layout.tools {
-                    item.reserve_id();
                     if keys.contains_key(&id)
                         || this.docks.edge(&item).is_some()
                         || this.tools.values().any(|other| other == &item)
@@ -495,6 +507,26 @@ mod tests {
         assert_eq!(w.tools[0].1, docks::Item::Builtin(Kind::Files, 1));
         assert_eq!(w.tools[1].1, docks::Item::Sessions(0));
         assert_eq!(w.tools[2].1, docks::Item::Builtin(Kind::Files, 18));
+    }
+
+    #[test]
+    fn reserved_ids_cover_tools_and_docks_that_have_not_opened_yet() {
+        let slot = |items| serde_json::json!({"size":252,"items":items,"selected":null});
+        let saved: Workspace = serde_json::from_value(serde_json::json!({
+            "instance":"demo","tabs":[],"groups":[],"active":null,
+            "tools":[[0,{"Tool":["Files",9000]}]],
+            "docks":{"root":"/","slots":[
+                slot(serde_json::json!([])),
+                slot(serde_json::json!([{"Tool":["Editor",9005]}])),
+                slot(serde_json::json!([])),
+            ]}
+        }))
+        .unwrap();
+        saved.reserve_ids();
+        let docks::Item::Builtin(_, id) = docks::Item::Builtin(Kind::Editor, 0).fresh() else {
+            panic!()
+        };
+        assert!(id > 9005);
     }
 
     #[test]

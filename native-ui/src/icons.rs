@@ -115,17 +115,17 @@ mod brands {
             "codex-acp" | "codex-headless" => Some(Harness::Codex.mark(size)),
             _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
                 let icon = acp_icon(name)?;
+                // Many of these marks are plain black, so they need a tile on dark themes.
+                let tile = match name {
+                    "agy" => None,
+                    "copilot" => Some(0x18202d),
+                    _ => Some(0xf5f7fa),
+                };
                 Some(
                     div()
                         .flex_none()
                         .size(px(size))
-                        .rounded(px(3.))
-                        .bg(rgb(if name == "copilot" {
-                            0x18202d
-                        } else {
-                            0xf5f7fa
-                        }))
-                        .p(px(1.))
+                        .when_some(tile, |d, color| d.rounded(px(3.)).bg(rgb(color)).p(px(1.)))
                         .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
                 )
             }),

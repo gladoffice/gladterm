@@ -183,6 +183,7 @@ impl Tabs {
         if let Some(item) = self.tools.get(&id).cloned() {
             return self.focus_tool(&item, w, cx);
         }
+        let mut notice = None;
         let client = &self.terminal().1;
         client.update(cx, |page, cx| {
             let activate = !page.active;
@@ -193,6 +194,10 @@ impl Tabs {
                 } else {
                     w.focus(&page.focus, cx);
                 }
+            }
+            if cx.has_global::<crate::theme::LoadNotice>() {
+                let crate::theme::LoadNotice(message) = cx.remove_global();
+                notice = Some(super::notice::Notice::message(message));
             }
             if activate {
                 if page.route.host().is_none() && self.launchers.is_some() {
@@ -523,7 +528,7 @@ impl Render for Tabs {
                 if tabs.folder_key(e, w, cx) || tabs.tool_key(e, w, cx) {
                     return cx.stop_propagation();
                 }
-                let open = tabs.launcher.anchor.is_some();
+                let open = tabs.launcher.anchor.is_some() || tabs.launcher.tools.menu.is_some();
                 tabs.launcher = Default::default();
                 if open {
                     cx.notify();
@@ -532,7 +537,7 @@ impl Render for Tabs {
                     cx.stop_propagation();
                 } else if tabs.groups.is_empty()
                     && (tabs.panel_focus.is_focused(w)
-                        || (tabs.sessions.is_none() && tabs.session_focus.is_focused(w)))
+                        || (tabs.sessions.view.is_none() && tabs.sessions.focus.is_focused(w)))
                     && w.is_window_active()
                     && !e.is_held
                     && let Some(cmd) = tabs.keys.lookup(&e.keystroke)
@@ -644,12 +649,23 @@ impl Render for Tabs {
             .children(self.cross_highlight(window, cx))
             .on_drop(cx.listener(Self::drop_from_window))
             .children(super::toolbar::resize_handles(window))
+            .when_some(self.notice.as_ref(), |root, notice| {
+                root.child(self.render_notice(notice, cx))
+            })
             .when_some(
                 self.launcher.anchor.filter(|_| !cx.has_active_drag()),
                 |root, anchor| root.child(self.render_launcher(anchor, window, cx)),
             )
+            .when_some(
+                self.launcher
+                    .tools
+                    .menu
+                    .as_ref()
+                    .filter(|_| !cx.has_active_drag()),
+                |root, menu| root.child(self.render_tools(menu, cx)),
+            )
             .when_some(self.view_menu.as_ref(), |root, menu| {
-                root.child(self.render_view_menu(menu, window, cx))
+                root.child(self.render_view_menu(menu, cx))
             })
             .when_some(self.panel.as_ref(), |root, panel| {
                 root.child(self.render_panel(panel, cx))

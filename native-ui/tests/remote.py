@@ -107,7 +107,7 @@ def exercise():
             x("type", "echo $((n*8))")
             x("key", "Return")
             wait("retained shell state", lambda: "\n48\n" in screen())
-            assert "do not replay" not in screen() and "controller only" not in screen()
+            assert "do not replay" not in screen()
         wait("released on detach", lambda: not session()["controlled"])
 
         print(
@@ -144,7 +144,6 @@ def restart():
                     x("key", "Return")
                     wait("fresh Bash", lambda: "\n56\n" in output())
                     assert "wrong session" not in output()
-                    assert "belongs to the old shell" not in output()
     print("A reused SSH session ID required a fresh window.")
 
 

@@ -264,3 +264,49 @@ fn related_files_show_one_prompt_per_edit_turn_without_tool_output_or_filename_m
         1
     );
 }
+
+#[test]
+fn escaped_queries_match_every_json_spelling() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join(".claude/projects/p/a.jsonl");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let row = |text: &str| format!(r#"{{"type":"user","message":{{"content":"{text}"}}}}"#);
+    let rows = [
+        row(r#"open src/Main.rs and say \"hi\" in C:\\dir"#),
+        row(r"open src\/main.rs and say \u0022hi\u0022 in C:\u005cdir"),
+        row("nothing here"),
+        r#"{"type":"user","message":{"content":[{"type":"text","text":"end"},{"type":"text","text":"start"}]}}"#
+            .to_owned(),
+    ];
+    fs::write(&file, rows.join("\n") + "\n").unwrap();
+    for query in ["src/main.rs", r#"say "HI""#, r"C:\dir", r#"" in c:\d"#] {
+        assert_eq!(find(home.path(), query, None).len(), 2, "{query}");
+    }
+    assert_eq!(find(home.path(), "end\nstart", None).len(), 1);
+}
+
+#[test]
+#[ignore = "benchmark: run with --release -- --ignored --nocapture"]
+fn benchmark_history_search() {
+    let home = tempfile::tempdir().unwrap();
+    let output = "    let value = compute(input, 42);\n".repeat(120);
+    let rows = (0..40_000)
+        .map(|i| match i % 4 {
+            0 => json!({"type":"user","message":{"content":format!("question {i} about the parser")}}),
+            1 => json!({"type":"assistant","message":{"content":[{"type":"text","text":"Reading the code now."}]}}),
+            _ => json!({"type":"user","message":{"content":[{"type":"tool_result","content":output}]}}),
+        })
+        .collect::<Vec<_>>();
+    log(home.path(), ".claude/projects/p/a.jsonl", &rows);
+    for query in ["absent-name", "docs/absent.md", "two\nlines"] {
+        let mut times = (0..5)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                assert!(find(home.path(), query, None).is_empty());
+                start.elapsed()
+            })
+            .collect::<Vec<_>>();
+        times.sort_unstable();
+        println!("{query:?}: {:?}", times[2]);
+    }
+}

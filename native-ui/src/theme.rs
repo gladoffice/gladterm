@@ -222,6 +222,7 @@ pub struct Preferences {
     pub ctrl_v_paste: bool,
     pub ctrl_c_copy: bool,
     pub wheel_lines: u8,
+    pub screenshot_folder: String,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -234,6 +235,10 @@ pub struct Preferences {
     pub paint: [library::Parts; 2],
 }
 impl gpui::Global for Preferences {}
+
+/// Shown once, over the first terminal the user sees.
+pub struct LoadNotice(pub String);
+impl gpui::Global for LoadNotice {}
 pub const DEFAULT_FONT_SIZE: u8 = 14;
 
 impl Default for Preferences {
@@ -292,6 +297,7 @@ impl Default for Preferences {
             ctrl_v_paste: false,
             ctrl_c_copy: false,
             wheel_lines: 3,
+            screenshot_folder: String::new(),
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,
@@ -428,7 +434,7 @@ impl Preferences {
         };
         let mut settings: Self = serde_json::from_slice(&bytes)
             .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
-        settings.load_themes()?;
+        settings.load_themes();
         settings
             .validate()
             .with_context(|| msg("Edit {}", &[&path.display()]))?;

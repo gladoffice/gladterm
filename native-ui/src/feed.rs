@@ -1,6 +1,6 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
-use crate::platform::transcript::Claude;
+use crate::platform::transcript::{Claude, Queue};
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
     worker::{Request, Update, Worker, acp},
@@ -126,10 +126,8 @@ impl Client {
                                     })
                                     .await?;
                                 offset = end;
-                                if last.is_some()
-                                    && let Some(text) = queued
-                                {
-                                    this.update(cx, |page, cx| page.confirm_queued(&text, cx))?;
+                                if last.is_some() && !queued.is_empty() {
+                                    this.update(cx, |page, cx| page.confirm_queued(&queued, cx))?;
                                 }
                                 crate::worker::Direct::Transcript(events)
                             }
@@ -252,6 +250,33 @@ impl Client {
             chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
         });
         let local_claude = source.plugin == "claude" && source.local_path().is_some();
+        self.conversation.set_queue(Vec::new(), false);
+        let direct = matches!(source.location, Location::Direct(_));
+        let group = target.as_ref().map(|t| t.group);
+        let queue = group
+            .filter(|_| local_claude || direct && source.plugin == "claude")
+            .map(|group| {
+                cx.spawn(async move |this, cx| {
+                    let mut queue = Queue::default();
+                    loop {
+                        let change;
+                        (queue, change) = cx
+                            .background_spawn(async move {
+                                let change = queue.poll(group);
+                                (queue, change)
+                            })
+                            .await;
+                        if let Some(items) = change
+                            && this
+                                .update(cx, |page, cx| page.receive_queue(items, cx))
+                                .is_err()
+                        {
+                            break;
+                        }
+                        async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                    }
+                })
+            });
         let work = if let Location::Direct(group) = source.location {
             if target
                 .as_ref()
@@ -272,7 +297,7 @@ impl Client {
             })
         };
         let task = cx.spawn_in(window, async move |this, cx| {
-            let _work = work;
+            let (_work, _queue) = (work, queue);
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let queue = if local_claude
@@ -300,7 +325,11 @@ impl Client {
                         else {
                             return;
                         };
-                        *review = if doc.readonly { None } else { revision };
+                        // The prompt on screen decides whether Claude still waits
+                        // for an answer. See Chat::permission_blocks.
+                        let asking = local_claude
+                            && conversation.is_some_and(|state| state.permission);
+                        *review = if doc.readonly && !asking { None } else { revision };
                         if initial {
                             *channel = chat_channel;
                         }
@@ -620,6 +649,7 @@ mod tests {
             rows: 2,
             offset: 0,
             history: 0,
+            evicted: 0,
             cursor: Some((8, 1)),
             modes: vec!["bracketed".into()],
             wraps: vec![],

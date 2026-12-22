@@ -48,6 +48,31 @@ impl Panel {
     }
 }
 
+pub(super) fn row_height(font: f32) -> f32 {
+    (font + 6.).max(21.)
+}
+
+/// The background of an added or removed line in a patch.
+pub(super) fn line_background(text: &str, light: bool) -> Option<u32> {
+    if text.starts_with('+') && !text.starts_with("+++") {
+        Some(if light { 0xe0f6ea } else { 0x142d2c })
+    } else if text.starts_with('-') && !text.starts_with("---") {
+        Some(if light { 0xffe6eb } else { 0x35222c })
+    } else {
+        None
+    }
+}
+
+/// The background of the characters that differ within a line.
+pub(super) fn changed_background(text: &str, light: bool) -> u32 {
+    match (light, text.starts_with('+')) {
+        (false, true) => 0x285742,
+        (false, false) => 0x69333d,
+        (true, true) => 0xb9e8ca,
+        (true, false) => 0xffc7cf,
+    }
+}
+
 impl Views {
     pub(super) fn reset_git(&mut self) {
         if matches!(self.git, Mode::Commit(_)) {

@@ -7,6 +7,9 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+/// Every later keystroke edits the text at each cursor.
+pub(super) const MAX_CURSORS: usize = 10_000;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Action {
     Next,
@@ -39,10 +42,13 @@ pub(super) struct Search {
     pub skip_empty: bool,
 }
 
+#[derive(Default)]
 pub(super) struct Hit {
     pub selection: Range<usize>,
     pub change: Option<(Rope, usize)>,
     pub extra: Option<Vec<Range<usize>>>,
+    /// More matches follow the first `MAX_CURSORS`.
+    pub limited: bool,
 }
 
 impl Search {
@@ -108,17 +114,24 @@ impl Search {
                     }
                     match self.action {
                         Action::SelectAll => {
+                            let others = extra.as_mut().unwrap();
                             if first.is_none() {
                                 first = Some(range);
+                            } else if others.len() + 1 < MAX_CURSORS {
+                                others.push(range);
                             } else {
-                                extra.as_mut().unwrap().push(range);
+                                return Ok(first.map(|selection| Hit {
+                                    selection,
+                                    extra,
+                                    limited: true,
+                                    ..Default::default()
+                                }));
                             }
                         }
                         Action::Next => {
                             return Ok(Some(Hit {
                                 selection: range,
-                                change: None,
-                                extra: None,
+                                ..Default::default()
                             }));
                         }
                         Action::Previous => previous = Some(range),
@@ -142,8 +155,8 @@ impl Search {
                                 let caret = pos + replacement.len();
                                 return Ok(Some(Hit {
                                     selection: caret..caret,
-                                    extra: None,
                                     change: (touched > 0).then_some((tree, touched)),
+                                    ..Default::default()
                                 }));
                             }
                         }
@@ -152,8 +165,7 @@ impl Search {
                 if let Some(selection) = previous {
                     return Ok(Some(Hit {
                         selection,
-                        change: None,
-                        extra: None,
+                        ..Default::default()
                     }));
                 }
             }
@@ -165,6 +177,7 @@ impl Search {
             extra,
             selection,
             change: (touched > 0).then_some((tree, touched)),
+            limited: false,
         }))
     }
 }
@@ -214,6 +227,18 @@ A3 a4a a5";
                 .collect::<Vec<_>>(),
             ["a2", "A3"]
         );
+    }
+
+    #[test]
+    fn select_all_stops_at_the_cursor_limit() {
+        for (matches, limited) in [(MAX_CURSORS, false), (MAX_CURSORS + 1, true)] {
+            let text = "a ".repeat(matches);
+            let mut s = sample(&text, "a", "");
+            s.action = Action::SelectAll;
+            let hit = result(&s, &text);
+            assert_eq!(hit.extra.unwrap().len() + 1, MAX_CURSORS);
+            assert_eq!(hit.limited, limited);
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use super::{
     Buffer, Draft, Edit, UiColors, Views,
-    find_replace::{Action, Hit, Options, Search},
+    find_replace::{Action, Hit, MAX_CURSORS, Options, Search},
 };
 use crate::{
     chat_view::TextEdit,
@@ -33,6 +33,8 @@ struct Prompt {
     revision: u64,
     in_selection: bool,
     empty_at: Option<usize>,
+    // The caret follows replaced text. An empty match there belongs to it.
+    replaced: bool,
     pending: Option<(Task<()>, CancelOnDrop)>,
 }
 
@@ -384,6 +386,7 @@ impl Edit {
         let replacement = (mode == Mode::Replace).then(|| {
             cx.new(|cx| {
                 let mut field = Draft::pane_field(tr("Replace"), cx);
+                field.keep_breaks = true;
                 field.set_text(self.navigation.replace.clone(), cx);
                 field
             })
@@ -398,6 +401,7 @@ impl Edit {
             revision,
             in_selection,
             empty_at: None,
+            replaced: false,
             pending: None,
         });
         cx.notify();
@@ -484,7 +488,7 @@ impl Edit {
         let skip_empty = selection.is_empty()
             && p.empty_at == Some(selection.start)
             && self.navigation.last_find == query
-            && action != Action::Replace;
+            && (action != Action::Replace || p.replaced);
         self.navigation.last_find = query.clone();
         let replacement = p
             .replacement
@@ -523,7 +527,7 @@ impl Edit {
         let flag = cancel.flag();
         if file.byte_len() <= 16 * 1024 {
             let result = search.scan(&file, &flag);
-            self.finish_search(result, w, cx);
+            self.finish_search(action, result, w, cx);
         } else {
             let code = code.clone();
             let job = cx.background_spawn(async move {
@@ -552,7 +556,7 @@ impl Edit {
                             .as_ref()
                             .is_none_or(|field| field.read(cx).text() == search.replacement)
                     {
-                        edit.finish_search(result, w, cx);
+                        edit.finish_search(action, result, w, cx);
                     }
                 });
             });
@@ -562,6 +566,7 @@ impl Edit {
 
     fn finish_search(
         &mut self,
+        action: Action,
         result: Result<Option<Hit>, regex::Error>,
         w: &mut Window,
         cx: &mut Context<Views>,
@@ -577,6 +582,7 @@ impl Edit {
             Ok(None) => p.error = Some(tr("No matches. Try a shorter search.").into()),
             Ok(Some(hit)) => {
                 p.empty_at = hit.selection.is_empty().then_some(hit.selection.start);
+                p.replaced = action == Action::Replace;
                 if let Some((tree, _)) = &hit.change {
                     if p.in_selection {
                         p.selected.end =
@@ -586,6 +592,7 @@ impl Edit {
                     }
                 }
                 let all = hit.extra.is_some();
+                let limited = hit.limited;
                 code.update(cx, |draft, cx| {
                     draft.apply_search(
                         hit.selection,
@@ -595,8 +602,15 @@ impl Edit {
                         cx,
                     )
                 });
-                if all {
+                if all && !limited {
                     return self.close_prompt(w, cx);
+                }
+                if limited {
+                    p.error = Some(msg(
+                        "Selected the first {} matches. Use Replace all to change every match.",
+                        &[&MAX_CURSORS],
+                    ));
+                    w.focus(&code.read(cx).focus.clone(), cx);
                 }
                 p.revision = code.read(cx).revision();
             }

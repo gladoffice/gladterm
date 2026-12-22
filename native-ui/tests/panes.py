@@ -166,6 +166,21 @@ class Panes(unittest.TestCase):
             title(child, "Session 2")
             self.assertEqual(len(self.api.call("list")["sessions"]), 3)
 
+    def test_last_tab_after_a_drop_before_the_active_tab(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            child = self.two_windows(wid)
+            for sid in (3, 4):
+                keys("ctrl+shift+t")
+                title(child, f"Session {sid}")
+            keys("ctrl+alt+2")
+            title(child, "Session 3")
+            drag(106, 26, 875, 26)
+            wait("tab moved", lambda: x("getwindowname", wid) == "GladTerm")
+            x("windowfocus", child)
+            title(child, "Session 1")
+            palette(child, "tab.last", "Session 3")
+
     def test_stack_shells_from_two_windows_and_return_one(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -575,28 +590,42 @@ class Panes(unittest.TestCase):
                 lambda: "\n133\n" in self.output(2),
             )
 
+    def end_all_with_an_edit(self, wid, *answer):
+        title(wid, "Session 1")
+        keys("ctrl+shift+b")
+        wait("Files in the left dock", src_folder)
+        path = Path("README.md")
+        click(58, file_row(1))
+        check_draft(path.read_text())
+        x("type", "changed")
+        check_draft("changed")
+        click(407, 323)
+        keys("ctrl+shift+o")
+        title(wid, "Sessions")
+        keys("alt+Delete")
+        title(wid, "End all")
+        keys("y")
+        title(wid, "Unsaved changes")
+        self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+        self.assertEqual(path.read_text(), "# GladTerm\n")
+        keys(*answer)
+        wait("all sessions ended", lambda: not self.api.call("list")["sessions"])
+        return path
+
     def test_end_all_waits_for_the_file_save(self):
         with window(1) as wid:
-            title(wid, "Session 1")
-            keys("ctrl+shift+b")
-            wait("Files in the left dock", src_folder)
-            path = Path("README.md")
-            click(58, file_row(1))
-            check_draft(path.read_text())
-            x("type", "changed")
-            check_draft("changed")
-            click(407, 323)
-            keys("ctrl+shift+o")
-            title(wid, "Sessions")
-            keys("alt+Delete")
-            title(wid, "End all")
-            keys("y")
-            title(wid, "Unsaved changes")
-            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
-            self.assertEqual(path.read_text(), "# GladTerm\n")
-            keys("Return")
-            wait("all sessions ended", lambda: not self.api.call("list")["sessions"])
+            path = self.end_all_with_an_edit(wid, "Return")
             self.assertEqual(path.read_text(), "changed")
+
+    def test_end_all_without_saving_keeps_the_edit_open(self):
+        with window(1) as wid:
+            path = self.end_all_with_an_edit(wid, "Left", "Return")
+            self.assertEqual(path.read_text(), "# GladTerm\n")
+            title(wid, "Sessions")
+            click(700, 160)
+            check_draft("changed")
+            keys("ctrl+s")
+            wait("edit saved later", lambda: path.read_text() == "changed")
 
     def test_drag_editor_across_docks_and_into_a_split_keeps_draft(self):
         with window(1) as wid:

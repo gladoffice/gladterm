@@ -75,7 +75,7 @@ def exercise(api, wid, name, fixture):
     assert only_session() == original and foreground() == job and len(panes(gui)) == 1
     if name == "claude":
         top = wait("first answer rendered as Rust in Chat", code_header)
-        click(863, top + 15)
+        click(891, top + 15)
         expected = fixture.RESPONSE.split("```rust\n")[1].split("\n```")[0]
         wait("original code copied from Chat", lambda: clipboard() == expected)
     second = "Continue with another example"

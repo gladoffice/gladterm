@@ -37,6 +37,7 @@ impl Default for Destination {
 #[derive(Default)]
 pub(super) struct Launcher {
     pub anchor: Option<Pixels>,
+    pub tools: super::tools::Hover,
     target: Destination,
     installed: acp::Installed,
     panes: bool,
@@ -79,6 +80,9 @@ impl Tabs {
                 ..Default::default()
             };
             cx.notify();
+        }
+        if *over {
+            self.launcher.tools = Default::default();
         }
         self.launcher.over_button = *over;
         self.update_launcher(w, cx);
@@ -389,10 +393,19 @@ impl Tabs {
         let popup = if self.launcher.panes {
             popup.child(tools)
         } else {
-            popup.child(programs).when(
-                (!installed.agents.is_empty() || !installed.structured.is_empty()) && acp_available,
-                |s| s.child(crate::scrollbar::Panel(extras)),
-            )
+            popup
+                .child(programs)
+                .when(
+                    (!installed.agents.is_empty() || !installed.structured.is_empty())
+                        && acp_available,
+                    |s| s.child(crate::scrollbar::Panel(extras)),
+                )
+                .children(
+                    installed
+                        .error
+                        .clone()
+                        .map(|e| div().text_color(rgb(ui.error)).child(e)),
+                )
         };
         let popup = popup.child(divider());
         popup

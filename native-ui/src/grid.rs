@@ -785,6 +785,7 @@ impl Client {
     // Until then the old frame still sends mouse events here, so ignore them.
     fn down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.area.is_none() {
+            window.prevent_default(); // Leave keyboard focus on the visible pane.
             return;
         }
         if matches!(self.mode, Mode::Paused) {

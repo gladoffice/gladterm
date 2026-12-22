@@ -384,7 +384,10 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(self.source.exists())
             drag(92, file_row(2), 92, file_row(0))
             nested = Path("src/vault/main.rs")
-            wait("folder moved", lambda: nested.exists() and not file_visible(3))
+            wait(
+                "folder moved",
+                lambda: nested.exists() and file_visible(2) and not file_visible(3),
+            )
             self.assertFalse(vault.exists())
             drag(92, file_row(1), 141, 143)
             wait("folder returned to root", lambda: (vault / "main.rs").exists())

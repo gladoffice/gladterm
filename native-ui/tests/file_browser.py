@@ -5,6 +5,7 @@ import shutil
 import subprocess as sp
 import unittest
 from pathlib import Path
+from time import sleep
 from unittest.mock import patch
 
 import classic
@@ -75,8 +76,13 @@ def choose(row, command, *, folder=False):
 
 
 def copy_path(row, path):
-    choose(row, "path", folder=path.is_dir())
-    wait("absolute path in clipboard", lambda: clipboard() == str(path))
+    def copied():
+        # The row can still show the old entry after a move or rename.
+        choose(row, "path", folder=path.is_dir())
+        sleep(0.1)
+        return clipboard() == str(path)
+
+    wait("absolute path in clipboard", copied)
 
 
 def address(path):

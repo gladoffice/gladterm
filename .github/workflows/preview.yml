@@ -196,10 +196,9 @@ jobs:
 
           [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
-          flags=(--prerelease --latest=false)
-          if [[ $stage == Stable ]]; then flags=(--latest); fi
-          gh release create "$tag" --verify-tag "${flags[@]}" \
-            --title "GladTerm $tag ($stage)" --notes-file "$RUNNER_TEMP/notes.md" \
+          # GitHub features only a full release on the repository page.
+          gh release create "$tag" --verify-tag --latest \
+            --title "GladTerm $tag" --notes-file "$RUNNER_TEMP/notes.md" \
             "${files[@]}"
 
   # A separate job can rerun alone after the release exists.

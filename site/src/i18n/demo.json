@@ -151,12 +151,12 @@
     "プロジェクトのファイルを検索",
     "프로젝트 파일 찾기"
   ],
-  "Command palette": [
-    "Palette de commandes",
-    "Paleta de comandos",
-    "命令面板",
-    "コマンドパレット",
-    "명령 팔레트"
+  "Search files and commands": [
+    "Rechercher des fichiers et des commandes",
+    "Buscar archivos y comandos",
+    "搜索文件和命令",
+    "ファイルとコマンドを検索",
+    "파일 및 명령 검색"
   ],
   "Zoom": ["Zoom", "Zoom", "缩放", "ズーム", "확대/축소"],
   "Use light demo colors": [
@@ -571,13 +571,6 @@
     "切换浅色和深色配色",
     "明るい配色と暗い配色を切り替える",
     "밝은 색상과 어두운 색상 전환"
-  ],
-  "Find a file": [
-    "Rechercher un fichier",
-    "Buscar un archivo",
-    "查找文件",
-    "ファイルを検索",
-    "파일 찾기"
   ],
   "Show split panes": [
     "Afficher les volets fractionnés",

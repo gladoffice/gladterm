@@ -2,16 +2,29 @@ import { test, expect } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
 
-test.beforeEach(async ({ page, baseURL }) => {
-  const origin = new URL(baseURL).origin;
-  page.on('request', (request) => {
-    expect(new URL(request.url()).origin, request.url()).toBe(origin);
+let problems, allowed;
+
+// Tests that open their own page call this for its context too.
+function watch(context) {
+  context.on('request', (request) => {
+    const { origin, protocol } = new URL(request.url());
+    if (protocol.startsWith('http') && origin !== allowed) problems.push(request.url());
   });
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      expect(message.text()).not.toMatch(/Content Security Policy/i);
-    }
+  context.on('weberror', (event) => problems.push(event.error().stack));
+  context.on('console', (message) => {
+    if (message.type() === 'error' && /Content Security Policy/i.test(message.text()))
+      problems.push(message.text());
   });
+}
+
+test.beforeEach(({ context, baseURL }) => {
+  problems = [];
+  allowed = new URL(baseURL).origin;
+  watch(context);
+});
+
+test.afterEach(() => {
+  expect(problems).toEqual([]);
 });
 
 // Measure the red smile in the rendered image, excluding the antenna above it.
@@ -165,6 +178,7 @@ test('scroll past the robot without loading 3D, then tap to look and return on a
     viewport: { width: 390, height: 844 },
     reducedMotion: 'no-preference',
   });
+  watch(page.context());
   const requests = [];
   page.on('request', (req) => requests.push(new URL(req.url()).pathname));
   await page.goto('/');
@@ -204,6 +218,7 @@ test('tap through the demo with reduced motion without loading 3D or unused font
     viewport: { width: 390, height: 844 },
     reducedMotion: 'reduce',
   });
+  watch(page.context());
   const requests = [];
   page.on('request', (req) => requests.push(new URL(req.url()).pathname));
   await page.goto('/');
@@ -399,14 +414,86 @@ test('find a file, resize panes and switch to hex in a maximized demo', async ({
   const width = (await files.boundingBox()).width;
   await demo.getByLabel('Resize Files').press('ArrowRight');
   expect((await files.boundingBox()).width).toBeGreaterThan(width);
-  await demo.locator('#demo-find').click();
-  await demo.getByRole('textbox', { name: 'Find a project file' }).fill('cities');
+  const search = demo.getByRole('textbox', { name: 'Search files and commands' });
+  await demo.locator('#demo-search').click();
+  await search.fill('open bash');
+  await page.keyboard.press('Enter');
+  await expect(demo.locator('.bash-tab')).toBeVisible();
+  await demo.locator('#demo-search').click();
+  await search.fill('cities');
   await page.keyboard.press('Enter');
   await expect(demo.getByLabel('Demo editor')).toHaveValue(/^name,latitude/);
   await demo.locator('#hex').click();
   await expect(demo.getByLabel('Demo editor')).toHaveValue(/^0000  6e 61 6d 65/);
   await page.keyboard.press('Escape');
   await expect(demo).not.toHaveClass(/maximized/);
+});
+
+test('drag dividers with the pointer on either side of the session', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const center = async (handle) => {
+    const box = await handle.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const side of ['right', 'left']) {
+    if (side === 'left') await demo.getByLabel('Move session pane').click();
+    for (const name of ['Resize Files', 'Resize Editor']) {
+      const handle = demo.getByLabel(name);
+      const start = await center(handle);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x - 40, start.y);
+      await page.mouse.up();
+      expect(Math.abs((await center(handle)).x - start.x + 40)).toBeLessThan(3);
+      const size = Number(await handle.getAttribute('aria-valuenow'));
+      expect(size).toBeGreaterThan(0);
+      const before = (await center(handle)).x;
+      await handle.press('ArrowRight');
+      expect((await center(handle)).x).toBeGreaterThan(before + 10);
+      const change = Number(await handle.getAttribute('aria-valuenow')) - size;
+      expect(Math.sign(change)).toBe(side === 'right' ? 1 : -1);
+    }
+  }
+});
+
+test('keep search open while an input method uses Enter and Escape', async ({ page }) => {
+  const compose = (field, key) =>
+    field.evaluate((node, key) => {
+      const options = { key, isComposing: true, bubbles: true, cancelable: true };
+      node.dispatchEvent(new KeyboardEvent('keydown', options));
+    }, key);
+  await page.goto('/#tour');
+  await page.locator('#demo-search').click();
+  const picker = page.getByRole('textbox', { name: 'Search files and commands' });
+  await picker.fill('cities');
+  for (const key of ['Enter', 'Escape']) {
+    await compose(picker, key);
+    await expect(picker).toHaveValue('cities');
+    await expect(picker).toBeVisible();
+  }
+  await page.goto('/docs/');
+  const search = page.getByRole('searchbox');
+  await search.fill('reattach and restore');
+  await expect(page.locator('#results a').first()).toBeVisible();
+  for (const key of ['Enter', 'Escape']) await compose(search, key);
+  // Leave time for a mistaken navigation to start.
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/docs\/$/);
+  await expect(search).toHaveValue('reattach and restore');
+});
+
+test('show the antenna signal when the 3D robot cannot download', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route(/\/robot\.[^/]+\.js$/, (route) => route.abort());
+  await page.goto('/');
+  const antenna = page.locator('.mascot .antenna');
+  for (let i = 0; i < 2; i++) {
+    await antenna.getByRole('button').click();
+    await expect(antenna).toHaveClass(/signal/);
+    await expect(antenna).not.toHaveClass(/signal/);
+  }
 });
 
 test('open a file from a phone, then return to the same session', async ({ page }) => {
@@ -567,6 +654,19 @@ test('guide search takes readers directly to nested instructions', async ({ page
     await search.press('Enter');
     await expect(page).toHaveURL(new RegExp('#' + anchor + '$'));
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeInViewport();
+  }
+});
+
+test('guide search matches quotes, apostrophes and angle brackets', async ({ page }) => {
+  await page.goto('/docs/');
+  const entries = await (await page.request.get('/docs/search.json')).json();
+  for (const { text, title } of entries) expect(text + title).not.toMatch(/&(quot|#39);/);
+  const search = page.getByRole('searchbox');
+  for (const mark of ['"', "'", '<']) {
+    const { text } = entries.find((entry) => entry.text.includes(mark));
+    const at = text.indexOf(mark);
+    await search.fill(text.slice(Math.max(0, at - 12), at + 12));
+    await expect(page.locator('#results a').first()).toBeVisible();
   }
 });
 
@@ -910,6 +1010,7 @@ test('tap the language icon on a phone and read the selected homepage', async ({
     isMobile: true,
     viewport: { width: 320, height: 680 },
   });
+  watch(page.context());
   await page.goto('/');
   await page.locator('.language summary').tap();
   await page.locator('.language-list [lang=ja]').tap();

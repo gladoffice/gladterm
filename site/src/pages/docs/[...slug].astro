@@ -115,12 +115,14 @@ const next = guides[i + 1];
   }
   input.addEventListener('input', search);
   input.addEventListener('keydown', async (e) => {
+    if (e.isComposing) return;
     if (e.key === 'Enter' && input.value.trim()) {
       await search();
       results.querySelector('a')?.click();
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
     if (e.key === '/' && document.activeElement !== input && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       input.focus();

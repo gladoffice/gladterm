@@ -78,11 +78,6 @@ export const sections = [
         'Undo a paste, redo an edit, save a Chat draft and recover earlier text without sending it to the program running in the terminal.',
       ],
       [
-        'guide/quick-select',
-        'Quick Select',
-        'Pick paths, URLs and commit IDs from terminal output using the keyboard. Limit a search to one pane or include other terminals.',
-      ],
-      [
         'guide/configuration',
         'Preferences',
         'Find GladTerm settings, edit the settings.json file, change keyboard shortcuts and manage per-user configuration on Linux.',
@@ -200,7 +195,7 @@ export const sections = [
       [
         'architecture',
         'Architecture',
-        'Explore GladTerm’s early design decisions for PTYs, terminal emulation, rendering, input, extensions and memory use with many sessions.',
+        'See how the background service, desktop and command line share terminal sessions, then find the source for the part you want to change.',
       ],
       [
         'ime',
@@ -269,6 +264,14 @@ export function markdown(guide, site) {
   return text;
 }
 
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+
+export function plain(html, gap = '') {
+  return html
+    .replace(/<[^>]+>/g, gap)
+    .replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name]);
+}
+
 export function render(guide) {
   const renderer = new Renderer();
   const slugger = new GithubSlugger();
@@ -279,7 +282,7 @@ export function render(guide) {
   };
   renderer.heading = function ({ tokens, depth }) {
     const html = this.parser.parseInline(tokens);
-    const text = html.replace(/<[^>]+>/g, '').replaceAll('&amp;', '&');
+    const text = plain(html);
     const id = slugger.slug(text);
     if (depth === 2) headings.push({ id, text });
     return '<h' + depth + ' id="' + id + '">' + html + '</h' + depth + '>';

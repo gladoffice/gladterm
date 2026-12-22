@@ -44,6 +44,12 @@ antenna.querySelector('button').addEventListener('click', () => {
   follow();
 });
 
+function showBadgeOnly() {
+  canvas.dataset.static = 'true';
+  if (pendingSignal) badge();
+  pendingSignal = false;
+}
+
 function rest() {
   overFace = false;
   model?.aim(null);
@@ -70,15 +76,13 @@ function look() {
       import('./robot.js').then(({ robot }) => {
         createRobot = robot;
         follow();
-      });
+      }, showBadgeOnly);
     }
     return;
   }
   if (!model) {
     if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) {
-      canvas.dataset.static = 'true';
-      if (pendingSignal) badge();
-      pendingSignal = false;
+      showBadgeOnly();
       createRobot = null;
       return;
     }

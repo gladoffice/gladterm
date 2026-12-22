@@ -258,8 +258,18 @@
   .divider:focus-visible {
     background: var(--accent);
   }
+  /* Keep each divider beside the edge it moves: session, | files, | editor. */
   .panes.reverse .running {
+    order: -3;
+  }
+  .panes.reverse [data-resize='files'] {
+    order: -2;
+  }
+  .panes.reverse .files {
     order: -1;
+  }
+  .panes.reverse .editor {
+    order: 1;
   }
   #move-pane {
     touch-action: none;
@@ -798,8 +808,7 @@
     #demo-zoom,
     #demo-min,
     #demo-split,
-    .divider,
-    #demo-commands {
+    .divider {
       display: none;
     }
     #demo-settings {

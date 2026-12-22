@@ -196,12 +196,12 @@
     "端末を横断して検索",
     "여러 터미널에서 검색"
   ],
-  "Find a build error across tabs and splits. Copy a path or commit ID with Quick Select.": [
-    "Retrouvez une erreur de compilation dans vos onglets et volets. Copiez un chemin ou un identifiant de commit avec la sélection rapide.",
-    "Encuentra un error de compilación entre pestañas y paneles divididos. Copia una ruta o el ID de un commit con Selección rápida.",
-    "在多个标签页和分屏中查找构建错误，用快速选取复制路径或提交ID。",
-    "タブや分割ペインをまたいでビルドエラーを探せます。クイック選択でパスやコミットIDをコピーできます。",
-    "여러 탭과 분할 창에서 빌드 오류를 찾고, 빠른 선택으로 경로나 커밋 ID를 복사하세요."
+  "Find a build error across tabs and splits.": [
+    "Retrouvez une erreur de compilation dans vos onglets et volets.",
+    "Encuentra un error de compilación entre pestañas y paneles divididos.",
+    "在多个标签页和分屏中查找构建错误。",
+    "タブや分割ペインをまたいでビルドエラーを探せます。",
+    "여러 탭과 분할 창에서 빌드 오류를 찾으세요."
   ],
   "Review changes in place": [
     "Examiner les modifications sur place",

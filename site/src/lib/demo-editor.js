@@ -264,13 +264,8 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
       choose(messages.reloadFile, [[discard, reset]]);
     } else reset();
   });
-  const find = () =>
-    choose(
-      messages.findProjectFile,
-      files().map((row) => [path(row), () => open(row)]),
-    );
-  click('demo-find', find);
-  click('edit-path', find);
+  const results = () => files().map((row) => [path(row), () => open(row)]);
+  click('edit-path', () => choose(messages.findProjectFile, results()));
   click('find-code', () => {
     let start = 0;
     choose(
@@ -294,7 +289,7 @@ export function setupEditor({ $, all, click, choose, showPane, sidebar, toggle, 
   render();
   display();
   return {
-    find,
+    results,
     path: () => path(current),
     read: (key) => {
       const row = node(key);

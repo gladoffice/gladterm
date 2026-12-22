@@ -76,6 +76,7 @@ function choose(prompt, options, submit) {
   }
   query.oninput = filter;
   picker.onkeydown = (e) => {
+    if (e.isComposing) return;
     if (e.key === 'Enter' && e.target === query) {
       e.preventDefault();
       results.querySelector('button')?.click();
@@ -137,23 +138,35 @@ click('demo-split', () => {
     showPane('running');
   }
 });
+const panes = $('.panes');
+const handles = all('[data-resize]');
+function announceSizes() {
+  const style = getComputedStyle(screen);
+  for (const handle of handles) {
+    const size = parseFloat(style.getPropertyValue('--' + handle.dataset.resize));
+    handle.setAttribute('aria-valuenow', Math.round(size));
+  }
+}
 function resize(name, width) {
-  const panes = $('.panes').clientWidth;
+  const total = panes.clientWidth;
   const other = name === 'files' ? $('.editor') : $('.files');
-  const limit = panes - other.offsetWidth - 300;
+  const limit = total - other.offsetWidth - 300;
   screen.style.setProperty(
     '--' + name,
-    (Math.max(145, Math.min(width, limit)) / panes) * 100 + '%',
+    (Math.max(145, Math.min(width, limit)) / total) * 100 + '%',
   );
+  announceSizes();
 }
-for (const handle of all('[data-resize]')) {
+// With the session on the left, a divider sits before the pane it sizes.
+const direction = () => (panes.classList.contains('reverse') ? -1 : 1);
+for (const handle of handles) {
   const name = handle.dataset.resize,
     pane = $('.' + name);
   handle.onpointerdown = (e) => {
     handle.setPointerCapture(e.pointerId);
     const x = e.clientX,
       width = pane.offsetWidth;
-    handle.onpointermove = (event) => resize(name, width + event.clientX - x);
+    handle.onpointermove = (event) => resize(name, width + (event.clientX - x) * direction());
   };
   handle.onlostpointercapture = () => {
     handle.onpointermove = null;
@@ -161,11 +174,11 @@ for (const handle of all('[data-resize]')) {
   handle.onkeydown = (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
-      resize(name, pane.offsetWidth + (e.key === 'ArrowLeft' ? -16 : 16));
+      resize(name, pane.offsetWidth + (e.key === 'ArrowLeft' ? -16 : 16) * direction());
     }
   };
 }
-const panes = $('.panes');
+announceSizes();
 const grip = $('#move-pane');
 let dragged = false;
 grip.onpointerdown = (event) => {
@@ -263,7 +276,8 @@ function restoreLayout() {
   picker.hidden = true;
   if (screen.classList.contains('maximized')) maximize();
   for (const prop of ['--files', '--editor', '--zoom']) screen.style.removeProperty(prop);
-  $('.panes').classList.remove('reverse');
+  panes.classList.remove('reverse');
+  announceSizes();
   press($('[data-pin="files"]'), true);
   press($('[data-pin="editor"]'), true);
   showDemo('split');
@@ -460,9 +474,9 @@ click('demo-settings', () =>
     [messages.restoreLayout, restoreLayout],
   ]),
 );
-click('demo-commands', () =>
-  choose(messages.commandPalette, [
-    [messages.findFile, editor.find],
+click('demo-search', () =>
+  choose(messages.search, [
+    ...editor.results(),
     [messages.showSplitPanes, split],
     [messages.restoreLayout, restoreLayout],
     [messages.showSessions, () => sidebar('sessions')],
@@ -479,6 +493,7 @@ click('demo-commands', () =>
   ]),
 );
 document.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
   if (e.key === 'Escape') {
     if (!picker.hidden) dismiss();
     else if (screen.classList.contains('maximized')) maximize();

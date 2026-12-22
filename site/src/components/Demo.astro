@@ -36,7 +36,6 @@ import Button from './DemoButton.astro';
 import Files from './DemoFiles.astro';
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
-import palette from '../../../assets/command-palette.svg?raw';
 import { url } from '../lib/links';
 import { translator } from '../lib/locales';
 import '../styles/demo.css';
@@ -75,8 +74,7 @@ const messages = {
   switchColors: t('Switch light and dark colors'),
   wordWrap: t('Word wrap'),
   restoreLayout: t('Restore layout'),
-  commandPalette: t('Command palette'),
-  findFile: t('Find a file'),
+  search: t('Search files and commands'),
   showSplitPanes: t('Show split panes'),
   showSessions: t('Show sessions'),
   openBash: t('Open Bash'),
@@ -186,10 +184,7 @@ const previews = [
         </div>
         <Button label={t('Open Bash session')} icon={Plus} size={21} id="demo-new" />
         <Button label={t('Show or hide split panes')} icon={Columns2} size={19} id="demo-split" />
-        <Button label={messages.findProjectFile} icon={Search} size={19} id="demo-find" />
-        <Button label={messages.commandPalette} id="demo-commands">
-          <Fragment set:html={palette.replace('#C5D5E9', 'currentColor')} />
-        </Button>
+        <Button label={messages.search} icon={Search} size={19} id="demo-search" />
         <span class="space"></span>
         <button id="demo-zoom">{messages.zoom}</button>
         <Button label={messages.useLightColors} id="demo-colors">

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · تغيّر الإخراج. اضغط F5 للتحديث.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} تحقّق من مقبس المضيف وإعادة توجيه StreamLocal.",
   "Queued": "في الانتظار",
-  "Summary": "ملخص"
+  "Summary": "ملخص",
+  "File icon theme": "سمة أيقونات الملفات",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "اختر أيقونات الملفات والمجلدات في «الملفات» و«المحرر». يمكنك استيراد السمات من إضافات VS Code.",
+  "Import / export": "استيراد / تصدير",
+  "Save to keep the imported icons.": "احفظ التغييرات للاحتفاظ بالأيقونات المستوردة.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "اختر ملف .gladicons أو ملف .vsix من VS Code أو ملف package.json من مجلد إضافة.",
+  "Choose a .vsix file or an extension folder with package.json.": "اختر ملف .vsix أو مجلد إضافة يحتوي على package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "ترسم سمة الأيقونات هذه أيقوناتها بخط أو بصور نقطية. اختر سمة ذات أيقونات SVG.",
+  "This icon theme is too large.": "سمة الأيقونات هذه كبيرة جدًا.",
+  "This extension has no file icon theme.": "لا تحتوي هذه الإضافة على سمة أيقونات ملفات.",
+  "Choose a valid icon theme: {}": "اختر سمة أيقونات صالحة: {}",
+  "Use a file name ending in {}.": "استخدم اسم ملف ينتهي بامتداد {}.",
+  "Enter an absolute file path.": "أدخل مسار ملف مطلقًا."
 }

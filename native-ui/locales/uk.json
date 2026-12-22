@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Вивід змінився. Натисніть F5 для оновлення.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Перевірте сокет вузла й переспрямування StreamLocal.",
   "Queued": "У черзі",
-  "Summary": "Підсумок"
+  "Summary": "Підсумок",
+  "File icon theme": "Тема значків файлів",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Виберіть значки для файлів і папок у панелях «Файли» та «Редактор». Теми можна імпортувати з розширень VS Code.",
+  "Import / export": "Імпорт / експорт",
+  "Save to keep the imported icons.": "Збережіть зміни, щоб залишити імпортовані значки.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Виберіть файл .gladicons, файл .vsix для VS Code або package.json із папки розширення.",
+  "Choose a .vsix file or an extension folder with package.json.": "Виберіть файл .vsix або папку розширення з package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ця тема значків малює їх за допомогою шрифту або растрових зображень. Виберіть тему зі значками SVG.",
+  "This icon theme is too large.": "Ця тема значків завелика.",
+  "This extension has no file icon theme.": "У цьому розширенні немає теми значків файлів.",
+  "Choose a valid icon theme: {}": "Виберіть коректну тему значків: {}",
+  "Use a file name ending in {}.": "Використовуйте ім’я файлу, що закінчується на {}.",
+  "Enter an absolute file path.": "Введіть абсолютний шлях до файлу."
 }

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · La salida ha cambiado. Pulsa F5 para actualizar.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Comprueba el socket del host y el reenvío StreamLocal.",
   "Queued": "En cola",
-  "Summary": "Resumen"
+  "Summary": "Resumen",
+  "File icon theme": "Tema de iconos de archivos",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Elige los iconos de archivos y carpetas en Archivos y Editor. Importa temas de extensiones de VS Code.",
+  "Import / export": "Importar / exportar",
+  "Save to keep the imported icons.": "Guarda para conservar los iconos importados.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Elige un archivo .gladicons, un archivo .vsix de VS Code o el package.json de una carpeta de extensión.",
+  "Choose a .vsix file or an extension folder with package.json.": "Elige un archivo .vsix o una carpeta de extensión con package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Este tema de iconos dibuja sus iconos con una fuente o mapas de bits. Elige un tema con iconos SVG.",
+  "This icon theme is too large.": "Este tema de iconos es demasiado grande.",
+  "This extension has no file icon theme.": "Esta extensión no tiene ningún tema de iconos de archivos.",
+  "Choose a valid icon theme: {}": "Elige un tema de iconos válido: {}",
+  "Use a file name ending in {}.": "Usa un nombre de archivo que termine en {}.",
+  "Enter an absolute file path.": "Introduce una ruta de archivo absoluta."
 }

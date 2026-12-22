@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Output berubah. Tekan F5 untuk menyegarkan.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Semak soket hos dan pemajuan StreamLocal.",
   "Queued": "Dalam giliran",
-  "Summary": "Ringkasan"
+  "Summary": "Ringkasan",
+  "File icon theme": "Tema ikon fail",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Pilih ikon untuk fail dan folder dalam Fail dan Penyunting. Import tema daripada sambungan VS Code.",
+  "Import / export": "Import / eksport",
+  "Save to keep the imported icons.": "Simpan untuk mengekalkan ikon yang diimport.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Pilih fail .gladicons, fail .vsix VS Code atau package.json daripada folder sambungan.",
+  "Choose a .vsix file or an extension folder with package.json.": "Pilih fail .vsix atau folder sambungan yang mengandungi package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Tema ikon ini melukis ikon dengan fon atau bitmap. Pilih tema dengan ikon SVG.",
+  "This icon theme is too large.": "Tema ikon ini terlalu besar.",
+  "This extension has no file icon theme.": "Sambungan ini tiada tema ikon fail.",
+  "Choose a valid icon theme: {}": "Pilih tema ikon yang sah: {}",
+  "Use a file name ending in {}.": "Gunakan nama fail yang berakhir dengan {}.",
+  "Enter an absolute file path.": "Masukkan laluan fail mutlak."
 }

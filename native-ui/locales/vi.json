@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Đầu ra đã thay đổi. Nhấn F5 để làm mới.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kiểm tra socket máy chủ và chế độ chuyển tiếp StreamLocal.",
   "Queued": "Trong hàng đợi",
-  "Summary": "Tóm tắt"
+  "Summary": "Tóm tắt",
+  "File icon theme": "Chủ đề biểu tượng tệp",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Chọn biểu tượng cho tệp và thư mục trong Tệp và Trình soạn thảo. Nhập chủ đề từ tiện ích mở rộng VS Code.",
+  "Import / export": "Nhập / xuất",
+  "Save to keep the imported icons.": "Lưu để giữ các biểu tượng đã nhập.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Chọn tệp .gladicons, tệp .vsix của VS Code hoặc package.json trong thư mục tiện ích mở rộng.",
+  "Choose a .vsix file or an extension folder with package.json.": "Chọn tệp .vsix hoặc thư mục tiện ích mở rộng có package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Chủ đề biểu tượng này vẽ biểu tượng bằng phông chữ hoặc ảnh bitmap. Hãy chọn chủ đề dùng biểu tượng SVG.",
+  "This icon theme is too large.": "Chủ đề biểu tượng này quá lớn.",
+  "This extension has no file icon theme.": "Tiện ích mở rộng này không có chủ đề biểu tượng tệp.",
+  "Choose a valid icon theme: {}": "Hãy chọn chủ đề biểu tượng hợp lệ: {}",
+  "Use a file name ending in {}.": "Dùng tên tệp kết thúc bằng {}.",
+  "Enter an absolute file path.": "Nhập đường dẫn tệp tuyệt đối."
 }

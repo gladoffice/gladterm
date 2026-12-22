@@ -92,6 +92,7 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | Choose colors | **Settings → Appearance** starts with **Classic Black**, **GladTerm** and **Follow terminal**. Each of the 17 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
 | Match pane backgrounds | **Always use scheme background** is on by default. Turn it off to see each theme’s own background. GladTerm keeps the terminal and editor backgrounds identical in both modes. |
 | Share a palette | Use **Edit colors** to save, import or export a [custom palette](docs/theme.md). |
+| Change file icons | **File icon theme** in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. [Import or export](docs/theme.md#file-icon-themes) VS Code icon extensions. |
 | Change the terminal cursor | In **Settings → Terminal**, choose **Solid block** (default), **Hollow block** or **Vertical bar**. **Always blink** is off by default. |
 | Copy or paste by right-clicking | In **Settings → Terminal**, enable **Right-click to copy or paste**. Right-click copies selected text or pastes when nothing is selected. **Shift+right-click** opens the menu. |
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Keluaran berubah. Tekan F5 untuk menyegarkan.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Periksa soket host dan penerusan StreamLocal.",
   "Queued": "Dalam antrean",
-  "Summary": "Ringkasan"
+  "Summary": "Ringkasan",
+  "File icon theme": "Tema ikon berkas",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Pilih ikon untuk berkas dan folder di Berkas dan Editor. Impor tema dari ekstensi VS Code.",
+  "Import / export": "Impor / ekspor",
+  "Save to keep the imported icons.": "Simpan untuk mempertahankan ikon yang diimpor.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Pilih berkas .gladicons, berkas .vsix VS Code, atau package.json dari folder ekstensi.",
+  "Choose a .vsix file or an extension folder with package.json.": "Pilih berkas .vsix atau folder ekstensi yang berisi package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Tema ikon ini menggambar ikonnya dengan fon atau bitmap. Pilih tema dengan ikon SVG.",
+  "This icon theme is too large.": "Tema ikon ini terlalu besar.",
+  "This extension has no file icon theme.": "Ekstensi ini tidak memiliki tema ikon berkas.",
+  "Choose a valid icon theme: {}": "Pilih tema ikon yang valid: {}",
+  "Use a file name ending in {}.": "Gunakan nama berkas yang berakhiran {}.",
+  "Enter an absolute file path.": "Masukkan jalur berkas absolut."
 }

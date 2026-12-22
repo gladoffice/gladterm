@@ -28,9 +28,11 @@ use std::ops::RangeInclusive;
 
 use crate::fonts::Face;
 use crate::theme::{
+    file_icons::Library as IconLibrary,
     library::{FOLLOW, Layer, Library, Parts},
     syntax::Ink,
 };
+use crate::views::icons::Icons;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Preview {
@@ -42,6 +44,7 @@ enum Preview {
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
     Theme(Layer),
+    Icons,
     Cursor,
     Closing(Control),
     Color,
@@ -79,6 +82,8 @@ pub(super) enum Control {
     CtrlCCopy,
     ProgramCopy,
     Mode,
+    FileIcons,
+    IconActions,
     Scrollbars,
     Wrap,
     Agents,
@@ -182,6 +187,7 @@ impl Menu {
     fn control(self) -> Control {
         match self {
             Self::Theme(l) => l.control(),
+            Self::Icons => Control::FileIcons,
             Self::Closing(c) => c,
             Self::Cursor => Control::CursorShape,
             Self::Color => Control::Target,
@@ -190,6 +196,7 @@ impl Menu {
     fn len(self, p: &Editor) -> usize {
         match self {
             Self::Theme(l) => p.library.list(l).count() + usize::from(l == Layer::Editor),
+            Self::Icons => p.icon_library.list().count(),
             Self::Closing(_) => ClosePolicy::ALL.len(),
             Self::Cursor => CursorShape::ALL.len(),
             Self::Color => p.layer.len(),
@@ -206,6 +213,10 @@ impl Menu {
                     .list(l)
                     .position(|(key, _)| key == id)
                     .map(|i| i + usize::from(l == Layer::Editor))
+            }
+            Self::Icons => {
+                let id = &p.options.file_icons;
+                p.icon_library.list().position(|(key, _)| key == *id)
             }
             Self::Closing(Control::CloseTab) => Some(p.options.close_tab as usize),
             Self::Closing(_) => Some(p.options.close_window as usize),
@@ -235,6 +246,9 @@ pub(super) struct Editor {
     selected: usize,
     layer: Layer,
     library: Library,
+    icon_library: IconLibrary,
+    // The theme in the draft, for the samples.
+    icons: Icons,
     dialog: Option<themes::Dialog>,
     families: Vec<String>,
     scroll: gpui::ScrollHandle,
@@ -329,6 +343,8 @@ impl Editor {
         if page != Page::Appearance {
             self.options.paint = paint;
         }
+        let id = self.options.file_icons.clone();
+        self.select_icons(id);
     }
 
     fn color(&mut self) -> &mut Color {
@@ -568,10 +584,14 @@ impl super::Tabs {
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
             || old.full_width != options.full_width;
+        let icons = old.file_icons != options.file_icons;
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
         cx.set_global(options);
+        if icons {
+            Icons::install(cx);
+        }
         let refresh = |tabs: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
             if let Some(style) = background {
                 w.set_background_appearance(style);
@@ -622,10 +642,18 @@ impl SettingsWindow {
                 Err(source::unreadable(&e)),
             ),
         };
-        let (library, error) = match Library::load() {
-            Ok(lib) => (lib, None),
-            Err(e) => (Library::default(), Some(e.to_string())),
-        };
+        let (library, icon_library, error) =
+            match Library::load().and_then(|lib| Ok((lib, IconLibrary::load()?))) {
+                Ok((lib, icons)) => (lib, icons, None),
+                Err(e) => (
+                    Library::default(),
+                    IconLibrary::default(),
+                    Some(e.to_string()),
+                ),
+            };
+        let id = &options.file_icons;
+        let icons = icon_library.get(id);
+        let icons = icons.map_or_else(|_| Icons::fallback(id), |set| Icons::new(id, set));
         let labels = &Control::Font.spec().parts;
         let names = Face::Terminal
             .fields(&mut options)
@@ -673,6 +701,8 @@ impl SettingsWindow {
             selected: 0,
             layer: Layer::Ui,
             library,
+            icon_library,
+            icons,
             dialog: None,
             families: Vec::new(),
             scroll: gpui::ScrollHandle::new(),
@@ -758,7 +788,9 @@ impl SettingsWindow {
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
                 p.stage_colors()?;
-                p.library.save(&p.options)
+                p.icon_library.write()?;
+                p.library.save(&p.options)?;
+                p.icon_library.retire()
             }) {
                 p.error = Some(e.to_string());
                 cx.notify();
@@ -853,7 +885,9 @@ impl SettingsWindow {
             Control::Language => self.open_languages(w, cx),
             Control::EditorTheme => self.open_dropdown(Menu::Theme(Layer::Editor), w, cx),
             Control::TerminalTheme => self.open_dropdown(Menu::Theme(Layer::Terminal), w, cx),
-            Control::ThemeActions => self.show_themes(w, cx),
+            Control::ThemeActions => self.show_themes(Some(self.editor.layer), w, cx),
+            Control::FileIcons => self.open_dropdown(Menu::Icons, w, cx),
+            Control::IconActions => self.show_themes(None, w, cx),
             Control::Scheme => self.open_dropdown(Menu::Theme(Layer::Ui), w, cx),
             Control::Target => self.open_dropdown(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
@@ -1020,7 +1054,7 @@ impl SettingsWindow {
                     p.select_face(Some(Face::ALL[index]), w, cx)
                 });
             } else if index == 7 {
-                self.show_themes(w, cx);
+                self.show_themes(Some(p.layer), w, cx);
             } else if index == 6 {
                 self.open_dropdown(Menu::Theme(Layer::Terminal), w, cx);
             } else if index == 5 {
@@ -1512,6 +1546,10 @@ impl Editor {
                 self.edit_layer(l, cx);
                 self.choose(0, w, cx);
             }
+            Menu::Icons => {
+                let id = self.icon_library.list().nth(index).unwrap().0;
+                self.select_icons(id);
+            }
             Menu::Closing(Control::CloseTab) => self.options.close_tab = ClosePolicy::ALL[index],
             Menu::Closing(_) => self.options.close_window = ClosePolicy::ALL[index],
             Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
@@ -1528,6 +1566,7 @@ impl Editor {
             Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
+            Menu::Icons => (Control::FileIcons.name(), ""),
             Menu::Closing(c) => (c.name(), ""),
             Menu::Cursor => ("Cursor shape", ""),
             Menu::Color => ("Color target", "Alt+2"),
@@ -1553,11 +1592,17 @@ impl Editor {
                     .bg(rgb(color.0)),
             };
             row()
-                .when(!matches!(menu, Menu::Closing(_)), |r| r.child(preview))
+                .when(!matches!(menu, Menu::Closing(_) | Menu::Icons), |r| {
+                    r.child(preview)
+                })
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let option = |i: usize| match menu {
             Menu::Theme(l) => self.theme_option(l, i),
+            Menu::Icons => (
+                self.icon_library.list().nth(i).unwrap().1.to_owned(),
+                Color(ui.text),
+            ),
             Menu::Closing(_) | Menu::Cursor => (
                 tr(&menu.control().spec().options[i]).to_owned(),
                 Color(ui.text),
@@ -1685,6 +1730,7 @@ impl Editor {
         let name = tr(&spec.title);
         match spec.widget {
             Widget::Colors => self.theme_field(c, cx),
+            Widget::Icons => self.icon_field(cx),
             Widget::Dropdown => self
                 .dropdown(
                     if c == Control::CursorShape {

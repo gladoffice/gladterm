@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Dane wyjściowe się zmieniły. Naciśnij F5, aby odświeżyć.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Sprawdź gniazdo hosta i przekierowanie StreamLocal.",
   "Queued": "W kolejce",
-  "Summary": "Podsumowanie"
+  "Summary": "Podsumowanie",
+  "File icon theme": "Motyw ikon plików",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Wybierz ikony plików i folderów w panelach Pliki i Edytor. Motywy można importować z rozszerzeń VS Code.",
+  "Import / export": "Import / eksport",
+  "Save to keep the imported icons.": "Zapisz, aby zachować zaimportowane ikony.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Wybierz plik .gladicons, plik .vsix programu VS Code lub package.json z folderu rozszerzenia.",
+  "Choose a .vsix file or an extension folder with package.json.": "Wybierz plik .vsix lub folder rozszerzenia z plikiem package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ten motyw ikon rysuje ikony za pomocą czcionki lub bitmap. Wybierz motyw z ikonami SVG.",
+  "This icon theme is too large.": "Ten motyw ikon jest zbyt duży.",
+  "This extension has no file icon theme.": "To rozszerzenie nie zawiera motywu ikon plików.",
+  "Choose a valid icon theme: {}": "Wybierz prawidłowy motyw ikon: {}",
+  "Use a file name ending in {}.": "Użyj nazwy pliku kończącej się na {}.",
+  "Enter an absolute file path.": "Wprowadź bezwzględną ścieżkę do pliku."
 }

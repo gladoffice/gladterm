@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · A kimenet megváltozott. Frissítés: F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ellenőrizze a gazdagép foglalatát és a StreamLocal-továbbítást.",
   "Queued": "Sorban áll",
-  "Summary": "Összegzés"
+  "Summary": "Összegzés",
+  "File icon theme": "Fájlikontéma",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Válassza ki a fájlok és mappák ikonjait a Fájlok és a Szerkesztő panelen. Témákat VS Code-bővítményekből is importálhat.",
+  "Import / export": "Importálás / exportálás",
+  "Save to keep the imported icons.": "Az importált ikonok megtartásához mentse a módosításokat.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Válasszon egy .gladicons fájlt, egy VS Code .vsix fájlt vagy egy bővítménymappa package.json fájlját.",
+  "Choose a .vsix file or an extension folder with package.json.": "Válasszon egy .vsix fájlt vagy egy package.json fájlt tartalmazó bővítménymappát.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ez az ikontéma betűkészlettel vagy bitképekkel rajzolja az ikonokat. Válasszon SVG-ikonokat használó témát.",
+  "This icon theme is too large.": "Ez az ikontéma túl nagy.",
+  "This extension has no file icon theme.": "Ebben a bővítményben nincs fájlikontéma.",
+  "Choose a valid icon theme: {}": "Válasszon érvényes ikontémát: {}",
+  "Use a file name ending in {}.": "Adjon meg {} végződésű fájlnevet.",
+  "Enter an absolute file path.": "Adjon meg abszolút fájlútvonalat."
 }

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · خروجی تغییر کرد. برای تازه‌سازی F5 را بزنید.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} سوکت میزبان و هدایت StreamLocal را بررسی کنید.",
   "Queued": "در صف",
-  "Summary": "خلاصه"
+  "Summary": "خلاصه",
+  "File icon theme": "پوستهٔ نماد پرونده‌ها",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "نمادهای پرونده‌ها و پوشه‌ها را در «پرونده‌ها» و «ویرایشگر» انتخاب کنید. می‌توانید پوسته‌ها را از افزونه‌های VS Code درون‌ریزی کنید.",
+  "Import / export": "درون‌ریزی / برون‌ریزی",
+  "Save to keep the imported icons.": "برای نگه داشتن نمادهای درون‌ریزی‌شده، تغییرات را ذخیره کنید.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "یک پروندهٔ .gladicons، پروندهٔ .vsix مربوط به VS Code یا package.json پوشهٔ یک افزونه را انتخاب کنید.",
+  "Choose a .vsix file or an extension folder with package.json.": "یک پروندهٔ .vsix یا پوشهٔ افزونه‌ای دارای package.json انتخاب کنید.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "این پوستهٔ نماد، نمادها را با قلم یا تصاویر بیت‌مپ رسم می‌کند. پوسته‌ای با نمادهای SVG انتخاب کنید.",
+  "This icon theme is too large.": "این پوستهٔ نماد بیش از حد بزرگ است.",
+  "This extension has no file icon theme.": "این افزونه پوستهٔ نماد پرونده ندارد.",
+  "Choose a valid icon theme: {}": "یک پوستهٔ نماد معتبر انتخاب کنید: {}",
+  "Use a file name ending in {}.": "از نام پرونده‌ای استفاده کنید که به {} ختم شود.",
+  "Enter an absolute file path.": "یک مسیر مطلق پرونده وارد کنید."
 }

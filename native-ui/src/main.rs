@@ -905,6 +905,7 @@ fn main() -> Result<()> {
         if let Some(message) = theme_error {
             cx.set_global(theme::LoadNotice(message));
         }
+        views::icons::Icons::install(cx);
         let bounds = saved
             .as_ref()
             .ok()

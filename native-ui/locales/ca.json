@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · La sortida ha canviat. Prem F5 per actualitzar.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Comprova el sòcol de l’amfitrió i la redirecció StreamLocal.",
   "Queued": "A la cua",
-  "Summary": "Resum"
+  "Summary": "Resum",
+  "File icon theme": "Tema d’icones de fitxers",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Trieu les icones dels fitxers i les carpetes a Fitxers i Editor. Importeu temes d’extensions de VS Code.",
+  "Import / export": "Importació / exportació",
+  "Save to keep the imported icons.": "Deseu els canvis per conservar les icones importades.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Trieu un fitxer .gladicons, un fitxer .vsix de VS Code o el package.json d’una carpeta d’extensió.",
+  "Choose a .vsix file or an extension folder with package.json.": "Trieu un fitxer .vsix o una carpeta d’extensió amb package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Aquest tema d’icones les dibuixa amb un tipus de lletra o mapes de bits. Trieu un tema amb icones SVG.",
+  "This icon theme is too large.": "Aquest tema d’icones és massa gran.",
+  "This extension has no file icon theme.": "Aquesta extensió no té cap tema d’icones de fitxers.",
+  "Choose a valid icon theme: {}": "Trieu un tema d’icones vàlid: {}",
+  "Use a file name ending in {}.": "Feu servir un nom de fitxer que acabi en {}.",
+  "Enter an absolute file path.": "Introduïu un camí de fitxer absolut."
 }

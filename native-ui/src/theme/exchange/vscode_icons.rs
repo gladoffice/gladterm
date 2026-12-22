@@ -1,0 +1,189 @@
+//! Convert VS Code file icon themes in both directions.
+use super::package::{Package, vsix};
+use crate::i18n::tr;
+use crate::theme::file_icons::{LIMIT, Set, Table, language_files};
+use anyhow::{Result, ensure};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+const TABLES: [(&str, &str); 4] = [
+    ("fileNames", "file"),
+    ("fileExtensions", ""),
+    ("folderNames", "folder"),
+    ("folderNamesExpanded", "folderExpanded"),
+];
+
+fn rules(theme: &Value) -> [BTreeMap<String, String>; 4] {
+    let mut tables = TABLES.map(|(section, default)| {
+        let mut table: BTreeMap<_, _> = theme[section]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.to_lowercase(), v.as_str()?.to_owned())))
+            .collect();
+        if let Some(icon) = theme[default].as_str() {
+            table.insert(String::new(), icon.to_owned());
+        }
+        table
+    });
+    for (language, icon) in theme["languageIds"].as_object().into_iter().flatten() {
+        let Some(icon) = icon.as_str() else { continue };
+        for name in language_files(language) {
+            // Names and extensions in the theme win over its languages.
+            let (table, key) = match name.strip_prefix('.') {
+                Some(extension) => (1, extension),
+                None => (0, name),
+            };
+            tables[table]
+                .entry(key.to_owned())
+                .or_insert_with(|| icon.to_owned());
+        }
+    }
+    tables
+}
+
+pub fn read(package: &Package, path: &str, name: String) -> Result<Set> {
+    let (base, theme) = package.json("", path)?;
+    let dark = rules(&theme);
+    let light = rules(&theme["light"]);
+    let mut icons = BTreeMap::new();
+    let mut size = 0;
+    for (key, icon) in theme["iconDefinitions"].as_object().into_iter().flatten() {
+        // Themes list a few files they do not ship. Leave those rules out.
+        if let Some(file) = icon["iconPath"].as_str()
+            && file.to_ascii_lowercase().ends_with(".svg")
+            && let Ok((_, bytes)) = package.read(&base, file)
+            && let Ok(svg) = String::from_utf8(bytes)
+            && svg.contains("<svg")
+            && !svg.contains("<image")
+            && !key.contains(['\t', '\n', '\r'])
+        {
+            size += svg.len() as u64;
+            ensure!(size <= LIMIT, tr("This icon theme is too large."));
+            icons.insert(key.clone(), svg.trim_start_matches('\u{feff}').to_owned());
+        }
+    }
+    let mut lights = light.into_iter();
+    let tables = dark.map(|table| -> Table {
+        let light = lights.next().unwrap();
+        table
+            .into_iter()
+            .map(|(key, icon)| {
+                let bright = light.get(&key).unwrap_or(&icon).clone();
+                (key, [icon, bright])
+            })
+            .collect()
+    });
+    let set = Set::build(name, tables, &icons);
+    ensure!(
+        set.icons().next().is_some(),
+        tr(
+            "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons."
+        )
+    );
+    Ok(set)
+}
+
+pub fn write(set: &Set) -> Result<Vec<u8>> {
+    let mut theme = Map::new();
+    let mut light = Map::new();
+    for ((section, default), table) in TABLES.iter().zip(set.tables()) {
+        let (mut dark_names, mut light_names) = (Map::new(), Map::new());
+        for (key, [dark, bright]) in table {
+            if key.is_empty() {
+                if bright != dark {
+                    light.insert((*default).into(), bright.into());
+                }
+                theme.insert((*default).into(), dark.into());
+            } else {
+                if bright != dark {
+                    light_names.insert(key.clone(), bright.into());
+                }
+                dark_names.insert(key, dark.into());
+            }
+        }
+        theme.insert((*section).into(), dark_names.into());
+        light.insert((*section).into(), light_names.into());
+    }
+    let mut files = BTreeMap::new();
+    let mut definitions = Map::new();
+    for (i, (icon, svg)) in set.icons().enumerate() {
+        // Icon names can hold characters that are not valid in a file name.
+        definitions.insert(
+            icon.into(),
+            json!({ "iconPath": format!("./icons/{i}.svg") }),
+        );
+        files.insert(format!("icons/{i}.svg"), svg.to_owned());
+    }
+    theme.insert("iconDefinitions".into(), definitions.into());
+    theme.insert("light".into(), light.into());
+    files.insert("theme.json".into(), serde_json::to_string(&theme)?);
+    vsix(
+        &set.name,
+        json!({ "iconThemes": [{ "id": "gladterm-icons", "label": set.name, "path": "./theme.json" }] }),
+        &files,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::package::open;
+    use super::*;
+
+    #[test]
+    fn bundled_icons_survive_a_vsix_round_trip() {
+        for id in ["material", "seti"] {
+            let set = Set::load(id).unwrap();
+            let file = tempfile::NamedTempFile::new().unwrap();
+            std::fs::write(&file, write(&set).unwrap()).unwrap();
+            let package = open(file.path()).unwrap();
+            let (name, path, _) = package.themes("iconThemes").unwrap().remove(0);
+            assert_eq!(read(&package, &path, name).unwrap(), set);
+        }
+    }
+
+    #[test]
+    fn extension_folders_use_languages_light_icons_and_stay_inside_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("theme");
+        std::fs::create_dir_all(root.join("icons")).unwrap();
+        std::fs::write(dir.path().join("secret.svg"), "<svg id='secret'/>").unwrap();
+        for name in ["file", "rust", "rust_light"] {
+            std::fs::write(
+                root.join(format!("icons/{name}.svg")),
+                format!("<svg id='{name}'/>\n"),
+            )
+            .unwrap();
+        }
+        let theme = r##"{ // Comments and trailing commas are common in VS Code themes.
+            "iconDefinitions": {
+                "f": {"iconPath": "../icons/file.svg"}, "r": {"iconPath": "../icons/rust.svg"},
+                "l": {"iconPath": "../icons/rust_light.svg"}, "x": {"iconPath": "../../secret.svg"},
+                "font": {"fontCharacter": "\\E001"},
+            },
+            "file": "f", "languageIds": {"rust": "r"}, "fileExtensions": {"TXT": "x", "c": "font"},
+            "light": {"fileExtensions": {"rs": "l"}},
+        }"##;
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("src/icons.json"), theme).unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            r#"{"contributes":{"iconThemes":[{"id":"a","label":"%name%","path":"./src/icons.json"}]}}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("package.nls.json"), r#"{"name":"My icons"}"#).unwrap();
+        let package = open(&root.join("src/icons.json")).unwrap();
+        let (name, path, _) = package.themes("iconThemes").unwrap().remove(0);
+        assert_eq!(name, "My icons");
+        let set = read(&package, &path, name).unwrap();
+        let icon = |file: &str, light| {
+            let name = set.lookup(file.as_ref(), false, false, light).unwrap();
+            set.svg(name).unwrap()
+        };
+        assert_eq!(icon("main.rs", false), "<svg id='rust'/>");
+        assert_eq!(icon("main.rs", true), "<svg id='rust_light'/>");
+        assert_eq!(icon("a.txt", false), "<svg id='file'/>");
+        assert_eq!(icon("a.c", false), "<svg id='file'/>");
+        assert!(!set.text().contains("secret"));
+    }
+}

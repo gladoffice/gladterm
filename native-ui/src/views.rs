@@ -8,7 +8,7 @@ mod dropdown;
 mod edit;
 mod git;
 mod hex;
-mod icons;
+pub(crate) mod icons;
 mod image;
 pub(crate) use image::{fits, swap_channels};
 mod inspection;
@@ -509,6 +509,7 @@ impl Views {
                 entry.is_dir,
                 expanded,
                 Color(ui.panel).is_light(),
+                cx,
             )))
             .on_mouse_down(
                 MouseButton::Right,

@@ -65,6 +65,7 @@ pub struct Row {
 #[serde(rename_all = "snake_case")]
 pub enum Widget {
     Colors,
+    Icons,
     Dropdown,
     Language,
     Toggle,
@@ -153,6 +154,7 @@ impl Section {
                         order.extend([(field, i), (button, i)]);
                     }
                 }
+                FileIcons => order.extend([FileIcons, IconActions].map(|id| (id, i))),
                 _ => order.push((c, i)),
             }
         }

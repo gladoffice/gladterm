@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Utdata har ändrats. Tryck på F5 för att uppdatera.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrollera värdens socket och vidarebefordran med StreamLocal.",
   "Queued": "I kö",
-  "Summary": "Sammanfattning"
+  "Summary": "Sammanfattning",
+  "File icon theme": "Filikontema",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Välj ikoner för filer och mappar i Filer och Redigerare. Importera teman från VS Code-tillägg.",
+  "Import / export": "Importera / exportera",
+  "Save to keep the imported icons.": "Spara för att behålla de importerade ikonerna.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Välj en .gladicons-fil, en .vsix-fil för VS Code eller package.json i en tilläggsmapp.",
+  "Choose a .vsix file or an extension folder with package.json.": "Välj en .vsix-fil eller en tilläggsmapp med package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Det här ikontemat ritar ikoner med ett typsnitt eller bitmappar. Välj ett tema med SVG-ikoner.",
+  "This icon theme is too large.": "Det här ikontemat är för stort.",
+  "This extension has no file icon theme.": "Det här tillägget har inget filikontema.",
+  "Choose a valid icon theme: {}": "Välj ett giltigt ikontema: {}",
+  "Use a file name ending in {}.": "Använd ett filnamn som slutar på {}.",
+  "Enter an absolute file path.": "Ange en absolut filsökväg."
 }

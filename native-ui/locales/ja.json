@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · 出力が変わりました。F5で更新してください。",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ホストのソケットとStreamLocal転送を確認してください。",
   "Queued": "待機中",
-  "Summary": "概要"
+  "Summary": "概要",
+  "File icon theme": "ファイルアイコンのテーマ",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "「ファイル」と「エディター」で使うファイルとフォルダーのアイコンを選びます。VS Codeの拡張機能からテーマをインポートできます。",
+  "Import / export": "インポート／エクスポート",
+  "Save to keep the imported icons.": "インポートしたアイコンを保持するには保存してください。",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": ".gladiconsファイル、VS Codeの.vsixファイル、または拡張機能フォルダーのpackage.jsonを選択してください。",
+  "Choose a .vsix file or an extension folder with package.json.": ".vsixファイル、またはpackage.jsonを含む拡張機能フォルダーを選択してください。",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "このアイコンテーマはフォントまたはビットマップでアイコンを描画します。SVGアイコンを使うテーマを選択してください。",
+  "This icon theme is too large.": "このアイコンテーマは大きすぎます。",
+  "This extension has no file icon theme.": "この拡張機能にはファイルアイコンのテーマがありません。",
+  "Choose a valid icon theme: {}": "有効なアイコンテーマを選択してください：{}",
+  "Use a file name ending in {}.": "{}で終わるファイル名を使用してください。",
+  "Enter an absolute file path.": "絶対ファイルパスを入力してください。"
 }

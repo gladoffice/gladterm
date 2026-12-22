@@ -21,7 +21,7 @@ if [[ $# == 1 && $1 == --payload ]]; then
 fi
 # Archives combine dependency, artwork and syntax notices into a single file.
 if [[ -f Cargo.toml ]]; then
-    notices+=(assets/harness/*-LICENSE assets/files/MATERIAL-LICENSE licenses/OpenCode-MIT.txt vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
+    notices+=(assets/harness/*-LICENSE assets/files/*-LICENSE licenses/OpenCode-MIT.txt vendor/zed-xim/LICENSE-zed-xim vendor/gpui_platform_linux/LICENSE-APACHE)
 else
     notices+=(THIRD-PARTY-LICENSES.txt)
 fi

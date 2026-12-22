@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Väljund muutus. Värskenda F5-ga.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrolli hosti soklit ja StreamLocal-edasisuunamist.",
   "Queued": "Järjekorras",
-  "Summary": "Kokkuvõte"
+  "Summary": "Kokkuvõte",
+  "File icon theme": "Failiikoonide teema",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Vali failide ja kaustade ikoonid paneelides Failid ja Redaktor. Teemasid saab importida VS Code'i laiendustest.",
+  "Import / export": "Import / eksport",
+  "Save to keep the imported icons.": "Imporditud ikoonide säilitamiseks salvesta muudatused.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Vali .gladicons-fail, VS Code'i .vsix-fail või laienduse kausta package.json.",
+  "Choose a .vsix file or an extension folder with package.json.": "Vali .vsix-fail või laienduse kaust, mis sisaldab faili package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "See ikooniteema joonistab ikoone fondi või rasterpiltidega. Vali SVG-ikoonidega teema.",
+  "This icon theme is too large.": "See ikooniteema on liiga suur.",
+  "This extension has no file icon theme.": "Selles laienduses pole failiikoonide teemat.",
+  "Choose a valid icon theme: {}": "Vali sobiv ikooniteema: {}",
+  "Use a file name ending in {}.": "Kasuta failinime, mis lõpeb laiendiga {}.",
+  "Enter an absolute file path.": "Sisesta absoluutne failitee."
 }

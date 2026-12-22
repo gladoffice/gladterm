@@ -124,7 +124,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [const-oid](https://crates.io/crates/const-oid/0.10.3) | 0.10.3 | `Apache-2.0 OR MIT` | `.`, `mobile/core`, `native-ui`, `pair`, `research/gui` |
 | [const-random](https://crates.io/crates/const-random/0.1.20) | 0.1.20 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [const-random-macro](https://crates.io/crates/const-random-macro/0.1.18) | 0.1.18 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
-| [constant_time_eq](https://crates.io/crates/constant_time_eq/0.6.2) | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | `.`, `mobile/core`, `pair`, `research/engines` |
+| [constant_time_eq](https://crates.io/crates/constant_time_eq/0.6.2) | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines` |
 | [convert_case](https://crates.io/crates/convert_case/0.10.0) | 0.10.0 | `MIT` | `native-ui`, `research/gui` |
 | [core-foundation](https://crates.io/crates/core-foundation/0.10.1) | 0.10.1 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [core-foundation-sys](https://crates.io/crates/core-foundation-sys/0.8.7) | 0.8.7 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
@@ -438,7 +438,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [new_debug_unreachable](https://crates.io/crates/new_debug_unreachable/1.0.6) | 1.0.6 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [nix](https://crates.io/crates/nix/0.29.0) | 0.29.0 | `MIT` | `research/engines` |
 | [nix](https://crates.io/crates/nix/0.31.4) | 0.31.4 | `MIT` | `mobile/core` |
-| [nix](https://crates.io/crates/nix/0.32.0) | 0.32.0 | `MIT` | `research/engines` |
+| [nix](https://crates.io/crates/nix/0.32.0) | 0.32.0 | `MIT` | `native-ui`, `research/engines` |
 | [no_std_io2](https://crates.io/crates/no_std_io2/0.9.4) | 0.9.4 | `Apache-2.0 OR MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [nom](https://crates.io/crates/nom/7.1.3) | 7.1.3 | `MIT` | `mobile/core`, `research/engines` |
 | [nom](https://crates.io/crates/nom/8.0.0) | 8.0.0 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
@@ -749,7 +749,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [ttf-parser](https://crates.io/crates/ttf-parser/0.25.1) | 0.25.1 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [tungstenite](https://crates.io/crates/tungstenite/0.29.0) | 0.29.0 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `pair` |
 | [two-face](https://crates.io/crates/two-face/0.5.3+bat-0.27.0) | 0.5.3+bat-0.27.0 | `MIT OR Apache-2.0` | `native-ui` |
-| [typed-path](https://crates.io/crates/typed-path/0.13.0) | 0.13.0 | `MIT OR Apache-2.0` | `research/engines` |
+| [typed-path](https://crates.io/crates/typed-path/0.13.0) | 0.13.0 | `MIT OR Apache-2.0` | `native-ui`, `research/engines` |
 | [typeid](https://crates.io/crates/typeid/1.0.3) | 1.0.3 | `MIT OR Apache-2.0` | `.`, `native-ui` |
 | [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui` |
 | [ucd-trie](https://crates.io/crates/ucd-trie/0.1.8) | 0.1.8 | `MIT OR Apache-2.0` | `native-ui`, `research/engines` |
@@ -947,6 +947,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [zeughaus-wezterm-term](https://crates.io/crates/zeughaus-wezterm-term/0.1.0) | 0.1.0 | `MIT` | `research/engines` |
 | [zgvariant](https://crates.io/crates/zgvariant/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
 | [zgvariant_derive](https://crates.io/crates/zgvariant_derive/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
+| [zip](https://crates.io/crates/zip/9.10.1) | 9.10.1 | `MIT` | `native-ui` |
 | [zip](https://crates.io/crates/zip/9.9.0) | 9.9.0 | `MIT` | `research/engines` |
 | [zlib-rs](https://crates.io/crates/zlib-rs/0.6.9) | 0.6.9 | `Zlib` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | `MIT` | `.`, `control`, `mobile/core`, `native-ui`, `research/gui`, `research/rules`, `research/runtime` |

@@ -1,0 +1,167 @@
+//! Read the files of an extension from its folder or its .vsix archive.
+//! Only data is read. Nothing in an extension runs.
+use crate::i18n::tr;
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::Value;
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    fs,
+    io::{Cursor, Read, Write},
+    path::{Component, Path, PathBuf},
+};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+/// Protects against archives that expand without end.
+const FILE_LIMIT: u64 = 16 * 1024 * 1024;
+
+pub enum Package {
+    Folder(PathBuf),
+    Archive(RefCell<ZipArchive<fs::File>>),
+}
+
+impl Package {
+    pub fn folder(path: &Path) -> Result<Self> {
+        Ok(Self::Folder(path.canonicalize()?))
+    }
+
+    pub fn archive(file: fs::File) -> Result<Self> {
+        Ok(Self::Archive(ZipArchive::new(file)?.into()))
+    }
+
+    /// Read a file named relative to another one. Links cannot leave the package.
+    pub fn read(&self, base: &str, name: &str) -> Result<(String, Vec<u8>)> {
+        let mut path = PathBuf::new();
+        for part in Path::new(base)
+            .parent()
+            .into_iter()
+            .flat_map(Path::components)
+            .chain(Path::new(name).components())
+        {
+            match part {
+                Component::Normal(part) => path.push(part),
+                Component::CurDir | Component::RootDir => {}
+                _ => ensure!(path.pop(), "{name}"),
+            }
+        }
+        let name = path.to_string_lossy().replace('\\', "/");
+        let mut bytes = Vec::new();
+        match self {
+            Self::Folder(root) => {
+                let file = root
+                    .join(&path)
+                    .canonicalize()
+                    .with_context(|| name.clone())?;
+                ensure!(file.starts_with(root), "{name}");
+                fs::File::open(file)?
+                    .take(FILE_LIMIT + 1)
+                    .read_to_end(&mut bytes)?;
+            }
+            Self::Archive(archive) => {
+                archive
+                    .borrow_mut()
+                    .by_name(&format!("extension/{name}"))
+                    .with_context(|| name.clone())?
+                    .take(FILE_LIMIT + 1)
+                    .read_to_end(&mut bytes)?;
+            }
+        }
+        ensure!(bytes.len() as u64 <= FILE_LIMIT, "{name}");
+        Ok((name, bytes))
+    }
+
+    pub fn json(&self, base: &str, name: &str) -> Result<(String, Value)> {
+        let (name, bytes) = self.read(base, name)?;
+        let value = super::json(&bytes).with_context(|| name.clone())?;
+        Ok((name, value))
+    }
+
+    /// The themes an extension offers: display name, path and window style.
+    pub fn themes(&self, kind: &str) -> Result<Vec<(String, String, String)>> {
+        let (_, manifest) = self.json("", "package.json")?;
+        let labels = self.json("", "package.nls.json").ok().map(|v| v.1);
+        let Some(list) = manifest["contributes"][kind].as_array() else {
+            return Ok(Vec::new());
+        };
+        Ok(list
+            .iter()
+            .filter_map(|theme| {
+                let path = theme["path"].as_str()?;
+                let label = theme["label"].as_str().or_else(|| theme["id"].as_str())?;
+                let key = label.strip_prefix('%').and_then(|l| l.strip_suffix('%'));
+                let label = match (key, &labels) {
+                    (Some(key), Some(labels)) => labels[key]
+                        .as_str()
+                        .or_else(|| labels[key]["message"].as_str())
+                        .unwrap_or(key),
+                    _ => label,
+                };
+                let style = theme["uiTheme"].as_str().unwrap_or("vs-dark");
+                Some((label.to_owned(), path.to_owned(), style.to_owned()))
+            })
+            .collect())
+    }
+}
+
+/// Write an extension that VS Code can install with "Install from VSIX".
+pub fn vsix(name: &str, contributes: Value, files: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+    let id: String = name
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let id = if id.is_empty() { "theme".into() } else { id };
+    let title = name
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;");
+    let manifest = serde_json::json!({
+        "name": id, "displayName": name, "publisher": "gladterm", "version": "1.0.0",
+        "engines": { "vscode": "^1.60.0" }, "categories": ["Themes"], "contributes": contributes,
+    });
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut add = |name: &str, text: &str| -> Result<()> {
+        zip.start_file(name, SimpleFileOptions::default())?;
+        Ok(zip.write_all(text.as_bytes())?)
+    };
+    add(
+        "[Content_Types].xml",
+        r#"<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".svg" ContentType="image/svg+xml"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>"#,
+    )?;
+    add(
+        "extension.vsixmanifest",
+        &format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011"><Metadata><Identity Language="en-US" Id="{id}" Version="1.0.0" Publisher="gladterm"/><DisplayName>{title}</DisplayName><Description xml:space="preserve">Exported from GladTerm</Description><Categories>Themes</Categories><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="^1.60.0"/></Properties></Metadata><Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/><Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>"#
+        ),
+    )?;
+    add(
+        "extension/package.json",
+        &serde_json::to_string_pretty(&manifest)?,
+    )?;
+    for (path, text) in files {
+        add(&format!("extension/{path}"), text)?;
+    }
+    Ok(zip.finish()?.into_inner())
+}
+
+/// Open an extension from its archive, its folder or a file inside the folder.
+pub fn open(path: &Path) -> Result<Package> {
+    if path.is_file() {
+        let mut file = fs::File::open(path)?;
+        let mut start = [0; 2];
+        if file.read_exact(&mut start).is_ok() && &start == b"PK" {
+            return Package::archive(fs::File::open(path)?);
+        }
+    }
+    let root = path
+        .ancestors()
+        .take(5)
+        .find(|p| p.join("package.json").is_file());
+    match root {
+        Some(root) => Package::folder(root),
+        None => bail!(tr(
+            "Choose a .vsix file or an extension folder with package.json."
+        )),
+    }
+}

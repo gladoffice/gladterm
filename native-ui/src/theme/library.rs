@@ -146,16 +146,10 @@ impl Family {
             path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
             tr("Use an absolute file path ending in .gladtheme.json.")
         );
-        let file = Preferences::stage(path, &serde_json::to_vec_pretty(self)?)?;
-        if replace {
-            file.persist(path)?;
-        } else {
-            file.persist_noclobber(path)?;
-        }
-        Ok(())
+        super::write(path, &serde_json::to_vec_pretty(self)?, replace)
     }
 }
-fn check_name(name: &str) -> Result<()> {
+pub(super) fn check_name(name: &str) -> Result<()> {
     ensure!(
         !name.trim().is_empty()
             && name.trim() == name
@@ -165,6 +159,17 @@ fn check_name(name: &str) -> Result<()> {
         tr("Enter a different theme name.")
     );
     Ok(())
+}
+/// Make a valid file name from a name another app allows.
+pub(super) fn clean_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if matches!(c, '/' | '\\') { '-' } else { c })
+        .take(80)
+        .collect();
+    let name = name.trim_start_matches('.').trim();
+    if name.is_empty() { "Theme" } else { name }.to_owned()
 }
 fn directory() -> Result<PathBuf> {
     Ok(crate::plugin_paths::config_dir()?.join("themes"))

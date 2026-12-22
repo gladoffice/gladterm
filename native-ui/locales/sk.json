@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Výstup sa zmenil. Obnovte pomocou F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Skontrolujte socket hostiteľa a presmerovanie StreamLocal.",
   "Queued": "V poradí",
-  "Summary": "Zhrnutie"
+  "Summary": "Zhrnutie",
+  "File icon theme": "Motív ikon súborov",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Vyberte ikony súborov a priečinkov na paneloch Súbory a Editor. Motívy môžete importovať z rozšírení VS Code.",
+  "Import / export": "Import / export",
+  "Save to keep the imported icons.": "Uložením zachováte importované ikony.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Vyberte súbor .gladicons, súbor .vsix pre VS Code alebo package.json z priečinka rozšírenia.",
+  "Choose a .vsix file or an extension folder with package.json.": "Vyberte súbor .vsix alebo priečinok rozšírenia so súborom package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Tento motív ikon kreslí ikony pomocou písma alebo bitmáp. Vyberte motív s ikonami SVG.",
+  "This icon theme is too large.": "Tento motív ikon je príliš veľký.",
+  "This extension has no file icon theme.": "Toto rozšírenie nemá motív ikon súborov.",
+  "Choose a valid icon theme: {}": "Vyberte platný motív ikon: {}",
+  "Use a file name ending in {}.": "Použite názov súboru končiaci na {}.",
+  "Enter an absolute file path.": "Zadajte absolútnu cestu k súboru."
 }

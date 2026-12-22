@@ -1,6 +1,10 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
-use crate::theme::library::Family;
+use crate::theme::{
+    exchange,
+    file_icons::{DEFAULT, SUFFIX},
+    library::Family,
+};
 use anyhow::Result;
 use std::path::Path;
 
@@ -168,7 +172,46 @@ impl Editor {
         self.preview = l.preview(0);
         self.refresh_hex(cx);
     }
+    /// Keep the current icons if the theme cannot be read.
+    pub(super) fn select_icons(&mut self, id: String) {
+        if self.icons.id() != id {
+            match self.icon_library.get(&id) {
+                Ok(set) => self.icons = Icons::new(&id, set),
+                Err(e) => {
+                    self.error = Some(format!("{e:#}"));
+                    return;
+                }
+            }
+        }
+        self.options.file_icons = id;
+    }
+    pub(super) fn icon_field(&self, cx: &Context<SettingsWindow>) -> Div {
+        let ui = self.options.colors().ui();
+        let actions = button(cx, ui, tr("Import / export"))
+            .flex()
+            .items_center()
+            .gap_1()
+            .h(px(35.))
+            .child(crate::icon!("chevron-down", 14.));
+        row()
+            .flex_1()
+            .flex_wrap()
+            .items_end()
+            .child(
+                self.dropdown(Menu::Icons, cx)
+                    .min_w(crate::theme::ui_width(cx, 180.))
+                    .max_w(crate::theme::ui_width(cx, 260.)),
+            )
+            .child(self.command(Control::IconActions, actions, cx))
+            .child(icon_samples(&self.icons, ui).h(px(35.)))
+    }
     pub(in crate::tabs) fn theme_match(&self, control: Control, q: &str) -> bool {
+        if control == Control::FileIcons {
+            return self
+                .icon_library
+                .list()
+                .any(|(_, name)| name.to_lowercase().contains(q));
+        }
         Layer::ALL.into_iter().any(|l| {
             l.control() == control
                 && self.library.list(l).any(|(id, f)| {
@@ -279,6 +322,24 @@ impl Editor {
             .child(self.command(Control::ThemeActions, action, cx))
     }
 }
+fn icon_samples(icons: &Icons, ui: UiColors) -> Div {
+    let light = Color(ui.panel).is_light();
+    row().gap_2().text_color(rgb(ui.muted)).children(
+        [
+            ("src", true),
+            ("docs", true),
+            ("main.rs", false),
+            ("app.py", false),
+            ("index.ts", false),
+            ("package.json", false),
+            ("README.md", false),
+            ("Dockerfile", false),
+        ]
+        .map(|(name, folder)| icons.draw(Path::new(name), folder, false, light)),
+    )
+}
+const ICON_FORMATS: [(&str, &str); 2] = [("GladTerm", SUFFIX), ("VS Code", ".vsix")];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Menu,
@@ -309,43 +370,62 @@ impl Action {
 }
 pub(super) struct Dialog {
     motion: crate::tabs::dialog::Motion,
+    // Colors have three layers. File icons have none.
+    layer: Option<Layer>,
     action: Action,
     input: Entity<Draft>,
     error: Option<String>,
     index: usize,
     import: Option<Family>,
     included: [bool; 3],
+    // The icon themes in the chosen file. The index selects one.
+    icons: Vec<Icons>,
     // The save dialog already asked before returning an existing file.
     confirmed: Option<std::path::PathBuf>,
 }
 impl SettingsWindow {
-    pub(super) fn show_themes(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_themes(
+        &mut self,
+        layer: Option<Layer>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.editor.menu = None;
         self.editor.spectrum = None;
-        self.theme_action(Action::Menu, w, cx);
+        self.theme_action(layer, Action::Menu, w, cx);
     }
-    fn actions(&self) -> Vec<Action> {
-        let mut a = vec![
-            Action::Save,
-            Action::Import,
-            Action::Export,
-            Action::All,
-            Action::Reset,
-        ];
-        if self
-            .editor
-            .options
-            .id(self.editor.layer)
-            .starts_with("user:")
-        {
-            a.extend([Action::Rename, Action::Delete]);
+    fn actions(&self, layer: Option<Layer>) -> Vec<Action> {
+        let options = &self.editor.options;
+        let (mut actions, id) = match layer {
+            Some(l) => (
+                vec![
+                    Action::Save,
+                    Action::Import,
+                    Action::Export,
+                    Action::All,
+                    Action::Reset,
+                ],
+                options.id(l),
+            ),
+            None => (
+                vec![Action::Import, Action::Export],
+                options.file_icons.as_str(),
+            ),
+        };
+        if id.starts_with("user:") {
+            actions.extend([Action::Rename, Action::Delete]);
         }
-        a
+        actions
     }
-    fn theme_action(&mut self, a: Action, w: &mut Window, cx: &mut Context<Self>) {
+    fn theme_action(
+        &mut self,
+        layer: Option<Layer>,
+        a: Action,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let p = &mut self.editor;
-        if a == Action::Reset {
-            let l = p.layer;
+        if let (Action::Reset, Some(l)) = (a, layer) {
             let kept = if l == Layer::Terminal {
                 p.preserve_editor()
             } else {
@@ -359,13 +439,16 @@ impl SettingsWindow {
             self.close_themes(w, cx);
             return;
         }
-        let name = &p.base(p.layer).name;
+        let (name, suffix) = match layer {
+            Some(l) => (p.base(l).name.as_str(), ".gladtheme.json"),
+            None => (p.icon_name(), SUFFIX),
+        };
         let value = match a {
-            Action::Rename => name.clone(),
+            Action::Rename => name.to_owned(),
             Action::Save => p.library.unique(name),
             Action::All | Action::Export => std::env::home_dir()
                 .unwrap_or_default()
-                .join(format!("{name}.gladtheme.json"))
+                .join(format!("{name}{suffix}"))
                 .display()
                 .to_string(),
             _ => String::new(),
@@ -387,20 +470,25 @@ impl SettingsWindow {
         }
         p.dialog = Some(Dialog {
             motion: Default::default(),
+            layer,
             action: a,
             input,
             error: None,
             index: 0,
             import: None,
             included: [false; 3],
+            icons: Vec::new(),
             confirmed: None,
         });
         cx.notify();
     }
     fn close_themes(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.editor.dialog = None;
+        let dialog = self.editor.dialog.take();
         self.editor.refresh_hex(cx);
-        self.editor.cursor = Some(Control::ThemeActions);
+        self.editor.cursor = Some(match dialog.and_then(|d| d.layer) {
+            Some(_) => Control::ThemeActions,
+            None => Control::IconActions,
+        });
         w.focus(&self.focus, cx);
         cx.notify();
     }
@@ -411,14 +499,16 @@ impl SettingsWindow {
         }
         let mut d = p.dialog.take().unwrap();
         let text = d.input.read(cx).text().trim().to_owned();
-        let l = p.layer;
         let a = d.action;
         if a == Action::Menu {
-            let i = d.index;
-            self.theme_action(self.actions()[i], w, cx);
+            let action = self.actions(d.layer)[d.index];
+            self.theme_action(d.layer, action, w, cx);
             return;
         }
         let result = (|| -> Result<bool> {
+            let Some(l) = d.layer else {
+                return p.icon_action(&mut d, text);
+            };
             match a {
                 Action::Save => p.save_copy(l, text)?,
                 Action::Import => {
@@ -445,8 +535,6 @@ impl SettingsWindow {
                         f.name = p.library.unique(&f.name);
                         d.included = Layer::ALL.map(|k| f.has(k));
                         d.import = Some(f);
-                        d.error = None;
-                        w.focus(&self.focus, cx);
                         return Ok(false);
                     }
                 }
@@ -495,8 +583,15 @@ impl SettingsWindow {
             Ok(true)
         })();
         match result {
-            Ok(true) => self.close_themes(w, cx),
-            Ok(false) => p.dialog = Some(d),
+            Ok(done) => {
+                d.error = None;
+                p.dialog = Some(d);
+                if done {
+                    self.close_themes(w, cx);
+                } else {
+                    w.focus(&self.focus, cx);
+                }
+            }
             Err(e) => {
                 d.error = Some(format!("{e:#}"));
                 p.dialog = Some(d);
@@ -516,15 +611,20 @@ impl SettingsWindow {
         };
         let k = e.keystroke.key.as_str();
         let menu = d.action == Action::Menu;
+        let count = d.icons.len();
         if d.input.read(cx).composing() {
             return true;
         }
         match k {
             "escape" => self.close_themes(w, cx),
             "enter" if !e.is_held => self.confirm_theme(w, cx),
-            "up" | "down" | "tab" if menu => {
-                let i = d.index;
-                let n = self.actions().len();
+            "up" | "down" | "tab" if menu || count > 0 => {
+                let (i, layer) = (d.index, d.layer);
+                let n = if menu {
+                    self.actions(layer).len()
+                } else {
+                    count
+                };
                 let back = k == "up" || e.keystroke.modifiers.shift;
                 self.editor.dialog.as_mut().unwrap().index = (i + if back { n - 1 } else { 1 }) % n;
                 cx.notify();
@@ -577,7 +677,7 @@ impl SettingsWindow {
         let ui = Theme::get(cx).ui();
         let a = d.action;
         let caption = if a == Action::Menu {
-            tr(p.layer.control().name())
+            tr(d.layer.map_or(Control::FileIcons, Layer::control).name())
         } else {
             a.label()
         };
@@ -599,15 +699,55 @@ impl SettingsWindow {
             button(cx, ui, tr("Cancel")).on_click(cx.listener(|s, _, w, cx| s.close_themes(w, cx))),
         );
         if a == Action::Menu {
-            for (i, act) in self.actions().into_iter().enumerate() {
+            let layer = d.layer;
+            for (i, act) in self.actions(d.layer).into_iter().enumerate() {
                 card = card.child(
                     button(cx, ui, act.label())
                         .when(i == d.index, |s| s.bg(rgb(ui.selected)))
-                        .on_click(cx.listener(move |s, _, w, cx| s.theme_action(act, w, cx))),
+                        .on_click(
+                            cx.listener(move |s, _, w, cx| s.theme_action(layer, act, w, cx)),
+                        ),
                 );
             }
         } else {
-            if let Some(f) = &d.import {
+            if !d.icons.is_empty() {
+                let list = d.icons.iter().enumerate().map(|(i, icons)| {
+                    row()
+                        .id(("icon-theme", i))
+                        .role(Role::Button)
+                        .aria_label(icons.set().name.clone())
+                        .cursor_pointer()
+                        .flex_none()
+                        .px_2()
+                        .h(px(35.))
+                        .rounded_md()
+                        .hover(|s| s.bg(rgb(ui.hover)))
+                        .when(i == d.index, |s| s.bg(rgb(ui.selected)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(icons.set().name.clone()),
+                        )
+                        .child(icon_samples(icons, ui))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.editor.dialog.as_mut().unwrap().index = i;
+                            cx.notify();
+                        }))
+                });
+                card = card
+                    .child(
+                        div()
+                            .id("icon-themes")
+                            .flex()
+                            .flex_col()
+                            .max_h(px(280.))
+                            .overflow_y_scroll()
+                            .children(list),
+                    )
+                    .child(label(cx, ui, tr("Save to keep the imported icons.")));
+            } else if let Some(f) = &d.import {
                 card = card.child(f.name.clone());
                 for l in Layer::ALL {
                     if !f.has(l) {
@@ -637,7 +777,10 @@ impl SettingsWindow {
                 }
                 card = card.child(label(cx, ui, tr("Save to keep the imported colors.")));
             } else if a == Action::Delete {
-                card = card.child(msg("Delete {}?", &[&p.base(p.layer).name]));
+                card = card.child(msg(
+                    "Delete {}?",
+                    &[&d.layer.map_or(p.icon_name(), |l| p.base(l).name.as_str())],
+                ));
             } else {
                 card = card
                     .child(label(
@@ -662,6 +805,27 @@ impl SettingsWindow {
                                 )
                             }),
                     );
+            }
+            if a == Action::Export && d.layer.is_none() {
+                let path = d.input.read(cx).text().to_owned();
+                card = card.child(row().children(ICON_FORMATS.map(|(name, suffix)| {
+                    let input = d.input.clone();
+                    let stem = ICON_FORMATS
+                        .iter()
+                        .find_map(|(_, suffix)| path.strip_suffix(suffix))
+                        .unwrap_or(&path);
+                    let target = format!("{stem}{suffix}");
+                    choice(cx, ui, name, path.ends_with(suffix)).on_click(cx.listener(
+                        move |_, _, _, cx| {
+                            input.update(cx, |f, cx| f.set_text(target.clone(), cx));
+                            cx.notify();
+                        },
+                    ))
+                })));
+            } else if a == Action::Import && d.layer.is_none() && d.icons.is_empty() {
+                card = card.child(help_text(cx, ui).child(tr(
+                    "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.",
+                )));
             }
             let name = match a {
                 Action::Import => tr("Import"),
@@ -698,5 +862,52 @@ impl SettingsWindow {
                 cx,
             ),
         )
+    }
+}
+
+impl Editor {
+    fn icon_name(&self) -> &str {
+        let id = &self.options.file_icons;
+        // A theme whose file is missing still has its name in the ID.
+        self.icon_library
+            .list()
+            .find(|(key, _)| key == id)
+            .map_or(id, |(_, name)| name)
+    }
+
+    fn icon_action(&mut self, d: &mut Dialog, text: String) -> Result<bool> {
+        let old = self.options.file_icons.clone();
+        match d.action {
+            Action::Import if d.icons.is_empty() => {
+                d.icons = exchange::read_icons(Path::new(&text))?
+                    .into_iter()
+                    .map(|set| Icons::new("", set))
+                    .collect();
+                return Ok(false);
+            }
+            Action::Import => {
+                let set = d.icons[d.index].set();
+                let set = set.renamed(&self.icon_library.unique(&set.name));
+                let id = self.icon_library.add(set)?;
+                self.select_icons(id);
+            }
+            Action::Export => exchange::write_icons(
+                &self.icon_library.get(&old)?,
+                Path::new(&text),
+                d.confirmed.as_deref() == Some(Path::new(&text)),
+            )?,
+            Action::Rename => {
+                let set = self.icon_library.get(&old)?.renamed(&text);
+                let id = self.icon_library.add(set)?;
+                self.icon_library.remove(&old);
+                self.select_icons(id);
+            }
+            Action::Delete => {
+                self.icon_library.remove(&old);
+                self.select_icons(DEFAULT.into());
+            }
+            _ => unreachable!(),
+        }
+        Ok(true)
     }
 }

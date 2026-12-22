@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Išvestis pasikeitė. Atnaujinkite paspaudę F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Patikrinkite serverio lizdą ir StreamLocal peradresavimą.",
   "Queued": "Eilėje",
-  "Summary": "Santrauka"
+  "Summary": "Santrauka",
+  "File icon theme": "Failų piktogramų tema",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Pasirinkite failų ir aplankų piktogramas, rodomas srityse „Failai“ ir „Rengyklė“. Temas galima importuoti iš VS Code plėtinių.",
+  "Import / export": "Importuoti / eksportuoti",
+  "Save to keep the imported icons.": "Įrašykite pakeitimus, kad išsaugotumėte importuotas piktogramas.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Pasirinkite .gladicons failą, VS Code .vsix failą arba plėtinio aplanko package.json.",
+  "Choose a .vsix file or an extension folder with package.json.": "Pasirinkite .vsix failą arba plėtinio aplanką su package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ši piktogramų tema piktogramas piešia šriftu arba taškinėmis grafikomis. Pasirinkite temą su SVG piktogramomis.",
+  "This icon theme is too large.": "Ši piktogramų tema per didelė.",
+  "This extension has no file icon theme.": "Šiame plėtinyje nėra failų piktogramų temos.",
+  "Choose a valid icon theme: {}": "Pasirinkite tinkamą piktogramų temą: {}",
+  "Use a file name ending in {}.": "Naudokite failo pavadinimą, kuris baigiasi {}.",
+  "Enter an absolute file path.": "Įveskite absoliutųjį failo kelią."
 }

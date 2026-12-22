@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Изходът е променен. Натиснете F5 за опресняване.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверете сокета на хоста и пренасочването на StreamLocal.",
   "Queued": "На опашка",
-  "Summary": "Обобщение"
+  "Summary": "Обобщение",
+  "File icon theme": "Тема за иконите на файлове",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Изберете иконите за файлове и папки във „Файлове“ и „Редактор“. Можете да внасяте теми от разширения за VS Code.",
+  "Import / export": "Внасяне/изнасяне",
+  "Save to keep the imported icons.": "Запазете промените, за да запазите внесените икони.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Изберете файл .gladicons, файл .vsix за VS Code или package.json от папка на разширение.",
+  "Choose a .vsix file or an extension folder with package.json.": "Изберете файл .vsix или папка на разширение с package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Тази тема за икони ги изчертава с шрифт или растерни изображения. Изберете тема с SVG икони.",
+  "This icon theme is too large.": "Тази тема за икони е твърде голяма.",
+  "This extension has no file icon theme.": "Това разширение няма тема за икони на файлове.",
+  "Choose a valid icon theme: {}": "Изберете валидна тема за икони: {}",
+  "Use a file name ending in {}.": "Използвайте име на файл, завършващо на {}.",
+  "Enter an absolute file path.": "Въведете абсолютен път до файл."
 }

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Ieșirea s-a schimbat. Apasă F5 pentru reîmprospătare.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Verifică socketul gazdei și redirecționarea StreamLocal.",
   "Queued": "În coadă",
-  "Summary": "Rezumat"
+  "Summary": "Rezumat",
+  "File icon theme": "Tema pictogramelor de fișiere",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Alege pictogramele pentru fișierele și folderele din Fișiere și Editor. Importă teme din extensii VS Code.",
+  "Import / export": "Import / export",
+  "Save to keep the imported icons.": "Salvează pentru a păstra pictogramele importate.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Alege un fișier .gladicons, un fișier .vsix VS Code sau fișierul package.json din folderul unei extensii.",
+  "Choose a .vsix file or an extension folder with package.json.": "Alege un fișier .vsix sau un folder de extensie care conține package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Această temă de pictograme desenează pictogramele cu un font sau cu imagini bitmap. Alege o temă cu pictograme SVG.",
+  "This icon theme is too large.": "Această temă de pictograme este prea mare.",
+  "This extension has no file icon theme.": "Această extensie nu are o temă de pictograme pentru fișiere.",
+  "Choose a valid icon theme: {}": "Alege o temă de pictograme validă: {}",
+  "Use a file name ending in {}.": "Folosește un nume de fișier care se termină în {}.",
+  "Enter an absolute file path.": "Introdu o cale absolută de fișier."
 }

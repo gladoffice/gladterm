@@ -29,7 +29,7 @@ class PreviewArchive(unittest.TestCase):
         elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
         artwork = b"".join(
             p.read_bytes()
-            for pattern in ("assets/harness/**/*.svg", "assets/files/*.tsv")
+            for pattern in ("assets/harness/**/*.svg", "assets/files/*.gladicons")
             for p in ROOT.glob(pattern)
         )
         with tempfile.TemporaryDirectory() as temp:

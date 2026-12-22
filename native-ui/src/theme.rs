@@ -1,5 +1,7 @@
 //! Window-local display preferences. Canonical frames stay unchanged for
 //! selection, adapters, paste checks and every other controller of this PTY.
+pub mod exchange;
+pub mod file_icons;
 pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
@@ -231,6 +233,7 @@ pub struct Preferences {
     pub color_scheme: String,
     pub terminal_theme: String,
     pub editor_theme: String,
+    pub file_icons: String,
     pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
@@ -307,6 +310,7 @@ impl Default for Preferences {
             color_scheme: library::Layer::Ui.default_id().into(),
             terminal_theme: library::Layer::Terminal.default_id().into(),
             editor_theme: library::Layer::Editor.default_id().into(),
+            file_icons: file_icons::DEFAULT.into(),
             use_scheme_background: true,
             paint: library::defaults(),
         }
@@ -328,6 +332,17 @@ pub fn terminal_text(cx: &App) -> gpui::Pixels {
 /// Scale layout widths and breakpoints, never the glyphs inside them.
 pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
     ui_text(cx) * (width / 16.)
+}
+
+/// Write a whole file or nothing.
+fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+    let file = Preferences::stage(path, bytes)?;
+    if replace {
+        file.persist(path)?;
+    } else {
+        file.persist_noclobber(path)?;
+    }
+    Ok(())
 }
 
 impl Preferences {
@@ -453,8 +468,7 @@ impl Preferences {
 
     pub fn save(&self) -> Result<()> {
         let path = Self::path()?;
-        Self::stage(&path, &serde_json::to_vec_pretty(self)?)?.persist(path)?;
-        Ok(())
+        write(&path, &serde_json::to_vec_pretty(self)?, true)
     }
 }
 

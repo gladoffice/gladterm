@@ -86,6 +86,10 @@ impl Editor {
             let mut options = parse(&source.field.read(cx).file().to_string())?;
             select_themes(&mut options, &self.options, &self.library)?;
             options.validate()?;
+            if options.file_icons != self.options.file_icons {
+                let id = &options.file_icons;
+                self.icons = Icons::new(id, self.icon_library.get(id)?);
+            }
             self.options = options;
             self.error = None;
             Ok(())

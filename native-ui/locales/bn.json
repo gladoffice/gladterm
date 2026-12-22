@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · আউটপুট বদলেছে। রিফ্রেশ করতে F5 টিপুন।",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} হোস্টের সকেট ও StreamLocal ফরওয়ার্ডিং পরীক্ষা করুন।",
   "Queued": "সারিতে আছে",
-  "Summary": "সারসংক্ষেপ"
+  "Summary": "সারসংক্ষেপ",
+  "File icon theme": "ফাইল আইকন থিম",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "ফাইল ও সম্পাদক প্যানে ফাইল এবং ফোল্ডারের আইকন বেছে নিন। VS Code এক্সটেনশন থেকে থিম আমদানি করা যায়।",
+  "Import / export": "আমদানি / রপ্তানি",
+  "Save to keep the imported icons.": "আমদানি করা আইকন রাখতে সংরক্ষণ করুন।",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "একটি .gladicons ফাইল, VS Code-এর .vsix ফাইল অথবা কোনো এক্সটেনশন ফোল্ডারের package.json বেছে নিন।",
+  "Choose a .vsix file or an extension folder with package.json.": "একটি .vsix ফাইল অথবা package.json সহ এক্সটেনশন ফোল্ডার বেছে নিন।",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "এই আইকন থিম ফন্ট বা বিটম্যাপ দিয়ে আইকন আঁকে। SVG আইকনযুক্ত একটি থিম বেছে নিন।",
+  "This icon theme is too large.": "এই আইকন থিমটি খুব বড়।",
+  "This extension has no file icon theme.": "এই এক্সটেনশনে কোনো ফাইল আইকন থিম নেই।",
+  "Choose a valid icon theme: {}": "একটি বৈধ আইকন থিম বেছে নিন: {}",
+  "Use a file name ending in {}.": "{} দিয়ে শেষ হয় এমন ফাইলের নাম ব্যবহার করুন।",
+  "Enter an absolute file path.": "একটি পরম ফাইল পাথ লিখুন।"
 }

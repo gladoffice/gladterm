@@ -48,7 +48,7 @@ def check(archive):
             if path.name == "gladterm-ui":
                 for asset in [
                     *ROOT.glob("assets/harness/**/*.svg"),
-                    *ROOT.glob("assets/files/*.tsv"),
+                    *ROOT.glob("assets/files/*.gladicons"),
                 ]:
                     if asset.read_bytes() not in data:
                         raise ValueError(f"Restore the missing artwork {asset.name}.")

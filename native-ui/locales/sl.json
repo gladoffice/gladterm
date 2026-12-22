@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Izpis se je spremenil. Za osvežitev pritisnite F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Preverite vtičnico gostitelja in posredovanje StreamLocal.",
   "Queued": "V čakalni vrsti",
-  "Summary": "Povzetek"
+  "Summary": "Povzetek",
+  "File icon theme": "Tema ikon datotek",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Izberite ikone za datoteke in mape v podoknih Datoteke in Urejevalnik. Teme lahko uvozite iz razširitev za VS Code.",
+  "Import / export": "Uvoz / izvoz",
+  "Save to keep the imported icons.": "Shranite, da obdržite uvožene ikone.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Izberite datoteko .gladicons, datoteko .vsix za VS Code ali package.json iz mape razširitve.",
+  "Choose a .vsix file or an extension folder with package.json.": "Izberite datoteko .vsix ali mapo razširitve z datoteko package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ta tema ikon riše ikone s pisavo ali bitnimi slikami. Izberite temo z ikonami SVG.",
+  "This icon theme is too large.": "Ta tema ikon je prevelika.",
+  "This extension has no file icon theme.": "Ta razširitev nima teme ikon datotek.",
+  "Choose a valid icon theme: {}": "Izberite veljavno temo ikon: {}",
+  "Use a file name ending in {}.": "Uporabite ime datoteke, ki se konča z {}.",
+  "Enter an absolute file path.": "Vnesite absolutno pot do datoteke."
 }

@@ -3,30 +3,27 @@ import { ChevronRight } from 'lucide';
 import Icon from './Icon.astro';
 import { project, initial } from '../lib/atlas';
 import { translator } from '../lib/locales';
-import index from '../../../assets/files/index.tsv?raw';
-import material from '../../../assets/files/material.tsv?raw';
+import material from '../../../assets/files/material.gladicons?raw';
 
 const t = translator(Astro.props.locale);
 
 // Resolve the desktop's icon associations at build time. Send only the SVGs in this tree.
-const [names, extensions, folders, open] = index
+const [names, extensions, folders, open, svg] = material
   .trim()
-  .split('\n\n')
+  .split(/^\[\w+\]\n/m)
+  .slice(1)
   .map(
     (section) =>
       new Map(
-        section.split('\n').map((line) => {
-          const [key, dark, light] = line.split('\t');
-          return [key, [dark, light]];
-        }),
+        section
+          .trimEnd()
+          .split('\n')
+          .map((line) => {
+            const [key, ...icons] = line.split('\t');
+            return [key, icons];
+          }),
       ),
   );
-const svg = new Map(
-  material
-    .trim()
-    .split('\n')
-    .map((line) => line.split('\t')),
-);
 const paths = new Set<string>();
 for (const path of Object.keys(project)) {
   const parts = path.split('/');
@@ -65,8 +62,8 @@ const rows = Array.from(paths, (path) => {
       <Icon icon={ChevronRight} size={13} />
       {icons.map(([dark, light]) => (
         <span class:list={['material', { variant: light && light !== dark }]} aria-hidden="true">
-          <Fragment set:html={svg.get(dark)} />
-          {light && light !== dark && <Fragment set:html={svg.get(light)} />}
+          <Fragment set:html={svg.get(dark)![0]} />
+          {light && light !== dark && <Fragment set:html={svg.get(light)![0]} />}
         </span>
       ))}
       {name}
@@ -77,7 +74,7 @@ const rows = Array.from(paths, (path) => {
   <button data-source="">
     <Icon icon={ChevronRight} size={13} />
     <span class="material" aria-hidden="true">
-      <Fragment set:html={svg.get('file')} />
+      <Fragment set:html={svg.get('file')![0]} />
     </span>
   </button>
 </template>

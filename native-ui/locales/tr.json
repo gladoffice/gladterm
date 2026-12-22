@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Çıktı değişti. Yenilemek için F5'e basın.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ana makine soketini ve StreamLocal yönlendirmesini denetleyin.",
   "Queued": "Sırada",
-  "Summary": "Özet"
+  "Summary": "Özet",
+  "File icon theme": "Dosya simgesi teması",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Dosyalar ve Düzenleyici'deki dosya ve klasörlerin simgelerini seçin. VS Code uzantılarından tema içe aktarın.",
+  "Import / export": "İçe / dışa aktar",
+  "Save to keep the imported icons.": "İçe aktarılan simgeleri korumak için kaydedin.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Bir .gladicons dosyası, bir VS Code .vsix dosyası veya bir uzantı klasörünün package.json dosyasını seçin.",
+  "Choose a .vsix file or an extension folder with package.json.": "Bir .vsix dosyası veya package.json içeren bir uzantı klasörü seçin.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Bu simge teması simgelerini yazı tipi veya bit eşlemlerle çiziyor. SVG simgeli bir tema seçin.",
+  "This icon theme is too large.": "Bu simge teması çok büyük.",
+  "This extension has no file icon theme.": "Bu uzantıda dosya simgesi teması yok.",
+  "Choose a valid icon theme: {}": "Geçerli bir simge teması seçin: {}",
+  "Use a file name ending in {}.": "{} ile biten bir dosya adı kullanın.",
+  "Enter an absolute file path.": "Mutlak bir dosya yolu girin."
 }

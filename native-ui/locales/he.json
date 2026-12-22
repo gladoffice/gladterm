@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · הפלט השתנה. יש ללחוץ על F5 לרענון.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} יש לבדוק את שקע המארח ואת העברת StreamLocal.",
   "Queued": "בתור",
-  "Summary": "סיכום"
+  "Summary": "סיכום",
+  "File icon theme": "ערכת סמלי קבצים",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "בחרו את הסמלים לקבצים ולתיקיות בחלוניות ״קבצים״ ו״עורך״. אפשר לייבא ערכות מהרחבות של VS Code.",
+  "Import / export": "ייבוא / ייצוא",
+  "Save to keep the imported icons.": "שמרו את השינויים כדי לשמר את הסמלים שיובאו.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "בחרו קובץ .gladicons, קובץ .vsix של VS Code או את package.json שבתיקיית הרחבה.",
+  "Choose a .vsix file or an extension folder with package.json.": "בחרו קובץ .vsix או תיקיית הרחבה עם package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "ערכת הסמלים הזו מציירת את הסמלים בעזרת גופן או מפות סיביות. בחרו ערכה עם סמלי SVG.",
+  "This icon theme is too large.": "ערכת הסמלים הזו גדולה מדי.",
+  "This extension has no file icon theme.": "בהרחבה הזו אין ערכת סמלי קבצים.",
+  "Choose a valid icon theme: {}": "בחרו ערכת סמלים תקינה: {}",
+  "Use a file name ending in {}.": "השתמשו בשם קובץ שמסתיים ב־{}.",
+  "Enter an absolute file path.": "הזינו נתיב מוחלט לקובץ."
 }

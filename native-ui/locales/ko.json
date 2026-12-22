@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · 출력이 변경되었습니다. F5로 새로 고치세요.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} 호스트 소켓과 StreamLocal 전달을 확인하세요.",
   "Queued": "대기 중",
-  "Summary": "요약"
+  "Summary": "요약",
+  "File icon theme": "파일 아이콘 테마",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "파일 및 편집기의 파일과 폴더에 사용할 아이콘을 선택하세요. VS Code 확장에서 테마를 가져올 수 있습니다.",
+  "Import / export": "가져오기 / 내보내기",
+  "Save to keep the imported icons.": "가져온 아이콘을 유지하려면 저장하세요.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": ".gladicons 파일, VS Code .vsix 파일 또는 확장 폴더의 package.json을 선택하세요.",
+  "Choose a .vsix file or an extension folder with package.json.": ".vsix 파일이나 package.json이 있는 확장 폴더를 선택하세요.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "이 아이콘 테마는 글꼴이나 비트맵으로 아이콘을 그립니다. SVG 아이콘을 사용하는 테마를 선택하세요.",
+  "This icon theme is too large.": "이 아이콘 테마는 너무 큽니다.",
+  "This extension has no file icon theme.": "이 확장에는 파일 아이콘 테마가 없습니다.",
+  "Choose a valid icon theme: {}": "올바른 아이콘 테마를 선택하세요: {}",
+  "Use a file name ending in {}.": "{}(으)로 끝나는 파일 이름을 사용하세요.",
+  "Enter an absolute file path.": "절대 파일 경로를 입력하세요."
 }

@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Ausgabe geändert. Mit F5 aktualisieren.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Prüfe den Host-Socket und die StreamLocal-Weiterleitung.",
   "Queued": "In Warteschlange",
-  "Summary": "Zusammenfassung"
+  "Summary": "Zusammenfassung",
+  "File icon theme": "Dateisymboldesign",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Wähle die Symbole für Dateien und Ordner in „Dateien“ und „Editor“. Importiere Designs aus VS Code-Erweiterungen.",
+  "Import / export": "Import / Export",
+  "Save to keep the imported icons.": "Speichere, um die importierten Symbole zu behalten.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Wähle eine .gladicons-Datei, eine VS Code-.vsix-Datei oder die package.json eines Erweiterungsordners.",
+  "Choose a .vsix file or an extension folder with package.json.": "Wähle eine .vsix-Datei oder einen Erweiterungsordner mit package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Dieses Symboldesign zeichnet seine Symbole mit einer Schriftart oder Bitmaps. Wähle ein Design mit SVG-Symbolen.",
+  "This icon theme is too large.": "Dieses Symboldesign ist zu groß.",
+  "This extension has no file icon theme.": "Diese Erweiterung enthält kein Dateisymboldesign.",
+  "Choose a valid icon theme: {}": "Wähle ein gültiges Symboldesign: {}",
+  "Use a file name ending in {}.": "Verwende einen Dateinamen, der auf {} endet.",
+  "Enter an absolute file path.": "Gib einen absoluten Dateipfad ein."
 }

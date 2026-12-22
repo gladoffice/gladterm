@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · ผลลัพธ์เปลี่ยนไปแล้ว กด F5 เพื่อรีเฟรช",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ตรวจซ็อกเก็ตโฮสต์และการส่งต่อ StreamLocal",
   "Queued": "รอคิว",
-  "Summary": "สรุป"
+  "Summary": "สรุป",
+  "File icon theme": "ธีมไอคอนไฟล์",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "เลือกไอคอนสำหรับไฟล์และโฟลเดอร์ในไฟล์และโปรแกรมแก้ไข นำเข้าธีมได้จากส่วนขยาย VS Code",
+  "Import / export": "นำเข้า / ส่งออก",
+  "Save to keep the imported icons.": "บันทึกเพื่อเก็บไอคอนที่นำเข้าไว้",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "เลือกไฟล์ .gladicons ไฟล์ .vsix ของ VS Code หรือ package.json ในโฟลเดอร์ส่วนขยาย",
+  "Choose a .vsix file or an extension folder with package.json.": "เลือกไฟล์ .vsix หรือโฟลเดอร์ส่วนขยายที่มี package.json",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "ธีมไอคอนนี้วาดไอคอนด้วยฟอนต์หรือบิตแมป โปรดเลือกธีมที่ใช้ไอคอน SVG",
+  "This icon theme is too large.": "ธีมไอคอนนี้มีขนาดใหญ่เกินไป",
+  "This extension has no file icon theme.": "ส่วนขยายนี้ไม่มีธีมไอคอนไฟล์",
+  "Choose a valid icon theme: {}": "เลือกธีมไอคอนที่ถูกต้อง: {}",
+  "Use a file name ending in {}.": "ใช้ชื่อไฟล์ที่ลงท้ายด้วย {}",
+  "Enter an absolute file path.": "ป้อนพาธแบบสัมบูรณ์ของไฟล์"
 }

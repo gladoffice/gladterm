@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · De uitvoer is gewijzigd. Druk op F5 om te vernieuwen.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Controleer de socket van de host en de StreamLocal-doorsturing.",
   "Queued": "In wachtrij",
-  "Summary": "Samenvatting"
+  "Summary": "Samenvatting",
+  "File icon theme": "Bestandspictogramthema",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Kies de pictogrammen voor bestanden en mappen in Bestanden en Editor. Importeer thema's uit VS Code-extensies.",
+  "Import / export": "Importeren / exporteren",
+  "Save to keep the imported icons.": "Sla op om de geïmporteerde pictogrammen te behouden.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Kies een .gladicons-bestand, een .vsix-bestand van VS Code of de package.json van een extensiemap.",
+  "Choose a .vsix file or an extension folder with package.json.": "Kies een .vsix-bestand of een extensiemap met package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Dit pictogramthema tekent pictogrammen met een lettertype of bitmaps. Kies een thema met SVG-pictogrammen.",
+  "This icon theme is too large.": "Dit pictogramthema is te groot.",
+  "This extension has no file icon theme.": "Deze extensie heeft geen bestandspictogramthema.",
+  "Choose a valid icon theme: {}": "Kies een geldig pictogramthema: {}",
+  "Use a file name ending in {}.": "Gebruik een bestandsnaam die eindigt op {}.",
+  "Enter an absolute file path.": "Voer een absoluut bestandspad in."
 }

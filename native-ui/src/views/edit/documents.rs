@@ -656,7 +656,7 @@ impl Views {
                         .hover(move |tab| tab.bg(rgb(ui.hover)))
                         .when(active, |tab| tab.bg(rgb(ui.selected)))
                         .tooltip(tip(display_path(&path)))
-                        .child(icons::entry(&path, false, false, light))
+                        .child(icons::entry(&path, false, false, light, cx))
                         .child(
                             div()
                                 .min_w_0()

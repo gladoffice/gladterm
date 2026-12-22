@@ -9,7 +9,9 @@
         { "preview": true, "top": 8 },
         { "divider": true, "top": 14 },
         { "heading": "Pane backgrounds", "items": ["blur", "opacity"], "wrap": true, "top": 8 },
-        { "items": ["scrollbars"], "wrap": true, "top": 8 }
+        { "items": ["scrollbars"], "wrap": true, "top": 8 },
+        { "divider": true, "top": 14 },
+        { "items": ["file_icons"], "top": 8 }
       ]
     },
     {
@@ -165,6 +167,10 @@
     "wheel_lines": {
       "title": "Wheel lines", "description": "Lines to scroll per wheel step.",
       "type": "stepper", "value": "wheel_lines", "range": [1, 20], "step": 1, "keywords": "speed mouse scroll 滚动速度 鼠标滚轮"
+    },
+    "file_icons": {
+      "title": "File icon theme", "description": "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.",
+      "type": "icons", "value": "file_icons", "keywords": "material catppuccin symbols seti vscode vsix folder tree import export 文件 图标 主题 导入 导出"
     },
     "scrollbars": {
       "title": "Vertical scrollbars", "description": "Show scrollbars when content overflows.",

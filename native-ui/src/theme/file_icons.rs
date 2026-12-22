@@ -1,0 +1,414 @@
+//! File icon themes. A theme is sorted text, so a lookup is a binary search
+//! over borrowed lines. Nothing is parsed or copied when the app starts.
+use super::library::{check_name, user_id};
+use crate::i18n::{msg, tr};
+use anyhow::{Context, Result, ensure};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+pub const DEFAULT: &str = "material";
+const BUILTINS: [(&str, &str); 4] = [
+    (
+        DEFAULT,
+        include_str!("../../../assets/files/material.gladicons"),
+    ),
+    (
+        "catppuccin",
+        include_str!("../../../assets/files/catppuccin.gladicons"),
+    ),
+    (
+        "symbols",
+        include_str!("../../../assets/files/symbols.gladicons"),
+    ),
+    ("seti", include_str!("../../../assets/files/seti.gladicons")),
+];
+pub const SUFFIX: &str = ".gladicons";
+const HEADER: &str = "GladTerm file icons 1\n";
+const SECTIONS: [&str; 5] = ["files", "extensions", "folders", "expanded", "icons"];
+/// Far above the largest known theme. Refuses a file that is not a theme.
+pub const LIMIT: u64 = 32 * 1024 * 1024;
+
+/// Names point to a dark icon and, when it differs, a light one.
+/// The empty name holds the default icon of its table.
+pub type Table = BTreeMap<String, [String; 2]>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Set {
+    pub name: String,
+    text: Cow<'static, str>,
+    // The byte range of each section in the text.
+    ranges: [(usize, usize); 5],
+}
+
+impl Set {
+    fn parse(text: Cow<'static, str>) -> Option<Self> {
+        let (name, _) = text.strip_prefix(HEADER)?.split_once('\n')?;
+        let name = name.to_owned();
+        let mut at = HEADER.len() + name.len();
+        let mut starts = [(0, 0); 5];
+        for (section, start) in SECTIONS.iter().zip(&mut starts) {
+            let title = format!("\n[{section}]\n");
+            // The title shares its first line break with the previous section.
+            let found = at + text.get(at..)?.find(&title)?;
+            *start = (found + 1, found + title.len());
+            at = found + title.len() - 1;
+        }
+        let ranges = std::array::from_fn(|i| {
+            let end = starts.get(i + 1).map_or(text.len(), |next| next.0);
+            (starts[i].1, end)
+        });
+        Some(Self { name, text, ranges })
+    }
+
+    fn builtin(text: &'static str) -> Self {
+        Self::parse(text.into()).expect("invalid bundled icons")
+    }
+
+    pub fn load(id: &str) -> Result<Self> {
+        match id.strip_prefix("user:") {
+            Some(name) => Self::read(&user_path(name)?),
+            None => BUILTINS
+                .iter()
+                .find(|(key, _)| *key == id)
+                .map(|(_, text)| Self::builtin(text))
+                .with_context(|| msg("Theme not found: {}", &[&id])),
+        }
+    }
+
+    fn section(&self, i: usize) -> &str {
+        &self.text[self.ranges[i].0..self.ranges[i].1]
+    }
+
+    fn lines(&self, i: usize) -> impl Iterator<Item = (&str, &str)> {
+        self.section(i)
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+    }
+
+    /// Accept a file from another person: check the order the search relies on
+    /// and that every name has its artwork.
+    pub fn read(path: &Path) -> Result<Self> {
+        let invalid = || msg("Choose a valid icon theme: {}", &[&path.display()]);
+        let size = fs::metadata(path)
+            .with_context(|| path.display().to_string())?
+            .len();
+        ensure!(size <= LIMIT, invalid());
+        let text = fs::read_to_string(path).with_context(invalid)?;
+        let set = Self::parse(text.into()).with_context(invalid)?;
+        check_name(&set.name)?;
+        for i in 0..SECTIONS.len() {
+            let count = set.section(i).lines().count();
+            ensure!(set.lines(i).count() == count, invalid());
+            ensure!(
+                set.lines(i).map(|line| line.0).is_sorted_by(|a, b| a < b),
+                invalid()
+            );
+        }
+        for i in 0..4 {
+            for icon in set.lines(i).flat_map(|line| line.1.split('\t')) {
+                ensure!(find(set.section(4), icon).is_some(), invalid());
+            }
+        }
+        Ok(set)
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Build a theme from lookup tables and the SVG for each icon.
+    pub fn build(name: String, tables: [Table; 4], icons: &BTreeMap<String, String>) -> Self {
+        let mut text = format!("{HEADER}{name}\n");
+        let mut used = std::collections::BTreeSet::new();
+        for (section, table) in SECTIONS.iter().zip(tables) {
+            text += &format!("[{section}]\n");
+            for (key, pair) in table {
+                let mut pair: Vec<_> = pair
+                    .into_iter()
+                    .filter(|icon| icons.contains_key(icon))
+                    .collect();
+                pair.dedup();
+                if !pair.is_empty() && !key.contains(['\t', '\n', '\r']) {
+                    text += &format!("{key}\t{}\n", pair.join("\t"));
+                    used.extend(pair);
+                }
+            }
+        }
+        text += "[icons]\n";
+        for icon in used {
+            let svg = icons[&icon].split_whitespace().collect::<Vec<_>>();
+            text += &format!("{icon}\t{}\n", svg.join(" "));
+        }
+        Self::parse(text.into()).unwrap()
+    }
+
+    pub fn tables(&self) -> [Table; 4] {
+        std::array::from_fn(|i| {
+            self.lines(i)
+                .map(|(key, icons)| {
+                    let (dark, light) = icons.split_once('\t').unwrap_or((icons, icons));
+                    (key.to_owned(), [dark.to_owned(), light.to_owned()])
+                })
+                .collect()
+        })
+    }
+
+    pub fn icons(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.lines(4)
+    }
+
+    /// Return the name of the icon, if the theme has one for this path.
+    pub fn lookup(&self, path: &Path, is_dir: bool, expanded: bool, light: bool) -> Option<&str> {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        let pair = if is_dir {
+            let named = |i, key| find(self.section(i), key);
+            // Some themes have no open folders.
+            let open = |key| expanded.then(|| named(3, key)).flatten();
+            open(&name)
+                .or_else(|| named(2, &name))
+                .or_else(|| open(""))
+                .or_else(|| named(2, ""))
+        } else {
+            // Prefer exact names, then the longest matching compound extension.
+            find(self.section(0), &name)
+                .or_else(|| {
+                    name.match_indices('.')
+                        .find_map(|(i, _)| find(self.section(1), &name[i + 1..]))
+                })
+                .or_else(|| find(self.section(0), ""))
+        }?;
+        let (dark, bright) = pair.split_once('\t').unwrap_or((pair, pair));
+        Some(if light { bright } else { dark })
+    }
+
+    pub fn svg(&self, icon: &str) -> Option<&str> {
+        find(self.section(4), icon)
+    }
+
+    pub fn renamed(&self, name: &str) -> Self {
+        let rest = &self.text[HEADER.len() + self.name.len()..];
+        Self::parse(format!("{HEADER}{name}{rest}").into()).unwrap()
+    }
+}
+
+fn directory() -> Result<PathBuf> {
+    Ok(crate::plugin_paths::config_dir()?.join("icons"))
+}
+
+fn user_path(name: &str) -> Result<PathBuf> {
+    check_name(name)?;
+    Ok(directory()?.join(format!("{name}{SUFFIX}")))
+}
+
+/// The themes Settings offers. Changes reach the disk when the user saves.
+#[derive(Default)]
+pub struct Library {
+    // Names only. A theme is about 1 MB, so read it when it is chosen.
+    names: Vec<String>,
+    original: Vec<String>,
+    added: Vec<Set>,
+}
+
+impl Library {
+    pub fn load() -> Result<Self> {
+        let dir = directory()?;
+        let mut names = Vec::new();
+        if dir.exists() {
+            for entry in fs::read_dir(dir)? {
+                let name = entry?.file_name();
+                names.extend(
+                    name.to_str()
+                        .and_then(|name| name.strip_suffix(SUFFIX))
+                        .map(str::to_owned),
+                );
+            }
+        }
+        names.sort();
+        Ok(Self {
+            original: names.clone(),
+            names,
+            added: Vec::new(),
+        })
+    }
+
+    /// IDs and display names, built-in themes first.
+    pub fn list(&self) -> impl Iterator<Item = (String, &str)> {
+        let builtin = BUILTINS.iter().map(|(id, text)| {
+            let name = text[HEADER.len()..].lines().next().unwrap();
+            ((*id).to_owned(), name)
+        });
+        let users = self.names.iter().map(|name| (user_id(name), name.as_str()));
+        builtin.chain(users)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Set> {
+        match self.added.iter().find(|set| user_id(&set.name) == id) {
+            Some(set) => Ok(set.clone()),
+            None => Set::load(id),
+        }
+    }
+
+    pub fn unique(&self, name: &str) -> String {
+        // An unsaved deletion still has its file.
+        let taken = |name: &str| {
+            self.list().any(|(_, other)| other == name)
+                || self.original.iter().any(|other| other == name)
+        };
+        std::iter::once(name.to_owned())
+            .chain((2..).map(|i| format!("{name} ({i})")))
+            .find(|name| !taken(name))
+            .unwrap()
+    }
+
+    pub fn add(&mut self, set: Set) -> Result<String> {
+        check_name(&set.name)?;
+        ensure!(
+            self.unique(&set.name) == set.name,
+            tr("Enter a different theme name.")
+        );
+        let id = user_id(&set.name);
+        self.names.push(set.name.clone());
+        self.added.push(set);
+        Ok(id)
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        self.names.retain(|name| user_id(name) != id);
+        self.added.retain(|set| user_id(&set.name) != id);
+    }
+
+    /// Write new themes before the settings name them.
+    pub fn write(&mut self) -> Result<()> {
+        while let Some(set) = self.added.last() {
+            super::write(&user_path(&set.name)?, set.text().as_bytes(), false)?;
+            self.original.push(set.name.clone());
+            self.added.pop();
+        }
+        Ok(())
+    }
+
+    /// Delete the files of removed themes once the settings no longer use them.
+    pub fn retire(&mut self) -> Result<()> {
+        for name in self.original.iter().filter(|n| !self.names.contains(n)) {
+            let path = user_path(name)?;
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(e)
+                        .with_context(|| msg("Check permissions for {}", &[&path.display()]));
+                }
+                _ => {}
+            }
+        }
+        self.original = self.names.clone();
+        Ok(())
+    }
+}
+
+/// Find the rest of the line that starts with `key` and a tab.
+fn find<'a>(section: &'a str, key: &str) -> Option<&'a str> {
+    let bytes = section.as_bytes();
+    let (mut low, mut high) = (0, bytes.len());
+    while low < high {
+        let middle = (low + high) / 2;
+        let start = bytes[low..middle]
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(low, |i| low + i + 1);
+        let end = bytes[middle..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(bytes.len(), |i| middle + i);
+        let (name, rest) = section[start..end].split_once('\t')?;
+        match name.cmp(key) {
+            std::cmp::Ordering::Less => low = end + 1,
+            std::cmp::Ordering::Greater => high = start,
+            std::cmp::Ordering::Equal => return Some(rest),
+        }
+    }
+    None
+}
+
+/// Files that belong to a VS Code language, for themes that name languages.
+pub fn language_files(id: &str) -> impl Iterator<Item = &'static str> {
+    find(include_str!("../../../assets/files/languages.tsv"), id)
+        .into_iter()
+        .flat_map(|names| names.split('\t'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_themes_match_names_compound_extensions_and_expansion() {
+        let [material, _, _, seti] = BUILTINS.map(|(_, text)| {
+            // The generator must write the same order and references a user file needs.
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("a.gladicons");
+            fs::write(&path, text).unwrap();
+            assert_eq!(Set::read(&path).unwrap(), Set::builtin(text));
+            let set = Set::builtin(text);
+            for (icon, svg) in set.icons() {
+                assert_eq!(set.svg(icon), Some(svg));
+            }
+            for i in 0..4 {
+                for (key, icons) in set.lines(i) {
+                    assert_eq!(find(set.section(i), key), Some(icons), "{key}");
+                }
+            }
+            let icons = set
+                .icons()
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect();
+            assert_eq!(Set::build(set.name.clone(), set.tables(), &icons), set);
+            assert_eq!(set.renamed("Other").renamed(&set.name), set);
+            set
+        });
+        for (path, dir, expanded, expected) in [
+            ("src", true, false, "folder-src"),
+            ("src", true, true, "folder-src-open"),
+            ("gladterm", true, true, "folder-open"),
+            ("src/main.RS", false, false, "rust"),
+            ("app.test.ts", false, false, "test-ts"),
+            ("unknown.gladterm", false, false, "file"),
+        ] {
+            let icon = material.lookup(Path::new(path), dir, expanded, false);
+            assert_eq!(icon, Some(expected), "{path}");
+        }
+        // Seti has no folders. The caller draws a plain one.
+        assert_eq!(seti.lookup(Path::new("src"), true, false, false), None);
+        assert_eq!(
+            seti.lookup(Path::new("a.rs"), false, false, true),
+            Some("_rust_light")
+        );
+        assert!(language_files("rust").any(|name| name == ".rs"));
+    }
+
+    #[test]
+    fn damaged_files_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.gladicons");
+        let good = "GladTerm file icons 1\nA\n[files]\n\tx\na\tx\n[extensions]\n[folders]\n[expanded]\n[icons]\nx\t<svg/>\n";
+        fs::write(&path, good).unwrap();
+        assert!(Set::read(&path).is_ok());
+        for bad in [
+            good.replace("\tx\na\tx\n", "a\tx\n\tx\n"),
+            good.replace("a\tx", "a\tmissing"),
+            good.replace("[folders]\n", ""),
+            good.replace("\nA\n", "\n../A\n"),
+            good.replace("icons 1", "icons 2"),
+            good.replace("a\tx", "a"),
+        ] {
+            fs::write(&path, bad).unwrap();
+            assert!(Set::read(&path).is_err());
+        }
+    }
+}

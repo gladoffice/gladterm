@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{}·輸出已變化，請按F5重新整理。",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{}·{}（請檢查主機上的套接字和StreamLocal轉發設定）",
   "Queued": "排隊中",
-  "Summary": "摘要"
+  "Summary": "摘要",
+  "File icon theme": "檔案圖示主題",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "選擇檔案窗格和編輯器中檔案與資料夾的圖示，也可以從VS Code擴充套件匯入主題。",
+  "Import / export": "匯入/匯出",
+  "Save to keep the imported icons.": "儲存設定後才會保留匯入的圖示。",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "請選擇.gladicons檔案、VS Code的.vsix檔案，或擴充套件資料夾中的package.json。",
+  "Choose a .vsix file or an extension folder with package.json.": "請選擇.vsix檔案，或包含package.json的擴充套件資料夾。",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "這個圖示主題使用字型或點陣圖繪製圖標。請選擇使用SVG圖示的主題。",
+  "This icon theme is too large.": "這個圖示主題太大。",
+  "This extension has no file icon theme.": "這個擴充套件不包含檔案圖示主題。",
+  "Choose a valid icon theme: {}": "請選擇有效的圖示主題：{}",
+  "Use a file name ending in {}.": "請使用以{}結尾的檔名。",
+  "Enter an absolute file path.": "請輸入檔案的絕對路徑。"
 }

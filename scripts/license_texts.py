@@ -90,8 +90,8 @@ def collect(output):
             )
     for path in [
         *sorted(ROOT.glob("assets/harness/*-LICENSE")),
+        *sorted(ROOT.glob("assets/files/*-LICENSE")),
         ROOT / "licenses/OpenCode-MIT.txt",
-        ROOT / "assets/files/MATERIAL-LICENSE",
     ]:
         groups[path.read_text().strip()].append(
             f"Launcher and file artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"

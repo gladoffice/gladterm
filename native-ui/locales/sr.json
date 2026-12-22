@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Излаз се променио. Притисните F5 да освежите.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверите прикључницу домаћина и прослеђивање StreamLocal.",
   "Queued": "На чекању",
-  "Summary": "Сажетак"
+  "Summary": "Сажетак",
+  "File icon theme": "Тема икона датотека",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Изаберите иконе за датотеке и фасцикле у окнима Датотеке и Уређивач. Увезите теме из VS Code проширења.",
+  "Import / export": "Увоз / извоз",
+  "Save to keep the imported icons.": "Сачувајте да бисте задржали увезене иконе.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Изаберите .gladicons датотеку, VS Code .vsix датотеку или package.json из фасцикле проширења.",
+  "Choose a .vsix file or an extension folder with package.json.": "Изаберите .vsix датотеку или фасциклу проширења са package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Ова тема икона црта иконе помоћу фонта или битмапа. Изаберите тему са SVG иконама.",
+  "This icon theme is too large.": "Ова тема икона је превелика.",
+  "This extension has no file icon theme.": "Ово проширење нема тему икона датотека.",
+  "Choose a valid icon theme: {}": "Изаберите исправну тему икона: {}",
+  "Use a file name ending in {}.": "Користите име датотеке које се завршава са {}.",
+  "Enter an absolute file path.": "Унесите апсолутну путању до датотеке."
 }

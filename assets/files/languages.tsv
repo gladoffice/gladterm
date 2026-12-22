@@ -1,0 +1,83 @@
+astro	.astro
+bat	.bat	.cmd
+bibtex	.bib
+c	.c	.i
+chatagent	.agent.md	.chatmode.md
+clojure	.clj	.cljc	.cljs	.cljx	.clojure	.edn
+coffeescript	.coffee	.cson	.iced
+cpp	.c++	.c++m	.cc	.ccm	.cpp	.cppm	.cxx	.cxxm	.h	.h++	.h.in	.hh	.hpp	.hpp.in	.hxx	.ii	.inl	.ino	.ipp	.ixx	.mpp	.mxx	.tpp	.txx
+csharp	.cake	.cs	.csx
+css	.css
+cuda-cpp	.cu	.cuh
+dart	.dart
+diff	.diff	.patch	.rej
+dockerfile	.containerfile	.dockerfile	containerfile	dockerfile
+dotenv	.env	.flaskenv	user-dirs.dirs
+elixir	.ex	.exs
+erlang	.erl	.hrl
+fsharp	.fs	.fsi	.fsscript	.fsx
+git-commit	commit_editmsg	merge_msg
+git-rebase	git-rebase-todo
+go	.go
+graphql	.gql	.graphql
+groovy	.gradle	.groovy	.gvy	.jenkinsfile	.nf	jenkinsfile
+handlebars	.handlebars	.hbs	.hjs
+haskell	.hs	.lhs
+hlsl	.cginc	.compute	.fx	.fxh	.hlsl	.hlsli	.psh	.vsh
+html	.asp	.aspx	.ejs	.htm	.html	.jshtm	.jsp	.mdoc	.rhtml	.shtml	.volt	.xht	.xhtml
+ignore	.git-blame-ignore-revs	.gitignore	.gitignore_global	.npmignore	.vscodeignore
+ini	.ini
+instructions	.copilot-instructions.md	.instructions.md
+jade	.jade	.pug
+java	.jav	.java
+javascript	.cjs	.es6	.js	.mjs	.pac	jakefile
+javascriptreact	.jsx
+json	.bowerrc	.code-profile	.css.map	.geojson	.har	.ipynb	.js.map	.jscsrc	.jslintrc	.json	.jsonld	.ts.map	.tsbuildinfo	.vuerc	.watchmanconfig	.webmanifest	composer.lock
+jsonc	.babelrc	.babelrc.json	.code-workspace	.color-theme.json	.devcontainer.json	.ember-cli	.eslintrc	.eslintrc.json	.hintrc	.icon-theme.json	.jsfmtrc	.jshintrc	.jsonc	.language-configuration.json	.swcrc	.toolset.jsonc	argv.json	babel.config.json	bun.lock	devcontainer.json	extensions.json	jsconfig.json	keybindings.json	launch.json	mcp.json	profiles.json	settings.json	tasks.json	tsconfig.json	typedoc.json
+jsonl	.jsonl	.ndjson
+julia	.jl
+juliamarkdown	.jmd
+kotlin	.kt	.kts
+latex	.ctx	.ltx	.tex
+less	.less
+log	.*.log.?	.log
+lua	.lua
+makefile	.mak	.mk	gnumakefile	makefile	ocamlmakefile
+markdown	.copilotmd	.litcoffee	.markdn	.markdown	.md	.mdown	.mdtext	.mdtxt	.mdwn	.mkd	.mkdn	.ron	.ronn	.workbook
+nim	.nim
+nix	.nix
+objective-c	.m
+objective-cpp	.mm
+ocaml	.ml	.mli
+perl	.pl	.pm	.pod	.psgi	.t
+php	.ctp	.php	.php4	.php5	.phtml
+powershell	.ps1	.psd1	.psm1	.psrc	.pssc
+prompt	.prompt.md
+properties	.cfg	.conf	.directory	.editorconfig	.gitattributes	.gitconfig	.gitmodules	.npmrc	.properties	.repo	gitconfig
+python	.cpy	.gyp	.gypi	.ipy	.py	.pyi	.pyt	.pyw	.rpy	sconscript	sconstruct
+r	.r	.rhistory	.rprofile	.rt
+raku	.nqp	.p6	.pl6	.pm6	.raku	.rakudoc	.rakumod	.rakutest
+razor	.cshtml	.razor
+restructuredtext	.rst
+ruby	.erb	.gemspec	.podspec	.rake	.rb	.rbi	.rbx	.rjs	.ru	appfile	appraisals	berksfile	berksfile.lock	brewfile	capfile	cheffile	dangerfile	deliverfile	fastfile	gemfile	guardfile	gymfile	hobofile	matchfile	podfile	puppetfile	rakefile	rantfile	scanfile	snapfile	thorfile	vagrantfile
+rust	.rs
+scss	.scss
+search-result	.code-search
+shaderlab	.shader
+shellscript	.bash	.bash_aliases	.bash_login	.bash_logout	.bash_profile	.bashrc	.csh	.cshrc	.ebuild	.eclass	.envrc	.fish	.hushlogin	.ksh	.profile	.sh	.tcshrc	.xprofile	.xsession	.xsessionrc	.yash_profile	.yashrc	.zlogin	.zlogout	.zprofile	.zsh	.zsh-theme	.zshenv	.zshrc	apkbuild	bashrc_apple_terminal	pkgbuild	zlogin	zlogout	zprofile	zshenv	zshrc	zshrc_apple_terminal
+skill	skill.md
+snippets	.code-snippets
+sql	.dsql	.sql
+svelte	.svelte
+swift	.swift
+terraform	.tf	.tfvars
+tex	.bbx	.cbx	.cls	.sty
+toml	.toml	cargo.lock
+typescript	.cts	.mts	.ts
+typescriptreact	.tsx
+vb	.bas	.brs	.vb	.vba	.vbs
+vue	.vue
+xml	.ascx	.atom	.axaml	.axml	.bpmn	.cpt	.csl	.csproj	.csproj.user	.dita	.ditamap	.dtd	.dtml	.ent	.fsproj	.fxml	.iml	.isml	.jmx	.launch	.menu	.mod	.mxml	.nuspec	.opml	.owl	.proj	.props	.pt	.publishsettings	.pubxml	.pubxml.user	.rbxlx	.rbxmx	.rdf	.rng	.rss	.shproj	.slnx	.storyboard	.svg	.targets	.tld	.tmx	.vbproj	.vbproj.user	.vcxproj	.vcxproj.filters	.wixproj	.wsdl	.wxi	.wxl	.wxs	.xaml	.xbl	.xib	.xlf	.xliff	.xml	.xoml	.xpdl	.xsd	.xul
+xsl	.xsl	.xslt
+yaml	.cff	.eyaml	.eyml	.winget	.yaml	.yaml-tmlanguage	.yaml-tmpreferences	.yaml-tmtheme	.yml
+zig	.zig

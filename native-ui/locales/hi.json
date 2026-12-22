@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · आउटपुट बदल गया। रीफ़्रेश करने के लिए F5 दबाएँ।",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} होस्ट का सॉकेट और StreamLocal फ़ॉरवर्डिंग जाँचें।",
   "Queued": "कतार में",
-  "Summary": "सारांश"
+  "Summary": "सारांश",
+  "File icon theme": "फ़ाइल आइकन थीम",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "फ़ाइलें और संपादक पेन में फ़ाइलों व फ़ोल्डरों के आइकन चुनें। VS Code एक्सटेंशन से थीम आयात की जा सकती हैं।",
+  "Import / export": "आयात / निर्यात",
+  "Save to keep the imported icons.": "आयात किए गए आइकन रखने के लिए सहेजें।",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "कोई .gladicons फ़ाइल, VS Code की .vsix फ़ाइल या किसी एक्सटेंशन फ़ोल्डर की package.json चुनें।",
+  "Choose a .vsix file or an extension folder with package.json.": "कोई .vsix फ़ाइल या package.json वाला एक्सटेंशन फ़ोल्डर चुनें।",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "यह आइकन थीम अपने आइकन फ़ॉन्ट या बिटमैप से बनाती है। SVG आइकन वाली थीम चुनें।",
+  "This icon theme is too large.": "यह आइकन थीम बहुत बड़ी है।",
+  "This extension has no file icon theme.": "इस एक्सटेंशन में कोई फ़ाइल आइकन थीम नहीं है।",
+  "Choose a valid icon theme: {}": "कोई मान्य आइकन थीम चुनें: {}",
+  "Use a file name ending in {}.": "ऐसा फ़ाइल नाम इस्तेमाल करें जो {} पर खत्म हो।",
+  "Enter an absolute file path.": "निरपेक्ष फ़ाइल पथ दर्ज करें।"
 }

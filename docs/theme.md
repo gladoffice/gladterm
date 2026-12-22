@@ -46,6 +46,18 @@ Select a pencil, then open **Edit colors** (**Alt+8**). **Save as** names a copy
 
 Settings previews the scheme as you edit. After you save, **Status** also colors panels such as Sessions, **Toolbar** colors menus, **Tab** colors controls and **Accent** marks actions and selections. Plugins, syntax highlighting and warning colors can still use their own palettes. Press **Esc** to discard a hard-to-read preview or **Reset** to start over.
 
+### File icon themes
+
+**File icon theme** at the end of the Appearance page changes the icons in Files and Editor tabs. Choose **Material** (default), **Catppuccin**, **Symbols** or **Seti**. The samples beside the list show the selected theme. Seti has no folder icons, so GladTerm draws a plain folder. Themes with light icons use them in Light mode.
+
+Open **Import / export** to use a theme from another app or share one:
+
+- **Import** reads a `.gladicons` file, a VS Code icon extension in a `.vsix` file, or the `package.json` of an unpacked extension. Download extensions from [Open VSX](https://open-vsx.org). If the file has several themes, choose one. GladTerm reads only the icon rules and SVG files. It never runs code from an extension. Themes that draw icons with a font or bitmaps cannot be imported.
+- **Export** writes the selected theme for **GladTerm** (`.gladicons`) or **VS Code** (`.vsix`). In VS Code, choose **Install from VSIX** in the Extensions view.
+- **Rename** and **Delete** appear for imported themes.
+
+**Save** keeps an import. **Cancel** discards it. Check the license of a theme before you share it.
+
 ## Terminal
 
 Open **Terminal** with **Ctrl+8**. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.

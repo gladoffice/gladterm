@@ -1381,5 +1381,17 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Tuloste muuttui. Päivitä painamalla F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tarkista palvelimen Unix-pistoke ja StreamLocal-edelleenohjaus.",
   "Queued": "Jonossa",
-  "Summary": "Yhteenveto"
+  "Summary": "Yhteenveto",
+  "File icon theme": "Tiedostokuvakkeiden teema",
+  "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions.": "Valitse tiedostojen ja kansioiden kuvakkeet Tiedostot- ja Editori-paneeleihin. Teemoja voi tuoda VS Code -laajennuksista.",
+  "Import / export": "Tuonti / vienti",
+  "Save to keep the imported icons.": "Tallenna, jos haluat säilyttää tuodut kuvakkeet.",
+  "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.": "Valitse .gladicons-tiedosto, VS Coden .vsix-tiedosto tai laajennuskansion package.json.",
+  "Choose a .vsix file or an extension folder with package.json.": "Valitse .vsix-tiedosto tai laajennuskansio, jossa on package.json.",
+  "This icon theme draws its icons with a font or bitmaps. Choose a theme with SVG icons.": "Tämä kuvaketeema piirtää kuvakkeet fontilla tai bittikartoilla. Valitse teema, jossa on SVG-kuvakkeet.",
+  "This icon theme is too large.": "Tämä kuvaketeema on liian suuri.",
+  "This extension has no file icon theme.": "Tässä laajennuksessa ei ole tiedostokuvaketeemaa.",
+  "Choose a valid icon theme: {}": "Valitse kelvollinen kuvaketeema: {}",
+  "Use a file name ending in {}.": "Käytä tiedostonimeä, jonka loppu on {}.",
+  "Enter an absolute file path.": "Anna absoluuttinen tiedostopolku."
 }

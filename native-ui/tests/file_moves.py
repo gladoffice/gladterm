@@ -36,6 +36,12 @@ def review_trash(row, *, folder=False):
     return before
 
 
+def rust_file_below_vault():
+    # A rename finishes before both branches of the tree repaint.
+    y = file_row(3)
+    return count((255, 112, 67), (39, y - 9, 57, y + 9)) > 20
+
+
 class FileMoves(ProjectDesktop):
     def test_multiselect_copies_paths_and_pastes_both_files(self):
         target = Path("vault")
@@ -373,7 +379,8 @@ class FileMoves(ProjectDesktop):
                 )
             finally:
                 x("mouseup", 1)
-            wait("file moved", lambda: (vault / "main.rs").exists() and file_visible(3))
+            wait("Rust file under vault", rust_file_below_vault)
+            self.assertTrue((vault / "main.rs").exists())
             self.assertFalse(self.source.exists())
             drag(92, file_row(2), 92, file_row(0))
             nested = Path("src/vault/main.rs")
@@ -392,12 +399,7 @@ class FileMoves(ProjectDesktop):
             wait("vault below the source files", lambda: file_visible(3))
             drag(92, file_row(1), 92, file_row(3))
             moved = folder / "main.rs"
-            # A rename finishes before both branches of the tree repaint.
-            y = file_row(3)
-            wait(
-                "Rust file under vault",
-                lambda: count((255, 112, 67), (39, y - 9, 57, y + 9)) > 20,
-            )
+            wait("Rust file under vault", rust_file_below_vault)
             self.assertFalse(self.source.exists())
             copy_path(3, moved)
 

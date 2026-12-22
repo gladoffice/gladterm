@@ -21,9 +21,6 @@ cc -std=c17 -O2 -Wall -Wextra -Werror shape.c $(pkg-config --cflags --libs pango
 xvfb-run -a env GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py
 # Run one case in isolation.
 xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py 300 stage30
-# This integration test writes to the clipboard. Keep xvfb-run and run from the repository root.
-cd ../..
-xvfb-run -a env GRID_X11_TEST=1 GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 -m research.layout.lifecycle
 ```
 
 The tests ran on Ubuntu 26.04 with an i7-12700H, Node 24.21.0, GTK 3.24.52, and Pango 1.57.0. Other builds and tests ran in the background, and CPU frequency varied. The figures indicate orders of magnitude and illustrate failure modes. They cannot predict performance on a user’s GPU, in GPUI, or with different fonts.
@@ -88,7 +85,7 @@ After clearing the buffer, the child count fell to zero and the first anchor was
 
 ## Integration check
 
-[lifecycle.py](lifecycle.py) calls the main prototype’s `plugins.lens.handle` and `ui.document.Document.render` directly. In a private Xvfb session, it replaced the text 1,000 times. Each revision included three new URLs preceded by Chinese characters, combining marks, emoji, and a literal U+FFFC. Every revision had three active child widgets. Clearing the buffer left zero.
+The retired [lifecycle.py](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/layout/lifecycle.py) called the main prototype’s `plugins.lens.handle` and `ui.document.Document.render` directly. In a private Xvfb session, it replaced the text 1,000 times. Each revision included three new URLs preceded by Chinese characters, combining marks, emoji, and a literal U+FFFC. Every revision had three active child widgets. Clearing the buffer left zero.
 
 At revisions 1, 100, 500, and 1,000, selecting all returned text identical to the source. Emitting the `clicked` signal on a real button put a URL from the current revision on the clipboard each time. At the last three checkpoints, a Python weak reference to the first revision’s button had expired.
 

@@ -16,12 +16,13 @@ taskset -c 0,2,4,6 research/display/run.py wayland lvp
 taskset -c 0,2,4,6 research/display/run.py x11 intel
 taskset -c 0,2,4,6 research/display/run.py wayland gtk
 taskset -c 0,2,4,6 research/display/run.py wayland intel --windows
-taskset -c 0,2,4,6 research/display/run.py wayland intel --interact --screenshot /tmp/gladterm-reader.png
 ```
+
+The Reader mode, `--interact` and `input.py` are retired with Reader and Lens. Use the [last commit that can run them](https://github.com/gladoffice/gladterm/tree/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/display). The Reader results below come from those runs. The current script measures only the grid.
 
 [build.sh](build.sh) downloads a pinned version of the public wlr protocol XML and generates C bindings and a capture program in `target/display`. The GUI needs no changes. The device defaults to `/dev/dri/by-path/pci-0000:00:02.0-render`. Use `--render /dev/dri/renderD129` to select the compositor's Intel node.
 
-Each run starts with a fresh `HOME`, `XDG_RUNTIME_DIR`, and environment, isolated from the user's display, input devices, and session bus. Sway uses only its headless backend with the Intel GLES hardware renderer. The X11 experiments start a new Xwayland instance. The C helper receives only the file descriptor that the parent has already connected to the private Wayland display. The script prints results to standard output one line at a time and removes the temporary directory on exit. Use `--mode reader --screenshot /tmp/gladterm-reader.png` to run only Reader and save a screenshot of the calibrated window.
+Each run starts with a fresh `HOME`, `XDG_RUNTIME_DIR`, and environment, isolated from the user's display, input devices, and session bus. Sway uses only its headless backend with the Intel GLES hardware renderer. The X11 experiments start a new Xwayland instance. The C helper receives only the file descriptor that the parent has already connected to the private Wayland display. The script prints results to standard output one line at a time and removes the temporary directory on exit. Use `--screenshot /tmp/gladterm-grid.png` to save a screenshot of the calibrated window.
 
 The Ubuntu 26.04 test host came without Sway. To run the experiment without installing packages, unpack them as shown below. Omit any runtime libraries already on the system. Pass the path only to the experiment process.
 
@@ -45,7 +46,7 @@ ninja -C build -j 1 labwc
 ```
 
 ```sh
-taskset -c 0,2,4,6 research/display/run.py wayland intel --mode reader \
+taskset -c 0,2,4,6 research/display/run.py wayland intel \
   --labwc /absolute/path/to/labwc/build/labwc
 ```
 
@@ -53,17 +54,17 @@ We put labwc, its development packages, and the runtime libraries in a temporary
 
 ## What the tests measure
 
-- [run.py](run.py) starts a fresh daemon, PTY, and client for each mode. The same real process used by [bench/gui.py](../../bench/gui.py) writes to the PTY at 20 or 120 Hz for 4 seconds. Its output includes two URLs, Chinese text, a multicolor progress bar, synchronized update control sequences, and a 9-bit frame number. This repeatable synthetic workload cannot capture the bursts of redraws a real agent produces. The grid exercises the standard rendering path. Reader exercises free-form layout with a lens enabled.
+- [run.py](run.py) starts a fresh daemon, PTY, and client for each run. The same real process used by [bench/gui.py](../../bench/gui.py) writes to the PTY at 20 or 120 Hz for 4 seconds. Its output includes two URLs, Chinese text, a multicolor progress bar, synchronized update control sequences, and a 9-bit frame number. This repeatable synthetic workload cannot capture the bursts of redraws a real agent produces. The grid exercises the standard rendering path. The retired Reader mode exercised free-form layout with a lens enabled.
 - [capture.c](capture.c) reads the compositor's presentation timestamp from the [wlr screencopy ready event](https://wayland.app/protocols/wlr-screencopy-unstable-v1). For each frame it checks that the timestamp falls between the `CLOCK_MONOTONIC` times of the capture request and response. Calibration toggles one bit at a time to locate high-contrast pixels for each bit, then verifies 511, 85, and 0. Sampling transfers only the green channel of the bounding box around those pixels. The run stops if frame numbers or timestamps go backwards, calibration fails, or the final frame never appears.
 - `first_seen_ms` measures the time from just before `os.write` for a frame number to the first capture of that frame. `held_ms` measures frame age across all captures, including repeats. `changed_ms` is the interval between distinct frames observed, and `gap_ms` is the interval between samples. The script reports nearest-rank p50 and p95. `visible` counts only distinct frame numbers captured in the window. It cannot tell us how many frames the GUI submitted. Capture affects scheduling and can miss intermediate frames. A separate visible run at the same 120 Hz records CPU and GPU time without reading pixels. A virtual output cannot measure physical display scanout, LCD response, or latency from keyboard interrupt to photon.
 - CPU usage is a percentage of one logical core. We divide the change in process time from `/proc/PID/stat` by elapsed wall time. At 100 ticks/s, one tick in 4 seconds is about 0.25%. PSS comes from `smaps_rollup`. Following the [Linux DRM client usage statistics](https://docs.kernel.org/gpu/drm-usage-stats.html), we deduplicate file descriptors by PCI address and `drm-client-id`, then record the change in the GUI's i915 `drm-engine-render` time, along with `drm-resident-system0` and `drm-shared-system0`. The last two measure resident system memory and shared allocations, respectively. They can include imported buffers and shared pages. Never add them directly to PSS. Iris Xe uses unified memory, so these results cannot predict dedicated VRAM use on discrete GPUs. Processes with no i915 client report zero even when the separate compositor uses hardware acceleration.
 - For the hidden-window test, the compositor switches to an empty workspace. The script checks that the output region is a solid color before the original PTY writes 480 frames. After switching back, the script must read frame 480 within 4 seconds. `restore_ms` is a single wall-clock sample that includes issuing the command, switching workspaces, resuming the GUI, and reading back pixels. Sway uses `swaymsg`, while labwc uses a virtual keyboard to trigger a private shortcut. This difference makes the timings unsuitable for direct comparison.
 - `--windows` keeps four Bash processes and one daemon running, with each window on a separate workspace. It measures PSS and GPU allocations per process with the first window open, with all four open, and after closing the last three. The current prototype uses separate processes for each window. These results cannot predict how much a future single-process implementation could share across windows.
-- `--interact` also requires wtype and wl-paste. The script locates the first **Copy** button by its pixels, clicks it, and reads the private Wayland clipboard. It presses F5 to check that a new plugin process replaces the old one, then F6 to verify that the plugin exits and that the recalibrated terminal view shows frame 273. The script depends on the current button layout and background color.
+- The retired `--interact` located the first **Copy** button by its pixels, clicked it, and read the private Wayland clipboard. It pressed F5 to check that a new plugin process replaced the old one, then F6 to verify that the plugin exited and that the recalibrated terminal view showed frame 273.
 
 ## Grid updates on high refresh rate displays
 
-We ran `research/display/run.py wayland intel --mode grid --focus --refresh 120` on the same Iris Xe. `--refresh` sets the virtual output's refresh rate, which defaults to 60 Hz. The baseline client made at most one request every 16.67 ms. Visible tabs now use the display interval reported by GPUI, limited to 30–120 Hz with a 60 Hz fallback when the rate is unknown. The client still waits for the daemon when there is no output. Hidden tabs stop polling.
+We ran `research/display/run.py wayland intel --focus --refresh 120` on the same Iris Xe. `--refresh` sets the virtual output's refresh rate, which defaults to 60 Hz. The baseline client made at most one request every 16.67 ms. Visible tabs now use the display interval reported by GPUI, limited to 30–120 Hz with a 60 Hz fallback when the rate is unknown. The client still waits for the daemon when there is no output. Hidden tabs stop polling.
 
 | Focused window, 120 Hz writes for 4 s | Distinct frames / samples | First seen p50 / p95 (ms) | GUI / daemon CPU with capture | GUI / daemon CPU without capture |
 |---|---:|---:|---:|---:|
@@ -104,13 +105,7 @@ The release build of `gladterm-ui` selected Intel Iris Xe on Sway. With `--inter
 
 ### Chinese input and focus changes on Wayland
 
-[input.py](input.py) reuses the Sway setup and capture program above. It also needs dbus-daemon, wtype, wl-paste, the Fcitx5 Wayland frontend, fcitx5-remote, fcitx5-rime, and rime-data-luna-pinyin. Use the temporary directory `$d` from the unpacking instructions above, or omit `GLADTERM_WLR` if Sway is installed. On first load, Rime builds its dictionary in the temporary `HOME`.
-
-```sh
-GLADTERM_WLR="$d/usr" research/display/input.py --screenshot /tmp/gladterm-wayland-rime.png
-GLADTERM_WLR="$d/usr" research/display/input.py --handoff
-GLADTERM_WLR="$d/usr" research/display/input.py --find
-```
+The retired [input.py](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/display/input.py) reused the Sway setup and capture program above to drive the Reader toolbar. The [current input method tests](../../docs/ime.md) cover the desktop today.
 
 We tested on Intel Iris Xe, Mesa 26.0.8, Sway 1.11, a 940×866 virtual output, Fcitx 5.1.19, and fcitx5-rime 5.1.13. The isolated session bus activates no external services. Xwayland is disabled, and wtype sends pinyin and keystrokes. The script checks the GPU device, i915 render counters, window pixels, Wayland events, clipboard, and raw PTY bytes. We used a virtual keyboard and mouse. Physical devices, desktop-wide shortcuts, and other compositors remain untested.
 

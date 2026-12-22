@@ -21,6 +21,7 @@ from time import process_time, sleep
 import daemon as bench
 
 TARGET = Path(__file__).resolve().parents[1] / "target"
+HISTORY_LIMIT = 4000  # Keep in step with src/screen.rs and native/ghostty.c.
 SHELL = ["/bin/bash", "--noprofile", "--norc"]
 FRONT = r"""
 printf 'ready>\n'
@@ -28,13 +29,14 @@ while IFS= read -rsn1 key; do
     printf 'key-%06d-%s\n' "$((++i))" "$key"
 done
 """
+LINES = HISTORY_LIMIT + 40
 HISTORY = r"""
 printf 'ready>\n'
 while read -r n; do
-    printf "history-$n-%04d\n" {1..1040}
+    printf "history-$n-%04d\n" {1..LINES}
     printf 'end/%s\n' "$n"
 done
-"""
+""".replace("LINES", str(LINES))
 PAINTER = r"""
 import sys, time
 print("ready>", flush=True)
@@ -157,7 +159,8 @@ class Soak:
         check(
             metrics["fd"] == self.fds.setdefault(n, metrics["fd"]), "FD count changed"
         )
-        check(metrics["threads"] == 1, "unexpected thread count")
+        # Returning free heap pages after a close briefly uses one blocking worker.
+        check(metrics["threads"] <= 2, "unexpected thread count")
 
     def key(self, c):
         self.keys += 1
@@ -171,15 +174,16 @@ class Soak:
         sid = self.history
         c.send(sid, str(n))
         end = self.see(c, sid, f"end/{n}")
-        check(end["history"] == 1000 and end["offset"] == 0, "history limit")
-        for delta, offset in ((1200, 1000), (-1200, 0)):
+        check(end["history"] == HISTORY_LIMIT and end["offset"] == 0, "history limit")
+        for delta, offset in ((LINES, HISTORY_LIMIT), (-LINES, 0)):
             c.call(op="scroll", id=sid, delta=delta)
             f = c.poll(sid, self.seq[sid])
             check(f["seq"] > self.seq[sid] and f["offset"] == offset, "scroll revision")
             self.seq[sid] = f["seq"]
             if offset:
                 # The last two live rows contain the end marker and the empty input line.
-                oldest = [f"history-{n}-{i:04d}" for i in range(19, 43)]
+                first = LINES - HISTORY_LIMIT - 21
+                oldest = [f"history-{n}-{i:04d}" for i in range(first, first + 24)]
                 check(list(map(text, f["lines"])) == oldest, "oldest page mismatch")
                 if self.engine == "alacritty":
                     snapshot = c.call(op="transcript", id=sid, instance=self.instance)
@@ -188,7 +192,7 @@ class Soak:
                         "search changed the viewport",
                     )
                     check(
-                        snapshot["lines"][0] == [1000, oldest[0]]
+                        snapshot["lines"][0] == [HISTORY_LIMIT, oldest[0]]
                         and snapshot["lines"][-2] == [0, f"end/{n}"],
                         "search missed history or live output",
                     )

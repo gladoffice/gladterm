@@ -38,24 +38,19 @@ For a manual run, type the same two prompts in the original TUI. The example bel
 
 ### Test automatic startup and reconnection in GladTerm
 
-First [build the native client](../../native-ui/README.md). Both window tests use a dedicated Xvfb instance, a temporary `HOME`, and a bubblewrap environment without external network access. Pass the path to the actual Codex executable. The first test needs no model. It covers startup, typing in the original TUI, drafts, window reconnection, two concurrent sessions, and cleanup. The second requires the inference service started earlier and socat. Substitute the actual port. Both use the [Rust launcher](../../src/bin/gladterm-codex) and [GPUI adapter](../../native-ui/src/agent.rs) and run without Node.
+The window tests `managed.py`, `gui.py` and `acp_gui.py` drove the former Reader and are retired. Use the [last commit that can run them](https://github.com/gladoffice/gladterm/tree/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/codex-live). The results below come from those runs. The [current Chat test](../../native-ui/tests/codex_chat.py) covers Codex in the desktop.
 
-```sh
-native-ui/tests/run.sh research/codex-live/managed.py --codex "$(command -v codex)"
-native-ui/tests/run.sh research/codex-live/gui.py \
-  --port 38111 --key-file "$PWD/target/inference/api-key" \
-  --codex "$(command -v codex)"
-```
+The first two window tests used a dedicated Xvfb instance, a temporary `HOME`, and a bubblewrap environment without external network access. The first test needed no model. It covered startup, typing in the original TUI, drafts, window reconnection, two concurrent sessions, and cleanup. The second used the inference service started earlier and socat. Both used the [Rust launcher](../../src/bin/gladterm-codex) and [GPUI adapter](../../native-ui/src/agent.rs) and ran without Node.
 
 Each `gladterm codex` invocation starts a separate `codex app-server --listen unix://PATH`. The original `codex --remote unix://PATH` runs in the foreground process group. The observer waits for activity notifications on a new connection. It calls `thread/read` only for threads named in those notifications, with historical turns disabled.
 
-The first run revealed a second, temporary thread in the same TUI window. Both threads had identical source fields. The observer now filters out temporary and child threads using `ephemeral` and the parent thread ID. It calls `thread/resume` to subscribe to the first persistent main conversation and stops if another becomes active, keeping replies from different conversations separate. Testing covered only local use and excluded approvals with a real account. You can also [run the separate TCP and Node experiment manually](../../docs/agents.md#the-original-codex-cli).
+The first run revealed a second, temporary thread in the same TUI window. Both threads had identical source fields. The observer now filters out temporary and child threads using `ephemeral` and the parent thread ID. It calls `thread/resume` to subscribe to the first persistent main conversation and stops if another becomes active, keeping replies from different conversations separate. Testing covered only local use and excluded approvals with a real account. An [earlier version of the agent guide](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/docs/agents.md#the-original-codex-cli) describes the separate TCP and Node experiment. For everyday use, see [Launching Codex in one step](../../docs/agents.md#launching-codex-in-one-step).
 
 The [window test](../../docs/agents.md) received 14 deltas. The final message matched the original screen and the text copied from the card before and after reload. The test then opened Draft, quoted the reply, typed a follow-up, reviewed and pasted it on the original screen, and appended more text. After closing the client and reconnecting with `attach`, the unsent text remained in the original input field. Pressing F6 allowed the same reply to be copied again. No second-turn events appeared.
 
 An observer that subscribes late may see only the tail of the reply. The test checks the thread, turn, and item IDs of message deltas against the completed item. It also checks that the visible deltas concatenate to a suffix of the full item.
 
-The [offline test](managed.py) pressed Esc while Codex was waiting for the network, started a new conversation with `/new`, and submitted a second prompt. The log showed one successful subscription and ended with `observer/changed`. Pressing F6 to view events suspended input. Clicking the original screen resumed editing. This test verified isolation when switching threads. Neither prompt received a model response.
+The [offline test](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/codex-live/managed.py) pressed Esc while Codex was waiting for the network, started a new conversation with `/new`, and submitted a second prompt. The log showed one successful subscription and ended with `observer/changed`. Pressing F6 to view events suspended input. Clicking the original screen resumed editing. This test verified isolation when switching threads. Neither prompt received a model response.
 
 CPU load was high during testing. The local service exited early on the first run, and Codex reported a failed turn with no completed item. Subsequent runs used three threads, one slot, and a context size of 16,384. The repository's server script still uses two slots. To reproduce the single-slot configuration, run the following from the repository root in place of step 1. Choose available CPU cores and use the port from the startup log.
 
@@ -88,7 +83,6 @@ On Linux x86-64, npm provides the binary used in this test. Review [the project]
   timeout 620 /usr/bin/python3 -I -B research/codex-live/acp.py \
     --port 38111 --key-file "$PWD/target/inference/api-key" \
     --agent "$d/package/bin/codex-acp" --events "$d/answer.jsonl"
-  native-ui/tests/run.sh research/codex-live/acp_gui.py "$d/answer.jsonl"
 )
 ```
 

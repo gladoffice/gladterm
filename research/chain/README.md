@@ -2,15 +2,9 @@
 
 Use one round trip to Python per frame for trusted plugins that only style paragraphs and can reload together. With eight decorators scanning the same frame in sequence, batching cut warm p95 latency from **5.00 ms to 0.73 ms** and total plugin process PSS from **51.6 MiB to 6.5 MiB**. Consider a separate process if a plugin needs to retain its own state across reloads, shut down independently, or run under its own time limit.
 
-## Reproduce the experiment
+## How the experiment worked
 
-Run from the repository root on Linux with the system Python and `python3-gi`. The probe needs neither a window nor a terminal service.
-
-```sh
-nice -n 10 /usr/bin/python3 -B -m research.chain.probe
-```
-
-The retired experiment called the original worker directly, exchanging JSON over a socket pair through the default GLib main loop. Both configurations run the [same plugin code](decorate.py) and scan each frame the same number of times.
+This experiment is retired. The [last commit that can run it](https://github.com/gladoffice/gladterm/tree/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/chain) holds the probe and its instructions. It called the original worker directly, exchanging JSON over a socket pair through the default GLib main loop. Both configurations run the [same plugin code](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/chain/decorate.py) and scan each frame the same number of times.
 
 - **Split** runs one decorator per process. The host passes the full list of paragraphs returned by each stage to the next.
 - **Batch** runs all decorators in the same order in one process, with one request and one response per frame.

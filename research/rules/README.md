@@ -13,7 +13,7 @@ The [current API](../../docs/worker.md) loads one trusted script per Reader. In 
 - Only lines with matches need a grapheme boundary table. The matcher counts Unicode scalars one extended grapheme cluster at a time, recording the UTF-8 byte offset, scalar index, and grapheme index at each boundary. It discards matches that start or end inside a cluster to avoid copying text outside the match. In `A中👩‍💻é🇫🇷 fin`, the half-open ranges for `👩‍💻é` are `4..18` in bytes, `2..7` in scalars, and `2..4` in graphemes. Reader uses scalar indices for `links`. None of these units represents terminal columns.
 - Reloading replaces the old table only after the new one builds successfully. An empty literal triggers an error identifying the rule and asking the user to enter text or remove the rule. The old table remains usable. An empty list disables matching entirely, so the next call returns an empty result immediately. If a screen would have more than 64 buttons, the matcher rejects that result, asks the user to narrow the matches, and frees the temporary ranges when the call returns.
 
-These declarations cannot capture regex groups, strip trailing punctuation from URLs, match across lines, edit the original text, or transform drafts. Scripts still handle features such as the theme selector in [Lens](../../plugins/lens.py). The experiment left the plugin protocol, registration, and application window unchanged. If integrated, the host should continue to [validate the entire document](../../ui/document.py), checking paragraph count, text, styles, and button limits. Clicking a button should copy only the currently visible text. Merging duplicate rules works because their effects are purely visual. Events that require individual plugin notifications must remain separate.
+These declarations cannot capture regex groups, strip trailing punctuation from URLs, match across lines, edit the original text, or transform drafts. Features such as the theme selector in the retired [Lens](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/plugins/lens.py) plugin needed a script. The experiment left the plugin protocol, registration, and application window unchanged. If integrated, the host should [validate the entire document](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/ui/document.py) as the original client did, checking paragraph count, text, styles, and button limits. Clicking a button should copy only the currently visible text. Merging duplicate rules works because their effects are purely visual. Events that require individual plugin notifications must remain separate.
 
 ## Full-screen results
 
@@ -65,7 +65,7 @@ With matching disabled, 1,000 calls on a prebuilt dense screen took 40.39 / 46.3
 
 ## Reproducing and interpreting the results
 
-Run from the repository root. Tests require the system Python and the project's existing GTK bindings. They can run without a desktop. Adjust the CPU number for your machine.
+Run from the repository root. Adjust the CPU number for your machine.
 
 ```bash
 cd research/rules
@@ -76,7 +76,7 @@ cargo build --release --locked -j2
 taskset -c 4 ../../target/rules/release/reader-rules
 ```
 
-Among the [7 tests](src/tests.rs), `guide_copy_matches_lens_and_passes_the_real_reader_validator` registers two known URLs from the repository's [sample file](../../tests/guide.txt) as literals, calls the GTK Reader validator, and compares link ranges with Lens line by line. It runs without opening a window or writing to the clipboard. Before timing each case, the benchmark compares candidate counts and complete results across all three strategies. They share the same conflict resolution logic, so the unit tests also specify exact expected slices.
+Among the [7 tests](src/tests.rs), `guide_styles_and_copies_the_expected_ranges` registers two known URLs from the repository's [sample file](../../tests/guide.txt) as literals and checks the exact ranges and paragraph styles. The [original test](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/research/rules/src/tests.rs) also compared the ranges with Lens and ran the GTK Reader validator. Both are retired. Before timing each case, the benchmark compares candidate counts and complete results across all three strategies. They share the same conflict resolution logic, so the unit tests also specify exact expected slices.
 
 We ran a release build on an i7-12700H, Linux x86_64, Rust 1.94.0, pinned to CPU 4. Each case used 32 warm-up rounds and 128 measured rounds, with nearest-rank p50 and p95. The scan comparison alternated execution order each round. The full-screen comparison rotated through all three strategies. Timings used prebuilt synthetic data and excluded the PTY, serialization, interprocess communication, layout, and GPU work. Other tasks ran concurrently and CPU frequency varied. Spot readings at the start and end of the three-way run were about 0.80 and 0.70 GHz. Frequency also changed between input groups, which may explain why the median with 16 plugins was lower for sparse input than for no matches.
 

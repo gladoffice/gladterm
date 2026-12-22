@@ -15,7 +15,7 @@
 
 ### Trying smaller allocation batches
 
-**Reproduction.** Run `bash research/mux/history.sh`. The script copies Cargo.toml, Cargo.lock, and the source into a temporary directory, builds the original, then copies the alacritty_terminal 0.26.0 source that Cargo resolved. It uses a Cargo `patch.crates-io` path override to change only `MAX_CACHE_SIZE` from 1000 to 32. This isolated experiment leaves the main project and the dependency sources in the local Cargo cache untouched. Each case starts a separate temporary daemon with 50 real PTYs. Both builds retain 1000 readable lines of scrollback.
+**Reproduction.** Run `bash research/mux/history.sh`. The script exports the current commit into a temporary directory, builds the original, then copies the alacritty_terminal 0.26.0 source that Cargo resolved. It uses a Cargo `patch.crates-io` path override to change only `MAX_CACHE_SIZE` from 1000 to 32. This isolated experiment leaves the main project and the dependency sources in the local Cargo cache untouched. Each case starts a separate temporary daemon with 50 real PTYs. Both builds retain 1000 readable lines of scrollback.
 
 | Workload | Original PSS (MiB) | 32-row batches, PSS (MiB) |
 |---|---:|---:|

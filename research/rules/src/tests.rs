@@ -1,7 +1,5 @@
 use super::*;
 use rules::{Effect, Link, Paragraph};
-use serde_json::json;
-use std::process::Command;
 
 fn rule(text: &str, weight: u8, effect: Effect) -> Rule {
     Rule(text.into(), weight, effect)
@@ -21,55 +19,36 @@ fn decorate(text: &str, rules: &[Rule]) -> Paragraph {
 }
 
 #[test]
-fn guide_copy_matches_lens_and_passes_the_real_reader_validator() {
+fn guide_styles_and_copies_the_expected_ranges() {
+    let xterm = "https://invisible-island.net/xterm/ctlseqs/ctlseqs.html";
+    let gtk = "https://docs.gtk.org/gtk3/class.TextView.html";
     let rules = [
-        rule(
-            "https://invisible-island.net/xterm/ctlseqs/ctlseqs.html",
-            1,
-            Copy,
-        ),
-        rule("https://docs.gtk.org/gtk3/class.TextView.html", 1, Copy),
+        rule(xterm, 1, Copy),
+        rule(gtk, 1, Copy),
         rule("# A shell", 1, Style("title")),
-        rule("+ Parse", 1, Style("added")),
+        rule("+ Select", 1, Style("added")),
     ];
-    let blocks: Vec<_> = include_str!("../../../tests/guide.txt")
-        .lines()
-        .map(|text| {
-            let p = decorate(text, &rules);
-            let links: Vec<_> = p
-                .links
+    let mut copies = Vec::new();
+    let mut styles = Vec::new();
+    for text in include_str!("../../../tests/guide.txt").lines() {
+        let p = decorate(text, &rules);
+        copies.extend(
+            p.links
                 .iter()
-                .map(|l| [l.scalars.start, l.scalars.end])
-                .collect();
-            json!({"text": text, "style": p.style, "links": links})
-        })
-        .collect();
-    let result = Command::new("/usr/bin/python3")
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args([
-            "-B",
-            "-c",
-            r#"
-import json, sys
-from plugins.lens import paragraph
-from ui.document import validate
-blocks = json.loads(sys.argv[1])
-validate(blocks)
-assert blocks[0]["style"] == "title"
-assert next(b for b in blocks if b["text"].startswith("+ "))["style"] == "added"
-copies = []
-for b in blocks:
-    assert b["links"] == paragraph(b["text"])["links"]
-    copies.extend(b["text"][s:e] for s, e in b["links"])
-assert len(copies) == 2
-"#,
-        ])
-        .arg(json!(blocks).to_string())
-        .status()
-        .unwrap();
-    assert!(result.success());
+                .map(|l| (&text[l.bytes.clone()], l.scalars.clone())),
+        );
+        if p.style != "body" {
+            styles.push((text, p.style));
+        }
+    }
+    assert_eq!(copies, [(xterm, 0..xterm.len()), (gtk, 0..gtk.len())]);
+    assert_eq!(
+        styles,
+        [
+            ("# A shell with room to read", "title"),
+            ("+ Select only the text you need", "added"),
+        ]
+    );
 }
 
 #[test]

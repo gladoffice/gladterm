@@ -65,7 +65,8 @@ def daemon(engine, folder):
     with subprocess.Popen(
         [ROOT / "target/release/gladtermd", "--engine", engine, path],
         cwd=folder,
-        env={**os.environ, "HOME": str(folder)},
+        # Never run the user's startup script or program in the test sessions.
+        env={**os.environ, "HOME": str(folder), "GLADTERM_NO_STARTUP": "1"},
     ) as proc:
         try:
             for _ in range(300):

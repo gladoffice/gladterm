@@ -5,10 +5,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 scratch=$(mktemp -d)
 trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$scratch"' EXIT
 cd "$scratch"
-cp "$root/Cargo.toml" "$root/Cargo.lock" .
-cp -R "$root/src" .
-mkdir -p research/mux
-cp "$root/research/mux/compare.py" research/mux/
+git -C "$root" archive HEAD | tar -x
 export CARGO_TARGET_DIR="$scratch/target"
 export CARGO_BUILD_JOBS=2
 cargo build --locked --release --quiet

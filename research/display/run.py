@@ -32,7 +32,7 @@ def until(check, timeout=15, interval=0.05):
         if result := check():
             return result
         sleep(interval)
-    raise TimeoutError("Expected window, plugin, image or daemon was not ready")
+    raise TimeoutError("Expected window, image or daemon was not ready")
 
 
 class Screen:
@@ -268,47 +268,6 @@ def quantiles(xs):
     ]
 
 
-def interact(screen, env, send, gui, initial_worker):
-    """Exercise real virtual-seat input on the private Wayland compositor."""
-    from desktop import worker
-
-    def key(name):
-        sp.run(
-            ["wtype", "-s", "150", "-k", name, "-s", "100"],
-            env=env,
-            check=True,
-            timeout=4,
-        )
-
-    def clipboard():
-        return sp.run(
-            ["wl-paste", "--no-newline"],
-            env=env,
-            capture_output=True,
-            timeout=3,
-            check=False,
-        ).stdout
-
-    # Locate the first Copy button by its solid 0x213753 background.
-    area = screen.grab()[1][90:155]
-    ys, xs = np.where(area == 0x37)
-    if len(xs) < 400:
-        raise RuntimeError("Copy control not rendered")
-    x, y = int(np.percentile(xs, 25)), int(np.median(ys)) + 90
-    screen.send(f"c {x} {y} 940 866")
-    until(lambda: clipboard() == b"https://example.org", 4)
-    key("F5")
-    until(lambda: worker(gui) not in (initial_worker, None), 4)
-    key("F6")
-    until(lambda: worker(gui) is None, 4)
-    grid = calibrate(screen, send)
-    send("set 273")
-    until(lambda: grid()[1] == 273, 4)
-    report(
-        "interaction", copied="https://example.org", reloaded=True, terminal_serial=273
-    )
-
-
 @contextmanager
 def keyboard(home, env):
     # Make the keymap on the empty workspace, then return to the same window.
@@ -338,7 +297,7 @@ def keyboard(home, env):
         yield
 
 
-def measure(home, env, processes, send, serial, mode, state, rate, screen):
+def measure(home, env, processes, send, serial, phase, state, rate, screen):
     def workspace(n):
         if "SWAYSOCK" not in env:
             sp.run(
@@ -420,7 +379,7 @@ def measure(home, env, processes, send, serial, mode, state, rate, screen):
                 gap_ms=quantiles(np.diff([t for t, n in samples])),
             )
     report(
-        f"{mode}/{state}",
+        f"{phase}/{state}",
         hz=rate,
         cpu_pct=cpu_pct,
         pss_kib=pss,
@@ -432,10 +391,9 @@ def measure(home, env, processes, send, serial, mode, state, rate, screen):
     )
 
 
-def exercise(home, screen, env, compositor, args, mode):
+def exercise(home, screen, env, compositor, args):
     path = home / "sock"
     log = home / "gui"
-    dashboard = ["--plugin", "plugins/lens.py", "--rich"] if mode == "reader" else []
     # Each invocation uses a fresh daemon, client and PTY. Keep their accounting separate.
     with process(ROOT / "target/release/gladtermd", path, cwd=home, env=env) as daemon:
         until(path.exists)
@@ -459,7 +417,6 @@ def exercise(home, screen, env, compositor, args, mode):
                     *cmd,
                     path,
                     str(sid),
-                    *dashboard,
                     cwd=ROOT,
                     env=client_env(env, args),
                     stderr=stream,
@@ -469,7 +426,7 @@ def exercise(home, screen, env, compositor, args, mode):
                 try:
                     if args.renderer != "gtk":
                         gpu(log, args)
-                    # The toolbar and worker can exist while the first page is blank.
+                    # The toolbar can appear before the first page of text.
                     until(lambda: np.count_nonzero(screen.grab()[1][80:] > 110) > 350)
                     frame = client.see(sid, ">>> Frame")
                     procs = {
@@ -478,14 +435,10 @@ def exercise(home, screen, env, compositor, args, mode):
                         "cli": info["pid"],
                         "compositor": compositor,
                     }
-                    if dashboard:
-                        from desktop import worker
-
-                        procs["worker"] = until(lambda: worker(gui))
                     if args.platform == "x11":
                         procs["xwayland"] = int((home / "xwayland.pid").read_text())
                     report(
-                        mode,
+                        "grid",
                         cols=frame["cols"],
                         rows=frame["rows"],
                         load=os.getloadavg(),
@@ -500,20 +453,18 @@ def exercise(home, screen, env, compositor, args, mode):
                             home, env, procs, send, serial, phase, state, hz, screen
                         )
 
-                    if args.interact:
-                        interact(screen, env, send, gui, procs["worker"])
-                    elif args.focus:
-                        bench(mode + "/no-keyboard", "visible", 120)
+                    if args.focus:
+                        bench("grid/no-keyboard", "visible", 120)
                         with keyboard(home, env):
-                            bench(mode + "/keyboard", "visible", 20)
-                            bench(mode + "/keyboard", "visible", 120)
-                            bench(mode + "/keyboard", "unobserved", 120)
+                            bench("grid/keyboard", "visible", 20)
+                            bench("grid/keyboard", "visible", 120)
+                            bench("grid/keyboard", "unobserved", 120)
                     else:
-                        bench(mode, "idle", 0)
-                        bench(mode, "visible", 20)
-                        bench(mode, "visible", 120)
-                        bench(mode, "unobserved", 120)
-                        bench(mode, "hidden", 120)
+                        bench("grid", "idle", 0)
+                        bench("grid", "visible", 20)
+                        bench("grid", "visible", 120)
+                        bench("grid", "unobserved", 120)
+                        bench("grid", "hidden", 120)
                 except Exception:
                     print(log.read_text(errors="replace")[-2000:], file=sys.stderr)
                     raise
@@ -698,7 +649,6 @@ def main():
     parser.add_argument(
         "--probe", action="store_true", help="X11 inline layout control"
     )
-    parser.add_argument("--mode", choices=["grid", "reader"])
     parser.add_argument("--refresh", type=int, choices=[60, 120], default=60)
     parser.add_argument(
         "--focus",
@@ -716,11 +666,6 @@ def main():
         help="Measure marginal cost of 1, 4 and 1 clients",
     )
     parser.add_argument(
-        "--interact",
-        action="store_true",
-        help="Wayland GPUI Copy, reload and return to grid",
-    )
-    parser.add_argument(
         "--screenshot", help="Save the calibrated private output (requires grim)"
     )
     parser.add_argument("--render", default="/dev/dri/by-path/pci-0000:00:02.0-render")
@@ -731,22 +676,15 @@ def main():
     args.render = str(Path(args.render).resolve(strict=True))
     if args.probe and (args.platform != "x11" or args.renderer == "gtk"):
         parser.error("Phase 1 probe supports GPUI X11 only")
-    if args.interact:
-        if args.platform != "wayland" or args.renderer == "gtk" or args.mode == "grid":
-            parser.error("--interact requires GPUI Wayland Reader")
-        args.mode = "reader"
-    if args.screenshot and not (args.mode or args.tabs):
-        parser.error("--screenshot requires --mode or --tabs")
+    if args.screenshot and (args.probe or args.windows):
+        parser.error("--screenshot cannot be combined with --probe or --windows")
     if args.labwc and args.platform != "wayland":
         parser.error("--labwc is for Wayland only")
-    if args.focus and (
-        args.platform != "wayland" or args.labwc or args.interact or args.windows
-    ):
+    if args.focus and (args.platform != "wayland" or args.labwc or args.windows):
         parser.error("--focus requires a Wayland client on Sway")
     if args.tabs and (
         args.platform != "wayland"
         or args.renderer == "gtk"
-        or args.mode
         or args.focus
         or args.windows
         or args.labwc
@@ -754,7 +692,7 @@ def main():
     ):
         parser.error("--tabs requires GPUI Wayland under Sway")
     if args.windows and (
-        args.platform != "wayland" or args.renderer == "gtk" or args.mode or args.labwc
+        args.platform != "wayland" or args.renderer == "gtk" or args.labwc
     ):
         parser.error("--windows requires GPUI Wayland under Sway")
     report("config", **vars(args))
@@ -768,8 +706,7 @@ def main():
             elif args.windows:
                 windows(home, screen, env, compositor, args)
             else:
-                for mode in [args.mode] if args.mode else ["grid", "reader"]:
-                    exercise(home, screen, env, compositor, args, mode)
+                exercise(home, screen, env, compositor, args)
 
 
 if __name__ == "__main__":

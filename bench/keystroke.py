@@ -11,6 +11,8 @@ from time import monotonic, sleep
 import gi
 
 gi.require_version("Gdk", "3.0")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-ui/tests"))
+from classic import CURSOR
 from daemon import Client
 from desktop import ROOT, controls, keyboard, process, until, xdo
 from gi.repository import Gdk
@@ -56,7 +58,7 @@ def measure(label, title, top):
         if label.startswith("gpui/"):
             # The first frame can precede keyboard focus. At the default
             # 9x19 cell size the unfocused outline covers only 52 pixels.
-            until(lambda: grab().count(b"\x38\xbd\xf8") > 52)
+            until(lambda: grab().count(bytes(CURSOR)) > 52)
         else:
             sleep(1)
         print(label, xdo("getwindowgeometry", win), flush=True)

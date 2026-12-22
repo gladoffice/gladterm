@@ -30,6 +30,12 @@ These are single runs of Linux release builds under heavy CPU contention. Bash, 
 
 The daemon samples once a minute. Grids that keep changing, alternate screens and partially filled histories deeper than a viewport keep their cache. Once history is full, scrolling rotates existing rows. A clear and refill to the same line count between samples can leave spare rows until the size changes again. Width changes can consume the reserve earlier through reflow.
 
+## Optional Chat shell functions
+
+Run `python3 bench/chat_shell.py` on Linux to compare idle Bash prompts with and without the [Chat helper](../shell/gladterm-chat.sh). The driver opens 50 of each in a private daemon and measures the shells for three seconds.
+
+In one run on December 22, 2026, with other builds running, the 50 plain shells used 31,284 KiB PSS and the 50 with the helper used 32,470 KiB, about 24 KiB more per shell. Neither group used measurable CPU time while idle.
+
 ## Workspace queries
 
 Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time comes from changes in `schedstat` across the service's threads and excludes Bash and the client. This test used no CPU pinning. The ranges show the two runs for each operation.

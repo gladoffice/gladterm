@@ -2236,6 +2236,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                         let rate = state.repeat.characters_per_second;
                         let repeat_interval = Duration::from_secs(1) / rate.max(1);
                         let id = state.repeat.current_id;
+                        let delay = state.repeat.delay;
                         state
                             .loop_handle
                             .insert_source(Timer::from_duration(state.repeat.delay), {
@@ -2258,14 +2259,22 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                                         return TimeoutAction::Drop;
                                     }
 
+                                    let now = Instant::now();
+                                    if stalled(event_timestamp, now, repeat_interval) {
+                                        return TimeoutAction::ToInstant(now + delay);
+                                    }
+
                                     let focused_window =
                                         state.keyboard_focused_window.as_ref().unwrap().clone();
 
                                     drop(state);
                                     focused_window.handle_input(input.clone());
 
-                                    // If the new scheduled time is in the past the event will repeat as soon as possible
-                                    TimeoutAction::ToInstant(event_timestamp + repeat_interval)
+                                    TimeoutAction::ToInstant(next_repeat(
+                                        event_timestamp,
+                                        Instant::now(),
+                                        repeat_interval,
+                                    ))
                                 }
                             })
                             .unwrap();
@@ -3258,8 +3267,33 @@ impl Dispatch<XdgDialogV1, ()> for WaylandClientStatePtr {
     }
 }
 
+/// GladTerm: after the whole system stalls, the compositor may not have sent a
+/// key release yet. Wait for the initial delay again instead of repeating a key
+/// that the user tapped once.
+fn stalled(due: Instant, now: Instant, interval: Duration) -> bool {
+    now.saturating_duration_since(due) > interval.max(Duration::from_millis(50))
+}
+
+/// Keep a steady rate, but never schedule missed repeats in a burst.
+fn next_repeat(due: Instant, now: Instant, interval: Duration) -> Instant {
+    let next = due + interval;
+    if next > now { next } else { now + interval }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_stall_never_replays_missed_key_repeats() {
+        use super::{Duration, Instant, next_repeat, stalled};
+        let interval = Duration::from_millis(30);
+        let due = Instant::now();
+        let after = |ms| due + Duration::from_millis(ms);
+        assert!(!stalled(due, after(10), interval));
+        assert!(stalled(due, after(2000), interval));
+        assert_eq!(next_repeat(due, after(10), interval), after(30));
+        assert_eq!(next_repeat(due, after(45), interval), after(75));
+    }
+
     use std::cell::Cell;
 
     use super::*;

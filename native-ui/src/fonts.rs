@@ -1,12 +1,21 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
-use crate::{i18n::Language, theme::Preferences};
+use crate::{i18n::Language, platform::fonts::EMOJI, theme::Preferences};
 use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSystem};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
 // Picker order. Status line defaults to the second monospaced family.
 pub(crate) const MONO: [&str; 3] = ["JetBrains Mono", "Geist Mono", "Cascadia Code"];
+// Private-use icons in shell prompts and tools such as Yazi.
+const ICONS: &str = "Symbols Nerd Font Mono";
 pub(crate) const SANS: [&str; 3] = ["Inter", "IBM Plex Sans", "Geist"];
+
+/// Typefaces for text inside diagrams, in the order of their use.
+pub(crate) static DRAWING: [&[u8]; 3] = [
+    include_bytes!("../../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/SourceHanSans-Regular.ttc"),
+];
 
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
     macro_rules! face {
@@ -27,9 +36,9 @@ pub fn register(system: &TextSystem) -> anyhow::Result<()> {
         face!("CascadiaCode-Italic.ttf"),
         face!("CascadiaCode-Bold.ttf"),
         face!("CascadiaCode-BoldItalic.ttf"),
-        face!("Inter-Regular.ttf"),
+        Cow::Borrowed(DRAWING[0]),
         face!("Inter-Italic.ttf"),
-        face!("Inter-SemiBold.ttf"),
+        Cow::Borrowed(DRAWING[1]),
         face!("Inter-Bold.ttf"),
         face!("Inter-BoldItalic.ttf"),
         face!("IBMPlexSans-Regular.ttf"),
@@ -43,7 +52,10 @@ pub fn register(system: &TextSystem) -> anyhow::Result<()> {
         face!("Geist-SemiBold.ttf"),
         face!("Geist-Bold.ttf"),
         face!("Geist-BoldItalic.ttf"),
-        face!("SourceHanSans-Regular.ttc"),
+        face!("JuliaMono-Regular.ttf"),
+        Cow::Borrowed(DRAWING[2]),
+        face!("SymbolsNerdFontMono-Regular.ttf"),
+        face!("NotoColorEmoji.ttf"),
     ])
 }
 
@@ -166,6 +178,29 @@ impl Face {
     }
 }
 
+/// Try a monospaced symbol font before the regional one, whose symbols are too
+/// wide for one cell. The user's own second and third fonts still come first.
+pub(crate) fn symbols(mut font: Font) -> Font {
+    let mut chain = font
+        .fallbacks
+        .take()
+        .map_or_else(Vec::new, |f| f.0.to_vec());
+    // The chain ends with the regional, emoji and icon families.
+    let end = chain.len().saturating_sub(3);
+    chain.splice(end..end, [ICONS.to_owned(), "JuliaMono".to_owned()]);
+    font.fallbacks = Some(FontFallbacks::from_fonts(chain));
+    font
+}
+
+/// Prefer the color font for text that a program wrote as emoji.
+pub(crate) fn emoji(mut font: Font) -> Font {
+    let family = std::mem::replace(&mut font.family, EMOJI.as_str().into());
+    let mut chain = vec![family.to_string()];
+    chain.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
+    font.fallbacks = Some(FontFallbacks::from_fonts(chain));
+    font
+}
+
 fn chinese_punctuation(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     text.match_indices(['“', '”', '‘', '’', '…'])
         .filter_map(|(start, ch)| {
@@ -237,8 +272,12 @@ impl Preferences {
             .cjk
             .resolve(self.language, crate::i18n::system_locale())
             .family();
-        let mut chain = Vec::with_capacity(3);
-        for name in extra.iter().map(SharedString::as_str).chain([regional]) {
+        let mut chain = Vec::with_capacity(5);
+        for name in extra
+            .iter()
+            .map(SharedString::as_str)
+            .chain([regional, EMOJI.as_str(), ICONS])
+        {
             if !name.is_empty() && name != face.family.as_str() && !chain.iter().any(|s| s == name)
             {
                 chain.push(name.to_owned());
@@ -277,10 +316,33 @@ mod tests {
         let names = |role: Face| role.font(&prefs).fallbacks.unwrap().0;
         assert_eq!(
             *names(Face::Interface),
-            ["Source Han Sans SC", "DejaVu Sans", "Source Han Sans"]
+            [
+                "Source Han Sans SC",
+                "DejaVu Sans",
+                "Source Han Sans",
+                EMOJI.as_str(),
+                ICONS
+            ]
         );
-        assert_eq!(*names(Face::Status), ["DejaVu Serif", "Source Han Sans"]);
-        assert_eq!(*names(Face::Chat), ["Source Han Sans"]);
+        assert_eq!(
+            *names(Face::Status),
+            ["DejaVu Serif", "Source Han Sans", EMOJI.as_str(), ICONS]
+        );
+        assert_eq!(
+            *names(Face::Chat),
+            ["Source Han Sans", EMOJI.as_str(), ICONS]
+        );
+        assert_eq!(
+            *symbols(Face::Status.font(&prefs)).fallbacks.unwrap().0,
+            [
+                "DejaVu Serif",
+                ICONS,
+                "JuliaMono",
+                "Source Han Sans",
+                EMOJI.as_str(),
+                ICONS
+            ]
+        );
     }
 
     #[test]

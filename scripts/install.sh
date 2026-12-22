@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 die() { printf '%s\n' "$*" >&2; exit 1; }
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
 shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
-font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt SourceHanSans-OFL.txt)
+font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt JuliaMono-OFL.txt NotoColorEmoji-OFL.txt SourceHanSans-OFL.txt SymbolsNerdFont-LICENSE.txt)
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
 notices=(LICENSE NOTICE.md)
 if [[ $# == 1 && $1 == --payload ]]; then

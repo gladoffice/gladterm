@@ -124,6 +124,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "cursor_shape": "solid_block",
   "always_blink": false,
   "right_click_copy_paste": false,
+  "program_copy": true,
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,

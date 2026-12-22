@@ -1,8 +1,12 @@
 use super::{
-    Alacritty, Column, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
+    Alacritty, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
 };
 use crate::{overview::State, terminal::Terminal};
+use base64::prelude::*;
 
+const COPY: &[u8] = b"\x1b]52;";
+/// The longest OSC 52 command, about 768 KiB of text.
+const COPY_BYTES: usize = 1024 * 1024;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
 
 // Keep ANSI processing in vte. Only retain a fragmented string or a CSI whose
@@ -225,7 +229,10 @@ impl Alacritty {
                 data = &data[1..];
                 if !matches!(first, b'[' | b']' | b'_') {
                     if first == b'c' {
-                        self.info = Terminal::default();
+                        self.info = Terminal {
+                            copies: self.info.copies,
+                            ..Terminal::default()
+                        };
                         self.graphics.reset();
                         self.reports.reset();
                         self.primary = Default::default();
@@ -256,7 +263,10 @@ impl Alacritty {
                     scanner.discard = true
                 } else {
                     buf.extend_from_slice(&data[..count]);
-                    if buf.len() > 65536 && !buf.starts_with(b"\x1b]1337;File=") {
+                    if buf.len() > 65536
+                        && !buf.starts_with(b"\x1b]1337;File=")
+                        && !(buf.starts_with(COPY) && buf.len() <= COPY_BYTES)
+                    {
                         scanner.discard = true
                     }
                 }
@@ -375,6 +385,24 @@ impl Alacritty {
         }
     }
 
+    fn copy_request(&mut self, value: &str) {
+        let Some((target, data)) = value.split_once(';') else {
+            return;
+        };
+        // An empty target means the clipboard. A query is not valid Base64.
+        let primary = !target.is_empty() && !target.contains('c');
+        if primary && !target.contains(['p', 's']) {
+            return;
+        }
+        if let Ok(bytes) = BASE64_STANDARD.decode(data)
+            && let Ok(text) = String::from_utf8(bytes)
+            && !text.is_empty()
+        {
+            self.copy = Some(Copied { primary, text });
+            self.info.copies += 1;
+        }
+    }
+
     fn osc_command(&mut self, buf: &[u8], end: u8) {
         let Ok(body) = std::str::from_utf8(&buf[2..]) else {
             return;
@@ -428,6 +456,7 @@ impl Alacritty {
                 }
                 self.graphic(&args,data.as_bytes());
             }
+            "52"=>self.copy_request(value),
             "8" if value.len()>4096=>self.ansi(b"\x1b]8;;\x07"),
             _=>{self.ansi(buf);self.ansi(b"\x07");}
         }
@@ -452,6 +481,44 @@ mod tests {
             }
             assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
         }
+    }
+
+    #[test]
+    fn copy_requests_keep_the_latest_text_and_ignore_queries() {
+        use super::{COPY_BYTES, Copied};
+        use base64::prelude::{BASE64_STANDARD, Engine as _};
+        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let copies = |s: &mut Box<dyn super::Screen>| s.frame(1, None).unwrap().terminal.copies;
+        let copy = |target: &str, text: &str| {
+            format!("\x1b]52;{target};{}\x07", BASE64_STANDARD.encode(text))
+        };
+        for byte in copy("c", "你好\nworld").bytes() {
+            screen.advance(&[byte]);
+        }
+        assert_eq!(copies(&mut screen), 1);
+        // A reset must not repeat an earlier counter value.
+        screen.advance(b"\x1bc\x1b]52;c;?\x07\x1b]52;c;!\x07\x1b]52;c;\x07\x1b]52;q;aGk=\x07");
+        assert_eq!(copies(&mut screen), 1);
+        assert!(replies.queue.borrow().is_empty());
+        let text = "你好\nworld".to_owned();
+        assert_eq!(
+            screen.take_copy(),
+            Some(Copied {
+                primary: false,
+                text
+            })
+        );
+        assert_eq!(screen.take_copy(), None);
+
+        let long = "x".repeat(300_000);
+        screen.advance(copy("", &long).as_bytes());
+        assert_eq!(screen.take_copy().unwrap().text, long);
+        screen.advance(copy("c", &"x".repeat(COPY_BYTES)).as_bytes());
+        assert_eq!(screen.take_copy(), None);
+        screen.advance((copy("c", "first") + &copy("p", "second") + "ok").as_bytes());
+        let latest = screen.take_copy().unwrap();
+        assert!(latest.primary && latest.text == "second");
+        assert_eq!(copies(&mut screen), 4);
     }
 
     #[test]

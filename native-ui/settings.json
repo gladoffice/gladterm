@@ -45,6 +45,7 @@
         { "items": ["wheel_lines"], "top": 8 },
         { "items": ["cursor_shape"], "top": 8 },
         { "items": ["always_blink"], "top": 8 },
+        { "items": ["program_copy"], "top": 8 },
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
         { "items": ["restore_layout"], "top": 8 },
@@ -109,6 +110,10 @@
     "ctrl_c_copy": {
       "title": "Ctrl+C to copy when text is selected", "description": "Ctrl+Shift+C still copies. With no selection, Ctrl+C still goes to the terminal to interrupt the running program.",
       "type": "checkbox", "value": "ctrl_c_copy", "keywords": "clipboard keyboard shortcut ctrl c ctrl+shift+c selection interrupt 复制 选区 中断 剪贴板 快捷键"
+    },
+    "program_copy": {
+      "title": "Let programs copy to the clipboard", "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
+      "type": "checkbox", "value": "program_copy", "keywords": "osc 52 osc52 clipboard selection claude tmux vim 复制 剪贴板 程序"
     },
     "cursor_shape": {
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",

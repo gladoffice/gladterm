@@ -575,6 +575,10 @@ impl Session {
         Ok(())
     }
 
+    pub fn take_copy(&self) -> Option<crate::screen::Copied> {
+        self.screen.borrow_mut().take_copy()
+    }
+
     pub fn scroll(&self, delta: i32, expected: Option<u64>) -> io::Result<()> {
         if expected.is_some_and(|seq| seq != self.seq.get()) {
             return Err(io::Error::other(

@@ -117,6 +117,9 @@ enum Request {
     ClearScrollback {
         id: u64,
     },
+    TakeCopy {
+        id: u64,
+    },
     Scroll {
         id: u64,
         delta: i32,
@@ -539,6 +542,15 @@ impl Server {
             Request::Transcript { instance, id } => {
                 self.check_instance(Some(instance))?;
                 return self.session(id)?.transcript();
+            }
+            Request::TakeCopy { id } => {
+                let session = self.session(id)?;
+                if !session.owns_control(writer()?)? {
+                    return Err(io::Error::other("Take control before reading copied text."));
+                }
+                return Ok(serde_json::to_vec(
+                    &json!({"ok":true, "copy":session.take_copy()}),
+                )?);
             }
             Request::ClearScrollback { id } => {
                 let client = writer()?;

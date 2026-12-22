@@ -1,8 +1,12 @@
 """Linux PRIMARY and CLIPBOARD are independent. Never paste an implicit Enter."""
 
+import base64
+import os
 import subprocess as sp
+import threading
 import unittest
 from pathlib import Path
+from time import sleep
 
 import classic
 from editor import clipboard, keys
@@ -209,6 +213,70 @@ class Primary(Desktop):
                 "no injected Enter",
                 lambda: path.read_bytes() == both + bytes([27, 28, 29, 30, 31, 127]),
             )
+
+    def test_focused_program_copies_with_osc_52_but_never_reads(self):
+        settings = Path.home() / ".config/gladterm/settings.json"
+        settings.unlink(missing_ok=True)  # Another test may have saved it.
+        self.addCleanup(settings.unlink, missing_ok=True)
+        path = Path.home() / "bytes"
+        fd = self.output_trigger()
+        os.set_blocking(fd, True)  # The long copy does not fit in the pipe.
+        self.start(
+            "sh",
+            "-ec",
+            r"""stty raw -echo; tee bytes & exec cat "$HOME/trigger" """,
+        )
+
+        def copy(target, text):
+            data = base64.b64encode(text.encode()).decode()
+            os.write(fd, f"\x1b]52;{target};{data}\x07".encode())
+
+        put("clipboard", "before")
+        put("primary", "before")
+        with self.window():
+            wid = x("getwindowfocus")
+            text = "你好\n" + "line\n" * 20_000  # Longer than other commands may be.
+            threading.Thread(target=copy, args=("c", text), daemon=True).start()
+            wait("clipboard", lambda: clipboard() == text)
+            self.assertEqual(primary(), "before")
+            copy("p", "selection")
+            wait("primary selection", lambda: primary() == "selection")
+            self.assertEqual(clipboard(), text)
+            os.write(fd, b"\x1b]52;c;?\x07")
+
+            # A copy helper can take the focus for a moment.
+            root = sp.check_output(["xwininfo", "-root"], text=True)
+            root = root.split("Window id: ")[1].split()[0]
+            x("windowfocus", root)
+            sleep(0.3)
+            copy("c", "delayed")
+            sleep(0.5)
+            self.assertEqual(clipboard(), text)
+            x("windowfocus", wid)
+            wait("copy after focus returns", lambda: clipboard() == "delayed")
+
+            x("windowfocus", root)
+            sleep(0.3)
+            copy("c", "background")
+            sleep(2.5)
+            x("windowfocus", wid)
+            sleep(0.5)
+            self.assertEqual(clipboard(), "delayed")
+            self.assertEqual(path.read_bytes(), b"")
+
+        # The session still holds the background copy. A new window ignores it.
+        # The clipboard needs a new owner because the first window is gone.
+        put("clipboard", "kept")
+        with self.window():
+            sleep(1)
+            self.assertEqual(clipboard(), "kept")
+
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text('{"program_copy":false}')
+        with self.window():
+            copy("c", "disabled")
+            sleep(1)
+            self.assertEqual(clipboard(), "kept")
 
     def test_terminal_mouse_reporting_owns_middle_click(self):
         path = Path.home() / "bytes"

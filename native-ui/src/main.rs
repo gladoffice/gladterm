@@ -384,6 +384,10 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active && frame.terminal.copies != self.frame.terminal.copies {
+            self.grid.copied_at = Some(std::time::Instant::now());
+            self.accept_copy(window, cx);
+        }
         for (_, img) in &self.frame.pictures {
             if !frame
                 .pictures

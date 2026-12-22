@@ -1081,6 +1081,7 @@ os.write(1,b"received "+first+second)
                 ("input", {"data": [13]}),
                 ("resize", {"rows": 10, "cols": 90}),
                 ("scroll", {"delta": 1}),
+                ("take_copy", {}),
                 ("rename", {"instance": instance, "name": "other"}),
                 ("close", {}),
                 ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
@@ -1172,6 +1173,25 @@ os.write(1,b"received "+first+second)
             controller.call("input", id=self.sid, data=list(b"ok\r"))
             self.wait_for("read ok", exited=True)
             controller, probe = probe, controller
+
+    def test_only_the_controller_takes_copied_text_once(self):
+        self.spawn(
+            r"print('\x1b]52;c;aGk=\x07ready', flush=True); input()",
+        )
+        frame = self.wait_for("ready")
+        self.assertEqual(frame["terminal"]["copies"], 1)
+        self.assertNotIn("copy", frame)
+        owner, other = Connection(self.path), Connection(self.path)
+        self.addCleanup(owner.close)
+        self.addCleanup(other.close)
+        with self.assertRaisesRegex(ValueError, "Take control"):
+            owner.call("take_copy", id=self.sid)
+        owner.call("claim", id=self.sid)
+        with self.assertRaisesRegex(ValueError, "already controlled"):
+            other.call("take_copy", id=self.sid)
+        copied = {"primary": False, "text": "hi"}
+        self.assertEqual(owner.call("take_copy", id=self.sid)["copy"], copied)
+        self.assertIsNone(owner.call("take_copy", id=self.sid)["copy"])
 
     def test_second_writer_cannot_reuse_a_review_after_unseen_input(self):
         self.spawn(r"""

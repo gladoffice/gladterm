@@ -126,6 +126,14 @@ pub struct History {
     wraps: Vec<(usize, usize)>,
 }
 
+/// Text a program asked to copy with OSC 52. The desktop decides whether to
+/// use it. Programs can never read a clipboard.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Copied {
+    pub primary: bool,
+    pub text: String,
+}
+
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
@@ -140,6 +148,10 @@ pub trait Screen {
     fn resize(&mut self, size: Size) -> io::Result<()>;
     fn scroll(&mut self, delta: i32);
     fn clear_scrollback(&mut self) -> io::Result<()>;
+    /// The latest copy request nobody has taken yet.
+    fn take_copy(&mut self) -> Option<Copied> {
+        None
+    }
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<History> {
@@ -215,6 +227,7 @@ struct Alacritty {
     /// Bytes of a synchronized update that has not ended.
     held: Vec<u8>,
     info: Terminal,
+    copy: Option<Copied>,
     replies: Replies,
     reports: reports::Reports,
     graphics: graphics::Graphics,
@@ -245,6 +258,7 @@ impl Alacritty {
             scanner: Default::default(),
             held: Default::default(),
             info: Default::default(),
+            copy: None,
             reports: Default::default(),
             graphics: Default::default(),
             primary: Default::default(),
@@ -423,6 +437,10 @@ impl Screen for Alacritty {
             Scroll::Delta(delta)
         });
     }
+    fn take_copy(&mut self) -> Option<Copied> {
+        self.copy.take()
+    }
+
     fn clear_scrollback(&mut self) -> io::Result<()> {
         if self.vt.grid().history_size() > 0 {
             self.vt.clear_screen(ClearMode::Saved);

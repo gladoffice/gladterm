@@ -730,6 +730,9 @@ enum Command {
     ClearScrollback {
         id: u64,
     },
+    TakeCopy {
+        id: u64,
+    },
     Scroll {
         id: u64,
         delta: i32,
@@ -755,6 +758,14 @@ pub struct Answer {
     events: Option<String>,
     reader: Option<String>,
     pub directory: Option<String>,
+    pub copy: Option<Copied>,
+}
+
+/// Text a program copied with OSC 52.
+#[derive(Deserialize)]
+pub struct Copied {
+    pub primary: bool,
+    pub text: String,
 }
 
 impl Answer {
@@ -1088,6 +1099,9 @@ impl View {
 
     pub fn clear_scrollback(&self) -> Result<Receiver<Response>, String> {
         self.request(Command::ClearScrollback { id: self.id })
+    }
+    pub fn take_copy(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::TakeCopy { id: self.id })
     }
     pub fn scroll(&self, delta: i32) -> Accepted {
         self.send(

@@ -25,6 +25,8 @@ pub struct Terminal {
     pub message: Option<String>,
     pub links: Vec<Link>,
     pub images: Vec<Placement>,
+    /// Counts copy requests. Only the controlling window can read the text.
+    pub copies: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

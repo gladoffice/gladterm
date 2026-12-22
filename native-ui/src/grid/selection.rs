@@ -1,8 +1,8 @@
 //! Selections count physical rows from the start of the output, including rows
 //! that a full history has dropped, while rendering and application mouse protocols continue to use viewport coordinates.
 use super::{Cell, Client, Drag, Frame, Grid, Run, Span};
-use crate::wire::Transcript;
-use gpui::{AppContext, ClipboardItem, Context};
+use crate::{theme::Preferences, wire::Transcript};
+use gpui::{AppContext, ClipboardItem, Context, Window};
 use std::{collections::BTreeMap, ops::Range, rc::Rc, sync::Arc};
 
 impl Frame {
@@ -234,6 +234,39 @@ pub(super) enum Destination {
 }
 
 impl Client {
+    /// Copy text that the program in the focused pane sent with OSC 52. A tool
+    /// such as wl-copy can take the window focus for a moment, so a recent
+    /// request waits until the window is active again.
+    pub(crate) fn accept_copy(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let recent = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_secs(2);
+        if !self.active
+            || !window.is_window_active()
+            || self.view.watching()
+            || !self.grid.copied_at.take().is_some_and(recent)
+            || !cx.global::<Preferences>().program_copy
+        {
+            return;
+        }
+        let Ok(reply) = self.view.take_copy() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(answer)) = reply.recv().await else {
+                return;
+            };
+            let Some(copied) = answer.copy else { return };
+            let _ = this.update(cx, |_, cx| {
+                let item = ClipboardItem::new_string(copied.text);
+                if copied.primary {
+                    cx.write_to_primary(item);
+                } else {
+                    cx.write_to_clipboard(item);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn publish_selection(&mut self, dest: Destination, text: String, cx: &mut Context<Self>) {
         let item = ClipboardItem::new_string(text);
         if matches!(dest, Destination::Primary) {

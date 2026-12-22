@@ -151,6 +151,7 @@ pub struct Grid {
     wheel: mouse::Wheel,
     pub mark: String,
     cursor_off: bool,
+    pub(super) copied_at: Option<std::time::Instant>,
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
 }
 
@@ -695,6 +696,7 @@ impl Client {
             self.grid.releases.clear();
         }
         self.report_focus(window.is_window_active(), cx);
+        self.accept_copy(window, cx);
         if window.is_window_active() && self.auto_chat(&self.frame, cx) {
             self.chat.as_mut().unwrap().open_when_ready = false;
             return self.enable(window, cx);

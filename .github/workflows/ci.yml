@@ -82,7 +82,7 @@ jobs:
           tests/run.sh tests.test_grid tests.test_window
           tests/chat-shell.sh
           tests/completion-bash.sh
-          tests/completion-zsh.zsh
+          zsh -f tests/completion-zsh.zsh
 
       - name: Test the control and mobile libraries
         run: |

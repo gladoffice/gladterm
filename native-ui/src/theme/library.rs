@@ -489,7 +489,7 @@ mod tests {
             ..Default::default()
         };
         let family = Family::complete("One mode".into(), [Some(dark), None], &current);
-        family.check()?;
+        family.check().unwrap();
         assert_eq!(family.dark, dark);
         assert_eq!(family.light.terminal, current[1].terminal);
         assert!(!family.has(Layer::Editor) && !family.has(Layer::Ui));

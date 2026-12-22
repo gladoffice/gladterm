@@ -30,25 +30,25 @@ git diff 02d5c68 -- native-ui/src/chat.rs
 
 | | |
 |---|---|
-| Code read | Working tree on top of `3fba18d`, only the features named above |
+| Code read | Changes from `3fba18d` to `76b17cd`, only the features named above |
 | Models | Two Claude Opus 5.6 reviewers at medium effort, one for Markdown and one for the rest |
 | Read in full | `views/markdown*`, `capture.rs`, `grid/capture.rs`, `views/{capture,dropdown,outline}.rs`, `platform/{portal,screencast,stitch,files}.rs`, `tabs/{tools,notice,scroll_shot}.rs`, `button.rs`, `context_menu.rs` |
 | Read as a diff | The callers of this code in `tabs/` and `views/` |
 | Not reviewed | The diagram and formula crates, the stitching unit tests and the new desktop tests |
 | Findings | 6 P1 and about 13 P2, all from reading the code. A few words of Markdown, such as `www.` alone, ended the desktop process. A screen share could outlive the window that started it. |
-| Outcome | Findings were fixed in the working tree on the same day, except that quitting during an export can leave a hidden partial file. The parser faults were reproduced before and after the fix. Early release of a screen share by its window, cancellation of parsing and cache pruning were only read. Not tested with real GNOME portals. |
+| Outcome | Findings were fixed in the same commits, except that quitting during an export can leave a hidden partial file. The parser faults were reproduced before and after the fix. Early release of a screen share by its window, cancellation of parsing and cache pruning were only read. Not tested with real GNOME portals. |
 
 ### 2026-12-22 · Everything since the previous review
 
 | | |
 |---|---|
-| Code read | Working tree on top of `3fba18d`, compared with `02d5c68` |
+| Code read | Changes from `3fba18d` to `76b17cd`, compared with `02d5c68` |
 | Models | Claude Opus 5.6 at medium effort: ten reviewers with separate file lists, then two who reviewed the fixes. Claude Opus 5.6 coordinated. |
 | Read in full | The daemon, CLI, adapters, desktop, pairing, tests, benchmarks, website code, scripts, workflows and mobile app sources, including the older code around each change. Research experiments, examples and the plugin API, which the previous review had skipped. |
 | Read as a diff | GladTerm's changes to the vendored GPUI crates. Mobile build files and translated strings. |
 | Not reviewed | Upstream GPUI code, translation quality, lock files and artwork. Theme and website text tables were checked by script. |
 | Findings | 4 P0, 16 P1, about 75 P2. The Bash and `settings.json` P0s were reproduced. Most others came from reading the code. The review of the fixes found 11 more minor problems, four of them introduced by the fixes. |
-| Outcome | All P0 and P1 findings and most P2 findings were fixed in the working tree on the same day. Unit tests, daemon tests and the Linux X11 desktop tests passed afterwards, except `bash_resize.py`, which also fails on `3fba18d` because the system Bash 5.3.9 sends extra backspaces after a resize. SSH, Wayland input method, macOS and Windows tests were not run. |
+| Outcome | All P0 and P1 findings and most P2 findings were fixed in the same commits. Unit tests, daemon tests and the Linux X11 desktop tests passed afterwards, except `bash_resize.py`, which also fails on `3fba18d` because the system Bash 5.3.9 sends extra backspaces after a resize. SSH, Wayland input method, macOS and Windows tests were not run. |
 
 The P0 findings:
 

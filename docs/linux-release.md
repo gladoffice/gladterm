@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.0.dev.6 pre-alpha
+# GladTerm for Linux · v1.0.0-alpha.0.dev.7 pre-alpha
 
-These instructions target **v1.0.0-alpha.0.dev.6** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+These instructions target **v1.0.0-alpha.0.dev.7** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -29,10 +29,10 @@ The commands below show x64 filenames. For ARM64, substitute the suffix from the
 Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.0.dev.6-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-alpha.0.dev.7-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.0.dev.6
+  --source-ref refs/tags/v1.0.0-alpha.0.dev.7
 ```
 
 This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt`, `dnf` or `pacman` does not run this check.
@@ -85,19 +85,19 @@ Verify the download and save your work. For a working installation, [stop the da
 ### Ubuntu and Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.6-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.0.dev.7-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.6-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.0.dev.7-linux-x86_64.rpm
 ```
 
 ### Arch Linux and Arch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.0.dev.6-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0alpha.0.dev.7-1-x86_64.pkg.tar.zst
 ```
 
 The package version omits the dash before `alpha` because pacman reserves a dash for the package release number. The CLI still displays the original version. GitHub provides a build attestation instead of a pacman signature. If your local policy requires signed packages, use the verified tar.gz archive or AppImage.
@@ -109,7 +109,7 @@ Start `/usr/bin/gladterm` as your regular user. Find notices and licenses in `/u
 After [verifying the download](#verify-the-download), run these commands from its directory as a regular user.
 
 ```bash
-image=./gladterm-1.0.0-alpha.0.dev.6-linux-x86_64.AppImage
+image=./gladterm-1.0.0-alpha.0.dev.7-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -118,16 +118,18 @@ If FUSE is unavailable, run `"$image" --appimage-extract-and-run`. To list sessi
 
 To upgrade, download and verify the new file under its own name, make it executable and launch it. If you use a fixed filename, rename the new file over the old one in the same directory. Writing directly to a mounted image can fail with `Text file busy`. Keep the cache while any AppImage sessions are running.
 
+Each build adds its own folder to the cache, and GladTerm never deletes old ones. To free space, [stop the daemon](#switch-the-daemon) and close every AppImage window, then delete the `appimage` cache directory. The next launch copies its programs again.
+
 To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
 
 ## Install a preview archive
 
-Choose the archive for your CPU. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
+Choose the archive for your CPU. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The release packages are built on Ubuntu 24.04 with glibc 2.39, so expect to need glibc 2.39 or later. A local build can require the newer version on its build machine. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
 
 [Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.6-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0.dev.7-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm
@@ -143,7 +145,7 @@ From a clean source checkout with the desktop dependencies and Rust 1.100.1 acti
 
 ```bash
 scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.0.dev.6-linux-$(uname -m).tar.gz
+archive=target/dist/gladterm-1.0.0-alpha.0.dev.7-linux-$(uname -m).tar.gz
 tests/linux-preview.sh "$archive"
 ```
 
@@ -151,7 +153,7 @@ Pass a previous extracted build directory as the second test argument to verify 
 
 ```bash
 scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.6
+tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.7
 ```
 
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
@@ -160,7 +162,14 @@ Run the tests as an ordinary user. Local package transactions require unprivileg
 
 A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
 
-To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all ten files. The checksum files stay in Actions. Regular branch pushes do not publish downloads.
+Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update the [glibc requirement](#install-a-preview-archive) if the highest version is not 2.39.
+
+```bash
+objdump -T target/release/* native-ui/target/release/gladterm-ui |
+    grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n1
+```
+
+To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all ten files. The checksum files stay in Actions. Regular branch pushes do not publish downloads. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
 
 ## Install from source
 

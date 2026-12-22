@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x64 / ARM64·`v1.0.0-alpha.0.dev.6`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64·`v1.0.0-alpha.0.dev.7`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -58,7 +58,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索、工具和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
@@ -70,12 +70,12 @@ cargo build --release --locked
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-claude-code-and-codex-messages)。按**Alt+A**可搜索本机所有项目。 |
-| Ctrl+Shift+F | 在当前终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Shift+F | 在当前终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
 点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认范围为**全部**。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
 
-可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
+可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/terminal.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
 把窗格标题、终端拖柄或固定栏页签拖到顶栏的**新建标签页**，可让该视图独占一个标签页。拖到**新建窗口**可[移到独立窗口](docs/guide/workspace.md#move-work-to-another-window)。拖动顶栏标签页时，其中的分屏会一起移动，拖到**新建标签页**会把整组移到末尾。Shell会继续运行，编辑器会保留未保存的内容。也可以直接拖到同一进程的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
 
@@ -110,7 +110,7 @@ cargo build --release --locked
 
 缺少的中日韩字符由思源黑体补齐。在**设置→语言**中勾选**使用中文引号和省略号**，即可在输入框中使用中文弯引号和成对省略号的间距。此选项默认关闭。选择阿拉伯语、希伯来语或波斯语时会提示从右向左排版的支持仍有限。在语言页的帮助中可查看字体查找顺序。在**设置→语言→CJK中日韩字形**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
 
-将窗格标题或终端底栏PTY编号左侧的六点手柄拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。将工具页签拖到固定栏内窗格的边缘，可在栏内左右或上下分屏。例如，[将文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)后，切换终端标签页时仍能看到两者。要与终端或对话叠放，请先点图钉取消固定。每种工具在一个窗口内只占一个位置。快捷键会切换到工具所在的位置，未打开时则在固定栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
+将窗格标题或终端底栏PTY编号左侧的六点手柄拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。将工具页签拖到固定栏内窗格的边缘，可在栏内左右或上下分屏。例如，[将文件和编辑器并排固定](docs/guide/workspace.md#split-a-pinned-dock)后，切换终端标签页时仍能看到两者。要与终端或对话叠放，请先点图钉取消固定。同一窗口内可以打开同一工具的多个实例。快捷键会切换到最近使用的实例，未打开时则在固定栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
 拖动右侧滚动条即可浏览长输出。在**设置→外观→垂直滚动条**中可以将其隐藏。
 
@@ -120,7 +120,7 @@ cargo build --release --locked
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
-- **终端截图**　右键点击终端，选择截取当前可见区域或包含回滚的全部内容。程序接管鼠标时用**Shift+右键**。PNG保存在本机图片目录下的`GladTerm`文件夹。
+- **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容、拾取颜色或打开命令面板。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。
 - **选择和复制**　双击选词，三击选行。单击起点，滚动后按住**Shift**单击终点即可跨屏选择，也可以在拖选时滚动。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。在**设置→终端**中可分别开启**Ctrl+C**复制选区和**Ctrl+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
@@ -269,7 +269,7 @@ cargo build --release --locked --features ghostty
 
 ## 开发与研究
 
-接手开发时先看[源码与测试索引](CONTRIBUTING.md#find-the-code-and-a-test)和[开发约定](AGENTS.md)。当前功能见[用户指南](docs/guide/README.md)，[最初的项目范围](docs/conclusions.md)解释早期设计。[首轮架构研究](docs/architecture.md)保留了早期假设，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[智能体接入](docs/agents.md)和[扩展接口](docs/extensions/README.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
+接手开发时先看[源码与测试索引](CONTRIBUTING.md#find-the-code-and-a-test)和[开发约定](AGENTS.md)。当前功能见[用户指南](docs/guide/README.md)，[架构说明](docs/architecture.md)介绍各进程和本地协议。[最初的项目范围](docs/conclusions.md)和[首轮架构研究](docs/architecture-study.md)记录早期设计，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[智能体接入](docs/agents.md)和[扩展接口](docs/extensions/README.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
 
 <details>
 <summary>复现自动化测试</summary>
@@ -286,10 +286,10 @@ cargo build --release --locked --example startup
 tests/run.sh
 ```
 
-`tests/run.sh`创建隔离的Xvfb和HOME，不向个人桌面注入事件。构建桌面端后，运行以下命令将快速选择界面的截图保存在本机的`native-ui/target/native-quick-select.png`。
+`tests/run.sh`创建隔离的Xvfb和HOME，不向个人桌面注入事件。构建桌面端后，运行以下命令将Markdown预览的截图保存在本机的`native-ui/target/`。
 
 ```sh
-GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
+GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
 ```
 
 [GPUI测试与多标签页资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。[官网](site/README.md#check-the-static-site)有单独的Chromium测试，覆盖演示、下载和在线文档。

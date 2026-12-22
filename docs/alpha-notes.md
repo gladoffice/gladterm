@@ -1,18 +1,44 @@
-# GladTerm v1.0.0-alpha.0.dev.6 pre-alpha for Linux
+# GladTerm v1.0.0-alpha.0.dev.7 pre-alpha for Linux
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-These notes describe the published dev.6 packages. The [current source guide](guide/terminal.md#scroll-and-find) covers later search changes, including the combined Terminal section.
+The first section lists what is new in dev.7. The sections after it cover the dev.4 to dev.6 previews, with instructions updated for the current version.
 
-## What changed since dev.5
+## What changed in dev.7
+
+### Terminal and windows
+
+- **Save a screenshot.** Press **Ctrl+Shift+S** to select any part of your screens in the system dialog. Point at the wrench beside the tabs and open **Screenshot** to save **All scrollback** of any open terminal. A notice shows where the PNG went. **Scroll select**, an experiment, joins a long page while you scroll it. **Pick a color** is in the same menu. Choose the folder in **Settings → Tools → Screenshot folder**. After an upgrade, scrollback screenshots need a [restarted service](linux-release.md#switch-the-daemon).
+- **Search in one place.** The magnifying glass covers terminals, project files, saved AI conversations, commands and help. [Optional indexes](guide/index.md) speed up repeated searches in large folders.
+- **Work across windows.** Drag tabs and panes into another open window without restarting their shells. Turn on **Restore additional windows** to bring back several windows at the next launch.
+- **Quick Select is gone.** The **Alt+Q** mode of terminal search and the `terminal.quick_select` action were removed. Search the output and copy the line, or select the text on the grid. A leftover key binding appears as an unknown action in Keyboard shortcuts.
+- **Open a tool more than once.** Each Files, Editor or Git pane can show a different folder, file or repository.
+
+### Chat
+
+- Claude Code Chat shows Claude’s short progress summaries and lists the messages it has not read yet as **Queued**.
+- You can send a follow-up while Claude Code is working. Chat checks the original prompt again right before sending and never repeats a write with an unknown result.
+- Chat cleans pasted text before sending, removing color codes, invisible characters and trailing newlines. Drafts can contain up to 64 KiB.
+- The **JSON**, **SDK** and **RPC** launchers in the **+** menu [start a Claude Code or Codex conversation](agents.md#start-a-structured-chat) without a terminal interface.
+
+### Files, Editor and Git
+
+- [Read Markdown](guide/workspace.md#read-markdown) as a formatted document with tables, highlighted code, formulas and Mermaid diagrams. Switch between **Code** and **Preview** beside the path. Preview never uses the network.
+- [Copy a file tree](guide/workspace.md#copy-a-file-tree) as text from the new Files menu or a folder's context menu.
+- Use the new Editor menu to open a file in its default app, select it in Files or show its folder.
+- Edit UTF-8 files over 64 MiB [one page at a time](guide/large-files.md), use [multiple selections](guide/editing.md#multiple-selections-in-the-file-editor) and fold indented code.
+- Review and [replace text across a project](guide/replace.md).
+- [Stage files or single hunks](guide/git.md), commit, manage local branches and see who last changed a line.
+
+## Changes in dev.6
 
 ### Move a running shell to a second window
 
-Start a build in one pane and keep editing in another. Drag the build pane’s header or the six-dot grip beside its PTY number to **Drop to new window** in the title bar. The same shell keeps running in a separate window. Drag the top-level tab instead to take the whole split layout with you. Moving an Editor pane carries its unsaved text.
+Start a build in one pane and keep editing in another. Drag the build pane’s header or the six-dot grip beside its PTY number to **New window** in the title bar. The same shell keeps running in a separate window. Drag the top-level tab instead to take the whole split layout with you. Moving an Editor pane carries its unsaved text.
 
 To start fresh, hover over **+** for a program or **New pane** for a tool. Choose **New window** at the end of the bottom row, then click what you want to open. You can position the new window independently, give it its own tabs and docks, and keep it open after closing the original window.
 
-Only the main window saves its layout for the next launch. Save your edits before closing a window. To reconnect to a shell left running in another window, choose **Keep running** when closing it, then use **Ctrl+Shift+O** in the remaining window.
+By default, only the main window saves its layout for the next launch. To reopen the others too, turn on **Settings → Terminal → Startup → Restore additional windows** and close the main window first. Save your edits before closing a window. To reconnect to a shell left running in another window, choose **Keep running** when closing it, then use **Ctrl+Shift+O** in the remaining window.
 
 For automation, run `gladterm cli list-windows` and use the listed window ID with `--window ID`. The first window in a process uses its process ID. Additional windows have their own IDs. The list includes workspaces with only tools or no tabs.
 
@@ -24,7 +50,7 @@ Open a text file and drag the **Editor** header to the right edge of **Files**. 
 
 ### Search tabs, output and commands
 
-Hover over the magnifying glass to pick **Tab search**, **Terminal search**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. Inside the panel, **Ctrl+Tab** cycles through available sections. In Tab search, press **Alt+2** to search the same text in retained terminal output across this window.
+Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. With **All** selected, one query finds tabs, panes and retained output across this window. Press **Ctrl+Shift+F** to start with the current terminal. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. Inside the panel, **Ctrl+Tab** cycles through the sections.
 
 In narrow windows the tabs shrink to icons. Hover for the title or press **Ctrl+Alt+P** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
 
@@ -60,7 +86,7 @@ The first launch opens one terminal. Click **New pane** to add Files, Sessions a
 
 ### Edit larger files
 
-Text mode can edit UTF-8 files beyond the old 256 KiB limit. It lays out the visible rows as you scroll. The document still needs to fit in memory. Hex editing remains limited to 256 KiB and overwrites bytes without changing the file length.
+Text mode can edit UTF-8 files beyond the old 256 KiB limit. It lays out the visible rows as you scroll. Files up to 64 MiB load in full. Larger UTF-8 files open in [editable pages](guide/large-files.md) of about 2 MiB, and Find, Replace all and undo apply to the current page. Hex editing remains limited to 256 KiB and overwrites bytes without changing the file length.
 
 - Right-click an entry in **Files** or text in **Editor** for grouped commands and shortcuts. Press **F2** in Files to rename an entry.
 - In Text mode, press **Ctrl+G** to jump to a line or **Ctrl+End** to reach the end. Use **Ctrl+/** to toggle comments on the current line or selection in supported languages. When a programming ligature wraps across rows, each row shows its own characters.
@@ -82,8 +108,8 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 ## Known limits
 
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
-- In the published dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**.
+- In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.
 - A session survives only while its daemon runs. Rebooting ends sessions. The layout file cannot restart an exited program or recover unsaved drafts.
-- The published dev.6 packages use Lucide symbols for third-party agents and file categories. Install shells and agent CLIs separately. Additional scripts and emoji may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
+- Built-in agent launchers show each agent’s own mark. File categories in the packages use Lucide symbols. Install shells and agent CLIs separately. Additional scripts may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
 
 For feedback, include your distribution, desktop, display server, the output of `gladterm --version`, steps and expected result. Remove private terminal contents, hostnames and file paths from examples. [Report possible vulnerabilities privately](https://github.com/gladoffice/gladterm/security/advisories/new). See the included SECURITY.md for guidance.

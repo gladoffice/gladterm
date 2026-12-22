@@ -25,7 +25,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -52,11 +52,11 @@ jobs:
             pacman-package-manager makepkg fakeroot libarchive-tools zstd gettext \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji xvfb xauth xdotool xclip python3-pil
 
-      - name: Fetch the first dual-architecture release for upgrade and rollback tests
+      - name: Fetch the previous release for upgrade and rollback tests
         env:
           GH_TOKEN: ${{ github.token }}
-          BASELINE: v1.0.0-alpha.0.dev.5
-          BASELINE_COMMIT: 73e6f263a90884b66b37c2710a683fc882276a3c
+          BASELINE: v1.0.0-alpha.0.dev.6
+          BASELINE_COMMIT: 7c579bd8b925615fecfe10d0d619142074dc6aff
         run: |
           previous="$RUNNER_TEMP/previous"
           mkdir "$previous"
@@ -202,6 +202,20 @@ jobs:
             --title "GladTerm $tag ($stage)" --notes-file "$RUNNER_TEMP/notes.md" \
             "${files[@]}"
 
+  # A separate job can rerun alone after the release exists.
+  installers:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gladterm-linux-*
+          merge-multiple: true
+          path: dist
+
       - name: Update the Nix and website installer downloads on main
         working-directory: dist
         env:
@@ -213,8 +227,13 @@ jobs:
             --arg x86_64 "$(cut -d' ' -f1 "$name-x86_64.tar.gz.sha256")" \
             --arg aarch64 "$(cut -d' ' -f1 "$name-aarch64.tar.gz.sha256")" \
             '{version: $version, sha256: {$x86_64, $aarch64}}' > "$RUNNER_TEMP/linux.json"
-          # An older tag cannot overwrite a newer release's pins.
           path="repos/$GITHUB_REPOSITORY/contents/packaging/linux.json"
+          # A previous attempt can succeed even if its response was lost.
+          if gh api -H "Accept: application/vnd.github.raw+json" "$path?ref=main" |
+            cmp -s - "$RUNNER_TEMP/linux.json"; then
+            exit 0
+          fi
+          # An older tag cannot overwrite a newer release's pins.
           base=$(gh api "$path?ref=$GITHUB_SHA" --jq .sha)
           message=$(cat <<MESSAGE
           Point Linux installers at $GITHUB_REF_NAME

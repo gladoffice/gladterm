@@ -37,7 +37,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Change | Source entry points | Focused checks |
 |---|---|---|
 | PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
-| Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `screenshot.py` |
+| Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
 | Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
 | Terminal, file and conversation search | `tabs/find.rs`, `tabs/project.rs`, `project_search.rs`, `file_index/manager.rs`, `history.rs` | `search_scope.py`, `project_location.py`, `file_index.py`, `history_search.py` |
@@ -65,7 +65,7 @@ Only prepare or publish a new version on an explicit release request. Run `pytho
 
 The root Cargo package owns the version and mobile build number. The script advances the build number once per version change and synchronizes the Rust manifests, lockfiles, mobile metadata, README headers and current Linux examples. It leaves historical notes and rollback commands alone. The website and release workflow use the generated phase. Alpha sequence zero is Pre-alpha. Higher alpha sequences, beta, rc and unsuffixed versions map to Alpha, Beta, RC and Stable. The release workflow still requires a matching Git tag, and the website waits for public packages.
 
-A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Pre-alpha, Alpha, Beta and RC builds are prereleases and never become Latest.
+A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Pre-alpha, Alpha, Beta and RC builds are prereleases and never become Latest. Every version tag needs a GitHub Release. If the workflow fails after a tag is pushed, fix the cause and rerun it until the release exists.
 
 After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and all ten download links.
 

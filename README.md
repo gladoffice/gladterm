@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.6` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.7` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -58,7 +58,7 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open these pages directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search, Tools and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
@@ -70,12 +70,12 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
 | Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
-| Ctrl+Shift+F | Search the current terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
+| Ctrl+Shift+F | Search the current terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
 Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal** with **All** selected. Type a tab title, PTY number or text from a command’s output. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.
 
-[Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**), selected terminals (**Alt+3**) or sessions on this daemon (**Alt+4**). Results from outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
+[Search terminal output](docs/guide/terminal.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**), selected terminals (**Alt+3**) or sessions on this daemon (**Alt+4**). Results from outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
 
 Drag a pane header, terminal grip or dock tab to **New tab** in the title bar to give that view its own tab. Drop it on **New window** to [move it to a separate window](docs/guide/workspace.md#move-work-to-another-window). Dragging a top-level tab moves all its splits together. **New tab** puts that group at the end of the tab strip. Shells keep running and editors keep unsaved text. You can also drag directly to another window in the same process. Drop on its tab strip, on a pane edge to split, or in the center to stack a single view. Docks accept tools only. Each window has its own tabs, splits and docks. Enable **Restore additional windows** in [Startup](docs/guide/configuration.md#startup) to include other open local windows when you close the main window.
 
@@ -110,7 +110,7 @@ All eight [font roles](docs/theme.md#fonts--layout) default to 14 px except Stat
 
 Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. Selecting Arabic, Hebrew or Persian shows a warning about limited right-to-left layout support. See Language help for the font lookup order. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
-Drag a pane header or the six-dot grip to the left of a terminal’s PTY number onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). In a pinned dock, drag a tool tab to an edge to split the dock horizontally or vertically. For example, [keep Files and Editor side by side](docs/guide/workspace.md#split-a-pinned-dock) across terminal tabs. Use the pin to unpin a tool stack before combining it with Terminal or Chat. Each tool has one location per window. Its shortcut focuses it or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
+Drag a pane header or the six-dot grip to the left of a terminal’s PTY number onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). In a pinned dock, drag a tool tab to an edge to split the dock horizontally or vertically. For example, [keep Files and Editor side by side](docs/guide/workspace.md#split-a-pinned-dock) across terminal tabs. Use the pin to unpin a tool stack before combining it with Terminal or Chat. You can open several instances of a tool in one window. Its shortcut focuses the one you used last or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
 Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.
 
@@ -120,7 +120,7 @@ Select an entry in **Files** to see its permissions and, for files, its size. Ri
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
-- Right-click the terminal grid to save a PNG of the visible screen or all retained rows. Use **Shift+right-click** to override mouse capture. Find the images in **Pictures → GladTerm**.
+- Press **Ctrl+Shift+S** to save any part of your screens as a PNG through the system dialog. Point at the wrench beside the tabs to save all scrollback of an open terminal, pick a color or open the command palette. Pictures go to **Pictures/GladTerm** unless you choose another folder in Settings.
 - Double-click a word or triple-click a line. To select across screens, click, scroll and **Shift+click**, or scroll while dragging. Copy with **Ctrl+Shift+C** and paste with **Ctrl+Shift+V**. Enable **Ctrl+C** for selections and **Ctrl+V** independently in **Settings → Terminal**. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
@@ -269,7 +269,7 @@ Leave the service running and use `./gladterm` in another terminal. The GPUI gri
 
 ## Development and research
 
-Start with the [source and test map](CONTRIBUTING.md#find-the-code-and-a-test) and [engineering conventions](AGENTS.md). Use the [user guide](docs/guide/README.md) for current behavior. The [original project scope](docs/conclusions.md) explains the initial design. The [original architecture study](docs/architecture.md) records early assumptions. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [extension points](docs/extensions/README.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
+Start with the [source and test map](CONTRIBUTING.md#find-the-code-and-a-test) and [engineering conventions](AGENTS.md). Use the [user guide](docs/guide/README.md) for current behavior. The [architecture](docs/architecture.md) page explains the processes and the local protocol. The [original project scope](docs/conclusions.md) and [first architecture study](docs/architecture-study.md) record the early design. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [extension points](docs/extensions/README.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
 
 <details>
 <summary>Reproduce the automated tests</summary>
@@ -286,10 +286,10 @@ cargo build --release --locked --example startup
 tests/run.sh
 ```
 
-`tests/run.sh` isolates Xvfb and HOME and keeps input off your desktop. To save a local screenshot of Quick Select in `native-ui/target/native-quick-select.png`, run the following command after building the desktop.
+`tests/run.sh` isolates Xvfb and HOME and keeps input off your desktop. To save local screenshots of Markdown Preview in `native-ui/target/`, run the following command after building the desktop.
 
 ```sh
-GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
+GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
 ```
 
 [GPUI tests and resource measurements](native-ui/README.md#checks) include Vim file saves, Claude theme changes, Bash recovery and clipboard use. Run `native-ui/tests/run.sh native-ui/tests/install.py` for install, upgrade and removal in an isolated HOME and Xvfb. Chinese input uses a separate real input method experiment. The [website](site/README.md#check-the-static-site) has a separate Chromium suite for the demo, downloads and published guides.

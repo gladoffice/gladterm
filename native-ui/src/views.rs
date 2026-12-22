@@ -8,7 +8,6 @@ mod dropdown;
 mod edit;
 mod git;
 mod hex;
-#[cfg_attr(feature = "distribution", path = "views/distribution_icons.rs")]
 mod icons;
 mod image;
 pub(crate) use image::{fits, swap_channels};

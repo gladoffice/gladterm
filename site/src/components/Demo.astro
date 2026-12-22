@@ -13,7 +13,6 @@ import {
   ArrowUp,
   Plus,
   Search,
-  Bot,
   Sun,
   Moon,
   Square,
@@ -32,6 +31,7 @@ import {
   Zap,
   GitBranch,
 } from 'lucide';
+import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
 import Files from './DemoFiles.astro';
 import Icon from './Icon.astro';
@@ -170,7 +170,7 @@ const previews = [
         </Button>
         <div class="tab agent-tab">
           <button data-session="agent">
-            <Icon icon={Bot} size={19} />
+            <Claude size={19} />
             <span>Claude Code 1</span>
           </button>
           <Button icon={X} size={14} label={t('Detach Claude Code')} data-detach="agent" />
@@ -241,7 +241,7 @@ const previews = [
           </div>
           <div class="sessions" hidden>
             <button data-session="agent">
-              <Icon icon={Bot} />1 <span>Claude Code</span>
+              <Claude />1 <span>Claude Code</span>
               <small>{t('Ready')}</small>
             </button>
             <button data-session="bash">
@@ -335,7 +335,7 @@ const previews = [
             <div class="scrollback">
               <div class="history" role="log">
                 <div class="banner">
-                  <Icon icon={Bot} size={54} />
+                  <Claude size={54} />
                   <div>
                     <strong>Claude Code</strong>
                     <br />
@@ -361,7 +361,7 @@ const previews = [
           </div>
           <div class="chat" hidden>
             <div class="chat-head">
-              <Icon icon={Bot} size={21} />
+              <Claude size={21} />
               <strong>Claude Code</strong>
               <button class="ready">{t('Ready')}</button>
               <span class="space"></span>
@@ -369,7 +369,7 @@ const previews = [
             </div>
             <div class="messages">
               <div class="welcome">
-                <Icon icon={Bot} size={52} />
+                <Claude size={52} />
                 <strong>{messages.chatWithClaude}</strong>
                 {t('Write a message below to get started.')}
               </div>

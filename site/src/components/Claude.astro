@@ -1,0 +1,11 @@
+---
+import mark from '../../../assets/harness/claude-code.svg?raw';
+
+const { size = 20 } = Astro.props;
+const svg = mark.replace(
+  'width="47" height="38"',
+  `aria-hidden="true" width="${size}" height="${size}"`,
+);
+---
+
+<Fragment set:html={svg} />

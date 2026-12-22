@@ -46,16 +46,12 @@ def check(archive):
                     f"Check the CPU architecture and executable bits of {path}."
                 )
             if path.name == "gladterm-ui":
-                for asset in ROOT.glob("assets/harness/**/*.svg"):
+                for asset in [
+                    *ROOT.glob("assets/harness/**/*.svg"),
+                    *ROOT.glob("assets/files/*.tsv"),
+                ]:
                     if asset.read_bytes() not in data:
-                        raise ValueError(
-                            f"Restore the missing launcher icon {asset.name}."
-                        )
-                for asset in ROOT.glob("assets/files/*.tsv"):
-                    if asset.read_bytes() in data:
-                        raise ValueError(
-                            f"Remove development artwork {asset.name} from the desktop."
-                        )
+                        raise ValueError(f"Restore the missing artwork {asset.name}.")
     if pending:
         raise ValueError(
             f"Restore missing files in the archive: {sorted(map(str, pending))}"

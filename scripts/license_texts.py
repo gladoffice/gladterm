@@ -91,9 +91,10 @@ def collect(output):
     for path in [
         *sorted(ROOT.glob("assets/harness/*-LICENSE")),
         ROOT / "licenses/OpenCode-MIT.txt",
+        ROOT / "assets/files/MATERIAL-LICENSE",
     ]:
         groups[path.read_text().strip()].append(
-            f"Launcher artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
+            f"Launcher and file artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
         )
     with output.open("w", encoding="utf-8") as file:
         print("GladTerm Linux third-party notices\n", file=file)

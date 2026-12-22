@@ -27,14 +27,18 @@ class PreviewArchive(unittest.TestCase):
             [ROOT / "scripts/install.sh", "--payload"], text=True
         ).splitlines()
         elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
-        icons = b"".join(p.read_bytes() for p in ROOT.glob("assets/harness/**/*.svg"))
+        artwork = b"".join(
+            p.read_bytes()
+            for pattern in ("assets/harness/**/*.svg", "assets/files/*.tsv")
+            for p in ROOT.glob(pattern)
+        )
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "gladterm-test-linux-x86_64.tar.gz"
             with tarfile.open(archive, "w:gz") as package:
                 for name in [*payload, "THIRD-PARTY-LICENSES.txt"]:
                     data = elf if "target/release/" in name else b"text"
                     if name.endswith("/gladterm-ui"):
-                        data += icons
+                        data += artwork
                     info = tarfile.TarInfo(f"gladterm-test-linux-x86_64/{name}")
                     info.size = len(data)
                     info.mode = 0o755
@@ -63,11 +67,11 @@ class PreviewArchive(unittest.TestCase):
             "CPU architecture",
         )
 
-    def test_missing_launcher_artwork(self):
+    def test_missing_artwork(self):
         self.rejected(
             "native-ui/target/release/gladterm-ui",
             b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0",
-            "missing launcher icon",
+            "missing artwork",
         )
 
     def test_missing_licenses_and_programs(self):

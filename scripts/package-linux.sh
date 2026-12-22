@@ -22,7 +22,7 @@ export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-p
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
 cargo build --release --locked
-cargo build --manifest-path native-ui/Cargo.toml --release --locked --features distribution
+cargo build --manifest-path native-ui/Cargo.toml --release --locked
 
 read -r _ version _ < <(target/release/gladterm --version)
 name=gladterm-$version-linux-$arch
@@ -37,7 +37,7 @@ while IFS= read -r file; do
     cp --parents -- "$file" "$stage/"
 done < "$work/files"
 python3 scripts/license_texts.py "$stage/THIRD-PARTY-LICENSES.txt"
-cargo run --manifest-path native-ui/Cargo.toml --release --locked --features distribution \
+cargo run --manifest-path native-ui/Cargo.toml --release --locked \
     --example syntax_notices >> "$stage/THIRD-PARTY-LICENSES.txt"
 
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$work" -cf - "$name" \

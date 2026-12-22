@@ -36,6 +36,10 @@ const sections = [
         'The GitHub mark links to the GladTerm repository. GitHub is a trademark of GitHub, Inc.\n\n' +
           octicons,
       ],
+      [
+        'Clawd · https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code',
+        'Clawd © Anthropic, PBC. The demo uses it to identify Claude Code. No endorsement is implied.',
+      ],
       ['Material Icon Theme 5.41.0', material],
       [
         'Material Icon Theme file associations',

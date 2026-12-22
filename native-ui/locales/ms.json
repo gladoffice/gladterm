@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Sambungan ini tiada tema ikon fail.",
   "Choose a valid icon theme: {}": "Pilih tema ikon yang sah: {}",
   "Use a file name ending in {}.": "Gunakan nama fail yang berakhir dengan {}.",
-  "Enter an absolute file path.": "Masukkan laluan fail mutlak."
+  "Enter an absolute file path.": "Masukkan laluan fail mutlak.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Pilih tema daripada GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate atau JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Tema ini hanya mempunyai warna gelap. Mod cerah mengekalkan warna semasanya.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Tema ini hanya mempunyai warna cerah. Mod gelap mengekalkan warna semasanya.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Format ini hanya memuatkan satu mod warna. GladTerm mengeksport mod yang dipaparkan dalam Tetapan.",
+  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemui warna yang boleh digunakan dalam fail ini."
 }

@@ -78,11 +78,11 @@
     },
     "terminal_theme": {
       "title": "Terminal theme", "description": "Choose the foreground, background and ANSI colors for the terminal.",
-      "type": "colors", "value": "terminal_theme", "keywords": "ANSI shell cursor selection import export 终端 配色 导入 导出"
+      "type": "colors", "value": "terminal_theme", "keywords": "ANSI shell cursor selection import export iterm2 ghostty kitty alacritty wezterm windows terminal vscode zed 终端 配色 导入 导出"
     },
     "editor_theme": {
       "title": "Editor theme", "description": "Choose text and syntax colors for the editor and code previews.",
-      "type": "colors", "value": "editor_theme", "keywords": "syntax theme editor colors tokens code preview highlighting 代码 高亮 编辑器 语法",
+      "type": "colors", "value": "editor_theme", "keywords": "syntax theme editor colors tokens code preview highlighting import export vscode zed sublime textmate jetbrains 代码 高亮 编辑器 语法",
       "parts": ["Follow terminal"]
     },
     "use_scheme_background": {

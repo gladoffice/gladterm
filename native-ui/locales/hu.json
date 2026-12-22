@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Ebben a bővítményben nincs fájlikontéma.",
   "Choose a valid icon theme: {}": "Válasszon érvényes ikontémát: {}",
   "Use a file name ending in {}.": "Adjon meg {} végződésű fájlnevet.",
-  "Enter an absolute file path.": "Adjon meg abszolút fájlútvonalat."
+  "Enter an absolute file path.": "Adjon meg abszolút fájlútvonalat.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Válasszon témát ezek egyikéből: GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate vagy JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Ez a téma csak sötét színeket tartalmaz. A világos mód megtartja a jelenlegi színeit.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Ez a téma csak világos színeket tartalmaz. A sötét mód megtartja a jelenlegi színeit.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Ez a formátum csak egy színmódot tárol. A GladTerm a Beállításokban megjelenítettet exportálja.",
+  "GladTerm found no colors it can use in this file.": "A GladTerm nem talált használható színeket ebben a fájlban."
 }

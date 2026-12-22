@@ -40,7 +40,29 @@ The 17 pairs are GladTerm (default), GitHub, Catppuccin, VS Code 2026, VS Code +
 
 Select a pencil, then open **Edit colors** (**Alt+8**). **Save as** names a copy. Editing an individual color and saving Settings also creates a copy. Custom themes can be renamed or deleted. **Restore defaults** resets the selected palette. The page's **Reset** button resets all Appearance preferences.
 
-**Export** writes the selected palette immediately. **Export all colors** includes the window, terminal and editor. Choose an unused absolute path ending in `.gladtheme.json`. To import, select a file, inspect the preview, choose which sections to use and confirm. **Save** commits the library changes along with Settings. **Cancel** discards staged changes.
+**Export** writes the selected palette immediately. **Export all colors** includes the window, terminal and editor. Pick a format with the mouse or **↑** and **↓**, then choose an unused absolute path. To import, select a file, inspect the preview, choose which sections to use and confirm. **Save** commits the library changes along with Settings. **Cancel** discards staged changes.
+
+GladTerm detects the format of an imported file:
+
+| App | File | Import | Export |
+|---|---|---|---|
+| GladTerm | `.gladtheme.json` | Window, terminal, editor | Window, terminal, editor |
+| VS Code | `.vsix`, a theme `.json` or an extension's `package.json` | Window, terminal, editor | Terminal, editor |
+| Zed | Theme `.json` | Window, terminal, editor | Terminal, editor |
+| iTerm2 | `.itermcolors` | Terminal | Terminal |
+| Ghostty | Theme file | Terminal | Terminal |
+| Kitty | `.conf` | Terminal | Terminal |
+| Alacritty, WezTerm | `.toml` | Terminal | Terminal |
+| Windows Terminal | A scheme `.json` or the whole `settings.json` | Terminal | Terminal |
+| Sublime Text | `.sublime-color-scheme` | Editor | |
+| Sublime Text, TextMate | `.tmTheme` | Editor | |
+| JetBrains | `.icls` | Editor | |
+
+- Many files hold only dark or only light colors. GladTerm fills that mode and keeps your current colors in the other. If a file has a light and a dark version of a theme, GladTerm imports them as a pair. If it has several themes, choose one.
+- Terminal formats hold one mode. Export writes the mode shown in Settings.
+- The editor has seven syntax colors. Other apps have more, so GladTerm uses the closest match. It blends transparent colors into the background.
+- **Always use scheme background** also covers imported themes. Turn it off to see the background of the theme.
+- GladTerm reads only colors. It never runs code from an extension. Check the license of a theme before you share it.
 
 **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
 
@@ -56,7 +78,7 @@ Open **Import / export** to use a theme from another app or share one:
 - **Export** writes the selected theme for **GladTerm** (`.gladicons`) or **VS Code** (`.vsix`). In VS Code, choose **Install from VSIX** in the Extensions view.
 - **Rename** and **Delete** appear for imported themes.
 
-**Save** keeps an import. **Cancel** discards it. Check the license of a theme before you share it.
+**Save** keeps an import. **Cancel** discards it.
 
 ## Terminal
 

@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Šajā paplašinājumā nav datņu ikonu tēmas.",
   "Choose a valid icon theme: {}": "Izvēlieties derīgu ikonu tēmu: {}",
   "Use a file name ending in {}.": "Izmantojiet datnes nosaukumu, kas beidzas ar {}.",
-  "Enter an absolute file path.": "Ievadiet absolūtu datnes ceļu."
+  "Enter an absolute file path.": "Ievadiet absolūtu datnes ceļu.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Izvēlieties tēmu no GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate vai JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Šai tēmai ir tikai tumšas krāsas. Gaišais režīms saglabā pašreizējās krāsas.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Šai tēmai ir tikai gaišas krāsas. Tumšais režīms saglabā pašreizējās krāsas.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Šajā formātā var būt tikai viens krāsu režīms. GladTerm eksportē to, kas parādīts iestatījumos.",
+  "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas."
 }

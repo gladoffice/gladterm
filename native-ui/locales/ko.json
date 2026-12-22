@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "이 확장에는 파일 아이콘 테마가 없습니다.",
   "Choose a valid icon theme: {}": "올바른 아이콘 테마를 선택하세요: {}",
   "Use a file name ending in {}.": "{}(으)로 끝나는 파일 이름을 사용하세요.",
-  "Enter an absolute file path.": "절대 파일 경로를 입력하세요."
+  "Enter an absolute file path.": "절대 파일 경로를 입력하세요.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate 또는 JetBrains의 테마를 선택할 수 있습니다.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "이 테마에는 어두운 색상만 있습니다. 밝은 모드는 현재 색상을 유지합니다.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "이 테마에는 밝은 색상만 있습니다. 어두운 모드는 현재 색상을 유지합니다.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "이 형식에는 색상 모드를 하나만 담을 수 있습니다. GladTerm은 설정에 표시된 모드를 내보냅니다.",
+  "GladTerm found no colors it can use in this file.": "GladTerm이 이 파일에서 사용할 수 있는 색상을 찾지 못했습니다."
 }

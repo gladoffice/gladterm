@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Toto rozšírenie nemá motív ikon súborov.",
   "Choose a valid icon theme: {}": "Vyberte platný motív ikon: {}",
   "Use a file name ending in {}.": "Použite názov súboru končiaci na {}.",
-  "Enter an absolute file path.": "Zadajte absolútnu cestu k súboru."
+  "Enter an absolute file path.": "Zadajte absolútnu cestu k súboru.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Vyberte motív z aplikácie GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate alebo JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Tento motív má iba tmavé farby. Svetlý režim si ponechá súčasné farby.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Tento motív má iba svetlé farby. Tmavý režim si ponechá súčasné farby.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Tento formát pojme len jeden režim farieb. GladTerm exportuje ten, ktorý je zobrazený v Nastaveniach.",
+  "GladTerm found no colors it can use in this file.": "GladTerm v tomto súbore nenašiel žiadne použiteľné farby."
 }

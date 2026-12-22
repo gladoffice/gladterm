@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "इस एक्सटेंशन में कोई फ़ाइल आइकन थीम नहीं है।",
   "Choose a valid icon theme: {}": "कोई मान्य आइकन थीम चुनें: {}",
   "Use a file name ending in {}.": "ऐसा फ़ाइल नाम इस्तेमाल करें जो {} पर खत्म हो।",
-  "Enter an absolute file path.": "निरपेक्ष फ़ाइल पथ दर्ज करें।"
+  "Enter an absolute file path.": "निरपेक्ष फ़ाइल पथ दर्ज करें।",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate या JetBrains की कोई थीम चुनें।",
+  "This theme has only dark colors. Light mode keeps its current colors.": "इस थीम में केवल गहरे रंग हैं। हल्के मोड के मौजूदा रंग बने रहेंगे।",
+  "This theme has only light colors. Dark mode keeps its current colors.": "इस थीम में केवल हल्के रंग हैं। गहरे मोड के मौजूदा रंग बने रहेंगे।",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "इस फ़ॉर्मैट में केवल एक रंग मोड रखा जा सकता है। GladTerm सेटिंग्स में दिख रहा मोड निर्यात करता है।",
+  "GladTerm found no colors it can use in this file.": "GladTerm को इस फ़ाइल में इस्तेमाल करने लायक कोई रंग नहीं मिला।"
 }

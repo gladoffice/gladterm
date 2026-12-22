@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Bu uzantıda dosya simgesi teması yok.",
   "Choose a valid icon theme: {}": "Geçerli bir simge teması seçin: {}",
   "Use a file name ending in {}.": "{} ile biten bir dosya adı kullanın.",
-  "Enter an absolute file path.": "Mutlak bir dosya yolu girin."
+  "Enter an absolute file path.": "Mutlak bir dosya yolu girin.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate veya JetBrains temalarından birini seçin.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Bu temada yalnızca koyu renkler var. Açık mod mevcut renklerini korur.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Bu temada yalnızca açık renkler var. Koyu mod mevcut renklerini korur.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Bu biçim tek bir renk modu barındırır. GladTerm, Ayarlar'da gösterileni dışa aktarır.",
+  "GladTerm found no colors it can use in this file.": "GladTerm bu dosyada kullanabileceği bir renk bulamadı."
 }

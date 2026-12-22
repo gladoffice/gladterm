@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "这个扩展不包含文件图标主题。",
   "Choose a valid icon theme: {}": "请选择有效的图标主题：{}",
   "Use a file name ending in {}.": "请使用以{}结尾的文件名。",
-  "Enter an absolute file path.": "请输入文件的绝对路径。"
+  "Enter an absolute file path.": "请输入文件的绝对路径。",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "可以选择GladTerm、VS Code、Zed、iTerm2、Ghostty、Kitty、Alacritty、WezTerm、Windows Terminal、Sublime Text、TextMate或JetBrains的主题。",
+  "This theme has only dark colors. Light mode keeps its current colors.": "这个主题只有深色配色，浅色模式会保留现有颜色。",
+  "This theme has only light colors. Dark mode keeps its current colors.": "这个主题只有浅色配色，深色模式会保留现有颜色。",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "这种格式只能保存一种颜色模式，GladTerm会导出设置中当前显示的那一种。",
+  "GladTerm found no colors it can use in this file.": "GladTerm在这个文件中找不到可用的颜色。"
 }

@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Tiện ích mở rộng này không có chủ đề biểu tượng tệp.",
   "Choose a valid icon theme: {}": "Hãy chọn chủ đề biểu tượng hợp lệ: {}",
   "Use a file name ending in {}.": "Dùng tên tệp kết thúc bằng {}.",
-  "Enter an absolute file path.": "Nhập đường dẫn tệp tuyệt đối."
+  "Enter an absolute file path.": "Nhập đường dẫn tệp tuyệt đối.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Chọn một giao diện từ GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate hoặc JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Giao diện này chỉ có màu tối. Chế độ sáng giữ nguyên màu hiện tại.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Giao diện này chỉ có màu sáng. Chế độ tối giữ nguyên màu hiện tại.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Định dạng này chỉ chứa được một chế độ màu. GladTerm xuất chế độ đang hiển thị trong Cài đặt.",
+  "GladTerm found no colors it can use in this file.": "GladTerm không tìm thấy màu nào dùng được trong tệp này."
 }

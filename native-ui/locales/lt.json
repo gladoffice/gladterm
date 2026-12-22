@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Šiame plėtinyje nėra failų piktogramų temos.",
   "Choose a valid icon theme: {}": "Pasirinkite tinkamą piktogramų temą: {}",
   "Use a file name ending in {}.": "Naudokite failo pavadinimą, kuris baigiasi {}.",
-  "Enter an absolute file path.": "Įveskite absoliutųjį failo kelią."
+  "Enter an absolute file path.": "Įveskite absoliutųjį failo kelią.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Pasirinkite temą iš GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate arba JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Šioje temoje yra tik tamsios spalvos. Šviesioji veiksena išlaiko dabartines spalvas.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Šioje temoje yra tik šviesios spalvos. Tamsioji veiksena išlaiko dabartines spalvas.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Šiame formate telpa tik viena spalvų veiksena. GladTerm eksportuoja tą, kuri rodoma nuostatose.",
+  "GladTerm found no colors it can use in this file.": "GladTerm šiame faile nerado spalvų, kurias galėtų panaudoti."
 }

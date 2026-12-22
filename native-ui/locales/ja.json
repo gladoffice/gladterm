@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "この拡張機能にはファイルアイコンのテーマがありません。",
   "Choose a valid icon theme: {}": "有効なアイコンテーマを選択してください：{}",
   "Use a file name ending in {}.": "{}で終わるファイル名を使用してください。",
-  "Enter an absolute file path.": "絶対ファイルパスを入力してください。"
+  "Enter an absolute file path.": "絶対ファイルパスを入力してください。",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "GladTerm、VS Code、Zed、iTerm2、Ghostty、Kitty、Alacritty、WezTerm、Windows Terminal、Sublime Text、TextMate、JetBrainsのテーマを選択できます。",
+  "This theme has only dark colors. Light mode keeps its current colors.": "このテーマには暗い配色しかありません。ライトモードは現在の色のままになります。",
+  "This theme has only light colors. Dark mode keeps its current colors.": "このテーマには明るい配色しかありません。ダークモードは現在の色のままになります。",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "この形式で保存できるカラーモードは1つだけです。GladTermは設定に表示中のモードをエクスポートします。",
+  "GladTerm found no colors it can use in this file.": "GladTermはこのファイル内に使用できる色を見つけられませんでした。"
 }

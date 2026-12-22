@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "ส่วนขยายนี้ไม่มีธีมไอคอนไฟล์",
   "Choose a valid icon theme: {}": "เลือกธีมไอคอนที่ถูกต้อง: {}",
   "Use a file name ending in {}.": "ใช้ชื่อไฟล์ที่ลงท้ายด้วย {}",
-  "Enter an absolute file path.": "ป้อนพาธแบบสัมบูรณ์ของไฟล์"
+  "Enter an absolute file path.": "ป้อนพาธแบบสัมบูรณ์ของไฟล์",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "เลือกธีมจาก GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate หรือ JetBrains ได้",
+  "This theme has only dark colors. Light mode keeps its current colors.": "ธีมนี้มีเฉพาะสีโทนมืด โหมดสว่างจะคงสีปัจจุบันไว้",
+  "This theme has only light colors. Dark mode keeps its current colors.": "ธีมนี้มีเฉพาะสีโทนสว่าง โหมดมืดจะคงสีปัจจุบันไว้",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "รูปแบบนี้เก็บโหมดสีได้เพียงโหมดเดียว GladTerm จะส่งออกโหมดที่แสดงอยู่ในการตั้งค่า",
+  "GladTerm found no colors it can use in this file.": "GladTerm ไม่พบสีที่ใช้ได้ในไฟล์นี้"
 }

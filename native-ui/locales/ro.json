@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Această extensie nu are o temă de pictograme pentru fișiere.",
   "Choose a valid icon theme: {}": "Alege o temă de pictograme validă: {}",
   "Use a file name ending in {}.": "Folosește un nume de fișier care se termină în {}.",
-  "Enter an absolute file path.": "Introdu o cale absolută de fișier."
+  "Enter an absolute file path.": "Introdu o cale absolută de fișier.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Alege o temă din GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate sau JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Această temă are numai culori închise. Modul luminos își păstrează culorile actuale.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Această temă are numai culori deschise. Modul întunecat își păstrează culorile actuale.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Acest format cuprinde un singur mod de culoare. GladTerm îl exportă pe cel afișat în Setări.",
+  "GladTerm found no colors it can use in this file.": "GladTerm nu a găsit în acest fișier culori pe care să le poată folosi."
 }

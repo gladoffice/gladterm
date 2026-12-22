@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "בהרחבה הזו אין ערכת סמלי קבצים.",
   "Choose a valid icon theme: {}": "בחרו ערכת סמלים תקינה: {}",
   "Use a file name ending in {}.": "השתמשו בשם קובץ שמסתיים ב־{}.",
-  "Enter an absolute file path.": "הזינו נתיב מוחלט לקובץ."
+  "Enter an absolute file path.": "הזינו נתיב מוחלט לקובץ.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "אפשר לבחור ערכת נושא של GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate או JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "בערכת נושא זו יש רק צבעים כהים. המצב הבהיר שומר על הצבעים הנוכחיים שלו.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "בערכת נושא זו יש רק צבעים בהירים. המצב הכהה שומר על הצבעים הנוכחיים שלו.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "פורמט זה מכיל מצב צבע אחד בלבד. GladTerm מייצא את המצב המוצג בהגדרות.",
+  "GladTerm found no colors it can use in this file.": "GladTerm לא מצא בקובץ זה צבעים שאפשר להשתמש בהם."
 }

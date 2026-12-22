@@ -10,7 +10,7 @@ use std::{
 };
 
 pub const FOLLOW: &str = "follow_terminal";
-const SUFFIX: &str = ".gladtheme.json";
+pub const SUFFIX: &str = ".gladtheme.json";
 pub static BUILTINS: LazyLock<Vec<(String, Family)>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("builtins.json")).expect("invalid bundled theme")
 });
@@ -112,6 +112,25 @@ pub struct Family {
     pub dark: Parts,
 }
 impl Family {
+    /// Join imported modes. A missing layer keeps its current colors in that mode.
+    pub fn complete(name: String, modes: [Option<Parts>; 2], current: &[Parts; 2]) -> Self {
+        let mut modes = modes.map(Option::unwrap_or_default);
+        for l in Layer::ALL {
+            let has = modes.map(|parts| parts.has(l));
+            for (i, parts) in modes.iter_mut().enumerate() {
+                if has != [false; 2] && !has[i] {
+                    parts.copy_layer(current[i], l);
+                }
+            }
+        }
+        let [dark, light] = modes;
+        Self {
+            version: 1,
+            name,
+            light,
+            dark,
+        }
+    }
     pub fn has(&self, l: Layer) -> bool {
         self.light.has(l) && self.dark.has(l)
     }
@@ -462,6 +481,18 @@ mod tests {
             builtin("catppuccin").unwrap().dark.editor
         );
         assert!(Preferences::default().load_themes().is_none());
+
+        // An imported dark terminal keeps the light one. Other layers stay out.
+        let current = p.paint;
+        let dark = Parts {
+            terminal: builtin("github").unwrap().dark.terminal,
+            ..Default::default()
+        };
+        let family = Family::complete("One mode".into(), [Some(dark), None], &current);
+        family.check()?;
+        assert_eq!(family.dark, dark);
+        assert_eq!(family.light.terminal, current[1].terminal);
+        assert!(!family.has(Layer::Editor) && !family.has(Layer::Ui));
     }
 
     #[test]

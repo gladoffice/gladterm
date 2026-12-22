@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Deze extensie heeft geen bestandspictogramthema.",
   "Choose a valid icon theme: {}": "Kies een geldig pictogramthema: {}",
   "Use a file name ending in {}.": "Gebruik een bestandsnaam die eindigt op {}.",
-  "Enter an absolute file path.": "Voer een absoluut bestandspad in."
+  "Enter an absolute file path.": "Voer een absoluut bestandspad in.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Kies een thema van GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate of JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Dit thema heeft alleen donkere kleuren. De lichte modus behoudt de huidige kleuren.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Dit thema heeft alleen lichte kleuren. De donkere modus behoudt de huidige kleuren.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Deze indeling bevat maar één kleurmodus. GladTerm exporteert de modus die in Instellingen wordt getoond.",
+  "GladTerm found no colors it can use in this file.": "GladTerm heeft in dit bestand geen bruikbare kleuren gevonden."
 }

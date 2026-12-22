@@ -1,8 +1,8 @@
 //! Theme editing shares the Settings draft. Only an explicit export writes outside it.
 use super::*;
 use crate::theme::{
-    exchange,
-    file_icons::{DEFAULT, SUFFIX},
+    exchange::{self, Format, Import},
+    file_icons::DEFAULT,
     library::Family,
 };
 use anyhow::Result;
@@ -338,7 +338,32 @@ fn icon_samples(icons: &Icons, ui: UiColors) -> Div {
         .map(|(name, folder)| icons.draw(Path::new(name), folder, false, light)),
     )
 }
-const ICON_FORMATS: [(&str, &str); 2] = [("GladTerm", SUFFIX), ("VS Code", ".vsix")];
+fn swatches(theme: &Import) -> Div {
+    let modes = theme.modes.into_iter().flatten();
+    row().gap_2().children(modes.map(|parts| {
+        let code = parts.editor.map(|t| {
+            let s = t.syntax;
+            [t.background, t.foreground, s.keyword, s.function, s.string]
+        });
+        let terminal = parts.terminal.map(|t| {
+            let [_, red, green, _, blue, ..] = t.ansi;
+            [t.background, t.foreground, red, green, blue]
+        });
+        let colors = code.or(terminal).into_iter().flatten();
+        div()
+            .flex()
+            .flex_none()
+            .rounded_sm()
+            .overflow_hidden()
+            .children(colors.map(|color| div().size(px(16.)).bg(rgb(color.0))))
+    }))
+}
+fn formats(layer: Option<Layer>, action: Action) -> Vec<Format> {
+    match layer {
+        Some(l) => Format::colors((action == Action::Export).then_some(l)),
+        None => Format::icons(),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -380,6 +405,11 @@ pub(super) struct Dialog {
     included: [bool; 3],
     // The icon themes in the chosen file. The index selects one.
     icons: Vec<Icons>,
+    // The color themes in the file, until the user chooses one.
+    themes: Vec<Import>,
+    // The only mode in the imported file, if it has just one.
+    only_light: Option<bool>,
+    format: usize,
     // The save dialog already asked before returning an existing file.
     confirmed: Option<std::path::PathBuf>,
 }
@@ -439,10 +469,11 @@ impl SettingsWindow {
             self.close_themes(w, cx);
             return;
         }
-        let (name, suffix) = match layer {
-            Some(l) => (p.base(l).name.as_str(), ".gladtheme.json"),
-            None => (p.icon_name(), SUFFIX),
+        let name = match layer {
+            Some(l) => p.base(l).name.as_str(),
+            None => p.icon_name(),
         };
+        let suffix = Format::GladTerm.suffix(layer.is_none());
         let value = match a {
             Action::Rename => name.to_owned(),
             Action::Save => p.library.unique(name),
@@ -478,6 +509,9 @@ impl SettingsWindow {
             import: None,
             included: [false; 3],
             icons: Vec::new(),
+            themes: Vec::new(),
+            only_light: None,
+            format: 0,
             confirmed: None,
         });
         cx.notify();
@@ -530,26 +564,44 @@ impl SettingsWindow {
                                 p.options.select_family(k, &id, &p.library)?;
                             }
                         }
+                        // Show the colors that changed.
+                        if let Some(light) = d.only_light {
+                            p.options.appearance = if light {
+                                Appearance::Light
+                            } else {
+                                Appearance::Dark
+                            };
+                        }
                     } else {
-                        let mut f = Family::read(Path::new(&text))?;
-                        f.name = p.library.unique(&f.name);
+                        if d.themes.is_empty() {
+                            d.themes = exchange::read_colors(Path::new(&text))?;
+                            if d.themes.len() > 1 {
+                                return Ok(false);
+                            }
+                        }
+                        let theme = d.themes.swap_remove(d.index);
+                        d.themes.clear();
+                        d.only_light = match theme.modes {
+                            [Some(_), None] => Some(false),
+                            [None, Some(_)] => Some(true),
+                            _ => None,
+                        };
+                        let name = p.library.unique(&theme.name);
+                        let f = Family::complete(name, theme.modes, &p.options.paint);
                         d.included = Layer::ALL.map(|k| f.has(k));
                         d.import = Some(f);
                         return Ok(false);
                     }
                 }
                 Action::Export | Action::All => {
-                    let name = Path::new(&text)
-                        .file_name()
-                        .and_then(|v| v.to_str())
-                        .unwrap_or_default()
-                        .trim_end_matches(".gladtheme.json");
-                    p.options
-                        .export(name.into(), (a == Action::Export).then_some(l))
-                        .write(
-                            Path::new(&text),
-                            d.confirmed.as_deref() == Some(Path::new(&text)),
-                        )?;
+                    let path = Path::new(&text);
+                    let format = formats(d.layer, a)[d.format];
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    let suffix = format.suffix(false);
+                    let name = name.strip_suffix(suffix).unwrap_or(&name).to_owned();
+                    let family = p.options.export(name, (a == Action::Export).then_some(l));
+                    let replace = d.confirmed.as_deref() == Some(path);
+                    format.write(&family, p.options.is_light(), path, replace)?;
                 }
                 Action::Rename | Action::Delete => {
                     let old = p.options.id(l).to_owned();
@@ -611,7 +663,7 @@ impl SettingsWindow {
         };
         let k = e.keystroke.key.as_str();
         let menu = d.action == Action::Menu;
-        let count = d.icons.len();
+        let count = d.icons.len().max(d.themes.len());
         if d.input.read(cx).composing() {
             return true;
         }
@@ -629,10 +681,25 @@ impl SettingsWindow {
                 self.editor.dialog.as_mut().unwrap().index = (i + if back { n - 1 } else { 1 }) % n;
                 cx.notify();
             }
+            "up" | "down" if matches!(d.action, Action::Export | Action::All) => {
+                let n = formats(d.layer, d.action).len();
+                let next = (d.format + if k == "up" { n - 1 } else { 1 }) % n;
+                self.choose_format(next, cx);
+            }
             _ => return true,
         }
         cx.stop_propagation();
         true
+    }
+    fn choose_format(&mut self, i: usize, cx: &mut Context<Self>) {
+        let d = self.editor.dialog.as_mut().unwrap();
+        let formats = formats(d.layer, d.action);
+        let [old, new] = [d.format, i].map(|i| formats[i].suffix(d.layer.is_none()));
+        d.format = i;
+        let path = d.input.read(cx).text();
+        let path = format!("{}{new}", path.strip_suffix(old).unwrap_or(path));
+        d.input.update(cx, |field, cx| field.set_text(path, cx));
+        cx.notify();
     }
     fn browse_theme(&mut self, cx: &mut Context<Self>) {
         let dialog = self.editor.dialog.as_ref().unwrap();
@@ -710,12 +777,20 @@ impl SettingsWindow {
                 );
             }
         } else {
-            if !d.icons.is_empty() {
-                let list = d.icons.iter().enumerate().map(|(i, icons)| {
+            if !d.icons.is_empty() || !d.themes.is_empty() {
+                let icons = d.icons.iter().map(|icons| {
+                    let name = icons.set().name.clone();
+                    (name, icon_samples(icons, ui))
+                });
+                let themes = d
+                    .themes
+                    .iter()
+                    .map(|theme| (theme.name.clone(), swatches(theme)));
+                let list = icons.chain(themes).enumerate().map(|(i, (name, sample))| {
                     row()
-                        .id(("icon-theme", i))
+                        .id(("import-theme", i))
                         .role(Role::Button)
-                        .aria_label(icons.set().name.clone())
+                        .aria_label(name.clone())
                         .cursor_pointer()
                         .flex_none()
                         .px_2()
@@ -723,14 +798,8 @@ impl SettingsWindow {
                         .rounded_md()
                         .hover(|s| s.bg(rgb(ui.hover)))
                         .when(i == d.index, |s| s.bg(rgb(ui.selected)))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(icons.set().name.clone()),
-                        )
-                        .child(icon_samples(icons, ui))
+                        .child(div().flex_1().min_w_0().truncate().child(name))
+                        .child(sample)
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.editor.dialog.as_mut().unwrap().index = i;
                             cx.notify();
@@ -739,14 +808,16 @@ impl SettingsWindow {
                 card = card
                     .child(
                         div()
-                            .id("icon-themes")
+                            .id("import-themes")
                             .flex()
                             .flex_col()
                             .max_h(px(280.))
                             .overflow_y_scroll()
                             .children(list),
                     )
-                    .child(label(cx, ui, tr("Save to keep the imported icons.")));
+                    .when(!d.icons.is_empty(), |s| {
+                        s.child(label(cx, ui, tr("Save to keep the imported icons.")))
+                    });
             } else if let Some(f) = &d.import {
                 card = card.child(f.name.clone());
                 for l in Layer::ALL {
@@ -759,7 +830,9 @@ impl SettingsWindow {
                         .child(crate::icons::checkbox(d.included[l as usize], ui))
                         .child(tr(l.control().name()))
                         .child(div().flex_1());
-                    for mut parts in [f.light, f.dark] {
+                    let modes = [(true, f.light), (false, f.dark)].into_iter();
+                    let modes = modes.filter(|(light, _)| d.only_light.is_none_or(|o| o == *light));
+                    for (_, mut parts) in modes {
                         for i in [0, 1, 3] {
                             line = line.child(
                                 div()
@@ -774,6 +847,13 @@ impl SettingsWindow {
                         *v = !*v;
                         cx.notify();
                     })));
+                }
+                if let Some(light) = d.only_light {
+                    card = card.child(help_text(cx, ui).child(if light {
+                        tr("This theme has only light colors. Dark mode keeps its current colors.")
+                    } else {
+                        tr("This theme has only dark colors. Light mode keeps its current colors.")
+                    }));
                 }
                 card = card.child(label(cx, ui, tr("Save to keep the imported colors.")));
             } else if a == Action::Delete {
@@ -806,26 +886,28 @@ impl SettingsWindow {
                             }),
                     );
             }
-            if a == Action::Export && d.layer.is_none() {
-                let path = d.input.read(cx).text().to_owned();
-                card = card.child(row().children(ICON_FORMATS.map(|(name, suffix)| {
-                    let input = d.input.clone();
-                    let stem = ICON_FORMATS
-                        .iter()
-                        .find_map(|(_, suffix)| path.strip_suffix(suffix))
-                        .unwrap_or(&path);
-                    let target = format!("{stem}{suffix}");
-                    choice(cx, ui, name, path.ends_with(suffix)).on_click(cx.listener(
-                        move |_, _, _, cx| {
-                            input.update(cx, |f, cx| f.set_text(target.clone(), cx));
-                            cx.notify();
-                        },
-                    ))
-                })));
-            } else if a == Action::Import && d.layer.is_none() && d.icons.is_empty() {
-                card = card.child(help_text(cx, ui).child(tr(
-                    "Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.",
-                )));
+            let formats = formats(d.layer, a);
+            if matches!(a, Action::Export | Action::All) && formats.len() > 1 {
+                let chips = formats.iter().enumerate().map(|(i, format)| {
+                    choice(cx, ui, format.name(), i == d.format)
+                        .on_click(cx.listener(move |s, _, _, cx| s.choose_format(i, cx)))
+                });
+                card = card.child(row().flex_wrap().children(chips));
+                if formats[d.format].single_mode() {
+                    card = card.child(help_text(cx, ui).child(tr(
+                        "This format holds one color mode. GladTerm exports the one shown in Settings.",
+                    )));
+                }
+            } else if a == Action::Import
+                && d.import.is_none()
+                && d.icons.is_empty()
+                && d.themes.is_empty()
+            {
+                card = card.child(help_text(cx, ui).child(if d.layer.is_none() {
+                    tr("Choose a .gladicons file, a VS Code .vsix file or the package.json of an extension folder.")
+                } else {
+                    tr("Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.")
+                }));
             }
             let name = match a {
                 Action::Import => tr("Import"),

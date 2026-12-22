@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Ekstensi ini tidak memiliki tema ikon berkas.",
   "Choose a valid icon theme: {}": "Pilih tema ikon yang valid: {}",
   "Use a file name ending in {}.": "Gunakan nama berkas yang berakhiran {}.",
-  "Enter an absolute file path.": "Masukkan jalur berkas absolut."
+  "Enter an absolute file path.": "Masukkan jalur berkas absolut.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Pilih tema dari GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate, atau JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Tema ini hanya memiliki warna gelap. Mode terang mempertahankan warnanya saat ini.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Tema ini hanya memiliki warna terang. Mode gelap mempertahankan warnanya saat ini.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Format ini hanya memuat satu mode warna. GladTerm mengekspor mode yang ditampilkan di Pengaturan.",
+  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemukan warna yang dapat digunakan dalam berkas ini."
 }

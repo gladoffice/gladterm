@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Ово проширење нема тему икона датотека.",
   "Choose a valid icon theme: {}": "Изаберите исправну тему икона: {}",
   "Use a file name ending in {}.": "Користите име датотеке које се завршава са {}.",
-  "Enter an absolute file path.": "Унесите апсолутну путању до датотеке."
+  "Enter an absolute file path.": "Унесите апсолутну путању до датотеке.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Изаберите тему из апликације GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate или JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Ова тема има само тамне боје. Светли режим задржава тренутне боје.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Ова тема има само светле боје. Тамни режим задржава тренутне боје.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Овај формат садржи само један режим боја. GladTerm извози онај приказан у Подешавањима.",
+  "GladTerm found no colors it can use in this file.": "GladTerm није пронашао у овој датотеци боје које може да употреби."
 }

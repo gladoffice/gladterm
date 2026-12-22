@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Selles laienduses pole failiikoonide teemat.",
   "Choose a valid icon theme: {}": "Vali sobiv ikooniteema: {}",
   "Use a file name ending in {}.": "Kasuta failinime, mis lõpeb laiendiga {}.",
-  "Enter an absolute file path.": "Sisesta absoluutne failitee."
+  "Enter an absolute file path.": "Sisesta absoluutne failitee.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Vali teema, mis on pärit ühest neist: GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate või JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Sellel teemal on ainult tumedad värvid. Hele režiim säilitab praegused värvid.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Sellel teemal on ainult heledad värvid. Tume režiim säilitab praegused värvid.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "See vorming mahutab ainult ühe värvirežiimi. GladTerm ekspordib selle, mis on sätetes kuvatud.",
+  "GladTerm found no colors it can use in this file.": "GladTerm ei leidnud sellest failist ühtegi kasutatavat värvi."
 }

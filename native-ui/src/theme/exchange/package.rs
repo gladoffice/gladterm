@@ -26,7 +26,12 @@ impl Package {
     }
 
     pub fn archive(file: fs::File) -> Result<Self> {
-        Ok(Self::Archive(ZipArchive::new(file)?.into()))
+        let archive = ZipArchive::new(file)?;
+        ensure!(
+            archive.index_for_name("extension/package.json").is_some(),
+            tr("Choose a .vsix file or an extension folder with package.json.")
+        );
+        Ok(Self::Archive(archive.into()))
     }
 
     /// Read a file named relative to another one. Links cannot leave the package.
@@ -68,6 +73,15 @@ impl Package {
         }
         ensure!(bytes.len() as u64 <= FILE_LIMIT, "{name}");
         Ok((name, bytes))
+    }
+
+    /// The name of a file in an unpacked extension.
+    pub fn relative(&self, path: &Path) -> Option<String> {
+        let Self::Folder(root) = self else {
+            return None;
+        };
+        let path = path.canonicalize().ok()?;
+        Some(path.strip_prefix(root).ok()?.to_string_lossy().into_owned())
     }
 
     pub fn json(&self, base: &str, name: &str) -> Result<(String, Value)> {

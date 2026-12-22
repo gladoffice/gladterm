@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Denne udvidelse har intet filikontema.",
   "Choose a valid icon theme: {}": "Vælg et gyldigt ikontema: {}",
   "Use a file name ending in {}.": "Brug et filnavn, der ender på {}.",
-  "Enter an absolute file path.": "Angiv en absolut filsti."
+  "Enter an absolute file path.": "Angiv en absolut filsti.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Vælg et tema fra GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate eller JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Dette tema har kun mørke farver. Lys tilstand beholder sine nuværende farver.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Dette tema har kun lyse farver. Mørk tilstand beholder sine nuværende farver.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Dette format kan kun indeholde én farvetilstand. GladTerm eksporterer den, der vises i Indstillinger.",
+  "GladTerm found no colors it can use in this file.": "GladTerm fandt ingen farver, der kan bruges, i denne fil."
 }

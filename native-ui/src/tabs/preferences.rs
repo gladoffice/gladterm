@@ -1054,7 +1054,8 @@ impl SettingsWindow {
                     p.select_face(Some(Face::ALL[index]), w, cx)
                 });
             } else if index == 7 {
-                self.show_themes(Some(p.layer), w, cx);
+                let layer = p.layer;
+                self.show_themes(Some(layer), w, cx);
             } else if index == 6 {
                 self.open_dropdown(Menu::Theme(Layer::Terminal), w, cx);
             } else if index == 5 {

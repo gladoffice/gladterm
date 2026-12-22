@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "এই এক্সটেনশনে কোনো ফাইল আইকন থিম নেই।",
   "Choose a valid icon theme: {}": "একটি বৈধ আইকন থিম বেছে নিন: {}",
   "Use a file name ending in {}.": "{} দিয়ে শেষ হয় এমন ফাইলের নাম ব্যবহার করুন।",
-  "Enter an absolute file path.": "একটি পরম ফাইল পাথ লিখুন।"
+  "Enter an absolute file path.": "একটি পরম ফাইল পাথ লিখুন।",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate বা JetBrains থেকে একটি থিম বেছে নিন।",
+  "This theme has only dark colors. Light mode keeps its current colors.": "এই থিমে শুধু গাঢ় রং আছে। হালকা মোডে বর্তমান রংই থাকবে।",
+  "This theme has only light colors. Dark mode keeps its current colors.": "এই থিমে শুধু হালকা রং আছে। গাঢ় মোডে বর্তমান রংই থাকবে।",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "এই ফরম্যাটে একটিমাত্র রঙের মোড রাখা যায়। সেটিংসে যেটি দেখানো হচ্ছে, GladTerm সেটিই রপ্তানি করে।",
+  "GladTerm found no colors it can use in this file.": "GladTerm এই ফাইলে ব্যবহার করার মতো কোনো রং পায়নি।"
 }

@@ -229,6 +229,48 @@ def transfer_themes():
         assert json.loads(installed.read_text()) == data
 
 
+def other_apps():
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.write_text('{"language":"en"}')
+    ghostty = Path.home() / "Dracula"
+    iterm = Path.home() / "Dracula.itermcolors"
+    installed = config.parent / "themes/Dracula.gladtheme.json"
+    ansi = ["21222c", "ff5555", "50fa7b", "f1fa8c", "bd93f9", "ff79c6", "8be9fd", "f8f8f2"]
+    lines = [f"palette = {i}=#{color}" for i, color in enumerate(ansi)]
+    ghostty.write_text(
+        "\n".join(["background = 282a36", "foreground = f8f8f2", *lines]) + "\n"
+    )
+    with window(1) as wid:
+        title(wid, "Session 1")
+        settings(wid)
+        keys("alt+8", "Down", "Return", "ctrl+a")
+        paste(str(ghostty))
+        keys("Return")
+        screen().save(ROOT / "native-ui/target/import-ghostty.png")
+        keys("Return")
+        click(840, 193)
+        keys("ctrl+s")
+        title(wid, "Session 1")
+        assert json.loads(config.read_text())["terminal_theme"] == "user:Dracula"
+        saved = json.loads(installed.read_text())
+        assert saved["dark"]["terminal"]["background"] == "#282a36"
+        assert saved["light"]["terminal"]["background"] == "#f8fbff"
+        assert "editor" not in saved["dark"]
+        wait(
+            "imported terminal",
+            lambda: count((40, 42, 54), (120, 200, 810, 620)) > 260000,
+        )
+        settings(wid)
+        keys("alt+7", "Escape", "alt+8", "Down", "Down", "Return")
+        keys("Down", "Down", "Down")  # GladTerm, VS Code, Zed, iTerm2
+        screen().save(ROOT / "native-ui/target/export-iterm2.png")
+        keys("Return")
+        wait("exported iTerm2 colors", iterm.exists)
+        assert "<key>Ansi 15 Color</key>" in iterm.read_text()
+        keys("Escape")
+        title(wid, "Session 1")
+
+
 def manage_theme():
     config = Path.home() / ".config/gladterm/settings.json"
     config.write_text('{"language":"en"}')
@@ -270,5 +312,6 @@ if __name__ == "__main__":
         exercise(api)
         switch_presets()
         transfer_themes()
+        other_apps()
         manage_theme()
     print("Saved and unsaved schemes, custom colors, Cancel and reattach passed.")

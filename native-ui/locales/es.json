@@ -1393,5 +1393,10 @@
   "This extension has no file icon theme.": "Esta extensión no tiene ningún tema de iconos de archivos.",
   "Choose a valid icon theme: {}": "Elige un tema de iconos válido: {}",
   "Use a file name ending in {}.": "Usa un nombre de archivo que termine en {}.",
-  "Enter an absolute file path.": "Introduce una ruta de archivo absoluta."
+  "Enter an absolute file path.": "Introduce una ruta de archivo absoluta.",
+  "Choose a theme from GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate or JetBrains.": "Elige un tema de GladTerm, VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate o JetBrains.",
+  "This theme has only dark colors. Light mode keeps its current colors.": "Este tema solo tiene colores oscuros. El modo claro conserva sus colores actuales.",
+  "This theme has only light colors. Dark mode keeps its current colors.": "Este tema solo tiene colores claros. El modo oscuro conserva sus colores actuales.",
+  "This format holds one color mode. GladTerm exports the one shown in Settings.": "Este formato solo admite un modo de color. GladTerm exporta el que se muestra en Ajustes.",
+  "GladTerm found no colors it can use in this file.": "GladTerm no ha encontrado en este archivo colores que pueda usar."
 }

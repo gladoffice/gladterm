@@ -1,6 +1,7 @@
 """Drive nested PTYs and restore the split layout under X11."""
 
 import os
+import signal
 import subprocess as sp
 import unittest
 from contextlib import chdir, closing
@@ -9,6 +10,7 @@ from time import sleep
 
 import classic
 from builtin_views import file_row, src_folder
+from closing import review_ready
 from crash import serve, shell, window
 from editor import check_draft, keys
 from flow import (
@@ -180,6 +182,24 @@ class Panes(unittest.TestCase):
             x("windowfocus", child)
             title(child, "Session 1")
             palette(child, "tab.last", "Session 3")
+
+    def test_click_a_terminal_covered_by_a_drop_before_the_next_repaint(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            self.two_windows(wid)
+            x("mousemove", 913, 26, "mousedown", 1, "sleep", 0.1)
+            x("mousemove", 370, 340, "sleep", 0.3)
+            # Queue the drop and the click so no frame is painted between them.
+            app = int(x("getwindowpid", wid))
+            os.kill(app, signal.SIGSTOP)
+            try:
+                x("mouseup", 1, "mousemove", 300, 400, "click", 1, "click", 4)
+            finally:
+                os.kill(app, signal.SIGCONT)
+            x("windowfocus", wid)
+            title(wid, "Session 2")
+            send("echo $((6*7))")
+            wait("usable terminal", lambda: "\n42\n" in self.output(2))
 
     def test_stack_shells_from_two_windows_and_return_one(self):
         with window(1) as wid:
@@ -379,6 +399,7 @@ class Panes(unittest.TestCase):
             x("windowraise", wid, "windowfocus", wid)
             close_window(wid)
             title(wid, "Close window")
+            wait("close choices", review_ready)
             keys("Left", "Return")  # End sessions in the original window.
             wait("only child open", lambda: visible_windows(child) == [child])
             x("windowfocus", child)

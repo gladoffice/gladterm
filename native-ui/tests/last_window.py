@@ -4,7 +4,7 @@ import os
 import subprocess as sp
 from pathlib import Path
 
-from closing import click_end
+from closing import click_end, review_ready
 from crash import shell, window
 from editor import keys
 from flow import CLI, capture, click, title, wait, x
@@ -69,6 +69,7 @@ def exercise(api):
         wait("one detached session", lambda: sessions() == {1: True, 2: False})
         close_window(wid)
         title(wid, "Close window")
+        wait("close choices", review_ready)
         capture("review-close")
         click(600, 239)  # Show sessions
         title(wid, "Sessions")
@@ -82,6 +83,7 @@ def exercise(api):
         wait("detached again", lambda: not sessions()[2])
         close_window(wid)
         title(wid, "Close window")
+        wait("close choices", review_ready)
         keys("Tab", "Tab", "space", "Left", "Left", "Left", "Return")
         wait("only tab ended", lambda: sessions() == {2: False})
 
@@ -93,6 +95,7 @@ def exercise(api):
         wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
         close_window(wid)
         title(wid, "Close window")
+        wait("close choices", review_ready)
         capture("review-empty")
         keys("Left", "Return")
         wait("ended background session", lambda: not sessions())

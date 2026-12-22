@@ -6,7 +6,7 @@ from pathlib import Path
 
 from crash import serve, shell, window
 from editor import keys
-from flow import CLI, click, return_to_main, screen, title, wait, x
+from flow import CLI, click, count, return_to_main, screen, title, wait, x
 from sessions import close_window
 from workspace import palette, send
 
@@ -16,6 +16,11 @@ from tests.test_daemon import visible
 def warning_visible():
     pixels = screen().crop((210, 235, 730, 575)).getcolors(180000)
     return sum(n for n, (r, g, b) in pixels if r > 215 and r - b > 65 and g > 155) > 20
+
+
+def review_ready():
+    # Choices replace the foreground check. Input before that is lost.
+    return count((102, 204, 255), (390, 300, 750, 800)) > 2000
 
 
 def click_end():
@@ -155,6 +160,7 @@ def exercise(api):
         assert sessions() == {1: True, 2: False}
         close_window(wid)
         title(wid, "Close window")
+        wait("close choices", review_ready)
         keys("Tab", "Tab", "space", "shift+Tab", "shift+Tab", "Return")
         wait("window released", lambda: sessions() == {1: False, 2: False})
         assert saved()["close_window"] == "keep"

@@ -781,7 +781,12 @@ impl Client {
         self.frame.offset == 0 && !modifiers.shift && !self.view.watching()
     }
 
+    // A drop from another window can hide this grid before its window repaints.
+    // Until then the old frame still sends mouse events here, so ignore them.
     fn down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.area.is_none() {
+            return;
+        }
         if matches!(self.mode, Mode::Paused) {
             self.show_grid(window, cx);
             return;
@@ -863,6 +868,9 @@ impl Client {
     }
 
     fn up(&mut self, e: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.area.is_none() {
+            return;
+        }
         if let Some(button) = mouse::button(e.button)
             && let Some(i) = self.grid.buttons.iter().position(|&b| b == button)
         {
@@ -892,7 +900,7 @@ impl Client {
     }
 
     fn motion(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active {
+        if !self.active || self.area.is_none() {
             return;
         }
         let point = self.cell(e.position);
@@ -929,7 +937,7 @@ impl Client {
 
     fn wheel(&mut self, e: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let frame = &self.frame;
-        if !self.accepts_grid_input() {
+        if self.area.is_none() || !self.accepts_grid_input() {
             return;
         }
         if self.grid.drag.is_some() {

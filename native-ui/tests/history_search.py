@@ -6,7 +6,7 @@ from pathlib import Path
 
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import paste, title, wait, x
+from flow import capture, paste, title, wait, x
 
 
 def transcript(path, *rows):
@@ -31,8 +31,20 @@ def exercise():
     follow_up = "继续检查进度"
     answer = "A separate project\n窗口缩放 regression resolved"
     claude = home / ".claude/projects/demo/session.jsonl"
+    filler = [
+        {
+            "type": "user",
+            "cwd": str(project),
+            "sessionId": "demo-session",
+            "timestamp": f"2026-01-03T11:{n // 60:02}:{n % 60:02}Z",
+            "message": {"role": "user", "content": f"Filler message {n}"},
+        }
+        for n in range(300)
+    ]
+    first, last = (row["message"]["content"] for row in (filler[0], filler[-1]))
     transcript(
         claude,
+        *filler[:150],
         {
             "type": "user",
             "cwd": str(project),
@@ -56,6 +68,7 @@ def exercise():
             "cwd": str(project),
             "message": {"content": [{"type": "thinking", "thinking": "窗口缩放"}]},
         },
+        *filler[150:],
     )
     os.utime(claude, (1, 1))
     transcript(
@@ -84,6 +97,14 @@ def exercise():
             copied_result(prompt.replace("\n", " "))
             keys("Return")
             copied_result(prompt)
+            capture("conversation")
+            # The rest of the session is on the same page.
+            keys("Down")
+            copied_result(follow_up)
+            keys("End", "Down")
+            copied_result(last)
+            keys("Home", "Up")
+            copied_result(first)
             keys("Escape", "alt+a")
             copied_result(answer.replace("\n", " "))
             keys("Return")

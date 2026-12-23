@@ -94,30 +94,18 @@ def exercise(conn, sid, gui, daemon):
     x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
     x("sleep", "0.2", "mousemove", "95", "91", "click", "1")
     until(lambda: clipboard() == copied)
-    # Hold the reply while the next keys arrive. Enter must wait until this test
-    # daemon accepts the guarded paste and disappear if it refuses. F6 changes
-    # the view and never follows a paste.
-    for stale in (False, True):
-        daemon.send_signal(signal.SIGSTOP)
-        try:
-            if stale:
-                # The ordered scroll will invalidate the visible sequence
-                # before the daemon considers the queued paste.
-                x("key", "shift+Page_Up")
-            if stale:
-                x("key", "ctrl+shift+v")
-            else:
-                x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
-                x("sleep", "0.2", "mousemove", "129", "144", "click", "1")
-            until(lambda: not terminal_active())
-            x("key", "Return", "F6")
-        finally:
-            daemon.send_signal(signal.SIGCONT)
-        until(terminal_active)
-    until(lambda: frame()["offset"] > 0)
-    x("key", "Return")  # Rejection keeps terminal input paused until a click.
-    x("mousemove", "400", "104", "click", "1", "key", "shift+Page_Down")
+    # A paste and the keys after it arrive in order, even if the service is slow
+    # and the view scrolled since. Input returns to the latest output.
+    daemon.send_signal(signal.SIGSTOP)
+    try:
+        x("key", "shift+Page_Up")
+        x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
+        x("sleep", "0.2", "mousemove", "129", "144", "click", "1")
+        x("key", "Return")
+    finally:
+        daemon.send_signal(signal.SIGCONT)
     until(aligned)
+    assert terminal_active()
     sp.run(["xclip", "-selection", "clipboard"], input=b"X\x1b[201~", check=True)
     x("key", "ctrl+shift+v")
     x("key", "a", "Up", "ctrl+Right", "Return", "ctrl+c", "BackSpace", "alt+x")

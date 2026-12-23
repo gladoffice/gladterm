@@ -204,6 +204,9 @@ impl Edit {
                         let language = matches[index];
                         div()
                             .id(("language", index))
+                            .role(gpui::Role::ListBoxOption)
+                            .aria_label(label(language))
+                            .aria_selected(index == cursor)
                             .h(px(27.))
                             .px_2()
                             .flex()

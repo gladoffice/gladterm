@@ -351,6 +351,8 @@ impl Render for PluginView {
                     .child(
                         div()
                             .id("reload-view")
+                            .role(gpui::Role::Button)
+                            .aria_label("Reload")
                             .px_3()
                             .py_1()
                             .rounded_md()

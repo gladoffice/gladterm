@@ -109,6 +109,13 @@ impl Views {
         let item = entry.clone();
         div()
             .id(("entry", index))
+            .role(gpui::Role::TreeItem)
+            .aria_label(filename(&entry.path))
+            .aria_level(self.tree[index].0 + 1)
+            .aria_selected(selected)
+            .when(entry.is_dir, |r| {
+                r.aria_expanded(self.dirs.contains_key(&entry.path))
+            })
             .map(|r| {
                 let items = self.multi.batch(entry);
                 let label = if items.len() > 1 {

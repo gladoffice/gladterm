@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Avab uue kaardi. Adapterid töötavad sinu õigustega; käivita ainult usaldusväärseid adaptereid.",
   "Orchid": "Orhidee",
   "Original prompt": "Algne viip",
+  "Password": "Parool",
   "Out-of-order Codex turn. Check the original terminal.": "Codexi voor saabus vales järjekorras. Kontrolli algset terminali.",
   "Output changed. Select the text again.": "Väljund on muutunud. Vali tekst uuesti.",
   "Output changed. Take the screenshot again.": "Väljund muutus. Tehke kuvatõmmis uuesti.",

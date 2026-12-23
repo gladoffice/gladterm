@@ -1067,6 +1067,12 @@ impl Render for Draft {
                     }
                 },
             ))
+            .when(window.is_a11y_active(), |s| {
+                let caret = Some(buf.head);
+                let text = crate::speech::Text::field(buf.text.input(), caret, buf.selection());
+                s.a11y_synthetic_children(move |tree| text.expose(tree))
+                    .when_some(editor, |s, c| s.aria_placeholder(c.placeholder.clone()))
+            })
             .track_focus(&self.focus)
             .track_scroll(&self.scroll)
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())

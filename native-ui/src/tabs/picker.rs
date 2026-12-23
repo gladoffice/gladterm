@@ -77,6 +77,9 @@ impl Picker {
             rows = rows.child(
                 div()
                     .id(("adapter", i))
+                    .role(gpui::Role::ListBoxOption)
+                    .aria_label(name.clone())
+                    .aria_selected(i == self.cursor)
                     .px_3()
                     .py_2()
                     .rounded_md()

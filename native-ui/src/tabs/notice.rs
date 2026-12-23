@@ -1,6 +1,7 @@
 //! Results of tools that belong to the window, such as a saved picture. A
 //! notice never takes keyboard focus.
 use super::{Action, Tabs, board::Message};
+use crate::speech::Spoken;
 use crate::{
     button::button,
     context_menu::popup,
@@ -11,8 +12,8 @@ use crate::{
 };
 use gladterm_control::commands::notification::Urgency;
 use gpui::{
-    ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, div, prelude::*, px,
-    relative, rgb,
+    ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, accesskit::Live, div,
+    prelude::*, px, relative, rgb,
 };
 use std::{path::PathBuf, time::Duration};
 
@@ -294,7 +295,6 @@ impl Tabs {
         popup(cx)
             .id("window-notice")
             .role(Role::Status)
-            .aria_label(label)
             .occlude()
             .absolute()
             .top(px(crate::BAR + 8.))
@@ -310,6 +310,9 @@ impl Tabs {
                     .children(swatch)
                     .child(
                         div()
+                            .id("notice-text")
+                            .spoken(label)
+                            .announced(Live::Polite)
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal()

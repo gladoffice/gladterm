@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Avaa uuden välilehden. Sovittimet toimivat käyttöoikeuksillasi, joten suorita vain sellaisia, joihin luotat.",
   "Orchid": "Orkidea",
   "Original prompt": "Alkuperäinen kehote",
+  "Password": "Salasana",
   "Out-of-order Codex turn. Check the original terminal.": "Codexin vastausvuorot saapuivat väärässä järjestyksessä. Tarkista alkuperäinen pääte.",
   "Output changed. Select the text again.": "Tuloste on muuttunut. Valitse teksti uudelleen.",
   "Output changed. Take the screenshot again.": "Tuloste muuttui. Ota kuvakaappaus uudelleen.",

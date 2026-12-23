@@ -300,6 +300,11 @@ impl Draft {
             panel = panel.child(
                 div()
                     .id(("suggestion", i))
+                    .role(gpui::Role::ListBoxOption)
+                    .aria_label(format!("{label} {detail}"))
+                    .aria_selected(selected)
+                    .aria_position_in_set(i)
+                    .aria_size_of_set(count)
                     .flex()
                     .items_center()
                     .gap_3()

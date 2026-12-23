@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Atver jaunu cilni. Palaidiet tikai adapterus, kuriem uzticat savas lietotāja tiesības.",
   "Orchid": "Orhideja",
   "Original prompt": "Sākotnējā uzvedne",
+  "Password": "Parole",
   "Out-of-order Codex turn. Check the original terminal.": "Codex atbildes cikls saņemts nepareizā secībā. Pārbaudiet sākotnējo termināli.",
   "Output changed. Select the text again.": "Izvade ir mainījusies. Atlasiet tekstu vēlreiz.",
   "Output changed. Take the screenshot again.": "Izvade mainījās. Uzņemiet ekrānuzņēmumu vēlreiz.",

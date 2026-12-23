@@ -127,7 +127,7 @@ impl Grid {
         }
     }
 
-    pub(super) fn range(&self, frame: &Frame, row: usize) -> Range<usize> {
+    pub(crate) fn range(&self, frame: &Frame, row: usize) -> Range<usize> {
         let Some(span) = self.selection else {
             return 0..0;
         };

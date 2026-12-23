@@ -150,6 +150,8 @@ impl Views {
             bar = bar.child(
                 div()
                     .id("git-commit")
+                    .role(gpui::Role::Button)
+                    .aria_label(format!("{} · {id}", tr("Copy")))
                     .flex_none()
                     .px_1()
                     .tooltip(tip(format!("{}  ·  {}", tr("Copy"), id)))
@@ -371,6 +373,10 @@ impl Views {
             .to_owned();
         div()
             .id(("git-history", index))
+            .role(gpui::Role::ListItem)
+            .aria_label(row.text.clone())
+            .aria_description(row.metadata.clone())
+            .aria_selected(self.git_panel.selected.as_ref() == Some(&commit))
             .flex()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -498,6 +504,9 @@ impl Views {
     ) -> Stateful<Div> {
         div()
             .id("git-files")
+            .role(gpui::Role::Button)
+            .aria_label(tr("File changes"))
+            .aria_expanded(self.git_panel.files)
             .cursor_pointer()
             .text_color(rgb(ui.link))
             .hover(move |s| s.bg(rgb(ui.hover)))
@@ -554,6 +563,8 @@ impl Views {
             content = content.child(
                 div()
                     .id(("git-file", line))
+                    .role(gpui::Role::ListItem)
+                    .aria_label(format!("{} {}", change.status, change.path))
                     .flex()
                     .items_center()
                     .gap_2()

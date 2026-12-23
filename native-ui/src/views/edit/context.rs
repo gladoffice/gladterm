@@ -52,7 +52,7 @@ impl Edit {
             .on_mouse_down(MouseButton::Right, cx.listener(Views::open_edit_menu))
             .child(code.clone())
             .when_some(self.menu.as_ref(), |area, menu| {
-                area.child(menu.render(cx, Views::edit_command))
+                area.child(menu.render_focused(Some(&code.read(cx).focus), cx, Views::edit_command))
             })
     }
 }

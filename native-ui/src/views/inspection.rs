@@ -81,6 +81,8 @@ impl Inspection {
                                     let row = entries[i].clone();
                                     div()
                                         .id(("entry", i))
+                                        .role(gpui::Role::ListItem)
+                                        .aria_label(row.clone())
                                         .px_2()
                                         .py_1()
                                         .truncate()
@@ -159,6 +161,8 @@ fn page_number(
     let Some(field) = &viewport.page_field else {
         return div()
             .id("pdf-page")
+            .role(gpui::Role::Button)
+            .aria_label(msg("Page {} of {}", &[&page, &total]))
             .cursor_text()
             .rounded_sm()
             .hover(move |d| d.bg(rgb(ui.hover)))

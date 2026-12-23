@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Ανοίγει νέα καρτέλα. Οι προσαρμογείς εκτελούνται με τα δικαιώματά σας, γι’ αυτό εκτελείτε μόνο όσους εμπιστεύεστε.",
   "Orchid": "Ορχιδέα",
   "Original prompt": "Αρχική προτροπή",
+  "Password": "Κωδικός πρόσβασης",
   "Out-of-order Codex turn. Check the original terminal.": "Γύρος Codex εκτός σειράς. Ελέγξτε το αρχικό τερματικό.",
   "Output changed. Select the text again.": "Η έξοδος άλλαξε. Επιλέξτε ξανά το κείμενο.",
   "Output changed. Take the screenshot again.": "Η έξοδος άλλαξε. Τραβήξτε ξανά το στιγμιότυπο οθόνης.",

@@ -444,6 +444,17 @@ print(repr(result))
 """)
         self.wait_for(r"b'\x1b[3;17R\x1b[8;8;80t'", exited=True)
 
+    def test_frame_tells_when_the_terminal_reads_a_line_without_echo(self):
+        self.spawn(
+            "import getpass; input('name '); getpass.getpass('secret '); input('done ')"
+        )
+        self.assertNotIn("hidden_input", self.wait_for("name")["modes"])
+        self.rpc("claim", id=self.sid)
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertIn("hidden_input", self.wait_for("secret")["modes"])
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertNotIn("hidden_input", self.wait_for("done")["modes"])
+
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""
 import os

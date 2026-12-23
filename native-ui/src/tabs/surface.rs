@@ -77,6 +77,7 @@ impl Client {
             self.ime_check = None;
             self.menu = None;
             self.handoff = None;
+            self.speech = None;
             cx.notify();
         }
     }
@@ -663,6 +664,8 @@ impl Render for Tabs {
             root = root.child(
                 rect.element()
                     .id(("divider", i))
+                    .role(gpui::Role::Splitter)
+                    .aria_label(tr("Resize"))
                     .bg(rgb(theme.divider().0))
                     .tooltip(tip(hint))
                     .flex()

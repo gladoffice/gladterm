@@ -1,0 +1,265 @@
+"""Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
+
+import sys
+from contextlib import contextmanager
+from time import monotonic, sleep
+
+import gi
+from accessibility import accessibility_bus, descendants
+from chat_links import CLI
+from crash import serve, shell, window
+from flow import wait, x
+from hosts import local_service
+from workspace import send
+
+from tests.test_acp import RPC
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, GLib
+
+SECRET = "hunter2"
+REPLY = [f"word{i} " for i in range(40)]
+AGENT = (
+    RPC
+    + f"""
+import time
+send(id=read()["id"], result={{"sessionId": "active"}})
+turn = read()
+for text in {REPLY!r}:
+    send(method="session/update", params={{"sessionId": "active", "update": {{
+        "sessionUpdate": "agent_message_chunk",
+        "content": {{"type": "text", "text": text}}
+    }}}})
+    time.sleep(0.05)
+send(id=9, method="session/request_permission", params={{"sessionId": "active",
+    "toolCall": {{"toolCallId": "t", "rawInput": {{"command": "make check"}}}},
+    "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
+        {{"optionId": "r", "name": "Reject", "kind": "reject_once"}}]}})
+assert read()["result"]["outcome"]["optionId"] == "r"
+send(id=turn["id"], result={{"stopReason": "end_turn"}})
+read()
+"""
+)
+
+
+@contextmanager
+def recording(*kinds):
+    """Collect the events a screen reader would get."""
+    events = []
+
+    def heard(event):
+        value = event.any_data
+        events.append((event.type, value if isinstance(value, str) else ""))
+
+    listener = Atspi.EventListener.new(heard)
+    for kind in kinds:
+        listener.register(kind)
+    try:
+        yield events
+    finally:
+        for kind in kinds:
+            listener.deregister(kind)
+
+
+def drain():
+    while GLib.MainContext.default().iteration(False):
+        pass
+
+
+def nodes():
+    drain()
+    # A repaint can remove a node while this reads it.
+    try:
+        return list(descendants(Atspi.get_desktop(0)))
+    except GLib.Error:
+        return []
+
+
+def find(role, name=None):
+    for node in nodes():
+        try:
+            if node.get_role() == role and name in (None, node.get_name()):
+                return node
+        except GLib.Error:
+            pass
+    return None
+
+
+def text(node):
+    try:
+        node.clear_cache()
+        return Atspi.Text.get_text(node, 0, -1)
+    except GLib.Error:
+        return ""
+
+
+def terminal():
+    return find(Atspi.Role.TERMINAL)
+
+
+def everything():
+    """Every name and text in the tree."""
+    found = []
+    for node in nodes():
+        try:
+            found.append(node.get_name() or "")
+            if node.get_role() in (Atspi.Role.TERMINAL, Atspi.Role.ENTRY):
+                found.append(text(node))
+        except GLib.Error:
+            pass
+    return "\n".join(found)
+
+
+def settled(seconds=0.5):
+    """Let the window and the event queue calm down."""
+    end = monotonic() + seconds
+    while monotonic() < end:
+        drain()
+        sleep(0.02)
+
+
+def terminals():
+    node = wait("terminal node", terminal)
+    assert node.get_name() == "PTY 1"
+    assert node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    wait("prompt", lambda: text(node).endswith("$ "))
+    x("type", "echo a中文b")
+    wait("typed line", lambda: text(node).endswith("$ echo a中文b"))
+    end = Atspi.Text.get_character_count(node)
+    wait("caret at the end", lambda: Atspi.Text.get_caret_offset(node) == end)
+    x("key", "Left")
+    wait("caret moved", lambda: Atspi.Text.get_caret_offset(node) == end - 1)
+    line = Atspi.Text.get_string_at_offset(node, end - 2, Atspi.TextGranularity.LINE)
+    assert line.content == "$ echo a中文b", line.content
+    word = Atspi.Text.get_string_at_offset(node, end - 2, Atspi.TextGranularity.WORD)
+    assert word.content.strip() == "a中文b", word.content
+    # The box of the character lies in the terminal, for magnifiers.
+    box = Atspi.Text.get_character_extents(node, end - 3, Atspi.CoordType.WINDOW)
+    assert box.width > 0 and box.height > 0 and box.y > 40, vars(box)
+
+    with recording("object:text-changed:insert") as events:
+        x("key", "Return")
+        wait("output", lambda: text(node).endswith("\na中文b\n$ "))
+        settled()
+        assert "".join(value for _, value in events).strip() == "a中文b\n$", events
+
+    # Triple-click the first row.
+    box = Atspi.Text.get_character_extents(node, 3, Atspi.CoordType.SCREEN)
+    x("mousemove", box.x + 2, box.y + 5, "click", "--repeat", "3", "--delay", "60", "1")
+    wait("one selection", lambda: Atspi.Text.get_n_selections(node) == 1)
+    chosen = Atspi.Text.get_selection(node, 0)
+    assert text(node)[chosen.start_offset : chosen.end_offset].startswith("$ echo a中")
+
+    # Rows that scroll in are inserted once, without the rows above them.
+    send("seq 1 100")
+    wait("long output", lambda: "\n100\n$ " in text(node))
+    settled()
+    with recording("object:text-changed:insert") as events:
+        send("seq 201 205")
+        wait("scrolled output", lambda: "\n205\n$ " in text(node))
+        settled()
+        inserted = "".join(value for _, value in events)
+        assert "205" in inserted and "\n99\n" not in inserted, events
+
+    # A flood neither blocks the window nor reaches the reader whole.
+    with recording("object:text-changed:insert") as events:
+        send("seq 1 400000; echo done")
+        wait("end of the flood", lambda: "\ndone\n$ " in text(node), timeout=40)
+        settled()
+        size = sum(len(value) for _, value in events)
+        assert size < 4000, size
+
+
+def hidden_input():
+    with recording("object:text-changed", "object:announcement") as events:
+        x("type", "read -sp Secret: word; echo ${#word}")
+        settled()
+        events.clear()
+        x("key", "Return")
+        field = wait(
+            "password field", lambda: find(Atspi.Role.PASSWORD_TEXT, "Password")
+        )
+        assert field.get_state_set().contains(Atspi.StateType.FOCUSED)
+        assert terminal() is None
+        x("type", SECRET)
+        settled(1.5)
+        assert find(Atspi.Role.PASSWORD_TEXT)
+        shown = everything()
+        assert "Secret:" not in shown and SECRET not in shown, shown
+        x("key", "Return")
+        node = wait("terminal again", terminal)
+        wait("length", lambda: f"{len(SECRET)}\n$ " in text(node))
+        settled()
+        assert not any(SECRET in value for _, value in events), events
+
+
+def hidden_tab():
+    send("echo only-in-tab-one")
+    node = terminal()
+    wait("marker", lambda: "\nonly-in-tab-one\n" in text(node))
+    x("key", "ctrl+shift+t")
+    wait("second terminal", lambda: find(Atspi.Role.TERMINAL, "PTY 2"))
+    settled()
+    assert "only-in-tab-one" not in everything()
+
+
+def chat():
+    entry = wait("composer", lambda: find(Atspi.Role.ENTRY), timeout=50)
+    wait("Chat ready", lambda: find(Atspi.Role.BUTTON, "Send"), timeout=50)
+    settled(1)
+    x("type", "first line")
+    x("key", "shift+Return")
+    x("type", "second 中")
+    wait("draft", lambda: text(entry) == "first line\nsecond 中")
+    assert Atspi.Text.get_caret_offset(entry) == len("first line\nsecond 中")
+    x("key", "shift+Left")
+    wait("selected", lambda: Atspi.Text.get_n_selections(entry) == 1)
+    x("key", "End")
+    with recording("object:announcement") as events:
+        x("key", "Return")
+        card = wait(
+            "permission card",
+            lambda: find(Atspi.Role.ALERT, "Tool permission requested"),
+            timeout=30,
+        )
+        names = [node.get_name() for node in descendants(card)]
+        assert "Reject" in names and any("make check" in n for n in names), names
+        settled()
+        said = [value for _, value in events]
+        assert said.count("Tool permission requested") == 1, said
+        # Each token arrives in the tree. The reader hears none of them.
+        assert not any("word1 " in value for value in said[:-1]), said
+        reject = next(n for n in descendants(card) if n.get_name() == "Reject")
+        reject.do_action(0)
+        wait("finished", lambda: any("word39" in value for _, value in events))
+        settled()
+        replies = [value for _, value in events if "word1 " in value]
+        assert len(replies) == 1, replies
+        assert replies[0].split(": ")[1].startswith("word0 word1 "), replies
+    speaker = replies[0].split(": ")[0]
+    wait("speaker", lambda: find(Atspi.Role.HEADING, speaker))
+    wait("own message", lambda: find(Atspi.Role.HEADING, "You"))
+    log = wait("conversation", lambda: find(Atspi.Role.LOG, "Chat"))
+    rows = [n.get_name() for n in descendants(log) if n.get_role_name() == "label"]
+    assert any(row.startswith("word0 word1") for row in rows), rows
+
+
+if __name__ == "__main__":
+    bus = accessibility_bus()
+    Atspi.init()
+    try:
+        if "--chat" in sys.argv:
+            cli = [CLI[0], "run", "python3", "--acp", "--", "-c", AGENT]
+            with local_service(), window(cli=cli):
+                chat()
+        else:
+            with serve() as (_, api):
+                shell(api)
+                with window(1):
+                    terminals()
+                    hidden_input()
+                    hidden_tab()
+    finally:
+        Atspi.exit()
+        bus.down()
+    print("Terminal text, hidden input and Chat through AT-SPI passed.")

@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "將在新標籤頁中開啟。介面卡擁有你的全部許可權，請僅執行可信的介面卡。",
   "Orchid": "蘭花",
   "Original prompt": "原始輸入",
+  "Password": "密碼",
   "Out-of-order Codex turn. Check the original terminal.": "Codex對話輪次錯亂。請檢視原終端。",
   "Output changed. Select the text again.": "輸出已變化。請重新選擇文本。",
   "Output changed. Take the screenshot again.": "輸出已變化，請重新截圖。",

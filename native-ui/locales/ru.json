@@ -855,6 +855,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Откроется новая вкладка. Запускайте со своими правами только доверенные адаптеры.",
   "Orchid": "Орхидея",
   "Original prompt": "Исходный запрос",
+  "Password": "Пароль",
   "Out-of-order Codex turn. Check the original terminal.": "Нарушена очерёдность ходов Codex. Проверьте исходный терминал.",
   "Output changed. Select the text again.": "Вывод изменился. Выделите текст заново.",
   "Output changed. Take the screenshot again.": "Вывод изменился. Сделайте снимок экрана заново.",

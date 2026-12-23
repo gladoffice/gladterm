@@ -805,13 +805,27 @@ impl Session {
         {
             return Ok(Some(frame));
         }
-        let frame = Rc::new(
-            self.screen
-                .borrow_mut()
-                .frame(seq, self.exit.borrow().clone())?,
-        );
+        let mut frame = self
+            .screen
+            .borrow_mut()
+            .frame(seq, self.exit.borrow().clone())?;
+        if self.hides_input() {
+            frame.modes.push("hidden_input");
+        }
+        let frame = Rc::new(frame);
         self.latest.replace(Rc::downgrade(&frame));
         Ok(Some(frame))
+    }
+
+    /// Whether the terminal reads a whole line without echo, as for a password.
+    /// Shells and full-screen programs read single keys instead.
+    fn hides_input(&self) -> bool {
+        use termios::LocalModes;
+        self.master()
+            .and_then(|pty| Ok(termios::tcgetattr(pty.get_ref())?))
+            .is_ok_and(|tty| {
+                (tty.local_modes & (LocalModes::ICANON | LocalModes::ECHO)) == LocalModes::ICANON
+            })
     }
 
     // A shell can own the foreground while a background job or script is running.

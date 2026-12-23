@@ -6,7 +6,7 @@ from automation import APP
 from chat_links import agent
 from crash import window
 from editor import clipboard, keys
-from flow import ROOT, chat_active, click, drag, screen, wait
+from flow import ROOT, chat_active, click, drag, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -59,6 +59,13 @@ def exercise():
         )
         click(end + 15, first - 7)
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
+        # Shift+click selects from the last click, and opens no link.
+        click(29, first - 7)
+        x("keydown", "shift")
+        click(910, last - 7)
+        x("keyup", "shift")
+        keys("ctrl+c")
+        wait("copy between two clicks", lambda: clipboard() == body)
         if os.getenv("GLADTERM_CAPTURE"):
             image.save(ROOT / "native-ui/target/chat-table-acp.png")
     except Exception:

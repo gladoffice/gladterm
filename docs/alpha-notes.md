@@ -48,7 +48,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Find in conversation.** It replaces **Find replies** and also covers your own messages. Press **Ctrl+Shift+F** in Chat to open it in **AI conversations**. For Claude Code and Codex on this computer, it searches the whole session that the CLI saved. ACP agents and sessions over SSH have only the [messages that Chat still holds](agents.md#long-conversations-and-search).
 - **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. Select several messages with **Ctrl+click** or **Shift+click** to copy them together. The page shows the project, activity times, Git branch and model where the CLI recorded them. The separate sessions of Codex subagents no longer appear in the results. See [Search saved messages](agents.md#search-saved-claude-code-and-codex-messages).
 - Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
-- Copying text from several messages starts each one with its speaker.
+- **Shift+click** selects from the last click to the pointer. A selection stays while a reply grows below it. Copying text from several messages starts each one with its speaker.
 
 ### Files and Editor
 

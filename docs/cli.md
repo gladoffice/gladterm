@@ -45,7 +45,47 @@ compinit
 
 For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. The installer leaves these files alone.
 
-Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
+Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. `gladterm pane` and the other groups complete their commands, options and choices in the same way. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
+
+## Commands for the whole window
+
+Everything you can do in the window is meant to have a command of the form `gladterm GROUP COMMAND`. `gladterm --help` lists the groups, `gladterm GROUP --help` the commands of one group, and `gladterm GROUP COMMAND --help` the arguments, JSON fields and exit codes. The [reference](commands.md) has all of them on one page. The older `gladterm cli` commands below keep working with the same output.
+
+```sh
+gladterm terminal list
+gladterm pane list --json
+gladterm permission list
+```
+
+- **Targets.** A command that works on a tab, pane or terminal takes `--current`, `--pane N`, `--session N` or `--tab N`. In a GladTerm terminal the default is that terminal. Elsewhere it is the active pane. `--window N` chooses a window.
+- **Focus.** Commands leave your keyboard focus and the visible tab alone. `--focus` also selects the result.
+- **Output.** People get text or a table. `--json` prints one JSON value with the documented fields, and commands that follow something print one JSON value per line. With `--json` an error is `{"error":TEXT,"code":NAME}` on standard error.
+- **Exit codes.** 0 done, 1 failed, 2 time limit passed, 3 no such target, 4 result unknown, 5 not allowed, 6 wrong usage. After 4, check the state first. The command may have run.
+
+`GLADTERM_CLI` contains the path of the command line that belongs to the terminal. Scripts and agents can use `"$GLADTERM_CLI"` if several versions are installed.
+
+### Permissions of agents
+
+Your own commands need no permission. If a recognized agent such as Claude Code or Codex runs a command in a GladTerm terminal, the command has one of four levels:
+
+| Level | Covers | Default |
+|---|---|---|
+| Layout | List, focus, split, move, resize and rename tabs and panes | Allowed |
+| Read | Text of terminals other than its own, and conversations | Ask |
+| Input | Text, keys and messages to a terminal, or a program in a new pane | Ask |
+| Manage | End sessions, clear history, change settings and use remote hosts | Ask |
+
+**Ask** shows a question in the window with the agent, the terminal and the whole command. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. For Manage only once and deny are available. The question does not take the keyboard, so typing cannot answer it. No answer within a minute means no. If no window is open, the command fails with exit code 5. `gladterm permission list` shows what applies, and `gladterm permission revoke` takes back what you allowed for sessions. Change the rules in [Settings](guide/configuration.md#agent-permissions).
+
+GladTerm refuses input to a terminal whose agent waits for an approval, whatever the rules say, because only you should answer it. The same checks apply to agents that use `gladterm cli`, `gladterm lua` or `gladterm mcp`, and to older commands such as `gladterm open` and `gladterm close`.
+
+An agent cannot loosen these rules with GladTerm commands: it cannot change the settings of its permissions, answer the question or change files in GladTerm's settings folder. A terminal that an agent typed into or started counts as that agent's until it closes, also for commands you type there yourself.
+
+These rules prevent mistakes and simple prompt injection. They are no security boundary: a program that runs as your user can edit settings.json, press buttons through the desktop or reach the terminals without this command line. To prevent that, run the agent in its own sandbox.
+
+### Teach an agent
+
+`gladterm skill` prints a short text with the rules above for an agent. To store it as a skill, run `gladterm skill --install claude` or `gladterm skill --install codex` yourself. Nothing else writes that file, and an agent cannot run it for you.
 
 ## Control a running desktop
 

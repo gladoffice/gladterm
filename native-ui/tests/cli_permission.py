@@ -41,6 +41,52 @@ def ask(agent, reply, *command):
     return agent.finish(base)
 
 
+def older_commands(cli, agent, pane):
+    """The commands from before the catalog, which MCP and Lua share."""
+
+    def older(reply, *args):
+        base = agent.start("cli", *args)
+        if reply:
+            answer(reply)
+        return agent.finish(base)
+
+    read = "get-text", "--pane-id", pane
+    code, _, err = older("Deny", *read)
+    assert code == 1 and "denied" in err, err
+    code, out, err = older("Allow once", *read)
+    assert code == 0 and "echo typed" in out, err
+    before = len(cli.json("pane", "list")["panes"])
+    code, _, err = older("Deny", "spawn", "--", "/bin/true")
+    assert code == 1 and "denied" in err, err
+    assert len(cli.json("pane", "list")["panes"]) == before
+    # The list needs no permission, and rules apply without a question.
+    assert older(None, "list")[0] == 0
+    rules(read="deny")
+    code, _, err = older(None, *read)
+    assert code == 1 and "does not allow" in err, err
+    assert "echo typed" in cli.text("cli", *map(str, read))
+    rules(read="ask")
+    code, _, err = older("Deny", "perform", "terminal.paste")
+    assert code == 1 and "denied" in err, err
+
+    # The launcher asks too, and refuses without an answer.
+    base = agent.start("open", "--detach", "--", "/bin/true")
+    answer("Deny")
+    assert agent.finish(base)[0] == 1
+
+
+def no_detour(cli, agent, pane):
+    """A shell that an agent types into has the rules of the agent."""
+    result = HOME / "detour"
+    rules(layout="deny", input="allow")
+    line = f"{APP} terminal list; echo $? > {result}"
+    code, _, err = agent.run("cli", "send-text", "--pane-id", pane, line)
+    assert code == 0, err
+    x("key", "Return")
+    wait("the command ends", lambda: result.exists() and result.read_text().strip())
+    assert result.read_text().strip() == str(DENIED)
+
+
 def exercise(cli):
     claude, codex = Agent(cli.api), Agent(cli.api, "codex")
     # These commands need no answer by default. Ask for them all the same.
@@ -87,6 +133,18 @@ def exercise(cli):
     saved = json.loads((HOME / ".config/gladterm/settings.json").read_text())
     assert saved["agent_permissions"] == [{"agent": "codex", "level": "layout"}]
 
+    # Everybody sees what applies. The user takes the answers back.
+    listed = json.loads(claude.run("permission", "list", "--json")[1])
+    levels = {info["level"]: info for info in listed["levels"]}
+    assert levels["layout"]["granted"] and levels["layout"]["rule"] == "ask"
+    listed = cli.json("permission", "list")
+    assert listed["caller"]["agent"] is None
+    assert listed["saved"] == [{"agent": "codex", "level": "layout"}]
+    cli.text("permission", "revoke")
+    assert ask(claude, "Deny", *window)[0] == DENIED
+
+    older_commands(cli, claude, active)
+
     # A rule in Settings wins over all answers.
     rules(layout="deny")
     for command in (service, window):
@@ -107,6 +165,7 @@ def exercise(cli):
     assert code == DENIED and "did not answer" in json.loads(err)["error"], err
     assert not asked()
     assert x("getwindowfocus") == focus and cli.active() == active
+    no_detour(cli, claude, active)
 
 
 if __name__ == "__main__":

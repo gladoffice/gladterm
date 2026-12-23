@@ -58,6 +58,20 @@ The Linux service checks for an idle interactive shell and looks for child proce
 
 With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
 
+## Agent permissions
+
+**Settings → Agent permissions** decides what recognized agents may do with the [command line](../cli.md#permissions-of-agents). Your own commands are not affected.
+
+| Setting | JSON key | Values |
+| --- | --- | --- |
+| Arrange tabs and panes | `agent_layout` | `"allow"` (default), `"ask"`, `"deny"` |
+| Read other terminals | `agent_read` | `"ask"` (default), `"allow"`, `"deny"` |
+| Type in terminals and start programs | `agent_input` | `"ask"` (default), `"allow"`, `"deny"` |
+| Change settings and end sessions | `agent_manage` | `"ask"` (default), `"allow"`, `"deny"` |
+| Always allowed | `agent_permissions` | A list of `{"agent": NAME, "level": LEVEL}` |
+
+**Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. Nothing allows an agent to answer the approval request of another agent. These rules prevent mistakes, but a program that runs as your user can bypass them.
+
 ## ACP agents
 
 Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.

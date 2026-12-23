@@ -70,6 +70,7 @@ fn open(
         .env("COLORTERM", "truecolor")
         .env("GLADTERM_SOCKET", launch.0)
         .env("GLADTERM_SESSION", launch.1)
+        .envs(program().map(|path| ("GLADTERM_CLI", path)))
         .env("GLADTERM_PROFILE", gladterm_control::app_id()?)
         .env_remove("GLADTERM_WINDOW")
         .env_remove("LINES")
@@ -93,6 +94,14 @@ fn open(
         )
     })?;
     Ok((master, child))
+}
+
+/// The command line of this installation. Several can be on one computer.
+fn program() -> Option<std::path::PathBuf> {
+    // After an update the path of a running service ends in " (deleted)", but
+    // its folder is still right.
+    let path = std::env::current_exe().ok()?.with_file_name("gladterm");
+    path.is_file().then_some(path)
 }
 
 async fn sync_timer(deadline: Option<Instant>) {

@@ -29,8 +29,8 @@ pub use ask::{Questions, from_window};
 
 use crate::{Server, activity, agents, overview::State, process, session::Session, startup};
 use gladterm_control::{
-    commands::{Call, Code, Failure, Object, ServiceRequest, Spec},
-    permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict},
+    commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec},
+    permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict, protects},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -78,6 +78,30 @@ pub async fn within<T>(
     timeout(limit, work)
         .await
         .unwrap_or_else(|_| Err(Failure::new(Code::Timeout, "The time limit passed.")))
+}
+
+/// Whether a command can write a file of this profile, also as an export. Its
+/// settings hold the permissions, and other files there run by themselves.
+fn writes_own_files(call: &Call, level: Level) -> bool {
+    let Ok(spec) = call.spec() else {
+        return false;
+    };
+    // These groups show files at the lower levels.
+    if level <= Level::Read && matches!(spec.group, "file" | "editor" | "git" | "search") {
+        return false;
+    }
+    let Some(config) = startup::config_dir() else {
+        return false;
+    };
+    let paths = spec.args.iter().filter(|arg| arg.kind == Kind::Path);
+    paths
+        .filter_map(|arg| call.args.get(arg.key))
+        .flat_map(|value| match value {
+            Value::Array(list) => list.iter().collect(),
+            value => vec![value],
+        })
+        .filter_map(Value::as_str)
+        .any(|path| protects(&config, path.as_ref()))
 }
 
 /// Turn a reply of the catalog into JSON.
@@ -212,10 +236,15 @@ impl Server {
         let granted = self.questions.granted(&caller);
         let mut decision = policy.decide(&caller, query.level, object, &granted);
         let mut number = None;
+        if caller.agent.is_some() && writes_own_files(&query.call, query.level) {
+            decision = Decision::Deny(
+                "Only the user changes the files of GladTerm itself. Ask the user to do it.".into(),
+            );
+        }
         if decision == Decision::Ask {
             let question = Question {
                 caller: caller.clone(),
-                call: query.call,
+                call: query.call.clone(),
                 level: query.level,
                 session: object.map(|object| object.session),
             };
@@ -224,6 +253,10 @@ impl Server {
             } else {
                 number = Some(self.questions.open(question));
             }
+        }
+        if decision == Decision::Allow && query.level == Level::Input {
+            let session = object.map(|object| object.session);
+            self.questions.drives(&caller, session, &query.call);
         }
         Ok(Verdict {
             caller,
@@ -277,8 +310,12 @@ impl Server {
             }
             next = process::identity(process.parent);
         }
+        let variable = || process::variable(pid, "GLADTERM_SESSION");
         let Some(id) = found.or_else(|| {
             claim
+                .map(str::to_owned)
+                .or_else(variable)
+                .as_deref()
                 .and_then(|token| self.own_session(token))
                 .filter(|id| self.sessions.borrow().contains_key(id))
         }) else {
@@ -287,7 +324,9 @@ impl Server {
         let foreground = activity::summary(id, &*self.session(id)?).agent;
         Ok(Caller {
             session: Some(id),
-            agent: foreground.or_else(|| Some(agent?.name.to_owned())),
+            agent: foreground
+                .or_else(|| Some(agent?.name.to_owned()))
+                .or_else(|| self.questions.driver(id)),
         })
     }
 }

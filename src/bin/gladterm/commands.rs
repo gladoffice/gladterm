@@ -5,6 +5,7 @@ use gladterm_control::{
     Client, Request, WindowInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
+    permission::{Decision, Level, Query, Verdict},
 };
 use serde_json::Value;
 use std::{
@@ -16,6 +17,28 @@ use std::{
 /// The name or path with which the user started this program.
 pub fn program() -> String {
     std::env::args().next().unwrap_or_else(|| "gladterm".into())
+}
+
+/// All commands, for people and for docs/commands.md.
+pub fn list(args: &[String]) -> Result<()> {
+    match args {
+        [] => {
+            for spec in commands::GROUPS.iter().flat_map(|group| group.commands()) {
+                writeln!(io::stdout(), "{:<28} {}", spec.name(), spec.summary())?;
+            }
+        }
+        [flag] if flag == "--markdown" => print!("{}", commands::reference()),
+        _ => return Err(Failure::usage("Usage: gladterm commands [--markdown]").into()),
+    }
+    Ok(())
+}
+
+/// Candidates for the shell completions in `shell/`, one per line.
+pub fn complete(words: &[String]) -> Result<()> {
+    for name in commands::complete(words) {
+        writeln!(io::stdout(), "{name}")?;
+    }
+    Ok(())
 }
 
 /// Whether these arguments belong to the catalog. `plugin` also has commands
@@ -183,7 +206,7 @@ pub fn send(
             LauncherRequest::Host(request) => match request {},
             LauncherRequest::Update(request) => match request {},
             LauncherRequest::Permission(request) => match request {},
-            LauncherRequest::Skill(request) => match request {},
+            LauncherRequest::Skill(request) => crate::skill::run(socket, &call, request),
             LauncherRequest::Status(request) => match request {},
         },
         Place::Window => window.get()?.command(&call, item),
@@ -209,6 +232,76 @@ pub fn send(
             }
         }
     }
+}
+
+/// The commands of the launcher from before the catalog. A person needs no
+/// permission. An agent needs the same as for the commands of the catalog.
+pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> {
+    let first = args.first().map(String::as_str);
+    if first.is_some_and(|word| matches!(word, "-h" | "--help")) {
+        return Ok(());
+    }
+    let (level, session) = match (action, first) {
+        ("close", Some(id)) => (Level::Manage, id.parse::<u64>().ok()),
+        ("explain", Some(id)) if args.iter().any(|word| word == "--screen") => {
+            (Level::Read, id.parse().ok())
+        }
+        ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
+        ("stop" | "mobile" | "share", _) | ("plugin", Some("install" | "remove")) => {
+            (Level::Manage, None)
+        }
+        _ => return Ok(()),
+    };
+    // The service finds the caller by its processes, not by the environment.
+    let object = match session {
+        Some(id) => match crate::overview(socket) {
+            Ok(reply) => reply["instance"]
+                .as_str()
+                .map(|instance| format!("{instance}:{id}")),
+            // The command itself reports this.
+            Err(_) => return Ok(()),
+        },
+        None => None,
+    };
+    let query = Query {
+        pid: std::process::id(),
+        call: Call {
+            command: action.to_owned(),
+            args: [("arguments".to_owned(), args.into())]
+                .into_iter()
+                .collect(),
+            target: Default::default(),
+            focus: false,
+            caller: std::env::var("GLADTERM_SESSION").ok(),
+        },
+        level,
+        object,
+        approved: false,
+    };
+    loop {
+        // Without a service or with an older one these commands stay as they were.
+        let Some(verdict) = authorize(socket, &query) else {
+            return Ok(());
+        };
+        if verdict.caller.agent.is_none() {
+            return Ok(());
+        }
+        match (verdict.decision, verdict.question) {
+            (Decision::Allow, _) => return Ok(()),
+            (Decision::Deny(reason), _) => return Err(Failure::denied(reason).into()),
+            (Decision::Ask, Some(question)) => ask(&Selected::default(), question)?,
+            (Decision::Ask, None) => {
+                return Err(Failure::denied("This needs the user's permission.").into());
+            }
+        }
+    }
+}
+
+pub fn authorize(socket: &Path, query: &Query) -> Option<Verdict> {
+    let mut request = serde_json::to_value(query).ok()?;
+    request["op"] = "authorize".into();
+    let reply = crate::call(socket, request).ok()?;
+    serde_json::from_value(reply).ok()
 }
 
 /// Show a question in the window with the calling terminal, or in any window if
@@ -245,8 +338,13 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failur
     if own && window.id.is_none() && call.caller.is_some() {
         return Ok(());
     }
+    let client = window.get().map_err(|e| {
+        Failure::missing(format!(
+            "{e} Without a window use --session N, see terminal list."
+        ))
+    })?;
     let info: WindowInfo =
-        serde_json::from_value(window.get()?.call(Request::List)?).map_err(io::Error::from)?;
+        serde_json::from_value(client.call(Request::List)?).map_err(io::Error::from)?;
     let mut panes = info
         .panes
         .iter()

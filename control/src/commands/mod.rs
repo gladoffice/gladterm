@@ -3,12 +3,14 @@
 //! permission check all read that definition.
 #[macro_use]
 mod define;
+mod complete;
 #[cfg(test)]
 mod coverage;
 mod help;
 mod parse;
 mod values;
 
+pub use complete::complete;
 pub use help::{group_help, overview, reference};
 pub use parse::{Parsed, parse};
 pub use values::{FilePath, Kind, Nothing, Reply, Shape, Value};
@@ -223,7 +225,7 @@ impl Call {
         words.join(" ")
     }
 
-    /// A dry run changes nothing. A program in a new pane runs with the user's rights, like typed input.
+    /// A dry run changes nothing. `--replace` overwrites a file. A program in a new pane runs with the user's rights, like typed input.
     pub fn level(&self, spec: &Spec) -> Level {
         if self.args.get("dry_run") == Some(&Json::Bool(true)) {
             return Level::Layout;
@@ -236,7 +238,7 @@ impl Call {
                     .and_then(Json::as_array)
                     .is_some_and(|argv| !argv.is_empty())
         });
-        if program {
+        if program || self.args.get("replace") == Some(&Json::Bool(true)) {
             spec.level.max(Level::Input)
         } else {
             spec.level

@@ -8,7 +8,7 @@ use futures_lite::{
     io::{AsyncReadExt, AsyncWriteExt},
 };
 use gladterm_control::{
-    Request,
+    Action, Request,
     commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest},
     permission::{self, Caller, Decision, Level, Query},
 };
@@ -74,6 +74,69 @@ pub(super) async fn serve(
     let result = future::or(work, gone).await;
     let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
     result
+}
+
+/// Requests from before the catalog: the user and scripts of the user need no
+/// permission, agents need the same as for the commands of the catalog.
+pub(super) async fn serve_older(
+    tabs: WeakEntity<Tabs>,
+    client: Stream,
+    window: u64,
+    request: Request,
+    cx: &mut AsyncWindowContext,
+) -> io::Result<()> {
+    let pid = gladterm_control::peer_pid(client.get_ref())?;
+    let work = async {
+        let result = match permit_older(&tabs, &client, pid, &request, cx).await {
+            Err(failure) => Err(failure.message),
+            Ok(()) => {
+                let reply = tabs.update_in(cx, |tabs, w, cx| tabs.handle(window, request, w, cx));
+                match reply {
+                    Ok(Ok(reply)) => super::timed(async { Ok(reply.await) }).await?,
+                    Ok(Err(e)) | Err(e) => Err(e.to_string()),
+                }
+            }
+        };
+        let line = match result {
+            Ok(value) => json!({"ok":value}),
+            Err(e) => json!({"error":e}),
+        };
+        super::timed(send(&client, &line)).await
+    };
+    let gone = async {
+        let _ = (&client).read(&mut [0]).await;
+        Err(io::ErrorKind::ConnectionAborted.into())
+    };
+    let result = future::or(work, gone).await;
+    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    result
+}
+
+async fn permit_older(
+    tabs: &WeakEntity<Tabs>,
+    client: &Stream,
+    pid: u32,
+    request: &Request,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), Failure> {
+    let (service, query) = tabs
+        .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
+        .map_err(failure)??;
+    // An older service knows no permissions. These requests worked before.
+    let Ok(verdict) = wire::authorize(&service, &query).await else {
+        return Ok(());
+    };
+    if verdict.caller.agent.is_none() {
+        return Ok(());
+    }
+    match verdict.decision {
+        Decision::Allow => Ok(()),
+        Decision::Deny(reason) => Err(Failure::denied(reason)),
+        Decision::Ask => {
+            super::timed(send(client, &json!({"accepted":null}))).await?;
+            permit(tabs, &service, &query, cx).await
+        }
+    }
 }
 
 async fn run(
@@ -356,6 +419,43 @@ impl Tabs {
         }
         let path = gladterm_control::runtime_dir()?.join("control");
         Ok(path.to_string_lossy().into_owned())
+    }
+
+    fn older_query(
+        &self,
+        pid: u32,
+        request: &Request,
+        cx: &App,
+    ) -> Result<(String, Query), Failure> {
+        let pane = match request {
+            Request::GetText { pane } => pane.or_else(|| self.active_page().map(|(key, _)| *key)),
+            Request::SendText { pane, .. } => Some(*pane),
+            Request::Perform {
+                action: Action::Paste | Action::Primary | Action::ClearScrollback,
+            } => self.active_page().map(|(key, _)| *key),
+            _ => None,
+        };
+        // The user sees the request as its fields.
+        let mut args = match serde_json::to_value(request) {
+            Ok(Value::Object(args)) => args,
+            _ => Default::default(),
+        };
+        let op = args.remove("op").unwrap_or_default();
+        let call = Call {
+            command: format!("cli {}", op.as_str().unwrap_or_default().replace('_', "-")),
+            args,
+            target: Target::default(),
+            focus: false,
+            caller: None,
+        };
+        let query = Query {
+            pid,
+            call,
+            level: super::older_level(request).unwrap_or(Level::Manage),
+            object: pane.and_then(|pane| self.terminal_token(pane, cx).ok()?),
+            approved: false,
+        };
+        Ok((self.command_service()?, query))
     }
 
     fn prepare(&self, call: Call, window: u64, pid: u32, cx: &App) -> Result<Prepared, Failure> {

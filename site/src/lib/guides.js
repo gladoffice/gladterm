@@ -105,7 +105,7 @@ export const sections = [
       [
         'theme',
         'Appearance and themes',
-        'Combine window, terminal and editor colors, import or export themes and configure font fallbacks, ligatures and regional CJK forms.',
+        'Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.',
       ],
       [
         'languages',

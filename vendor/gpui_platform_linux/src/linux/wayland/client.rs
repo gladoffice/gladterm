@@ -392,6 +392,8 @@ pub(crate) struct WaylandClientState {
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
     external_drag: Option<ExternalDrag>,
+    /// The window that asked for the keyboard in a drop from another window.
+    activate_on_enter: Option<ObjectId>,
     click: ClickState,
     repeat: KeyRepeat,
     pub modifiers: Modifiers,
@@ -673,6 +675,14 @@ impl WaylandClientStatePtr {
             .borrow()
             .serial_tracker
             .activation_context()
+    }
+
+    /// The press that started a drag belongs to the window it came from. GNOME
+    /// accepts it for another window only once the pointer is in that window.
+    pub fn activate_after_drop(&self, surface: &wl_surface::WlSurface) {
+        let client = self.get_client();
+        let mut state = client.borrow_mut();
+        state.activate_on_enter = state.external_drag.as_ref().map(|_| surface.id());
     }
 
     pub fn start_external_drag(
@@ -1114,6 +1124,7 @@ impl WaylandConnection {
                 uri_read_generation: 0,
             },
             external_drag: None,
+            activate_on_enter: None,
             click: ClickState {
                 last_click: Instant::now(),
                 last_mouse_button: None,
@@ -2454,6 +2465,18 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 state.serial_tracker.update(SerialKind::MouseEnter, serial);
                 state.mouse_location = Some(position);
                 state.button_pressed = None;
+                if state.activate_on_enter.take() == Some(surface.id())
+                    && let Some(activation) = &state.globals.activation
+                {
+                    let token = activation.get_activation_token(
+                        &state.globals.qh,
+                        PendingActivation::Window(surface.id()),
+                    );
+                    let press = state.serial_tracker.get(SerialKind::MousePress);
+                    token.set_serial(press.as_raw(), &state.wl_seat);
+                    token.set_surface(&surface);
+                    token.commit();
+                }
 
                 if let Some(window) = get_window(&mut state, &surface.id()) {
                     state.mouse_focused_window = Some(window.clone());

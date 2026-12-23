@@ -350,7 +350,7 @@ impl Tabs {
     }
 
     /// The local service. It knows the calling process.
-    pub(super) fn command_service(&self) -> io::Result<String> {
+    pub(in crate::tabs) fn command_service(&self) -> io::Result<String> {
         if self.primary.host().is_none() {
             return Ok(self.primary.path().to_owned());
         }

@@ -135,14 +135,14 @@ pub const AGENTS: &[Preset] = &[
 ];
 
 #[derive(Default)]
-pub(super) struct Installed {
+pub(in crate::tabs) struct Installed {
     pub programs: Vec<Action>,
     pub featured: Vec<Agent>,
     pub agents: Vec<Agent>,
     pub error: Option<String>,
 }
 
-pub(super) fn installed() -> Installed {
+pub(in crate::tabs) fn installed() -> Installed {
     discover(&AgentPath::detect())
 }
 fn discover(paths: &AgentPath) -> Installed {

@@ -1,11 +1,316 @@
-"""gladterm agent in a real window."""
+"""gladterm agent in a real window. The agent is a local stand-in for Claude Code."""
 
-from cli import main
+import json
+import os
+import shutil
+from contextlib import closing
+from pathlib import Path
+
+from cli import DENIED, HOME, MISSING, TIMEOUT, USAGE, main
+from flow import Connection, wait
+from history_search import transcript
+
+from tests.test_daemon import visible
+
+BIN = HOME / ".local/bin"
+CONTROL = HOME / f"gladterm-{os.getuid()}/control"
+OLD, OTHER = (f"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}" for n in (1, 2))
+
+# Draws the prompt of Claude Code, keeps every byte it gets and reports its turns
+# through the hooks of the launcher. The message decides what a turn does.
+CLAUDE = r"""
+import json, os, re, subprocess, sys, time, tty, uuid
+
+args = sys.argv[1:]
+if "--settings" not in args:
+    sys.exit("start me with the launcher")
+with open(args[args.index("--settings") + 1]) as file:
+    hooks = json.load(file)["hooks"]
+resumed = args[args.index("--resume") + 1] if "--resume" in args else None
+sid = resumed or str(uuid.uuid4())
+here = os.path.join(os.environ["HOME"], "runs", str(os.getpid()))
+os.makedirs(here)
+with open(os.path.join(here, "start.json"), "w") as file:
+    json.dump({"args": args, "cwd": os.getcwd(), "id": sid}, file)
+history = os.path.join(os.environ["HOME"], ".claude/projects/live", sid + ".jsonl")
+os.makedirs(os.path.dirname(history), exist_ok=True)
+
+
+def hook(event, **fields):
+    fields |= {"hook_event_name": event, "session_id": sid}
+    command = hooks[event][0]["hooks"][0]["command"]
+    subprocess.run(command, shell=True, input=json.dumps(fields), text=True, check=True)
+
+
+def save(role, text):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    row = {"type": role, "cwd": os.getcwd(), "sessionId": sid, "timestamp": stamp}
+    row["message"] = {"role": role, "content": [{"type": "text", "text": text}]}
+    with open(history, "a") as file:
+        print(json.dumps(row), file=file)
+
+
+def draw(mark="❯", draft=""):
+    line = "─" * os.get_terminal_size(0).columns
+    text = f"\x1b[?2004h\x1b[H\x1b[2J{line}\r\n\x1b[1m{mark}\x1b[0m\u00a0{draft}\r\n{line}"
+    os.write(1, f"{text}\x1b[2;{3 + len(draft)}H".encode())
+
+
+def say(text):
+    hook("MessageDisplay", message_id=str(uuid.uuid4()), index=0, delta=text, final=True)
+    save("assistant", text)
+
+
+tty.setraw(0)
+hook("SessionStart", source="resume" if resumed else "startup")
+draw()
+draft, buffer = "", b""
+with open(os.path.join(here, "received"), "wb", buffering=0) as received:
+    while data := os.read(0, 4096):
+        received.write(data)
+        buffer += data
+        if data == b"\x1b":
+            hook("Interrupt")
+            draw()
+            buffer = b""
+        elif data.isalpha():
+            draft += data.decode()
+            draw(draft=draft)
+            buffer = b""
+        elif data == b"\x15":
+            draft, buffer = "", b""
+            draw()
+        elif found := re.fullmatch(rb"\x1b\[200~(.*)\x1b\[201~\r", buffer, re.S):
+            text, buffer = found[1].decode(), b""
+            hook("UserPromptSubmit")
+            save("user", text)
+            if text == "ask":
+                hook("PermissionRequest", tool_name="Bash")
+                draw("?")
+            elif text != "long":
+                time.sleep(0.5)
+                say(f"You said: {text}")
+                hook("Stop")
+                draw()
+"""
+
+
+def install():
+    BIN.mkdir(parents=True, exist_ok=True)
+    # The foreground check uses the name of the executable, not of the script.
+    real = HOME / "real"
+    real.mkdir()
+    python = shutil.copy(Path("/usr/bin/python3").resolve(), real / "claude")
+    script = real / "agent.py"
+    script.write_text(CLAUDE)
+    start = BIN / "claude"
+    start.write_text(f'#!/bin/sh\nexec "{python}" -I "{script}" "$@"\n')
+    start.chmod(0o755)
+
+
+def save_old(project):
+    def row(role, minute, text):
+        return {
+            "type": role,
+            "cwd": str(project),
+            "sessionId": OLD,
+            "timestamp": f"2026-01-03T11:{minute:02}:00Z",
+            "message": {"role": role, "content": [{"type": "text", "text": text}]},
+        }
+
+    transcript(
+        HOME / f".claude/projects/demo/{OLD}.jsonl",
+        row("user", 1, "Which color is the sea?"),
+        row("assistant", 2, "Usually blue."),
+        row("user", 3, "And at night?"),
+        row("assistant", 4, "Almost black."),
+    )
+
+
+def saved(cli, project):
+    found = cli.json("agent", "conversations", "--directory", project)
+    assert [c["conversation"] for c in found["conversations"]] == [OLD], found
+    assert found["conversations"][0]["agent"] == "claude"
+    assert not found["more"]
+    none = cli.json("agent", "conversations", "--agent", "codex")
+    assert none["conversations"] == []
+
+    chat = cli.json("agent", "show", OLD)
+    assert (chat["total"], len(chat["messages"]), chat["next"]) == (4, 4, None)
+    assert chat["messages"][0] == {
+        "number": 1,
+        "speaker": "user",
+        "time": "2026-01-03T11:01:00Z",
+        "text": "Which color is the sea?",
+    }
+    assert cli.text("agent", "show", OLD, "--message", 2).strip() == "Usually blue."
+    part = cli.json("agent", "show", OLD, "--from", 2, "--to", 3)["messages"]
+    assert [m["number"] for m in part] == [2, 3]
+    part = cli.json("agent", "show", OLD, "--find", "night")["messages"]
+    assert [m["number"] for m in part] == [3]
+    cli.fails(MISSING, "agent", "show", OTHER)
+    cli.fails(USAGE, "agent", "show", OLD, "--message", 1, "--last", 1)
+
+
+class Running:
+    """One running stand-in, found by the ID of its conversation."""
+
+    def __init__(self, cli, started):
+        self.cli = cli
+        self.session = started["session"]
+        self.pane = started["pane"]
+        self.dir = wait("start of the agent", self.find)
+        self.args = json.loads((self.dir / "start.json").read_text())
+
+    def find(self):
+        known = {str(getattr(r, "dir", "")) for r in RUNNING}
+        runs = [p.parent for p in HOME.glob("runs/*/start.json")]
+        return next((p for p in runs if str(p) not in known), None)
+
+    def received(self):
+        return (self.dir / "received").read_bytes()
+
+    def screen(self):
+        return visible(self.cli.api.call("poll", id=self.session, after=0, wait=0))
+
+    def key(self, data):
+        """Type like another client. It gives up control at once."""
+        with closing(Connection(str(CONTROL))) as other:
+            other.call("claim", id=self.session)
+            other.call("input", id=self.session, data=list(data.encode()))
+
+    def on(self, *args):
+        return "agent", args[0], "--session", self.session, *args[1:]
+
+
+RUNNING = []
+
+
+def start(cli, *args):
+    agent = Running(cli, cli.json("agent", *args))
+    RUNNING.append(agent)
+    return agent
+
+
+def entry(cli, session):
+    agents = cli.json("agent", "list")["agents"]
+    return next((a for a in agents if a["session"] == session), None)
+
+
+def paste(text):
+    return f"\x1b[200~{text}\x1b[201~\r".encode()
+
+
+def talk(cli, project):
+    active = cli.active()
+    cli.fails(MISSING, "agent", "start", "no-such-agent")
+    cli.fails(MISSING, "agent", "start", "claude", "--cwd", HOME / "missing")
+    cli.fails(USAGE, "agent", "start", "claude", "--detached", "--focus")
+    assert cli.json("agent", "list")["agents"] == []
+
+    agent = start(
+        cli, "start", "claude", "--cwd", project, "--model", "opus", "--message", "one"
+    )
+    assert agent.args["cwd"] == str(project)
+    assert agent.args["args"][-2:] == ["--model", "opus"]
+    assert cli.active() == active, "the focus moved"
+    assert agent.received() == paste("one")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    assert cli.text(*agent.on("read")).strip() == "You said: one"
+
+    row = entry(cli, agent.session)
+    assert row["conversation"] == agent.args["id"], row
+    assert (row["agent"], row["pane"]) == ("claude", agent.pane)
+    assert (row["state"], row["source"], row["certain"]) == ("ready", "events", True)
+    assert row["directory"] == str(project)
+
+    sent = cli.json(*agent.on("message", "two\nlines", "--wait", "--timeout", 20))
+    assert (sent["delivery"], sent["reply"]) == ("confirmed", "You said: two\nlines")
+    assert agent.received() == paste("one") + paste("two\nlines")
+    chat = cli.json(*agent.on("read", "--all"))
+    assert [m["speaker"] for m in chat["messages"]] == ["user", "assistant"] * 2
+    assert chat["messages"][2]["text"] == "two\nlines"
+    last = cli.json(*agent.on("read", "--last", 1))["messages"]
+    assert [m["number"] for m in last] == [4]
+
+    cli.text(*agent.on("rename", "Helper"))
+    names = {s["id"]: s.get("name") for s in cli.api.call("list")["sessions"]}
+    assert names[agent.session] == "Helper"
+    assert cli.active() == active, "the focus moved"
+
+
+def refuse(cli):
+    """A refused message types nothing."""
+    # No window controls this one, so the test can type into it.
+    agent = start(cli, "start", "claude", "--detached", "--message", "quiet")
+    assert agent.pane is None
+    assert entry(cli, agent.session)["pane"] is None
+    cli.text(*agent.on("wait", "--timeout", 20))
+    cli.fails(DENIED, "agent", "message", "--session", 1, "hello")
+
+    before = agent.received()
+    cli.fails(DENIED, *agent.on("interrupt"))
+    agent.key("draft")
+    wait("draft on the screen", lambda: "draft" in agent.screen())
+    assert "draft" in cli.fails(DENIED, *agent.on("message", "hello"))
+    agent.key("\x15")
+    wait("empty prompt", lambda: "draft" not in agent.screen())
+    before += b"draft\x15"
+    assert agent.received() == before
+
+    # The end of the time limit does not take back the message.
+    cli.fails(TIMEOUT, *agent.on("message", "long", "--wait", "--timeout", 1))
+    before += paste("long")
+    assert agent.received() == before
+    assert entry(cli, agent.session)["state"] == "working"
+    cli.fails(TIMEOUT, *agent.on("wait", "--timeout", 1))
+    cli.fails(DENIED, *agent.on("message", "hello", "--wait"))
+    state = cli.json(*agent.on("interrupt"))
+    before += b"\x1b"
+    assert state["state"] == "interrupted", state
+    assert agent.received() == before
+
+    cli.fails(DENIED, *agent.on("message", "ask", "--wait", "--timeout", 20))
+    before += paste("ask")
+    state = cli.json(*agent.on("wait", "--until", "approval", "--timeout", 20))
+    assert state["state"] == "approval"
+    assert "approval" in cli.fails(DENIED, *agent.on("message", "yes"))
+    assert "approval" in cli.fails(DENIED, *agent.on("interrupt"))
+    assert agent.received() == before, "an approval was answered"
+
+
+def resume(cli, project):
+    active = cli.active()
+    cli.fails(MISSING, "agent", "resume", OTHER)
+    agent = start(cli, "resume", OLD)
+    assert agent.args["args"][-2:] == ["--resume", OLD]
+    assert agent.args["cwd"] == str(project)
+    assert cli.active() == active, "the focus moved"
+    # Another pane has it open now.
+    before = len(list(HOME.glob("runs/*")))
+    cli.fails(DENIED, "agent", "resume", OLD)
+    cli.fails(DENIED, "agent", "resume", OLD, "--closed-elsewhere")
+    assert len(list(HOME.glob("runs/*"))) == before
+
+    front = start(cli, "start", "claude", "--split", "right", "--focus")
+    assert cli.active() == front.pane
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    """Test each command, a wrong target, refusals and the focus."""
+    project = HOME / "project"
+    project.mkdir()
+    save_old(project)
+    names = [a["name"] for a in cli.json("agent", "installed")["agents"]]
+    assert "claude" in names, names
+    saved(cli, project)
+    talk(cli, project)
+    refuse(cli)
+    resume(cli, project)
 
 
 if __name__ == "__main__":
+    # Never reach an agent that is installed on this computer.
+    os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
+    install()
     main(exercise)

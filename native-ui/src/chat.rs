@@ -1,5 +1,6 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
+pub(crate) mod deliver;
 mod queue;
 use crate::feed::Review;
 use crate::history::{Held, Transcript};
@@ -589,6 +590,11 @@ impl Chat {
 
     /// Only this tab knows the text of the prompts it sent.
     fn name_held(&self, held: &mut Held) {
+        self.name_prompts(held);
+        held.messages.retain(|m| !m.text.trim().is_empty());
+    }
+
+    pub(crate) fn name_prompts(&self, held: &mut Held) {
         held.agent.clone_from(&self.harness.title);
         for message in &mut held.messages {
             if let Some(sent) = self
@@ -599,7 +605,6 @@ impl Chat {
                 message.text.clone_from(&sent.text);
             }
         }
-        held.messages.retain(|m| !m.text.trim().is_empty());
     }
 
     fn populate(&self, doc: &mut Screen) {

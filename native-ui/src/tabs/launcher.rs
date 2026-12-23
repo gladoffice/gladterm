@@ -8,10 +8,15 @@ use super::{
     tip,
 };
 use crate::views::Kind;
-use crate::{context_menu, i18n::tr, theme::Theme};
+use crate::{
+    chat::Harness,
+    context_menu,
+    i18n::{msg, tr},
+    theme::Theme,
+};
 use gladterm_control::Action as Cmd;
 use gpui::{Context, Pixels, Task, Window, div, prelude::*, px, rgb};
-use std::time::Duration;
+use std::{io, path::Path, time::Duration};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Destination {
@@ -45,6 +50,59 @@ pub(super) struct Launcher {
     over_button: bool,
     over_popup: bool,
     transition: Option<Task<()>>,
+}
+
+/// The command and the event reader that open a program in Chat.
+pub(super) fn chat_command(
+    plugin: &str,
+    launchers: Option<&Path>,
+) -> io::Result<(Vec<String>, String)> {
+    let builtin = Harness::lookup(plugin);
+    let acp = crate::worker::profile::acp_name(plugin).and_then(acp::resolve);
+    let name = if acp.is_some() {
+        "acp"
+    } else {
+        builtin.map_or("adapter", Harness::program)
+    };
+    let helper = launchers
+        .ok_or_else(|| io::Error::other("Open a local tab to launch Chat."))?
+        .join(format!("gladterm-{name}"));
+    if !helper.is_file() {
+        return Err(io::Error::other(format!(
+            "Reinstall GladTerm to restore {}.",
+            helper.display()
+        )));
+    }
+    let helper = helper
+        .into_os_string()
+        .into_string()
+        .map_err(|_| io::Error::other("Use a UTF-8 install directory."))?;
+    let mut argv = vec![helper, ".".into()];
+    let (program, title, args, events) = if let Some(agent) = acp {
+        (agent.program, agent.name, agent.args, plugin.to_owned())
+    } else if let Some(h) = builtin {
+        let program = h.program().to_owned();
+        (program.clone(), h.title().into(), vec![], program)
+    } else {
+        let file = Path::new(plugin)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| io::Error::other("Choose an installed Chat adapter."))?;
+        argv.push(plugin.into());
+        return Ok((argv, file.to_owned()));
+    };
+    let program = gladterm_control::AgentPath::detect()
+        .find(&program)
+        .and_then(|path| path.into_os_string().into_string().ok())
+        .ok_or_else(|| {
+            io::Error::other(msg(
+                "Install {} and add its directory to PATH, then reopen GladTerm.",
+                &[&title],
+            ))
+        })?;
+    argv.push(program);
+    argv.extend(args);
+    Ok((argv, events))
 }
 
 impl Item {

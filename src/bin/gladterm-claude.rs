@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     env,
+    ffi::OsStr,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
@@ -50,7 +51,12 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
-fn launch(project: &Path, program: &Path, resume: Option<&str>) -> Result<()> {
+fn launch(
+    project: &Path,
+    program: &Path,
+    resume: Option<&str>,
+    model: Option<&OsStr>,
+) -> Result<()> {
     let dir = PathBuf::from(
         env::var_os("GLADTERM_EVENT_DIR")
             .ok_or("Use gladterm claude with an up-to-date GladTerm daemon.")?,
@@ -74,6 +80,12 @@ fn launch(project: &Path, program: &Path, resume: Option<&str>) -> Result<()> {
         .arg("--settings")
         .arg(path)
         .args(resume.map(|id| ["--resume", id]).into_iter().flatten())
+        .args(
+            model
+                .map(|name| [OsStr::new("--model"), name])
+                .into_iter()
+                .flatten(),
+        )
         .exec();
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
@@ -295,13 +307,18 @@ fn record(path: &Path, input: impl Read) -> Result<()> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
-        [project] => launch(project.as_ref(), Path::new("claude"), None),
+        [project] => launch(project.as_ref(), Path::new("claude"), None, None),
         [project, program] if Path::new(program).is_absolute() && project != "--hook" => {
-            launch(project.as_ref(), program.as_ref(), None)
+            launch(project.as_ref(), program.as_ref(), None, None)
+        }
+        [project, program, flag, model]
+            if Path::new(program).is_absolute() && flag == "--model" =>
+        {
+            launch(project.as_ref(), program.as_ref(), None, Some(model))
         }
         [project, program, flag, id] if Path::new(program).is_absolute() && flag == "--resume" => {
             match id.to_str() {
-                Some(id) => launch(project.as_ref(), program.as_ref(), Some(id)),
+                Some(id) => launch(project.as_ref(), program.as_ref(), Some(id), None),
                 None => Err("Use a plain conversation ID.".into()),
             }
         }

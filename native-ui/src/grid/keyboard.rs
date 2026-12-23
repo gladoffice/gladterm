@@ -46,6 +46,15 @@ fn code(k: &Keystroke) -> Option<(u32, char)> {
 }
 
 impl Frame {
+    /// The Escape key in the encoding that the program asked for.
+    pub(crate) fn escape(&self) -> Vec<u8> {
+        let key = Keystroke {
+            key: "escape".into(),
+            ..Default::default()
+        };
+        self.enhanced(&key, 1).unwrap_or_else(|| vec![0x1b])
+    }
+
     pub(super) fn enhanced(&self, k: &Keystroke, event: u8) -> Option<Vec<u8>> {
         let flags = self.terminal.keyboard;
         let xterm = self.terminal.modify_keys;

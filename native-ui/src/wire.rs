@@ -661,6 +661,52 @@ pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview:
     Ok(board)
 }
 
+/// What the service knows about the agent in a session.
+#[derive(Clone, Deserialize)]
+pub struct Agent {
+    pub agent: Option<String>,
+    pub state: crate::overview::State,
+    /// `events`, `program`, `shell`, `screen`, `exit` or `none`.
+    pub source: String,
+    /// The last significant event, so that two turns are distinct.
+    pub notice: Option<(u64, crate::overview::State)>,
+    pub directory: Option<String>,
+    place: Place,
+}
+
+#[derive(Clone, Deserialize)]
+struct Place {
+    target: Option<Foreground>,
+    events: Option<String>,
+    reader: Option<String>,
+}
+
+impl Agent {
+    pub fn target(&self) -> Option<&Foreground> {
+        self.place.target.as_ref()
+    }
+
+    /// The event log of our launcher and its reader.
+    pub fn log(&self, socket: &str) -> Option<(PathBuf, String)> {
+        let file = local_events(socket, self.place.events.as_deref()?)?;
+        Some((file, local_reader(self.place.reader.as_deref()?)?))
+    }
+}
+
+/// Ask about several agents, or about one again and again.
+pub struct Agents(Connection);
+
+impl Agents {
+    pub async fn open(path: &str) -> io::Result<Self> {
+        Connection::open(path).await.map(Self)
+    }
+
+    pub async fn get(&mut self, id: u64) -> io::Result<Agent> {
+        let request = json!({"op":"explain", "id":id, "log":true});
+        decode_reply(&self.0.call(&request).await?)
+    }
+}
+
 impl SessionList {
     pub async fn check_idle(&mut self, id: u64) -> io::Result<Answer> {
         self.control.check_idle(id).await

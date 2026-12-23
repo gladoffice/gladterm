@@ -2,6 +2,10 @@
 //! draft reconciliation and renderer. Preserve source-specific ordering.
 use super::*;
 
+/// Phases of a permission request from a subagent. The call is not the parent's.
+pub(super) const ASKED: &str = "SubagentRequest";
+pub(super) const SETTLED: &str = "SubagentSettled";
+
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     v[key]
         .as_str()
@@ -112,21 +116,77 @@ impl EventLog {
             "item/started" | "item/completed"
                 if matches!(
                     r["item"].as_str(),
-                    Some("commandExecution" | "fileChange" | "mcpToolCall" | "webSearch")
+                    Some(
+                        "commandExecution"
+                            | "fileChange"
+                            | "imageView"
+                            | "mcpToolCall"
+                            | "subAgentActivity"
+                            | "webSearch"
+                    )
                 ) =>
             {
+                // An agent reports more than its start. Older launchers do not
+                // say which activity they recorded.
+                if r["item"] == "subAgentActivity" && !r["line"].is_string() {
+                    return Ok(());
+                }
                 let phase = if name == "item/started" {
                     "Started"
+                } else if r["failed"] == true {
+                    "Failed"
                 } else {
                     "Finished"
                 };
+                let key = id(r, "itemId")?;
+                self.describe(vec![(key.into(), calls::Detail::codex(r))]);
                 self.apply(Event::Tool {
-                    id: id(r, "itemId")?.into(),
+                    id: key.into(),
                     name: field(r, "item")?.into(),
                     phase: phase.into(),
                 })?;
             }
+            "item/completed" if r["item"] == "todoList" => {
+                let steps = r["plan"]
+                    .as_array()
+                    .ok_or_else(|| tr("Invalid host event stream. Use F6 for Terminal."))?;
+                let text = steps
+                    .iter()
+                    .map(|step| {
+                        let text = calls::clip(step["step"].as_str().unwrap_or_default(), 200);
+                        match step["status"].as_str() {
+                            Some("completed") => format!("- [x] {text}"),
+                            Some("inProgress") => format!("- [ ] **{text}**"),
+                            _ => format!("- [ ] {text}"),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                // Keep the entry, because later IDs depend on its position.
+                for entry in self.entries.iter_mut().rev() {
+                    match entry {
+                        Entry::User(..) => break,
+                        Entry::Message {
+                            id, body, display, ..
+                        } if id.starts_with(PLAN) => {
+                            *body = String::new();
+                            *display = Some(String::new());
+                        }
+                        _ => {}
+                    }
+                }
+                self.apply(Event::Message {
+                    id: format!("{PLAN}{}", self.first_entry + self.entries.len()),
+                    text,
+                })?;
+                self.status = "Working";
+            }
             "turn/completed" => {
+                match r["status"].as_str() {
+                    Some("interrupted") => self.status_line(tr("Interrupted")),
+                    Some("failed") => self.status_line(tr("Failed")),
+                    _ => {}
+                }
                 self.status = match r["status"].as_str() {
                     Some("completed") => "Completed",
                     Some("interrupted") => "Interrupted",
@@ -146,14 +206,31 @@ impl EventLog {
                     Event::Permission { id }
                 })?;
             }
-            "error" => self.status = "Check Terminal",
+            "error" => {
+                if let Some(text) = r["text"].as_str() {
+                    self.status_line(text);
+                }
+                self.status = "Check Terminal";
+            }
             _ => {}
         }
         Ok(())
     }
 
     fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
+        let asked = !self.requests.is_empty();
         self.requests.apply(r);
+        if asked && self.requests.is_empty() {
+            for entry in &mut self.entries {
+                if let Entry::Tool { phase, .. } = entry {
+                    match phase.as_str() {
+                        "PermissionRequest" => *phase = "PreToolUse".into(),
+                        ASKED => *phase = SETTLED.into(),
+                        _ => {}
+                    }
+                }
+            }
+        }
         match name {
             "ready" => {
                 self.apply(Event::Idle)?;
@@ -199,10 +276,11 @@ impl EventLog {
                     // A subagent can ask while its parent is idle. Show the
                     // request without changing the state of the conversation.
                     if phase == "PermissionRequest" {
-                        self.tool("", Some(name), Some(phase));
+                        self.tool("", Some(name), Some(ASKED));
                     }
                     return Ok(());
                 }
+                self.claude_call(r["id"].as_str().unwrap_or_default(), name, phase);
                 // A completion can reach the journal after Stop. Display it
                 // without reopening the turn or changing its terminal status.
                 if self.conversation.idle
@@ -211,20 +289,17 @@ impl EventLog {
                         "PostToolUse" | "PostToolUseFailure" | "PermissionDenied"
                     )
                 {
-                    self.tool("", Some(name), Some(phase));
                     return Ok(());
                 }
-                self.apply(Event::Tool {
-                    id: String::new(),
-                    name: name.into(),
-                    phase: phase.into(),
-                })?;
+                self.conversation.idle = false;
+                self.status = "Tool event";
                 if phase == "PermissionRequest" {
                     self.status = "Check permissions in Terminal";
                 }
             }
             "interrupt" => {
                 self.apply(Event::Idle)?;
+                self.status_line(tr("Interrupted"));
                 self.status = "Interrupted";
             }
             // An agent finishing a batch settles its requests, not the turn.
@@ -237,6 +312,9 @@ impl EventLog {
                         Event::Busy
                     },
                 )?;
+                if r["name"] == "StopFailure" {
+                    self.status_line(tr("Failed"));
+                }
                 self.status = match field(r, "name")? {
                     "Stop" => "Stopped",
                     "StopFailure" => "Failed",
@@ -246,6 +324,40 @@ impl EventLog {
             _ => unreachable!(),
         }
         Ok(())
+    }
+
+    // A permission request carries no call ID, and neither did any event of an
+    // older launcher, which can record the start of a call before an update.
+    // Match those to the open call with the same name.
+    fn claude_call(&mut self, id: &str, name: &str, phase: &str) {
+        let known = self.entries.iter().any(|entry| entry.is_call(id));
+        let open = |entry: &&mut Entry| {
+            matches!(entry, Entry::Tool { id: other, name: called, phase: now }
+            if called == name && (id.is_empty() || other.is_empty()) && match phase {
+                "PermissionRequest" => now == "PreToolUse",
+                "PreToolUse" => false,
+                _ => other.is_empty() && matches!(now.as_str(), "PreToolUse" | "PermissionRequest"),
+            })
+        };
+        let turn = self
+            .entries
+            .iter()
+            .rposition(|entry| matches!(entry, Entry::User(..)))
+            .unwrap_or(0);
+        if !known
+            && let Some(Entry::Tool {
+                id: other,
+                phase: now,
+                ..
+            }) = self.entries[turn..].iter_mut().rfind(open)
+        {
+            phase.clone_into(now);
+            if !id.is_empty() {
+                id.clone_into(other);
+            }
+        } else {
+            self.tool(id, Some(name), Some(phase));
+        }
     }
 
     fn claude_batch(&mut self, key: &str, i: u64, delta: &str, done: bool) -> Result<(), String> {
@@ -431,13 +543,14 @@ pub(super) fn activity<'a>(
     let state = match (source, phase) {
         (Some(Source::Codex), "Started") => Started,
         (Some(Source::Codex), "Finished")
-        | (Some(Source::Claude), "PostToolUse")
+        | (Some(Source::Claude), "PostToolUse" | SETTLED)
         | (Some(Source::Acp | Source::Adapter), "completed") => Finished,
         (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp | Source::Adapter), "pending") => {
             Pending
         }
-        (Some(Source::Claude), "PermissionRequest" | "PermissionDenied") => Attention,
-        (Some(Source::Claude), "PostToolUseFailure")
+        (Some(Source::Claude), "PermissionRequest" | ASKED) => Attention,
+        (Some(Source::Codex), "Failed")
+        | (Some(Source::Claude), "PostToolUseFailure" | "PermissionDenied")
         | (Some(Source::Acp | Source::Adapter), "failed") => Failed,
         (Some(Source::Acp | Source::Adapter), "in_progress") => Running,
         _ => Unknown,
@@ -447,6 +560,8 @@ pub(super) fn activity<'a>(
         (Some(Source::Codex), "fileChange") => tr("File changes"),
         (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
         (Some(Source::Codex), "webSearch") => tr("Web search"),
+        (Some(Source::Codex), "imageView") => tr("Image"),
+        (Some(Source::Codex), "subAgentActivity") => tr("Agent"),
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),
     };

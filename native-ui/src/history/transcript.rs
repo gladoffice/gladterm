@@ -76,9 +76,7 @@ impl Transcript {
         cancelled: &AtomicBool,
         mut emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
-        // Only a whole message can contain a query with a line break.
-        let lines = !query.text.contains('\n');
-        let target = Target::text(query, None, lines)?;
+        let target = Target::text(query, None, true)?;
         let mut report = Report::default();
         match self {
             Self::Saved(source) => {

@@ -163,13 +163,13 @@ impl Tabs {
                                 tabs.choose_action(Action::OpenPicture(open.clone()), w, cx);
                             },
                         )))
-                        .child(action("Copy image").child(tr("Copy image")).on_click(
-                            cx.listener(move |tabs, _, _, cx| tabs.copy_picture(image.clone(), cx)),
-                        ))
                         .child(action("Copy path").child(tr("Copy path")).on_click(
                             move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
                             },
+                        ))
+                        .child(action("Copy image").child(tr("Copy image")).on_click(
+                            cx.listener(move |tabs, _, _, cx| tabs.copy_picture(image.clone(), cx)),
                         ))
                         .child(
                             action("Open containing folder")

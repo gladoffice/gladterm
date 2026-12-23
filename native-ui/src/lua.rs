@@ -180,6 +180,7 @@ mod chat_tests {
         worker.enqueue(Request {
             initial: true,
             records,
+            details: vec![],
         })?;
         rx.recv_blocking().unwrap()
     }

@@ -138,13 +138,15 @@ enum Target<'a> {
         // The query as JSON may write it. None parses every record.
         raw: Option<Regex>,
         root: Option<&'a Path>,
+        /// Search one known session, whoever started it.
+        session: bool,
         lines: bool,
     },
     Related(&'a Path),
 }
 
 impl<'a> Target<'a> {
-    fn text(query: &Query, root: Option<&'a Path>, lines: bool) -> Result<Self, regex::Error> {
+    fn text(query: &Query, root: Option<&'a Path>, session: bool) -> Result<Self, regex::Error> {
         // A line break in a message can also join two JSON strings.
         let raw = if query.regex || query.text.contains(|c| c < ' ') {
             None
@@ -157,7 +159,9 @@ impl<'a> Target<'a> {
             regex: query.pattern()?,
             raw,
             root,
-            lines,
+            session,
+            // Only a whole message can contain a query with a line break.
+            lines: session && !query.text.contains('\n'),
         })
     }
 
@@ -386,6 +390,13 @@ fn scan(
             session = id.to_owned();
         }
         cwd = header["cwd"].as_str().map(PathBuf::from);
+        // Subagents are not conversations of the user and can start with a
+        // copy of their parent's. Their edits still lead to a prompt.
+        if matches!(target, Target::Text { session: false, .. })
+            && header["source"]["subagent"] != Value::Null
+        {
+            return Ok(true);
+        }
         if !target.includes(cwd.as_deref()) {
             return Ok(true);
         }

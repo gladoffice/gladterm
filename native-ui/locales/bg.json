@@ -1561,5 +1561,11 @@
   "Word count": "Брой думи",
   "{} file": "{} файл",
   "{} free": "{} свободни",
-  "{} items": "{} елемента"
+  "{} items": "{} елемента",
+  "Cannot undo the move. {} exists again.": "Преместването не може да се отмени. {} отново съществува.",
+  "Cannot undo the move. {} was changed or moved again.": "Преместването не може да се отмени. Елементът {} е променен или преместен отново.",
+  "Move {} from {} to {}?": "Да се премести ли {} от {} в {}?",
+  "Moved {} from {} to {}.": "Преместено: {}, от {} в {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Програмите търсят файлове и настройки в {}. След тази промяна може да не ги намерят.",
+  "Rename {} to {}?": "Да се преименува ли {} на {}?"
 }

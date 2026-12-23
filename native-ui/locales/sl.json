@@ -1561,5 +1561,11 @@
   "Word count": "Število besed",
   "{} file": "Datoteka {}",
   "{} free": "Prosto: {}",
-  "{} items": "Elementi: {}"
+  "{} items": "Elementi: {}",
+  "Cannot undo the move. {} exists again.": "Premika ni mogoče razveljaviti. {} spet obstaja.",
+  "Cannot undo the move. {} was changed or moved again.": "Premika ni mogoče razveljaviti. Element {} je bil spremenjen ali znova premaknjen.",
+  "Move {} from {} to {}?": "Želite premakniti {} iz {} v {}?",
+  "Moved {} from {} to {}.": "Premaknjeno: {}, iz {} v {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programi iščejo datoteke in nastavitve v {}. Po tej spremembi jih morda ne bodo našli.",
+  "Rename {} to {}?": "Želite preimenovati {} v {}?"
 }

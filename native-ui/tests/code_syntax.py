@@ -4,7 +4,7 @@ import os
 import unittest
 
 import classic
-from builtin_views import ProjectDesktop, file_row
+from builtin_views import ProjectDesktop, open_row
 from editor import check_draft, keys
 from file_edit import paste
 from flow import click, count, wait
@@ -18,7 +18,7 @@ class CodeSyntax(ProjectDesktop):
             return count(classic.KEYWORD, area)
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("Rust syntax", lambda: keywords() > 5)
             changed = 'fn edited() { let greeting = "你好"; }'
             paste(changed)
@@ -38,7 +38,7 @@ class CodeSyntax(ProjectDesktop):
         path.write_text('export const name = "你好";\n')
         area = (585, 136, 924, 188)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("TypeScript keyword", lambda: count(classic.KEYWORD, area) > 5)
             paste("// modified comment")
             wait("comment highlighted", lambda: count(classic.COMMENT, area) > 5)

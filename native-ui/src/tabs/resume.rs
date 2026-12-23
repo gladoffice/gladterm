@@ -293,15 +293,7 @@ impl Resume {
                 let Some((path, checks)) = checks else {
                     continue;
                 };
-                let found = cx
-                    .background_spawn(async move {
-                        let programs = reports(&path, &checks).await;
-                        checks
-                            .into_iter()
-                            .map(|pane| pane.read(programs.as_ref()))
-                            .collect::<Vec<_>>()
-                    })
-                    .await;
+                let found = cx.background_spawn(look(path, checks)).await;
                 let _ = this.update_in(cx, |tabs, w, cx| {
                     learn(found, false, cx);
                     if tabs.settled()
@@ -335,6 +327,14 @@ impl Resume {
 }
 
 type Found = Vec<(Entity<Client>, Option<Option<Conversation>>)>;
+
+async fn look(path: String, checks: Vec<Pane>) -> Found {
+    let programs = reports(&path, &checks).await;
+    checks
+        .into_iter()
+        .map(|pane| pane.read(programs.as_ref()))
+        .collect()
+}
 
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
@@ -524,6 +524,19 @@ impl Tabs {
             let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
             learn(found.collect(), true, cx);
         }
+    }
+
+    /// Look for open conversations now, without blocking the window.
+    pub(super) fn find_agents(&self, cx: &mut Context<Self>) -> Task<()> {
+        if !self.can_resume(cx) {
+            return Task::ready(());
+        }
+        let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
+        let found = cx.background_spawn(found);
+        cx.spawn(async move |this, cx| {
+            let found = found.await;
+            let _ = this.update(cx, |_, cx| learn(found, false, cx));
+        })
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {

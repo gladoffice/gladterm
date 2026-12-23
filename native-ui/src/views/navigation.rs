@@ -1,7 +1,7 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{Follow, Kind, Load, Mode, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
+use super::{Follow, Kind, Load, Mode, Open, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
@@ -411,7 +411,7 @@ impl Views {
                 tr("Move to Trash"),
                 Prompt::Confirm {
                     action: tr("Move to Trash"),
-                    warning: None,
+                    warning: super::transfer::standard_warning(&entries),
                 },
             ),
         };
@@ -423,7 +423,7 @@ impl Views {
             prompt,
             w,
             cx,
-            move |input, dialog, _, cx| {
+            move |input, dialog, w, cx| {
                 let item = &entries[0];
                 let change = match operation {
                     Operation::Rename => {
@@ -442,6 +442,14 @@ impl Views {
                 };
                 views.update(cx, |v, cx| {
                     v.pin_directory(cx);
+                    // The name or the folder was typed. Only a standard folder
+                    // needs another question.
+                    if !matches!(change, Change::Trash)
+                        && super::transfer::standard_warning(&entries).is_some()
+                    {
+                        v.review_change(entries.clone(), change, true, w, cx);
+                        return Outcome::Done;
+                    }
                     v.change_entries(entries.clone(), change, Some(dialog), cx);
                     if v.busy() {
                         Outcome::Pending
@@ -602,7 +610,7 @@ impl Views {
                 && let Some(index) = self.tree.iter().position(|(_, row)| row.path == *path)
             {
                 self.scroll_to(index, gpui::ScrollStrategy::Nearest);
-                self.request_file(path.clone(), false, Some((line, column)), cx);
+                self.request_file(path.clone(), Open::Go, Some((line, column)), cx);
                 return;
             }
         }
@@ -612,7 +620,7 @@ impl Views {
         }
         if let Some(path) = folder.file {
             if let Visit::Chat(line, column) = visit {
-                self.request_file(path, false, Some((line, column)), cx);
+                self.request_file(path, Open::Go, Some((line, column)), cx);
             } else {
                 self.open_file(path, cx);
             }

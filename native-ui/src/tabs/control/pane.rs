@@ -479,7 +479,7 @@ impl Tabs {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
                 let placement = split(side);
                 ensure!(self.room_for_split(dest, placement.0, w), narrow());
-                self.relocate(source, Some(dest), Some(placement))
+                self.relocate(source, Some(dest), Some(placement), cx)
                     .ok_or_else(closed)?;
                 if let Some(size) = size {
                     let index = self.tab_with(pane).ok_or_else(closed)?;
@@ -490,14 +490,15 @@ impl Tabs {
             }
             Anchor::Stack(dest) => {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
-                self.relocate(source, Some(dest), None).ok_or_else(closed)?;
+                self.relocate(source, Some(dest), None, cx)
+                    .ok_or_else(closed)?;
             }
             Anchor::Tab => {
                 let index = self.tab_with(pane).ok_or_else(closed)?;
                 if self.single_tab(pane) {
                     return Ok(());
                 }
-                self.relocate(source, None, None).ok_or_else(closed)?;
+                self.relocate(source, None, None, cx).ok_or_else(closed)?;
                 // As in the interface, the new tab follows the old one.
                 let group = self.groups.pop().unwrap();
                 self.groups.insert(index + 1, group);

@@ -1561,5 +1561,11 @@
   "Word count": "단어 수",
   "{} file": "{} 파일",
   "{} free": "{} 사용 가능",
-  "{} items": "항목 {}개"
+  "{} items": "항목 {}개",
+  "Cannot undo the move. {} exists again.": "이동을 실행 취소할 수 없습니다. {}이(가) 다시 생겼습니다.",
+  "Cannot undo the move. {} was changed or moved again.": "이동을 실행 취소할 수 없습니다. {}이(가) 변경되었거나 다시 이동되었습니다.",
+  "Move {} from {} to {}?": "{} 항목을 {}에서 {}(으)로 이동할까요?",
+  "Moved {} from {} to {}.": "{} 항목을 {}에서 {}(으)로 이동했습니다.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "프로그램은 {}에서 파일과 설정을 찾습니다. 변경 후에는 찾지 못할 수 있습니다.",
+  "Rename {} to {}?": "{}의 이름을 {}(으)로 바꿀까요?"
 }

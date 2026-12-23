@@ -94,6 +94,16 @@ pub fn minimum_size() -> Size<Pixels> {
 }
 
 impl Placement {
+    /// A saved layout can come from a file that anybody can edit.
+    pub fn plausible(&self) -> bool {
+        let gpui::Bounds { origin, size } = self.bounds;
+        [origin.x, origin.y, size.width, size.height]
+            .into_iter()
+            .all(|n| f32::from(n).abs() < 100_000.)
+            && size.width >= minimum_size().width
+            && size.height >= minimum_size().height
+    }
+
     pub fn capture(w: &Window, cx: &App) -> Self {
         let state = w.window_bounds();
         let mut bounds = state.get_bounds();

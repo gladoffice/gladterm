@@ -266,7 +266,7 @@ impl Tabs {
     }
 
     /// The number of this window for --window. None without its listener.
-    pub(super) fn window_number(&self) -> Option<u64> {
+    pub(in crate::tabs) fn window_number(&self) -> Option<u64> {
         self.control.as_ref().map(|listener| listener.window)
     }
 

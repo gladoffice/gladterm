@@ -1561,5 +1561,11 @@
   "Word count": "Počet slov",
   "{} file": "Súbor {}",
   "{} free": "Voľné miesto: {}",
-  "{} items": "Položky: {}"
+  "{} items": "Položky: {}",
+  "Cannot undo the move. {} exists again.": "Presun sa nedá vrátiť späť. {} už znova existuje.",
+  "Cannot undo the move. {} was changed or moved again.": "Presun sa nedá vrátiť späť. Položka {} bola zmenená alebo znova presunutá.",
+  "Move {} from {} to {}?": "Presunúť {} z {} do {}?",
+  "Moved {} from {} to {}.": "Presunuté: {}, z {} do {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programy hľadajú súbory a nastavenia v {}. Po tejto zmene ich nemusia nájsť.",
+  "Rename {} to {}?": "Premenovať {} na {}?"
 }

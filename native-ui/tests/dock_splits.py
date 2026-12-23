@@ -5,7 +5,7 @@ from contextlib import chdir
 from pathlib import Path
 
 import classic
-from builtin_views import file_row, src_folder, text_at
+from builtin_views import file_row, open_row, src_folder, text_at
 from crash import serve, window
 from editor import check_draft, keys
 from flow import capture, click, count, drag, keep_sessions, terminal_active, wait, x
@@ -44,7 +44,7 @@ def exercise(api):
         send("n=14")
         click(260, 26)
         wait("Files selected in the left dock", src_folder)
-        click(58, file_row(1))
+        open_row(58, 1)
         check_draft(readme.read_text())
         x("type", "edited")
         drag(615, 68, 295, 390)  # Move Editor to the right edge of Files.
@@ -148,7 +148,7 @@ def exercise(api):
         wait("Files comes back to the front", src_folder)
         click(38, file_row(0))
         wait("file inside src", lambda: text_at((64, 210, 105, 229)))
-        click(76, file_row(1))
+        open_row(76, 1)
         check_draft(source.read_text())
         click(544, 68)  # Closing Editor gives its area back to the remaining stack.
         wait(

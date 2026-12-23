@@ -1,0 +1,3 @@
+# Rust embeds these files and tests compare them, also on Windows.
+* text=auto eol=lf
+assets/fonts/JuliaMono-OFL.txt -text

@@ -198,6 +198,8 @@ fn named(program: &str) -> Option<&'static Agent> {
 }
 
 fn script(path: &str) -> Option<&'static Agent> {
+    #[cfg(windows)]
+    let path = &path.replace('\\', "/");
     let command = basename(path);
     named(command).or_else(|| {
         let find = |path: &str| {
@@ -213,8 +215,15 @@ fn script(path: &str) -> Option<&'static Agent> {
     })
 }
 
+#[cfg(unix)]
 fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+#[cfg(windows)]
+fn basename(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.strip_suffix(".exe").unwrap_or(name)
 }
 
 /// Recognize an agent by its executable, or by the script that Node.js, Bun,

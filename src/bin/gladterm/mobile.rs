@@ -1,11 +1,11 @@
 //! An SSH forced command for a single paired phone. Never forward a packet
 //! verbatim, consult SSH_ORIGINAL_COMMAND, or give the phone a daemon socket.
-use super::{Result, connect};
+use super::{Result, alarm::alarm, connect};
+use gladterm_control::UnixStream;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
-    os::unix::net::UnixStream,
     path::Path,
     time::Duration,
 };
@@ -256,14 +256,11 @@ pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
         let response = bridge.reply(&bytes)?;
         // This dedicated, single-process SSH command exits on a stalled phone,
         // including a blocked stdout. Closing the socket releases its claim.
-        // SAFETY: alarm has no pointer arguments. No other timer is installed.
-        unsafe {
-            libc::alarm(if bridge.screen.as_ref().is_some_and(|s| s.controlled) {
-                30
-            } else {
-                0
-            })
-        };
+        alarm(if bridge.screen.as_ref().is_some_and(|s| s.controlled) {
+            30
+        } else {
+            0
+        });
         serde_json::to_writer(&mut output, &response)?;
         output.write_all(b"\n")?;
         output.flush()?;

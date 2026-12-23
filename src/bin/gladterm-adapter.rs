@@ -4,7 +4,7 @@ mod lua_command;
 #[path = "../../shared/lua_script.rs"]
 mod script;
 
-use std::{env, os::unix::process::CommandExt, path::PathBuf, process::ExitCode};
+use std::{env, path::PathBuf, process::ExitCode};
 
 fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
@@ -26,7 +26,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or(lua.create_table()?);
     let mut child = lua_command::build(launch.get("argv")?, vars)?;
     child.env_remove("GLADTERM_EVENT_DIR");
-    let err = child.exec();
+    let err = gladterm_control::exec(&mut child);
     Err(format!(
         "Cannot start {:?}. Check the daemon's PATH. {err}",
         child.get_program()

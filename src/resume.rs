@@ -9,7 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{self, Read},
+    io,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -69,11 +69,10 @@ enum Action {
 
 /// A fresh secret for one terminal. A service of the administrator has none.
 pub fn token() -> io::Result<Option<String>> {
-    if rustix_openpty::rustix::process::geteuid().is_root() {
+    if gladterm_control::privileged() {
         return Ok(None);
     }
-    let mut secret = [0; 24];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut secret)?;
+    let secret: [u8; 24] = gladterm_control::random()?;
     Ok(Some(BASE64_URL_SAFE_NO_PAD.encode(secret)))
 }
 

@@ -58,3 +58,16 @@ jobs:
           cargo clippy --locked --manifest-path control/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path control/Cargo.toml --no-fail-fast
           exit "${failed:-0}"
+      - name: Build and test the service and the commands
+        if: always()
+        run: |
+          set +e
+          trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --release --locked --workspace --no-fail-fast
+          cargo clippy --locked --manifest-path pair/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path pair/Cargo.toml --no-fail-fast
+          exit "${failed:-0}"
+      - name: Use real consoles
+        if: always()
+        run: cargo build --release --locked && python tests/windows/test_service.py

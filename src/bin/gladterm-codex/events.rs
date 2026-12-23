@@ -5,6 +5,7 @@ mod activity;
 #[path = "../../../shared/journal.rs"]
 mod journal;
 
+use super::local_socket::{self, UnixStream};
 use futures_util::{SinkExt, StreamExt};
 use gladterm_control::Note;
 use journal::{Journal, Kind};
@@ -14,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tokio::{net::UnixStream, time::sleep};
+use tokio::time::sleep;
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -89,7 +90,7 @@ async fn read(ws: &mut Socket) -> Result<Value> {
 
 pub async fn connect(path: &Path) -> Result<Socket> {
     let stream = loop {
-        match UnixStream::connect(path).await {
+        match local_socket::connect(path).await {
             Ok(stream) => break stream,
             Err(e)
                 if matches!(

@@ -11,7 +11,9 @@ pub fn argv(bin: &Path) -> Vec<String> {
         return Vec::new();
     }
     vec![
-        bin.join("gladterm").to_string_lossy().into_owned(),
+        bin.join(gladterm_control::program_name("gladterm"))
+            .to_string_lossy()
+            .into_owned(),
         "--internal-shell".into(),
     ]
 }

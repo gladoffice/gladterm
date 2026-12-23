@@ -1,5 +1,6 @@
 //! Questions to the user. The service writes them down and keeps the answers.
 //! Only a window can show one.
+use crate::local_socket::{UnixStream, peer_pid};
 use gladterm_control::{
     commands::Call,
     permission::{Caller, Level, Question, Reply},
@@ -12,7 +13,6 @@ use std::{
     io,
     time::{Duration, Instant},
 };
-use tokio::net::UnixStream;
 
 /// Longer than a window waits for the user.
 const KEEP: Duration = Duration::from_secs(300);
@@ -170,11 +170,7 @@ impl Questions {
 /// Whether a desktop window sent this request, not a script in a terminal.
 /// Another program can still pretend, see `permission`.
 pub fn from_window(peer: &UnixStream) -> bool {
-    let program = peer
-        .peer_cred()
-        .ok()
-        .and_then(|peer| peer.pid()?.try_into().ok())
-        .and_then(crate::process::executable);
+    let program = peer_pid(peer).ok().and_then(crate::process::executable);
     // After an update the kernel appends " (deleted)".
     program
         .as_deref()

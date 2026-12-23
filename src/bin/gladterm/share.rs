@@ -1,6 +1,6 @@
 //! One foreground share per desktop panel. Only the restricted phone protocol
 //! crosses this connection. The daemon itself never listens on a network port.
-use super::{Result, mobile::Bridge};
+use super::{Result, alarm::alarm, mobile::Bridge};
 use gladterm_pair::Invitation;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -49,9 +49,9 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
         let _ = io::stdin().read(&mut [0]);
         std::process::exit(0);
     });
-    // SAFETY: this dedicated helper has no other timers. Bound the total
-    // invitation lifetime, including incomplete connection attempts.
-    unsafe { libc::alarm(120) };
+    // This dedicated helper has no other timers. Bound the total invitation
+    // lifetime, including incomplete connection attempts.
+    alarm(120);
     println!("{}", invitation.code());
     io::stdout().flush()?;
     let mut peer = loop {
@@ -70,8 +70,8 @@ pub(super) fn host(socket: &Path, args: &[String]) -> Result<()> {
     if line(&mut peer, 16)? != b"mobile\n" {
         return Err("Update both devices.".into());
     }
-    // SAFETY: cancel our one-use timer after the authenticated greeting.
-    unsafe { libc::alarm(0) };
+    // Cancel our one-use timer after the authenticated greeting.
+    alarm(0);
     peer.get_mut().write_all(b"ok\n")?;
     println!("connected");
     io::stdout().flush()?;

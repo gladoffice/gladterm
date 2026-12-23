@@ -92,6 +92,11 @@ pub struct UiColors {
 }
 
 impl Theme {
+    /// The lines between panes and around each window.
+    pub fn divider(&self) -> Color {
+        self.tab.mix(self.background, 30)
+    }
+
     pub fn ui(&self) -> UiColors {
         let base = self.status;
         let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {

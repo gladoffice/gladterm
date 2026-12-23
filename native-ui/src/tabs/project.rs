@@ -1,4 +1,5 @@
 //! An explicit local scope. Searching terminal scrollback never opens an agent log.
+mod conversation;
 mod location;
 use super::{Panel, Tabs};
 use crate::{
@@ -15,8 +16,8 @@ use crate::{
 use gladterm_control::Action as Cmd;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, HighlightStyle, KeyDownEvent, Modifiers, MouseButton,
-    Role, ScrollHandle, ScrollStrategy, Stateful, StyledText, Subscription, Task,
-    UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
+    Role, ScrollStrategy, Stateful, StyledText, Subscription, Task, UniformListScrollHandle,
+    Window, div, prelude::*, px, rgb, uniform_list,
 };
 use std::{
     collections::HashSet,
@@ -93,9 +94,8 @@ pub(super) struct Search {
     selected: usize,
     scroll: UniformListScrollHandle,
     status: String,
-    detail: Option<gpui::SharedString>,
-    detail_scroll: ScrollHandle,
-    reading: Option<Task<()>>,
+    detail: Option<conversation::Conversation>,
+    reading: Option<Job>,
 }
 
 struct Review {
@@ -688,7 +688,7 @@ impl Search {
 
     fn copy(&self, cx: &mut Context<Tabs>) {
         let text = if let Some(detail) = &self.detail {
-            detail.to_string()
+            detail.text()
         } else {
             match self.rows.get(self.selected) {
                 Some(Row::File(hit)) => hit.path.display().to_string(),
@@ -775,7 +775,6 @@ impl Tabs {
             rows: Vec::new(),
             status: String::new(),
             detail: None,
-            detail_scroll: ScrollHandle::new(),
             reading: None,
         });
         p.refresh(true, cx);
@@ -874,28 +873,7 @@ impl Tabs {
             }
             Row::Message(hit) => {
                 let hit = hit.clone();
-                p.detail_scroll = ScrollHandle::new();
-                let load = cx.background_spawn(async move { history::read_message(&hit) });
-                p.reading = Some(cx.spawn_in(w, async move |this, cx| {
-                    let message = load.await;
-                    let _ = this.update_in(cx, |tabs, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel {
-                            p.reading = None;
-                            match message {
-                                Ok(text) => {
-                                    p.detail = Some(text.into());
-                                    w.focus(&tabs.panel_focus, cx);
-                                }
-                                Err(_) => {
-                                    p.back(w, cx);
-                                    p.status = tr("Conversation changed. Search again to read the latest message.").into();
-                                }
-                            }
-                            cx.notify();
-                        }
-                    });
-                }));
-                cx.notify();
+                p.open_conversation(hit, w, cx);
             }
         }
     }
@@ -975,6 +953,10 @@ impl Tabs {
             w.focus(&p.folder.read(cx).focus.clone(), cx);
             p.folder
                 .update(cx, |d, cx| d.edit(TextEdit::SelectAll, w, cx));
+        } else if m == Modifiers::default()
+            && let Some(page) = &mut p.detail
+            && page.key(key, w, cx)
+        {
         } else if m == Modifiers::default() {
             match key {
                 "escape" if p.detail.is_some() || p.reading.is_some() => p.back(w, cx),
@@ -1003,28 +985,12 @@ impl Tabs {
                     };
                     w.focus(&field.read(cx).focus.clone(), cx);
                 }
-                "pageup" | "pagedown" | "home" | "end" if p.detail.is_some() => {
-                    let scroll = &p.detail_scroll;
-                    let page = scroll.bounds().size.height;
-                    let mut offset = scroll.offset();
-                    offset.y = match key {
-                        "pageup" => offset.y + page,
-                        "pagedown" => offset.y - page,
-                        "home" => px(0.),
-                        _ => -scroll.max_offset().y,
-                    }
-                    .clamp(-scroll.max_offset().y, px(0.));
-                    scroll.set_offset(offset);
-                }
                 "up" | "down" if !p.rows.is_empty() => {
                     p.reading = None;
                     let n = p.rows.len();
                     let index = (p.selected + if key == "up" { n - 1 } else { 1 }) % n;
                     p.selected = index;
                     p.scroll.scroll_to_item(index, ScrollStrategy::Center);
-                    if p.detail.is_some() {
-                        self.open_result(index, w, cx);
-                    }
                 }
                 "enter" if !e.is_held && p.replacement.read(cx).focus.is_focused(w) => {
                     p.preview(w, cx);
@@ -1032,7 +998,7 @@ impl Tabs {
                 "enter" if !e.is_held && p.folder.read(cx).focus.is_focused(w) => {
                     w.focus(&p.input.read(cx).focus.clone(), cx)
                 }
-                "enter" if !e.is_held => {
+                "enter" if !e.is_held && p.detail.is_none() => {
                     let index = p.selected;
                     self.open_result(index, w, cx);
                 }
@@ -1122,18 +1088,22 @@ impl Search {
                     .cwd
                     .as_deref()
                     .map_or_else(String::new, |path| path.display().to_string());
-                let date = hit
-                    .timestamp
-                    .split_once('T')
-                    .map_or(hit.timestamp.as_str(), |(date, _)| date);
+                let short = hit.session.split('-').next().unwrap_or_default();
+                let time = history::local_time(&hit.timestamp);
                 (
                     crate::icon!("bot", 17.),
-                    format!("{} · {who}   {date}", hit.agent),
-                    format!("{cwd}\n{}\n{}", hit.timestamp, hit.session),
+                    format!("{} · {who} · {time} · {short}", hit.agent),
+                    format!("{cwd}\n{time}\n{}", hit.session),
                     &hit.preview,
                     hit.matched.clone(),
                 )
             }
+        };
+        let project = match &self.rows[index] {
+            Row::Message(hit) if self.flags.all || self.related.is_some() => {
+                conversation::project(hit.cwd.as_deref(), cx)
+            }
+            _ => None,
         };
         let highlights = span.filter(|span| !span.is_empty()).map(|range| {
             (
@@ -1175,7 +1145,13 @@ impl Search {
                     .flex_col()
                     .line_height(line_height)
                     .when(!label.is_empty(), |s| {
-                        s.child(div().truncate().text_color(rgb(ui.link)).child(label))
+                        s.child(
+                            div()
+                                .flex()
+                                .gap_3()
+                                .child(div().truncate().text_color(rgb(ui.link)).child(label))
+                                .children(project),
+                        )
                     })
                     .child(
                         div()
@@ -1234,46 +1210,8 @@ impl Search {
             return review.render(&self.root, card, cx);
         }
         let card = card.child(tabs.search_header(self.action(), self.rows.len().to_string(), cx));
-        if let Some(text) = &self.detail {
-            return card
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(super::picker::button(ui, "Back").on_click(cx.listener(
-                            |tabs, _, w, cx| {
-                                if let Some(Panel::Project(p)) = &mut tabs.panel {
-                                    p.back(w, cx);
-                                }
-                            },
-                        )))
-                        .child(
-                            div()
-                                .flex_1()
-                                .truncate()
-                                .text_color(rgb(ui.muted))
-                                .child(tr("Read only")),
-                        )
-                        .child(super::picker::button(ui, "Copy").on_click(cx.listener(
-                            |tabs, _, _, cx| {
-                                if let Some(Panel::Project(p)) = &tabs.panel {
-                                    p.copy(cx);
-                                }
-                            },
-                        ))),
-                )
-                .child(
-                    div()
-                        .id("conversation-message")
-                        .flex_1()
-                        .min_h_0()
-                        .pr_3()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.detail_scroll)
-                        .child(text.clone()),
-                )
-                .children(crate::scrollbar::vertical(&self.detail_scroll, cx));
+        if let Some(page) = &self.detail {
+            return page.render(card, cx);
         }
         let history = self.scope == Scope::History;
         let mut scopes = div().flex().flex_none().items_center().gap_1().flex_wrap();

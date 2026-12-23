@@ -1,0 +1,416 @@
+//! One saved conversation, read in pages around the opened search result.
+use super::{Job, Search};
+use crate::{
+    history::{Entry, Hit, Info, Page, Reader, Role as Author},
+    i18n::tr,
+    tabs::{Panel, Tabs, picker, tip},
+    theme::{Theme, ui_text},
+};
+use gpui::{
+    AnyElement, ClipboardItem, Context, Div, FontWeight, HighlightStyle, ListAlignment, ListOffset,
+    ListState, MouseButton, SharedString, StyledText, Window, div, list, prelude::*, px, rgb,
+};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, atomic::AtomicBool},
+};
+
+// Load the next page while this many messages remain outside the view.
+const AHEAD: usize = 8;
+
+pub(super) struct Conversation {
+    hit: Hit,
+    reader: Arc<Reader>,
+    entries: Vec<Entry>,
+    list: ListState,
+    selected: usize,
+    older: Option<u64>,
+    newer: Option<u64>,
+    loading: Option<Job>,
+    info: Info,
+    _info: Job,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Load {
+    Older,
+    Newer,
+    Start,
+    End,
+}
+
+impl Conversation {
+    pub fn new(
+        hit: Hit,
+        reader: Reader,
+        page: Page,
+        w: &mut Window,
+        cx: &mut Context<Tabs>,
+    ) -> Self {
+        let reader = Arc::new(reader);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stopped = cancel.clone();
+        let source = reader.clone();
+        let read = cx.background_spawn(async move { source.info(&stopped) });
+        let _info = Job {
+            cancel,
+            _reader: cx.spawn_in(w, async move |this, cx| {
+                let info = read.await;
+                let _ = this.update(cx, |tabs, cx| {
+                    if let Some(Panel::Project(p)) = &mut tabs.panel
+                        && let Some(page) = &mut p.detail
+                    {
+                        page.info = info.unwrap_or_default();
+                        cx.notify();
+                    }
+                });
+            }),
+        };
+        Self {
+            older: Some(hit.offset()),
+            newer: page.next,
+            list: ListState::new(page.entries.len(), ListAlignment::Top, px(400.)),
+            entries: page.entries,
+            selected: 0,
+            loading: None,
+            info: Info::default(),
+            hit,
+            reader,
+            _info,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        self.entries
+            .get(self.selected)
+            .map(|entry| entry.text.to_string())
+            .unwrap_or_default()
+    }
+
+    /// Returns false for a key this view does not use.
+    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Tabs>) -> bool {
+        let page = self.list.viewport_bounds().size.height * 0.9;
+        match key {
+            "up" | "down" => {
+                let last = self.entries.len().saturating_sub(1);
+                self.selected = if key == "up" {
+                    self.selected.saturating_sub(1)
+                } else {
+                    (self.selected + 1).min(last)
+                };
+                self.list.scroll_to_reveal_item(self.selected);
+            }
+            "pageup" => self.list.scroll_by(-page),
+            "pagedown" => self.list.scroll_by(page),
+            "home" => self.load(Load::Start, w, cx),
+            "end" => self.load(Load::End, w, cx),
+            _ => return false,
+        }
+        true
+    }
+
+    fn load(&mut self, load: Load, w: &mut Window, cx: &mut Context<Tabs>) {
+        let at = match load {
+            Load::Older => self.older,
+            Load::Newer => self.newer,
+            Load::Start => Some(0),
+            Load::End => None,
+        };
+        if matches!(load, Load::Older | Load::Newer) && (at.is_none() || self.loading.is_some()) {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stopped = cancel.clone();
+        let reader = self.reader.clone();
+        let read = cx.background_spawn(async move {
+            match load {
+                Load::Older | Load::End => reader.older(at, &stopped),
+                Load::Newer | Load::Start => reader.newer(at.unwrap_or_default(), &stopped),
+            }
+        });
+        self.loading = Some(Job {
+            cancel,
+            _reader: cx.spawn_in(w, async move |this, cx| {
+                let page = read.await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                        if let Some(conversation) = &mut p.detail
+                            && conversation.loaded(load, page).is_err()
+                        {
+                            p.changed(w, cx);
+                        }
+                        cx.notify();
+                    }
+                });
+            }),
+        });
+    }
+
+    fn loaded(&mut self, load: Load, page: io::Result<Page>) -> io::Result<()> {
+        self.loading = None;
+        let page = page?;
+        let count = page.entries.len();
+        match load {
+            Load::Older => {
+                // Keep the messages on screen where they are.
+                let top = self.list.logical_scroll_top();
+                self.entries.splice(0..0, page.entries);
+                self.list.splice(0..0, count);
+                self.list.scroll_to(ListOffset {
+                    item_ix: top.item_ix + count,
+                    ..top
+                });
+                self.selected += count;
+                self.older = page.next;
+            }
+            Load::Newer => {
+                let end = self.entries.len();
+                self.entries.extend(page.entries);
+                self.list.splice(end..end, count);
+                self.newer = page.next;
+            }
+            Load::Start => {
+                self.entries = page.entries;
+                self.list.reset(count);
+                self.selected = 0;
+                (self.older, self.newer) = (None, page.next);
+            }
+            Load::End => {
+                self.entries = page.entries;
+                self.list.reset(count);
+                self.list.scroll_to_end();
+                self.selected = count.saturating_sub(1);
+                (self.older, self.newer) = (page.next, None);
+            }
+        }
+        Ok(())
+    }
+
+    fn row(&mut self, index: usize, w: &mut Window, cx: &mut Context<Tabs>) -> AnyElement {
+        if index < AHEAD {
+            self.load(Load::Older, w, cx);
+        }
+        if index + AHEAD >= self.entries.len() {
+            self.load(Load::Newer, w, cx);
+        }
+        let ui = Theme::get(cx).ui();
+        let entry = &self.entries[index];
+        let style = HighlightStyle {
+            color: Some(rgb(ui.on_accent).into()),
+            background_color: Some(rgb(ui.accent).into()),
+            ..Default::default()
+        };
+        let highlights = entry.matches.iter().map(|range| (range.clone(), style));
+        let text = StyledText::new(SharedString::from(entry.text.clone()));
+        div()
+            .id(("conversation-message", index))
+            .w_full()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .map(|s| {
+                if self.selected == index {
+                    s.bg(rgb(ui.selected))
+                } else {
+                    s.hover(|s| s.bg(rgb(ui.hover)))
+                }
+            })
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(ui.link))
+                            .child(match entry.role {
+                                Author::User => tr("User"),
+                                Author::Assistant => self.hit.agent,
+                            }),
+                    )
+                    .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
+            )
+            .child(text.with_highlights(highlights))
+            .on_click(cx.listener(move |tabs, _, _, cx| {
+                if let Some(Panel::Project(p)) = &mut tabs.panel
+                    && let Some(page) = &mut p.detail
+                {
+                    page.selected = index;
+                    cx.notify();
+                }
+            }))
+            .into_any_element()
+    }
+
+    pub fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+        let ui = Theme::get(cx).ui();
+        let info = &self.info;
+        let project = self.hit.cwd.as_deref();
+        let title = info.title.clone().or_else(|| {
+            let name = project?.file_name()?;
+            Some(name.to_string_lossy().into_owned())
+        });
+        let fact = |icon: Div, text: String| {
+            div()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap_1()
+                .child(icon.flex_none())
+                .child(div().min_w_0().child(text))
+        };
+        let times = [&info.started, &info.updated]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" – ");
+        let session = self.hit.session.clone();
+        let facts = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .gap_x_3()
+            .gap_y_1()
+            .text_size(ui_text(cx))
+            .text_color(rgb(ui.muted))
+            .when_some(project, |s, path| {
+                s.child(fact(
+                    crate::icon!("folder", 15.),
+                    path.display().to_string(),
+                ))
+            })
+            .child(
+                fact(
+                    crate::icon!("bot", 15.),
+                    format!("{} · {} {session}", self.hit.agent, tr("Session ID")),
+                )
+                .child(
+                    crate::button::button("copy-session-id", tr("Session ID"))
+                        .p_1()
+                        .rounded_md()
+                        .hover(|s| s.bg(rgb(ui.hover)))
+                        .tooltip(tip(tr("Copy")))
+                        .child(crate::icon!("copy", 14.))
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
+                        }),
+                ),
+            )
+            .when(!times.is_empty(), |s| {
+                s.child(fact(crate::icon!("clock", 15.), times))
+            })
+            .when_some(info.branch.clone(), |s, branch| {
+                s.child(fact(crate::icon!("git-branch", 15.), branch))
+            })
+            .when_some(info.model.clone(), |s, model| {
+                s.child(format!("{} {model}", tr("Model")))
+            });
+        card.child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_2()
+                .child(
+                    picker::button(ui, "Back").on_click(cx.listener(|tabs, _, w, cx| {
+                        if let Some(Panel::Project(p)) = &mut tabs.panel {
+                            p.back(w, cx);
+                        }
+                    })),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title.unwrap_or_default()),
+                )
+                .child(
+                    picker::button(ui, "Copy").on_click(cx.listener(|tabs, _, _, cx| {
+                        if let Some(Panel::Project(p)) = &tabs.panel {
+                            p.copy(cx);
+                        }
+                    })),
+                ),
+        )
+        .child(facts)
+        .child(
+            div().flex().flex_1().min_h_0().child(
+                list(
+                    self.list.clone(),
+                    cx.processor(|tabs, index, w, cx| {
+                        if let Some(Panel::Project(p)) = &mut tabs.panel
+                            && let Some(page) = &mut p.detail
+                            && index < page.entries.len()
+                        {
+                            page.row(index, w, cx)
+                        } else {
+                            div().into_any_element()
+                        }
+                    }),
+                )
+                .flex_1()
+                .pr_3(),
+            ),
+        )
+        .children(crate::scrollbar::vertical(&self.list, cx))
+    }
+}
+
+impl Search {
+    pub(super) fn open_conversation(&mut self, hit: Hit, w: &mut Window, cx: &mut Context<Tabs>) {
+        let query = if self.related.is_none() {
+            self.terms[0].clone()
+        } else {
+            String::new()
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stopped = cancel.clone();
+        let opened = hit.clone();
+        let read = cx.background_spawn(async move { Reader::open(&opened, &query, &stopped) });
+        self.reading = Some(Job {
+            cancel,
+            _reader: cx.spawn_in(w, async move |this, cx| {
+                let opened = read.await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                        p.reading = None;
+                        match opened {
+                            Ok((reader, page)) => {
+                                p.detail = Some(Conversation::new(hit, reader, page, w, cx));
+                                w.focus(&tabs.panel_focus, cx);
+                            }
+                            Err(_) => p.changed(w, cx),
+                        }
+                        cx.notify();
+                    }
+                });
+            }),
+        });
+        cx.notify();
+    }
+
+    fn changed(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.back(w, cx);
+        self.status = tr("Conversation changed. Search again to read the latest message.").into();
+    }
+}
+
+/// Name the project of a result. The end of a long path matters most.
+pub(super) fn project(path: Option<&Path>, cx: &Context<Tabs>) -> Option<Div> {
+    Some(
+        div()
+            .min_w_0()
+            .flex_1()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis_start()
+            .text_right()
+            .text_color(rgb(Theme::get(cx).ui().muted))
+            .child(path?.display().to_string()),
+    )
+}

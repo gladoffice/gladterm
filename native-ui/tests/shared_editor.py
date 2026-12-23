@@ -158,9 +158,39 @@ class SharedEditor(ProjectDesktop):
                 "last view saved the shared text",
                 lambda: self.source.read_text() == "only one prompt",
             )
-            # The Editor takes focus once it has closed the saved document.
-            wait("Open Files button", lambda: text_at((600, 180, 670, 198)))
+            wait("empty document", lambda: not text_at((650, 140, 815, 164)))
             click(380, 380)
+
+    def test_new_document_asks_for_a_path_and_before_discard(self):
+        path = Path.cwd() / "new.txt"
+        self.addCleanup(path.unlink, missing_ok=True)
+        with self.project_window() as wid:
+            keys("ctrl+shift+k")
+            wait("Editor", lambda: self.frame()["cols"] < 60)
+            paste("first")
+            check_draft("first")
+            keys("ctrl+70")  # Physical Ctrl+F4 closes the document.
+            title(wid, "Unsaved changes")
+            keys("Return")
+            x("sleep", 0.3)
+            paste(str(path))
+            keys("Return")
+            wait("saved", lambda: path.exists() and path.read_text() == "first")
+            title(wid, f"Session {self.sid}")
+            wait("empty document", lambda: not text_at((650, 140, 815, 164)))
+            paste("second")
+            check_draft("second")
+            self.open_source()  # The edited document stays in its own tab.
+            close_window(wid)
+            title(wid, "Unsaved changes")
+            keys("Left", "Return")
+            title(wid, "Close window")
+            keys("Escape")
+            click(616, 68)
+            check_draft("second")
+            keys("ctrl+a", "BackSpace")
+            click(380, 380)
+            self.assertEqual(path.read_text(), "first")
 
     def test_closing_both_views_asks_once_and_cancel_preserves_both(self):
         original = self.source.read_text()

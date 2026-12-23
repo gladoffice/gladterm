@@ -46,6 +46,7 @@ impl Views {
     fn open_edit_menu(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         w.prevent_default();
+        let named = self.file.is_some();
         let utf8_path = self
             .file
             .as_deref()
@@ -96,7 +97,11 @@ impl Views {
             ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
             ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
             ("Replace", "Ctrl+H", Some(Command::Prompt(Mode::Replace))),
-            (Related::LABEL, Related::SHORTCUT, Some(Command::Related)),
+            (
+                Related::LABEL,
+                Related::SHORTCUT,
+                named.then_some(Command::Related),
+            ),
             (
                 "Select next occurrence",
                 NEXT,
@@ -210,7 +215,7 @@ impl Views {
                     cx.emit(Related(path.to_owned()));
                 }
             }
-            Some(Command::Save) => self.save(cx),
+            Some(Command::Save) => self.save(w, cx),
             Some(Command::Wrap) => {
                 let mut prefs = cx.global::<Preferences>().clone();
                 prefs.editor_wrap = !prefs.editor_wrap;

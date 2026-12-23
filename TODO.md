@@ -18,7 +18,6 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
 - [x] Exercise reconnect, detach, restore and daemon restart with reused session IDs. Check SSH handoff with drafts and scrolled history, including competing controllers.
 - [x] Verify one-time LAN pairing, disconnect and revocation across isolated Linux network namespaces.
-- [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
 - [x] Verify installation, live upgrades and removal for all five [Linux formats](docs/linux-release.md#choose-a-package) on x64 and ARM64, including AppImage reconnection and pacman removal.
 - [x] Run `python3 scripts/update_fonts.py --check` and update the bundled icon and emoji fonts. Repeat this before every release.
@@ -26,6 +25,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After alpha
 
+- [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [ ] Port the desktop and host service to macOS on Intel and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
 

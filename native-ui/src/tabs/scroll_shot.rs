@@ -606,7 +606,7 @@ impl Render for AreaWindow {
             .child(title)
             .child(body)
             .child(footer)
-            .children(toolbar::resize_handles(w))
+            .children(toolbar::window_edges(w, cx))
     }
 }
 

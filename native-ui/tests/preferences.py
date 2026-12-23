@@ -377,7 +377,7 @@ def exercise(api):
         for index, (name, rgb) in enumerate(
             [
                 ("Sky", (16, 21, 30)),
-                ("Graphite Gray", (30, 30, 30)),
+                ("Graphite Gray", (27, 27, 27)),
                 ("Orchid", (23, 20, 32)),
                 ("Ember", (35, 28, 26)),
                 ("Deep Brown", (15, 8, 4)),

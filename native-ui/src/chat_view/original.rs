@@ -96,39 +96,6 @@ impl Client {
         cx.notify();
     }
 
-    pub(crate) fn paste_original(
-        &mut self,
-        data: Vec<u8>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let target = self.native_target().unwrap().clone();
-        let reply = match self.view.guarded(data, self.frame.seq, Some(target)) {
-            Ok(rx) => rx,
-            Err(error) => return self.pause(&error, window, cx),
-        };
-        if let Mode::Chat(Projection::Events { checking, .. }) = &mut self.mode {
-            *checking = Some(cx.spawn_in(window, async move |this, cx| {
-                let received = reply.recv().await;
-                let _ = this.update_in(cx, |page, w, cx| {
-                    let Mode::Chat(Projection::Events { checking, .. }) = &mut page.mode else {
-                        return;
-                    };
-                    *checking = None;
-                    match received {
-                        Ok(Ok(_)) => page.status("Check terminal input before pressing Enter.", cx),
-                        Ok(Err(reason)) => page.pause(&reason, w, cx),
-                        Err(_) => {
-                            page.unconfirmed = true;
-                            page.pause("Paste result unknown. Check the prompt.", w, cx);
-                        }
-                    }
-                });
-            }));
-            cx.notify();
-        }
-    }
-
     pub(super) fn original_panel(&self, cx: &mut Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let chat = self.chat.as_ref().unwrap();

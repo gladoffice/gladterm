@@ -620,7 +620,7 @@ impl Render for SettingsWindow {
                     .child(sidebar)
                     .child(content),
             )
-            .children(toolbar::resize_handles(w))
+            .children(toolbar::window_edges(w, cx))
             .when_some(self.theme_dialog(cx), |root, dialog| {
                 root.child(
                     div()

@@ -36,7 +36,7 @@ impl Inspect for fs::DirEntry {
     }
 }
 
-/// The same for a link itself.
+/// The same for an entry of a folder without following it.
 pub fn link_info(path: &Path) -> io::Result<Metadata> {
     path.symlink_metadata()
 }
@@ -95,12 +95,21 @@ pub fn lock_to_save(file: &File) -> Result<(), fs::TryLockError> {
     }
 }
 
-/// Put a finished file in the place of another one.
-pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
+/// Put a finished file in the place of one that may be open.
+pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
     Ok(file.persist(target)?)
 }
 
-pub use std::os::unix::fs::FileExt;
+/// The text that `OsStr::as_encoded_bytes` returned.
+pub fn os_str(bytes: &[u8]) -> io::Result<&std::ffi::OsStr> {
+    use std::os::unix::ffi::OsStrExt;
+    Ok(std::ffi::OsStr::from_bytes(bytes))
+}
+
+/// Put a saved file in the place of its older version.
+pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
+    Ok(file.persist(target)?)
+}
 
 pub fn private_dir(path: &Path) -> bool {
     let Ok(meta) = path.symlink_metadata() else {
@@ -289,4 +298,3 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
         _ => Err(error),
     }
 }
-

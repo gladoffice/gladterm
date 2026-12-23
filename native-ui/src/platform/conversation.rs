@@ -9,9 +9,12 @@ use gladterm_control::{Conversation, Note};
 use std::{
     collections::HashSet,
     ffi::OsStr,
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
+
+#[cfg(test)]
+use std::fs;
 
 /// Whether another program on this computer already has a conversation open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -641,7 +644,7 @@ fn pretend_to_be_an_agent() {
     let _ = io::stdin().read_line(&mut String::new());
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[test]
 fn real_processes_are_found_by_name_file_note_and_folder() {
     use std::{

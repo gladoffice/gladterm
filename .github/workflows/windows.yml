@@ -15,6 +15,7 @@ on:
       - shell/**
       - src/**
       - tests/windows/**
+      - vendor/**
       - '!**/*.md'
   workflow_dispatch:
 
@@ -58,3 +59,24 @@ jobs:
           cargo clippy --locked --manifest-path control/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path control/Cargo.toml --no-fail-fast
           exit "${failed:-0}"
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native-ui
+          cache-on-failure: true
+      - name: Check the desktop
+        run: cargo clippy --release --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui -- -D warnings

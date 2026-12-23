@@ -82,15 +82,16 @@ impl Probe {
     }
 }
 
-// GPUI sees every composition on macOS, so detect never asks for a probe.
-#[cfg(target_os = "macos")]
+// GPUI sees every composition on macOS and Windows, so detect never asks for a
+// probe.
+#[cfg(not(target_os = "linux"))]
 async fn input_ready(_: Probe) -> std::io::Result<bool> {
     Ok(true)
 }
 
 // Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
 // cannot identify a focused context. Never start a service to ask.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 async fn input_ready(probe: Probe) -> zbus::Result<bool> {
     use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
     let bus = zbus::Connection::session().await?;
@@ -155,7 +156,23 @@ pub fn language() -> Option<String> {
     Some(languages.firstObject()?.to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn language() -> Option<String> {
+    use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let mut names = [0; 512];
+    let (mut count, mut size) = (0, names.len() as u32);
+    // SAFETY: the system writes at most the given size, a list of names that
+    // each end with zero.
+    unsafe {
+        let buffer = windows::core::PWSTR(names.as_mut_ptr());
+        GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, Some(buffer), &mut size)
+    }
+    .ok()?;
+    let end = names.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&names[..end])).filter(|name| !name.is_empty())
+}
+
+#[cfg(target_os = "linux")]
 pub fn language() -> Option<String> {
     None
 }
@@ -194,9 +211,39 @@ pub fn types_character(e: &KeyDownEvent, cx: &App) -> bool {
 pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
     if cfg!(target_os = "macos") && key.modifiers.alt {
         option_key(key, cx.keyboard_layout().id())
+    } else if cfg!(windows) {
+        alt_gr_key(key, right_alt_down())
     } else {
         Cow::Borrowed(key)
     }
+}
+
+/// Windows reports AltGr as Ctrl and Alt. A program must get the character that
+/// it types, such as a brace on a German keyboard, and not a control character.
+fn alt_gr_key(key: &Keystroke, right_alt: bool) -> Cow<'_, Keystroke> {
+    let m = key.modifiers;
+    let typed = key.key_char.as_deref().is_some_and(|text| {
+        text.chars().all(|c| !c.is_control()) && *text != *key.key && !text.is_empty()
+    });
+    if !(m.control && m.alt && right_alt && typed) {
+        return Cow::Borrowed(key);
+    }
+    let mut key = key.clone();
+    key.modifiers.control = false;
+    key.modifiers.alt = false;
+    Cow::Owned(key)
+}
+
+#[cfg(windows)]
+fn right_alt_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_RMENU};
+    // SAFETY: the call only takes the number of a key.
+    unsafe { GetKeyState(VK_RMENU.0.into()) < 0 }
+}
+
+#[cfg(not(windows))]
+fn right_alt_down() -> bool {
+    false
 }
 
 /// The letter, digit or symbol on the key, if it has one.
@@ -229,21 +276,22 @@ fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
     Cow::Owned(key)
 }
 
-/// The primary selection holds the last selected text. macOS has none.
+/// The primary selection holds the last selected text. macOS and Windows have
+/// none.
 pub fn read_primary(cx: &App) -> Option<ClipboardItem> {
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = cx;
         None
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     cx.read_from_primary()
 }
 
 pub fn write_primary(item: ClipboardItem, cx: &App) {
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "linux"))]
     let _ = (item, cx);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     cx.write_to_primary(item);
 }
 
@@ -275,6 +323,25 @@ mod tests {
         }
         let enter = typed("alt-enter", "\n");
         assert_eq!(*option_key(&enter, "com.apple.keylayout.German"), enter);
+    }
+
+    #[test]
+    fn alt_gr_types_and_ctrl_alt_is_a_shortcut() {
+        let typed = |key: &'static str, text: &str| Keystroke {
+            key_char: Some(text.into()),
+            ..Keystroke::parse(key).unwrap()
+        };
+        let brace = typed("ctrl-alt-7", "{");
+        let sent = alt_gr_key(&brace, true).into_owned();
+        assert_eq!(sent.modifiers, gpui::Modifiers::default());
+        assert_eq!(sent.key_char.as_deref(), Some("{"));
+        assert_eq!(*alt_gr_key(&brace, false), brace);
+        for key in [
+            typed("ctrl-alt-c", "\u{3}"),
+            Keystroke::parse("ctrl-alt-c").unwrap(),
+        ] {
+            assert_eq!(*alt_gr_key(&key, true), key);
+        }
     }
 
     #[test]

@@ -1483,7 +1483,7 @@ mod tests {
     #[test]
     fn a_late_reply_cannot_revive_an_expired_connection() {
         async_io::block_on(async {
-            let (client, mut peer) = local::Stream::pair().unwrap();
+            let (client, mut peer) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut reply = std::pin::pin!(connection.call(&Command::Watch { id: 1 }));
             assert!(future::poll_once(reply.as_mut()).await.is_none());
@@ -1497,7 +1497,7 @@ mod tests {
     #[test]
     fn a_delayed_writer_keeps_the_first_key_and_return_separate() {
         async_io::block_on(async {
-            let (client, server) = local::Stream::pair().unwrap();
+            let (client, server) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
@@ -1552,7 +1552,8 @@ mod tests {
     }
     #[test]
     fn changed_acp_helper_receives_no_prompt_bytes() {
-        use std::{io::Read, os::unix::net::UnixListener};
+        use gladterm_control::UnixListener;
+        use std::io::Read;
         let home = tempfile::tempdir().unwrap();
         let listener = UnixListener::bind(home.path().join("acp.sock")).unwrap();
         let command = crate::worker::acp::Command::Prompt {
@@ -1569,6 +1570,7 @@ mod tests {
         assert!(bytes.is_empty());
     }
 
+    #[cfg(unix)]
     #[test]
     fn managed_log_stays_next_to_the_private_control_socket() {
         use std::{

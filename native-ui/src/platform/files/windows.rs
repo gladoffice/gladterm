@@ -18,8 +18,8 @@ use std::{
 use windows::{
     Win32::{
         Foundation::{
-            ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED,
-            ERROR_SHARING_VIOLATION, GENERIC_READ, HANDLE,
+            ERROR_CANT_ACCESS_FILE, ERROR_REQUEST_ABORTED, ERROR_SHARING_VIOLATION, GENERIC_READ,
+            HANDLE,
         },
         Storage::FileSystem::*,
         System::{
@@ -36,8 +36,9 @@ use windows::{
 };
 
 // Contents that the system would fetch from a server or another device.
-const REMOTE: u32 =
-    FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0 | FILE_ATTRIBUTE_RECALL_ON_OPEN.0 | FILE_ATTRIBUTE_OFFLINE.0;
+const REMOTE: u32 = FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0
+    | FILE_ATTRIBUTE_RECALL_ON_OPEN.0
+    | FILE_ATTRIBUTE_OFFLINE.0;
 /// Open the entry itself, also a folder or a link.
 const ENTRY: u32 = FILE_FLAG_OPEN_REPARSE_POINT.0 | FILE_FLAG_BACKUP_SEMANTICS.0;
 
@@ -395,7 +396,10 @@ pub fn known_folders() -> Vec<PathBuf> {
 
 /// Where programs keep state when XDG_STATE_HOME is unset.
 pub fn state_home() -> Option<PathBuf> {
-    known(&FOLDERID_LocalAppData)
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| known(&FOLDERID_LocalAppData))
 }
 
 /// The profile of the user is private. A link could lead out of it.
@@ -436,9 +440,7 @@ pub fn free_space(path: &Path) -> io::Result<u64> {
     let mut free = 0;
     let path = wide(path);
     // SAFETY: the path ends with zero and the call fills in the number.
-    system(unsafe {
-        GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut free), None, None)
-    })?;
+    system(unsafe { GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut free), None, None) })?;
     Ok(free)
 }
 
@@ -469,7 +471,9 @@ pub fn open_source(path: &str) -> io::Result<File> {
 pub fn open_no_follow(path: &Path) -> io::Result<File> {
     let file = open(path, ENTRY)?;
     if file.metadata()?.is_symlink() {
-        return Err(io::Error::from_raw_os_error(ERROR_CANT_ACCESS_FILE.0 as i32));
+        return Err(io::Error::from_raw_os_error(
+            ERROR_CANT_ACCESS_FILE.0 as i32,
+        ));
     }
     Ok(file)
 }
@@ -479,9 +483,9 @@ fn real_path(file: &File) -> io::Result<PathBuf> {
     let mut buffer = vec![0; 1024];
     loop {
         // SAFETY: the handle is open and the call knows the size of the buffer.
-        let length = unsafe {
-            GetFinalPathNameByHandleW(handle(file), &mut buffer, FILE_NAME_NORMALIZED)
-        } as usize;
+        let length =
+            unsafe { GetFinalPathNameByHandleW(handle(file), &mut buffer, FILE_NAME_NORMALIZED) }
+                as usize;
         if length == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -653,29 +657,46 @@ pub fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File>
     File::open(target)
 }
 
+/// Put a finished file in the place of one that may be open.
+pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
+    let staged = file.into_temp_path();
+    let name = wide(&*staged);
+    // SAFETY: the path ends with zero.
+    system(unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_ATTRIBUTE_NORMAL) })?;
+    fs::rename(&*staged, target)?;
+    std::mem::forget(staged);
+    File::open(target)
+}
+
+/// The text that `OsStr::as_encoded_bytes` returned. Names that are not valid
+/// UTF-16 cannot be restored.
+pub fn os_str(bytes: &[u8]) -> io::Result<&OsStr> {
+    std::str::from_utf8(bytes)
+        .map(OsStr::new)
+        .map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+/// Folders where programs and the system keep their own files.
+pub fn system_folder(path: &Path) -> bool {
+    let mut parts = path.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_string_lossy().to_lowercase()),
+        _ => None,
+    });
+    match parts.next().as_deref() {
+        Some("users") => parts.nth(1).is_some_and(|name| name == "appdata"),
+        Some("$recycle.bin" | "system volume information" | "$winreagent" | "recovery") => true,
+        Some("windows") => {
+            let below = parts.next();
+            below.as_deref() == Some("system32")
+                && matches!(parts.next().as_deref(), Some("config" | "logfiles"))
+        }
+        _ => false,
+    }
+}
+
 /// `replace` keeps them.
 pub fn keep_extended_attributes(_: &File, _: &File) -> io::Result<bool> {
     Ok(true)
-}
-
-pub trait FileExt {
-    fn read_exact_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<()>;
-}
-
-impl FileExt for File {
-    fn read_exact_at(&self, mut buffer: &mut [u8], mut offset: u64) -> io::Result<()> {
-        use std::os::windows::fs::FileExt as _;
-        while !buffer.is_empty() {
-            match self.seek_read(buffer, offset)? {
-                0 => return Err(io::ErrorKind::UnexpectedEof.into()),
-                read => {
-                    buffer = &mut buffer[read..];
-                    offset += read as u64;
-                }
-            }
-        }
-        Ok(())
-    }
 }
 
 /// Open with the default program, as Explorer does. Never interpret the path
@@ -751,12 +772,7 @@ impl IFileOperationProgressSink_Impl for OnlyRecycle_Impl {
         Ok(())
     }
 
-    fn PreRenameItem(
-        &self,
-        _: u32,
-        _: windows::core::Ref<'_, IShellItem>,
-        _: &PCWSTR,
-    ) -> Done {
+    fn PreRenameItem(&self, _: u32, _: windows::core::Ref<'_, IShellItem>, _: &PCWSTR) -> Done {
         Ok(())
     }
 
@@ -815,12 +831,7 @@ impl IFileOperationProgressSink_Impl for OnlyRecycle_Impl {
         Ok(())
     }
 
-    fn PreNewItem(
-        &self,
-        _: u32,
-        _: windows::core::Ref<'_, IShellItem>,
-        _: &PCWSTR,
-    ) -> Done {
+    fn PreNewItem(&self, _: u32, _: windows::core::Ref<'_, IShellItem>, _: &PCWSTR) -> Done {
         Ok(())
     }
 
@@ -903,15 +914,13 @@ const DRIVE_REMOTE: u32 = 4;
 fn drives() -> impl Iterator<Item = (PathBuf, u32)> {
     // SAFETY: the call takes no arguments.
     let mask = unsafe { GetLogicalDrives() };
-    (0..26u8)
-        .filter(move |i| mask & 1 << i != 0)
-        .map(|i| {
-            let root = format!("{}:\\", (b'A' + i) as char);
-            let text = wide(&root);
-            // SAFETY: the text ends with zero.
-            let kind = unsafe { GetDriveTypeW(PCWSTR(text.as_ptr())) };
-            (root.into(), kind)
-        })
+    (0..26u8).filter(move |i| mask & 1 << i != 0).map(|i| {
+        let root = format!("{}:\\", (b'A' + i) as char);
+        let text = wide(&root);
+        // SAFETY: the text ends with zero.
+        let kind = unsafe { GetDriveTypeW(PCWSTR(text.as_ptr())) };
+        (root.into(), kind)
+    })
 }
 
 /// Drives in this computer that have a disk.
@@ -1130,7 +1139,9 @@ mod tests {
 
     #[test]
     fn special_names_are_recognized() {
-        for name in ["CON", "nul.txt", "com1", "LPT9.log", "a.", "a ", "a:b", "x*"] {
+        for name in [
+            "CON", "nul.txt", "com1", "LPT9.log", "a.", "a ", "a:b", "x*",
+        ] {
             assert!(special(OsStr::new(name)), "{name}");
         }
         for name in ["console", "com", "com10", "null", ".git", "a b", "中文.txt"] {
@@ -1215,7 +1226,10 @@ mod tests {
         let source = root.path().join("source");
         fs::create_dir_all(source.join(r"nested\empty"))?;
         fs::write(source.join("file"), "text")?;
-        fs::write(source.join("file:Zone.Identifier"), "HostUrl=https://example.com/a\r\n")?;
+        fs::write(
+            source.join("file:Zone.Identifier"),
+            "HostUrl=https://example.com/a\r\n",
+        )?;
         junction(&source.join("link"), &source.join("nested"));
         let target = root.path().join("target");
         assert_eq!(copy_into(&source, &target, &RUN)?, None);
@@ -1270,6 +1284,24 @@ mod tests {
         with_project_file(root.path(), &deep.join("file"), |path| fs::write(path, "x"))?;
         assert!(link_info(&root.path().join(deep).join("file"))?.is_file());
         Ok(())
+    }
+
+    #[test]
+    fn system_folders_stay_out_of_searches() {
+        for path in [
+            r"C:\Users\me\AppData\Local",
+            r"D:\$Recycle.Bin\x",
+            r"\\?\C:\windows\System32\config",
+        ] {
+            assert!(system_folder(Path::new(path)), "{path}");
+        }
+        for path in [
+            r"C:\Users\me\src",
+            r"D:\work\appdata",
+            r"C:\Windows\win.ini",
+        ] {
+            assert!(!system_folder(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

@@ -1571,5 +1571,9 @@
   "Hide GladTerm": "GladTerm छिपाएँ",
   "Quit GladTerm": "GladTerm से बाहर निकलें",
   "Not available on macOS.": "macOS पर उपलब्ध नहीं है।",
+  "Not available on Windows.": "Windows पर उपलब्ध नहीं है।",
+  "Windows does not allow this name. Choose a different one.": "Windows इस नाम की अनुमति नहीं देता। दूसरा नाम चुनें।",
+  "Cannot move {} to the Recycle Bin. {}": "{} को रीसायकल बिन में नहीं ले जाया जा सका। {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "इस ड्राइव में रीसायकल बिन नहीं है। आइटम को Explorer में हटाएँ।",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm अपनी विंडो नहीं खोल सकता। macOS ने ग्राफ़िक्स त्रुटि की सूचना दी।"
 }

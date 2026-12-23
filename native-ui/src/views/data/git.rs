@@ -21,9 +21,16 @@ pub(in crate::views) fn git(root: &Path) -> Command {
 
 fn git_base(root: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.current_dir(root)
-        .env_clear()
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+    gladterm_control::without_console(&mut cmd);
+    cmd.current_dir(root).env_clear();
+    // Programs of Windows find their libraries and temporary folder here.
+    #[cfg(windows)]
+    cmd.envs(
+        ["SystemRoot", "PATH", "TEMP", "TMP"]
+            .iter()
+            .filter_map(|name| Some((name, std::env::var_os(name)?))),
+    );
+    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", process::NULL_DEVICE)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")

@@ -9,14 +9,16 @@ use super::{
     tr,
 };
 use crate::{
-    platform::process::{self, CancelOnDrop},
+    platform::{
+        files::{Inspect, MetadataExt},
+        process::{self, CancelOnDrop},
+    },
     tabs::dialog::{Dialog, Outcome, Prompt},
     theme::Theme,
 };
 use gpui::{Context, Render, Task, Window, div, prelude::*, px, rgb};
 use std::{
     collections::HashSet,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -59,7 +61,7 @@ impl Total {
                 if process::load_canceled() {
                     return;
                 }
-                let Ok(meta) = entry.metadata() else {
+                let Ok(meta) = entry.info() else {
                     continue;
                 };
                 self.items.fetch_add(1, Relaxed);
@@ -100,7 +102,8 @@ pub(super) fn read(path: &Path) -> Option<Vec<(Column, String)>> {
         items: entry.is_dir.then(|| count_items(path, true)).flatten(),
         marks: None,
     };
-    let rows = ROWS.into_iter().filter_map(|column| {
+    let shown = ROWS.into_iter().filter(|column| column.exists());
+    let rows = shown.filter_map(|column| {
         let text = match column {
             Column::Path => Some(display_path(path)),
             Column::Size if !entry.is_dir => known.row()?.details.bytes.map(columns::exact_size),
@@ -261,7 +264,7 @@ mod tests {
         fs::create_dir(&inner).unwrap();
         fs::write(inner.join("a"), [0; 1000]).unwrap();
         fs::hard_link(inner.join("a"), home.path().join("b")).unwrap();
-        std::os::unix::fs::symlink("/", home.path().join("root")).unwrap();
+        crate::platform::files::symlink("/", home.path().join("root")).unwrap();
         let total = Total::default();
         total.add(home.path());
         assert_eq!(total.items.load(Relaxed), 4);

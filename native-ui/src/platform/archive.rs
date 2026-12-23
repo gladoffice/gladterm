@@ -16,11 +16,7 @@ pub fn reads_all() -> bool {
 pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
     if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
-        let tar = if cfg!(windows) {
-            "tar"
-        } else {
-            "/usr/bin/tar"
-        };
+        let tar = if cfg!(windows) { "tar" } else { "/usr/bin/tar" };
         return preview::run(file, tar, &args, max_bytes);
     }
     if tar {

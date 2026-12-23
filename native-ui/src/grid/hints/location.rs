@@ -13,9 +13,10 @@ impl Location {
         let (path, line, column) =
             crate::worker::location_suffix(text.trim_end_matches([':', '.']))?;
         // Reject URIs, obvious address:port pairs, timestamps and prompt text.
-        if path.contains([':', '#', '?', '='])
+        if crate::worker::after_drive(path).contains([':', '#', '?', '='])
             || path.ends_with('/')
             || path.chars().any(|c| c.is_whitespace() || c.is_control())
+            || cfg!(windows) && path.ends_with('\\')
             || (!path.contains(['/', '.']) && !path.starts_with(char::is_uppercase))
             || path.parse::<std::net::IpAddr>().is_ok()
         {
@@ -33,7 +34,7 @@ impl Location {
             Err(_) => cwd.join(&self.path),
         };
         if allow_directory {
-            let path = path.canonicalize()?;
+            let path = crate::platform::files::canonicalize(&path)?;
             let metadata = path.metadata()?;
             return if metadata.is_file() || metadata.is_dir() {
                 Ok(path)
@@ -43,7 +44,7 @@ impl Location {
         }
         let name = path.file_name().unwrap().to_owned();
         path.pop();
-        let file = path.canonicalize()?.join(name);
+        let file = crate::platform::files::canonicalize(&path)?.join(name);
         if !file.symlink_metadata()?.is_file() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -88,7 +89,7 @@ mod tests {
     #[test]
     fn relative_location_uses_the_running_process_directory() {
         let dir = tempfile::tempdir().unwrap();
-        let base = dir.path().canonicalize().unwrap();
+        let base = crate::platform::files::canonicalize(dir.path()).unwrap();
         std::fs::create_dir(base.join("build")).unwrap();
         std::fs::write(base.join("日志.txt"), "alpha\nbeta").unwrap();
         let location = Location::parse("../日志.txt:2").unwrap();
@@ -97,7 +98,7 @@ mod tests {
             base.join("日志.txt")
         );
         std::fs::remove_file(base.join("日志.txt")).unwrap();
-        std::os::unix::fs::symlink("build", base.join("日志.txt")).unwrap();
+        crate::platform::files::symlink("build", base.join("日志.txt")).unwrap();
         assert!(location.resolve(&base.join("build"), false).is_err());
     }
 }

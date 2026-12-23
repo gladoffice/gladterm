@@ -58,6 +58,10 @@ impl Program {
         if self.env.is_empty() {
             return Ok(self.argv);
         }
+        ensure!(
+            !cfg!(windows),
+            Failure::usage("--env does not work on Windows yet. Set the variable in the shell.")
+        );
         let argv = if self.argv.is_empty() {
             shell()
         } else {

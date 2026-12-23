@@ -1,12 +1,13 @@
 //! Child ownership and process details from the Windows API. Command lines and
 //! folders of other programs come from their process environment block, which
 //! has kept its layout since Windows Vista.
+use anyhow::Context as _;
 use std::{
     ffi::OsString,
-    io,
+    io::{self, Read as _, Seek as _},
     os::windows::{ffi::OsStringExt, io::AsRawHandle, process::CommandExt},
     path::{Path, PathBuf},
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     sync::OnceLock,
     time::SystemTime,
 };
@@ -15,8 +16,9 @@ use windows::{
         NtQueryInformationProcess, ProcessBasicInformation, ProcessCommandLineInformation,
     },
     Win32::{
-        Foundation::{ERROR_INVALID_PARAMETER, FILETIME, HANDLE, LocalFree, HLOCAL, STILL_ACTIVE},
+        Foundation::{ERROR_INVALID_PARAMETER, FILETIME, HANDLE, HLOCAL, LocalFree, STILL_ACTIVE},
         System::{
+            Console::{ATTACH_PARENT_PROCESS, AttachConsole},
             Diagnostics::{
                 Debug::ReadProcessMemory,
                 ToolHelp::{
@@ -50,6 +52,39 @@ struct Job(HANDLE);
 unsafe impl Send for Job {}
 // SAFETY: every thread can use a job.
 unsafe impl Sync for Job {}
+
+/// Commands such as `--plugins` print to the terminal that started them.
+pub fn use_console() -> bool {
+    let command = std::env::args()
+        .nth(1)
+        .is_some_and(|arg| arg.starts_with("--"));
+    if command {
+        // Pipes already work, and without a console nobody reads the text.
+        // SAFETY: the call takes only this constant.
+        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+    command
+}
+
+/// Let the program next to this one start the service and open the window.
+pub fn start_service() -> anyhow::Result<()> {
+    let program = std::env::current_exe()?.with_file_name("gladterm.exe");
+    let mut cmd = Command::new(&program);
+    gladterm_control::without_console(&mut cmd);
+    // The service and the window can keep a pipe open.
+    let mut errors = tempfile::tempfile()?;
+    let status = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(errors.try_clone()?)
+        .status()
+        .with_context(|| program.display().to_string())?;
+    let mut text = String::new();
+    errors.rewind()?;
+    errors.read_to_string(&mut text)?;
+    anyhow::ensure!(status.success(), "{}", text.trim());
+    Ok(())
+}
 
 /// The system closes the job with this process and ends all helpers in it.
 pub fn adopt(child: &Child) -> io::Result<()> {
@@ -342,8 +377,7 @@ impl Processes {
         };
         let mut code = 0;
         // SAFETY: the handle is open.
-        unsafe { GetExitCodeProcess(*process, &mut code) }.is_ok()
-            && code == STILL_ACTIVE.0 as u32
+        unsafe { GetExitCodeProcess(*process, &mut code) }.is_ok() && code == STILL_ACTIVE.0 as u32
     }
 
     /// Those that can be listed, and whether that is all.
@@ -452,7 +486,10 @@ mod tests {
         // The parameters exist before the first instruction runs.
         let all = Processes::new();
         let words = arguments(pid).unwrap();
-        assert_eq!(words[1..], [&b"/d"[..], b"/k", b"rem", b"a b", "中文".as_bytes()]);
+        assert_eq!(
+            words[1..],
+            [&b"/d"[..], b"/k", b"rem", b"a b", "中文".as_bytes()]
+        );
         assert_eq!(working_directory(pid).unwrap(), dir.path());
         assert!(has_environment(pid, b"GLADTERM_TEST=yes"));
         assert!(!has_environment(pid, b"GLADTERM_TEST=no"));

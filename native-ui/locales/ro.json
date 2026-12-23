@@ -1571,5 +1571,9 @@
   "Hide GladTerm": "Ascunde GladTerm",
   "Quit GladTerm": "Închide GladTerm",
   "Not available on macOS.": "Indisponibil pe macOS.",
+  "Not available on Windows.": "Indisponibil pe Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows nu permite acest nume. Alege altul.",
+  "Cannot move {} to the Recycle Bin. {}": "Nu se poate muta {} în Coșul de reciclare. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Această unitate nu are Coș de reciclare. Șterge elementul din Explorer.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică."
 }

@@ -1571,5 +1571,9 @@
   "Hide GladTerm": "Skryť GladTerm",
   "Quit GladTerm": "Ukončiť GladTerm",
   "Not available on macOS.": "V systéme macOS nie je k dispozícii.",
+  "Not available on Windows.": "V systéme Windows nie je k dispozícii.",
+  "Windows does not allow this name. Choose a different one.": "Windows tento názov nepovoľuje. Vyberte iný.",
+  "Cannot move {} to the Recycle Bin. {}": "{} nemožno presunúť do koša. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Táto jednotka nemá kôš. Odstráňte položku v Prieskumníkovi.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky."
 }

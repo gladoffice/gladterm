@@ -163,8 +163,7 @@ impl Drop for Tree {
         // event can belong to another request, so ask for the state itself.
         unsafe {
             let _ = CancelIoEx(self.handle(), Some(&self.request.state));
-            while std::ptr::read_volatile(&self.request.state.Internal)
-                == STATUS_PENDING.0 as usize
+            while std::ptr::read_volatile(&self.request.state.Internal) == STATUS_PENDING.0 as usize
             {
                 std::thread::yield_now();
             }
@@ -175,9 +174,8 @@ impl Drop for Tree {
 impl Group {
     pub(super) fn new() -> io::Result<Self> {
         // SAFETY: the new event belongs to the group.
-        let event = unsafe {
-            OwnedHandle::from_raw_handle(CreateEventW(None, true, false, None)?.0)
-        };
+        let event =
+            unsafe { OwnedHandle::from_raw_handle(CreateEventW(None, true, false, None)?.0) };
         Ok(Self {
             ready: Waitable::new(event)?,
             trees: Vec::new(),
@@ -243,9 +241,12 @@ impl Group {
     pub(super) fn finish(&mut self, changes: &mut Changes) {
         for path in std::mem::take(&mut self.lost) {
             if self.add(&path) {
-                changes
-                    .directories
-                    .extend(self.paths.iter().filter(|dir| dir.starts_with(&path)).cloned());
+                changes.directories.extend(
+                    self.paths
+                        .iter()
+                        .filter(|dir| dir.starts_with(&path))
+                        .cloned(),
+                );
             }
         }
         changes.renamed.retain(|(from, to)| {
@@ -400,7 +401,9 @@ mod tests {
         fs::create_dir(&root).unwrap();
         until(&mut group, |changes| changes.directories.contains(&root));
         fs::write(root.join("file"), "text").unwrap();
-        until(&mut group, |changes| changes.metadata.contains(&root.join("file")));
+        until(&mut group, |changes| {
+            changes.metadata.contains(&root.join("file"))
+        });
     }
 
     #[test]

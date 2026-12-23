@@ -40,7 +40,7 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     fs::write(root.join(".ssh/unlisted"), "").unwrap();
     fs::write(root.join("credentials/unlisted"), "").unwrap();
     fs::write(root.join("ignored/unlisted"), "").unwrap();
-    std::os::unix::fs::symlink(root, root.join("loop")).unwrap();
+    crate::platform::files::symlink(root, root.join("loop")).unwrap();
     assert!(results(&index).is_none());
     assert!(!index.dir.exists());
     let cancel = AtomicBool::new(false);
@@ -100,7 +100,7 @@ fn sensitive_or_linked_roots_create_no_artifact() {
     let dir = index.root.join(".ssh");
     fs::create_dir(&dir).unwrap();
     let linked = index.root.join("linked");
-    std::os::unix::fs::symlink(&index.root, &linked).unwrap();
+    crate::platform::files::symlink(&index.root, &linked).unwrap();
     for path in [dir, linked] {
         index.root = path;
         assert!(index.build(&[], &AtomicBool::new(false)).is_err());
@@ -366,7 +366,7 @@ fn inventory_lists_deleted_roots_without_recreating_them() {
     assert_eq!(index.path(), location);
     assert_eq!(fs::read_dir(&index.dir).unwrap().count(), 1);
     fs::write(index.dir.join("incomplete.paths"), b"bad").unwrap();
-    std::os::unix::fs::symlink(index.path(), index.dir.join("link.paths")).unwrap();
+    crate::platform::files::symlink(index.path(), index.dir.join("link.paths")).unwrap();
     fs::remove_dir_all(&index.root).unwrap();
     assert_eq!(
         storage::list_in(temp.path()).unwrap(),
@@ -395,6 +395,7 @@ fn exclusion_of_root_or_parent_rejects_build_before_writing() {
     assert!(!index.dir.exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn an_unreadable_folder_is_skipped_until_access_is_granted() {
     use std::os::unix::fs::PermissionsExt;

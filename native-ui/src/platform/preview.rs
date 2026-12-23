@@ -23,7 +23,14 @@ const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
 };
 /// What programs on Windows need to start and to find their libraries.
 const KEPT: &[&str] = if cfg!(windows) {
-    &["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "TEMP", "TMP"]
+    &[
+        "PATH",
+        "PATHEXT",
+        "SystemRoot",
+        "SystemDrive",
+        "TEMP",
+        "TMP",
+    ]
 } else {
     &[]
 };
@@ -44,7 +51,10 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     });
     cmd.args(args)
         .env_clear()
-        .envs(KEPT.iter().filter_map(|name| Some((name, std::env::var_os(name)?))))
+        .envs(
+            KEPT.iter()
+                .filter_map(|name| Some((name, std::env::var_os(name)?))),
+        )
         .envs(ENVIRONMENT.iter().copied())
         .current_dir("/")
         .stdin(input)

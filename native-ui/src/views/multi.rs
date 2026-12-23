@@ -279,7 +279,8 @@ pub(super) fn roots(entries: &[Entry]) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::MetadataExt};
+    use crate::platform::files::{Inspect, MetadataExt};
+    use std::fs;
 
     #[test]
     fn summary_only_counts_files_selected_explicitly() {
@@ -290,7 +291,7 @@ mod tests {
         let file = home.path().join("picked");
         fs::write(&file, "example").unwrap();
         let rows = [folder, file].map(|path| {
-            let metadata = path.metadata().unwrap();
+            let metadata = path.info().unwrap();
             Entry {
                 inode: metadata.ino(),
                 path,

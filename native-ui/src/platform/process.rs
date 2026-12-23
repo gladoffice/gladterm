@@ -22,7 +22,7 @@ use std::{
 
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 #[cfg(windows)]
-pub use system::{adopt, lower_priority};
+pub use system::{adopt, lower_priority, start_service, use_console};
 /// A pipe of a child without waiting for it. Windows can only read these with
 /// another thread.
 #[cfg(windows)]

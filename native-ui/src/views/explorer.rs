@@ -750,6 +750,7 @@ impl Views {
             Column::Owner,
             Column::Git,
         ];
+        keys.retain(|column| column.exists());
         if !keys.contains(&self.look.sort) {
             keys.push(self.look.sort);
         }

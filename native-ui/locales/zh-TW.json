@@ -1571,5 +1571,9 @@
   "Hide GladTerm": "隱藏GladTerm",
   "Quit GladTerm": "退出GladTerm",
   "Not available on macOS.": "在macOS上不可用。",
+  "Not available on Windows.": "在Windows上不可用。",
+  "Windows does not allow this name. Choose a different one.": "Windows不允許使用此名稱，請選擇其他名稱。",
+  "Cannot move {} to the Recycle Bin. {}": "無法將{}移到回收站。{}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "此驅動器沒有回收站，請在資源管理器中刪除該專案。",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm無法開啟視窗。macOS報告了圖形錯誤。"
 }

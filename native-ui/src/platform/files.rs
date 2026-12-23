@@ -185,7 +185,15 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
             "Public",
         ]
     } else if cfg!(windows) {
-        &["AppData", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
+        &[
+            "AppData",
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Music",
+            "Pictures",
+            "Videos",
+        ]
     } else {
         &[]
     };
@@ -279,6 +287,30 @@ pub use copy::copy_into;
 #[cfg(test)]
 pub fn tempdir() -> io::Result<tempfile::TempDir> {
     tempfile::tempdir_in(canonicalize(&env::temp_dir())?)
+}
+
+/// The top of all folders, or of the drive with the system on Windows.
+pub fn root() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(drive) = std::env::var_os("SystemDrive") {
+        return Path::new(&drive).join("\\");
+    }
+    PathBuf::from("/")
+}
+
+#[cfg(all(test, unix))]
+pub use std::os::unix::fs::symlink;
+
+/// Windows needs to know what a link leads to.
+#[cfg(all(test, windows))]
+pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    let (target, link) = (target.as_ref(), link.as_ref());
+    if link.parent().unwrap().join(target).is_dir() {
+        symlink_dir(target, link)
+    } else {
+        symlink_file(target, link)
+    }
 }
 
 #[cfg(all(test, unix))]

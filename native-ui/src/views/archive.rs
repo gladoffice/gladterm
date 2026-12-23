@@ -117,7 +117,7 @@ mod tests {
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let name = "项目 = \u{202e}文件.txt";
+        let wide = "项目 = \u{202e}文件.txt";
         let path = root.join("renamed");
         for (program, args, archive) in [
             (
@@ -127,9 +127,11 @@ mod tests {
             ),
             ("7z", &["a", "items.zip"][..], "items.zip"),
         ] {
+            // The tar of Windows is limited to the code page of the system.
+            let small = cfg!(windows) && archive.ends_with(".gz");
+            let name = if small { "Grüße = é.txt" } else { wide };
             fs::write(root.join(name), "hello").unwrap();
-            if cfg!(windows) && archive.ends_with(".gz") {
-                // The tar of Windows cannot add this name, only list it.
+            if small {
                 let made = include_bytes!("../../tests/data/unicode.tar.gz");
                 fs::write(root.join(archive), made).unwrap();
             } else {
@@ -150,8 +152,8 @@ mod tests {
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(supports(mime));
             let rows = list(&File::open(&path).unwrap(), mime).unwrap();
-            let mark = archive::INVISIBLE;
-            assert_eq!(rows, [format!("           5 B  项目 = {mark}文件.txt")]);
+            let shown = name.replace('\u{202e}', archive::INVISIBLE);
+            assert_eq!(rows, [format!("           5 B  {shown}")]);
             assert!(!root.join(name).exists());
         }
     }

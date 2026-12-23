@@ -5,6 +5,9 @@ use std::{
     io::{self, ErrorKind},
 };
 
+#[cfg(windows)]
+mod windows;
+
 /// Windows has the same tar.
 const BSD: bool = cfg!(any(target_os = "macos", windows));
 
@@ -26,6 +29,10 @@ pub fn reads_all() -> bool {
 }
 
 pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
+    #[cfg(windows)]
+    if BSD {
+        return windows::list(file, &tar_program(), max_bytes);
+    }
     if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
         return preview::run(file, &tar_program(), &args, max_bytes);
@@ -91,7 +98,11 @@ pub const UTF8: &str = if BSD { "en_US.UTF-8" } else { "C.UTF-8" };
 /// How a listing shows an invisible character. The tar of macOS escapes parts
 /// of it itself.
 #[cfg(test)]
-pub const INVISIBLE: &str = if BSD { "�\\200�" } else { "�" };
+pub const INVISIBLE: &str = if cfg!(target_os = "macos") {
+    "�\\200�"
+} else {
+    "�"
+};
 
 #[cfg(test)]
 mod tests {

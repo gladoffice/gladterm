@@ -362,6 +362,15 @@ mod tests {
             let run = &line.runs[0];
             let glyph = &run.glyphs[0];
             assert!(glyph.is_emoji, "{line:?}");
+            eprintln!(
+                "PROBE first font {font_id:?} char {:?} line {line:?} names {:?}",
+                system.glyph_for_char(font_id, '😀'),
+                system
+                    .all_font_names()
+                    .iter()
+                    .filter(|n| n.contains("moji"))
+                    .collect::<Vec<_>>()
+            );
             let params = RenderGlyphParams {
                 font_id: run.font_id,
                 glyph_id: glyph.id,

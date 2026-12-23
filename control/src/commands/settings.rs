@@ -290,14 +290,15 @@ pub fn hide_secrets(command: &[String]) -> Vec<String> {
             if i == 0 {
                 return word.clone();
             }
-            match word.split_once('=') {
-                Some((name, _)) if secret(name) => format!("{name}=***"),
-                Some(_) => word.clone(),
-                None => {
-                    hide = word.starts_with('-') && secret(word);
-                    word.clone()
-                }
+            // `TOKEN=x`, a header `Authorization: x` and `https://host?token=x`.
+            let name = word
+                .match_indices(['=', ':'])
+                .find(|(at, _)| secret(&word[..*at]));
+            if let Some((at, sign)) = name {
+                return format!("{}{sign}***", &word[..at]);
             }
+            hide = word.starts_with('-') && !word.contains('=') && secret(word);
+            word.clone()
         })
         .collect()
 }
@@ -449,6 +450,8 @@ mod tests {
         assert_eq!(hide("a --api-key x --acp"), "a --api-key *** --acp");
         assert_eq!(hide("a --token=x b"), "a --token=*** b");
         assert_eq!(hide("env API_KEY=x a"), "env API_KEY=*** a");
+        assert_eq!(hide("a -H Authorization:x== b"), "a -H Authorization:*** b");
+        assert_eq!(hide("a http://b?c=d&token=x"), "a http://b?c=d&token=***");
         assert_eq!(hide("a --no-auth --acp"), "a --no-auth --acp");
         assert_eq!(hide("token-agent acp"), "token-agent acp");
     }

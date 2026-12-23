@@ -27,6 +27,7 @@ use gladterm_control::{
             AgentInfo, AgentList, AgentState, ChatMessage, ChatText, InWindow, InstalledAgent,
             InstalledList, Program, SavedConversation, SavedList, Sent, Started, certain,
         },
+        settings::hide_secrets,
     },
 };
 use gpui::{App, AppContext, Context, Entity, Window};
@@ -757,11 +758,14 @@ fn installed() -> InstalledList {
     let others = found.featured.into_iter().chain(found.agents);
     InstalledList {
         agents: native
-            .chain(others.map(|agent| InstalledAgent {
-                name: agent.id,
-                title: agent.name,
-                command: std::iter::once(agent.program).chain(agent.args).collect(),
-                acp: true,
+            .chain(others.map(|agent| {
+                let command: Vec<_> = std::iter::once(agent.program).chain(agent.args).collect();
+                InstalledAgent {
+                    name: agent.id,
+                    title: agent.name,
+                    command: hide_secrets(&command),
+                    acp: true,
+                }
             }))
             .collect(),
         warning: found.error,

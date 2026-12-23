@@ -1,10 +1,119 @@
 """gladterm editor in a real window."""
 
-from cli import main
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+
+ROOT = HOME.resolve() / "work"
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    ROOT.mkdir()
+    a, b = ROOT / "a.txt", ROOT / "b.md"
+    a.write_text("one two\nthree one\nfour\n")
+    b.write_text("# Title\n\ntext\n")
+    before = cli.active()
+    assert cli.json("editor", "list")["documents"] == []
+    cli.fails(MISSING, "editor", "goto", 1)
+
+    # No --focus until the end, so the terminal keeps the keyboard.
+    cli.json("file", "open", a, "--keep")
+    cli.json("file", "open", b, "--keep")
+    cli.json("editor", "show", a)
+    documents = cli.json("editor", "list")["documents"]
+    assert [d["path"] for d in documents if d["current"]] == [str(a)]
+    cli.fails(MISSING, "editor", "show", ROOT / "closed.txt")
+    cli.fails(MISSING, "editor", "goto", 1, "--view", 987654)
+    cli.fails(USAGE, "editor", "show", a, "--untitled")
+
+    # A hidden Editor loads nothing. Show it, then return to the terminal.
+    cli.json("editor", "show", a, "--focus")
+    cli.text("pane", "focus", "--pane", before)
+    assert cli.active() == before
+    document = cli.json("editor", "goto", 2, "--column", 3, "--file", a)
+    assert (document["line"], document["column"]) == (2, 3), document
+    cli.fails(USAGE, "editor", "goto", 99, "--file", a)
+    document = cli.json("editor", "select", "1:1", "1:4", "--file", a)
+    assert document["selected"] == 3
+    cli.fails(USAGE, "editor", "select", "2", "1", "--file", a)
+    cli.fails(USAGE, "editor", "select", "--file", a)
+
+    # Find and replace change the document, never the file.
+    found = cli.json("editor", "find", "one", "--all", "--file", a)
+    assert found["matches"] == 2
+    cli.fails(FAILED, "editor", "find", "missing", "--file", a)
+    cli.fails(USAGE, "editor", "find", "(", "--regex", "--file", a)
+    cli.fails(USAGE, "editor", "replace", "one", "1")
+    found = cli.json("editor", "replace", "one", "1", "--all", "--file", a)
+    assert found["matches"] == 2
+    document = cli.json("editor", "show", a)
+    assert document["unsaved"] and "one" in a.read_text()
+
+    # Nothing loses these edits.
+    cli.fails(FAILED, "editor", "close", a)
+    cli.fails(FAILED, "editor", "revert", a)
+    cli.fails(FAILED, "file", "trash", a)
+    assert not cli.json("editor", "undo", a)["unsaved"]
+    cli.fails(FAILED, "editor", "undo", a)
+    assert cli.json("editor", "redo", a)["unsaved"]
+    assert not cli.json("editor", "save", a)["unsaved"]
+    assert a.read_text() == "1 two\nthree 1\nfour\n"
+    cli.json("editor", "replace", "four", "4", "--file", a)
+    assert not cli.json("editor", "revert", a, "--discard")["unsaved"]
+    assert a.read_text().endswith("four\n")
+
+    # View options.
+    assert cli.json("editor", "set", b, "--preview", "on")["shows"] == "preview"
+    assert cli.json("editor", "set", b, "--preview", "off")["shows"] == "text"
+    assert cli.json("editor", "set", a, "--language", "Rust")["language"] == "Rust"
+    cli.fails(USAGE, "editor", "set", a, "--language", "nothing")
+    cli.fails(FAILED, "editor", "set", a, "--preview", "on")
+    cli.fails(FAILED, "editor", "set", a, "--zoom", "width")
+    cli.json("editor", "set", "--wrap", "off")
+    assert not cli.json("editor", "list")["wrap"]
+    cli.fails(FAILED, "editor", "picture", a)
+
+    cli.text("editor", "close", b)
+    assert str(b) not in [d["path"] for d in cli.json("editor", "list")["documents"]]
+    assert cli.json("editor", "reopen")["path"] == str(b)
+    assert cli.active() == before
+
+    # With the keyboard in the Editor, a command must not move its cursor.
+    cli.json("editor", "show", a, "--focus")
+    cli.fails(FAILED, "editor", "goto", 1, "--file", a)
+    assert cli.json("editor", "goto", 1, "--file", a, "--focus")["line"] == 1
+
+    rules(input="deny", manage="deny")
+    agent = Agent(cli.api)
+    code, _, _ = agent.run("editor", "replace", "two", "2", "--file", a)
+    assert code == DENIED
+    code, _, _ = agent.run("editor", "revert", a, "--discard")
+    assert code == DENIED
+    code, out, err = agent.run("editor", "list", "--json")
+    assert code == 0, (out, err)
+
+    # Even with the permission, an agent cannot loosen its own rules.
+    rules(input="allow", manage="allow")
+    settings = HOME / ".config/gladterm/settings.json"
+    text = settings.read_text()
+    view = str(cli.json("file", "open", settings, "--focus")["view"])
+    for args in (
+        ("replace", "allow", "deny", "--file", settings),
+        ("undo", settings, "--view", view),
+        ("save", settings, "--view", view),
+        ("revert", settings, "--discard"),
+        ("save-as", settings.with_name("other.json")),
+    ):
+        code, _, err = agent.run("editor", *args)
+        assert code == DENIED, (args, code, err)
+    for args in (
+        ("rename", settings, "old.json"),
+        ("move", settings.parent, "--to", ROOT, "--standard-folders"),
+        ("trash", settings.parent.parent, "--standard-folders"),
+        ("copy", a, "--to", settings.parent),
+        ("launch", settings),
+    ):
+        code, _, err = agent.run("file", *args)
+        assert code == DENIED, (args, code, err)
+    assert settings.read_text() == text
 
 
 if __name__ == "__main__":

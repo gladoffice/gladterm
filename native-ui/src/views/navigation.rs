@@ -48,7 +48,7 @@ impl History {
     }
 }
 
-fn named_path(parent: &Path, name: &str) -> Result<PathBuf, String> {
+pub(super) fn named_path(parent: &Path, name: &str) -> Result<PathBuf, String> {
     if name.trim().is_empty()
         || matches!(name, "." | "..")
         || name.contains('/')
@@ -181,6 +181,10 @@ impl Views {
 
     pub(crate) fn address_focused(&self, w: &Window, cx: &App) -> bool {
         self.nav.address.read(cx).focus.is_focused(w)
+    }
+
+    pub(super) fn address_text<'a>(&self, cx: &'a App) -> &'a str {
+        self.nav.address.read(cx).text()
     }
 
     pub(crate) fn focus_address(&self, w: &mut Window, cx: &mut Context<Self>) {

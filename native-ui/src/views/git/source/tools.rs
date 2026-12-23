@@ -4,7 +4,7 @@ use data::git::source::{Blame, blame};
 
 pub(in crate::views::git) struct Attribution {
     pub(super) path: PathBuf,
-    data: Load<Blame>,
+    pub(super) data: Load<Blame>,
     scroll: UniformListScrollHandle,
 }
 

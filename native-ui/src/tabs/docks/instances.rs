@@ -29,7 +29,7 @@ impl Item {
         Self::Agent(NEXT.fetch_add(1, Ordering::Relaxed), Arc::new(saved))
     }
 
-    pub(super) fn id(&self) -> u64 {
+    pub(in crate::tabs) fn id(&self) -> u64 {
         match self {
             Self::Sessions(id) | Self::Builtin(_, id) | Self::Agent(id, _) => *id,
             _ => 0,
@@ -76,6 +76,49 @@ impl Tabs {
         self.recent()
             .find(|i| matches!(i,Item::Builtin(k,_) if *k==kind))
             .cloned()
+    }
+
+    /// Files, Editor or Git views of this window, the most recent one first.
+    pub(in crate::tabs) fn views_of(&self, kind: Kind) -> Vec<Item> {
+        let mut found: Vec<Item> = Vec::new();
+        for item in self.recent() {
+            if matches!(item, Item::Builtin(k, _) if *k == kind) && !found.contains(item) {
+                found.push(item.clone());
+            }
+        }
+        found
+    }
+
+    /// Add a view for a command. It waits behind the shown tool of its dock.
+    pub(in crate::tabs) fn add_behind(
+        &mut self,
+        kind: Kind,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Item {
+        let item = Item::Builtin(kind, 0).fresh();
+        let slot = &mut self.docks.slots[item.edge() as usize];
+        let shown = slot.active().cloned();
+        slot.insert(item.clone(), None);
+        if let Some(shown) = shown {
+            slot.select(shown);
+        }
+        self.refresh_layout(w, cx);
+        cx.notify();
+        item
+    }
+
+    /// A Files view outside of the layout for one change of files. It closes
+    /// when the change ends.
+    pub(in crate::tabs) fn worker_view(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Views> {
+        let root = self.project_root(cx);
+        let view = cx.new(|cx| Views::new(Kind::Files, root, None, cx));
+        self.bind_pane(Item::Builtin(Kind::Files, 0).fresh(), view.clone(), w, cx);
+        view
     }
 
     pub(in crate::tabs) fn builtin(&self, kind: Kind) -> Item {
@@ -402,13 +445,7 @@ impl Tabs {
                 .unwrap_or_else(|| self.builtin(Kind::Editor));
             return self.receive_file(editor, None, file, w, cx);
         }
-        if let Some(git) = self
-            .existing(Kind::Git)
-            .and_then(|i| self.docks.panes.get(&i))
-        {
-            git.view
-                .update(cx, |v, cx| v.git_file(Some(file.path.clone()), cx));
-        }
+        self.file_opened(&file.path, cx);
         let editor = if let Some((id, window)) = instances::target(target, cx) {
             let item = Item::Builtin(Kind::Editor, id);
             if window.window_id() != w.window_handle().window_id() {
@@ -489,6 +526,17 @@ impl Tabs {
         self.open_tool(files, w, cx);
         if let Some(focus) = elsewhere {
             w.focus(&focus, cx);
+        }
+    }
+
+    /// Git shows the history of the file that was opened last.
+    pub(in crate::tabs) fn file_opened(&self, path: &std::path::Path, cx: &mut Context<Self>) {
+        if let Some(git) = self
+            .existing(Kind::Git)
+            .and_then(|i| self.docks.panes.get(&i))
+        {
+            git.view
+                .update(cx, |v, cx| v.git_file(Some(path.to_owned()), cx));
         }
     }
 

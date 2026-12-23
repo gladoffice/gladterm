@@ -49,6 +49,8 @@ pub(super) struct Hit {
     pub extra: Option<Vec<Range<usize>>>,
     /// More matches follow the first `MAX_CURSORS`.
     pub limited: bool,
+    /// Replaced matches.
+    pub replaced: usize,
 }
 
 impl Search {
@@ -62,6 +64,7 @@ impl Search {
         )?;
         let mut tree = file.clone();
         let mut touched = 0;
+        let mut replaced = 0;
         let mut first = None;
         let mut extra = (self.action == Action::SelectAll).then(Vec::new);
         let all = self.action == Action::ReplaceAll || extra.is_some();
@@ -139,6 +142,7 @@ impl Search {
                             if cancel.load(Ordering::Relaxed) {
                                 return Ok(None);
                             }
+                            replaced += 1;
                             replacement.clear();
                             if options.regex {
                                 caps.expand(&self.replacement, &mut replacement);
@@ -156,6 +160,7 @@ impl Search {
                                 return Ok(Some(Hit {
                                     selection: caret..caret,
                                     change: (touched > 0).then_some((tree, touched)),
+                                    replaced,
                                     ..Default::default()
                                 }));
                             }
@@ -178,6 +183,7 @@ impl Search {
             selection,
             change: (touched > 0).then_some((tree, touched)),
             limited: false,
+            replaced,
         }))
     }
 }
@@ -255,6 +261,7 @@ A3 a4a a5";
         let changed = hit.change.unwrap().0.to_string();
         assert_eq!(changed, "猫 a1 猫2\r\n猫3 a4a a5\r\n");
         assert_eq!(&changed[hit.selection], "猫2");
+        assert_eq!(hit.replaced, 2);
         assert_eq!(
             result(&sample(text, "a", "$1"), text)
                 .change

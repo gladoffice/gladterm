@@ -1,5 +1,7 @@
 //! History, commit patches and working changes share a dock and a path selection.
 mod source;
+pub(crate) use source::GitTarget;
+pub(super) use source::repository;
 
 use super::*;
 use data::git::{self as log, History, Node, Patch};
@@ -22,6 +24,8 @@ pub(super) struct Panel {
 pub(super) enum Mode {
     History,
     Commit(String),
+    /// Two commits, the older one first.
+    Compare(String, String),
     Worktree,
 }
 
@@ -30,6 +34,7 @@ impl Mode {
         match self {
             Self::History => View::History,
             Self::Commit(id) => View::Diff(Some(id.clone())),
+            Self::Compare(from, to) => View::Compare(from.clone(), to.clone()),
             Self::Worktree => View::Diff(None),
         }
     }
@@ -75,7 +80,7 @@ pub(super) fn changed_background(text: &str, light: bool) -> u32 {
 
 impl Views {
     pub(super) fn reset_git(&mut self) {
-        if matches!(self.git, Mode::Commit(_)) {
+        if matches!(self.git, Mode::Commit(_) | Mode::Compare(..)) {
             self.git = Mode::History;
         }
         self.page = None;
@@ -157,6 +162,19 @@ impl Views {
                     .line_height(crate::theme::terminal_text(cx) + px(5.))
                     .text_color(rgb(ui.link))
                     .child(id[..8].to_owned()),
+            );
+        }
+        if let Mode::Compare(from, to) = &self.git {
+            bar = bar.child(
+                div()
+                    .id("git-versions")
+                    .flex_none()
+                    .px_1()
+                    .tooltip(tip(format!("{from}\n{to}")))
+                    .font(crate::fonts::Face::Terminal.current(cx))
+                    .text_size(crate::theme::terminal_text(cx))
+                    .text_color(rgb(ui.link))
+                    .child(format!("{}..{}", &from[..8], &to[..8])),
             );
         }
         bar.when_some(
@@ -446,28 +464,30 @@ impl Views {
         };
         toggle
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(|views, _, _, cx| {
-                let Some(Load::Ready(Page::Preview(page))) = views.page.as_ref() else {
-                    return;
-                };
-                let Some(patch) = &page.doc.patch else { return };
-                // Anchor the new layout to the first visible original patch line.
-                let current = {
-                    let scroll = page.scroll.0.borrow();
-                    scroll.last_item_size.map_or(0, |sz| {
-                        (-scroll.base_handle.offset().y / sz.item.height) as usize
-                    })
-                };
-                let target = if views.git_panel.split {
-                    patch.split.get(current).map_or(0, |row| row.first())
-                } else {
-                    patch.split_index(current)
-                };
-                views.git_panel.split = !views.git_panel.split;
-                page.scroll
-                    .scroll_to_item_strict(target, ScrollStrategy::Top);
-                cx.notify();
-            }))
+            .on_click(cx.listener(|views, _, _, cx| views.toggle_split(cx)))
+    }
+
+    fn toggle_split(&mut self, cx: &mut Context<Self>) {
+        let Some(Load::Ready(Page::Preview(page))) = self.page.as_ref() else {
+            return;
+        };
+        let Some(patch) = &page.doc.patch else { return };
+        // Anchor the new layout to the first visible original patch line.
+        let current = {
+            let scroll = page.scroll.0.borrow();
+            scroll.last_item_size.map_or(0, |sz| {
+                (-scroll.base_handle.offset().y / sz.item.height) as usize
+            })
+        };
+        let target = if self.git_panel.split {
+            patch.split.get(current).map_or(0, |row| row.first())
+        } else {
+            patch.split_index(current)
+        };
+        self.git_panel.split = !self.git_panel.split;
+        page.scroll
+            .scroll_to_item_strict(target, ScrollStrategy::Top);
+        cx.notify();
     }
 
     pub(super) fn changed_files_button(

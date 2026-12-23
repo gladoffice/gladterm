@@ -119,6 +119,22 @@ impl Viewport {
         Zoom::Scale(if passed { original } else { next }.clamp(least, most))
     }
 
+    /// `width`, `pane` or a percentage of the original size.
+    pub(super) fn show(&mut self, zoom: &str, original: f32, picture: Size<f32>) -> bool {
+        let zoom = match zoom {
+            "width" => Zoom::Width,
+            "pane" => Zoom::Pane,
+            percent => match percent.trim_end_matches('%').parse::<f32>() {
+                Ok(percent) if (1. ..=6400.).contains(&percent) => {
+                    Zoom::Scale(original * percent / 100.)
+                }
+                _ => return false,
+            },
+        };
+        self.zoom(zoom, picture);
+        true
+    }
+
     fn zoom(&mut self, zoom: Zoom, picture: Size<f32>) {
         let scale = self.scale(zoom, picture) / self.scale(self.zoom, picture);
         let size = self.scroll.bounds().size;
@@ -259,6 +275,11 @@ fn not_editable() -> &'static str {
 }
 
 impl Picture {
+    pub(super) fn size(&self) -> Option<Size<f32>> {
+        let picture = self.0.as_ref().ok()?;
+        Some(picture.image.size(0).map(|side| side.0 as f32))
+    }
+
     /// The pixels to edit.
     pub(super) fn editable(&self) -> Result<Arc<RenderImage>, &'static str> {
         match &self.0 {

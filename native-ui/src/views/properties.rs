@@ -91,7 +91,7 @@ struct Properties {
 }
 
 /// None if the entry is gone.
-fn read(path: &Path) -> Option<Vec<(Column, String)>> {
+pub(super) fn read(path: &Path) -> Option<Vec<(Column, String)>> {
     let entry = Arc::new(Entry::read(path).ok()?);
     let stats = Stats::read(std::slice::from_ref(&entry), || ())?;
     let known = Known {
@@ -111,6 +111,13 @@ fn read(path: &Path) -> Option<Vec<(Column, String)>> {
         Some((column, text?))
     });
     Some(rows.collect())
+}
+
+/// The contents of a folder as in the dialog.
+pub(super) fn total(folder: &Path) -> String {
+    let total = Total::default();
+    total.add(folder);
+    total.text()
 }
 
 impl Properties {

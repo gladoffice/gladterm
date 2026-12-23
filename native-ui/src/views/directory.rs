@@ -40,6 +40,15 @@ pub(super) struct Selected {
 }
 
 impl Views {
+    /// Folders are still being read or ordered.
+    pub(super) fn listing(&self) -> bool {
+        self.sorting.is_some()
+            || self
+                .dirs
+                .values()
+                .any(|dir| dir.task.is_some() || !dir.complete)
+    }
+
     pub(super) fn clear_dirs(&mut self) {
         self.monitor = None;
         self.file_status = Status::default();

@@ -48,7 +48,7 @@ impl Views {
             .contains(self.filter_text())
     }
 
-    pub(super) fn open_filter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    fn filter_field(&mut self, cx: &mut Context<Self>) -> Entity<Draft> {
         let filter = self.filter.get_or_insert_with(|| {
             let field = cx.new(|cx| Draft::pane_field(tr("Filter names"), cx));
             let typing = cx.observe(&field, |v, field, cx| {
@@ -71,9 +71,26 @@ impl Views {
                 _typing: typing,
             }
         });
-        let field = filter.field.clone();
+        filter.field.clone()
+    }
+
+    pub(super) fn open_filter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let field = self.filter_field(cx);
         w.focus(&field.read(cx).focus.clone(), cx);
         field.update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+        cx.notify();
+    }
+
+    /// Filter without moving the focus. Empty text shows all names.
+    pub(super) fn set_filter(&mut self, text: &str, w: &Window, cx: &mut Context<Self>) {
+        if text.is_empty() && !self.filter_focused(w, cx) {
+            self.filter = None;
+        } else {
+            let field = self.filter_field(cx);
+            field.update(cx, |field, cx| field.set_text(text.into(), cx));
+            self.filter.as_mut().unwrap().text = text.to_lowercase();
+        }
+        self.rebuild_tree();
         cx.notify();
     }
 

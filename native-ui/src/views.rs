@@ -4,6 +4,7 @@ mod band;
 mod browser;
 mod capture;
 mod columns;
+pub(crate) mod control;
 pub(crate) mod data;
 mod directory;
 mod drop;
@@ -334,13 +335,18 @@ impl Views {
             {
                 self.expand(item.path, cx);
             } else {
-                self.dirs.retain(|dir, _| !dir.starts_with(&item.path));
-                self.sync_watches(cx);
-                self.rebuild_tree();
+                self.close_folder(&item.path, cx);
             }
         } else {
             self.request_file(item.path, Open::Preview, None, cx);
         }
+        cx.notify();
+    }
+
+    fn close_folder(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.dirs.retain(|dir, _| !dir.starts_with(path));
+        self.sync_watches(cx);
+        self.rebuild_tree();
         cx.notify();
     }
 

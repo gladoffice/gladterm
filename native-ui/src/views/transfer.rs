@@ -5,7 +5,7 @@ use super::{
 };
 use crate::platform::{files, process::CancelOnDrop};
 use crate::tabs::dialog::{self, Dialog, Prompt};
-use gpui::{App, Context, Div, Task, Window, div, prelude::*, rgb};
+use gpui::{App, Context, Div, Entity, FocusHandle, Task, Window, div, prelude::*, rgb};
 use std::{
     collections::{HashMap, HashSet},
     io,
@@ -162,6 +162,15 @@ pub(super) struct Running {
     _task: Task<()>,
     copy: Option<CancelOnDrop>,
     moving: Vec<PathBuf>,
+    /// A command waits for the result.
+    pub(super) report: Option<async_channel::Sender<Report>>,
+}
+
+/// What a command learns about its change.
+pub(crate) struct Report {
+    pub completed: Vec<(PathBuf, Option<PathBuf>)>,
+    pub warning: Option<String>,
+    pub error: Option<String>,
 }
 
 impl Running {
@@ -471,6 +480,25 @@ impl Views {
         )
     }
 
+    /// An open document with edits that this change would lose.
+    pub(super) fn unsaved(
+        entries: &[Entry],
+        rename: bool,
+        cx: &App,
+    ) -> Option<(Entity<Self>, FocusHandle)> {
+        editor_views(cx).into_iter().find_map(|editor| {
+            let view = editor.read(cx);
+            let (_, target) = view
+                .dirty_documents(cx)
+                .find(|(path, _)| entries.iter().any(|item| path.starts_with(&item.path)))?;
+            let target = target.clone();
+            // Renaming keeps open buffers (including drafts) attached to the
+            // same inode. A save, however, replaces that inode.
+            let keep = rename && !view.editor_saving();
+            (!keep).then_some((editor, target))
+        })
+    }
+
     pub(super) fn can_change(
         &mut self,
         entries: &[Entry],
@@ -480,18 +508,7 @@ impl Views {
         if self.busy() {
             return false;
         }
-        for editor in editor_views(cx) {
-            let view = editor.read(cx);
-            let target = view
-                .dirty_documents(cx)
-                .find(|(path, _)| entries.iter().any(|item| path.starts_with(&item.path)))
-                .map(|(_, focus)| focus.clone());
-            let Some(target) = target else { continue };
-            // Renaming keeps open buffers (including drafts) attached to the
-            // same inode. A save, however, replaces that inode.
-            if rename && !view.editor_saving() {
-                continue;
-            }
+        if let Some((editor, target)) = Self::unsaved(entries, rename, cx) {
             editor.update(cx, |v, cx| {
                 v.select_buffer(&target, cx);
                 // Stay in Files. A second Delete must not reach the document.
@@ -532,7 +549,18 @@ impl Views {
         let task = cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
-                let canceled = v.changing.take().is_some_and(|r| r.canceled());
+                let running = v.changing.take();
+                let canceled = running.as_ref().is_some_and(Running::canceled);
+                if let Some(report) = running.and_then(|r| r.report) {
+                    let completed = result.completed.iter();
+                    let _ = report.try_send(Report {
+                        completed: completed
+                            .map(|(item, dest)| (item.path.clone(), dest.clone()))
+                            .collect(),
+                        warning: result.warning.clone(),
+                        error: result.error.clone(),
+                    });
+                }
                 if remove {
                     for editor in editor_views(cx) {
                         if editor.read(cx).editor_error() == Some(tr(data::WAIT)) {
@@ -619,6 +647,7 @@ impl Views {
             _task: task,
             copy,
             moving,
+            report: None,
         });
         cx.notify();
     }

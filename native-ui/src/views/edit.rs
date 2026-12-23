@@ -2,6 +2,7 @@ mod changes;
 mod context;
 mod documents;
 pub(super) use documents::Documents;
+pub(crate) use documents::{Matches, Query};
 mod encoding;
 mod find_replace;
 mod language;
@@ -55,6 +56,23 @@ pub(super) struct Edit {
     _updates: Subscription,
     _sync: Subscription,
     pub(super) error: Option<String>,
+}
+
+/// Who waits for a file that `create_file` writes.
+enum Waiting {
+    Dialog(gpui::WeakEntity<Dialog>),
+    Command(async_channel::Sender<Result<(), String>>),
+}
+
+impl Waiting {
+    fn finish(self, result: Result<(), String>, cx: &mut App) {
+        match self {
+            Self::Dialog(dialog) => Dialog::finish(dialog, result, cx),
+            Self::Command(reply) => {
+                let _ = reply.try_send(result);
+            }
+        }
+    }
 }
 
 /// Why a picture cannot be saved while a crop or resize waits.
@@ -397,12 +415,20 @@ impl Views {
 
     pub(crate) fn save(&mut self, w: &Window, cx: &mut Context<Self>) {
         self.keep_document(cx);
-        let root = self.documents.root.clone();
-        let Some(path) = self.file.clone() else {
+        if self.file.is_none() {
             return self.save_as(w, cx);
+        }
+        let focus = self.editor_focus.clone();
+        self.save_buffer(&focus, cx);
+    }
+
+    /// Save the document with this focus, which can be in a tab behind.
+    fn save_buffer(&mut self, focus: &FocusHandle, cx: &mut Context<Self>) {
+        let Some((root, path)) = self.location_of(focus) else {
+            return;
         };
         let moving = Self::moving(&path, cx);
-        let Some(edit) = self.editor_mut() else {
+        let Some(edit) = self.edit_for_focus(focus) else {
             return;
         };
         if edit.document.saving.get() || edit.composing(cx) {
@@ -541,7 +567,7 @@ impl Views {
             cx,
             move |input, dialog, _, cx| {
                 views.update(cx, |v, cx| {
-                    v.create_file(&focus, &root, &input.unwrap(), dialog, cx)
+                    v.create_file(&focus, &root, &input.unwrap(), Waiting::Dialog(dialog), cx)
                         .map_err(anyhow::Error::msg)
                 })?
             },
@@ -553,7 +579,7 @@ impl Views {
         focus: &FocusHandle,
         root: &Path,
         input: &str,
-        dialog: gpui::WeakEntity<Dialog>,
+        waiting: Waiting,
         cx: &mut Context<Self>,
     ) -> Result<Outcome, String> {
         if input.is_empty() {
@@ -616,13 +642,16 @@ impl Views {
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.
                         document.emit(shared::Update::Reload(super::View::Code), cx);
-                        v.open_location(root, path, None, 0, cx);
+                        v.preview_document(root, path, None, cx);
+                        if matches!(waiting, Waiting::Dialog(_)) {
+                            cx.emit(Kind::Editor);
+                        }
                     } else {
                         v.name_document(&focus, root, path, source, revision, cx);
                     }
                 });
                 // Close the dialog before anything that waits for this save.
-                Dialog::finish(dialog, result, cx);
+                waiting.finish(result, cx);
                 cx.notify();
             });
             // Other views of the document can be edited again.

@@ -62,6 +62,8 @@ pub enum View {
     Pdf(usize),
     History,
     Diff(Option<String>),
+    /// Two commits, the older one first.
+    Compare(String, String),
 }
 
 #[derive(Clone, Debug)]
@@ -363,6 +365,7 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
         }
         View::History => git::history(root, relative),
         View::Diff(id) => git::diff(root, relative, id.as_deref()),
+        View::Compare(from, to) => git::compare(root, relative, &from, &to),
     }
 }
 

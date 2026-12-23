@@ -427,7 +427,13 @@ impl Tabs {
                 view,
             } => {
                 let which = Which::new(file, untitled, view)?;
-                self.edit_document(which, Use::Shown, order, w, cx, move |v, focus, w, cx| {
+                // These put something else under the keyboard.
+                let how = if page.is_some() || preview.is_some() || fold.is_some() {
+                    Use::ShownCursor
+                } else {
+                    Use::Shown
+                };
+                self.edit_document(which, how, order, w, cx, move |v, focus, w, cx| {
                     if let Some(language) = language {
                         v.set_language(focus, &language, cx)?;
                     }

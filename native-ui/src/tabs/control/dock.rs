@@ -1,5 +1,5 @@
 //! `gladterm dock`
-use super::{Answer, Order, split as placement};
+use super::{Answer, Order, pane::needs_focus, split as placement};
 use crate::tabs::{
     Placement, Tabs,
     docks::{EDGES, Item, Side, Spot},
@@ -15,7 +15,7 @@ use gladterm_control::{
     },
     permission::Level,
 };
-use gpui::{AppContext, Context, Window, WindowHandle};
+use gpui::{App, AppContext, Context, Window, WindowHandle};
 
 impl From<dock::Side> for Side {
     fn from(side: dock::Side) -> Self {
@@ -40,6 +40,7 @@ struct Goal {
     split: Option<Direction>,
     beside: Option<String>,
     position: Option<usize>,
+    focus: bool,
 }
 
 impl Goal {
@@ -91,6 +92,7 @@ impl Tabs {
                     split,
                     beside,
                     position: None,
+                    focus: order.focus,
                 };
                 goal.check()?;
                 if matches!(goal.to, Place::Window) {
@@ -138,6 +140,7 @@ impl Tabs {
                     split,
                     beside,
                     position,
+                    focus: order.focus,
                 };
                 goal.check()?;
                 let dest = match to_window {
@@ -160,6 +163,7 @@ impl Tabs {
                 if matches!(goal.to, Place::Window) {
                     self.arrangeable(cx)?;
                     self.check_idle_view(&item, cx)?;
+                    self.check_typing(&item, false, order.focus, w, cx)?;
                     let open = Open::Move(self.view_source(&item), false);
                     return self.view_window(open, item, order, w, cx);
                 }
@@ -170,6 +174,8 @@ impl Tabs {
             }
             InWindow::Pin { view, side } => {
                 let item = self.view_named(&view)?;
+                let keeps = self.focused_tool(w, cx).is_some();
+                self.check_typing(&item, keeps, order.focus, w, cx)?;
                 self.quietly(order.focus, w, cx, |tabs, w, cx| {
                     tabs.pin_view(&item, side.map(Into::into), w, cx)
                 })?;
@@ -284,6 +290,32 @@ impl Tabs {
         Answer::later(work, cx)
     }
 
+    /// Refuse to take a view away from the keyboard, as `pane move` does. `keeps`
+    /// says that the view still has it afterwards.
+    fn check_typing(
+        &self,
+        item: &Item,
+        keeps: bool,
+        focus: bool,
+        w: &Window,
+        cx: &App,
+    ) -> Result<()> {
+        if focus || keeps {
+            return Ok(());
+        }
+        let own = self.tool_id(item);
+        let selected = self.groups.get(self.group).map(|group| group.selected);
+        let typed =
+            own.is_some() && own == selected || self.focused_tool(w, cx).as_ref() == Some(item);
+        // Without another pane nothing else can get the text.
+        let alone = match own {
+            Some(pane) => self.groups.len() == 1 && self.single_tab(pane),
+            None => self.groups.is_empty(),
+        };
+        ensure!(!typed || alone, needs_focus());
+        Ok(())
+    }
+
     /// Put a view into this window as the options say.
     fn reach(
         &mut self,
@@ -311,6 +343,11 @@ impl Tabs {
                     }
                     None => None,
                 };
+                // A view from a dock can end up in a tab that nobody sees.
+                let visible = |pane| self.tab_with(pane) == Some(self.group);
+                let keeps =
+                    self.tool_id(item).is_some() || split.is_some() && target.is_some_and(visible);
+                self.check_typing(item, keeps, goal.focus, w, cx)?;
                 return self.put_view(item, Spot::Tab(target, split), goal.position, w, cx);
             }
         };
@@ -319,6 +356,9 @@ impl Tabs {
             .as_deref()
             .map(|name| self.view_named(name))
             .transpose()?;
+        // Files, Editor and Sessions take their keyboard focus along.
+        let keeps = self.focused_tool(w, cx).is_some();
+        self.check_typing(item, keeps, goal.focus, w, cx)?;
         self.put_view(item, Spot::Dock(side, target, split), goal.position, w, cx)
     }
 
@@ -348,6 +388,7 @@ impl Tabs {
     ) -> Result<Answer> {
         self.arrangeable(cx)?;
         self.check_idle_view(&item, cx)?;
+        self.check_typing(&item, false, order.focus, w, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
         let source = self.view_source(&item);
         let focus = order.focus;
@@ -403,6 +444,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let window = self.new_desktop(open, order.focus, w, cx);
+        // A caller that leaves must not leave an empty window behind.
+        let window = Self::settle(window, cx);
         let work = cx.spawn(async move |_, cx| {
             let Some(Desktop { window, .. }) = window.await? else {
                 bail!("The view did not move. Finish what is open in its window and try again.");

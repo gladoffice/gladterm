@@ -1,25 +1,302 @@
 # GladTerm command line and Lua
 
-Use `gladterm` after installing the application, or `./gladterm` from a [built checkout](guide/README.md). Run `gladterm --version` (or `-V`) to print the version and source commit without contacting the service. Run `gladterm --help` for the launcher or `gladterm cli --help` for local window control. Arguments must be UTF-8. Quote spaces and any text your shell might expand.
+Everything you can do in the window is meant to have a command. People, scripts and AI agents use the same ones. Use `gladterm` after installing the application, or `./gladterm` from a [built checkout](guide/README.md). Inside a GladTerm terminal, `GLADTERM_CLI` holds the path of the program that belongs to it.
 
-## Choose a target
+```sh
+gladterm window list
+gladterm tab new --title Tests -- cargo test
+gladterm pane split right --size 40%
+gladterm terminal read --session 3 --lines 50
+```
 
-| Goal | Command | Identifier |
+`gladterm --help` lists the groups, `gladterm GROUP --help` the commands of a group and `gladterm GROUP COMMAND --help` every option. The [command reference](commands.md) has the same text on one page, with the JSON fields. This guide adds what the reference does not say.
+
+- **Window.** Inside a GladTerm terminal, a command uses the window that controls this terminal. Elsewhere it uses the only open window. If there are several, add `--window N` with a number from `window list`. If there is none, start one with `gladterm open`. `status`, `permission`, `agent wait` and most `terminal` commands talk to the background service. With `--session N` they need no window.
+- **Target.** Without a target, a command works on the calling terminal, or on the active pane when you run it outside GladTerm. Choose another one with `--pane N`, `--session N` or `--tab N`.
+- **Numbers.** A **session** is a program with its terminal. It lives in the service, also without a window, and its number is not used again until the service restarts. A **pane** shows one session or tool. It keeps its number while it stays in its window. A **tab** number is a position from 1 and changes when tabs move. In a script, remember the pane or session.
+- **Focus.** Commands leave the keyboard and the visible tab alone. Add `--focus` to go to the result. Commands with that purpose, such as `tab focus`, need no option.
+- **Output.** People get text. `--json` prints one JSON value, or one per line for a stream. With `--json`, an error is `{"error":TEXT,"code":NAME}` on standard error.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | Failed |
+| 2 | The time limit passed |
+| 3 | The target does not exist or was closed |
+| 4 | The result is unknown. The command may have run, so check before you repeat it. |
+| 5 | Not allowed, or the terminal waits for a person |
+| 6 | Wrong arguments |
+
+Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
+
+A service that was already running before an update does not know the new commands. End its sessions and [restart it](linux-release.md#switch-the-daemon).
+
+## Permissions of agents
+
+Your own commands need no permission. If GladTerm recognizes an agent such as Claude Code or Codex behind a command, one of four levels applies:
+
+| Level | Covers | Default |
 |---|---|---|
-| Resume the last window or start a shell | `gladterm` | Last saved layout on this service instance |
-| Start a shell in a new window | `gladterm open` | Prints a new session ID |
-| Find existing sessions, including detached ones | `gladterm list --details` | Session ID on a service instance |
-| Open an existing session | `gladterm attach 5` | Session ID |
-| Find desktop windows | `gladterm cli list-windows` | Window ID |
-| Open a tab in an existing window | `gladterm cli spawn` | Prints a pane ID |
-| See the current layout | `gladterm cli list` | Pane IDs and tab positions in one window |
-| Customize a shortcut or invoke an action | `gladterm actions` | Action ID |
-| Build a layout in Lua | `gladterm lua examples/window.lua "$PWD"` | Local window |
-| Give an MCP client limited access | [`gladterm mcp`](mcp.md) | All windows for metadata or one explicit window ID for layout |
+| Layout | List, focus, split, move, resize and rename. Open an empty shell or a tool. | Allow |
+| Read | Text of other terminals, contents found by searches, conversations and most screenshots | Ask |
+| Input | Text, keys and messages to a terminal. Start a program or an agent. Change files. | Ask |
+| Manage | End sessions, clear history, lose unsaved work, trash files, change settings and plugins, use SSH hosts | Ask |
 
-A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **terminal pane** displays one session. Its number belongs to one window and stays with the pane as you move it. The CLI lists local terminals. [Tool panes](guide/workspace.md#docks-and-project-tools) have no session and do not appear in that list. A **tab number** is a one-based position in the title bar. It counts tabs containing only tools, so numbers in the terminal list can have gaps. Refresh the list after rearranging tabs. Window IDs and pane numbers are temporary.
+`--help` shows the level of each command. Some options need more, such as `--end` or a program after `--`. An agent can always read its own terminal.
 
-Session IDs start at 1 and increase within a running service. Choose **Keep running** when closing a tab to detach its sessions. **End sessions** stops the affected programs and deletes their terminal history. See [Closing settings](guide/configuration.md#closing). Even after `gladterm close ID` removes the session, the service keeps its counter in memory. An old request for that ID cannot reach a new PTY on the same service. Once `gladterm list` shows no sessions, `gladterm stop` shuts down the idle service. The next launch starts a new service with a new instance identifier and fresh numbering.
+**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. The question does not take the keyboard, so typing cannot answer it. After a minute without an answer, the command fails. Questions appear one at a time, and a window refuses more than 16 at once. Without an open window it fails at once. Both give exit code 5.
+
+Change the rules or remove an **Always allow** in [Settings → Agent permissions](guide/configuration.md#agent-permissions). For the answers that last for a session, use the command line:
+
+```sh
+gladterm permission list
+gladterm permission revoke --session 4
+gladterm permission revoke            # for all sessions
+```
+
+These rules have no exception for agents:
+
+- Nobody can type into a terminal whose agent waits for an approval, not even your own command. Answer in the window.
+- An agent cannot change its permissions, answer the question or write into GladTerm's settings folder with these commands.
+- A terminal that an agent typed into, or in which it started a program, counts as that agent's until it closes, also for commands you type there yourself.
+
+The rules also cover `gladterm cli`, `gladterm lua`, [`gladterm mcp`](mcp.md) and older commands such as `gladterm open` and `gladterm close`.
+
+**This is no security boundary.** The rules prevent mistakes and simple prompt injection. A hostile program that runs as your user can edit `settings.json`, press buttons through the desktop or reach the terminals without these commands. GladTerm also cannot ask about a program that it does not recognize as an agent. An agent outside the terminals of the service that it controls counts as you, for example in another terminal application or in another GladTerm service. The older launcher commands ask only for the default service, not for another one chosen with `--socket`. To confine an agent, run it in a sandbox of its own.
+
+### Teach an agent
+
+`gladterm skill` prints a short text that tells an agent how to use the commands and to respect your answers. To store it as a skill, run one of these yourself. An agent cannot do it for you.
+
+```sh
+gladterm skill --install claude
+gladterm skill --install codex
+```
+
+## Windows and tabs
+
+```sh
+gladterm window new --directory ~/work
+gladterm window rename "My project"
+gladterm tab new --title Logs -- tail -f app.log
+gladterm tab new --agent claude --focus
+gladterm tab move --tab 2 --new-window
+gladterm tab close --tab 2 --keep
+gladterm tab new --attach 7
+```
+
+- New tabs open in the background, and several `tab new` can run at the same time, even while a dialog is open. The desktop environment decides whether a new window comes to the front.
+- Closing never asks in the window. Choose `--keep` to leave running sessions in the background or `--end` to end them and delete their history. You can leave out both if Settings already keeps sessions. Unsaved files and drafts stop the command unless you add `--discard`.
+- Tabs and panes can only move between windows of the same GladTerm process. A pane gets a new number in the other window.
+
+## Panes
+
+```sh
+gladterm pane split down --size 12 --env LANG=C -- ./watch.sh
+gladterm pane resize --pane 3 --cols +5
+gladterm pane move --pane 3 --beside 1 --side down
+gladterm pane swap --pane 3 --with 5
+gladterm pane close --pane 3 --end
+```
+
+- `--size` of `split` is a number of columns or lines, or a percentage of the divided pane. For `resize`, a percentage refers to the whole tab. A pane that would become too small is refused before its program starts.
+- `pane move`, `pane swap` and `dock move` refuse to take the pane with the keyboard away if typed text would then reach another pane. With `--focus`, the keyboard follows the moved pane.
+- `pane close` follows the closing setting. If that is "ask", choose `--keep` or `--end`. `--end` does not stop a running program without `--force`. Changed files need `--save` or `--discard`. A message draft needs `--discard`, or `--keep --save` to keep it for later.
+
+## Docks
+
+`gladterm dock list` names every Files, Editor, Git, Sessions, Inbox and plugin view, such as `files:5`. The name stays the same when the view moves within its window. The number is also the `--view N` of the commands for files. `files` alone works while the window has only one.
+
+```sh
+gladterm dock show files
+gladterm dock move files:5 left --split down
+gladterm dock move editor tab --beside 3 --split right   # 3 is a pane here
+gladterm dock resize left --size 320
+gladterm dock hide left
+```
+
+A view that joins the stack of the selected pane stays behind it without `--focus`, and the answer says `not visible`. A view with unsaved changes does not close.
+
+## Layouts
+
+```sh
+gladterm layout save work
+gladterm layout restore work --dry-run
+gladterm layout restore work
+gladterm layout save > work.json
+gladterm layout restore --file work.json --here
+```
+
+A layout holds tabs, splits, docks, tab names, folders, open files and the IDs of agent conversations. It never holds terminal text, drafts, commands or arguments. Plugin views and terminals of other hosts are left out, and `omitted` in the JSON counts them. With `--json`, the layout itself is in the field `layout`. `restore --file` expects the plain output or that field alone. A file can have up to 4 MiB.
+
+- `restore` opens new windows and leaves the others alone. It attaches sessions that still run and are open nowhere. Other terminals start a shell in their folder. Editors, servers and other programs do not start again. Agents [continue their conversations](agents.md#continuing-after-a-restart) if Settings allows it.
+- `--here` adds the tabs to the current window and keeps its docks. `--replace` replaces its tabs and docks. Terminals that leave the window keep running. It refuses if a draft or file is not saved.
+- An agent is asked once for the whole layout.
+
+## Terminals
+
+```sh
+gladterm terminal list
+gladterm terminal read --session 3 --command          # output of the last command
+gladterm terminal run "make test" --session 3 --timeout 600 --json
+gladterm terminal new --wait --close -- make test     # its own session, always knows the exit code
+gladterm terminal key ctrl-c --session 3
+```
+
+To type something and wait for the reaction, pass on the `position` of the answer. Then nothing in between is lost.
+
+```sh
+position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq .position)
+gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --session 3
+```
+
+- **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. GladTerm does not add these marks. Without them, `run` still waits for the end, but `exit_code` is null.
+- **Positions.** Row numbers stay with their text while it scrolls. If the history has already dropped a part, `gap` is true. A new width changes the numbers, but positions from recent answers stay valid. The screen of a full-screen program always counts as new.
+- **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
+- **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt. `close` needs `--force` while something runs.
+
+## Agents
+
+```sh
+gladterm agent start claude --cwd ~/project --message "Run the tests and fix what fails"
+gladterm agent start codex --split right
+gladterm agent message --session 4 "Summarize the changes" --wait --timeout 600
+gladterm agent read --session 4 --last 6
+gladterm agent wait --session 4 --until ready --until failed --timeout 900
+gladterm agent interrupt --session 4
+```
+
+- **A message is sent as in Chat.** Nothing is typed if the agent waits for approval, has an unsent draft or shows a dialog. Claude Code accepts messages while it works, other agents refuse them. With `--wait`, the agent must not be working. No command answers a permission request.
+- **Exit code 4** means that the message may have arrived. Read the terminal and do not send it again. If `--wait` reaches its time limit, the message stays sent. If the first message of `agent start` fails, the agent keeps running and the error names its session.
+- **A state is not a result.** `certain` in the JSON is true only if the agent reported the state itself. A state from the screen has a question mark in `agent list`, and its `ready` does not prove that a turn ended. See [how GladTerm finds the status](agents.md#status-of-agents-without-events) and [exit codes of waiting](#wait-for-a-status).
+
+Saved conversations of Claude Code and Codex:
+
+```sh
+gladterm agent conversations --directory ~/project
+gladterm search conversations "cursor offset"
+gladterm agent show ID --find "cursor offset"
+gladterm agent resume ID
+```
+
+`agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`.
+
+## Files, Editor and Git
+
+```sh
+gladterm file open src/main.rs --line 42
+gladterm file set --mode details --sort modified --order descending
+gladterm file move notes.txt --to archive
+gladterm editor replace colour color --all --word --file notes.md
+gladterm editor save notes.md
+gladterm git diff --from v1.0 --to HEAD
+gladterm git history src/main.rs
+```
+
+- **Views.** A command uses the view of its kind that you used last. If there is none, the commands that open something add one. `--view N` chooses one from `file views`, `editor list` or `git views`. While you work in the Editor, an opened file waits in a tab behind your document. A hidden Files view reads its folder only when you show it, and `file entries` says so.
+- **Changes to files.** `file rename`, `move`, `copy`, `duplicate` and `trash` never replace a file. Open documents follow a rename or move. A move or trash is refused while a file has unsaved edits. A copy has only what is saved. After a move, a visible Files view offers **Undo**. Standard folders such as `Documents` or `.config`, and folders that contain them, need `--standard-folders`.
+- **Editor.** These commands work on open documents and never print their text. Commands that change text need the path or `--untitled`. Edits stay in the Editor until `editor save`, which fails if another program changed the file. `editor close` refuses unsaved edits, and `editor revert` needs `--discard` to lose them. Without `--focus`, a command does not move the cursor of an Editor that has the keyboard. A document in a tab behind may have to load first, for example with `editor show PATH --focus`.
+- **Git.** These commands only show things. They never stage, commit or push. The answer lists the changed files. For the text of a diff, use Git itself. After a command changed the repository, the view stays there until `git follow auto`.
+
+## Search
+
+```sh
+gladterm search terminals "error" --all --context 2
+gladterm search go 1204 --pane 3 --text "error: missing file"
+gladterm search files "TODO" --contents --glob "*.rs" --directory ~/project
+gladterm search conversations "release notes" --directory ~/project
+gladterm search edits src/main.rs
+gladterm search window "error" --focus
+```
+
+This is the search of the search window, so a GladTerm window must be open. It ignores case unless you add `--case`, and the output says if there are more results. Lines move up when a terminal drops old output, so `search go` with `--text` refuses if the line has changed.
+
+A command returns at most 10,000 results and 8 MiB. Lines are cut after 2,000 bytes, and context is left out for files over 16 MiB. An agent can search its own terminal without a question.
+
+## Screenshots
+
+```sh
+gladterm screenshot pane --pane 3 --all     # the whole history, file or diff
+gladterm screenshot tab --tab 2 --focus
+gladterm screenshot window shot.png
+gladterm screenshot screen                  # you choose in the dialog of the desktop
+```
+
+A command saves a PNG file and prints its path. A terminal can be in a background tab. Everything else must be visible, except with `--all`, and the window must not be minimized. An existing file needs `--replace`, and only `--copy` changes the clipboard. `screen`, `scroll` and `pick` wait for you and fail if you cancel.
+
+An agent can save its own pane in the folder from Settings. Other pictures need Read, and choosing the file needs Input.
+
+## Notifications
+
+```sh
+gladterm notification show "Tests failed" "2 of 40"
+gladterm notification show "Deploy finished" --pane 3 --urgency critical
+gladterm notification list --unread
+gladterm notification mute --session 4
+```
+
+| Urgency | Desktop environment | In the window |
+|---|---|---|
+| `low` | never | 10 seconds |
+| `normal` | while the window is in the background | 10 seconds |
+| `critical` | always | until you close it |
+
+A click selects the pane. The first line always names the sender and cannot be changed. A notification never answers or approves anything. If the window already shows something else, such as the result of a screenshot, the notification goes only to the Inbox.
+
+A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The Inbox keeps the last 64. A muted session still reaches the Inbox, marked as read, until you unmute it or close the window. An agent can mark or clear only what it sent itself without the Manage permission.
+
+## Events
+
+`gladterm events` prints each change in a window and in the sessions of its service as one JSON line, no matter what caused it.
+
+```sh
+gladterm events tab pane.closed
+gladterm events command.finished --session 4 --once --timeout 600
+gladterm events agent.status | jq -r 'select(.status == "approval") | .session'
+```
+
+- The first line is `events.started`. Wait for it before you do what the listener should report.
+- A slow reader never slows down a window. After about 1,000 waiting events, further ones are dropped and `events.dropped` says how many. The service sends at most 1,000 events a second.
+- `--all-windows` adds the other windows of the same GladTerm process. For another process, start a second listener with `--window`.
+- `command.started` and `command.finished` need a shell with OSC 133 marks.
+- The status of agents is checked once a second. If a turn ends and the next one starts in between, `notice` still says `completed`.
+- Text that a program put into a notification appears only with `--text`. The stream ends with the window or the service.
+
+## Settings, shortcuts and themes
+
+```sh
+gladterm settings list font --changed
+gladterm settings set font_size=16 editor_wrap=false
+gladterm settings reset --page terminal
+gladterm shortcut set pane.split_right ctrl-shift-l
+gladterm shortcut conflicts
+gladterm theme use catppuccin --for editor
+gladterm theme set --for terminal ansi_1=#ff5f5f cursor=#38bdf8 --name "My colors"
+gladterm theme import ~/Downloads/dracula.itermcolors --for terminal
+gladterm icons import icons.vsix --theme "Magenta"
+```
+
+- **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and removes saved permissions of agents.
+- **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
+- **ACP agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). The list shows `***` for arguments that look like secrets.
+- **Shortcuts.** A shortcut needs Ctrl or Alt. Your key replaces all default keys of the action. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.
+- **Themes.** `theme set` saves a new theme each time, so change several colors in one command. If **Always use scheme background** is on, the terminal and the editor show the background of the interface theme. If a file has several themes, the error lists them for `--theme`. The [theme guide](theme.md) describes the file formats.
+
+## Plugins, SSH hosts and updates
+
+```sh
+gladterm plugin status
+gladterm plugin open snippets
+gladterm plugin press snippets rust
+gladterm host connect lab
+gladterm host open lab --cwd /srv -- make
+gladterm update status
+```
+
+- **Plugins.** `plugin status` shows views, adapters, hooks and startup scripts with the error of a stopped one. To turn a script off, move its file out of its folder, see `plugin folder`. `plugin update` shows what would change until you add `--yes`. `plugin install`, `list`, `remove` and `replay` need no window. An agent that installs, updates or removes a plugin is asked about each time.
+- **SSH hosts.** OpenSSH owns ports, keys and trust. Set up key-based login in `~/.ssh/config` first. GladTerm must [run on the host](guide/remote.md). A failed login is the answer of the command and opens no dialog. A host is `connected`, `lost` while its terminals wait for a reconnect, or `closed`. The connection belongs to one window and ends with its last terminal or Sessions view. Programs on the host keep running. `host folders` lists mounted remote folders, for example of SSHFS.
+- **Pairing.** `host pairing` tells whether a phone or computer is paired in Settings and may type. It shows no code or address. Pair and disconnect devices in Settings.
+- **Updates.** `update status` compares the open window, the installed program and the running service. Each keeps its version until it restarts. A window from a development build does not know its commit. `update check` asks GitHub also if automatic checks are off. GladTerm never downloads or installs an update.
 
 ## Shell completion
 
@@ -47,51 +324,9 @@ For future sessions, use the absolute path to the checkout in place of `$PWD` in
 
 Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. `gladterm pane` and the other groups complete their commands, options and choices in the same way. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
 
-## Commands for the whole window
-
-Everything you can do in the window is meant to have a command of the form `gladterm GROUP COMMAND`. `gladterm --help` lists the groups, `gladterm GROUP --help` the commands of one group, and `gladterm GROUP COMMAND --help` the arguments, JSON fields and exit codes. The [reference](commands.md) has all of them on one page. The older `gladterm cli` commands below keep working with the same output.
-
-```sh
-gladterm terminal list
-gladterm pane list --json
-gladterm permission list
-```
-
-- **Targets.** A command that works on a tab, pane or terminal takes `--current`, `--pane N`, `--session N` or `--tab N`. In a GladTerm terminal the default is that terminal. Elsewhere it is the active pane. `--window N` chooses a window.
-- **Focus.** Commands leave your keyboard focus and the visible tab alone. `--focus` also selects the result.
-- **Output.** People get text or a table. `--json` prints one JSON value with the documented fields, and commands that follow something print one JSON value per line. With `--json` an error is `{"error":TEXT,"code":NAME}` on standard error.
-- **Exit codes.** 0 done, 1 failed, 2 time limit passed, 3 no such target, 4 result unknown, 5 not allowed, 6 wrong usage. After 4, check the state first. The command may have run.
-
-`GLADTERM_CLI` contains the path of the command line that belongs to the terminal. Scripts and agents can use `"$GLADTERM_CLI"` if several versions are installed.
-
-### Permissions of agents
-
-Your own commands need no permission. If a recognized agent such as Claude Code or Codex runs a command in a GladTerm terminal, the command has one of four levels:
-
-| Level | Covers | Default |
-|---|---|---|
-| Layout | List, focus, split, move, resize and rename tabs and panes | Allowed |
-| Read | Text of terminals other than its own, and conversations | Ask |
-| Input | Text, keys and messages to a terminal, a program in a new pane, or a file that the agent names | Ask |
-| Manage | End sessions, clear history, lose unsaved work, change settings and use remote hosts | Ask |
-
-**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. For Manage only once and deny are available. The question does not take the keyboard, so typing cannot answer it. No answer within a minute means no. Questions appear one at a time, and a window refuses more than 16 at once. If no window is open, the command fails with exit code 5. `gladterm permission list` shows what applies, and `gladterm permission revoke` takes back what you allowed for sessions. Change the rules in [Settings](guide/configuration.md#agent-permissions).
-
-GladTerm refuses input to a terminal whose agent waits for an approval, whatever the rules say, because only you should answer it. The same checks apply to agents that use `gladterm cli`, `gladterm lua` or `gladterm mcp`, and to older commands such as `gladterm open` and `gladterm close`.
-
-An agent cannot loosen these rules with GladTerm commands: it cannot change the settings of its permissions, answer the question or change files in GladTerm's settings folder. A terminal that an agent typed into or started with a program counts as that agent's until it closes, also for commands you type there yourself.
-
-An agent outside the terminals of the service that it controls counts as you, for example in another terminal application or in another GladTerm service. The older launcher commands ask only for the default service, not for another one chosen with `--socket`.
-
-These rules prevent mistakes and simple prompt injection. They are no security boundary: a program that runs as your user can edit settings.json, press buttons through the desktop or reach the terminals without this command line. To prevent that, run the agent in its own sandbox.
-
-### Teach an agent
-
-`gladterm skill` prints a short text with the rules above for an agent. To store it as a skill, run `gladterm skill --install claude` or `gladterm skill --install codex` yourself. Nothing else writes that file, and an agent cannot run it for you.
-
 ## Control a running desktop
 
-In an open GladTerm pane, try these commands one at a time. The first opens a new shell in the same project. Run the next commands inside the new shell.
+`gladterm cli` is the older set of window commands. It keeps working with the same output. For new scripts, prefer the groups above, which can name their target and see tools as well as terminals. In an open GladTerm pane, try these commands one at a time. The first opens a new shell in the same project. Run the next commands inside the new shell.
 
 ```sh
 gladterm cli spawn --cwd "$PWD"
@@ -207,6 +442,16 @@ This example needs Vim on the host. [examples/window.lua](../examples/window.lua
 | `gladterm.send_text(pane, text)` | Paste with the same checks as the CLI |
 | `gladterm.actions()` | Action catalog as an array of tables |
 | `gladterm.perform(id)` | Invoke a desktop action |
+| `gladterm.command(name, args, options)` | Result of any command in the [reference](commands.md) |
+
+`command` takes the name without `gladterm`, the arguments by name and a target. It returns the JSON fields as a table, and an array for a stream.
+
+```lua
+local panes = gladterm.command("pane list").panes
+gladterm.command("pane split", { side = "right", size = "40%" }, { pane = panes[1].pane, focus = true })
+```
+
+The options are `pane`, `session`, `tab`, `current` and `focus`. The [permissions of agents](#permissions-of-agents) apply.
 
 Both launch functions accept no arguments or a table with optional `cwd` (absolute directory) and `argv` (array of strings starting with the executable). Only `split_pane` accepts `direction`, one of `"left"`, `"right"`, `"up"` and `"down"` (default). Window and pane tables use the JSON fields above. Lua arrays start at 1. JSON null becomes `nil`.
 
@@ -225,6 +470,8 @@ Local `gladterm open` starts this script once for its GPUI window, including whe
 [`startup.lua`](extensions/startup.md) handles per-PTY environment and command changes on the service host. A layout script can launch several PTYs, each with its own startup hook. A running service uses its own startup environment. Starting a new service with `GLADTERM_NO_STARTUP=1` also disables its per-PTY hook.
 
 ## Manage host sessions
+
+These commands start sessions and windows. A session keeps running after its window closes, unless you end it. `gladterm close ID` ends a session and deletes its history. The same service never uses its number again. Once `gladterm list` shows no sessions, `gladterm stop` shuts down the idle service. The next launch starts a new one that counts from 1. To print the version and source commit without the service, run `gladterm --version`.
 
 Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the last window](guide/workspace.md#restore-a-window) or starts a single shell. An explicit `gladterm open` starts fresh and leaves the saved layout and window geometry untouched. The default launcher and local program launches start the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
 
@@ -275,6 +522,8 @@ gladterm wait 5 --until ready,approval --timeout 600
 | 2 | The timeout passed. |
 | 3 | The session is closed or unknown, or it exited while you waited for something else. |
 | 4 | No status for five seconds, for example because the program is not a known agent or shows nothing the rules know. This check is off when you also wait for `exited`. |
+
+`gladterm agent wait` does the same for a pane or the calling terminal.
 
 The command asks the service twice a second and costs nothing while nobody waits. A state shorter than about a second can pass unseen. **A `ready` that comes from the screen shows a prompt, not that the work is done or correct.** Check the result itself.
 

@@ -309,7 +309,7 @@ impl Session {
             };
             // Flushing makes held output visible. Publish it and exit in the
             // same reactor turn, with no await before the revision changes.
-            owner.screen.borrow_mut().flush();
+            owner.draw(|screen| screen.flush());
             owner
                 .exit
                 .replace(Some(result.err().map_or(status, |e| e.to_string())));
@@ -452,10 +452,22 @@ impl Session {
             tokio::select! {
                 _ = self.wake.notified() => {}
                 _ = sync_timer(deadline) => {
-                    self.screen.borrow_mut().flush();
+                    self.draw(|screen| screen.flush());
                     self.bump();
                 }
             }
+        }
+    }
+
+    /// Change the screen and tell the listeners what programs reported.
+    fn draw(&self, draw: impl FnOnce(&mut dyn Screen)) {
+        let changes = {
+            let mut screen = self.screen.borrow_mut();
+            draw(&mut **screen);
+            screen.take_changes()
+        };
+        for change in changes {
+            self.report(change.name(), || change.data());
         }
     }
 
@@ -463,14 +475,7 @@ impl Session {
         let mut buf = [MaybeUninit::<u8>::uninit(); N];
         let (data, _) = read(file, &mut buf)?;
         if !data.is_empty() {
-            let changes = {
-                let mut screen = self.screen.borrow_mut();
-                screen.advance(data);
-                screen.take_changes()
-            };
-            for change in changes {
-                self.report(change.name(), || change.data());
-            }
+            self.draw(|screen| screen.advance(data));
         }
         Ok(data.len())
     }
@@ -492,7 +497,7 @@ impl Session {
                 biased;
                 _ = self.wake.notified() => {}
                 _ = sync_timer(deadline) => {
-                    self.screen.borrow_mut().flush();
+                    self.draw(|screen| screen.flush());
                     self.bump();
                 }
                 result = pty.async_io(Interest::WRITABLE, |mut file| {
@@ -730,14 +735,18 @@ impl Session {
     pub fn set_name(&self, name: &str) {
         self.name
             .replace((!name.is_empty()).then(|| name.to_owned()));
+        self.report(
+            "session.renamed",
+            || serde_json::json!({"title":*self.name.borrow()}),
+        );
     }
 
     /// Put the terminal into its first state. The program does not notice.
     pub fn reset(&self) {
-        let mut screen = self.screen.borrow_mut();
-        screen.flush();
-        screen.advance(b"\x1bc");
-        drop(screen);
+        self.draw(|screen| {
+            screen.flush();
+            screen.advance(b"\x1bc");
+        });
         self.bump();
     }
 

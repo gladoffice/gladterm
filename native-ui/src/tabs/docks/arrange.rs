@@ -129,7 +129,7 @@ impl Tabs {
         Ok(())
     }
 
-    fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
+    pub(in crate::tabs) fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
         let views = self.docks.panes.iter().find(|(_, pane)| {
             pane.focus.contains_focused(w, cx)
                 || pane
@@ -161,7 +161,7 @@ impl Tabs {
         }
         let keyboard = w.focused(cx);
         let owner = self.focused_tool(w, cx);
-        let selected = self.groups.get(self.group).map(|group| group.selected);
+        let before = self.groups.get(self.group).map(|group| group.selected);
         let (zoomed, last_tab, last_terminal) = (self.zoomed, self.last_tab, self.last_terminal);
         let recent = self.docks.recent.clone();
         let picker = self.session_pane();
@@ -170,7 +170,7 @@ impl Tabs {
             return result;
         }
         let exists = |key: &u64| self.groups.iter().any(|g| g.tree.contains(*key));
-        let selected = selected.filter(exists);
+        let selected = before.filter(exists);
         let last_tab = last_tab.filter(exists);
         let last_terminal = last_terminal.filter(exists).or(self.last_terminal);
         let zoomed = zoomed.filter(|key| Some(*key) == selected);
@@ -187,8 +187,12 @@ impl Tabs {
         if let Some(id) = picker.filter(|id| self.session_ids().any(|other| other == *id)) {
             self.sessions.activate(id, cx);
         }
-        // A closed view cannot take the keyboard back.
-        let open = owner.is_none_or(|item| self.items().any(|other| *other == item));
+        // What was closed cannot take the keyboard back. The start page has no
+        // use for it once a tab is there.
+        let open = match owner {
+            Some(item) => self.items().any(|other| *other == item),
+            None => selected.is_some() || before.is_none() && self.groups.is_empty(),
+        };
         if let Some(focus) = keyboard.filter(|_| open) {
             w.focus(&focus, cx);
         }

@@ -506,11 +506,17 @@ impl Tabs {
             self.docks.display(item.clone());
             self.create_pane(item.clone(), w, cx);
         }
+        let preview = file.how == Open::Preview;
         let view = &self.docks.panes[&item].view;
         if !view.read(cx).editor_composing(cx) {
             view.update(cx, |v, cx| v.receive_file(file, cx));
         }
         let Some(files) = files else {
+            // Files in another window shows a preview here. What the user types
+            // after returning to this window must not reach the document.
+            if preview && !new && self.tool_visible(&item) {
+                return cx.notify();
+            }
             return self.open_tool(item, w, cx);
         };
         if !new && (self.tool_visible(&item) || self.covers(&item, &files)) {

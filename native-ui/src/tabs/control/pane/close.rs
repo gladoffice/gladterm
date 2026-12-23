@@ -87,7 +87,11 @@ impl Tabs {
                         when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
                 }
                 if let Step::Save(view) = step {
+                    // A slow disk can take a while. Others go first.
+                    drop(turn);
                     save(&this, &view, cx).await?;
+                    turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
+                    turn.wait().await;
                     step =
                         when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
                 }
@@ -96,27 +100,29 @@ impl Tabs {
                 if ends || loses {
                     let object = ends.then_some(pane);
                     turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
-                    if ends && !how.force {
-                        // Typed at the prompt of this pane, the command itself is
-                        // the program in the foreground.
-                        let own = (order.caller == Some(pane)).then_some(order.pid);
-                        idle(&this, pane, own, cx).await?;
-                    }
+                }
+                when_free(&this, cx, |_, _, _| Ok(())).await?;
+                // Nothing may wait after this check, or a program can start.
+                if ends && !how.force {
+                    // Typed at the prompt of this pane, the command itself is
+                    // the program in the foreground.
+                    let own = (order.caller == Some(pane)).then_some(order.pid);
+                    idle(&this, pane, own, cx).await?;
                 }
                 // Look again. The user can have typed a draft while this waited.
-                when_free(&this, cx, move |tabs, w, cx| {
+                this.update_in(cx, move |tabs, w, cx| {
+                    tabs.free(w, cx)?;
                     let step = tabs.close_step(pane, how, cx)?;
                     ensure!(
                         ends || !matches!(step, Step::End),
                         "The setting for closing changed. Use --keep or --end."
                     );
                     ensure!(
-                        loses || !matches!(step, Step::Detach { loses: true, .. }),
-                        "This pane has new unsaved work. Try again."
+                        ends || loses || !matches!(step, Step::Detach { loses: true, .. }),
+                        "The user changed something in this pane. Try again."
                     );
                     tabs.close_now(pane, step, turn, w, cx)
-                })
-                .await?
+                })??
                 .await
             }),
             cx,

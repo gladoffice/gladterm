@@ -58,7 +58,7 @@ Only the first tool is available without `--layout`. The layout tool takes one a
 | Resize panes | `pane.widen`, `pane.narrow`, `pane.taller`, `pane.shorter`, `pane.zoom`, `pane.balance` |
 | Rearrange panes | `pane.rotate`, `pane.to_tab` (move the existing pane to its own tab) |
 
-No tool exposes titles, terminal text, service instance IDs, session IDs or clipboard contents. No tool starts a PTY, runs a shell command, sends input or approves a prompt. These restrictions apply to this MCP server. An agent with independent access to your shell or desktop may have broader permissions.
+No tool exposes titles, terminal text, service instance IDs, session IDs or clipboard contents. No tool starts a PTY, runs a shell command, sends input or approves a prompt. These restrictions apply to this MCP server. An agent that can run commands in a shell can use the [command line](cli.md) instead, where the [permissions of agents](cli.md#permissions-of-agents) apply. They also cover agents that start this server.
 
 ## Protocol and troubleshooting
 

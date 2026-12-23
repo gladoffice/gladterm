@@ -28,7 +28,7 @@ Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
-These desktop shortcuts inherit the [current directory](guide/workspace.md#launch-a-tab-or-split) of the selected session leader when available. Run `gladterm cli chat` from a shell to use the caller’s directory explicitly. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
+These desktop shortcuts inherit the [current directory](guide/workspace.md#launch-a-tab-or-split) of the selected session leader when available. Run `gladterm agent start claude` from a shell to use the directory of that shell explicitly. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
 If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
 
@@ -154,6 +154,10 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 ```
 
 You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
+
+### Let an agent use GladTerm
+
+An agent can open tabs, read other terminals and start other agents with the [command line](cli.md#agents). Run `gladterm skill --install claude` or `gladterm skill --install codex` once to teach it the commands. GladTerm [asks you](cli.md#permissions-of-agents) before an agent reads other terminals, types in them, starts programs or ends sessions. These questions are separate from the permission requests of the agent itself, which you answer in its own terminal or Chat.
 
 ## Continuing after a restart
 

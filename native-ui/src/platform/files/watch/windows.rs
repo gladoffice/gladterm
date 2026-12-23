@@ -136,19 +136,21 @@ impl Tree {
         let mut at = self.request.records.as_ptr().cast::<u8>();
         loop {
             // SAFETY: the system wrote a chain of records. Each offset leads to
-            // the next and the last one is zero.
+            // the next and the last one is zero. Records start at multiples of
+            // four only, so the fields are read without a reference.
             unsafe {
-                let record = at.cast::<FILE_NOTIFY_EXTENDED_INFORMATION>();
+                let start = at.cast::<FILE_NOTIFY_EXTENDED_INFORMATION>();
+                let length = (&raw const (*start).FileNameLength).read_unaligned();
                 let name = std::slice::from_raw_parts(
-                    (&raw const (*record).FileName).cast::<u16>(),
-                    (*record).FileNameLength as usize / 2,
+                    (&raw const (*start).FileName).cast::<u16>(),
+                    length as usize / 2,
                 );
                 found.push((
-                    (*record).Action,
-                    (*record).FileId as u64,
+                    (&raw const (*start).Action).read_unaligned(),
+                    (&raw const (*start).FileId).read_unaligned() as u64,
                     self.root.join(OsString::from_wide(name)),
                 ));
-                match (*record).NextEntryOffset {
+                match (&raw const (*start).NextEntryOffset).read_unaligned() {
                     0 => return found,
                     next => at = at.add(next as usize),
                 }

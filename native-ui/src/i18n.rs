@@ -361,7 +361,10 @@ mod tests {
                     continue;
                 }
                 let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                // Windows has other separators, and Git may check out other line ends.
+                let name = name.replace('\\', "/");
                 let source = std::fs::read_to_string(&path).unwrap();
+                let source = source.replace("\r\n", "\n");
                 let code = source.split("#[cfg(test)]\nmod ").next().unwrap();
                 let mut texts = Vec::new();
                 let commented = |at: usize| {

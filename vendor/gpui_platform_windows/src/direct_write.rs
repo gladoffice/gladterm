@@ -1615,7 +1615,8 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             let glyphs = glyph_ids.iter().enumerate().map(|(glyph_idx, glyph_id)| {
                 let id = GlyphId(*glyph_id as u32);
                 let is_emoji =
-                    color_font && is_color_glyph(font_face, id, &context.components.factory);
+                    color_font && is_color_glyph(font_face, id, &context.components.factory)
+                        || has_picture(font_face, id);
                 let glyph_advance = glyph_advances[glyph_idx];
                 let offset = glyph_offsets[glyph_idx];
                 let x = if is_rtl {
@@ -2014,6 +2015,14 @@ fn is_color_glyph(
         )
     }
     .is_ok()
+}
+
+/// Fonts with bitmaps only are not color fonts for DirectWrite.
+fn has_picture(font_face: &IDWriteFontFace3, glyph_id: GlyphId) -> bool {
+    font_face.cast::<IDWriteFontFace4>().is_ok_and(|face| {
+        unsafe { face.GetGlyphImageFormats(glyph_id.0 as u16, 0, u32::MAX) }
+            .is_ok_and(|formats| formats & DWRITE_GLYPH_IMAGE_FORMATS_PNG != DWRITE_GLYPH_IMAGE_FORMATS_NONE)
+    })
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");

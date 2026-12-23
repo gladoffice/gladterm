@@ -39,6 +39,10 @@ fn version() {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     version();
+    // The first thread gets one megabyte on Windows and eight on Linux.
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     if env::var_os("CARGO_FEATURE_GHOSTTY").is_none() {
         return;
     }

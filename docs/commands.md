@@ -4842,7 +4842,7 @@ Prints them without FILE. Your own themes are only named, see theme
 export. Shortcuts have shortcut export.
 
 Arguments
-  FILE                     The new file.
+  FILE                     The new file. An agent needs the permission input to choose it.
   --replace                Overwrite an existing file.
 
 Options
@@ -5637,7 +5637,7 @@ Save the changed shortcuts as JSON.
 Prints them without FILE.
 
 Arguments
-  FILE                     The new file.
+  FILE                     The new file. An agent needs the permission input to choose it.
   --replace                Overwrite an existing file.
 
 Options

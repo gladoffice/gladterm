@@ -291,7 +291,11 @@ impl Call {
                     .and_then(Json::as_array)
                     .is_some_and(|argv| !argv.is_empty())
         });
-        if program || self.args.get("replace") == Some(&Json::Bool(true)) {
+        // A command that needs Read asks for Input itself before it writes. Raising
+        // it would skip the question whether it may read the target.
+        let replace =
+            spec.level != Level::Read && self.args.get("replace") == Some(&Json::Bool(true));
+        if program || replace {
             spec.level.max(Level::Input)
         } else {
             spec.level
@@ -514,6 +518,19 @@ mod tests {
         assert_eq!(call.level(&spec), Level::Layout);
         call.args.insert("argv".into(), serde_json::json!(["make"]));
         assert_eq!(call.level(&spec), Level::Input);
+    }
+
+    #[test]
+    fn replacing_a_file_never_skips_the_permission_to_read() {
+        let level = |name| {
+            let spec = find(name).unwrap();
+            let mut call = Call::new(spec);
+            call.args.insert("replace".into(), true.into());
+            call.level(spec)
+        };
+        assert_eq!(level("screenshot pane"), Level::Read);
+        assert_eq!(level("settings export"), Level::Input);
+        assert_eq!(level("theme export"), Level::Manage);
     }
 
     #[test]

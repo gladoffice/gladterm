@@ -97,7 +97,7 @@ class Daily(Desktop):
         text[8] = "build中文 passed on retry"
         (HOME / "report").write_text("\n".join(text) + "\n")
         trigger = (
-            r"(read go < trigger; printf '\nbuild中文 update\n') &"
+            r"(read go < trigger; printf '\033[2J\033[3J\nbuild中文 update\n') &"
             if background
             else ""
         )
@@ -206,7 +206,7 @@ class Daily(Desktop):
             wait("focus returned to the query", lambda: clipboard() == "build中文")
             self.assertEqual(self.frame(), latest)
             x("key", 71)  # Physical F5 on Xvfb.
-            wait("new match after refresh", lambda: matches() > original * 1.15)
+            wait("only the new match", lambda: 0 < matches() < original / 2)
             copied("build中文 update")
             x("key", "Escape")
             title(f"Session {self.sid + 1}")

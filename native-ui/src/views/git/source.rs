@@ -93,6 +93,22 @@ impl Views {
         }
     }
 
+    /// The buttons act on the repository that Git found. A folder that lost its
+    /// own repository belongs to an outer one, so name that one in the address.
+    fn show_repository(&mut self, root: &Path, cx: &mut Context<Self>) {
+        let changed = tr("The repository changed. Refresh and review your changes.");
+        if self.root == root {
+            self.notice.take_if(|notice| notice == changed);
+            return;
+        }
+        let draft = self.git_panel.draft.as_ref();
+        if draft.is_some_and(|draft| !draft.read(cx).text().is_empty()) {
+            // The message was written for the other repository.
+            self.notice = Some(changed.into());
+        }
+        self.relocate_root(root.to_owned(), cx);
+    }
+
     pub(crate) fn git_input_focused(&self, w: &Window, cx: &App) -> bool {
         self.address_focused(w, cx)
             || self.git_panel.source_open()
@@ -172,9 +188,13 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.git_panel.loading = None;
-                let Some(source) = v.git_panel.source.as_mut() else {
+                if v.git_panel.source.is_none() {
                     return;
-                };
+                }
+                if let Ok(repo) = &result {
+                    v.show_repository(&repo.root, cx);
+                }
+                let source = v.git_panel.source.as_mut().unwrap();
                 match result {
                     Ok(repo) => source.install(repo),
                     Err(error) => {
@@ -549,6 +569,7 @@ impl Views {
         } else {
             footer = footer.child(format!("{} ({})", tr("File changes"), repo.items.len()));
         }
+        let footer = footer.child(self.place_mark(ui));
         content
             .child(list)
             .children(crate::scrollbar::vertical(&source.scroll, cx))

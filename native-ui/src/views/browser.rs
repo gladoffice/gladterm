@@ -671,6 +671,7 @@ impl Views {
 
     pub(super) fn git_location(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let label = Self::mode_label(&self.follow);
+        let choose = tr("Choose which terminal to follow");
         let icon = match self.follow {
             Follow::Fixed => crate::icon!("pin", 16.),
             Follow::Active | Follow::Session { .. } | Follow::Closed => {
@@ -689,7 +690,11 @@ impl Views {
             .min_w(px(152.))
             .items_center()
             .gap_1()
-            .child(self.folder_field(cx))
+            .child(
+                self.folder_field(cx)
+                    .id("git-address")
+                    .when(self.menu.is_none(), |s| s.tooltip(tip(self.address_hint()))),
+            )
             .child(
                 crate::button::button("git-folder-source", label.clone())
                     .flex_none()
@@ -700,7 +705,9 @@ impl Views {
                     .rounded_md()
                     .bg(rgb(ui.control))
                     .hover(move |r| r.bg(rgb(ui.hover)))
-                    .when(self.menu.is_none(), |s| s.tooltip(tip(label)))
+                    .when(self.menu.is_none(), |s| {
+                        s.tooltip(tip(format!("{label}  ·  {choose}")))
+                    })
                     .child(icon)
                     .children(number)
                     .child(super::chevron(true, ui.muted))
@@ -747,11 +754,9 @@ impl Views {
                     .hover(move |r| r.bg(rgb(ui.hover)))
                     .aria_label(label.clone())
                     .when(self.menu.is_none(), |s| {
-                        if self.follow == Follow::Active {
-                            s.tooltip(tip(label.clone()))
-                        } else {
-                            s.tooltip(tip(tr("Choose which terminal to follow")))
-                        }
+                        // A narrow pane cuts the label off.
+                        let choose = tr("Choose which terminal to follow");
+                        s.tooltip(tip(format!("{label}  ·  {choose}")))
                     })
                     .child(div().min_w_0().flex_1().truncate().child(label))
                     .child(super::chevron(true, ui.muted))

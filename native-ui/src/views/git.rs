@@ -90,23 +90,35 @@ impl Views {
     pub(super) fn git_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source_open();
         let mut modes = div().flex().gap_1();
-        for (label, mode) in [("History", Mode::History), ("Worktree", Mode::Worktree)] {
-            modes = modes.child(button(ui, label, !source && self.git == mode).on_click(
-                cx.listener(move |views, _, _, cx| {
+        for (label, hint, mode) in [
+            (
+                "History",
+                tr("Commits of this repository, newest first"),
+                Mode::History,
+            ),
+            (
+                "Worktree",
+                tr("Changes to tracked files since the last commit"),
+                Mode::Worktree,
+            ),
+        ] {
+            let active = !source && self.git == mode;
+            modes = modes.child(hinted(ui, label, hint, active).on_click(cx.listener(
+                move |views, _, _, cx| {
                     views.change_git_view(mode.clone(), cx);
-                }),
-            ));
+                },
+            )));
         }
 
         let mut scope = div().flex().gap_1().pl_2();
-        for (label, file) in [("Project", false), ("File", true)] {
-            if !file
-                || self
-                    .file
-                    .as_ref()
-                    .is_some_and(|p| p.starts_with(&self.root))
-            {
-                scope = scope.child(button(ui, label, self.file_scope == file).on_click(
+        let selected = self.file.as_ref().filter(|p| p.starts_with(&self.root));
+        for (label, file, path) in [
+            ("Project", false, Some(&self.root)),
+            ("File", true, selected),
+        ] {
+            if let Some(path) = path {
+                let active = self.file_scope == file;
+                scope = scope.child(hinted(ui, label, &display_path(path), active).on_click(
                     cx.listener(move |views, _, _, cx| {
                         if views.file_scope != file {
                             views.file_scope = file;
@@ -124,11 +136,17 @@ impl Views {
             .border_b_1()
             .child(modes)
             .when(!source, |bar| bar.child(scope))
-            .child(button(ui, "Source Control", source).on_click(cx.listener(
-                |views, _, _, cx| {
+            .child(
+                hinted(
+                    ui,
+                    "Source Control",
+                    tr("Stage files, commit and switch branches"),
+                    source,
+                )
+                .on_click(cx.listener(|views, _, _, cx| {
                     views.open_source(cx);
-                },
-            )));
+                })),
+            );
         if let Some(blame) = &self.git_panel.blame {
             return self.blame_bar(bar, blame, ui, cx);
         }
@@ -324,6 +342,7 @@ impl Views {
             };
             footer = footer
                 .child(div().flex_1().truncate().child(hint))
+                .child(self.place_mark(ui))
                 .child(format!(
                     "{count}{}",
                     if history.next.is_some() { "+" } else { "" }

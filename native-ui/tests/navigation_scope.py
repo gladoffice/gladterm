@@ -1,0 +1,121 @@
+"""Files and Git act on the folder, repository and computer that they name."""
+
+import os
+import subprocess as sp
+
+from cli import BASH, HOME, main
+from cli_host import SSH
+from crash import serve
+from flow import SOCKET, capture, click, wait, x
+
+WORK = HOME.resolve() / "work"
+MISSING = "This folder is not in a Git repository"
+
+
+def git(folder, *args):
+    user = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
+    command = ["git", *user, "-c", "protocol.file.allow=always", *args]
+    return sp.check_output(command, cwd=folder, text=True, timeout=5).strip()
+
+
+def repository(folder):
+    folder.mkdir(parents=True)
+    git(folder, "init", "-qb", "main")
+    (folder / "a.txt").write_text("base\n")
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", folder.name)
+
+
+def staged(folder):
+    return git(folder, "diff", "--cached", "--name-only")
+
+
+def exercise(cli):
+    def view():
+        return cli.json("git", "views")["views"][0]
+
+    def shown(folder):
+        def ready():
+            info = view()
+            return info["folder"] == str(folder) and info["branch"] and info
+
+        return wait(f"changes of {folder.name}", ready)
+
+    def refresh():
+        click(898, 658)
+        wait("refreshed", lambda: not view()["loading"])
+
+    shop, parts, lib = WORK / "shop", WORK / "shop/vendor/parts", WORK / "lib"
+    for folder in (shop, parts, lib):
+        repository(folder)
+    git(shop, "submodule", "add", "-q", str(lib), "lib")
+    git(shop, "commit", "-qm", "Add lib")
+    git(shop, "worktree", "add", "-q", str(WORK / "fix"), "-b", "fix")
+    (WORK / "link").symlink_to(parts)
+    places = [parts, shop / "lib", WORK / "fix", shop]
+    for folder in places:
+        (folder / "a.txt").write_text("changed\n")
+
+    cli.text("dock", "show", "files")
+    cli.text("dock", "show", "git")
+    # A nested repository, a submodule, a linked worktree and the outer one.
+    for i, folder in enumerate(places):
+        cli.text("git", "status", "--directory", folder)
+        files = [f["path"] for f in shown(folder)["files"] if f["path"] == "a.txt"]
+        assert files == ["a.txt"]
+        click(920, 760)  # Stage the first changed file.
+        wait("staged", lambda folder=folder: staged(folder) == "a.txt")
+        assert not any(staged(other) for other in places[i + 1 :])
+        git(folder, "restore", "--staged", "a.txt")
+
+    # A link opens the repository behind it, under its real path.
+    cli.text("git", "status", "--directory", WORK / "link")
+    shown(parts)
+
+    # Without its own repository the folder belongs to the outer one. The view
+    # says so before a button can act on it.
+    (parts / ".git").rename(WORK / "parts-git")
+    refresh()
+    capture("navigation-outer")
+    assert shown(shop)["notice"] is None
+    (WORK / "parts-git").rename(parts / ".git")
+
+    # Git follows Files into a folder outside Git and out of a deleted one.
+    plain = WORK / "plain"
+    plain.mkdir()
+    cli.text("git", "follow", "auto")
+    cli.text("file", "folder", plain)
+    wait("outside Git", lambda: MISSING in (view()["notice"] or ""))
+    assert view()["folder"] == str(plain) and view()["files"] == []
+    capture("navigation-plain")
+    plain.rmdir()
+    refresh()
+    wait("deleted folder", lambda: "Cannot list" in (view()["notice"] or ""))
+    cli.text("file", "folder", shop)
+    shown(shop)
+
+    # A terminal of another host never moves the views to a folder there.
+    with serve() as (_, remote):
+        session = remote.call("spawn", argv=BASH, cwd=str(lib), cols=80, rows=24)
+        cli.text("host", "add", "lab", "--socket", SOCKET)
+        cli.text("host", "open", "lab", "--attach", session["id"], "--focus")
+        wait("remote tab", lambda: "lab" in x("getwindowname", cli.wid))
+        cli.text("file", "follow", "active")
+        local = "Choose a local terminal to follow."
+        wait(
+            "no remote folder",
+            lambda: cli.json("file", "views")["views"][0]["notice"] == local,
+        )
+        assert cli.json("file", "views")["views"][0]["folder"] == str(shop)
+        assert view()["folder"] == str(shop)
+        capture("navigation-remote")
+        cli.text("host", "disconnect", "lab")
+
+
+if __name__ == "__main__":
+    programs = HOME / "bin"
+    programs.mkdir()
+    (programs / "ssh").write_text(SSH)
+    (programs / "ssh").chmod(0o700)
+    os.environ["PATH"] = f"{programs}:{os.environ['PATH']}"
+    main(exercise)

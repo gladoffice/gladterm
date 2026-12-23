@@ -55,6 +55,10 @@ fn run_output(cmd: &mut Command, diff_exit: bool) -> Result<(String, bool), Stri
 
 fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), String> {
     let mut child = cmd.spawn().map_err(|e| {
+        // A missing folder fails like a missing program.
+        if let Some(folder) = cmd.get_current_dir().filter(|dir| !dir.is_dir()) {
+            return msg("Cannot list {}. {}", &[&folder.display(), &e]);
+        }
         msg(
             "Cannot start Git. Check the folder and Git installation. {}",
             &[&e],
@@ -71,6 +75,11 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
                 return Err(
                     tr("Git timed out. Select a single file or try a smaller repository.").into(),
+                );
+            }
+            _ if err.starts_with(b"fatal: not a git repository") => {
+                return Err(
+                    tr("This folder is not in a Git repository. Choose another folder.").into(),
                 );
             }
             _ if !err.is_empty() => return Err(String::from_utf8_lossy(&err).trim().to_owned()),

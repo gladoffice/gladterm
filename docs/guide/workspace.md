@@ -124,7 +124,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The footers of Files and Git say **This computer**, or name the [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -369,7 +369,7 @@ Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. 
 - Press **Ctrl+L** in Git, enter a folder and press **Enter** to pin the repository. You can also choose **Fixed folder** to stay here. Choose **Auto** to resume following.
 - Moving between subfolders of the same working tree keeps the selected commit and scroll position. To inspect a single file, open it in **Files** and choose **File** in Git.
 
-Before [staging or committing](git.md), check the path and branch. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
+Before [staging or committing](git.md), check the path and branch. The address always names the repository that the buttons change. In a nested repository, a submodule or a linked worktree, that is the inner one. If a folder loses its own repository, **Refresh** moves the address to the outer one. If you have a commit draft, a branch list open or a Git write in progress, a requested repository change leaves Git pinned to the current folder. Finish the operation or clear the draft, then choose the source again.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. Scroll down to load older commits in batches of 200. The graph follows local branches, remote-tracking branches, tags and HEAD. Hover over a commit to see all its labels. Hollow nodes mark merges. When more than eight tracks are needed, the list switches to simple dots.
 2. Click a commit to read its patch. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it, or click the short commit ID in the toolbar to copy the full ID.
@@ -382,7 +382,7 @@ Use trusted projects. History and Worktree need local Git and an initial commit.
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. The first row names the computer that the list belongs to. Click **This computer** to open **Hosts** and list the sessions of another machine. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 
@@ -439,7 +439,7 @@ When an agent you started in a shell exits while its Chat is open, the footer sh
 | Watch | View a session controlled elsewhere. Press **W** on an unopened row to choose read-only access yourself. |
 | View | Inspect the final screen of an exited program |
 
-One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, which keeps watching, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
 ### Find and organize sessions
 

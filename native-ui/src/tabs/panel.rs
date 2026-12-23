@@ -904,11 +904,7 @@ impl Tabs {
                         )
                     }
                 };
-                let host = match route.host() {
-                    Some(host) => format!("SSH  {}", host.target),
-                    None if self.launchers.is_some() => tr("This computer").to_owned(),
-                    None => route.path().to_owned(),
-                };
+                let host = self.host_label(route);
                 card.gap_3()
                     .py_3()
                     .child(title(prompt).flex_none())
@@ -920,19 +916,14 @@ impl Tabs {
                             .gap_2()
                             .text_color(rgb(ui.link))
                             .child(summary)
-                            .when(
-                                route.host().is_some() || !matches!(kind, Confirm::End(_)),
-                                |row| {
-                                    row.child(
-                                        div()
-                                            .id("session-host")
-                                            .min_w_0()
-                                            .flex_1()
-                                            .truncate()
-                                            .tooltip(super::toolbar::tip(host.clone()))
-                                            .child(host),
-                                    )
-                                },
+                            .child(
+                                div()
+                                    .id("session-host")
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .tooltip(super::toolbar::tip(host.clone()))
+                                    .child(host),
                             ),
                     )
                     .child(
@@ -992,6 +983,14 @@ impl Tabs {
             }
         };
         self.panel_motion.wrap(root, content, cx)
+    }
+
+    fn host_label(&self, route: &Route) -> String {
+        match route.host() {
+            Some(host) => format!("SSH  {}", host.target),
+            None if self.launchers.is_some() => tr("This computer").to_owned(),
+            None => route.path().to_owned(),
+        }
     }
 
     pub(super) fn render_sessions(
@@ -1132,19 +1131,39 @@ impl Tabs {
                         .child(button("Refresh", || crate::icon!("rotate-cw", 15.))
                             .tooltip(tip(format!("{}    F5", tr("Refresh"))))
                             .on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
-                        .child(div().flex_1())
+                        .child(div().flex_1().min_w_0().flex().when(route.host().is_none(), |row| {
+                            let host = self.host_label(route);
+                            row.child(
+                                super::picker::control(ui, "session-computer", host.clone())
+                                    .min_w_0()
+                                    .px_2()
+                                    .text_color(rgb(ui.link))
+                                    .tooltip(tip(format!("{host}  ·  {}", tr("Hosts"))))
+                                    .map(|s| if narrow {
+                                        s.flex().items_center().h(px(27.)).child(crate::icon!("server", 15.))
+                                    } else {
+                                        s.child(div().truncate().child(host))
+                                    })
+                                    .on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx))),
+                            )
+                        }))
                         .when_some(self.access_target(route,list,cx), |row, current| {
                             let id = current.view.id;
-                            let (action, icon): (_, fn() -> Div) = if current.view.watching() {
-                                ("Take control", || crate::icon!("key", 15.))
+                            let (action, hint, icon): (_, _, fn() -> Div) = if current.view.watching() {
+                                ("Take control", "", || crate::icon!("key", 15.))
                             } else {
-                                ("Release", || crate::icon!("eye", 15.))
+                                (
+                                    "Release",
+                                    tr("Let another window or device control this session. This one keeps watching."),
+                                    || crate::icon!("eye", 15.),
+                                )
                             };
+                            let title = format!("{} · {}    A", tr(action), sessions::session_title(id));
                             row.child(
                                 button(action, icon)
                                     .whitespace_nowrap()
                                     .text_color(rgb(ui.warning))
-                                    .tooltip(tip(format!("{} · {}    A", tr(action), sessions::session_title(id))))
+                                    .tooltip(tip(format!("{title}\n{hint}").trim_end().to_owned()))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })
@@ -1155,7 +1174,7 @@ impl Tabs {
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
                         ),
                 )
-                .when(route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
+                .when(narrow && route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))

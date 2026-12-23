@@ -30,6 +30,7 @@ mod multi;
 mod navigation;
 mod order;
 mod outline;
+mod place;
 mod properties;
 mod stats;
 mod thumbnails;
@@ -201,6 +202,7 @@ pub(crate) struct Views {
     filter: Option<find::Filter>,
     typed: find::Typed,
     space: Option<explorer::Space>,
+    place: Option<place::Place>,
     /// Has the keyboard while the tree is in use.
     pub(crate) pane_focus: Option<gpui::FocusHandle>,
     kind: Kind,
@@ -262,6 +264,7 @@ impl Views {
             filter: None,
             typed: Default::default(),
             space: None,
+            place: None,
             pane_focus: None,
             kind,
             visible: false,
@@ -680,13 +683,17 @@ impl Views {
                             .child(self.diff_toggle(ui, cx))
                             .child(self.changed_files_button(patch, ui, cx))
                     })
-                    .child(div().truncate().child(status)),
+                    .child(div().flex_1().truncate().child(status))
+                    .when(kind == Kind::Git, |footer| {
+                        footer.child(self.place_mark(ui))
+                    }),
             )
     }
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
         self.sync_markdown(cx);
+        self.find_place(cx);
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
         let background = if kind == Kind::Editor && self.editing_text() {
@@ -788,13 +795,23 @@ fn strip(ui: UiColors, cx: &gpui::App) -> Div {
 }
 
 fn button(ui: UiColors, label: &'static str, active: bool) -> Stateful<Div> {
+    hinted(ui, label, "", active)
+}
+
+/// A button whose tooltip also says what the label means.
+fn hinted(ui: UiColors, label: &'static str, hint: &str, active: bool) -> Stateful<Div> {
+    let text = if hint.is_empty() {
+        tr(label).to_owned()
+    } else {
+        format!("{}  ·  {hint}", tr(label))
+    };
     crate::button::button(label, tr(label))
         .px(px(7.))
         .h(px(23.))
         .min_w_0()
         .flex()
         .items_center()
-        .tooltip(tip(tr(label)))
+        .tooltip(tip(text))
         .rounded_md()
         .bg(rgb(ui.control))
         .text_color(rgb(ui.text))

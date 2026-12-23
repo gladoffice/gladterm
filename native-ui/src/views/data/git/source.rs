@@ -567,6 +567,36 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_without_a_repository_and_a_missing_one_say_why() {
+        let dir = tempdir().unwrap();
+        let error = |folder: &Path| Repo::load(folder).err().unwrap();
+        assert_eq!(
+            error(dir.path()),
+            tr("This folder is not in a Git repository. Choose another folder.")
+        );
+        let missing = dir.path().join("missing");
+        assert!(error(&missing).contains(&missing.display().to_string()));
+        assert!(!error(&missing).contains("Cannot start Git"));
+    }
+
+    #[test]
+    fn a_folder_that_loses_its_repository_reports_the_outer_root() {
+        let dir = repository();
+        let root = dir.path().canonicalize().unwrap();
+        let nested = root.join("nested");
+        fs::create_dir(&nested).unwrap();
+        git_at(&nested, &["init", "-q"]);
+        fs::write(nested.join("inner"), "text").unwrap();
+        let repo = Repo::load(&nested).unwrap();
+        assert_eq!(repo.root, nested);
+        fs::rename(nested.join(".git"), root.join("moved")).unwrap();
+        // A list from before never writes to the outer repository.
+        assert!(repo.apply(&Action::Toggle(0)).is_err());
+        assert_eq!(git_at(&root, &["ls-files"]), "");
+        assert_eq!(Repo::load(&nested).unwrap().root, root);
+    }
+
+    #[test]
     fn a_nested_repository_is_listed_without_blocking_other_files() {
         let dir = repository();
         let root = dir.path();

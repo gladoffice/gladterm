@@ -9,8 +9,8 @@ from builtin_views import (
     ProjectDesktop,
     capture_view,
     check_hex,
-    file_row,
     hex_address,
+    open_row,
     text_at,
 )
 from crash import title
@@ -37,7 +37,7 @@ class SharedEditor(ProjectDesktop):
         wait("left editor", ready or (lambda: text_at((49, 140, 185, 164))))
 
     def open_source(self):
-        click(58, file_row(1))
+        open_row(58, 1)
         wait("right text editor", lambda: text_at((625, 140, 815, 164)))
 
     def test_shared_edits_undo_and_save_keep_each_selection(self):
@@ -86,7 +86,7 @@ class SharedEditor(ProjectDesktop):
             focus(wid)
             self.open_source()
             paste("fn kept_first() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("second document", lambda: text_at((640, 166, 733, 188)))
             click(700, 176)
             paste("fn kept_second() {}")
@@ -98,11 +98,11 @@ class SharedEditor(ProjectDesktop):
                 lambda: count(classic.ACCENT, (490, 400, 720, 590)) > 700,
             )
             focus(files)
-            click(58, file_row(1))
+            open_row(58, 1)
             x("sleep", 0.5)
             focus(wid)
             keys("Tab", "Return", "Escape")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("other document", lambda: text_at((640, 166, 733, 188)))
             click(700, 176)
             check_draft("fn kept_second() {}")
@@ -228,7 +228,7 @@ class SharedEditor(ProjectDesktop):
         path = Path("src/z.bin")
         original = path.read_bytes()
         with self.project_window():
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("right hex editor", hex_address)
             keys("Right", "4", "1")
             self.open_left(
@@ -261,7 +261,7 @@ class SharedEditor(ProjectDesktop):
             return r > 220 and g + b < 60
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("first page on right", lambda: dominant(0))
             self.open_left(pdf, red_on_left)
             click(822, 160)
@@ -278,7 +278,7 @@ class SharedEditor(ProjectDesktop):
             return count(RED, (586, 170, 612, 200)) > 40
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("picture on the right", bounds)
             self.open_left(file, lambda: bounds(left))
             click(*PENCIL)
@@ -303,7 +303,7 @@ class SharedEditor(ProjectDesktop):
         original = file.read_bytes()
         left = (45, 300, 255, 800)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("picture on the right", bounds)
             self.open_left(file, lambda: bounds(left))
             click(*PENCIL)
@@ -326,7 +326,7 @@ class SharedEditor(ProjectDesktop):
         svg.write_text(original)
         updated = original.replace("lime", "red")
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("SVG preview", lambda: count((0, 255, 0), (675, 345, 825, 530)) > 500)
             click(838, 110)
             check_draft(original)

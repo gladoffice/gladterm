@@ -6,7 +6,13 @@ from pathlib import Path
 
 import classic
 from automation import APP, BASH
-from builtin_views import ProjectDesktop, added_row, copy_row, file_row, text_at
+from builtin_views import (
+    ProjectDesktop,
+    added_row,
+    copy_row,
+    open_row,
+    text_at,
+)
 from crash import window
 from editor import check_draft, clipboard, keys
 from file_edit import paste
@@ -260,7 +266,7 @@ class SourceControl(ProjectDesktop):
 
     def test_blame_opens_the_commit_responsible_for_a_line(self):
         with self.project_window():
-            click(142, file_row(1))
+            open_row(142, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+g")
@@ -273,7 +279,7 @@ class SourceControl(ProjectDesktop):
 
     def test_stage_refuses_unsaved_edits(self):
         with self.project_window():
-            click(142, file_row(1))
+            open_row(142, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(670, 150)
             x("key", "ctrl+a", "x")
@@ -297,7 +303,7 @@ class SourceControl(ProjectDesktop):
         other = self.source.with_name("other.rs")
         other.write_text("fn other() {}\n")
         with self.project_window():
-            click(142, file_row(2))
+            open_row(142, 2)
             wait("opened other file", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             self.open_list()

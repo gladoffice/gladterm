@@ -18,6 +18,12 @@ def text_at(bounds):
     return screen().crop(bounds).getextrema()[1][1] > 120
 
 
+def open_row(x, row):
+    """Open a file from Files and go to Editor. A click alone stays in Files."""
+    click(x, file_row(row))
+    keys("Return")
+
+
 def file_row(index):
     # Row centers below the dock tabs, navigation controls and address field.
     return 178 + index * 21
@@ -149,7 +155,7 @@ class BuiltinViews(ProjectDesktop):
                 "expanded tree reopened on the left",
                 lambda: src_folder() and file_visible(2),
             )
-            click(142, file_row(1))
+            open_row(142, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+o")
@@ -173,7 +179,7 @@ class BuiltinViews(ProjectDesktop):
             json.dump(classic.custom(config, theme, theme["input"]), out)
         self.addCleanup(config.unlink)
         with self.project_window():
-            click(142, file_row(1))
+            open_row(142, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             check_draft(self.source.read_text())
             self.assertGreater(count((23, 20, 32), (590, 370, 920, 600)), 70000)
@@ -192,7 +198,7 @@ class BuiltinViews(ProjectDesktop):
 
     def test_file_tree_highlight_refresh_and_hex(self):
         with self.project_window():
-            click(142, file_row(1))
+            open_row(142, 1)
             # tree-sitter colors the actual function name blue.
             wait(
                 "Rust highlighting",
@@ -211,7 +217,7 @@ class BuiltinViews(ProjectDesktop):
             wait("new line after refresh", lambda: text_at((638, 161, 737, 183)))
             click(670, 150)
             check_draft(self.source.read_text())
-            click(142, file_row(2))
+            open_row(142, 2)
             wait("automatic binary view", hex_address)
             capture_view("builtin-hex")
             check_hex("00 FF 47 6C 61 64 21 21")
@@ -302,7 +308,7 @@ class BuiltinViews(ProjectDesktop):
         git("commit", "-qm", "unrelated")
         self.source.write_text("fn working() {}\n")
         with self.project_window():
-            click(142, file_row(1))
+            open_row(142, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+g")

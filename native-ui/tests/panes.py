@@ -9,7 +9,7 @@ from pathlib import Path
 from time import sleep
 
 import classic
-from builtin_views import file_row, src_folder
+from builtin_views import open_row, src_folder
 from closing import review_ready
 from crash import serve, shell, window
 from editor import check_draft, keys
@@ -237,7 +237,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             keys("ctrl+shift+b")
             wait("Files visible", src_folder)
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft("# GladTerm\n")
             x("type", "draft")
             check_draft("draft")
@@ -504,7 +504,7 @@ class Panes(unittest.TestCase):
             keys("ctrl+shift+b")
             wait("Files visible", src_folder)
             path = Path("README.md")
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft(path.read_text())
             x("type", "draft")
             check_draft("draft")
@@ -636,7 +636,7 @@ class Panes(unittest.TestCase):
         keys("ctrl+shift+b")
         wait("Files in the left dock", src_folder)
         path = Path("README.md")
-        click(58, file_row(1))
+        open_row(58, 1)
         check_draft(path.read_text())
         x("type", "changed")
         check_draft("changed")
@@ -674,7 +674,7 @@ class Panes(unittest.TestCase):
             keys("ctrl+shift+b")
             wait("Files in the left dock", src_folder)
             path = Path("README.md")
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft(path.read_text())
             x("type", "changed")
             check_draft("changed")
@@ -799,7 +799,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             keys("ctrl+shift+b")
             wait("files", src_folder)
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft("# GladTerm\n")
             keys("ctrl+shift+o")
             title(wid, "Sessions")
@@ -815,7 +815,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             keys("ctrl+shift+b")
             wait("Files visible", src_folder)
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft("# GladTerm\n")
             hover_panes()
             click(260, 122)
@@ -828,7 +828,7 @@ class Panes(unittest.TestCase):
         with window() as wid:
             title(wid, "Session 1")
             wait("both docks restored", lambda: src_folder() and self.size(1)[1] < 30)
-            click(58, file_row(2))
+            open_row(58, 2)
             click(648, 148)
             check_draft("second file")
 
@@ -838,7 +838,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             keys("ctrl+shift+b")
             wait("Files visible", src_folder)
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft("# GladTerm\n")
             hover_panes()
             click(380, 164)
@@ -847,19 +847,19 @@ class Panes(unittest.TestCase):
             x("windowraise", wid, "windowfocus", wid)
             click(150, 103)
             click(186, 152)  # Editor 1, despite the newer Editor 2.
-            click(58, file_row(2))
+            open_row(58, 2)
             check_draft("second file")
             click(150, 103)
             click(186, 185)  # Editor 2 in the other window.
-            click(58, file_row(1))
+            open_row(58, 1)
             x("windowraise", child, "windowfocus", child)
             check_draft("# GladTerm\n")
             close_window(child)
             wait("target closed", lambda: visible_windows(wid) == [wid])
             x("windowraise", wid, "windowfocus", wid)
-            click(58, file_row(1))
+            open_row(58, 1)
             check_draft("# GladTerm\n")
-            click(58, file_row(2))
+            open_row(58, 2)
             check_draft("second file")
 
     def test_terminal_footer_grip_stacks_the_same_shell_in_files(self):
@@ -1000,7 +1000,7 @@ class Panes(unittest.TestCase):
             click(300, 73)
             title(wid, "Editor")
             path = Path("README.md")
-            click(525, file_row(1))
+            open_row(525, 1)
             title(wid, "Editor")
             check_draft(path.read_text())
             x("type", "changed")

@@ -3,7 +3,7 @@
 import unittest
 from time import sleep
 
-from builtin_views import ProjectDesktop, capture_view, file_row
+from builtin_views import ProjectDesktop, capture_view, open_row
 from crash import title
 from editor import check_draft, clipboard, keys
 from file_edit import error_message
@@ -82,7 +82,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_draw_a_rectangle_and_chinese_text_undo_redo_and_save(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             capture_view("image-edit")
             self.draw_rectangle()
@@ -136,7 +136,7 @@ class ImageEdit(ProjectDesktop):
     def test_type_select_and_replace_in_the_text_itself(self):
         # Each of these characters is 16 pixels wide in the picture.
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.write("中文字号", 30, 40)
             click(*self.spot(30 + 32, 50))
@@ -177,7 +177,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_choose_a_font_and_find_it_in_the_file(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.write("iiii", 30, 40)
             keys("Escape")
@@ -217,7 +217,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_edit_turned_text_in_its_place(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.write("中文", 30, 40)
             keys("Escape")
@@ -262,7 +262,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_scroll_to_the_caret_and_choose_a_font_with_the_mouse(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             for _ in range(5):
                 click(*ZOOM_IN)
@@ -301,7 +301,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_compose_a_letter_on_the_picture(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             click(*TEXT)
             click(*self.spot(30, 40))
@@ -349,7 +349,7 @@ class ImageEdit(ProjectDesktop):
             self.assertEqual(len(set(shown.values())), 4)
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.draw_rectangle()
             area = self.spot(20, 20), self.spot(120, 100)
@@ -371,7 +371,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_crop_then_turn_and_save_from_the_close_prompt(self):
         with self.project_window() as wid:
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             click(*CROP)
             drag(*self.spot(60, 40), *self.spot(180, 120))
@@ -400,7 +400,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_saving_waits_for_an_open_crop(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             click(*CROP)
             drag(*self.spot(60, 40), *self.spot(180, 120))
@@ -420,7 +420,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_escape_cancels_a_crop_drag(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             click(*CROP)
             x("mousemove", *self.spot(60, 40), "mousedown", 1)
@@ -438,7 +438,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_moved_and_deleted_objects_then_discard(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.draw_rectangle()
             # Between the handles at the corner and in the middle of the side.
@@ -460,7 +460,7 @@ class ImageEdit(ProjectDesktop):
 
     def test_a_picture_changed_by_another_program_is_not_overwritten(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.draw_rectangle()
             Image.new("RGB", (50, 50), "white").save(self.file)
@@ -474,7 +474,7 @@ class ImageEdit(ProjectDesktop):
     def test_save_a_copy_in_another_format(self):
         copy = self.file.with_name("copy.jpg")
         with self.project_window() as wid:
-            click(58, file_row(1))
+            open_row(58, 1)
             self.edit()
             self.draw_rectangle()
             click(920, 110)  # Editor menu
@@ -506,7 +506,7 @@ class ImageEdit(ProjectDesktop):
         frames = [Image.new("RGB", (32, 32), color) for color in ("red", "blue")]
         frames[0].save(clip, save_all=True, append_images=frames[1:], duration=250)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("animation", lambda: dominant(0))
             click(*PENCIL)
             x("sleep", 0.5)

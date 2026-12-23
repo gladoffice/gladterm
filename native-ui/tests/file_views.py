@@ -159,7 +159,8 @@ class FileViews(ProjectDesktop):
             keys("Return")
             capture("files-match")
             # Selecting everything leaves out the folder that leads to the match.
-            listed("only the match", ["main.rs"])
+            # With one row selected, Escape would go back to the terminal.
+            wait("only the match", lambda: names() == ["main.rs"])
             keys("ctrl+f", "Escape")
             files = ["file0.txt", "file5.txt", "file10.txt"]
             listed("all names", ["src", "main.rs", "z.bin", "tools", *files])

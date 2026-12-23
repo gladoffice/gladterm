@@ -848,6 +848,7 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
+    platform::process::limit_heap();
     let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID]]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;

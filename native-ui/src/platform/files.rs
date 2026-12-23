@@ -218,6 +218,66 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Folders that programs look for by path. Moving one breaks these programs.
+pub fn standard_folders() -> Vec<PathBuf> {
+    let Some(home) = env::home_dir() else {
+        return Vec::new();
+    };
+    let config = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".config"));
+    let dirs = fs::read(config.join("user-dirs.dirs")).unwrap_or_default();
+    standard_in(&home, &String::from_utf8_lossy(&dirs))
+}
+
+fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
+    let user = user_dirs.lines().filter_map(|line| {
+        let (_, value) = line.trim().strip_prefix("XDG_")?.split_once('=')?;
+        let value = value.trim().trim_matches('"').replace('\\', "");
+        match value.strip_prefix("$HOME") {
+            Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
+            None => Some(PathBuf::from(value)).filter(|path| path.is_absolute()),
+        }
+    });
+    // macOS has no list of these. Their names are the same in every language.
+    let system: &[&str] = if cfg!(target_os = "macos") {
+        &[
+            "Applications",
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Library",
+            "Movies",
+            "Music",
+            "Pictures",
+            "Public",
+        ]
+    } else {
+        &[]
+    };
+    let mut folders: Vec<_> = ["", ".config", ".local", ".ssh"]
+        .iter()
+        .chain(system)
+        .map(|name| home.join(name))
+        .chain(user)
+        .collect();
+    // Files can show the same folder at the target of a link.
+    let real = home.canonicalize().unwrap_or_else(|_| home.to_owned());
+    for i in 0..folders.len() {
+        let folder = folders[i].clone();
+        if let Ok(target) = fs::read_link(&folder)
+            && let Some(parent) = folder.parent()
+        {
+            folders.push(parent.join(target));
+        }
+        if let Ok(inside) = folder.strip_prefix(home) {
+            folders.push(real.join(inside));
+        }
+    }
+    folders
+}
+
 /// Whether reading this file may wait for a network or a program. The table of
 /// mounts answers this. Asking the file itself could already wait.
 pub fn slow(path: &Path) -> bool {
@@ -358,6 +418,33 @@ mod tests {
         for folder in ["~/x", "x"] {
             assert!(super::screenshot_dir(folder).is_err(), "{folder}");
         }
+    }
+
+    #[test]
+    fn standard_folders_come_from_the_home_and_its_settings() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let root = root.path().canonicalize()?;
+        let real = root.join("real");
+        fs::create_dir(&real)?;
+        let home = root.join("home");
+        std::os::unix::fs::symlink(&real, &home)?;
+        std::os::unix::fs::symlink("/data/music", real.join("Music"))?;
+        let dirs = "# comment\nXDG_DESKTOP_DIR=\"$HOME/My \\$ Desktop\"\n\
+                    XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_VIDEOS_DIR=\"/data/videos\"\n";
+        let folders = standard_in(&home, dirs);
+        for path in [
+            home.clone(),
+            real.clone(),
+            home.join(".ssh"),
+            home.join("My $ Desktop"),
+            real.join("My $ Desktop"),
+            "/data/music".into(),
+            "/data/videos".into(),
+        ] {
+            assert!(folders.contains(&path), "{}", path.display());
+        }
+        assert!(!folders.contains(&home.join("src")));
+        Ok(())
     }
 
     #[test]

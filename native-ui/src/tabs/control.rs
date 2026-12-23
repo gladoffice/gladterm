@@ -189,16 +189,14 @@ async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result
 
 /// The permission that an agent needs for a request from before the catalog, as
 /// used by `gladterm cli`, Lua and MCP.
-fn older_level(req: &Request) -> Option<Level> {
+fn older_level(req: &Request) -> Level {
     match req {
-        Request::GetText { .. } => Some(Level::Read),
-        Request::SendText { .. } | Request::Chat { .. } => Some(Level::Input),
-        Request::Perform { action } if super::Placement::chat(*action).is_some() => {
-            Some(Level::Input)
-        }
+        Request::GetText { .. } => Level::Read,
+        Request::SendText { .. } | Request::Chat { .. } => Level::Input,
+        Request::Perform { action } if super::Placement::chat(*action).is_some() => Level::Input,
         Request::Perform {
             action: Action::Paste | Action::Primary,
-        } => Some(Level::Input),
+        } => Level::Input,
         // Closing can end sessions, depending on the settings.
         Request::Perform {
             action:
@@ -207,11 +205,11 @@ fn older_level(req: &Request) -> Option<Level> {
                 | Action::CloseRight
                 | Action::ClosePane
                 | Action::ClearScrollback,
-        } => Some(Level::Manage),
+        } => Level::Manage,
         Request::Spawn { argv, .. } | Request::SplitPane { argv, .. } if !argv.is_empty() => {
-            Some(Level::Input)
+            Level::Input
         }
-        _ => None,
+        _ => Level::Layout,
     }
 }
 
@@ -231,12 +229,8 @@ impl Tabs {
                 let exchange = async {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
-                        // They read or write a terminal or start a program.
-                        Ok(req) if older_level(&req).is_some() => return Ok(Some(req)),
-                        Ok(req @ (Request::Command(_) | Request::Ask { .. })) => {
-                            return Ok(Some(req));
-                        }
-                        Ok(req) => {
+                        // Finding a window needs the list, also to ask the user.
+                        Ok(req @ Request::List) => {
                             match this
                                 .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
                             {
@@ -244,6 +238,7 @@ impl Tabs {
                                 Ok(Err(e)) | Err(e) => Err(e.to_string()),
                             }
                         }
+                        Ok(req) => return Ok(Some(req)),
                     };
                     let response = match result {
                         Ok(v) => json!({"ok":v}),
@@ -259,10 +254,11 @@ impl Tabs {
                     let _ = this.update_in(cx, |_, w, cx| {
                         cx.spawn_in(w, async move |this, cx| {
                             // The peer left. Nobody waits for an error.
-                            let _ = if older_level(&req).is_some() {
-                                call::serve_older(this, client, window_id, req, cx).await
-                            } else {
+                            let new = matches!(req, Request::Command(_) | Request::Ask { .. });
+                            let _ = if new {
                                 call::serve(this, client, window_id, req, cx).await
+                            } else {
+                                call::serve_older(this, client, window_id, req, cx).await
                             };
                         })
                         .detach();

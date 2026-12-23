@@ -9,15 +9,24 @@ use crate::{
     theme::{Preferences, Theme},
 };
 use async_channel::{Receiver, Sender};
-use gladterm_control::permission::{Level, Question, Saved};
+use gladterm_control::permission::{ANSWER_LIMIT, Caller, Level, Question, Saved};
 use gpui::{
-    Context, FontWeight, MouseButton, Role, SharedString, SystemNotification, Window, div,
-    prelude::*, px, relative, rgb,
+    Context, FontWeight, MouseButton, Role, ScrollHandle, SharedString, SystemNotification, Window,
+    div, prelude::*, px, relative, rgb,
 };
-use std::time::{Duration, Instant};
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 /// A press that was meant for something below the new card does not count.
 const SETTLE: Duration = Duration::from_millis(400);
+/// More questions than this at once are refused, so that no program can keep
+/// the user busy.
+const WAITING: usize = 16;
+/// Characters of a very long command that the card shows.
+const HEAD: usize = 2000;
+const TAIL: usize = 1000;
 const TAG: &str = "gladterm-permission";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +39,8 @@ pub(super) enum Choice {
 
 struct Card {
     question: Question,
+    command: SharedString,
+    scroll: ScrollHandle,
     since: Instant,
     reply: Sender<Choice>,
 }
@@ -38,6 +49,10 @@ struct Card {
 pub(in crate::tabs) struct Questions {
     card: Option<Card>,
     turn: (Sender<()>, Receiver<()>),
+    /// Every question that waits or shows holds a copy.
+    tickets: Rc<()>,
+    /// Answers that also count for the questions behind them.
+    settled: Vec<(Instant, Caller, Level, Choice)>,
 }
 
 impl Default for Questions {
@@ -45,12 +60,14 @@ impl Default for Questions {
         Self {
             card: None,
             turn: async_channel::bounded(1),
+            tickets: Rc::default(),
+            settled: vec![],
         }
     }
 }
 
 /// Lets the next question in when it drops.
-pub(super) struct Turn(Receiver<()>);
+pub(super) struct Turn(Receiver<()>, #[allow(dead_code)] Rc<()>);
 
 impl Drop for Turn {
     fn drop(&mut self) {
@@ -59,11 +76,34 @@ impl Drop for Turn {
 }
 
 impl Questions {
-    pub(super) fn turn(&self) -> impl Future<Output = Turn> + use<> {
-        let (enter, leave) = self.turn.clone();
-        async move {
+    /// `None` if too many questions wait already.
+    pub(super) fn turn(&self) -> Option<impl Future<Output = Turn> + use<>> {
+        if Rc::strong_count(&self.tickets) > WAITING {
+            return None;
+        }
+        let ((enter, leave), ticket) = (self.turn.clone(), self.tickets.clone());
+        Some(async move {
             let _ = enter.send(()).await;
-            Turn(leave)
+            Turn(leave, ticket)
+        })
+    }
+
+    /// The answer for this session or for always that came after `since`.
+    pub(super) fn settled(&self, question: &Question, since: Instant) -> Option<Choice> {
+        self.settled
+            .iter()
+            .find(|(at, caller, level, _)| {
+                *at >= since && *caller == question.caller && *level == question.level
+            })
+            .map(|(.., choice)| *choice)
+    }
+
+    fn settle(&mut self, question: &Question, choice: Choice) {
+        self.settled
+            .retain(|(at, ..)| at.elapsed() < ANSWER_LIMIT * WAITING as u32);
+        if matches!(choice, Choice::Session | Choice::Always) {
+            let (caller, level) = (question.caller.clone(), question.level);
+            self.settled.push((Instant::now(), caller, level, choice));
         }
     }
 }
@@ -77,6 +117,18 @@ pub(in crate::tabs) fn kind(level: Level) -> &'static str {
         Level::Manage => Control::AgentManage,
     };
     tr(&control.spec().title)
+}
+
+/// A very long command would hide its end and slow down every frame. Line breaks
+/// of the command are escaped, so it cannot imitate the note.
+fn shortened(line: String) -> SharedString {
+    let count = line.chars().count();
+    if count <= HEAD + TAIL {
+        return line.into();
+    }
+    let head: String = line.chars().take(HEAD).collect();
+    let tail: String = line.chars().skip(count - TAIL).collect();
+    format!("{head}\n[… {} …]\n{tail}", count - HEAD - TAIL).into()
 }
 
 pub(in crate::tabs) fn agent_title(name: &str) -> String {
@@ -100,6 +152,8 @@ impl Tabs {
             });
         }
         self.questions.card = Some(Card {
+            command: shortened(question.call.line()),
+            scroll: ScrollHandle::new(),
             question,
             since: Instant::now(),
             reply,
@@ -130,6 +184,7 @@ impl Tabs {
         else {
             return;
         };
+        self.questions.settle(&card.question, choice);
         if choice == Choice::Always
             && let Some(agent) = card.question.caller.agent
         {
@@ -174,7 +229,12 @@ impl Tabs {
         &self,
         cx: &Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let question = &self.questions.card.as_ref()?.question;
+        let Card {
+            question,
+            command,
+            scroll,
+            ..
+        } = self.questions.card.as_ref()?;
         let ui = Theme::get(cx).ui();
         let agent = question.caller.agent.as_deref().unwrap_or_default();
         let mut asked_by = agent_title(agent);
@@ -202,7 +262,6 @@ impl Tabs {
         };
         let lasting = question.level.can_last();
         let title = tr("An agent asks for permission");
-        let command: SharedString = question.call.line().into();
         let card = popup(cx)
             .id("permission-question")
             .role(Role::AlertDialog)
@@ -230,16 +289,22 @@ impl Tabs {
             )
             .child(
                 div()
-                    .id("permission-command")
-                    .max_h(px(160.))
-                    .overflow_y_scroll()
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(ui.field))
-                    .font(crate::fonts::Face::Terminal.current(cx))
-                    .whitespace_normal()
-                    .child(command),
+                    .relative()
+                    .child(
+                        div()
+                            .id("permission-command")
+                            .max_h(px(160.))
+                            .overflow_y_scroll()
+                            .track_scroll(scroll)
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(ui.field))
+                            .font(crate::fonts::Face::Terminal.current(cx))
+                            .whitespace_normal()
+                            .child(command.clone()),
+                    )
+                    .children(crate::scrollbar::vertical(scroll, cx)),
             )
             .when(lasting, |card| {
                 card.child(help_text(cx, ui).whitespace_normal().child(tr(
@@ -286,4 +351,47 @@ fn remember(saved: Saved, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
     }
     cx.global_mut::<Preferences>().agent_permissions = disk.agent_permissions;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gladterm_control::commands::{Call, find};
+
+    #[test]
+    fn a_long_command_shows_its_start_and_its_end() {
+        assert_eq!(shortened("pane list".into()), "pane list");
+        let long = format!("{}{}end", "字".repeat(HEAD), "x".repeat(5000));
+        let text = shortened(long);
+        assert!(text.contains("\n[… 4003 …]\n") && text.ends_with("xend"));
+        assert_eq!(text.matches('字').count(), HEAD);
+    }
+
+    #[test]
+    fn questions_have_a_limit_and_share_a_lasting_answer() {
+        let mut questions = Questions::default();
+        let turns: Vec<_> = (0..WAITING).map(|_| questions.turn().unwrap()).collect();
+        assert!(questions.turn().is_none());
+        drop(turns);
+        assert!(questions.turn().is_some());
+
+        let question = |level| Question {
+            caller: Caller {
+                session: Some(1),
+                agent: Some("claude".into()),
+            },
+            call: Call::new(find("terminal read").unwrap()),
+            level,
+            session: None,
+        };
+        let since = Instant::now();
+        questions.settle(&question(Level::Read), Choice::Once);
+        questions.settle(&question(Level::Read), Choice::Deny);
+        assert!(questions.settled(&question(Level::Read), since).is_none());
+        questions.settle(&question(Level::Read), Choice::Session);
+        assert!(questions.settled(&question(Level::Read), since).is_some());
+        assert!(questions.settled(&question(Level::Input), since).is_none());
+        let later = Instant::now() + Duration::from_secs(1);
+        assert!(questions.settled(&question(Level::Read), later).is_none());
+    }
 }

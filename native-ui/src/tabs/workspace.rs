@@ -1,6 +1,7 @@
 //! Only the main window writes the layout, optionally including its siblings. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths. An agent pane adds only the ID
 //! and directory of its conversation.
+pub(super) mod portable;
 use super::{
     Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, resume::Sleeping, wire,
 };
@@ -11,7 +12,7 @@ use crate::{
 };
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gladterm_control::Conversation;
-use gpui::{App, AppContext, Context, TaskExt, Window};
+use gpui::{App, AppContext, Context, Task, TaskExt, Window, WindowHandle};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -30,6 +31,9 @@ struct Tab {
     chat: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     agent: Option<Conversation>,
+    /// Only in a layout of `gladterm layout save`, to start a shell there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    directory: Option<PathBuf>,
 }
 
 // The service counts sessions from 1. Panes that wait to continue a
@@ -237,6 +241,7 @@ impl Tabs {
                     font: saved.font,
                     chat: saved.chat,
                     agent: Some(saved.conversation.clone()),
+                    directory: None,
                 }
             })
             .collect();
@@ -261,6 +266,7 @@ impl Tabs {
                     font: page.grid.metrics.font as u8,
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                     agent: page.agent.conversation().filter(|_| resume).cloned(),
+                    directory: None,
                 })
                 .chain(sleeping)
                 .collect(),
@@ -282,6 +288,22 @@ impl Tabs {
             })
             .or_else(|| self.pages.first())
             .map(|(id, _)| *id);
+        self.check_reset(&keep.into_iter().collect(), cx)?;
+        self.keep_only(&keep.into_iter().collect(), w, cx);
+        if sidebar {
+            self.default_sidebar(None);
+        }
+        if let Some(id) = keep {
+            self.select_view(id, w, cx);
+        } else {
+            self.refresh_layout(w, cx);
+            self.connect(None, Placement::Tab, w, cx);
+        }
+        Ok(())
+    }
+
+    /// Whether everything except these terminals can leave the window.
+    fn check_reset(&self, keep: &HashSet<u64>, cx: &App) -> anyhow::Result<()> {
         let busy = tr("Finish the current operation before resetting the layout.");
         anyhow::ensure!(
             self.dialog.is_none()
@@ -298,16 +320,20 @@ impl Tabs {
         anyhow::ensure!(
             self.pages
                 .iter()
-                .all(|(id, p)| Some(*id) == keep || !p.read(cx).conversation.has_draft(cx)),
+                .all(|(id, p)| keep.contains(id) || !p.read(cx).conversation.has_draft(cx)),
             tr("Save or clear drafts in other tabs before resetting the layout.")
         );
-        self.docks.check_reset(cx)?;
+        self.docks.check_reset(cx)
+    }
+
+    /// Remove all views and the other terminals. Their sessions keep running.
+    fn keep_only(&mut self, keep: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         let remove = self
             .pages
             .iter()
             .map(|(id, _)| *id)
             .chain(self.tools.keys().copied())
-            .filter(|id| Some(*id) != keep)
+            .filter(|id| !keep.contains(id))
             .collect();
         self.dismiss_menu(w, cx);
         self.input_menu = None;
@@ -315,16 +341,6 @@ impl Tabs {
         self.zoomed = None;
         self.docks = docks::Docks::new(self.docks.project.clone());
         self.remove_pages(&remove, w, cx);
-        if sidebar {
-            self.default_sidebar(None);
-        }
-        if let Some(id) = keep {
-            self.select_view(id, w, cx);
-        } else {
-            self.refresh_layout(w, cx);
-            self.connect(None, Placement::Tab, w, cx);
-        }
-        Ok(())
     }
 
     pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
@@ -390,45 +406,49 @@ impl Tabs {
     }
 
     fn reopen_window(&self, layout: Workspace, cx: &mut Context<Self>) {
-        let app_id = match gladterm_control::app_id() {
-            Ok(id) => id,
-            Err(e) => {
-                eprintln!("Cannot reopen GladTerm window: {e}");
-                return;
-            }
-        };
-        let bounds = layout
+        let placement = layout
             .window
-            .filter(|_| cx.global::<Preferences>().remember_window)
-            .map_or_else(
-                || {
-                    gpui::WindowBounds::Windowed(gpui::Bounds::centered(
-                        None,
-                        grid::initial_size(),
-                        cx,
-                    ))
-                },
-                |placement| placement.restore(cx),
+            .filter(|_| cx.global::<Preferences>().remember_window);
+        let opened = self.open_blank(placement, false, cx, move |tabs, w, cx| {
+            tabs.reopen(
+                Ok(Some(SavedWindow::Layout {
+                    layout: Box::new(layout),
+                    windows: Vec::new(),
+                })),
+                w,
+                cx,
             );
+        });
+        match opened {
+            Ok(task) => task.detach_and_log_err(cx),
+            Err(e) => eprintln!("Cannot reopen GladTerm window: {e}"),
+        }
+    }
+
+    /// Open another window of this service and fill it before it is drawn.
+    fn open_blank(
+        &self,
+        placement: Option<WindowPlacement>,
+        focus: bool,
+        cx: &mut Context<Self>,
+        fill: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> io::Result<Task<anyhow::Result<WindowHandle<Self>>>> {
+        let app_id = gladterm_control::app_id()?;
+        let bounds = placement.map_or_else(
+            || gpui::WindowBounds::Windowed(gpui::Bounds::centered(None, grid::initial_size(), cx)),
+            |placement| placement.restore(cx),
+        );
         let mut options = crate::desktop_options(app_id, bounds, cx);
-        options.focus = false;
+        options.focus = focus;
         let primary = self.primary.clone();
         let project = self.docks.project.clone();
-        cx.open_window(options, move |w, cx| {
+        Ok(cx.open_window(options, move |w, cx| {
             cx.new(|cx| {
                 let mut tabs = Self::blank(primary, project, true, w, cx);
-                tabs.reopen(
-                    Ok(Some(SavedWindow::Layout {
-                        layout: Box::new(layout),
-                        windows: Vec::new(),
-                    })),
-                    w,
-                    cx,
-                );
+                fill(&mut tabs, w, cx);
                 tabs
             })
-        })
-        .detach_and_log_err(cx);
+        }))
     }
 
     pub(super) fn reopen(
@@ -495,62 +515,80 @@ impl Tabs {
                         this.reopen_window(extra, cx);
                     }
                 }
-                this.restore_docks(layout.docks);
                 if needs_shell {
+                    this.restore_docks(layout.docks);
                     return this.connect(None, Placement::First(layout.instance), window, cx);
                 }
-                this.primary_instance = Some(layout.instance);
-                let mut keys = HashMap::with_capacity(sessions.len() + layout.tools.len());
-                for (tab, session) in layout.tabs.into_iter().zip(sessions) {
-                    this.next_key += 1;
-                    keys.insert(tab.id, this.next_key);
-                    let agent = tab.agent;
-                    this.push(
-                        this.next_key,
-                        this.primary.clone(),
-                        session,
-                        Settings {
-                            rich: tab.chat,
-                            metrics: grid::Metrics::configured(cx, Some(tab.font.into())),
-                        },
-                        window,
-                        cx,
-                    );
-                    if let Some((_, page)) = this.pages.last() {
-                        page.update(cx, |page, _| page.agent.restore(agent));
-                    }
-                }
-                for tab in layout.sleeping {
-                    let Some(conversation) = tab.agent else {
-                        continue;
-                    };
-                    this.next_key += 1;
-                    keys.insert(tab.id, this.next_key);
-                    let saved = Sleeping::new(conversation, tab.chat, tab.font);
-                    this.tools.insert(this.next_key, docks::Item::agent(saved));
-                }
-                for (id, item) in layout.tools {
-                    if keys.contains_key(&id)
-                        || this.docks.edge(&item).is_some()
-                        || this.tools.values().any(|other| other == &item)
-                    {
-                        continue;
-                    }
-                    this.next_key += 1;
-                    keys.insert(id, this.next_key);
-                    this.tools.insert(this.next_key, item);
-                }
-                let (groups, active) = mapped_groups(layout.groups, layout.active, &keys);
-                this.groups = groups;
-                if let Some(key) = active {
-                    this.panel = None;
-                    this.select_view(key, window, cx);
-                } else {
-                    this.show(window, cx);
-                }
+                this.adopt(*layout, true, HashMap::new(), sessions, window, cx);
             });
         })
         .detach();
+    }
+
+    /// Add the tabs of a layout. `keys` names terminals that are here already.
+    /// The sessions belong to `layout.tabs` in the same order.
+    fn adopt(
+        &mut self,
+        layout: Workspace,
+        docks: bool,
+        mut keys: HashMap<u64, u64>,
+        sessions: Vec<wire::Session>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if docks {
+            self.restore_docks(layout.docks);
+        } else {
+            self.remember_views(layout.docks);
+        }
+        self.primary_instance = Some(layout.instance);
+        for (tab, session) in layout.tabs.into_iter().zip(sessions) {
+            self.next_key += 1;
+            keys.insert(tab.id, self.next_key);
+            let agent = tab.agent;
+            self.push(
+                self.next_key,
+                self.primary.clone(),
+                session,
+                Settings {
+                    rich: tab.chat,
+                    metrics: grid::Metrics::configured(cx, Some(tab.font.into())),
+                },
+                window,
+                cx,
+            );
+            if let Some((_, page)) = self.pages.last() {
+                page.update(cx, |page, _| page.agent.restore(agent));
+            }
+        }
+        for tab in layout.sleeping {
+            let Some(conversation) = tab.agent else {
+                continue;
+            };
+            self.next_key += 1;
+            keys.insert(tab.id, self.next_key);
+            let saved = Sleeping::new(conversation, tab.chat, tab.font);
+            self.tools.insert(self.next_key, docks::Item::agent(saved));
+        }
+        for (id, item) in layout.tools {
+            if keys.contains_key(&id)
+                || self.docks.edge(&item).is_some()
+                || self.tools.values().any(|other| other == &item)
+            {
+                continue;
+            }
+            self.next_key += 1;
+            keys.insert(id, self.next_key);
+            self.tools.insert(self.next_key, item);
+        }
+        let (groups, active) = mapped_groups(layout.groups, layout.active, &keys);
+        self.groups.extend(groups);
+        if let Some(key) = active {
+            self.panel = None;
+            self.select_view(key, window, cx);
+        } else {
+            self.show(window, cx);
+        }
     }
 }
 

@@ -531,7 +531,8 @@ if __name__ == "__main__":
                     # Compare the title, prose and code. Message actions can
                     # still be hovered, and the table selection remains visible.
                     body = (75, top - 144, 795, top + 103)
-                    footer = (75, 755, 865, 835)
+                    # Claude hides a hint at the right of its status line by itself.
+                    footer = (75, 755, 340, 835)
                     wait(
                         "scroll to earlier messages",
                         lambda: (

@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tässä teemassa on vain tummat värit. Vaalea tila säilyttää nykyiset värinsä.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tässä teemassa on vain vaaleat värit. Tumma tila säilyttää nykyiset värinsä.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Tähän muotoon mahtuu vain yksi väritila. GladTerm vie asetuksissa näkyvän tilan.",
-  "GladTerm found no colors it can use in this file.": "GladTerm ei löytänyt tästä tiedostosta käyttökelpoisia värejä."
+  "GladTerm found no colors it can use in this file.": "GladTerm ei löytänyt tästä tiedostosta käyttökelpoisia värejä.",
+  "Ran {} command": "{} komento suoritettu",
+  "Ran {} commands": "{} komentoa suoritettu",
+  "Read {} file": "{} tiedosto luettu",
+  "Read {} files": "{} tiedostoa luettu",
+  "Edited {} file": "{} tiedosto muokattu",
+  "Edited {} files": "{} tiedostoa muokattu",
+  "Searched {} time": "{} haku",
+  "Searched {} times": "{} hakua",
+  "Launched {} agent": "{} agentti käynnistetty",
+  "Launched {} agents": "{} agenttia käynnistetty",
+  "Used {} tool": "{} työkalu käytetty",
+  "Used {} tools": "{} työkalua käytetty",
+  "{} failed": "{} epäonnistui",
+  ", ": ", ",
+  "Agent": "Agentti"
 }

@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Šai tēmai ir tikai tumšas krāsas. Gaišais režīms saglabā pašreizējās krāsas.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Šai tēmai ir tikai gaišas krāsas. Tumšais režīms saglabā pašreizējās krāsas.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Šajā formātā var būt tikai viens krāsu režīms. GladTerm eksportē to, kas parādīts iestatījumos.",
-  "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas."
+  "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas.",
+  "Ran {} command": "Izpildītās komandas: {}",
+  "Ran {} commands": "Izpildītās komandas: {}",
+  "Read {} file": "Nolasītie faili: {}",
+  "Read {} files": "Nolasītie faili: {}",
+  "Edited {} file": "Rediģētie faili: {}",
+  "Edited {} files": "Rediģētie faili: {}",
+  "Searched {} time": "Meklējumi: {}",
+  "Searched {} times": "Meklējumi: {}",
+  "Launched {} agent": "Palaistie aģenti: {}",
+  "Launched {} agents": "Palaistie aģenti: {}",
+  "Used {} tool": "Izmantotie rīki: {}",
+  "Used {} tools": "Izmantotie rīki: {}",
+  "{} failed": "Neizdevās: {}",
+  ", ": ", ",
+  "Agent": "Aģents"
 }

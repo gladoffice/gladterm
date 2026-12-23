@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Sellel teemal on ainult tumedad värvid. Hele režiim säilitab praegused värvid.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Sellel teemal on ainult heledad värvid. Tume režiim säilitab praegused värvid.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "See vorming mahutab ainult ühe värvirežiimi. GladTerm ekspordib selle, mis on sätetes kuvatud.",
-  "GladTerm found no colors it can use in this file.": "GladTerm ei leidnud sellest failist ühtegi kasutatavat värvi."
+  "GladTerm found no colors it can use in this file.": "GladTerm ei leidnud sellest failist ühtegi kasutatavat värvi.",
+  "Ran {} command": "{} käsk käivitatud",
+  "Ran {} commands": "{} käsku käivitatud",
+  "Read {} file": "{} fail loetud",
+  "Read {} files": "{} faili loetud",
+  "Edited {} file": "{} fail muudetud",
+  "Edited {} files": "{} faili muudetud",
+  "Searched {} time": "{} otsing",
+  "Searched {} times": "{} otsingut",
+  "Launched {} agent": "{} agent käivitatud",
+  "Launched {} agents": "{} agenti käivitatud",
+  "Used {} tool": "{} tööriist kasutatud",
+  "Used {} tools": "{} tööriista kasutatud",
+  "{} failed": "{} ebaõnnestus",
+  ", ": ", ",
+  "Agent": "Agent"
 }

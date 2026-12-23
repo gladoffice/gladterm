@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "В этой теме есть только тёмные цвета. Светлый режим сохранит текущие цвета.",
   "This theme has only light colors. Dark mode keeps its current colors.": "В этой теме есть только светлые цвета. Тёмный режим сохранит текущие цвета.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Этот формат вмещает только один цветовой режим. GladTerm экспортирует тот, что показан в настройках.",
-  "GladTerm found no colors it can use in this file.": "GladTerm не нашёл в этом файле подходящих цветов."
+  "GladTerm found no colors it can use in this file.": "GladTerm не нашёл в этом файле подходящих цветов.",
+  "Ran {} command": "Выполнено команд: {}",
+  "Ran {} commands": "Выполнено команд: {}",
+  "Read {} file": "Прочитано файлов: {}",
+  "Read {} files": "Прочитано файлов: {}",
+  "Edited {} file": "Изменено файлов: {}",
+  "Edited {} files": "Изменено файлов: {}",
+  "Searched {} time": "Поисков: {}",
+  "Searched {} times": "Поисков: {}",
+  "Launched {} agent": "Запущено агентов: {}",
+  "Launched {} agents": "Запущено агентов: {}",
+  "Used {} tool": "Использовано инструментов: {}",
+  "Used {} tools": "Использовано инструментов: {}",
+  "{} failed": "Ошибок: {}",
+  ", ": ", ",
+  "Agent": "Агент"
 }

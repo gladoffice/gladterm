@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Dit thema heeft alleen donkere kleuren. De lichte modus behoudt de huidige kleuren.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Dit thema heeft alleen lichte kleuren. De donkere modus behoudt de huidige kleuren.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Deze indeling bevat maar één kleurmodus. GladTerm exporteert de modus die in Instellingen wordt getoond.",
-  "GladTerm found no colors it can use in this file.": "GladTerm heeft in dit bestand geen bruikbare kleuren gevonden."
+  "GladTerm found no colors it can use in this file.": "GladTerm heeft in dit bestand geen bruikbare kleuren gevonden.",
+  "Ran {} command": "{} opdracht uitgevoerd",
+  "Ran {} commands": "{} opdrachten uitgevoerd",
+  "Read {} file": "{} bestand gelezen",
+  "Read {} files": "{} bestanden gelezen",
+  "Edited {} file": "{} bestand bewerkt",
+  "Edited {} files": "{} bestanden bewerkt",
+  "Searched {} time": "{} zoekopdracht",
+  "Searched {} times": "{} zoekopdrachten",
+  "Launched {} agent": "{} agent gestart",
+  "Launched {} agents": "{} agents gestart",
+  "Used {} tool": "{} tool gebruikt",
+  "Used {} tools": "{} tools gebruikt",
+  "{} failed": "{} mislukt",
+  ", ": ", ",
+  "Agent": "Agent"
 }

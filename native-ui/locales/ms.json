@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tema ini hanya mempunyai warna gelap. Mod cerah mengekalkan warna semasanya.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tema ini hanya mempunyai warna cerah. Mod gelap mengekalkan warna semasanya.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Format ini hanya memuatkan satu mod warna. GladTerm mengeksport mod yang dipaparkan dalam Tetapan.",
-  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemui warna yang boleh digunakan dalam fail ini."
+  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemui warna yang boleh digunakan dalam fail ini.",
+  "Ran {} command": "{} arahan dijalankan",
+  "Ran {} commands": "{} arahan dijalankan",
+  "Read {} file": "{} fail dibaca",
+  "Read {} files": "{} fail dibaca",
+  "Edited {} file": "{} fail disunting",
+  "Edited {} files": "{} fail disunting",
+  "Searched {} time": "{} carian",
+  "Searched {} times": "{} carian",
+  "Launched {} agent": "{} ejen dilancarkan",
+  "Launched {} agents": "{} ejen dilancarkan",
+  "Used {} tool": "{} alat digunakan",
+  "Used {} tools": "{} alat digunakan",
+  "{} failed": "{} gagal",
+  ", ": ", ",
+  "Agent": "Ejen"
 }

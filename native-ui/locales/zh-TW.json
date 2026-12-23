@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "這個主題只有深色配色，淺色模式會保留現有顏色。",
   "This theme has only light colors. Dark mode keeps its current colors.": "這個主題只有淺色配色，深色模式會保留現有顏色。",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "這種格式只能儲存一種顏色模式，GladTerm會匯出設定中當前顯示的那一種。",
-  "GladTerm found no colors it can use in this file.": "GladTerm在這個檔案中找不到可用的顏色。"
+  "GladTerm found no colors it can use in this file.": "GladTerm在這個檔案中找不到可用的顏色。",
+  "Ran {} command": "執行了{}條命令",
+  "Ran {} commands": "執行了{}條命令",
+  "Read {} file": "讀取了{}個檔案",
+  "Read {} files": "讀取了{}個檔案",
+  "Edited {} file": "編輯了{}個檔案",
+  "Edited {} files": "編輯了{}個檔案",
+  "Searched {} time": "搜尋了{}次",
+  "Searched {} times": "搜尋了{}次",
+  "Launched {} agent": "啟動了{}個智慧體",
+  "Launched {} agents": "啟動了{}個智慧體",
+  "Used {} tool": "使用了{}個工具",
+  "Used {} tools": "使用了{}個工具",
+  "{} failed": "{}項失敗",
+  ", ": "，",
+  "Agent": "智慧體"
 }

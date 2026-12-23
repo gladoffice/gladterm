@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Dette temaet har bare mørke farger. Lys modus beholder de nåværende fargene.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Dette temaet har bare lyse farger. Mørk modus beholder de nåværende fargene.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Dette formatet har plass til bare én fargemodus. GladTerm eksporterer den som vises i Innstillinger.",
-  "GladTerm found no colors it can use in this file.": "GladTerm fant ingen farger i denne filen som kan brukes."
+  "GladTerm found no colors it can use in this file.": "GladTerm fant ingen farger i denne filen som kan brukes.",
+  "Ran {} command": "{} kommando kjørt",
+  "Ran {} commands": "{} kommandoer kjørt",
+  "Read {} file": "{} fil lest",
+  "Read {} files": "{} filer lest",
+  "Edited {} file": "{} fil redigert",
+  "Edited {} files": "{} filer redigert",
+  "Searched {} time": "{} søk",
+  "Searched {} times": "{} søk",
+  "Launched {} agent": "{} agent startet",
+  "Launched {} agents": "{} agenter startet",
+  "Used {} tool": "{} verktøy brukt",
+  "Used {} tools": "{} verktøy brukt",
+  "{} failed": "{} mislyktes",
+  ", ": ", ",
+  "Agent": "Agent"
 }

@@ -196,7 +196,10 @@ impl Painter {
                         .paint(&section.title, blocks, &mut lines[start..end])
                 }
                 SectionKind::Diff => diff::decorate(blocks, &mut lines[start..end]),
-                SectionKind::Card if section.id.starts_with("message-") => {
+                SectionKind::Card
+                    if section.id.starts_with("message-")
+                        || section.id.starts_with(super::PLAN) =>
+                {
                     let cached = previous
                         .remove(&section.id)
                         .filter(|(old, _)| old == blocks);

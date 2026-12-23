@@ -1398,5 +1398,20 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Bu temada yalnızca koyu renkler var. Açık mod mevcut renklerini korur.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Bu temada yalnızca açık renkler var. Koyu mod mevcut renklerini korur.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Bu biçim tek bir renk modu barındırır. GladTerm, Ayarlar'da gösterileni dışa aktarır.",
-  "GladTerm found no colors it can use in this file.": "GladTerm bu dosyada kullanabileceği bir renk bulamadı."
+  "GladTerm found no colors it can use in this file.": "GladTerm bu dosyada kullanabileceği bir renk bulamadı.",
+  "Ran {} command": "{} komut çalıştırıldı",
+  "Ran {} commands": "{} komut çalıştırıldı",
+  "Read {} file": "{} dosya okundu",
+  "Read {} files": "{} dosya okundu",
+  "Edited {} file": "{} dosya düzenlendi",
+  "Edited {} files": "{} dosya düzenlendi",
+  "Searched {} time": "{} arama yapıldı",
+  "Searched {} times": "{} arama yapıldı",
+  "Launched {} agent": "{} aracı başlatıldı",
+  "Launched {} agents": "{} aracı başlatıldı",
+  "Used {} tool": "{} araç kullanıldı",
+  "Used {} tools": "{} araç kullanıldı",
+  "{} failed": "{} başarısız",
+  ", ": ", ",
+  "Agent": "Aracı"
 }

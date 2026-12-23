@@ -85,6 +85,7 @@ struct Hook {
     #[serde(rename = "final")]
     done: Option<bool>,
     tool_name: Option<String>,
+    tool_use_id: Option<String>,
     transcript_path: Option<PathBuf>,
 }
 
@@ -120,7 +121,12 @@ fn project(h: Hook) -> Result<Option<Value>> {
         }
         phase @ ("PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionRequest"
         | "PermissionDenied") => {
-            json!({"event":"tool","phase":phase,"name":h.tool_name.ok_or("Missing tool name")?})
+            let mut event = json!({"event":"tool","phase":phase,"name":h.tool_name.ok_or("Missing tool name")?});
+            // Chat finds what the call does in the transcript by this ID.
+            if let Some(id) = h.tool_use_id {
+                event["id"] = id.into();
+            }
+            event
         }
         _ => return Ok(None),
     };
@@ -288,7 +294,7 @@ mod tests {
         for name in hooks.keys() {
             let input = json!({
                 "session_id":"one", "hook_event_name":name, "tool_name":"Read",
-                "tool_input":{"path":"private"}, "tool_response":"private", "cwd":"private",
+                "tool_use_id":"call", "tool_input":{"path":"private"}, "tool_response":"private", "cwd":"private",
                 "last_assistant_message":"private", "prompt":"private", "reason":"private",
                 "tool_calls":[{"tool_input":"private","tool_response":"private"}],
                 "message_id":"m", "index":1, "delta":"", "final":true
@@ -312,7 +318,7 @@ mod tests {
                 | "PostToolBatch" => {}
                 _ => assert_eq!(
                     event,
-                    json!({"event":"tool","phase":name,"name":"Read","session_id":"one"})
+                    json!({"event":"tool","phase":name,"name":"Read","id":"call","session_id":"one"})
                 ),
             }
         }

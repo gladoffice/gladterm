@@ -5,7 +5,7 @@ mod journal;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
-use gladterm_control::Note;
+use gladterm_control::{Note, exec, file::private};
 use journal::{Journal, Kind};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,7 +15,6 @@ use std::{
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -24,6 +23,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn settings(exe: &Path, log: &Path) -> Result<Value> {
     // Claude invokes a command hook through a shell. Only these two absolute
     // paths belong in the command. All event content arrives over stdin.
+    let (exe, log) = (shell_path(exe), shell_path(log));
     let command = shlex::try_join([
         exe.to_str().ok_or("Use a UTF-8 install path.")?,
         "--hook",
@@ -51,6 +51,28 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
+#[cfg(unix)]
+fn shell_path(path: &Path) -> &Path {
+    path
+}
+
+/// Claude Code runs hooks in Git Bash or, without Git, in PowerShell. Only a
+/// path without quotes means the same in both, so write it with slashes and
+/// prefer the short form of one with spaces.
+#[cfg(windows)]
+fn shell_path(path: &Path) -> PathBuf {
+    let plain = |path: &Path| {
+        let safe = |c: char| c.is_alphanumeric() || "/\\:._-~".contains(c);
+        path.to_str().is_some_and(|path| path.chars().all(safe))
+    };
+    let path = if plain(path) {
+        path.to_owned()
+    } else {
+        gladterm_control::short_path(path).unwrap_or_else(|| path.to_owned())
+    };
+    PathBuf::from(path.to_string_lossy().replace('\\', "/"))
+}
+
 fn launch(
     project: &Path,
     program: &Path,
@@ -64,18 +86,15 @@ fn launch(
     env::set_current_dir(project).map_err(|e| format!("Check the project passed to --cd. {e}"))?;
     let path = dir.join("settings.json");
     let config = settings(&gladterm_control::executable()?, &dir.join("events.jsonl"))?;
-    let file = File::options()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
+    let file = private(File::options().write(true).create_new(true)).open(&path)?;
     serde_json::to_writer(file, &config)?;
     let note = Note {
         id: resume.map(str::to_owned),
         directory: env::current_dir()?,
     };
     note.write(&dir)?;
-    let error = gladterm_control::agent_command(program)
+    let mut claude = gladterm_control::agent_command(program);
+    claude
         .env_remove("GLADTERM_EVENT_DIR")
         .arg("--settings")
         .arg(path)
@@ -85,8 +104,8 @@ fn launch(
                 .map(|name| [OsStr::new("--model"), name])
                 .into_iter()
                 .flatten(),
-        )
-        .exec();
+        );
+    let error = exec(&mut claude);
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
 
@@ -165,10 +184,7 @@ fn marker(log: &Path, agent: &str) -> PathBuf {
 }
 
 fn mark(path: &Path) -> io::Result<()> {
-    File::options()
-        .append(true)
-        .create(true)
-        .mode(0o600)
+    private(File::options().append(true).create(true))
         .open(path)
         .map(drop)
 }
@@ -176,13 +192,9 @@ fn mark(path: &Path) -> io::Result<()> {
 // Read progress updates added since the previous hook. The lock keeps parallel
 // hooks from recording one twice. Skip history from before this launch.
 fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
-    let mut state = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(log.with_file_name("summaries"))?;
+    let mut state = File::options();
+    state.read(true).write(true).create(true).truncate(false);
+    let mut state = private(&mut state).open(log.with_file_name("summaries"))?;
     state.lock()?;
     let mut saved = String::new();
     state.read_to_string(&mut saved)?;
@@ -339,7 +351,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::BufRead, os::unix::fs::PermissionsExt, thread};
+    use std::{io::BufRead, thread};
 
     #[test]
     fn only_displayed_text_and_tool_labels_reach_the_reader() {
@@ -414,8 +426,12 @@ mod tests {
         assert_eq!(hook(a, "SubagentStop"), 0);
         assert_eq!(hook(a, "PermissionRequest"), 1);
         assert_eq!(hook(a, "PermissionRequest"), 2);
-        let mode = fs::metadata(marker(&log, a)).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(marker(&log, a)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         assert_eq!(hook("b", "PostToolUse"), 2);
         assert_eq!(hook(a, "PreToolUse"), 2);

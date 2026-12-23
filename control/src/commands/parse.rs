@@ -228,11 +228,14 @@ mod tests {
     #[test]
     fn typed_arguments_targets_and_a_literal_program() {
         let spec = &sample::InWindow::SPECS[0];
-        let line = "left --by=3 --pane 7 --focus --json --window 9 --cwd /a -- make --by x";
-        let parsed = read(spec, line).unwrap();
+        let dir = crate::native("/a");
+        let line = format!(
+            "left --by=3 --pane 7 --focus --json --window 9 --cwd {dir} -- make --by x"
+        );
+        let parsed = read(spec, &line).unwrap();
         assert_eq!(
             Json::Object(parsed.call.args.clone()),
-            json!({"side":"left","by":3,"cwd":"/a","quiet":false,"argv":["make","--by","x"]})
+            json!({"side":"left","by":3,"cwd":dir,"quiet":false,"argv":["make","--by","x"]})
         );
         assert_eq!(parsed.call.target.pane, Some(7));
         assert!(parsed.call.focus && parsed.json && parsed.window == Some(9));

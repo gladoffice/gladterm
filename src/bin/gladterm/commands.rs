@@ -5,15 +5,14 @@ use gladterm_control::{
     Client, PaneInfo, Request, WindowInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
+    file::no_wait,
     permission::{Decision, Level, Query, Verdict},
 };
-use rustix_openpty::rustix::fs::OFlags;
 use serde_json::{Value, json};
 use std::{
     cell::OnceCell,
     fs::File,
     io::{self, Seek, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf, absolute},
 };
 
@@ -414,11 +413,7 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
 /// Copy a regular file, so that later changes to it do not matter.
 pub fn snapshot(file: &str) -> io::Result<File> {
     // Without this a named pipe blocks.
-    let nonblocking = OFlags::NONBLOCK.bits() as i32;
-    let mut source = File::options()
-        .read(true)
-        .custom_flags(nonblocking)
-        .open(file)?;
+    let mut source = no_wait(File::options().read(true)).open(file)?;
     if !source.metadata()?.is_file() {
         return Err(io::Error::other("choose a regular file"));
     }

@@ -2,7 +2,7 @@
 use crate::{Shell, platform::SocketFile};
 use rustix::{
     fs::{Access, Mode, OFlags, access, open},
-    process::getuid,
+    process::{geteuid, getuid, setsid},
 };
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
@@ -13,7 +13,7 @@ use std::{
         process::CommandExt,
     },
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command},
 };
 
 pub use std::os::unix::net::{UnixListener, UnixStream};
@@ -98,6 +98,32 @@ pub fn private_dir(path: &Path) -> io::Result<fs::File> {
         ));
     }
     Ok(dir)
+}
+
+/// Whether only this user can open a directory.
+pub fn is_private(path: &Path) -> io::Result<bool> {
+    let meta = path.metadata()?;
+    Ok(meta.mode() & 0o077 == 0 && meta.uid() == geteuid().as_raw())
+}
+
+/// Whether this process has rights that the user's other programs lack.
+pub fn privileged() -> bool {
+    geteuid().is_root()
+}
+
+/// Start a program that outlives this one and its terminal.
+pub fn spawn_service(command: &mut Command) -> io::Result<Child> {
+    // SAFETY: setsid is async-signal-safe. Keep the service independent of
+    // the invoking shell's controlling terminal and foreground process group.
+    unsafe {
+        command.pre_exec(|| setsid().map(|_| ()).map_err(Into::into));
+    }
+    command.spawn()
+}
+
+/// Let the desktop take the place of this process. Returns only an error.
+pub fn hand_over(command: &mut Command) -> io::Error {
+    command.exec()
 }
 
 /// The file whose lock protects changes in a directory.

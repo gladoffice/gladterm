@@ -16,11 +16,12 @@ pub use client::{
 };
 pub use conversation::{Conversation, Note, plain_program};
 pub use platform::{
-    Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file, peer_pid,
-    private_dir, program_name, random, shells, without_console,
+    Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,
+    hand_over, is_private, peer_pid, private_dir, privileged, program_name, random, shells,
+    spawn_service, without_console,
 };
 #[cfg(windows)]
-pub use platform::{batch, find_program};
+pub use platform::{batch, find_program, program_command, short_path};
 
 /// A shell that the user can choose for a new terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +32,16 @@ pub struct Shell {
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
+
+/// An absolute path on this system for one of Unix.
+#[cfg(test)]
+fn native(path: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{}", path.replace('/', "\\"))
+    } else {
+        path.into()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Spec {

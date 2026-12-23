@@ -41,6 +41,7 @@ impl Size {
         }
     }
 
+    #[cfg(unix)]
     pub fn winsize(self) -> rustix_openpty::rustix::termios::Winsize {
         rustix_openpty::rustix::termios::Winsize {
             ws_row: self.1,

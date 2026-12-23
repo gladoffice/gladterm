@@ -4,11 +4,11 @@ use super::{
     HELP, Result, acp_arguments, call, client, desktop_shell, local_window, lua_adapter, overview,
     resume_id, session_id, start_local,
 };
+use gladterm_control::{exec, hand_over, program_name};
 use serde_json::{Value, json};
 use std::{
     env,
     io::{self, Write},
-    os::unix::process::CommandExt,
     path::{Path, PathBuf, absolute},
     process::Command,
 };
@@ -184,7 +184,7 @@ impl<'a> Launch<'a> {
     // Reject unusable combinations before touching the service.
     fn check(&self, local: bool) -> Result<()> {
         match self.ui {
-            "gtk" if cfg!(target_os = "macos") => {
+            "gtk" if !cfg!(target_os = "linux") => {
                 return Err("The GTK client needs Linux. Use --ui gpui.".into());
             }
             "gtk" if self.watch => return Err("--watch requires GPUI".into()),
@@ -207,16 +207,15 @@ impl<'a> Launch<'a> {
     }
 
     fn list_acp_sessions(&self, bin: &Path, query: &str) -> Result<()> {
-        let mut list = Command::new(bin.join("gladterm-acp"));
+        let mut list = Command::new(bin.join(program_name("gladterm-acp")));
         if let Some(dir) = &self.project {
             list.current_dir(dir);
         }
-        let err = list
-            .arg("--list-sessions")
+        list.arg("--list-sessions")
             .arg(query)
             .args(acp_arguments(self.name)?)
-            .args(self.args)
-            .exec();
+            .args(self.args);
+        let err = exec(&mut list);
         Err(format!(
             "Cannot list ACP sessions. Check the directory and GladTerm installation. {err}"
         )
@@ -231,7 +230,7 @@ impl<'a> Launch<'a> {
         }
         if self.managed() {
             let (helper, reader, extra) = self.helper()?;
-            let launcher = bin.join(format!("gladterm-{helper}"));
+            let launcher = bin.join(program_name(&format!("gladterm-{helper}")));
             if !launcher.is_file() {
                 return Err(format!(
                     "Build gladterm-{helper} with cargo build --release --locked."
@@ -350,7 +349,7 @@ impl<'a> Launch<'a> {
         if let Some(instance) = instance {
             window.arg("--instance").arg(instance);
         }
-        let err = window.exec();
+        let err = hand_over(&mut window);
         Err(format!(
             "Cannot start {ui} ({err}). Check the client build and run ./gladterm attach {id}."
         )

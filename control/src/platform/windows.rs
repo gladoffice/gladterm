@@ -12,16 +12,19 @@ use std::{
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
         fs::{MetadataExt, OpenOptionsExt},
-        io::{AsRawHandle, AsRawSocket, FromRawHandle, OwnedHandle, RawSocket},
+        io::{AsRawHandle, AsRawSocket, FromRawHandle, OwnedHandle, OwnedSocket, RawSocket},
         process::CommandExt,
     },
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command, Stdio},
     ptr::{null, null_mut},
 };
 use windows_sys::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, LocalFree},
+        Foundation::{
+            ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE_FLAG_INHERIT, LocalFree,
+            SetHandleInformation,
+        },
         Networking::WinSock::{SIO_AF_UNIX_GETPEERPID, WSAIoctl},
         Security::{
             ACCESS_ALLOWED_ACE, ACL,
@@ -40,10 +43,13 @@ use windows_sys::{
             BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT,
             FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
             FILE_READ_ATTRIBUTES, FileAttributeTagInfo, GetFileInformationByHandle,
-            GetFileInformationByHandleEx,
+            GetFileInformationByHandleEx, GetShortPathNameW,
         },
         System::{
-            Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler},
+            Console::{
+                CTRL_BREAK_EVENT, CTRL_C_EVENT, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
+                STD_OUTPUT_HANDLE, SetConsoleCtrlHandler,
+            },
             Registry::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey,
                 RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
@@ -51,7 +57,10 @@ use windows_sys::{
             SystemServices::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
             },
-            Threading::{CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken},
+            Threading::{
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+                GetCurrentProcess, OpenProcessToken,
+            },
         },
     },
     core::BOOL,
@@ -311,6 +320,15 @@ fn only_ours(name: &[u16]) -> io::Result<bool> {
     Ok(true)
 }
 
+pub fn is_private(path: &Path) -> io::Result<bool> {
+    only_ours(&wide(path)?)
+}
+
+/// Whether this process has rights that the user's other programs lack.
+pub fn privileged() -> bool {
+    elevated()
+}
+
 /// The file whose lock protects changes in a directory.
 pub fn open_dir(path: &Path) -> io::Result<fs::File> {
     fs::File::options()
@@ -451,6 +469,12 @@ impl UnixListener {
     }
 }
 
+impl From<UnixListener> for OwnedSocket {
+    fn from(listener: UnixListener) -> Self {
+        listener.0.into()
+    }
+}
+
 impl AsRawSocket for UnixListener {
     fn as_raw_socket(&self) -> RawSocket {
         self.0.as_raw_socket()
@@ -577,13 +601,7 @@ fn held(lock: &Path) -> bool {
 pub fn connect_error(socket: &Path, error: io::Error) -> io::Error {
     match SocketFile::open(socket) {
         Err(e) if e.kind() == ErrorKind::NotFound => e,
-        Ok(file) if file.socket && error.kind() == ErrorKind::ConnectionRefused => {
-            if held(&lock_path(socket)) {
-                ErrorKind::WouldBlock.into()
-            } else {
-                error
-            }
-        }
+        Ok(file) if file.socket && held(&lock_path(socket)) => ErrorKind::WouldBlock.into(),
         _ => error,
     }
 }
@@ -613,6 +631,17 @@ pub fn peer_pid(socket: &impl AsRawSocket) -> io::Result<u32> {
 }
 
 // Programs
+
+/// The 8.3 name of an existing file, if its drive has them.
+pub fn short_path(path: &Path) -> Option<PathBuf> {
+    let path = wide(path).ok()?;
+    let mut short = [0u16; 1024];
+    // SAFETY: the system writes at most the given number of characters.
+    let len =
+        unsafe { GetShortPathNameW(path.as_ptr(), short.as_mut_ptr(), short.len() as u32) };
+    let short = short.get(..len as usize).filter(|short| !short.is_empty())?;
+    Some(OsString::from_wide(short).into())
+}
 
 /// The file name of a program in an installation.
 pub fn program_name(name: &str) -> String {
@@ -777,6 +806,38 @@ pub mod batch {
 /// Windows shows a console for a program that wants one. Prevent that.
 pub fn without_console(command: &mut Command) -> &mut Command {
     command.creation_flags(CREATE_NO_WINDOW)
+}
+
+/// Start a program without a console that outlives this one and its terminal.
+pub fn spawn_service(command: &mut Command) -> io::Result<Child> {
+    // Whoever reads our output must not wait for the end of the service.
+    for stream in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: a missing handle is only an error that does not matter.
+        unsafe { SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0) };
+    }
+    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    // The end of a job, such as that of an editor's terminal, ends all its
+    // programs. Not every job lets them leave.
+    command
+        .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
+        .spawn()
+        .or_else(|e| match e.kind() {
+            ErrorKind::PermissionDenied => command.creation_flags(flags).spawn(),
+            _ => Err(e),
+        })
+}
+
+/// Start the desktop and end this process, as Explorer does with programs that
+/// have windows. Returns only an error.
+pub fn hand_over(command: &mut Command) -> io::Error {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    match spawn_service(command) {
+        Ok(_) => std::process::exit(0),
+        Err(e) => e,
+    }
 }
 
 /// Let the program that this process started handle Ctrl+C.
@@ -1099,10 +1160,8 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::WouldBlock);
         drop((listener, mark, waiting));
         assert!(!lock_path(&path).exists());
-        assert_eq!(
-            crate::stream(&path).unwrap_err().kind(),
-            ErrorKind::ConnectionRefused
-        );
+        let error = crate::stream(&path).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ConnectionRefused, "{error}");
         remove_stale(&path).unwrap();
         assert!(!path.exists());
     }
@@ -1166,7 +1225,7 @@ mod tests {
     fn arguments_cannot_leave_a_batch_file() {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("a b.cmd");
-        fs::write(&script, "@echo [%~1] [%~2]\r\n").unwrap();
+        fs::write(&script, "@echo \"%~1\" \"%~2\"\r\n").unwrap();
         let run = |args: &[&str]| {
             let args: Vec<_> = args.iter().map(OsString::from).collect();
             let line = batch::line(&script, &args)?;
@@ -1176,8 +1235,8 @@ mod tests {
                 .output()?;
             io::Result::Ok(String::from_utf8(output.stdout).unwrap())
         };
-        assert_eq!(run(&["a&echo b", "c\\"]).unwrap(), "[a&echo b] [c\\\\]\r\n");
-        assert_eq!(run(&["^|>x", ""]).unwrap(), "[^|>x] []\r\n");
+        assert_eq!(run(&["a&echo b", "c\\"]).unwrap(), "\"a&echo b\" \"c\\\\\"\r\n");
+        assert_eq!(run(&["^|>x", ""]).unwrap(), "\"^|>x\" \"\"\r\n");
         for text in ["\"&calc", "%PATH%", "a\nb"] {
             assert_eq!(run(&[text]).unwrap_err().kind(), ErrorKind::InvalidInput);
         }

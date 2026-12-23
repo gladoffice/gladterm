@@ -1,6 +1,7 @@
 //! Project managed logs only when an overview is requested. Read the original
 //! file descriptor off the PTY reactor. A log record can never authorize input.
 use crate::{event_log::Batch, overview::State};
+use gladterm_control::file;
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -85,7 +86,7 @@ impl Reader {
 
     fn advance(&mut self) -> io::Result<()> {
         loop {
-            self.file.try_lock_shared()?;
+            file::try_lock_shared(&self.file)?;
             let batch = Batch::read_locked(&self.file, self.offset)?;
             if batch.start() != self.offset {
                 self.finish(State::Unknown);
@@ -370,7 +371,6 @@ mod tests {
 
     #[test]
     fn compacted_history_resumes_at_the_next_turn_or_from_a_checkpoint() {
-        use std::os::unix::fs::FileExt;
         let (tracker, mut file) = log();
         writeln!(file, r#"{{"event":"submitted"}}"#).unwrap();
         let line = format!(
@@ -386,7 +386,7 @@ mod tests {
         header.replace_range(9..29, &format!("{base:020}"));
         let submitted = "{\"event\":\"submitted\"}\n";
         let compacted = format!("{header}\n{submitted}");
-        file.write_all_at(compacted.as_bytes(), 0).unwrap();
+        gladterm_control::file::write_all_at(&file, compacted.as_bytes(), 0).unwrap();
         file.set_len(compacted.len() as u64).unwrap();
         assert_eq!(tracker.chat_events(after).unwrap().text, submitted);
         assert_eq!(tracker.chat_events(0).unwrap().text, compacted);

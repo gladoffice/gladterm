@@ -6,14 +6,18 @@ mod chunks;
 mod commands;
 #[path = "../shared/event_log.rs"]
 mod event_log;
+#[cfg(unix)]
 mod exit_watch;
 #[cfg(feature = "ghostty")]
 mod ghostty;
 #[path = "../shared/input.rs"]
 mod input;
+#[path = "../shared/local_socket.rs"]
+mod local_socket;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod pty;
 mod resume;
 mod rules;
 mod screen;
@@ -22,6 +26,8 @@ mod startup;
 #[path = "../shared/terminal.rs"]
 mod terminal;
 
+use gladterm_control::SocketFile;
+use local_socket::{UnixListener, UnixStream, peer_pid};
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
@@ -29,15 +35,13 @@ use session::Session;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    io::{self, Read},
-    os::unix::fs::MetadataExt,
+    io,
     path::PathBuf,
     rc::Rc,
     time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
-    net::{UnixListener, UnixStream},
     task::{JoinSet, LocalSet},
     time::timeout,
 };
@@ -466,11 +470,7 @@ impl Server {
                     if query.approved {
                         return Err(io::Error::other("Only a GladTerm window can approve."));
                     }
-                    query.pid = peer
-                        .peer_cred()?
-                        .pid()
-                        .and_then(|pid| pid.try_into().ok())
-                        .ok_or_else(|| io::Error::other("Cannot identify the calling process."))?;
+                    query.pid = peer_pid(peer)?;
                 }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
@@ -750,7 +750,7 @@ impl Server {
                 Ok(Request::Changes) => return self.follow_changes(r, w).await,
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
-                    let pid = r.get_ref().as_ref().peer_cred()?.pid();
+                    let pid = peer_pid(r.get_ref().as_ref()).ok();
                     let result = tokio::select! {
                         result = self.command(call, pid) => result,
                         // The caller has gone, so nobody waits for the result.
@@ -828,25 +828,36 @@ fn trim_heap() {
     unsafe { libc::malloc_trim(0) };
 }
 
+/// A request of the system to end this service.
+#[cfg(unix)]
+fn terminate() -> io::Result<tokio::signal::unix::Signal> {
+    use tokio::signal::unix::{SignalKind, signal};
+    signal(SignalKind::terminate())
+}
+
+/// Closing the console of `gladterm serve`. Ending the login needs no answer.
+#[cfg(windows)]
+fn terminate() -> io::Result<tokio::signal::windows::CtrlClose> {
+    tokio::signal::windows::ctrl_close()
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
-    let dir = std::fs::metadata(path.parent().unwrap())?;
-    if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {
+    if !gladterm_control::is_private(path.parent().unwrap())? {
         return Err(io::Error::other("use a private directory (mode 0700)"));
     }
     // A session number is only meaningful for one lifetime of the service.
-    let mut nonce = [0; 16];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
+    let nonce = gladterm_control::random()?;
     let listener = UnixListener::bind(&path)?;
     let _listening = gladterm_control::Listening::mark(&path)?;
-    let node = std::fs::symlink_metadata(&path)?;
+    let node = SocketFile::open(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
         socket: std::path::absolute(&path)?,
         engine,
         ..Default::default()
     });
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut terminate = terminate()?;
     let tasks = LocalSet::new();
     tasks
         .run_until(async {
@@ -865,7 +876,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                             Ok((stream, _)) => stream,
                             // A full descriptor table leaves the listener readable.
                             // Back off without stopping PTYs or established clients.
-                            Err(e) if matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)) => {
+                            Err(e) if local_socket::exhausted(&e) => {
                                 tokio::time::sleep(Duration::from_millis(100)).await;
                                 continue;
                             }
@@ -887,14 +898,10 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                 s.close();
             }
             // An unlinked socket may already have been replaced by another service.
-            match std::fs::symlink_metadata(&path) {
-                Ok(current) if (current.dev(), current.ino()) == (node.dev(), node.ino()) => {
-                    std::fs::remove_file(path)
-                }
-                Ok(_) => Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(e),
+            if node.is_at(&path) {
+                std::fs::remove_file(path)?;
             }
+            io::Result::Ok(())
         })
         .await?;
     // Only session tasks remain. Wait for the children to be reaped.

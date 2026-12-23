@@ -91,7 +91,7 @@ impl Conversation {
 pub fn plain_program(argv: &[String]) -> bool {
     argv.first().is_some_and(|name| {
         Path::new(name).is_absolute()
-            || !name.is_empty() && !name.starts_with(['-', '.']) && !name.contains('/')
+            || !name.is_empty() && !name.starts_with(['-', '.']) && !name.contains(std::path::is_separator)
     }) && argv.len() <= 256
         && argv.iter().map(String::len).sum::<usize>() <= 8192
         && !argv.iter().any(|arg| arg.contains(char::is_control))
@@ -124,7 +124,7 @@ mod tests {
             agent: agent.into(),
             id: id.into(),
             argv: vec![],
-            directory: "/tmp".into(),
+            directory: crate::native("/tmp").into(),
             launcher: true,
         }
     }
@@ -138,7 +138,7 @@ mod tests {
             program.valid()
         };
         assert!(valid(&["pi", "--session", "a b;$(c)", ""]));
-        assert!(valid(&["/opt/pi"]));
+        assert!(valid(&[&crate::native("/opt/pi")]));
         for bad in ["", "-c", "./pi", "bin/pi", "pi\n"] {
             assert!(!valid(&[bad]), "{bad:?}");
         }

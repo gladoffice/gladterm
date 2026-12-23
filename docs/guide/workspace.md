@@ -31,14 +31,14 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click **New pane** next to **+** to add **Files**, **Sessions** and **Git** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all three are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
+Click **New pane** next to **+** to add **Files**, **Sessions**, **Git** and **Inbox** as tabs in the left dock, with Files selected. GladTerm adds only the tools missing from this window. If all four are open, nothing changes. Files [follows the selected local session](#follow-a-terminal) when it opens this way.
 
 To choose the position yourself, hover over **+** for programs or **New pane** for tools.
 
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other [ACP agents](../acp-agents.md). In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**.
+2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other installed agents. For the [22 agents that GladTerm recognizes on screen](../agents.md#status-of-agents-without-events), a click starts the original program in a terminal. The others open in Chat over [ACP](../acp-agents.md). The tooltip shows which one and the command. Right-click an agent to choose **Open in Terminal** or **Open in Chat (ACP)**. Both keep the destination you picked. In the **New pane** menu, choose **Sessions**, **Files**, **Editor**, **Git** or [**Inbox**](#read-notifications).
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
+Choosing a destination alone starts nothing. Press **Esc** to cancel. To start an agent in a new tab with the keyboard, press **Ctrl+Shift+P** and type its name with `terminal` or `acp`. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. Inbox is the exception: a window has one, and choosing it again moves it. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
 New tabs, splits and program windows inherit the selected terminal’s workspace and current working directory. For example, run `cd src`, then press **Ctrl+Shift+T** to start a second shell in `src`. When a tool tab has focus, GladTerm can use the last open terminal on the window’s original host.
 
@@ -66,7 +66,7 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 ### Move work to another window
 
-Drag a pane header, a dock tab or the six-dot grip beside the PTY number. Two targets replace **+**, **New pane** and **Search** in the title bar. Drop on **New tab** to give the view its own tab in this window. Drop on **New window** to put it in a separate window that you can move to another monitor. Dragging a top-level tab to **New tab** moves the whole group to the end of the tab strip.
+Drag a pane header, a dock tab or the six-dot grip beside the PTY number. Two targets replace the buttons after the tabs in the title bar. Drop on **New tab** to give the view its own tab in this window. Drop on **New window** to put it in a separate window that you can move to another monitor. Dragging a top-level tab to **New tab** moves the whole group to the end of the tab strip.
 
 You can also drag directly between windows in the same process. The highlight shows where the view will land. Drop on the tab strip to insert a tab, on a pane edge to split, or on an empty workspace to fill it. Dropping a single view in the center stacks it with the target. A group of splits dropped in the center gets its own tab. Fixed docks accept individual tools, including tools from another dock. Windows started in separate processes cannot exchange views.
 
@@ -108,7 +108,7 @@ If a shortcut is in use by the editor or another view, click the terminal first.
 
 To keep a project visible as you switch between shells, start with a single terminal.
 
-1. Click **New pane**. Files opens on the left, followed by the Sessions and Git tabs.
+1. Click **New pane**. Files opens on the left, followed by the Sessions, Git and Inbox tabs.
 2. Open a text file. Drag the **Editor** header to the right edge of the **Files** pane and release when the right side is highlighted. The file tree and editor now share the left dock.
 3. Focus the terminal and press **Ctrl+Shift+T**. The dock stays in place. Drag its inner divider to give Editor more room.
 4. To put Editor below Files, drag the Editor header to the bottom edge of Files. To combine them as tabs, drop it in the center.
@@ -357,6 +357,8 @@ When you switch back to a document or Files detects a change in a watched folder
 
 For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
 
+Some invisible characters change the direction of text and can make code or a file name read differently from what it is. Files, Editor, previews, search results and Git show them as `⇄`, and the Arabic letter mark as `¤`. Arabic and Hebrew letters look as usual. Copying and saving keep the original characters. **Hex** shows their bytes.
+
 **Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
@@ -382,7 +384,7 @@ Use trusted projects. History and Worktree need local Git and an initial commit.
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** shows or hides **Inbox** in its own dock view.
 
 ### Filter and sort
 
@@ -420,9 +422,13 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 ### Read notifications
 
-Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. A yellow dot indicates new activity. Check each request against the live session before acting.
+Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it means unread alerts. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
 
-Monitoring starts when Sessions is visible or Inbox is open. The first snapshot establishes a starting point. Only later changes trigger alerts. Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Keep Inbox open to monitor in the background. Switching hosts rebuilds the list. Notifications stop when the application closes.
+Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. Check each request against the live session before acting.
+
+An alert appears when an agent completes a turn, fails, is interrupted, or waits for approval or an answer, and when a program exits. For agents whose [status comes from the screen](../agents.md#status-of-agents-without-events), only **Needs input** and **Ready** can appear. The end of an agent inside a shell that keeps running gives no alert.
+
+Each window collects alerts for the host of its current tab, even while Inbox is closed. It looks every two seconds while Sessions or Inbox is visible, otherwise every five seconds. Quick changes can collapse into one alert per session. When a window opens, a session that already waits for you appears as an alert. Earlier completions do not. A window retains up to 64 alerts per host. They are still there when you return to a tab of that host. A remote host is watched only while one of its tabs is current. Notifications stop when the application closes.
 
 ## Reattach and restore
 
@@ -473,7 +479,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions**, **Git** and **Inbox** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. For an agent that [reports how to resume it](../agents.md#programs-that-report-how-to-resume-them), it contains the reported command instead of the ID. It excludes drafts, terminal output, the arguments of other programs and plugin paths. Restoring a session never reruns its command.
 - If the service or computer restarted, panes with Claude Code, Codex and supported ACP agents [continue their conversations](../agents.md#continuing-after-a-restart). Each agent starts when you first show its tab. Other sessions cannot be restored.
 

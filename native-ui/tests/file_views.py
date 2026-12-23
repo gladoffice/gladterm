@@ -108,6 +108,30 @@ class FileViews(ProjectDesktop):
             wait("larger icons", lambda: saved().get("icon_size") == 96)
             click(370, 340)
 
+    def test_large_icons_of_a_theme_show_no_other_files(self):
+        head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+        green = '<path fill="#4caf50" d="M0 0h16v16H0z"/>'
+        red = Path.home() / "red.png"
+        Image.new("RGB", (16, 16), "red").save(red)
+        self.addCleanup(red.unlink)
+        theme = SETTINGS.parent / "icons/Linked.gladicons"
+        theme.parent.mkdir(parents=True, exist_ok=True)
+        theme.write_text(
+            "GladTerm file icons 1\nLinked\n"
+            "[files]\n\tfile\n[extensions]\n[folders]\n\tfolder\n[expanded]\n[icons]\n"
+            f'file\t{head}<image width="16" height="16" href="{red}"/></svg>\n'
+            f"folder\t{head}{green}</svg>\n"
+        )
+        self.addCleanup(theme.unlink)
+        SETTINGS.write_text('{"file_icons":"user:Linked"}')
+        area = (0, 165, 250, 500)
+        with self.project_window():
+            view(1)
+            wait("large folder", lambda: count((76, 175, 80), area) > 1000)
+            listed("no children", ["src", "file0.txt", "file5.txt", "file10.txt"])
+            self.assertEqual(count((255, 0, 0), area), 0)
+            click(370, 340)
+
     def test_columns_resize_move_and_scroll_with_their_titles(self):
         def drag(start, end):
             y = TITLES

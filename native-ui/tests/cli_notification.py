@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess as sp
 import sys
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ from queue import Empty, Queue
 from threading import Thread
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
-from flow import ROOT, capture, click, wait, x
+from flow import ROOT, capture, click, screen, visible_windows, wait, x
 from tools import BUS
 
 DESKTOP = HOME / "desktop"
@@ -58,6 +59,44 @@ def nothing_shown():
         raise AssertionError(SHOWN.get(timeout=1))
     except Empty:
         pass
+
+
+def inbox_of_another_window(cli):
+    """The button in the title bar finds the Inbox that was shown last."""
+
+    def found(window):
+        rows = cli.json("dock", "list", "--window", window)["views"]
+        return [row["visible"] for row in rows if row["name"] == "inbox"]
+
+    cli.json("dock", "show", "files")
+    assert found(cli.window) == [False], "Files covers Inbox"
+    second = cli.json("window", "new", "--window", cli.window)["window"]
+    child = wait(
+        "second window",
+        lambda: next((v for v in visible_windows(cli.wid) if v != cli.wid), None),
+    )
+    x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
+    wait(
+        "Inbox button",
+        lambda: screen().crop((358, 16, 379, 37)).getextrema()[1][1] > 110,
+    )
+    # Xvfb has no window manager. Look for the request to activate the window.
+    log = HOME / "requests"
+    with (
+        log.open("w") as out,
+        sp.Popen(
+            ["stdbuf", "-oL", "xev", "-root", "-event", "substructure"], stdout=out
+        ) as requests,
+    ):
+        try:
+            x("sleep", 0.5)
+            click(368, 26)
+            wait("Inbox in front", lambda: found(cli.window) == [True])
+            wanted = rf"ClientMessage .* window {int(cli.wid):#x},\n.*_NET_ACTIVE_WINDOW"
+            wait("window activated", lambda: re.search(wanted, log.read_text()))
+        finally:
+            requests.terminate()
+    assert found(second) == []
 
 
 def exercise(cli):
@@ -139,6 +178,29 @@ def exercise(cli):
     cli.text("cli", "activate-pane", "--pane-id", second)
     cli.text("notification", "clear")
 
+    # A question of an agent arrives without an open Inbox. No window shows it.
+    asking = cli.api.call(
+        "spawn",
+        argv=["/bin/bash", "--norc", "-i"],
+        events="claude",
+        cwd=str(HOME),
+        cols=80,
+        rows=24,
+    )["id"]
+    log = next(HOME.rglob("events-*/events.jsonl"))
+    question = {"event": "tool", "phase": "PermissionRequest"}
+    with log.open("a") as out:
+        for event in ({"event": "submitted"}, question | {"name": "AskUserQuestion"}):
+            print(json.dumps(event), file=out)
+
+    def asked():
+        return any(
+            (entry["session"], entry["status"]) == (asking, "approval")
+            for entry in inbox("--unread")
+        )
+
+    wait("alert without an open Inbox", asked)
+
     # A click in the Inbox selects the pane.
     cli.text("notification", "show", "Look here", "--pane", first, "--urgency", "low")
     x("key", "ctrl+shift+m")
@@ -147,6 +209,7 @@ def exercise(cli):
     capture("inbox-message")
     click(90, 150)
     wait("pane of the message", lambda: cli.active() == first)
+    inbox_of_another_window(cli)
 
 
 if __name__ == "__main__":

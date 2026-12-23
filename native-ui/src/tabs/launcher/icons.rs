@@ -1,12 +1,8 @@
 use crate::tabs::layout::Axis;
-use gladterm_control::Action;
 use gpui::{Div, div, prelude::*, px, rgb, svg};
 
-pub(super) fn program(cmd: Action, ink: u32) -> Div {
-    let image: &[u8] = match cmd {
-        Action::NewTab => include_bytes!("../../../../assets/terminal.svg"),
-        _ => return crate::icons::action_mark(cmd, 22.).unwrap(),
-    };
+pub(super) fn terminal(ink: u32) -> Div {
+    let image: &[u8] = include_bytes!("../../../../assets/terminal.svg");
     div()
         .size(px(22.))
         .child(svg().data(image).size_full().text_color(rgb(ink)))

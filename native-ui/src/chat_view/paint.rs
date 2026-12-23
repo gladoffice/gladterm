@@ -57,8 +57,12 @@ pub(super) fn fragment(
     spans: &[(Range<usize>, Ink)],
     selected: Range<usize>,
     light: bool,
+    code: bool,
 ) -> StyledText {
-    let part = text[range.clone()].to_owned();
+    let mut part = text[range.clone()].to_owned();
+    if code {
+        part = crate::views::mark_directions(&part).into_owned();
+    }
     if spans.is_empty() {
         return super::selected_text(part, selected, light);
     }

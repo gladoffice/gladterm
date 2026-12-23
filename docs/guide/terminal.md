@@ -52,7 +52,7 @@ Hover over the wrench at the right of the tabs, or click it, and point at **Scre
 
 Bind **Screenshot the whole view** (`screenshot.all`) in Keyboard shortcuts to save the current view directly.
 
-Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor, where the pencil below it lets you [crop and annotate it](workspace.md#edit-a-picture). Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
+Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor, where the pencil below it lets you [crop and annotate it](workspace.md#edit-a-picture). Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. Pictures of terminals, files and diffs are as sharp as their window: at a display scale of 200% they have twice the pixels in each direction. Above 160 million pixels GladTerm uses a smaller scale, down to 100%. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
 
 Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. Until then the notice reports that the session service is too old. **Select an area** works with any service.
 
@@ -63,7 +63,7 @@ Scrollback export needs the default Alacritty backend and a session service with
 - **Editor** saves the complete text, including unsaved edits and folded lines, with line numbers, Git marks and the current theme and font. Lines wrap as in the pane. With **Wrap lines** off, the picture grows up to 2,400 pixels of text and wraps only longer lines. If you select text, only the selected lines are saved, as whole lines.
 - **Git** saves the open diff, unified or side by side. A diff that the view shows only in part ends with a note.
 
-A picture holds up to 10,000 rows and 160 million pixels. For more, select fewer lines or open the diff of a single file. Hex views, archives, images, files over 64 MiB, the file tree, commit history and the Source Control list cannot be saved this way.
+A picture of a file or diff holds up to 10,000 rows and 160 million pixels. For more, select fewer lines or open the diff of a single file. Hex views, archives, images, files over 64 MiB, the file tree, commit history and the Source Control list cannot be saved this way.
 
 ### Join a long page with Scroll select
 

@@ -1,6 +1,7 @@
 //! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
+use super::terminal::{self, Tile};
 use crate::agents::{self, Agent};
-use gladterm_control::{Action, AgentPath, commands::Failure};
+use gladterm_control::{AgentPath, commands::Failure};
 
 pub(crate) struct Preset {
     pub program: &'static str,
@@ -44,19 +45,14 @@ pub fn reader(name: &str) -> anyhow::Result<String> {
     if known(name) {
         return Ok(format!("acp:{name}"));
     }
-    let Installed {
-        programs,
-        featured,
-        agents,
-        ..
-    } = installed();
-    let programs = programs.into_iter().filter_map(|program| match program {
-        Action::Claude => Some("claude".to_owned()),
-        Action::Codex => Some("codex".to_owned()),
-        _ => None,
-    });
-    let others = featured.into_iter().chain(agents).map(|agent| agent.id);
-    let names: Vec<_> = programs.chain(others).collect();
+    if terminal::known(name) {
+        return Ok(terminal::reader(name));
+    }
+    let names: Vec<_> = installed()
+        .tiles()
+        .flat_map(Tile::commands)
+        .map(|command| command.name)
+        .collect();
     let names = if names.is_empty() {
         "none".into()
     } else {
@@ -65,31 +61,43 @@ pub fn reader(name: &str) -> anyhow::Result<String> {
     Err(Failure::missing(format!("Unknown agent {name:?}. Installed: {names}.")).into())
 }
 
+/// The agent of an entry. A program and its ACP adapter are one agent.
+pub(super) fn family(id: &str) -> &str {
+    match id {
+        "claude-agent" | "claude-agent-acp" => "claude",
+        _ => id.strip_suffix("-acp").unwrap_or(id),
+    }
+}
+
 /// An agent's name and its place in the New menu. A program and its ACP adapter
 /// count as one agent. Agents missing from the menu come last, by name.
 pub fn place(id: &str) -> (usize, String) {
-    let custom = agents::place(id);
-    let id = id.strip_suffix("-acp").unwrap_or(id);
-    match id {
-        "claude" | "claude-agent" => return (0, "Claude Code".into()),
+    let family = family(id);
+    let custom = agents::place(id).or_else(|| agents::place(&format!("{family}-acp")));
+    match family {
+        "claude" => return (0, "Claude Code".into()),
         "codex" => return (1, "Codex".into()),
         _ => {}
     }
-    let matches = |p: &&Preset| p.program.strip_suffix("-acp").unwrap_or(p.program) == id;
-    let preset = AGENTS.iter().position(|p| matches(&p));
-    let rank = match id {
+    let preset = AGENTS
+        .iter()
+        .position(|p| self::family(p.program) == family);
+    let terminal = terminal::place(family);
+    let rank = match family {
         "agy" => 2,
         "opencode" => 3,
-        _ => match (&custom, preset) {
-            (Some((at, _)), _) => 4 + at,
-            (None, Some(at)) => usize::MAX / 2 + at,
-            (None, None) => usize::MAX,
+        _ => match (&custom, preset, terminal) {
+            (Some((at, _)), ..) => 4 + at,
+            (None, Some(at), _) => usize::MAX / 2 + at,
+            (None, None, Some((at, _))) => usize::MAX / 2 + AGENTS.len() + at,
+            (None, None, None) => usize::MAX,
         },
     };
     let name = custom
         .map(|(_, name)| name)
         .or_else(|| preset.map(|at| AGENTS[at].name.trim_end_matches(" ACP").into()))
-        .unwrap_or_else(|| id.into());
+        .or_else(|| terminal.map(|(_, name)| name.into()))
+        .unwrap_or_else(|| family.into());
     (rank, name)
 }
 
@@ -165,34 +173,29 @@ pub const AGENTS: &[Preset] = &[
 
 #[derive(Default)]
 pub(in crate::tabs) struct Installed {
-    pub programs: Vec<Action>,
-    pub featured: Vec<Agent>,
-    pub agents: Vec<Agent>,
+    /// The first row, after Terminal.
+    pub featured: Vec<Tile>,
+    pub agents: Vec<Tile>,
     pub error: Option<String>,
 }
 
-pub(in crate::tabs) fn installed() -> Installed {
-    discover(&AgentPath::detect())
+impl Installed {
+    pub fn tiles(&self) -> impl Iterator<Item = &Tile> {
+        self.featured.iter().chain(&self.agents)
+    }
 }
-fn discover(paths: &AgentPath) -> Installed {
+
+pub(in crate::tabs) fn installed() -> Installed {
     let error = agents::error();
-    let programs = [(Action::Claude, "claude"), (Action::Codex, "codex")]
-        .into_iter()
-        .filter_map(|(action, name)| paths.find(name).map(|_| action))
-        .collect();
-    let mut agents: Vec<_> = entries()
-        .into_iter()
-        .filter(|a| paths.find(&a.program).is_some())
-        .collect();
-    let featured = ["agy", "opencode"]
+    let mut agents = terminal::tiles(&AgentPath::detect(), entries());
+    let featured = ["claude", "codex", "agy", "opencode"]
         .into_iter()
         .filter_map(|id| {
-            let index = agents.iter().position(|a| a.id == id)?;
-            Some(agents.remove(index))
+            let first = |tile: &Tile| tile.terminal.unwrap_or(tile.id()) == id;
+            Some(agents.remove(agents.iter().position(first)?))
         })
         .collect();
     Installed {
-        programs,
         featured,
         agents,
         error,

@@ -79,6 +79,14 @@ impl AgentPath {
         }
     }
 
+    /// Look in this folder alone.
+    pub fn only(dir: &Path) -> Self {
+        Self {
+            dirs: vec![dir.to_owned()],
+            home: None,
+        }
+    }
+
     /// The same directories as a PATH value for programs started from here.
     pub fn joined(&self) -> Result<OsString, env::JoinPathsError> {
         env::join_paths(&self.dirs)

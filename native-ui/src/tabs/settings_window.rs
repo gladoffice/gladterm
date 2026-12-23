@@ -22,8 +22,7 @@ use crate::{
 use gladterm_control::Action as Cmd;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
-    Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div, prelude::*, px, rgb,
-    size,
+    Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use std::path::PathBuf;
 
@@ -116,6 +115,34 @@ impl Tabs {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn settings_from_menu(cx: &mut App) {
+        // A menu action can arrive while its window handles the key.
+        cx.defer(|cx| {
+            let active = cx.active_window().and_then(|w| w.downcast::<Self>());
+            let main = active.or_else(|| cx.windows().iter().find_map(|w| w.downcast::<Self>()));
+            if let Some(main) = main {
+                let _ = main.update(cx, |tabs, w, cx| tabs.open_settings(Cmd::Settings, w, cx));
+            }
+        });
+    }
+
+    /// Close every window by the rules of its close button.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn quit(cx: &mut App) {
+        cx.defer(|cx| {
+            for window in cx.windows() {
+                if let Some(main) = window.downcast::<Self>() {
+                    let _ = main.update(cx, |tabs, w, cx| {
+                        if tabs.should_close(w, cx) {
+                            w.remove_window();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     pub(crate) fn desktop_closed(cx: &mut App, id: gpui::WindowId) {
         let windows = cx.windows();
         let Some(next) = windows
@@ -185,13 +212,12 @@ impl Tabs {
                 return;
             }
             cx.open_window(
-                WindowOptions {
+                crate::platform::window::with_own_title_bar(WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: gladterm_control::app_id().ok().map(Into::into),
-                    window_decorations: Some(WindowDecorations::Client),
                     window_min_size: Some(size(px(680.), px(410.))),
                     ..Default::default()
-                },
+                }),
                 move |w, cx| {
                     cx.new(|cx| {
                         let mut s = SettingsWindow {
@@ -352,7 +378,7 @@ impl SettingsWindow {
                 .position(|p| p.id == self.page)
                 .unwrap();
             Some(CATALOG.pages[(at + if k.modifiers.shift { n - 1 } else { 1 }) % n].id)
-        } else if k.modifiers == Modifiers::control()
+        } else if k.modifiers == Modifiers::secondary_key(cx)
             && let [n @ b'0'..=b'9'] = k.key.as_bytes()
         {
             CATALOG

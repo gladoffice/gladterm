@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Questo tema ha solo colori scuri. La modalità chiara mantiene i colori attuali.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Questo tema ha solo colori chiari. La modalità scura mantiene i colori attuali.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Questo formato contiene una sola modalità colore. GladTerm esporta quella mostrata nelle Impostazioni.",
-  "GladTerm found no colors it can use in this file.": "GladTerm non ha trovato colori utilizzabili in questo file."
+  "GladTerm found no colors it can use in this file.": "GladTerm non ha trovato colori utilizzabili in questo file.",
+  "Hide GladTerm": "Nascondi GladTerm",
+  "Quit GladTerm": "Esci da GladTerm",
+  "Not available on macOS.": "Non disponibile su macOS."
 }

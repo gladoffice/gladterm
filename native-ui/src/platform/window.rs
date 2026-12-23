@@ -1,4 +1,35 @@
-use gpui::{App, MouseDownEvent, MouseMoveEvent, Pixels, Point, Size, Window, WindowBounds};
+use gpui::{
+    App, MouseDownEvent, MouseMoveEvent, Pixels, Point, Size, TitlebarOptions, Window,
+    WindowBounds, WindowDecorations, WindowOptions,
+};
+
+/// macOS draws its own window buttons on the left of our title bar, and its
+/// own border with the resize edges.
+pub const NATIVE_BUTTONS: bool = cfg!(target_os = "macos");
+/// The width that they need.
+pub const NATIVE_BUTTONS_WIDTH: Pixels = gpui::px(80.);
+
+/// Let the application draw the title bar.
+pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
+    if !NATIVE_BUTTONS {
+        return WindowOptions {
+            window_decorations: Some(WindowDecorations::Client),
+            ..options
+        };
+    }
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            appears_transparent: true,
+            traffic_light_position: Some(gpui::point(
+                gpui::px(14.),
+                gpui::px((crate::BAR - 14.) / 2.),
+            )),
+            ..Default::default()
+        }),
+        app_owns_titlebar_drag: true,
+        ..options
+    }
+}
 
 #[derive(Default)]
 pub enum TitleDrag {
@@ -14,7 +45,12 @@ impl TitleDrag {
             return;
         }
         w.prevent_default();
-        if event.click_count == 2 {
+        if NATIVE_BUTTONS && event.click_count == 2 {
+            // The user can choose what this does in the system settings.
+            w.titlebar_double_click();
+        } else if NATIVE_BUTTONS {
+            w.start_window_move();
+        } else if event.click_count == 2 {
             w.zoom_window();
         } else if w.is_maximized() {
             *self = Self::Pressed(event.position);

@@ -6,7 +6,7 @@ use crate::{
 };
 use std::{fs::File, io::ErrorKind};
 
-const INPUT: &str = "/proc/self/fd/0";
+const INPUT: &str = preview::STDIN;
 const MAX_PNG: usize = 16 * 1024 * 1024;
 
 enum Format {

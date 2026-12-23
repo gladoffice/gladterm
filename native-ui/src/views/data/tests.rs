@@ -39,11 +39,11 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
 #[test]
 fn listing_a_mount_point_records_the_inode_used_by_transfers() {
     let entries = load_dir(Path::new("/")).unwrap();
-    let proc = entries
+    let devices = entries
         .iter()
-        .find(|e| e.path == Path::new("/proc"))
+        .find(|e| e.path == Path::new("/dev"))
         .unwrap();
-    assert_eq!(proc.inode, fs::symlink_metadata("/proc").unwrap().ino());
+    assert_eq!(devices.inode, fs::symlink_metadata("/dev").unwrap().ino());
 }
 
 #[test]

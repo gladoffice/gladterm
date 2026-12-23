@@ -1,4 +1,4 @@
-//! Fontconfig spacing distinguishes fixed-pitch families without loading each face.
+//! Font traits or Fontconfig spacing distinguish fixed-pitch families without loading each face.
 use std::{collections::HashSet, process::Command, sync::LazyLock};
 
 const BUNDLED_EMOJI: &str = "Noto Color Emoji";
@@ -35,6 +35,20 @@ fn only_a_color_family_is_used_for_emoji() {
     assert_eq!(color_family(""), None);
 }
 
+#[cfg(target_os = "macos")]
+pub fn monospace() -> HashSet<String> {
+    use core_text::{font_collection::create_for_all_families, font_descriptor::*};
+    let fonts = create_for_all_families();
+    fonts
+        .get_descriptors()
+        .iter()
+        .flat_map(|list| list.iter())
+        .filter(|font| font.traits().symbolic_traits().is_monospace())
+        .map(|font| font.family_name())
+        .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn monospace() -> HashSet<String> {
     let Ok(result) = Command::new("fc-list")
         .args(["--format", "%{spacing}\\t%{family}\\n"])

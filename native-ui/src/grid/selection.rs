@@ -258,7 +258,7 @@ impl Client {
             let _ = this.update(cx, |_, cx| {
                 let item = ClipboardItem::new_string(copied.text);
                 if copied.primary {
-                    cx.write_to_primary(item);
+                    crate::platform::input::write_primary(item, cx);
                 } else {
                     cx.write_to_clipboard(item);
                 }
@@ -270,7 +270,7 @@ impl Client {
     fn publish_selection(&mut self, dest: Destination, text: String, cx: &mut Context<Self>) {
         let item = ClipboardItem::new_string(text);
         if matches!(dest, Destination::Primary) {
-            cx.write_to_primary(item);
+            crate::platform::input::write_primary(item, cx);
         } else {
             cx.write_to_clipboard(item);
             if matches!(dest, Destination::CopyAndClear) {

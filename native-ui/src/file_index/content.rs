@@ -289,7 +289,7 @@ fn create(
     let mut bits = [0; WIDTH];
     for entry in walk_excluding(
         &root,
-        directory_info(&root)?.stx_mnt_id,
+        directory_info(&root)?.mount,
         index.dir.canonicalize()?,
         &excluded,
     ) {

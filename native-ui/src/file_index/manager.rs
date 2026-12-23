@@ -5,7 +5,7 @@ use super::{Stats, cancelled_or_continue, content, files};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
-    fs::{self, File, TryLockError},
+    fs::{File, TryLockError},
     io,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
@@ -91,6 +91,7 @@ pub(crate) fn excluded() -> io::Result<Vec<PathBuf>> {
 
 // Advertise block-backed filesystems only. A bind of a subdirectory is not a
 // new disk. Btrfs mounts can have distinct, independently searchable subvolumes.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn disks(table: &str) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     let mut paths = Vec::new();
@@ -143,6 +144,25 @@ fn disks(table: &str) -> Vec<PathBuf> {
     paths
 }
 
+#[cfg(target_os = "macos")]
+fn local_disks() -> io::Result<Vec<PathBuf>> {
+    let mut paths: Vec<_> = files::mounts()?
+        .into_iter()
+        .filter(|mount| mount.local && mount.path.starts_with("/Volumes"))
+        .map(|mount| mount.path)
+        .collect();
+    // The startup disk keeps the system on a separate, read-only volume.
+    paths.push("/Users".into());
+    paths.sort_unstable();
+    Ok(paths)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn local_disks() -> io::Result<Vec<PathBuf>> {
+    let table = std::fs::read("/proc/self/mountinfo")?;
+    Ok(disks(&String::from_utf8_lossy(&table)))
+}
+
 pub(crate) fn load() -> io::Result<Catalog> {
     let rules = read(&directory()?)?;
     let entries = super::list()?
@@ -153,10 +173,9 @@ pub(crate) fn load() -> io::Result<Catalog> {
             stats,
         })
         .collect();
-    let table = fs::read("/proc/self/mountinfo")?;
     Ok(Catalog {
         entries,
-        disks: disks(&String::from_utf8_lossy(&table)),
+        disks: local_disks()?,
         excluded: rules.excluded,
         automatic: rules.automatic,
     })

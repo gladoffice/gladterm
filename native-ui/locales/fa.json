@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "این پوسته فقط رنگ‌های تیره دارد. حالت روشن رنگ‌های فعلی خود را نگه می‌دارد.",
   "This theme has only light colors. Dark mode keeps its current colors.": "این پوسته فقط رنگ‌های روشن دارد. حالت تیره رنگ‌های فعلی خود را نگه می‌دارد.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "این قالب فقط یک حالت رنگ را در خود جای می‌دهد. GladTerm حالتی را که در تنظیمات نشان داده می‌شود برون‌ریزی می‌کند.",
-  "GladTerm found no colors it can use in this file.": "GladTerm در این پرونده رنگ قابل استفاده‌ای پیدا نکرد."
+  "GladTerm found no colors it can use in this file.": "GladTerm در این پرونده رنگ قابل استفاده‌ای پیدا نکرد.",
+  "Hide GladTerm": "پنهان کردن GladTerm",
+  "Quit GladTerm": "خروج از GladTerm",
+  "Not available on macOS.": "در macOS در دسترس نیست."
 }

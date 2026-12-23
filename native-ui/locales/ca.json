@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Aquest tema només té colors foscos. El mode clar conserva els colors actuals.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Aquest tema només té colors clars. El mode fosc conserva els colors actuals.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Aquest format només admet un mode de color. GladTerm exporta el que es mostra a Configuració.",
-  "GladTerm found no colors it can use in this file.": "GladTerm no ha trobat en aquest fitxer cap color que pugui utilitzar."
+  "GladTerm found no colors it can use in this file.": "GladTerm no ha trobat en aquest fitxer cap color que pugui utilitzar.",
+  "Hide GladTerm": "Amaga GladTerm",
+  "Quit GladTerm": "Surt de GladTerm",
+  "Not available on macOS.": "No disponible a macOS."
 }

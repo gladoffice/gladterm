@@ -1,25 +1,18 @@
 //! Track an opened log by file identity. Notifications only wake the reader.
 //! Each batch and its revision refer to the same prefix of the file.
 use anyhow::{Context as _, Result, ensure};
-use async_io::Async;
-use futures_lite::io::AsyncReadExt;
-use inotify::{Inotify, WatchMask};
-use std::{
-    fs::File,
-    io::Read,
-    os::{
-        fd::{AsRawFd, OwnedFd},
-        unix::fs::MetadataExt,
-    },
-    path::Path,
-};
+use std::{fs::File, io::Read, os::unix::fs::MetadataExt, path::Path};
+
+#[cfg_attr(target_os = "macos", path = "log/kqueue.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "log/inotify.rs")]
+mod system;
 
 pub use crate::event_log::Revision;
 
 pub struct LogFile<'a> {
     path: &'a Path,
     file: File,
-    watcher: Async<File>,
+    watcher: system::Watcher,
     bytes: u64,
 }
 
@@ -28,14 +21,9 @@ impl<'a> LogFile<'a> {
         let file = super::files::open_no_follow(path)
             .context("Check the local event file and reopen Chat")?;
         ensure!(file.metadata()?.is_file(), "Use a regular JSONL file.");
-        let watch = Inotify::init()?;
-        // Bind to the opened inode before the initial read, even if a
+        // Bind to the opened file before the initial read, even if a
         // writer is already appending. The path must keep naming it.
-        watch.watches().add(
-            format!("/proc/self/fd/{}", file.as_raw_fd()),
-            WatchMask::MODIFY | WatchMask::ATTRIB | WatchMask::MOVE_SELF | WatchMask::DELETE_SELF,
-        )?;
-        let watcher = Async::new(File::from(OwnedFd::from(watch)))?;
+        let watcher = system::Watcher::new(&file)?;
         Ok(Self {
             path,
             file,
@@ -86,8 +74,6 @@ impl<'a> LogFile<'a> {
     }
 
     pub async fn changed(&mut self) -> Result<()> {
-        let mut notifications = [0u8; 4096];
-        self.watcher.read(&mut notifications).await?;
-        Ok(())
+        Ok(self.watcher.changed().await?)
     }
 }

@@ -1,12 +1,10 @@
+use super::system;
 use std::{
     ffi::OsString,
     fs::{self, File, Metadata},
     io::{self, Read},
-    os::{
-        fd::AsRawFd,
-        unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, symlink},
-    },
-    path::{Path, PathBuf},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, symlink},
+    path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -26,11 +24,8 @@ pub fn copy_into(
         .prefix(".gladterm-copy-")
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(destination.parent().unwrap())?;
-    let directory = File::options()
-        .read(true)
-        .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(staging.path())?;
-    let inside = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+    let directory = system::pin_entry(staging.path())?;
+    let inside = system::pinned_path(&directory)?;
     // Find out before a long copy whether this filesystem can publish it.
     let probe = inside.join("probe");
     if source.symlink_metadata()?.is_dir() {
@@ -77,17 +72,12 @@ fn copy_entry(
     changed: &mut Option<OsString>,
 ) -> io::Result<()> {
     check(canceled)?;
-    // O_PATH pins the entry without opening a device or waiting on a FIFO.
-    // Read through the pinned descriptor even if the source name is replaced.
-    let entry = File::options()
-        .read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
-        .open(source)?;
+    // Read through the pinned entry even if the source name is replaced.
+    let entry = system::pin_entry(source)?;
     let metadata = entry.metadata()?;
-    let pinned = PathBuf::from(format!("/proc/self/fd/{}", entry.as_raw_fd()));
     let mode = metadata.permissions().mode() & 0o777;
     if metadata.is_file() {
-        let mut input = File::open(pinned)?;
+        let mut input = super::reopen(&entry)?;
         let before = input.metadata()?;
         let mut output = File::options()
             .write(true)
@@ -104,7 +94,7 @@ fn copy_entry(
         fs::DirBuilder::new()
             .mode(mode | 0o700)
             .create(destination)?;
-        for child in fs::read_dir(pinned)? {
+        for child in fs::read_dir(system::pinned_path(&entry)?)? {
             let child = child?;
             let target = destination.join(child.file_name());
             copy_entry(&child.path(), &target, canceled, changed)?;

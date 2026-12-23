@@ -129,7 +129,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let k = &e.keystroke;
+        let k = &*crate::platform::input::terminal_key(&e.keystroke, cx);
         // Keep explicit shortcuts ahead of these aliases and let the PTY
         // negotiate Ctrl+C normally when there is no selection.
         if k.modifiers == Modifiers::control() {
@@ -147,7 +147,7 @@ impl Client {
                 return;
             }
         }
-        if k.modifiers.control
+        if k.modifiers.secondary(cx)
             && k.modifiers.shift
             && !k.modifiers.alt
             && !self.frame.mode("alt")

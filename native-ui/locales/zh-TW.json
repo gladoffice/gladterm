@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "這個主題只有深色配色，淺色模式會保留現有顏色。",
   "This theme has only light colors. Dark mode keeps its current colors.": "這個主題只有淺色配色，深色模式會保留現有顏色。",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "這種格式只能儲存一種顏色模式，GladTerm會匯出設定中當前顯示的那一種。",
-  "GladTerm found no colors it can use in this file.": "GladTerm在這個檔案中找不到可用的顏色。"
+  "GladTerm found no colors it can use in this file.": "GladTerm在這個檔案中找不到可用的顏色。",
+  "Hide GladTerm": "隱藏GladTerm",
+  "Quit GladTerm": "退出GladTerm",
+  "Not available on macOS.": "在macOS上不可用。"
 }

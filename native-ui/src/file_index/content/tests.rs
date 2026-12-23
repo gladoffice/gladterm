@@ -93,6 +93,7 @@ fn cancelled_rebuild_keeps_the_index_and_corruption_disables_exclusions() {
 
 #[test]
 fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
+    #[cfg(target_os = "linux")]
     use inotify::{Inotify, WatchMask};
     let temp = tempfile::tempdir().unwrap();
     let index = snapshot(temp.path());
@@ -109,7 +110,9 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
         [(index.root.clone(), true, stats)]
     );
     let id = index.path().metadata().unwrap().ino();
+    #[cfg(target_os = "linux")]
     let mut watch = Inotify::init().unwrap();
+    #[cfg(target_os = "linux")]
     watch.watches().add(&unchanged, WatchMask::OPEN).unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap(), stats);
     assert_eq!(index.path().metadata().unwrap().ino(), id);
@@ -120,6 +123,7 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
     fs::write(&added, "new").unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
     assert_ne!(index.path().metadata().unwrap().ino(), id);
+    #[cfg(target_os = "linux")]
     assert!(
         matches!(watch.read_events(&mut [0;1024]),Err(error) if error.kind()==io::ErrorKind::WouldBlock)
     );

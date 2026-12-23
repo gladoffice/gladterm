@@ -4,7 +4,8 @@ use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header
 use crate::{
     BAR, Handoff,
     context_menu::Actions,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
+    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
     theme::{Color, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
@@ -107,7 +108,7 @@ pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     let text = text.into();
-    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+    move |_, cx| cx.new(|_| Tip(shortcut(&text).to_owned().into())).into()
 }
 
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
@@ -1082,11 +1083,22 @@ pub(super) fn window_edges(window: &Window, cx: &gpui::App) -> Vec<Div> {
 }
 
 pub(super) fn window_buttons(
-    bar: Div,
+    content: Div,
     window: &Window,
     cx: &gpui::App,
     close: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> Stateful<Div> {
+    let bar = |bar: Div| {
+        bar.id("titlebar")
+            .role(Role::TitleBar)
+            .aria_label("GladTerm")
+    };
+    if NATIVE_BUTTONS {
+        // They move out of the way in full screen.
+        return bar(content
+            .pr(px(8.))
+            .when(!window.is_fullscreen(), |bar| bar.pl(NATIVE_BUTTONS_WIDTH)));
+    }
     let theme = Theme::get(cx);
     let strip = theme.toolbar;
     let hover = strip.mix(theme.accent, 17);
@@ -1108,7 +1120,7 @@ pub(super) fn window_buttons(
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(icon)
     };
-    bar.child(
+    bar(content.child(
         div()
             .flex_none()
             .flex()
@@ -1137,8 +1149,5 @@ pub(super) fn window_buttons(
                 .on_click(|_, w, _| w.zoom_window()),
             )
             .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
-    )
-    .id("titlebar")
-    .role(Role::TitleBar)
-    .aria_label("GladTerm")
+    ))
 }

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tento motiv má jen tmavé barvy. Světlý režim si ponechá stávající barvy.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tento motiv má jen světlé barvy. Tmavý režim si ponechá stávající barvy.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Tento formát pojme jen jeden režim barev. GladTerm exportuje ten, který je zobrazen v Nastavení.",
-  "GladTerm found no colors it can use in this file.": "GladTerm v tomto souboru nenašel žádné použitelné barvy."
+  "GladTerm found no colors it can use in this file.": "GladTerm v tomto souboru nenašel žádné použitelné barvy.",
+  "Hide GladTerm": "Skrýt GladTerm",
+  "Quit GladTerm": "Ukončit GladTerm",
+  "Not available on macOS.": "V systému macOS není k dispozici."
 }

@@ -199,6 +199,9 @@ impl Tabs {
 
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
+        if let Some(reason) = crate::platform::unsupported(cmd) {
+            return Some(reason);
+        }
         match cmd {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize

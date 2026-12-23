@@ -6,7 +6,7 @@ use std::{
     env,
     fmt::{Display, Write},
     sync::{
-        LazyLock,
+        LazyLock, Mutex,
         atomic::{AtomicU8, Ordering},
     },
 };
@@ -155,6 +155,7 @@ pub(crate) fn system_locale() -> &'static str {
         ["LC_ALL", "LC_MESSAGES", "LANG"]
             .into_iter()
             .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
+            .or_else(crate::platform::input::language)
             .unwrap_or_default()
     });
     &LOCALE
@@ -165,10 +166,53 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    Language::ALL[CURRENT.load(Ordering::Relaxed) as usize]
+    let text = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize]
         .catalog()
         .and_then(|d| d.get(key))
-        .map_or(key, String::as_str)
+        .map_or(key, String::as_str);
+    if cfg!(target_os = "macos") {
+        command_key(text)
+    } else {
+        text
+    }
+}
+
+/// Name the keys of a shortcut the way this system does.
+pub fn shortcut(keys: &str) -> &str {
+    if cfg!(target_os = "macos") {
+        command_key(keys)
+    } else {
+        keys
+    }
+}
+
+// Catalogs name Ctrl, but on macOS the Command key has its role. Ctrl+Tab
+// stays. So do sentences about Ctrl+C and Ctrl+V, which describe the terminal.
+fn command_key(text: &str) -> &str {
+    static RENAMED: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Mutex::default);
+    if !(text.contains("Ctrl") || text.contains("Strg")) {
+        return text;
+    }
+    let mut renamed = RENAMED.lock().unwrap();
+    if let Some(known) = renamed.get(text) {
+        return known;
+    }
+    let mut parts = text.replace("Strg", "Ctrl");
+    let mut from = 0;
+    while let Some(at) = parts[from..].find("Ctrl").map(|at| from + at) {
+        let after = &parts[at + 4..];
+        let program = ["+C", "+V"]
+            .iter()
+            .any(|key| after.strip_prefix(key).is_some_and(|rest| !rest.is_empty()));
+        if !program && !after.starts_with("+Tab") {
+            parts.replace_range(at..at + 4, "Cmd");
+        }
+        from = at + 3;
+    }
+    // The catalogs hold a few dozen of these texts, each kept once.
+    let name: &'static str = parts.leak();
+    renamed.insert(text.to_owned(), name);
+    name
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -183,6 +227,20 @@ pub fn msg(key: &str, args: &[&dyn Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_name_the_command_key_except_where_macos_uses_control() {
+        for (text, expected) in [
+            ("Ctrl+C", "Cmd+C"),
+            ("Ctrl+Shift+C", "Cmd+Shift+C"),
+            ("Use Ctrl or Alt with a key.", "Use Cmd or Alt with a key."),
+            ("Mit Strg+Klick", "Mit Cmd+Klick"),
+            ("Ctrl+Tab   Switch", "Ctrl+Tab   Switch"),
+            ("Ctrl+Shift+V, Ctrl+V pastes", "Cmd+Shift+V, Ctrl+V pastes"),
+        ] {
+            assert_eq!(command_key(text), expected);
+        }
+    }
     use regex::Regex;
     #[test]
     fn locales_follow_system_scripts_and_regions() {

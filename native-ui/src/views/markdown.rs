@@ -456,10 +456,10 @@ impl Preview {
         let key = &event.keystroke;
         let page = self.list.viewport_bounds().size.height * 0.9;
         let modifiers = key.modifiers;
-        if modifiers.alt || modifiers.platform {
+        if modifiers.alt || modifiers.platform && !modifiers.secondary(cx) {
             return;
         }
-        match (modifiers.control, key.key.as_str()) {
+        match (modifiers.secondary(cx), key.key.as_str()) {
             (false, "up") => self.list.scroll_by(-ROW),
             (false, "down") => self.list.scroll_by(ROW),
             (false, "pageup") => self.list.scroll_by(-page),
@@ -781,7 +781,7 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.keystroke.modifiers != gpui::Modifiers::control() {
+        if event.keystroke.modifiers != gpui::Modifiers::secondary_key(cx) {
             return;
         }
         match event.keystroke.key.as_str() {

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "このテーマには暗い配色しかありません。ライトモードは現在の色のままになります。",
   "This theme has only light colors. Dark mode keeps its current colors.": "このテーマには明るい配色しかありません。ダークモードは現在の色のままになります。",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "この形式で保存できるカラーモードは1つだけです。GladTermは設定に表示中のモードをエクスポートします。",
-  "GladTerm found no colors it can use in this file.": "GladTermはこのファイル内に使用できる色を見つけられませんでした。"
+  "GladTerm found no colors it can use in this file.": "GladTermはこのファイル内に使用できる色を見つけられませんでした。",
+  "Hide GladTerm": "GladTermを隠す",
+  "Quit GladTerm": "GladTermを終了",
+  "Not available on macOS.": "macOSでは利用できません。"
 }

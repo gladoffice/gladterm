@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Dit thema heeft alleen donkere kleuren. De lichte modus behoudt de huidige kleuren.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Dit thema heeft alleen lichte kleuren. De donkere modus behoudt de huidige kleuren.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Deze indeling bevat maar één kleurmodus. GladTerm exporteert de modus die in Instellingen wordt getoond.",
-  "GladTerm found no colors it can use in this file.": "GladTerm heeft in dit bestand geen bruikbare kleuren gevonden."
+  "GladTerm found no colors it can use in this file.": "GladTerm heeft in dit bestand geen bruikbare kleuren gevonden.",
+  "Hide GladTerm": "Verberg GladTerm",
+  "Quit GladTerm": "Stop GladTerm",
+  "Not available on macOS.": "Niet beschikbaar op macOS."
 }

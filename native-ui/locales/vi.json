@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Giao diện này chỉ có màu tối. Chế độ sáng giữ nguyên màu hiện tại.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Giao diện này chỉ có màu sáng. Chế độ tối giữ nguyên màu hiện tại.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Định dạng này chỉ chứa được một chế độ màu. GladTerm xuất chế độ đang hiển thị trong Cài đặt.",
-  "GladTerm found no colors it can use in this file.": "GladTerm không tìm thấy màu nào dùng được trong tệp này."
+  "GladTerm found no colors it can use in this file.": "GladTerm không tìm thấy màu nào dùng được trong tệp này.",
+  "Hide GladTerm": "Ẩn GladTerm",
+  "Quit GladTerm": "Thoát GladTerm",
+  "Not available on macOS.": "Không khả dụng trên macOS."
 }

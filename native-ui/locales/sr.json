@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Ова тема има само тамне боје. Светли режим задржава тренутне боје.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Ова тема има само светле боје. Тамни режим задржава тренутне боје.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Овај формат садржи само један режим боја. GladTerm извози онај приказан у Подешавањима.",
-  "GladTerm found no colors it can use in this file.": "GladTerm није пронашао у овој датотеци боје које може да употреби."
+  "GladTerm found no colors it can use in this file.": "GladTerm није пронашао у овој датотеци боје које може да употреби.",
+  "Hide GladTerm": "Сакриј GladTerm",
+  "Quit GladTerm": "Затвори GladTerm",
+  "Not available on macOS.": "Није доступно на macOS-у."
 }

@@ -158,7 +158,7 @@ class SharedEditor(ProjectDesktop):
                 "last view saved the shared text",
                 lambda: self.source.read_text() == "only one prompt",
             )
-            wait("empty document", lambda: not text_at((650, 140, 815, 164)))
+            wait("empty document", lambda: not text_at((625, 140, 815, 164)))
             click(380, 380)
 
     def test_new_document_asks_for_a_path_and_before_discard(self):
@@ -177,7 +177,7 @@ class SharedEditor(ProjectDesktop):
             keys("Return")
             wait("saved", lambda: path.exists() and path.read_text() == "first")
             title(wid, f"Session {self.sid}")
-            wait("empty document", lambda: not text_at((650, 140, 815, 164)))
+            wait("empty document", lambda: not text_at((625, 140, 815, 164)))
             paste("second")
             check_draft("second")
             self.open_source()  # The edited document stays in its own tab.
@@ -186,7 +186,6 @@ class SharedEditor(ProjectDesktop):
             keys("Left", "Return")
             title(wid, "Close window")
             keys("Escape")
-            click(616, 68)
             check_draft("second")
             keys("ctrl+a", "BackSpace")
             click(380, 380)

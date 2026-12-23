@@ -1,4 +1,7 @@
 //! Process ownership and byte streams for the native desktop client.
+#[cfg_attr(target_os = "macos", path = "process/macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "process/linux.rs")]
+mod system;
 use async_io::{Async, Timer};
 use futures_lite::{
     future,
@@ -9,31 +12,15 @@ use std::time::{Duration, Instant};
 use std::{
     cell::RefCell,
     io,
-    os::unix::process::CommandExt,
-    process::{self, Child, Command},
+    process::{self, Child},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
 };
 
-/// Stop the child if its spawning thread exits.
-pub(super) fn kill_with_parent(cmd: &mut Command) {
-    let parent = process::id();
-    // SAFETY: only async-signal-safe syscalls run after fork. The parent
-    // may have exited before the kernel installed the death signal.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            if libc::getppid() as u32 != parent {
-                return Err(io::Error::from_raw_os_error(libc::ESRCH));
-            }
-            Ok(())
-        });
-    }
-}
+pub use system::{STDIN, working_directory};
+pub(super) use system::{kill_with_parent, limit_memory, started_at};
 
 pub const NULL_DEVICE: &str = "/dev/null";
 
@@ -102,6 +89,17 @@ pub fn output(
     err: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<process::ExitStatus> {
+    output_within(child, out, err, limit, u64::MAX)
+}
+
+pub(super) fn output_within(
+    child: &mut Child,
+    out: &mut Vec<u8>,
+    err: &mut Vec<u8>,
+    limit: usize,
+    memory: u64,
+) -> io::Result<process::ExitStatus> {
+    let pid = child.id();
     let canceled = CANCELED.with_borrow(Clone::clone);
     // Drain both pipes concurrently. On the output limit stop and reap the child.
     let result = async_io::block_on(future::or(
@@ -127,6 +125,9 @@ pub fn output(
                 {
                     return Err(io::Error::from(io::ErrorKind::Interrupted));
                 }
+                if system::exceeds_memory(pid, memory) {
+                    return Err(io::ErrorKind::OutOfMemory.into());
+                }
                 Timer::after(Duration::from_millis(50)).await;
             }
             Err(io::Error::from(io::ErrorKind::TimedOut))
@@ -139,23 +140,15 @@ pub fn output(
     result
 }
 
-pub fn working_directory(group: u32) -> io::Result<std::path::PathBuf> {
-    std::fs::read_link(format!("/proc/{group}/cwd"))
-}
-
 // interactive_shell sets this only when it installs GladTerm's startup
 // scripts. They unset it so a nested shell doesn't inherit the marker.
 pub fn gladterm_shell(group: u32) -> bool {
-    std::fs::read(format!("/proc/{group}/environ")).is_ok_and(|env| {
-        env.split(|b| *b == 0)
-            .any(|entry| entry == b"GLADTERM_FOLDER_WIDGET=1")
-    })
+    system::has_environment(group, b"GLADTERM_FOLDER_WIDGET=1")
 }
 
 // npm, Python and shell launchers can keep the interpreter as the group
 // leader. Take only the script basename. Never forward arguments to the UI.
 pub fn launcher_name(group: u32, program: String) -> String {
-    use std::io::{BufRead, Read};
     let interpreted = matches!(
         program.as_str(),
         "node" | "nodejs" | "bun" | "deno" | "sh" | "dash" | "bash" | "zsh" | "ruby" | "env"
@@ -164,9 +157,9 @@ pub fn launcher_name(group: u32, program: String) -> String {
         return program;
     }
     let launcher = || {
-        let file = std::fs::File::open(format!("/proc/{group}/cmdline")).ok()?;
-        let mut args = std::io::BufReader::new(file.take(8192)).split(0);
-        let arg = args.nth(usize::from(interpreted))?.ok()?;
+        let arg = system::arguments(group)?
+            .into_iter()
+            .nth(usize::from(interpreted))?;
         let path = std::path::Path::new(std::str::from_utf8(&arg).ok()?);
         let name = path.file_name()?.to_str()?;
         if interpreted {

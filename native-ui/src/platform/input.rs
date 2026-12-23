@@ -1,7 +1,7 @@
 //! Resolve the compositor and IME once when attaching a pane. A pending
 //! candidate may be invisible to GPUI even when there is no marked text.
-use gpui::App;
-use std::env;
+use gpui::{App, ClipboardItem, Keystroke};
+use std::{borrow::Cow, env};
 
 #[derive(Clone, Copy)]
 pub enum InputMethod {
@@ -82,8 +82,15 @@ impl Probe {
     }
 }
 
+// GPUI sees every composition on macOS, so detect never asks for a probe.
+#[cfg(target_os = "macos")]
+async fn input_ready(_: Probe) -> std::io::Result<bool> {
+    Ok(true)
+}
+
 // Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
 // cannot identify a focused context. Never start a service to ask.
+#[cfg(not(target_os = "macos"))]
 async fn input_ready(probe: Probe) -> zbus::Result<bool> {
     use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
     let bus = zbus::Connection::session().await?;
@@ -140,9 +147,99 @@ async fn input_ready(probe: Probe) -> zbus::Result<bool> {
         == Some("True"))
 }
 
+/// The first language in the system settings. Applications opened from the
+/// Finder have no locale in their environment.
+#[cfg(target_os = "macos")]
+pub fn language() -> Option<String> {
+    let languages = objc2_foundation::NSLocale::preferredLanguages();
+    Some(languages.firstObject()?.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn language() -> Option<String> {
+    None
+}
+
+/// Repeat a held letter, as terminals do, instead of offering its accents.
+/// Someone who set this for GladTerm in the system defaults keeps that value.
+#[cfg(target_os = "macos")]
+pub fn repeat_held_keys() {
+    use objc2_foundation::{NSDictionary, NSNumber, NSUserDefaults, ns_string};
+    let defaults = NSDictionary::from_slices(
+        &[ns_string!("ApplePressAndHoldEnabled")],
+        &[NSNumber::new_bool(false).as_ref()],
+    );
+    // SAFETY: the dictionary maps a string to a number, both property lists.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+}
+
+/// The key that a terminal program should receive. On macOS the Option key types
+/// more characters, such as brackets on a German keyboard. Only the plain US
+/// layouts can do without them, so Option acts as Alt there.
+pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
+    if cfg!(target_os = "macos") && key.modifiers.alt {
+        option_key(key, cx.keyboard_layout().id())
+    } else {
+        Cow::Borrowed(key)
+    }
+}
+
+fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
+    let mut letters = key.key.chars();
+    let (Some(letter), None) = (letters.next(), letters.next()) else {
+        return Cow::Borrowed(key);
+    };
+    let mut key = key.clone();
+    if matches!(layout, "com.apple.keylayout.US" | "com.apple.keylayout.ABC") {
+        key.key_char = Some(if key.modifiers.shift {
+            letter.to_uppercase().collect()
+        } else {
+            letter.to_string()
+        });
+    } else if !key.modifiers.control && !key.modifiers.platform {
+        key.modifiers.alt = false;
+    }
+    Cow::Owned(key)
+}
+
+/// The primary selection holds the last selected text. macOS has none.
+pub fn read_primary(cx: &App) -> Option<ClipboardItem> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        None
+    }
+    #[cfg(not(target_os = "macos"))]
+    cx.read_from_primary()
+}
+
+pub fn write_primary(item: ClipboardItem, cx: &App) {
+    #[cfg(target_os = "macos")]
+    let _ = (item, cx);
+    #[cfg(not(target_os = "macos"))]
+    cx.write_to_primary(item);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn option_is_alt_only_where_it_types_nothing_needed() {
+        let typed = |key: &'static str, text: &str| Keystroke {
+            key_char: Some(text.into()),
+            ..Keystroke::parse(key).unwrap()
+        };
+        let us = option_key(&typed("alt-shift-b", "ı"), "com.apple.keylayout.US").into_owned();
+        assert!(us.modifiers.alt);
+        assert_eq!(us.key_char.as_deref(), Some("B"));
+        let bracket = typed("alt-5", "[");
+        let german = option_key(&bracket, "com.apple.keylayout.German").into_owned();
+        assert!(!german.modifiers.alt);
+        assert_eq!(german.key_char.as_deref(), Some("["));
+        let enter = typed("alt-enter", "\n");
+        assert_eq!(*option_key(&enter, "com.apple.keylayout.German"), enter);
+    }
 
     #[test]
     fn only_a_shortcut_can_use_observed_inline_preedit() {

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Šai tēmai ir tikai tumšas krāsas. Gaišais režīms saglabā pašreizējās krāsas.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Šai tēmai ir tikai gaišas krāsas. Tumšais režīms saglabā pašreizējās krāsas.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Šajā formātā var būt tikai viens krāsu režīms. GladTerm eksportē to, kas parādīts iestatījumos.",
-  "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas."
+  "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas.",
+  "Hide GladTerm": "Paslēpt GladTerm",
+  "Quit GladTerm": "Iziet no GladTerm",
+  "Not available on macOS.": "Nav pieejams operētājsistēmā macOS."
 }

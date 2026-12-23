@@ -26,8 +26,12 @@ pub(super) fn supports(mime: &str) -> bool {
 }
 
 pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
-    let is_tar = tar(mime);
-    let output = if is_tar {
+    // The tar of macOS also reads the other formats.
+    let is_tar = cfg!(target_os = "macos") || tar(mime);
+    let output = if cfg!(target_os = "macos") {
+        let args = ["--numeric-owner", "-tvf", "-"];
+        preview::run(file, "/usr/bin/tar", &args, MAX_OUTPUT)
+    } else if is_tar {
         // GNU tar recognizes the compression stream when given a seekable filename.
         preview::run(
             file,
@@ -36,12 +40,12 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
                 "--numeric-owner",
                 "--quoting-style=escape",
                 "-tvf",
-                "/proc/self/fd/0",
+                preview::STDIN,
             ],
             MAX_OUTPUT,
         )
     } else {
-        let args = ["l", "-ba", "-slt", "-sccUTF-8", "/proc/self/fd/0"];
+        let args = ["l", "-ba", "-slt", "-sccUTF-8", preview::STDIN];
         match preview::run(file, "7z", &args, MAX_OUTPUT) {
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 preview::run(file, "7zz", &args, MAX_OUTPUT)
@@ -50,7 +54,7 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
         }
     };
     let failed = || {
-        if is_tar {
+        if tar(mime) {
             tr("Could not list this file as a tar archive. Try opening it in an archive manager.")
         } else {
             tr(
@@ -79,7 +83,9 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
             clipped = true;
             break;
         }
-        let mut row = if is_tar {
+        let mut row = if cfg!(target_os = "macos") {
+            bsd_tar_row(record)
+        } else if is_tar {
             tar_row(record)
         } else {
             seven_zip_row(record)
@@ -127,6 +133,27 @@ fn tar_row(line: &str) -> Option<String> {
     Some(row(size, name.strip_prefix(' ')?))
 }
 
+/// The tar of macOS prints rows like ls.
+fn bsd_tar_row(line: &str) -> Option<String> {
+    // Mode, links, numeric owner and group, size, month, day, time or year, then the name.
+    let mut rest = line;
+    let mut size = "";
+    for i in 0..8 {
+        let (field, next) = rest.trim_start().split_once(' ')?;
+        if i == 4 {
+            size = field;
+        }
+        rest = next;
+    }
+    // Device entries have no data and list "major,minor" in the size column.
+    let size = if line.starts_with(['b', 'c']) {
+        0
+    } else {
+        size.parse().ok()?
+    };
+    Some(row(size, rest))
+}
+
 fn seven_zip_row(record: &str) -> Option<String> {
     let mut lines = record.lines();
     let name = lines.next()?.strip_prefix("Path = ")?;
@@ -167,6 +194,27 @@ mod tests {
     }
 
     #[test]
+    fn rows_of_the_macos_tar_keep_spaces_in_names() {
+        for (line, expected) in [
+            (
+                "-rw-r--r--  0 501    20         13 Nov 14 23:13  a  b",
+                "          13 B   a  b",
+            ),
+            (
+                "drwxr-xr-x  0 0      0           0 Nov  4  2023 folder/",
+                "           0 B  folder/",
+            ),
+            (
+                "crw-r--r--  0 0      0         8,13 Nov 14 23:13 null",
+                "           0 B  null",
+            ),
+        ] {
+            assert_eq!(bsd_tar_row(line).as_deref(), Some(expected));
+        }
+        assert_eq!(bsd_tar_row("-rw-r--r-- 0"), None);
+    }
+
+    #[test]
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -179,7 +227,14 @@ mod tests {
             fs::write(root.join(name), "hello").unwrap();
             let output = Command::new(program)
                 .current_dir(root)
-                .env("LC_ALL", "C.UTF-8")
+                .env(
+                    "LC_ALL",
+                    if cfg!(target_os = "macos") {
+                        "en_US.UTF-8"
+                    } else {
+                        "C.UTF-8"
+                    },
+                )
                 .args(args)
                 .arg(name)
                 .output();

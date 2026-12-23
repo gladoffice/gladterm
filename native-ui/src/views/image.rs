@@ -143,7 +143,7 @@ impl Picture {
                     let delta = e.delta.pixel_delta(w.line_height());
                     let scroll = &views.viewport.scroll;
                     let offset = scroll.offset();
-                    if e.modifiers.control && delta.y != px(0.) {
+                    if e.modifiers.secondary(cx) && delta.y != px(0.) {
                         views
                             .viewport
                             .zoom(if delta.y > px(0.) { larger } else { smaller });

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "এই থিমে শুধু গাঢ় রং আছে। হালকা মোডে বর্তমান রংই থাকবে।",
   "This theme has only light colors. Dark mode keeps its current colors.": "এই থিমে শুধু হালকা রং আছে। গাঢ় মোডে বর্তমান রংই থাকবে।",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "এই ফরম্যাটে একটিমাত্র রঙের মোড রাখা যায়। সেটিংসে যেটি দেখানো হচ্ছে, GladTerm সেটিই রপ্তানি করে।",
-  "GladTerm found no colors it can use in this file.": "GladTerm এই ফাইলে ব্যবহার করার মতো কোনো রং পায়নি।"
+  "GladTerm found no colors it can use in this file.": "GladTerm এই ফাইলে ব্যবহার করার মতো কোনো রং পায়নি।",
+  "Hide GladTerm": "GladTerm লুকান",
+  "Quit GladTerm": "GladTerm থেকে প্রস্থান করুন",
+  "Not available on macOS.": "macOS-এ উপলভ্য নয়।"
 }

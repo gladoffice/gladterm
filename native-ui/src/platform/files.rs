@@ -1,11 +1,13 @@
 //! File access for UI features. A path can become a FIFO or a symlink
 //! between listing and opening it. Inspect the opened file before reading.
+#[cfg_attr(target_os = "macos", path = "files/macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "files/linux.rs")]
+mod system;
 pub mod watch;
 use crate::i18n::tr;
 use std::{
-    collections::BTreeMap,
     env,
-    ffi::{CStr, CString},
+    ffi::CString,
     fs::{self, File},
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
@@ -13,6 +15,9 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
+#[cfg(target_os = "macos")]
+pub use system::mounts;
+pub use system::{directory_info, keep_extended_attributes, open_default, trash};
 
 /// Use the folder from Settings. An empty value means Pictures/GladTerm.
 pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
@@ -117,8 +122,8 @@ pub fn open_source(path: &str) -> io::Result<File> {
         .open(path)
 }
 
-/// Keep the root pinned across the search. Linux can check every component
-/// in one openat2 call, instead of reopening the same parents for each file.
+/// Keep the root pinned across the search. The system can check every component
+/// in one call, instead of reopening the same parents for each file.
 pub struct SearchRoot<'a> {
     path: &'a Path,
     directory: File,
@@ -126,13 +131,12 @@ pub struct SearchRoot<'a> {
 
 impl<'a> SearchRoot<'a> {
     pub fn new(path: &'a Path) -> io::Result<Self> {
-        use std::os::fd::AsRawFd;
         let directory = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
             .open(path)?;
         // Inspect the opened root, even if a parent link or ".." masked it.
-        let absolute = fs::read_link(format!("/proc/self/fd/{}", directory.as_raw_fd()))?;
+        let absolute = system::real_path(&directory)?;
         if ["/proc", "/sys", "/dev"]
             .iter()
             .any(|base| absolute.starts_with(base))
@@ -143,17 +147,11 @@ impl<'a> SearchRoot<'a> {
     }
 
     pub fn open(&self, relative: &Path) -> io::Result<File> {
-        use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
-        match openat2(
-            &self.directory,
-            relative,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
-            Mode::empty(),
-            ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH | ResolveFlags::NO_XDEV,
-        ) {
-            Ok(fd) => Ok(fd.into()),
-            Err(rustix::io::Errno::NOSYS) => with_project_file(self.path, relative, open_no_follow),
-            Err(error) => Err(error.into()),
+        match system::open_beneath(&self.directory, relative) {
+            Err(error) if error.raw_os_error() == Some(libc::ENOSYS) => {
+                with_project_file(self.path, relative, open_no_follow)
+            }
+            result => result,
         }
     }
 }
@@ -166,58 +164,6 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-type Attributes = BTreeMap<CString, Vec<u8>>;
-
-/// Whether replacing a file keeps its ACLs, capabilities and user metadata.
-pub fn same_extended_attributes(original: &File, replacement: &File) -> io::Result<bool> {
-    Ok(interchangeable(
-        &extended_attributes(original)?,
-        &extended_attributes(replacement)?,
-    ))
-}
-
-// The kernel labels every file on SELinux systems, so a matching label is fine.
-// An extra attribute matters too: an inherited ACL can grant new access.
-fn interchangeable(original: &Attributes, replacement: &Attributes) -> bool {
-    original == replacement
-}
-
-fn extended_attributes(file: &File) -> io::Result<Attributes> {
-    use std::os::fd::AsRawFd;
-    let fd = file.as_raw_fd();
-    // SAFETY: the pointer and length describe a live, writable buffer.
-    let list =
-        read_attribute(|buf| unsafe { libc::flistxattr(fd, buf.as_mut_ptr().cast(), buf.len()) });
-    let names = match list {
-        Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => return Ok(Attributes::new()),
-        list => list?,
-    };
-    let mut attributes = Attributes::new();
-    for name in names.split_inclusive(|&b| b == 0) {
-        let name = CStr::from_bytes_with_nul(name).map_err(io::Error::other)?;
-        // SAFETY: the name is NUL-terminated and the buffer is live and writable.
-        let value = read_attribute(|buf| unsafe {
-            libc::fgetxattr(fd, name.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
-        });
-        match value {
-            Ok(value) => drop(attributes.insert(name.to_owned(), value)),
-            // Removed after listing.
-            Err(e) if e.raw_os_error() == Some(libc::ENODATA) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(attributes)
-}
-
-fn read_attribute(read: impl FnOnce(&mut [u8]) -> isize) -> io::Result<Vec<u8>> {
-    // Linux limits a name list or a value to 64 KiB. A buffer of that size
-    // cannot become too small between a size query and the read.
-    let mut buf = vec![0; 64 * 1024];
-    let size = usize::try_from(read(&mut buf)).map_err(|_| io::Error::last_os_error())?;
-    buf.truncate(size);
-    Ok(buf)
-}
-
 /// Keep the selected directory open across file checks, temporary file creation
 /// and rename. Resolve each path component below the project without symlinks.
 pub fn with_project_file<T>(
@@ -225,28 +171,36 @@ pub fn with_project_file<T>(
     relative: &Path,
     op: impl FnOnce(&Path) -> io::Result<T>,
 ) -> io::Result<T> {
-    use std::os::fd::AsRawFd;
-    let directory = |path: &Path| {
-        File::options()
-            .read(true)
-            .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(path)
-    };
-    let mut parent = directory(root)?;
+    use rustix::fs::{CWD, Mode, openat};
+    let mut parent: File = openat(CWD, root, system::PIN_DIRECTORY, Mode::empty())?.into();
     let mut names = relative.components().peekable();
     while let Some(std::path::Component::Normal(name)) = names.next() {
-        let path = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
         if names.peek().is_none() {
-            return op(&path);
+            return op(&system::pinned_path(&parent)?.join(name));
         }
-        parent = directory(&path)?;
+        parent = openat(&parent, name, system::PIN_DIRECTORY, Mode::empty())?.into();
     }
     Err(io::Error::from(io::ErrorKind::InvalidInput))
 }
 
-// GIO resolves the desktop handler. Never interpret a selected path as shell text.
-pub fn open_default(path: &Path) -> io::Result<()> {
-    run(Command::new("gio").arg("open").arg(path))
+/// Open the same file again with its own position.
+pub fn reopen(file: &File) -> io::Result<File> {
+    let own = file.metadata()?;
+    let copy = File::open(system::pinned_path(file)?)?;
+    let found = copy.metadata()?;
+    if (own.dev(), own.ino()) != (found.dev(), found.ino()) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    Ok(copy)
+}
+
+/// What tells whether a directory changed or another one took its place.
+pub struct DirectoryInfo {
+    pub mount: u64,
+    pub device: (u32, u32),
+    pub inode: u64,
+    /// Seconds and nanoseconds of the last change.
+    pub changed: (i64, u32),
 }
 
 fn run(command: &mut Command) -> io::Result<()> {
@@ -271,20 +225,9 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let from = CString::new(source.as_os_str().as_bytes())?;
     let to = CString::new(destination.as_os_str().as_bytes())?;
-    // SAFETY: Both NUL-terminated paths remain alive for the system call.
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
+    let Err(error) = system::rename_new(&from, &to) else {
         return Ok(());
-    }
-    let error = io::Error::last_os_error();
+    };
     // A link followed by unlink can delete a concurrent save at the old name.
     // Refuse the operation if we cannot publish it in one no-replace rename.
     match error.raw_os_error() {
@@ -293,15 +236,6 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
         ))),
         _ => Err(error),
     }
-}
-
-/// Run the desktop trash handler from the verified parent. The child cannot
-/// use our /proc/self/fd paths after exec. Never fall back to unlink.
-pub fn trash(source: &Path) -> io::Result<()> {
-    run(Command::new("gio")
-        .current_dir(source.parent().unwrap())
-        .args(["trash", "--"])
-        .arg(Path::new(".").join(source.file_name().unwrap())))
 }
 
 #[cfg(test)]
@@ -381,31 +315,5 @@ mod tests {
         assert_eq!(fs::read(folder.join("keep"))?, b"unchanged");
         assert_eq!(folder.read_dir()?.count(), 1);
         Ok(())
-    }
-
-    #[test]
-    fn replacement_requires_identical_extended_attributes() {
-        let attributes = |pairs: &[(&CStr, &str)]| -> Attributes {
-            pairs
-                .iter()
-                .map(|&(name, value)| (name.to_owned(), value.into()))
-                .collect()
-        };
-        let plain = attributes(&[]);
-        let label = (c"security.selinux", "user_home_t");
-        let labeled = attributes(&[label]);
-        assert!(interchangeable(&plain, &plain));
-        assert!(interchangeable(&labeled, &attributes(&[label])));
-        let relabeled = attributes(&[(c"security.selinux", "etc_t")]);
-        assert!(!interchangeable(&labeled, &relabeled));
-        for name in [
-            c"security.capability",
-            c"system.posix_acl_access",
-            c"user.review",
-        ] {
-            let special = attributes(&[label, (name, "value")]);
-            assert!(!interchangeable(&special, &labeled), "lost {name:?}");
-            assert!(!interchangeable(&labeled, &special), "gained {name:?}");
-        }
     }
 }

@@ -1,12 +1,12 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
-use super::{files::open_no_follow, log::Revision};
+use super::{files::open_no_follow, log::Revision, process::started_at};
 use crate::worker::{notice, summary};
 use anyhow::{Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
 use std::{
-    env, fs,
+    env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     os::unix::fs::MetadataExt,
     path::PathBuf,
@@ -210,10 +210,8 @@ impl Claude {
             return None;
         }
         let info: Session = serde_json::from_reader(file.take(65536)).ok()?;
-        let stat = fs::read_to_string(format!("/proc/{group}/stat")).ok()?;
-        let start = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?;
         if info.pid != group
-            || start != info.proc_start
+            || !started_at(group, &info.proc_start)
             || info.session_id.is_empty()
             || !info
                 .session_id

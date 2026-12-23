@@ -919,6 +919,8 @@ fn main() -> Result<()> {
         Ok(None)
     };
     let app_id = gladterm_control::app_id()?;
+    #[cfg(target_os = "macos")]
+    platform::input::repeat_held_keys();
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
@@ -931,6 +933,8 @@ fn main() -> Result<()> {
             cx.set_global(theme::LoadNotice(message));
         }
         views::icons::Icons::install(cx);
+        #[cfg(target_os = "macos")]
+        platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit);
         let bounds = saved
             .as_ref()
             .ok()
@@ -954,12 +958,11 @@ fn main() -> Result<()> {
 }
 
 fn desktop_options(app_id: &'static str, bounds: WindowBounds, cx: &App) -> WindowOptions {
-    WindowOptions {
+    platform::window::with_own_title_bar(WindowOptions {
         window_background: cx.global::<theme::Preferences>().window_background(),
         app_id: Some(app_id.into()),
-        window_decorations: Some(gpui::WindowDecorations::Client),
         window_bounds: Some(bounds),
         window_min_size: Some(platform::window::minimum_size()),
         ..Default::default()
-    }
+    })
 }

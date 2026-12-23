@@ -759,7 +759,7 @@ impl Client {
                 let item = if cmd == Paste {
                     cx.read_from_clipboard()
                 } else {
-                    cx.read_from_primary()
+                    crate::platform::input::read_primary(cx)
                 };
                 if let Some(item) = item {
                     self.paste(item, window, cx)
@@ -823,7 +823,7 @@ impl Client {
         }
         let frame = &self.frame;
         if e.button == MouseButton::Left
-            && e.modifiers.control
+            && e.modifiers.secondary(cx)
             && let Some(uri) = frame.uri(self.cell(e.position))
         {
             hints::browse(uri, cx);
@@ -831,7 +831,7 @@ impl Client {
         }
         let report = self.mouse_to_program(e.modifiers) && frame.reports_mouse();
         if e.button == MouseButton::Left
-            && e.modifiers == Modifiers::control()
+            && e.modifiers == Modifiers::secondary_key(cx)
             && !report
             && let Some(location) = self.location_at(self.cell(e.position), cx)
         {
@@ -875,7 +875,7 @@ impl Client {
                 self.raw(data, window, cx);
             }
         } else if e.button == MouseButton::Middle {
-            if let Some(item) = cx.read_from_primary() {
+            if let Some(item) = crate::platform::input::read_primary(cx) {
                 self.paste(item, window, cx);
             }
         } else if e.button == MouseButton::Left {

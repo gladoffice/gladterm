@@ -362,7 +362,8 @@ impl SettingsWindow {
         // Keep page navigation available while the search field has focus.
         if !input.focus.is_focused(w)
             || (k.modifiers.control && k.key == "tab")
-            || (k.modifiers == Modifiers::control() && matches!(k.key.as_bytes(), [b'0'..=b'9']))
+            || (k.modifiers == Modifiers::secondary_key(cx)
+                && matches!(k.key.as_bytes(), [b'0'..=b'9']))
         {
             return false;
         }

@@ -1,5 +1,5 @@
 use super::*;
-use std::process::Command;
+use std::{fs, process::Command};
 
 #[test]
 fn disk_choices_skip_network_virtual_bind_and_duplicate_mounts() {

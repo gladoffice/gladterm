@@ -1,5 +1,5 @@
 //! GPUI installs the text backend through Platform. Intercept shaping before
-//! its line cache and wrapping, leaving the Linux window system unchanged.
+//! its line cache and wrapping, leaving the window system unchanged.
 use crate::spacing::Spacing;
 use futures_channel::oneshot;
 use gpui::*;
@@ -44,6 +44,18 @@ impl Platform for Desktop {
             inner: self.0.text_system(),
             spacing: Default::default(),
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    forward! { 0;
+        read_from_find_pasteboard() -> Option<ClipboardItem>;
+        write_to_find_pasteboard(item: ClipboardItem);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    forward! { 0;
+        read_from_primary() -> Option<ClipboardItem>;
+        write_to_primary(item: ClipboardItem);
     }
 
     forward! { 0;
@@ -117,8 +129,6 @@ impl Platform for Desktop {
         read_from_clipboard() -> Option<ClipboardItem>;
         write_to_clipboard(item: ClipboardItem);
         read_from_clipboard_async() -> Task<Result<Option<ClipboardItem>, ClipboardReadError>>;
-        read_from_primary() -> Option<ClipboardItem>;
-        write_to_primary(item: ClipboardItem);
         write_credentials(url: &str, username: &str, password: &[u8]) -> Task<Result<()>>;
         read_credentials(url: &str) -> Task<Result<Option<(String, Vec<u8>)>>>;
         delete_credentials(url: &str) -> Task<Result<()>>;

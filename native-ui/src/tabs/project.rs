@@ -923,11 +923,11 @@ impl Tabs {
         }
         if let Some(review) = &p.review {
             let confirm = if review.saved {
-                m == Modifiers::control() && key == "z"
+                m == Modifiers::secondary_key(cx) && key == "z"
             } else {
-                m == Modifiers::control() | Modifiers::shift() && key == "enter"
+                m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "enter"
             };
-            if m == Modifiers::control() | Modifiers::shift() && key == "c" {
+            if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
                 let mut text = String::new();
                 for change in &review.batch.changes {
                     use std::fmt::Write;
@@ -951,7 +951,11 @@ impl Tabs {
             cx.stop_propagation();
             return;
         }
-        if p.scope == Scope::Contents && p.replace && m == Modifiers::control() && key == "enter" {
+        if p.scope == Scope::Contents
+            && p.replace
+            && m == Modifiers::secondary_key(cx)
+            && key == "enter"
+        {
             if !e.is_held {
                 p.preview(w, cx);
             }
@@ -964,9 +968,9 @@ impl Tabs {
             }
             return;
         }
-        if m == Modifiers::control() | Modifiers::shift() && key == "c" {
+        if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
             p.copy(cx);
-        } else if m == Modifiers::control()
+        } else if m == Modifiers::secondary_key(cx)
             && key == "l"
             && p.detail.is_none()
             && p.related.is_none()

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tässä teemassa on vain tummat värit. Vaalea tila säilyttää nykyiset värinsä.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tässä teemassa on vain vaaleat värit. Tumma tila säilyttää nykyiset värinsä.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Tähän muotoon mahtuu vain yksi väritila. GladTerm vie asetuksissa näkyvän tilan.",
-  "GladTerm found no colors it can use in this file.": "GladTerm ei löytänyt tästä tiedostosta käyttökelpoisia värejä."
+  "GladTerm found no colors it can use in this file.": "GladTerm ei löytänyt tästä tiedostosta käyttökelpoisia värejä.",
+  "Hide GladTerm": "Kätke GladTerm",
+  "Quit GladTerm": "Lopeta GladTerm",
+  "Not available on macOS.": "Ei käytettävissä macOS:ssä."
 }

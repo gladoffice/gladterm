@@ -95,12 +95,13 @@ impl Forward {
             "-oServerAliveCountMax=2",
             "-oControlMaster=no",
             "-oControlPath=none",
-            "-oForkAfterAuthentication=no",
             "-oForwardAgent=no",
             "-oForwardX11=no",
             "-oPermitLocalCommand=no",
-            "-L",
         ])
+        // The ssh of macOS 11 does not know this option.
+        .args((!cfg!(target_os = "macos")).then_some("-oForkAfterAuthentication=no"))
+        .arg("-L")
         .arg(format!("{}:{}", self.path, socket))
         .arg("--")
         .arg(target)

@@ -1397,5 +1397,8 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tema ini hanya memiliki warna gelap. Mode terang mempertahankan warnanya saat ini.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tema ini hanya memiliki warna terang. Mode gelap mempertahankan warnanya saat ini.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Format ini hanya memuat satu mode warna. GladTerm mengekspor mode yang ditampilkan di Pengaturan.",
-  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemukan warna yang dapat digunakan dalam berkas ini."
+  "GladTerm found no colors it can use in this file.": "GladTerm tidak menemukan warna yang dapat digunakan dalam berkas ini.",
+  "Hide GladTerm": "Sembunyikan GladTerm",
+  "Quit GladTerm": "Keluar dari GladTerm",
+  "Not available on macOS.": "Tidak tersedia di macOS."
 }

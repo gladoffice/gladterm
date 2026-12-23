@@ -10,6 +10,7 @@ use gpui::{
     OperatingSystem, Role, ScrollHandle, Subscription, Window, div, prelude::*, px, rgb,
 };
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{ErrorKind, Write},
@@ -62,6 +63,34 @@ fn pretty(s: &str) -> String {
     label
 }
 
+/// The default keys of an action, the preferred one first. On macOS Command
+/// has the role of Ctrl, which then reaches the program in the terminal.
+fn defaults(row: &Spec, os: OperatingSystem) -> Vec<Cow<'static, str>> {
+    if os != OperatingSystem::Mac {
+        return row.keys.iter().map(|&key| key.into()).collect();
+    }
+    // What other macOS applications use.
+    let native = match row.action {
+        Cmd::NewTab => Some("cmd-t"),
+        Cmd::ClosePane => Some("cmd-w"),
+        Cmd::Copy => Some("cmd-c"),
+        Cmd::Paste => Some("cmd-v"),
+        Cmd::Find => Some("cmd-f"),
+        Cmd::Minimize => Some("cmd-m"),
+        Cmd::Fullscreen => Some("ctrl-cmd-f"),
+        _ => None,
+    };
+    let shared = row.keys.iter().map(|&key| {
+        // The system reserves Command+Tab for switching applications.
+        if key.ends_with("tab") {
+            key.into()
+        } else {
+            key.replace("ctrl-", "cmd-").into()
+        }
+    });
+    native.map(Cow::from).into_iter().chain(shared).collect()
+}
+
 impl Bindings {
     // Overrides claim their keys first. Defaults fill whatever is left.
     fn build(entries: Entries, os: OperatingSystem) -> Self {
@@ -98,10 +127,10 @@ impl Bindings {
             }
         }
         for row in Cmd::ALL.iter().filter(|r| !custom.contains(&r.action)) {
-            for key in row.keys {
-                let k = Keystroke::parse_with_os(key, os).unwrap();
+            for key in defaults(row, os) {
+                let k = Keystroke::parse_with_os(&key, os).unwrap();
                 if keys.lookup(&k).is_none() {
-                    keys.insert(row.action, key, k);
+                    keys.insert(row.action, &key, k);
                 }
             }
         }
@@ -124,17 +153,24 @@ impl Bindings {
         let k = Keystroke::parse_with_os(key, self.os)
             .map_err(|_| anyhow::anyhow!(msg("Invalid shortcut {}", &[&key])))?;
         let m = k.modifiers;
+        let mac = self.os == OperatingSystem::Mac;
+        let main = if mac {
+            Modifiers::command()
+        } else {
+            Modifiers::control()
+        };
         ensure!(
             !k.key.is_empty()
-                && (m.control || m.alt)
-                && !m.platform
+                && (m.control || m.alt || m.platform)
+                && (mac || !m.platform)
                 && !m.function
                 && !k.key.contains(char::is_control),
             tr("Use Ctrl or Alt with a key.")
         );
         ensure!(
             !(m.alt && !m.shift && matches!(k.key.as_bytes(), [b'1'..=b'9']))
-                && !(k.key == "e" && m == Modifiers::control() | Modifiers::shift())
+                && !(k.key == "e" && m == main | Modifiers::shift())
+                && !(mac && m == main && matches!(k.key.as_str(), "q" | "h"))
                 && !matches!(k.key.as_str(), "escape" | "f5" | "f6"),
             tr("Reserved shortcut. Choose another combination.")
         );
@@ -192,9 +228,9 @@ impl Bindings {
             }
             entries.insert(cmd.id().to_owned(), key.into());
         } else {
-            for key in cmd.spec().keys {
-                let k = Keystroke::parse_with_os(key, self.os).unwrap();
-                self.unassigned(cmd, key, &k)?;
+            for key in defaults(cmd.spec(), self.os) {
+                let k = Keystroke::parse_with_os(&key, self.os).unwrap();
+                self.unassigned(cmd, &key, &k)?;
             }
             entries.remove(cmd.id());
         }
@@ -360,6 +396,7 @@ impl Palette {
         } else {
             let commands = Cmd::ALL
                 .iter()
+                .filter(|s| crate::platform::unsupported(s.action).is_none())
                 .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
@@ -942,6 +979,30 @@ mod tests {
             for key in row.keys {
                 assert_eq!(bound(&keys, key), Some(row.action), "{key}");
             }
+        }
+    }
+
+    #[test]
+    fn macos_shortcuts_use_command_and_leave_control_to_programs() {
+        let mac = OperatingSystem::Mac;
+        let keys = Bindings::build(Entries::new(), mac);
+        assert!(keys.error.is_none());
+        let bound = |key: &str| keys.lookup(&Keystroke::parse_with_os(key, mac).unwrap());
+        let mut used = HashSet::new();
+        for row in Cmd::ALL {
+            for key in defaults(row, mac) {
+                assert!(used.insert(key.clone()), "{key} has two actions");
+                assert_eq!(bound(&key), Some(row.action), "{key}");
+                let k = Keystroke::parse_with_os(&key, mac).unwrap();
+                assert!(!k.modifiers.control || k.modifiers.platform || k.key == "tab");
+            }
+        }
+        assert_eq!(keys.label(Cmd::NewTab), "Cmd+T");
+        assert_eq!(keys.label(Cmd::Settings), "Cmd+,");
+        assert_eq!(bound("cmd-shift-t"), Some(Cmd::NewTab));
+        assert!(keys.check(Cmd::Zoom, "cmd-alt-z").is_ok());
+        for reserved in ["cmd-q", "cmd-h", "cmd-shift-e", "z"] {
+            assert!(keys.check(Cmd::Zoom, reserved).is_err(), "{reserved}");
         }
     }
 

@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   service:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
@@ -40,7 +40,7 @@ jobs:
           exit "${failed:-0}"
 
   desktop:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: 1.100.1

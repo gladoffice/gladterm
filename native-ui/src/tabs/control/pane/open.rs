@@ -86,7 +86,7 @@ impl Tabs {
         new: New,
         program: Program,
         tool: Option<Tool>,
-        turn: Turn,
+        mut turn: Turn,
         order: &Order,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -125,7 +125,10 @@ impl Tabs {
         Answer::later(
             cx.spawn_in(w, async move |this, cx| {
                 if let Some(permission) = permission {
+                    // The user can take a minute to answer. Others go first.
+                    drop(turn);
                     permission.await?;
+                    turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
                 }
                 turn.wait().await;
                 if new.focus {

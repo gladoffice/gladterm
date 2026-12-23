@@ -1,6 +1,7 @@
 //! One local endpoint per workspace window. The UI thread owns pane identity
 //! and focus. Clients wait for a new pane or a guarded paste to complete.
 mod agent;
+pub(super) mod ask;
 mod call;
 mod changes;
 mod dock;
@@ -20,12 +21,14 @@ mod search;
 mod settings;
 mod shortcut;
 mod skill;
+mod status;
 mod tab;
 mod terminal;
 mod theme;
 mod update;
 mod window;
 
+pub(super) use ask::Questions;
 pub(super) use changes::Changes;
 pub(super) use pane::Queue;
 
@@ -36,7 +39,11 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gladterm_control::{Action, Direction, PaneInfo, Request, WindowInfo, commands::Failure};
+use gladterm_control::{
+    Action, Direction, PaneInfo, Request, WindowInfo,
+    commands::{Call, Failure},
+    permission::{Level, Query},
+};
 use gpui::{App, AppContext, Context, Task, Window};
 use serde_json::{Value, json};
 use std::{io, path::PathBuf, process, time::Duration};
@@ -46,7 +53,7 @@ type Reply = Result<Value, String>;
 // Unlink the socket when its workspace drops. The last window can quit GPUI
 // before its canceled async listener gets another turn.
 pub(super) struct Listener {
-    pub(super) window: u64,
+    window: u64,
     _guard: gladterm_control::WindowGuard,
     _task: Task<()>,
 }
@@ -80,15 +87,18 @@ pub(super) struct Order {
     /// The pane to work on, for commands `on Pane`, `on Tab` or `on Terminal`.
     /// The key stays valid while tabs move. The pane can close meanwhile.
     target: Option<u64>,
+    /// The terminal, INSTANCE:SESSION. Commands `on Terminal` also reach
+    /// sessions that have no pane in this window.
+    terminal: Option<String>,
     /// The pane of the calling terminal, if this window has it.
     #[allow(dead_code)]
     pub caller: Option<u64>,
     /// Without it, leave the focus, the visible tab and the window order alone.
     #[allow(dead_code)]
     pub focus: bool,
-    /// The process behind the command and its GLADTERM_SESSION.
+    /// The process behind the command.
     pid: u32,
-    claim: Option<String>,
+    call: Call,
 }
 
 impl Order {
@@ -96,6 +106,25 @@ impl Order {
     pub fn pane(&self) -> Result<u64> {
         self.target
             .ok_or_else(|| Failure::missing("Choose a pane with --pane N.").into())
+    }
+
+    /// The number of the chosen local session, for commands `on Terminal`.
+    #[allow(dead_code)]
+    pub fn session(&self) -> Result<u64> {
+        self.terminal
+            .as_deref()
+            .and_then(|token| token.split_once(':')?.1.parse().ok())
+            .ok_or_else(|| Failure::usage("Choose a terminal with --session N.").into())
+    }
+
+    fn query(&self, level: Level, object: Option<String>) -> Query {
+        Query {
+            pid: self.pid,
+            call: self.call.clone(),
+            level,
+            object,
+            approved: false,
+        }
     }
 }
 
@@ -105,9 +134,9 @@ pub(super) enum Answer {
     /// The caller can cancel it by ending.
     #[allow(dead_code)]
     Later(Task<Result<Value>>),
-    /// One JSON line per item until the sender drops.
+    /// One JSON line per item until the sender drops. An error ends it.
     #[allow(dead_code)]
-    Stream(async_channel::Receiver<Value>),
+    Stream(async_channel::Receiver<Result<Value, Failure>>),
 }
 
 impl Answer {
@@ -174,7 +203,9 @@ impl Tabs {
                 let exchange = async {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
-                        Ok(Request::Command(call)) => return Ok(Some(call)),
+                        Ok(req @ (Request::Command(_) | Request::Ask { .. })) => {
+                            return Ok(Some(req));
+                        }
                         Ok(req) => {
                             match this
                                 .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
@@ -193,12 +224,12 @@ impl Tabs {
                     client.write_all(&line).await?;
                     Ok(None)
                 };
-                if let Ok(Some(call)) = timed(exchange).await {
+                if let Ok(Some(req)) = timed(exchange).await {
                     // It can wait for the user, so take the next request.
                     let _ = this.update_in(cx, |_, w, cx| {
                         cx.spawn_in(w, async move |this, cx| {
                             // The peer left. Nobody waits for an error.
-                            let _ = call::serve(this, client, window_id, call, cx).await;
+                            let _ = call::serve(this, client, window_id, req, cx).await;
                         })
                         .detach();
                     });
@@ -344,7 +375,9 @@ impl Tabs {
             );
         }
         match req {
-            Request::List | Request::GetText { .. } | Request::Command(_) => unreachable!(),
+            Request::List | Request::GetText { .. } | Request::Command(_) | Request::Ask { .. } => {
+                unreachable!()
+            }
             Request::ActivatePane { pane } => {
                 find(pane)?;
                 self.select_view(pane, w, cx);

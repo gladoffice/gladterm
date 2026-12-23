@@ -24,7 +24,7 @@ use gladterm_control::{
         pane::{Destination, Font, InWindow, Pane, PaneList, Place, Placed, Size, Toward},
     },
 };
-use gpui::{App, AsyncWindowContext, Context, FocusHandle, WeakEntity, Window, WindowHandle};
+use gpui::{App, AsyncWindowContext, Context, FocusHandle, WeakEntity, Window};
 use queue::when_free;
 
 fn closed() -> anyhow::Error {
@@ -630,24 +630,6 @@ impl FontSize {
     }
 }
 
-/// Windows of the same process can exchange panes. A second GladTerm cannot.
-fn find_window(id: u64, cx: &App) -> Result<WindowHandle<Tabs>> {
-    cx.windows()
-        .iter()
-        .filter_map(|handle| handle.downcast::<Tabs>())
-        .find(|handle| {
-            handle
-                .read(cx)
-                .is_ok_and(|tabs| tabs.control.as_ref().is_some_and(|c| c.window == id))
-        })
-        .ok_or_else(|| {
-            Failure::missing(format!(
-                "No window {id} in this GladTerm process. See window list."
-            ))
-            .into()
-        })
-}
-
 async fn move_to_window(
     this: WeakEntity<Tabs>,
     pane: u64,
@@ -659,8 +641,12 @@ async fn move_to_window(
     let (owner, target) = when_free(&this, cx, move |tabs, w, cx| {
         tabs.movable(pane, cx)?;
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
-        // This window is on loan to the closure, so only read the others.
-        Ok((owner, find_window(id, cx)?))
+        let target = tabs.find_window(id, w, cx).ok_or_else(|| {
+            Failure::missing(format!(
+                "No window {id} in this GladTerm process. See window list."
+            ))
+        })?;
+        Ok((owner, target))
     })
     .await?;
     target.update(cx, |tabs, w, cx| {
@@ -720,7 +706,7 @@ async fn move_to_new_window(
     // Without its last pane, the old window closes.
     let _ = this.update_in(cx, |_, w, cx| before.return_keyboard(w, cx));
     desktop.window.update(cx, |tabs, _, cx| {
-        let id = tabs.control.as_ref().map_or(0, |control| control.window);
+        let id = tabs.window_number().unwrap_or_default();
         tabs.placed(desktop.pane.ok_or_else(closed)?, id, cx)
     })?
 }

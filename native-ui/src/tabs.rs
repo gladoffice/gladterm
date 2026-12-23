@@ -178,6 +178,7 @@ pub struct Tabs {
     control: Option<control::Listener>,
     changes: control::Changes,
     layout_queue: control::Queue,
+    questions: control::Questions,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
@@ -268,6 +269,7 @@ impl Tabs {
             control: None,
             changes: Default::default(),
             layout_queue: Default::default(),
+            questions: Default::default(),
             window_title: None,
             events: None,
             next_key: 0,

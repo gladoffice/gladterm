@@ -5,7 +5,7 @@ import subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from cli import APP, BASH, DENIED, FAILED, MISSING, USAGE, Agent, main
+from cli import APP, BASH, DENIED, FAILED, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
 
 
@@ -220,6 +220,7 @@ def tools(cli, first):
 
 
 def agents(cli, first):
+    rules(input="deny", manage="deny")
     agent = Agent(cli.api)
     before = sessions(cli)
     for args in (

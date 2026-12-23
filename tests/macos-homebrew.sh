@@ -19,7 +19,8 @@ mkdir "$work/run" "$work/disk"
 # Ask the installed application about a newer release on a server here.
 cat > "$work/releases.py" <<PY
 import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 class Release(BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps({"tag_name": "v$next", "body": "- Faster."}).encode()
@@ -27,10 +28,20 @@ class Release(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-HTTPServer(("127.0.0.1", 8766), Release).serve_forever()
+# HTTPServer looks up the name of this computer first, which can take a minute.
+ThreadingTCPServer(("127.0.0.1", 8766), Release).serve_forever()
 PY
 python3 "$work/releases.py" 2> /dev/null &
 releases=$!
+answers() {
+    for _ in {1..120}; do
+        if curl -fs --max-time 2 -o /dev/null "http://127.0.0.1:$1/"; then return; fi
+        sleep 1
+    done
+    echo "::error::The test server on port $1 does not answer." >&2
+    exit 1
+}
+answers 8766
 trap 'kill "$releases"' EXIT
 gt=(env XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state"
     GLADTERM_UPDATE_PORT=8766 GLADTERM_GPU=1 "$app/Contents/MacOS/gladterm")
@@ -53,8 +64,8 @@ stop() {
 }
 # The notice must contain the given steps.
 notice() {
-    "${gt[@]}" update check
-    "${gt[@]}" update notes --json | tee "$work/notes"
+    "${gt[@]}" update check || true
+    "${gt[@]}" update notes --json | tee "$work/notes" || true
     if ! grep -qF -- "$1" "$work/notes"; then
         echo "::error::The notice does not say: $1"
         failed=1
@@ -110,12 +121,15 @@ name=gladterm-test/tap/gladterm
 trust() { if brew trust --help > /dev/null 2>&1; then brew trust --cask "$name"; fi; }
 trust
 # The published cask as it is, with the real addresses.
-brew style --cask "$name"
-brew audit --cask --strict "$name"
+brew style --cask "$name" || failed=1
+brew audit --cask --strict "$name" || failed=1
 # The latest release on GitHub, whatever it is, keeps its suffix.
 latest=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName)
-brew livecheck --cask --json "$name" | tee "$work/livecheck"
-grep -qF "\"latest\": \"${latest#v}\"" "$work/livecheck"
+brew livecheck --cask --json "$name" | tee "$work/livecheck" || true
+if ! grep -qF "\"latest\": \"${latest#v}\"" "$work/livecheck"; then
+    echo "::error::livecheck does not find $latest"
+    failed=1
+fi
 
 # From here on the images come from this computer. The second version is the
 # same image under the name of a newer release.
@@ -127,6 +141,7 @@ for file in "$work/files/v$version"/*; do
 done
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$work/files" > "$work/server.log" 2>&1 &
 server=$!
+answers 8765
 trap 'kill "$server" "$releases"' EXIT
 local_cask() {
     scripts/homebrew_cask.py "$1" --dist "$work/files/v$1" |

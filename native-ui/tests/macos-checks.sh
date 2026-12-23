@@ -18,17 +18,24 @@ finish() {
     for id in $("${gt[@]}" list 2>/dev/null | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
     "${gt[@]}" stop 2>/dev/null || true
     rm -rf "$work"
+    if ((failures)); then exit 1; fi
     exit "$status"
 }
 trap finish EXIT
+# One run on a Mac takes long, so go on after a failure to find others too.
+failures=0
+fail() {
+    echo "::error::$*"
+    "${gt[@]}" cli get-text || true
+    screencapture -x "$out/checks-failure-$((failures + 1)).png" || true
+    if ((++failures == 5)); then exit 1; fi
+}
 wait_for() {
     for _ in {1..300}; do
         if "$@" 2>/dev/null; then return; fi
         sleep 0.1
     done
-    echo "::error::Timed out: $*"
-    "${gt[@]}" cli get-text || true
-    exit 1
+    fail "Timed out: $*"
 }
 shows() { grep -qF -- "$1" < <("${gt[@]}" cli get-text); }
 keys() { osascript -e "tell application \"System Events\" to $1"; }
@@ -41,7 +48,7 @@ start() {
     printf '%s\n' "$1" > "$config/settings.json"
     : > "$work/desktop.log"
     open -n --env HOME="$work/home" --env XDG_RUNTIME_DIR="$work/run" --env GLADTERM_GPU=1 \
-        --env GLADTERM_UPDATE_PORT=0 --env PATH="$work/home/bin:/usr/bin:/bin" \
+        --env GLADTERM_UPDATE_PORT=0 --env SHELL=/bin/zsh --env PATH="$work/home/bin:/usr/bin:/bin" \
         --stdout "$work/desktop.log" --stderr "$work/desktop.log" "$app"
     wait_for grep -q '^GPU' "$work/desktop.log"
     # Only this window writes to the log.
@@ -53,6 +60,8 @@ stop() {
     while kill -0 "$desktop" 2>/dev/null; do sleep 0.1; done
 }
 
+# Without this file zsh asks its questions for new users.
+printf 'PROMPT="%%1~ %%# "\n' > "$work/home/.zshrc"
 # One column each, then two columns each, then icons and other scripts. A bar
 # after every sign shows whether it keeps its cells.
 cat > "$work/home/symbols.txt" <<'TEXT'
@@ -110,13 +119,14 @@ C
     keys 'key code 36'
     wait_for shows loaded
 fi
-"${gt[@]}" lua examples/window.lua "$work/home"
+"${gt[@]}" lua examples/window.lua "$work/home" || fail 'The Lua script failed'
 wait_for shows '%'
-[[ $("${gt[@]}" cli list | wc -l) -ge 4 ]]
-"${gt[@]}" plugin open snippets
+"${gt[@]}" cli list | tee "$work/panes"
+[[ $(wc -l < "$work/panes") -ge 4 ]] || fail 'The Lua script opened too few panes'
+"${gt[@]}" plugin open snippets || fail 'The view does not open'
 sleep 1
-"${gt[@]}" plugin show snippets | tee "$out/view.txt"
-grep -q 'git status --short --branch' "$out/view.txt"
+"${gt[@]}" plugin show snippets | tee "$out/view.txt" || true
+grep -q 'git status --short --branch' "$out/view.txt" || fail 'The view does not show its text'
 picture view
 # macOS asks once whether GladTerm may control another application. Nobody
 # answers here. The picture shows the question and the name in it.

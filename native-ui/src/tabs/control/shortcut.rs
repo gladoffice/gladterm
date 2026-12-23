@@ -1,8 +1,5 @@
 //! `gladterm shortcut`
-use super::{
-    Answer, Order,
-    settings::{export, import},
-};
+use super::{Answer, Order, settings::import};
 use crate::tabs::{Tabs, palette::Bindings, settings_window::SettingsWindow};
 use anyhow::{Result, ensure};
 use gladterm_control::{
@@ -48,7 +45,7 @@ impl Tabs {
     pub(super) fn shortcut_command(
         &mut self,
         request: InWindow,
-        _order: &Order,
+        order: &Order,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
@@ -110,7 +107,7 @@ impl Tabs {
             }
             InWindow::Export { file, replace } => {
                 let content = self.keys.source();
-                Answer::background(async move { export(content, file, replace) }, cx)
+                self.export_command(async { Ok(content) }, file, replace, order, w, cx)
             }
             InWindow::Import { file } => {
                 let text = cx.background_spawn(async move { import(file) });

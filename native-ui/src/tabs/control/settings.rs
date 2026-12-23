@@ -29,7 +29,7 @@ use gladterm_control::{
             Setting, SettingChange, SettingChanges, SettingList, hide_secrets,
         },
     },
-    permission::Rule,
+    permission::{Level, Rule},
 };
 use gpui::{AppContext as _, Context, Window};
 use serde_json::{Map, Value, json};
@@ -299,7 +299,7 @@ fn changes([old, new]: [Preferences; 2]) -> SettingChanges {
 }
 
 /// Print the content or write it to a file.
-pub(super) fn export(content: Value, file: Option<FilePath>, replace: bool) -> Result<Exported> {
+fn export(content: Value, file: Option<FilePath>, replace: bool) -> Result<Exported> {
     let Some(FilePath(path)) = file else {
         return Ok(Exported {
             path: None,
@@ -376,6 +376,30 @@ fn agents_readable() -> Result<()> {
 }
 
 impl Tabs {
+    /// Print the content or save it. Only a file that is not replaced needs a
+    /// question here, because --replace raises the level of the command itself.
+    pub(super) fn export_command(
+        &self,
+        content: impl Future<Output = Result<Value>> + Send + 'static,
+        file: Option<FilePath>,
+        replace: bool,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let permit = (file.is_some() && !replace)
+            .then(|| self.permit(order, Level::Input, None, w, cx))
+            .transpose()?;
+        let task = cx.spawn(async move |_, cx| {
+            if let Some(permit) = permit {
+                permit.await?;
+            }
+            cx.background_spawn(async move { export(content.await?, file, replace) })
+                .await
+        });
+        Answer::later(task, cx)
+    }
+
     pub(super) fn settings_command(
         &mut self,
         request: InWindow,
@@ -465,15 +489,15 @@ impl Tabs {
                 }
                 self.change_settings(order, Change::Load(reset), w, cx)
             }
-            InWindow::Export { file, replace } => Answer::background(
-                async move {
+            InWindow::Export { file, replace } => {
+                let content = async {
                     // Permissions that the user gave to agents stay here.
                     let mut values = outside::values(&Preferences::load()?);
                     values.retain(|name, _| find(name).is_ok());
-                    export(values.into(), file, replace)
-                },
-                cx,
-            ),
+                    Ok(values.into())
+                };
+                self.export_command(content, file, replace, order, w, cx)
+            }
             InWindow::Import { file } => {
                 let text = cx.background_spawn(async move { import(file) });
                 let caller = self.caller(order, cx)?;

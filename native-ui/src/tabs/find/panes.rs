@@ -1,7 +1,7 @@
 //! Local titles stay searchable even when a terminal is offline. The daemon
 //! can enrich a pane with a session name and program, but never owns its focus.
 use super::*;
-use crate::tabs::titles::Header;
+use crate::tabs::titles::{Header, Mark};
 
 #[derive(PartialEq)]
 pub(in crate::tabs) struct Pane {
@@ -9,6 +9,7 @@ pub(in crate::tabs) struct Pane {
     pub title: String,
     tab: usize,
     detail: String,
+    mark: Mark,
     source: Option<Id>,
 }
 
@@ -45,6 +46,7 @@ impl Tabs {
                     tab,
                     source,
                     title: header.tab_title(group),
+                    mark: header.mark(),
                     detail: if group.name.is_some() {
                         header.base_title()
                     } else {
@@ -126,16 +128,10 @@ impl Find {
         self.pane(self.selected)
     }
 
-    pub(super) fn pane_row(
-        &self,
-        index: usize,
-        tabs: &Tabs,
-        cx: &Context<SearchWindow>,
-    ) -> gpui::Stateful<Div> {
+    pub(super) fn pane_row(&self, index: usize, cx: &Context<SearchWindow>) -> gpui::Stateful<Div> {
         let Some(pane) = self.pane(index) else {
             return self.row(index, cx);
         };
-        let key = pane.key;
         let ui = crate::theme::Theme::get(cx).ui();
         let detail = [
             pane.detail.as_str(),
@@ -153,18 +149,7 @@ impl Find {
                     .text_color(rgb(ui.muted))
                     .child((pane.tab + 1).to_string()),
             )
-            .when(
-                tabs.groups
-                    .get(pane.tab)
-                    .is_some_and(|g| g.tree.contains(key)),
-                |row| {
-                    row.child(
-                        tabs.view_header(key, cx)
-                            .pane_mark()
-                            .text_color(rgb(ui.link)),
-                    )
-                },
-            )
+            .child(pane.mark.icon().text_color(rgb(ui.link)))
             .child(
                 div()
                     .flex_1()

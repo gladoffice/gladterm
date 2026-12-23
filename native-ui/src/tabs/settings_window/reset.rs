@@ -11,6 +11,7 @@ use gpui::{Context, Window};
 use std::{
     fs,
     io::{ErrorKind, Write},
+    rc::Rc,
 };
 
 impl SettingsWindow {
@@ -83,7 +84,7 @@ impl SettingsWindow {
                     &[&e]
                 ))
             })?;
-            if let Err(e) = tabs.keys.reset() {
+            if let Err(e) = Rc::make_mut(&mut tabs.keys).reset() {
                 if let Some(bytes) = previous {
                     let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
                     file.write_all(&bytes)?;

@@ -51,11 +51,9 @@ class FloatingPanels(Desktop):
             click(415, 360)
             os.write(fd, b"9\n")
             wait("red stripe", lambda: screen().getpixel((432, 72))[0] > 220)
-            x("key", "ctrl+shift+p")
-            title("Command palette")
-            wait(
-                "palette painted", lambda: screen().getpixel((470, 150)) == (47, 47, 47)
-            )
+            x("key", "ctrl+shift+r")
+            title("Rename tab")
+            wait("panel painted", lambda: screen().getpixel((470, 516)) == (47, 47, 47))
             before = screen()
             for rect in [(9, 60, 55, 80), (594, 60, 674, 80)]:
                 self.assertGreater(
@@ -63,29 +61,29 @@ class FloatingPanels(Desktop):
                 )
             os.write(fd, b"10\n")
             wait(
-                "live output behind palette",
+                "live output behind the panel",
                 lambda: screen().getpixel((432, 72))[1] > 145,
             )
             x(
                 "mousemove",
                 470,
-                158,
+                358,
                 "mousedown",
                 1,
                 "sleep",
                 0.1,
                 "mousemove",
                 570,
-                248,
+                448,
                 "sleep",
                 0.2,
                 "mouseup",
                 1,
             )
-            wait("moved palette", lambda: screen().getpixel((570, 240)) == (47, 47, 47))
+            wait("moved panel", lambda: screen().getpixel((570, 606)) == (47, 47, 47))
             self.assertEqual(visible_windows(parent), [parent])
             click(20, 69)
-            title("Command palette")
+            title("Rename tab")
             x("key", "Escape")
             title(f"Session {self.sid}")
             self.assertEqual(self.frame()["cols"], 20)

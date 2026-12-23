@@ -19,6 +19,7 @@ use std::{
     fs,
     io::{ErrorKind, Write},
     path::PathBuf,
+    rc::Rc,
 };
 use tempfile::NamedTempFile;
 
@@ -397,16 +398,17 @@ impl Palette {
             Draft::field(tr("Search"), placeholder, cx)
         });
         let sub = cx.observe(&input, |search, _, cx| {
-            if let Section::Commands(p) = &mut search.section
-                && let Ok(tabs) = search.main.read(cx)
-            {
-                p.update(&tabs.keys, cx);
+            if let Section::Commands(p) = &mut search.section {
+                p.update(&search.keys, cx);
                 p.feedback = None;
                 cx.notify();
             }
         });
         let error = main
-            .update(cx, |tabs, _, _| tabs.keys.error.take())
+            .update(cx, |tabs, _, _| {
+                tabs.keys.error.as_ref()?;
+                Rc::make_mut(&mut tabs.keys).error.take()
+            })
             .ok()
             .flatten();
         let load = (mode == Cmd::Palette).then(|| {
@@ -464,9 +466,7 @@ impl SearchWindow {
                 p.views = views;
                 // Views follow every command, so the selected row stays put.
                 let (selected, keyboard) = (p.selected, p.keyboard_cursor);
-                if let Ok(tabs) = self.main.read(cx) {
-                    p.update(&tabs.keys, cx);
-                }
+                p.update(&self.keys, cx);
                 (p.selected, p.keyboard_cursor) = (selected, keyboard);
                 p.scroll.scroll_to_item(selected);
             }
@@ -538,10 +538,7 @@ impl SearchWindow {
     }
 
     pub(super) fn render_palette(&self, p: &Palette, card: Div, cx: &Context<Self>) -> Div {
-        match self.main.read(cx) {
-            Ok(tabs) => p.results(card, &tabs.keys, cx, Self::pick_command),
-            Err(_) => card,
-        }
+        p.results(card, &self.keys, cx, Self::pick_command)
     }
 }
 
@@ -859,9 +856,9 @@ impl SettingsWindow {
     ) -> Result<()> {
         self.main.update(cx, |tabs, _, cx| -> Result<()> {
             if let Some(cmd) = cmd {
-                tabs.keys.save(cmd, value)?;
+                Rc::make_mut(&mut tabs.keys).save(cmd, value)?;
             } else {
-                tabs.keys.reset()?;
+                Rc::make_mut(&mut tabs.keys).reset()?;
             }
             cx.notify();
             Ok(())

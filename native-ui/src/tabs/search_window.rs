@@ -4,7 +4,7 @@ use super::{
     Tabs,
     find::Find,
     input_menu::{Host as _, InputMenu},
-    palette::Palette,
+    palette::{Bindings, Palette},
     project,
     settings_window::centered,
     toolbar,
@@ -21,7 +21,7 @@ use gpui::{
     Modifiers, MouseButton, PlatformInput, Role, Task, Window, WindowBounds, WindowDecorations,
     WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
 };
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, rc::Rc, time::Duration};
 
 pub(super) const SECTIONS: [(Cmd, &str); 5] = [
     (Cmd::Search, "Terminal"),
@@ -155,6 +155,9 @@ impl Section {
 
 pub(super) struct SearchWindow {
     pub(super) main: WindowHandle<Tabs>,
+    /// A copy, because GPUI runs a view's callbacks in the window that drew it
+    /// last. Drawing this window must not read `Tabs` or its panes.
+    pub(super) keys: Rc<Bindings>,
     pub(super) section: Section,
     pub(super) focus: FocusHandle,
     pub(super) input_menu: Option<Box<InputMenu>>,
@@ -199,6 +202,7 @@ impl Tabs {
             return; // The window is on its way and shows the latest request.
         }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
+        let keys = self.keys.clone();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(880. + 30. * extra), px(640. + 14. * extra));
         let bounds = centered(desired, w, cx);
@@ -211,7 +215,7 @@ impl Tabs {
                 kind: WindowKind::Floating,
                 ..Default::default()
             },
-            move |w, cx| cx.new(|cx| SearchWindow::new(main, w, cx)),
+            move |w, cx| cx.new(|cx| SearchWindow::new(main, keys, w, cx)),
         );
         cx.spawn_in(w, async move |this, cx| {
             if let Err(error) = window.await {
@@ -325,7 +329,12 @@ fn type_key(window: WindowHandle<SearchWindow>, k: Keystroke, cx: &mut App) {
 }
 
 impl SearchWindow {
-    fn new(main: WindowHandle<Tabs>, w: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        main: WindowHandle<Tabs>,
+        keys: Rc<Bindings>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let handle = w.window_handle().downcast::<Self>().unwrap();
         let request = main
             .update(cx, |tabs, _, _| {
@@ -362,6 +371,7 @@ impl SearchWindow {
         let current = matches!(request, Some(Request::Conversation));
         let mut search = Self {
             main,
+            keys,
             section: Section::new(request, main, cx),
             focus: cx.focus_handle(),
             input_menu: None,
@@ -461,6 +471,11 @@ impl SearchWindow {
     }
 
     fn main_changed(&mut self, tabs: &Entity<Tabs>, cx: &mut Context<Self>) {
+        let keys = &tabs.read(cx).keys;
+        if !Rc::ptr_eq(&self.keys, keys) {
+            self.keys = keys.clone();
+            cx.notify();
+        }
         match &mut self.section {
             Section::Find(f) => {
                 let views = tabs.read(cx).find_sources(cx);
@@ -510,10 +525,8 @@ impl SearchWindow {
             return true;
         }
         let Some(cmd) = self
-            .main
-            .read(cx)
-            .ok()
-            .and_then(|tabs| tabs.keys.lookup(k))
+            .keys
+            .lookup(k)
             .filter(|&cmd| section_command(cmd) || cmd == Cmd::Find)
         else {
             return false;
@@ -546,7 +559,12 @@ impl SearchWindow {
                 MouseButton::Left,
                 cx.listener(|s, e, w, cx| s.drag.press(e, w, cx)),
             )
-            .child(crate::icons::search().size(px(17.)).flex_none());
+            .child(
+                crate::icons::search()
+                    .size(px(17.))
+                    .flex_none()
+                    .text_color(rgb(ui.link)),
+            );
         let bar = if let Some(current) = current {
             bar.child(
                 div()
@@ -588,10 +606,7 @@ impl SearchWindow {
     ) -> gpui::Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let active = current == mode;
-        let shortcut = self
-            .main
-            .read(cx)
-            .map_or_else(|_| String::new(), |tabs| tabs.keys.label(mode));
+        let shortcut = self.keys.label(mode);
         div()
             .id(label)
             .role(Role::Tab)

@@ -8,6 +8,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     i18n::tr,
     theme::{Theme, ui_text},
+    worker::profile::Detector,
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Window, div,
@@ -30,6 +31,24 @@ impl Titles {
 pub(super) enum Header<'a> {
     Terminal(&'a Client),
     Tool(&'a Item, &'a App),
+}
+
+/// The icon of a pane, kept apart from the entities that show it.
+#[derive(PartialEq)]
+pub(super) enum Mark {
+    Tool(Item),
+    Chat(Detector),
+    Terminal,
+}
+
+impl Mark {
+    pub(super) fn icon(&self) -> Div {
+        div().flex_none().child(match self {
+            Self::Tool(item) => item.icon(18.),
+            Self::Chat(detector) => detector.mark(19.),
+            Self::Terminal => crate::icon!("terminal", 18.),
+        })
+    }
 }
 
 impl Header<'_> {
@@ -63,14 +82,12 @@ impl Header<'_> {
         self.with_host(group.name.clone().unwrap_or_else(|| self.base_title()))
     }
 
-    pub(super) fn pane_mark(&self) -> Div {
-        let mark = div().flex_none();
+    pub(super) fn mark(&self) -> Mark {
         match self {
-            Self::Tool(item, _) => mark.child(item.icon(18.)),
-            Self::Terminal(page) => match &page.chat {
-                Some(chat) => mark.child(chat.harness.mark(19.)),
-                None => mark.child(crate::icon!("terminal", 18.)),
-            },
+            Self::Tool(item, _) => Mark::Tool((*item).clone()),
+            Self::Terminal(page) => page.chat.as_ref().map_or(Mark::Terminal, |chat| {
+                Mark::Chat(chat.harness.detector.clone())
+            }),
         }
     }
 
@@ -84,7 +101,7 @@ impl Header<'_> {
                 Axis::Down => crate::icon!("rows-2", 18.),
             });
         }
-        self.pane_mark()
+        self.mark().icon()
     }
 }
 

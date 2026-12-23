@@ -810,7 +810,6 @@ impl Find {
 
     fn render_rows(
         &self,
-        tabs: &Tabs,
         range: Range<usize>,
         cx: &Context<SearchWindow>,
     ) -> Vec<gpui::Stateful<Div>> {
@@ -819,7 +818,7 @@ impl Find {
         range
             .map(|index| {
                 if index < self.titles.len() {
-                    return self.pane_row(index, tabs, cx);
+                    return self.pane_row(index, cx);
                 }
                 let (s, ref hit) = self.hits[index - self.titles.len()];
                 let i = hit.line;
@@ -1035,12 +1034,9 @@ impl Find {
             uniform_list(
                 "results",
                 self.len(),
-                cx.processor(|search, range, _, cx| {
-                    let (Section::Find(f), Ok(tabs)) = (&search.section, search.main.read(cx))
-                    else {
-                        return vec![];
-                    };
-                    f.render_rows(tabs, range, cx)
+                cx.processor(|search, range, _, cx| match &search.section {
+                    Section::Find(f) => f.render_rows(range, cx),
+                    _ => Vec::new(),
                 }),
             )
             .track_scroll(&self.scroll)

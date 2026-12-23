@@ -28,7 +28,7 @@ mod welcome;
 use super::chat::Harness;
 use docks::Docks;
 use layout::{Axis, Group};
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
 pub(crate) use toolbar::tip;
 mod find;
@@ -139,7 +139,7 @@ pub struct Tabs {
     groups: Vec<Group>,
     group: usize,
     last_tab: Option<u64>,
-    keys: palette::Bindings,
+    keys: Rc<palette::Bindings>,
     docks: Docks,
     board: Option<board::Board>,
     geometry: Geometry,
@@ -222,7 +222,7 @@ impl Tabs {
             groups: vec![],
             group: 0,
             last_tab: None,
-            keys: palette::Bindings::load(cx.platform_info().os),
+            keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
             board: None,
             geometry: Geometry::default(),

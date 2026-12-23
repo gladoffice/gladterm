@@ -67,7 +67,7 @@ impl Find {
         // Panes without a terminal belong to the window, not to a session.
         let all = self.all_checked();
         // Without a query, list the panes to choose from. One is no choice.
-        if self.chat || (self.query.is_empty() && !(all && self.panes.len() > 1)) {
+        if self.query.is_empty() && !(all && self.panes.len() > 1) {
             return Vec::new();
         }
         let Some(pattern) = &self.pattern else {

@@ -7,7 +7,7 @@ use crate::i18n::{msg, tr};
 use crate::platform::transcript::{Claude, QueueBookmark};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
-use gpui::{App, Context, Task, Window};
+use gpui::{App, AppContext, Context, Task, Window};
 use queue::Sent;
 use std::{
     collections::VecDeque,

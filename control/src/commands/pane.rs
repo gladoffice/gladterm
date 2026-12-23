@@ -516,7 +516,8 @@ mod tests {
         for bad in ["A", "=1", "1A=2", "A-B=1", "--split-string=x"] {
             let error = variables(&[bad.to_owned()]).unwrap_err();
             assert_eq!(error.code, Code::Usage);
-            assert!(!error.message.contains(bad));
+            // It does not repeat the text.
+            assert_eq!(error.message, "Use --env NAME=VALUE.");
         }
         assert_eq!(read("split left --size wide").unwrap_err().code, Code::Usage);
         assert!(split_size(Some(Size::MoreCells(5))).is_err());

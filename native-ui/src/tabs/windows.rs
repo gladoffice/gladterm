@@ -194,7 +194,8 @@ impl Tabs {
             if tabs.arriving {
                 Self::release_source(owner, w, cx);
             } else {
-                let _ = owner.update(cx, |from, old, cx| from.close_vacant(old, cx));
+                // Later, because the old window hands its duties to this one.
+                let _ = owner.update(cx, |_, old, cx| cx.defer_in(old, Self::close_vacant));
             }
         });
     }

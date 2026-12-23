@@ -11,10 +11,12 @@ use crate::{
     theme::{Theme, ui_text},
 };
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, FontWeight, HighlightStyle, ListAlignment, ListOffset,
-    ListState, MouseButton, SharedString, StyledText, Window, div, list, prelude::*, px, rgb,
+    AnyElement, ClickEvent, ClipboardItem, Context, Div, FontWeight, HighlightStyle, ListAlignment,
+    ListOffset, ListState, MouseButton, SharedString, StyledText, Window, div, list, prelude::*,
+    px, rgb,
 };
 use std::{
+    collections::BTreeSet,
     io,
     path::Path,
     sync::{Arc, atomic::AtomicBool},
@@ -28,7 +30,11 @@ pub(super) struct Conversation {
     reader: Arc<Reader>,
     entries: Vec<Entry>,
     list: ListState,
+    /// The message that moves with the arrow keys.
     selected: usize,
+    /// Where a range starts.
+    anchor: usize,
+    marked: BTreeSet<usize>,
     older: Option<u64>,
     newer: Option<u64>,
     loading: Option<Job>,
@@ -82,6 +88,8 @@ impl Conversation {
             list,
             entries: page.entries,
             selected: page.selected,
+            anchor: page.selected,
+            marked: BTreeSet::from([page.selected]),
             loading: None,
             info: Info::default(),
             hit,
@@ -90,26 +98,67 @@ impl Conversation {
         }
     }
 
+    fn author(&self, entry: &Entry) -> String {
+        match entry.role {
+            Author::User => tr("User").to_owned(),
+            Author::Assistant => self.hit.agent.to_string(),
+        }
+    }
+
+    /// The selected messages in order, each with its author and time.
     pub fn text(&self) -> String {
-        self.entries
-            .get(self.selected)
-            .map(|entry| entry.text.to_string())
-            .unwrap_or_default()
+        let messages = self.marked.iter().filter_map(|&i| self.entries.get(i));
+        messages
+            .map(|entry| {
+                let author = self.author(entry);
+                if entry.time.is_empty() {
+                    format!("{author}: {}", entry.text)
+                } else {
+                    format!("{author} ({}): {}", entry.time, entry.text)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    /// `extend` selects everything from the anchor. `toggle` keeps the rest.
+    fn select(&mut self, index: usize, extend: bool, toggle: bool) {
+        if !toggle {
+            self.marked.clear();
+        }
+        self.selected = index;
+        if extend {
+            let (first, last) = (self.anchor.min(index), self.anchor.max(index));
+            self.marked.extend(first..=last);
+        } else {
+            self.anchor = index;
+            if !self.marked.remove(&index) {
+                self.marked.insert(index);
+            }
+        }
     }
 
     /// Returns false for a key this view does not use.
-    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<SearchWindow>) -> bool {
+    pub fn key(
+        &mut self,
+        key: &str,
+        shift: bool,
+        w: &mut Window,
+        cx: &mut Context<SearchWindow>,
+    ) -> bool {
         let page = self.list.viewport_bounds().size.height * 0.9;
         match key {
             "up" | "down" => {
                 let last = self.entries.len().saturating_sub(1);
-                self.selected = if key == "up" {
+                let next = if key == "up" {
                     self.selected.saturating_sub(1)
                 } else {
                     (self.selected + 1).min(last)
                 };
+                self.select(next, shift, false);
                 self.list.scroll_to_reveal_item(self.selected);
             }
+            _ if shift => return false,
             "pageup" => self.list.scroll_by(-page),
             "pagedown" => self.list.scroll_by(page),
             "home" => self.load(Load::Start, w, cx),
@@ -171,6 +220,8 @@ impl Conversation {
                     ..top
                 });
                 self.selected += count;
+                self.anchor += count;
+                self.marked = self.marked.iter().map(|i| i + count).collect();
                 self.older = page.next;
             }
             Load::Newer => {
@@ -182,14 +233,14 @@ impl Conversation {
             Load::Start => {
                 self.entries = page.entries;
                 self.list.reset(count);
-                self.selected = 0;
+                self.select(0, false, false);
                 (self.older, self.newer) = (None, page.next);
             }
             Load::End => {
                 self.entries = page.entries;
                 self.list.reset(count);
                 self.list.scroll_to_end();
-                self.selected = count.saturating_sub(1);
+                self.select(count.saturating_sub(1), false, false);
                 (self.older, self.newer) = (page.next, None);
             }
         }
@@ -219,7 +270,7 @@ impl Conversation {
             .py_2()
             .rounded_md()
             .map(|s| {
-                if self.selected == index {
+                if self.marked.contains(&index) {
                     s.bg(rgb(ui.selected))
                 } else {
                     s.hover(|s| s.bg(rgb(ui.hover)))
@@ -233,19 +284,17 @@ impl Conversation {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ui.link))
-                            .child(match entry.role {
-                                Author::User => tr("User").to_owned(),
-                                Author::Assistant => self.hit.agent.to_string(),
-                            }),
+                            .child(self.author(entry)),
                     )
                     .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
             )
             .child(text.with_highlights(highlights))
-            .on_click(cx.listener(move |search, _, _, cx| {
+            .on_click(cx.listener(move |search, e: &ClickEvent, _, cx| {
                 if let Section::Project(p) = &mut search.section
                     && let Some(page) = &mut p.detail
                 {
-                    page.selected = index;
+                    let keys = e.modifiers();
+                    page.select(index, keys.shift, keys.secondary(cx));
                     cx.notify();
                 }
             }))

@@ -166,7 +166,7 @@ impl Tabs {
                     return change!(move |tabs, w, cx| {
                         tabs.tab_with(pane).ok_or_else(closed)?;
                         let before = tabs.before(w, cx);
-                        tabs.put(pane, place, w, cx)?;
+                        tabs.put_pane(pane, place, w, cx)?;
                         tabs.restore(before, pane, focus, w, cx);
                         tabs.placed(pane, window, cx)
                     });
@@ -680,7 +680,7 @@ async fn move_to_window(
         let placed = if matches!(place, Place::NewTab) {
             Ok(())
         } else {
-            tabs.put(key, place, w, cx)
+            tabs.put_pane(key, place, w, cx)
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;

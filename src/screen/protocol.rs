@@ -239,6 +239,7 @@ impl Alacritty {
                 buf.push(first);
                 data = &data[1..];
                 if !matches!(first, b'[' | b']' | b'_') {
+                    let bottom = (first == b'c').then(|| self.bottom());
                     if first == b'c' {
                         self.info = Terminal {
                             copies: self.info.copies,
@@ -251,6 +252,9 @@ impl Alacritty {
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
+                    if let Some(bottom) = bottom {
+                        self.renumber(bottom)
+                    }
                     buf.clear();
                 }
                 continue;
@@ -340,7 +344,11 @@ impl Alacritty {
                 if !alt {
                     self.info.prompts.retain(|y| (*y >= 0) == history)
                 }
-                self.ansi(data)
+                if history {
+                    self.keep_numbers(|s| s.ansi(data))
+                } else {
+                    self.ansi(data)
+                }
             }
             [.., b'b'] => self.repeat(&data[2..]),
             [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}
@@ -486,10 +494,11 @@ impl Alacritty {
                         let row=self.vt.grid().cursor.point.line.0;
                         if let Err(index)=self.info.prompts.binary_search(&row){self.info.prompts.insert(index,row)}
                         self.info.phase=Some('A');
+                        self.mark_prompt();
                     }
-                    Some("B")=>self.info.phase=Some('B'),
-                    Some("C")=>{self.info.phase=Some('C');self.info.command_exit=None;}
-                    Some("D")=>{self.info.phase=Some('D');self.info.command_exit=fields.next().and_then(|v|v.parse().ok());}
+                    Some("B")=>{self.info.phase=Some('B');self.mark_input();}
+                    Some("C")=>{self.info.phase=Some('C');self.info.command_exit=None;self.mark_start();}
+                    Some("D")=>{self.info.phase=Some('D');self.info.command_exit=fields.next().and_then(|v|v.parse().ok());self.mark_end(self.info.command_exit);}
                     _=>{}
                 }
             }

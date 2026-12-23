@@ -1,6 +1,9 @@
 mod graphics;
+mod output;
 mod protocol;
 mod reports;
+pub use output::{At, Range, Text};
+
 use crate::{
     overview::State,
     resume::Programs,
@@ -176,6 +179,10 @@ pub trait Screen {
     fn take_copy(&mut self) -> Option<Copied> {
         None
     }
+    /// Numbered rows and marked commands. Only the default backend has them.
+    fn text(&mut self) -> Option<&mut Alacritty> {
+        None
+    }
     /// Where programs report how to resume them.
     fn programs(&mut self) -> Option<&mut Programs> {
         None
@@ -247,7 +254,7 @@ impl OscLimit {
     }
 }
 
-struct Alacritty {
+pub struct Alacritty {
     vt: Term<Replies>,
     parser: Processor,
     osc: OscLimit,
@@ -268,6 +275,7 @@ struct Alacritty {
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
     evicted: u64,
+    marks: output::Marks,
     sampled_seq: u64,
     compacted_lines: usize,
     history_reserve: usize,
@@ -299,6 +307,7 @@ impl Alacritty {
             keyboards: Default::default(),
             primary: Default::default(),
             evicted: 0,
+            marks: Default::default(),
             parser: Processor::new(),
             osc: OscLimit::default(),
             sampled_seq: 0,
@@ -396,6 +405,10 @@ impl Screen for Alacritty {
         Some(&mut self.programs)
     }
 
+    fn text(&mut self) -> Option<&mut Alacritty> {
+        Some(self)
+    }
+
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
         let grid = self.vt.grid();
@@ -466,11 +479,15 @@ impl Screen for Alacritty {
             // Column reflow replaces the ring.
             self.history_reserve = 0;
         }
+        let rows = reflow.then(|| self.before_reflow());
         self.vt.resize(size);
         if !self.vt.mode().contains(M::ALT_SCREEN) {
             self.follow(history, top)
         } else if reflow {
             self.primary.1 = None
+        }
+        if let Some(rows) = rows {
+            self.after_reflow(rows)
         }
         Ok(())
     }
@@ -487,7 +504,7 @@ impl Screen for Alacritty {
 
     fn clear_scrollback(&mut self) -> io::Result<()> {
         if self.vt.grid().history_size() > 0 {
-            self.vt.clear_screen(ClearMode::Saved);
+            self.keep_numbers(|s| s.vt.clear_screen(ClearMode::Saved));
             self.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
             let grid = self.vt.grid_mut();

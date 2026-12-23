@@ -52,6 +52,7 @@ def exercise(cli):
         pane = events.next("pane.opened")
         assert pane["pane"] == opened["pane"] and pane["kind"] == "terminal"
         assert events.next("tab.focused")["pane"] == pane["pane"]
+        assert events.next("pane.focused")["pane"] == pane["pane"]
         cli.text("cli", "activate-pane", "--pane-id", first)
         assert events.next("pane.focused")["pane"] == first
         cli.text("cli", "set-tab-title", "Build")
@@ -98,6 +99,25 @@ def exercise(cli):
     cli.fails(TIMEOUT, "events", "tab.closed", "--once", "--timeout", 0.3)
     cli.text("events", "tab.closed", "--timeout", 0.3)
     cli.fails(USAGE, "events", "tabs")
+
+    # Another window of this process, only with --all-windows.
+    with (
+        listen("window", "tab") as own,
+        listen("window", "tab", "--all-windows") as all,
+    ):
+        made = cli.json("window", "new", "--window", cli.window)
+        opened = all.next("window.opened")
+        assert opened["window"] == made["window"] != cli.window
+        hint = ("--window", made["window"])
+        cli.text("tab", "rename", "Second", *hint)
+        while all.next("tab.title")["title"] != "Second":
+            pass
+        cli.text("window", "close", "--end", *hint)
+        assert all.next("window.closed")["window"] == made["window"]
+        cli.text("tab", "rename", "First", "--window", cli.window)
+        while (event := own.next())["name"] != "tab.title":
+            assert event["window"] == cli.window
+        assert (event["window"], event["title"]) == (cli.window, "First")
 
     # An agent may listen, but not read the text of other terminals.
     agent = Agent(api)

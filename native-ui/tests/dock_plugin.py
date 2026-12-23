@@ -60,7 +60,7 @@ def exercise(api, wid):
     x("type", "snippets")
     wait("no matching command before installation", lambda: not selected_row())
     x("key", "Escape")
-    wait("menu closed", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
+    title(wid, "Session 1")
     views = Path.home() / ".config/gladterm/views"
     views.mkdir(parents=True)
     file = views / "snippets.lua"

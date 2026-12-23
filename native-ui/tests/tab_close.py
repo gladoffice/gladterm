@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from crash import serve, window
 from editor import clipboard
-from flow import click, keep_sessions, screen, wait, x
+from flow import click, count, keep_sessions, screen, wait, x
 from sessions import close_window
 from workspace import palette, send, title, welcome
 
@@ -70,6 +70,8 @@ def exercise(api, wid):
     palette(wid, "pane.split_right", "Session 2")
     events = Path.home() / "focus"
     wait("focus left the first pane", lambda: events.read_bytes().endswith(b"\x1b[O"))
+    # The title and the focus change before the pane headers are painted.
+    wait("painted headers", lambda: count(classic.PANEL, (200, 56, 400, 82)) > 4000)
     before = events.read_bytes()
     click(131, 68)  # Close the inactive pane from its header.
     attached(2)

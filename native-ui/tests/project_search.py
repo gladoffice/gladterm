@@ -113,6 +113,7 @@ class ProjectSearch(ProjectDesktop):
             wait("undo saved files", undo)
             self.assertEqual(conflict.read_text(), "external edit\n")
             keys("Escape", "Escape")
+            return_to_main(wid)
             click(380, 380)
 
     def test_default_search_lists_names_then_contents_and_can_hide_contents(self):

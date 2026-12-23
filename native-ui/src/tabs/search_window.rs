@@ -211,7 +211,7 @@ impl Tabs {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 app_id: gladterm_control::app_id().ok().map(Into::into),
                 window_decorations: Some(WindowDecorations::Client),
-                window_min_size: Some(size(px(560.), px(360.))),
+                window_min_size: Some(size(px(680.), px(360.))),
                 kind: WindowKind::Floating,
                 ..Default::default()
             },

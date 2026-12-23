@@ -123,9 +123,7 @@ class FloatingPanels(Desktop):
         with self.window():
             end_new_tab_and_open_palette(self.sid + 1)
             x("key", "Escape")
-            title(f"Session {self.sid}")
-            x("key", "ctrl+shift+o")
-            title("Sessions")
+            title("Sessions")  # The keyboard returns to where it was.
             x("key", "Escape")
             title(f"Session {self.sid}")
             palette(x("getwindowfocus"), "pane.split_right", f"Session {self.sid + 2}")

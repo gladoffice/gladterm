@@ -156,6 +156,10 @@ class Panes(unittest.TestCase):
             title(child, "Session 2")
             x("windowfocus", wid)
             palette(wid, "pane.split_right", "Session 3")
+            # The title changes before the split is painted.
+            wait(
+                "painted split", lambda: count((17, 17, 17), (200, 56, 340, 82)) > 3000
+            )
             drag(106, 26, 1080, 26)
             wait(
                 "group moved to other tab strip",

@@ -1159,9 +1159,10 @@ impl Search {
                     history::Role::User => "User",
                     history::Role::Assistant => "Assistant",
                 });
-                let title = |lines: [&str; 3]| {
-                    let lines = lines.into_iter().filter(|line| !line.is_empty());
-                    lines.collect::<Vec<_>>().join("\n")
+                // Some conversations record no time or folder.
+                let join = |parts: &[&str], separator| {
+                    let parts = parts.iter().copied().filter(|part| !part.is_empty());
+                    parts.collect::<Vec<_>>().join(separator)
                 };
                 let cwd = hit
                     .cwd
@@ -1172,13 +1173,11 @@ impl Search {
                 (
                     crate::icon!("bot", 17.),
                     if self.current.is_none() {
-                        format!("{} · {who} · {time} · {short}", hit.agent)
-                    } else if time.is_empty() {
-                        who.to_owned()
+                        join(&[&hit.agent, who, &time, short], " · ")
                     } else {
-                        format!("{who} · {time}")
+                        join(&[who, &time], " · ")
                     },
-                    title([&cwd, &time, &hit.session]),
+                    join(&[&cwd, &time, &hit.session], "\n"),
                     &hit.excerpt.text,
                     hit.excerpt.matched.clone(),
                 )

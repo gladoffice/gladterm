@@ -131,10 +131,9 @@ impl Tabs {
     ) -> Result<Follow> {
         let session =
             session.ok_or_else(|| Failure::usage("Choose the terminal with --session N."))?;
-        let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
-        pages
-            .find(|page| page.route.host().is_none() && page.view.id == session)
-            .map(|page| Follow::session(&page.view))
+        self.pane_with(session, cx)
+            .and_then(|pane| self.terminal_in(pane))
+            .map(|page| Follow::session(&page.read(cx).view))
             .ok_or_else(|| {
                 Failure::missing(format!(
                     "No local terminal with session {session} in this window. See pane list."

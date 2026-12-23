@@ -36,6 +36,7 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Findings | No P0 or P1, 2 P2. The publishing scripts ran locally with a stand-in for `gh`. |
 | Outcome | A rerun now accepts a release that GitHub created although the reply was lost (`9e246390`). |
 
+- Two fixes from a check of the candidate on GNOME with Wayland came later (`9bdfe66d`, `659a4b78`). The coordinator read them. The new script `research/display/gnome.py` was not reviewed.
 - A failed macOS package keeps the Linux files of the same tag from being published. This is intended.
 - `CONTRIBUTING.md` told maintainers to rerun every failed release. It now says that this helps only with failures outside the code.
 

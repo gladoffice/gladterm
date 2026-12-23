@@ -5,12 +5,12 @@ import subprocess as sp
 from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
-from flow import capture, click, wait, x
+from flow import capture, click, terminal_active, wait, x
 from navigation_scope import repository, staged
 from workspace import send
 
 WORK = HOME.resolve() / "work"
-FILES, GIT, STACKED = (104, 143), (366, 658), (19, 158)
+FILES, GIT = (104, 143), (366, 658)
 
 
 def exercise(cli):
@@ -25,7 +25,13 @@ def exercise(cli):
         wait(f"{kind} {follow} in {folder.name}", ready)
 
     def choose(line, *names):
-        click(*line)
+        x("sleep", 0.6)  # A command returns before the window shows its result.
+        if line:
+            click(*line)
+        else:
+            click(120, 500)  # An empty part of the pane in the left dock.
+            x("sleep", 0.4)
+            keys("alt+p")
         x("sleep", 0.4)
         keys(*names)
 
@@ -42,6 +48,7 @@ def exercise(cli):
         (folder / "a.txt").write_text("changed\n")
     plain.mkdir()
 
+    wait("first shell", terminal_active)
     cli.text("dock", "show", "files")
     cli.text("dock", "show", "git")
     for folder in (lib, shop):
@@ -67,6 +74,7 @@ def exercise(cli):
     capture("project-own")
     assert draft() == "Not done"
     wait("list of lib", lambda: view("git")["files"])
+    x("sleep", 0.6)
     click(920, 802)
     wait("staged in lib", lambda: staged(lib) == "a.txt")
     assert staged(shop) == ""
@@ -89,7 +97,7 @@ def exercise(cli):
 
     # Files leads from behind another tab of the same dock.
     cli.text("dock", "move", "git", "left")
-    choose(STACKED, "Home", "Return")
+    choose(None, "Home", "Return")
     shows("file", HOME.resolve(), "active")
     click(600, 400)
     send(f"cd {shop}")
@@ -102,7 +110,7 @@ def exercise(cli):
     cli.text("dock", "hide", "files")
     shows("git", shop, "auto")
     lib.rename(WORK / "gone")
-    choose(STACKED, "Home", "Down", "Down", "Down", "Return")
+    choose(None, "Home", "Down", "Down", "Down", "Return")
     wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
     assert view("git")["folder"] == str(shop)
 

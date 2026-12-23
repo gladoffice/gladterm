@@ -317,6 +317,7 @@ impl Tabs {
             .position(|g| g.selected == active)
             .unwrap();
         self.update_window_events(w, cx);
+        self.report_tab("tab.moved", to, cx);
         self.scroll.scroll_to_item(to);
         cx.notify();
     }

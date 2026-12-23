@@ -165,10 +165,12 @@ impl Tabs {
         if self.zoomed != Some(id) {
             self.zoomed = None;
         }
+        let mut switched = false;
         if let Some(previous) = self.groups.get(self.group)
             && !previous.tree.contains(id)
         {
             self.last_tab = Some(previous.selected);
+            switched = true;
         }
         self.group = self
             .groups
@@ -177,6 +179,9 @@ impl Tabs {
             .unwrap();
         self.groups[self.group].selected = id;
         self.groups[self.group].tree.activate(id);
+        if switched {
+            self.report_tab("tab.focused", self.group, cx);
+        }
         self.title(w, cx);
         self.scroll.scroll_to_item(self.group);
         self.refresh_layout(w, cx);

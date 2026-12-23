@@ -370,18 +370,26 @@ impl Tabs {
             .chain(self.tools.keys().copied())
             .collect();
         let mut active = self.group;
+        let mut closed = Vec::new();
         self.groups = self
             .groups
             .drain(..)
             .enumerate()
             .filter_map(|(i, group)| {
+                let pane = group.selected;
                 let remaining = group.retain(&mut keep);
+                if remaining.is_none() {
+                    closed.push((i + 1, pane));
+                }
                 if remaining.is_none() && i < self.group {
                     active -= 1;
                 }
                 remaining
             })
             .collect();
+        for (tab, pane) in closed {
+            self.changed("tab.closed", || serde_json::json!({"tab":tab,"pane":pane}));
+        }
         if self.groups.is_empty() {
             self.current = None;
             self.group = 0;

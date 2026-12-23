@@ -130,7 +130,7 @@ impl Tabs {
         let closing = matches!(self.panel, Some(Panel::Closing));
         self.finish_pending(None, w, cx);
         if !closing {
-            self.settings(Cmd::Hosts, Some((host.clone(), error)), w, cx);
+            self.settings(Some(Page::Hosts), Some((host.clone(), error)), w, cx);
         }
     }
 
@@ -158,12 +158,13 @@ impl Tabs {
     }
 
     pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
-        self.settings(cmd, None, w, cx)
+        self.settings(Page::command(cmd), None, w, cx)
     }
 
-    fn settings(
+    /// Without a page, the settings window keeps the last one.
+    pub(super) fn settings(
         &mut self,
-        cmd: Cmd,
+        page: Option<Page>,
         failed: Option<(Host, std::io::Error)>,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -183,7 +184,7 @@ impl Tabs {
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }
-                s.select(Page::command(cmd).unwrap_or(s.page), w, cx);
+                s.select(page.unwrap_or(s.page), w, cx);
                 w.activate_window();
             };
         cx.defer(move |cx| {

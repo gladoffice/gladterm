@@ -422,7 +422,7 @@ To start a new shell or Chat in the same workspace and current directory, open t
 
 Click the **Inbox** button after **Tools** in the title bar. A yellow dot on it means unread alerts. The button shows the Inbox that was open last, in a dock, a tab or another window of the application. Without one, it opens Inbox in the left dock.
 
-Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert read in one window is also read in the other windows of the application. Check each request against the live session before acting.
+Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. An alert of a session that is visible in the active window counts as read, and showing a session marks its alerts read. An alert read in one window is also read in the other windows of the application. Check each request against the live session before acting.
 
 An alert appears when an agent completes a turn, fails, is interrupted, or waits for approval or an answer, and when a program exits. For agents whose [status comes from the screen](../agents.md#status-of-agents-without-events), only **Needs input** and **Ready** can appear. The end of an agent inside a shell that keeps running gives no alert.
 

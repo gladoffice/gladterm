@@ -144,6 +144,25 @@ def exercise(api):
             # window looks every five seconds.
             x("key", "ctrl+shift+m")
             title(wid, "Session 3")
+
+            # The user sees what happens in the visible terminal.
+            event(event="submitted")
+            event(event="tool", phase="PermissionRequest", name="AskUserQuestion")
+            sleep(6)
+            assert not dot(), "alert of the visible session"
+            x("key", "ctrl+alt+1")
+            title(wid, "Session 1")
+            sleep(1)
+            assert not dot(), "seen before the tab changed"
+
+            # Behind another tab it stays unread until the user selects it.
+            event(event="hook", name="Stop")
+            wait("dot for a hidden session", dot)
+            x("key", "ctrl+alt+3")
+            title(wid, "Session 3")
+            wait("selecting the session clears its alerts", lambda: not dot())
+            x("key", "ctrl+alt+1")
+            title(wid, "Session 1")
             for fields in (
                 {"event": "submitted"},
                 {

@@ -196,6 +196,13 @@ impl Activity {
         self.snapshot = Some(next);
         true
     }
+
+    /// The numbers of the unread alerts of these sessions.
+    fn unread_of(&self, sessions: &[u64]) -> Vec<u64> {
+        let unread = self.alerts.iter().filter(|a| !a.read);
+        let theirs = unread.filter(|a| sessions.contains(&a.id));
+        theirs.map(|a| a.number).collect()
+    }
 }
 
 pub(super) struct Board {
@@ -360,7 +367,6 @@ impl Tabs {
 
     /// Watch the host of the current tab as long as the window is open.
     pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
-        self.read_visible(cx);
         if !self.drawn {
             return;
         }
@@ -375,6 +381,7 @@ impl Tabs {
                 b._job = Self::watch(path.clone(), instance.clone(), cx);
             }
             b.visible = visible;
+            self.read_visible(cx);
             return;
         }
         if let Some(old) = self.board.take() {
@@ -391,6 +398,7 @@ impl Tabs {
             error: None,
         });
         self.sync_read(cx);
+        self.read_visible(cx);
     }
 
     /// Ask one service again and again. This holds a path and no route, because
@@ -459,14 +467,39 @@ impl Tabs {
         (self.unread_notifications(), states)
     }
 
-    /// The user sees the alerts of a visible Inbox in the active window.
+    /// In the active window the user sees the alerts of a visible Inbox, and
+    /// what happened in a session whose terminal or Chat is visible.
     pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
-        if self.focused && self.tool_visible(&Item::Inbox) {
-            let read = self.mark_notifications_read(&[], cx);
-            if !read.is_empty() {
-                cx.notify();
-            }
+        if !self.focused {
+            return;
         }
+        let seen = if self.tool_visible(&Item::Inbox) {
+            vec![]
+        } else {
+            let Some(board) = &self.board else { return };
+            let seen = board
+                .feed
+                .unread_of(&self.shown_sessions(&board.instance, cx));
+            if seen.is_empty() {
+                return;
+            }
+            seen
+        };
+        if !self.mark_notifications_read(&seen, cx).is_empty() {
+            cx.notify();
+        }
+    }
+
+    /// The sessions of a service that are on screen in this window.
+    fn shown_sessions(&self, instance: &str, cx: &App) -> Vec<u64> {
+        let Some(group) = self.groups.get(self.group) else {
+            return vec![];
+        };
+        let shown = |key| group.tree.visible(key) && self.zoomed.is_none_or(|z| z == key);
+        let pages = self.pages.iter().filter(|(key, _)| shown(*key));
+        let views = pages.map(|(_, page)| &page.read(cx).view);
+        let own = views.filter(|view| view.instance == instance);
+        own.map(|view| view.id).collect()
     }
 
     /// Take over what the user read in another window.
@@ -1145,6 +1178,26 @@ mod tests {
             assert!(feed.accept(same));
             assert_eq!(feed.alerts.len(), alerts, "{state:?}");
         }
+    }
+
+    #[test]
+    fn only_the_unread_alerts_of_shown_sessions_are_seen() {
+        let both = |state, notice| {
+            let mut overview = one(1, state, notice);
+            overview.sessions.extend(one(2, state, notice).sessions);
+            overview
+        };
+        let mut feed = Activity::default();
+        feed.accept(both(State::Working, None));
+        feed.accept(both(State::Approval, Some((3, State::Approval))));
+        feed.accept(both(State::Ready, Some((4, State::Completed))));
+        // Newest first: 2, 1, 2, 1.
+        let numbers: Vec<_> = feed.alerts.iter().map(|a| a.number).collect();
+        assert!(feed.unread_of(&[]).is_empty() && feed.unread_of(&[3]).is_empty());
+        assert_eq!(feed.unread_of(&[1]), [numbers[1], numbers[3]]);
+        assert_eq!(feed.unread_of(&[2, 1]), numbers);
+        feed.alerts[1].read = true;
+        assert_eq!(feed.unread_of(&[1]), [numbers[3]]);
     }
 
     #[test]

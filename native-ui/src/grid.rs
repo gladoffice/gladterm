@@ -1132,9 +1132,9 @@ impl EntityInputHandler for Client {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    pub(super) fn frame() -> Frame {
+    pub(crate) fn frame() -> Frame {
         let run =
             |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {

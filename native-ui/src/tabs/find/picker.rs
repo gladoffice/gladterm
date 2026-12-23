@@ -44,6 +44,18 @@ impl Find {
         self.recheck(&before, cx);
     }
 
+    /// Ctrl+Shift+F in a terminal that is not searched yet.
+    pub(in crate::tabs) fn search_current(&mut self, cx: &mut Context<SearchWindow>) {
+        if self.sources.iter().any(|s| s.current && !s.checked) {
+            let before = self.checked();
+            for source in &mut self.sources {
+                source.checked = source.current;
+            }
+            self.every = false;
+            self.recheck(&before, cx);
+        }
+    }
+
     pub(super) fn picker_key(&mut self, e: &KeyDownEvent, cx: &mut Context<SearchWindow>) -> bool {
         if self.sources.is_empty() {
             return false;

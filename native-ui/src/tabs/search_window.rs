@@ -18,8 +18,8 @@ use crate::{
 use gladterm_control::Action as Cmd;
 use gpui::{
     AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
-    Modifiers, MouseButton, PlatformInput, Role, Task, Window, WindowBounds, WindowDecorations,
-    WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
+    Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowBounds,
+    WindowDecorations, WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
@@ -37,6 +37,8 @@ pub(super) fn section_command(cmd: Cmd) -> bool {
 
 pub(super) enum Request {
     Section(Cmd),
+    /// The active terminal.
+    Terminal,
     /// The conversation in the active Chat.
     Conversation,
     Related(PathBuf),
@@ -92,7 +94,7 @@ impl Section {
             (Some(Request::Section(Cmd::Palette)), _) => {
                 Self::Commands(Box::new(Palette::new(Cmd::Palette, main, cx)))
             }
-            (Some(Request::Section(Cmd::Search)), Ok(tabs)) => {
+            (Some(Request::Section(Cmd::Search) | Request::Terminal), Ok(tabs)) => {
                 Self::Find(Box::new(Find::new(&tabs, cx)))
             }
             (Some(Request::Section(mode @ (Cmd::FileSearch | Cmd::HistorySearch))), Ok(tabs)) => {
@@ -162,6 +164,8 @@ pub(super) struct SearchWindow {
     pub(super) focus: FocusHandle,
     pub(super) input_menu: Option<Box<InputMenu>>,
     drag: TitleDrag,
+    /// Waits for the frame that tells where the selected match is.
+    placing: Option<Subscription>,
 }
 
 impl Tabs {
@@ -224,6 +228,21 @@ impl Tabs {
             }
         })
         .detach();
+    }
+
+    /// Show a replacement that is still being saved instead of cutting it off.
+    pub(super) fn search_saving(&self, cx: &mut Context<Self>) -> bool {
+        self.search.window.is_some_and(|window| {
+            window
+                .update(cx, |search, w, _| {
+                    let saving = search.section.saving();
+                    if saving {
+                        w.activate_window();
+                    }
+                    saving
+                })
+                .unwrap_or(false)
+        })
     }
 
     fn search_closed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -376,6 +395,7 @@ impl SearchWindow {
             focus: cx.focus_handle(),
             input_menu: None,
             drag: TitleDrag::Idle,
+            placing: None,
         };
         if current {
             search.search_current(cx);
@@ -412,12 +432,18 @@ impl SearchWindow {
                 return self.present(w, cx);
             }
         }
+        if matches!(request, Request::Terminal)
+            && let Section::Find(f) = &mut self.section
+        {
+            f.search_current(cx);
+            return self.present(w, cx);
+        }
         let current = matches!(request, Request::Conversation);
         if !current || !matches!(self.section, Section::Project(_)) {
             self.section = Section::new(Some(request), self.main, cx);
         }
-        if current && !self.search_current(cx) {
-            return;
+        if current {
+            self.search_current(cx);
         }
         self.present(w, cx);
     }
@@ -443,6 +469,10 @@ impl SearchWindow {
 
     pub(super) fn choose(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
         if matches!(choice, Choice::Command(Cmd::Find)) {
+            // This window already searches terminals.
+            if matches!(self.section, Section::Find(_)) && self.active_chat(cx).is_none() {
+                return;
+            }
             let _ = self.main.update(cx, |tabs, w, cx| tabs.find(w, cx));
             return;
         }
@@ -460,14 +490,31 @@ impl SearchWindow {
     }
 
     /// Highlight the matches in every terminal being searched.
-    fn mark(&self, cx: &mut Context<Self>) {
+    fn mark(&mut self, cx: &mut Context<Self>) {
         for page in self.pages(cx) {
-            let matches = match &self.section {
-                Section::Find(f) => f.highlight(page.read(cx)),
+            let matches = match &mut self.section {
+                Section::Find(f) => {
+                    f.place(page.read(cx));
+                    f.highlight(page.read(cx))
+                }
                 _ => None,
             };
             page.update(cx, |page, cx| page.highlight(matches, cx));
         }
+        let page = match &self.section {
+            Section::Find(f) => f.unplaced(),
+            _ => None,
+        }
+        .and_then(|id| self.main.read(cx).ok()?.page_of(id, cx).cloned());
+        self.placing = page.map(|page| {
+            cx.observe(&page, |search, page, cx| {
+                if let Section::Find(f) = &mut search.section
+                    && f.place(page.read(cx))
+                {
+                    cx.notify();
+                }
+            })
+        });
     }
 
     fn main_changed(&mut self, tabs: &Entity<Tabs>, cx: &mut Context<Self>) {

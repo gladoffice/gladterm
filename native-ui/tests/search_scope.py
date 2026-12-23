@@ -1,6 +1,7 @@
 """Check sessions to search, follow matches in their terminals and keep Search open."""
 
 import os
+from pathlib import Path
 
 import classic
 from crash import serve, shell, window
@@ -193,6 +194,48 @@ def exercise(api):
         title(wid, "Session 2")
         send("echo $((6*7))")
         wait("keyboard back in the terminal", lambda: "\n42\n" in visible(frame(2)))
+
+        # Changing tabs keeps the checks. Ctrl+Shift+F there searches that tab.
+        search("buildscope")
+        copied("buildscope 2")
+        x("windowfocus", "--sync", wid, "key", "ctrl+Page_Up")
+        wait("first tab", lambda: showing(1))
+        title(wid, "Find")
+        copied("buildscope 2")
+        x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
+        title(wid, "Find")
+        copied("buildscope 1")
+        x("key", "Escape")
+        title(wid, "Session 1")
+
+        # A full history drops rows while its tab is hidden, and the last frame
+        # of that tab is old. The jump must still mark the right row.
+        hold = Path.home() / "hold"
+        x("key", "ctrl+shift+t")
+        busy = extra + 1
+        title(wid, f"Session {busy}")
+        send(
+            'seq 5000; while sleep 0.02; do [ -e "$HOME/hold" ] ||'
+            ' echo "tick $((n += 1))."; done'
+        )
+        wait("full history", lambda: "tick 1." in visible(frame(busy)))
+        x("key", "ctrl+Page_Up")
+        wait("hidden log", lambda: not showing(busy))
+        wait("rows dropped out of sight", lambda: "tick 150." in visible(frame(busy)))
+        hold.touch()
+        x("sleep", 0.3)
+        search("tick 37.")
+        x("key", "alt+a")
+        wait("line of the hidden log", highlighted)
+        copied("tick 37.")
+        x("key", "Return")
+        wait("log in front", lambda: showing(busy))
+        wait("match in the log", lambda: count(SELECTED_MATCH, GRID) > 100)
+        hold.unlink()
+        wait("more output", lambda: frame(busy)["evicted"] > 1150)
+        x("sleep", 0.3)
+        assert count(SELECTED_MATCH, GRID) > 100
+        assert visible(frame(busy)).startswith("tick 37.")
 
 
 if __name__ == "__main__":

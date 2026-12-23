@@ -6,7 +6,7 @@ use gpui::{AppContext, ClipboardItem, Context, Window};
 use std::{collections::BTreeMap, ops::Range, rc::Rc, sync::Arc};
 
 impl Frame {
-    fn top(&self) -> usize {
+    pub(crate) fn top(&self) -> usize {
         self.evicted
             .saturating_add(self.history)
             .saturating_sub(self.offset)

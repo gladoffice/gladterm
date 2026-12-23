@@ -8,9 +8,19 @@ pub(super) struct Current {
     page: WeakEntity<Client>,
     pub label: String,
     pub transcript: Option<Transcript>,
-    /// Why there is no transcript yet.
+    /// Why there is no transcript yet, or why it was not read again.
     pub notice: &'static str,
     reading: Option<Task<()>>,
+}
+
+impl Current {
+    fn waiting(&self) -> &'static str {
+        if self.transcript.is_some() {
+            ""
+        } else {
+            "Loading…"
+        }
+    }
 }
 
 impl Tabs {
@@ -34,6 +44,7 @@ impl Search {
         if let Some(current) = &mut self.current
             && let Some(page) = current.page.upgrade()
         {
+            current.notice = current.waiting();
             match page.update(cx, |page, cx| page.transcript(cx)) {
                 Ok(transcript) => {
                     current.reading = Some(cx.spawn(async move |this, cx| {
@@ -44,7 +55,10 @@ impl Search {
                             };
                             if let Some(current) = &mut p.current {
                                 match result {
-                                    Ok(transcript) => current.transcript = Some(transcript),
+                                    Ok(transcript) => {
+                                        current.transcript = Some(transcript);
+                                        current.notice = "";
+                                    }
                                     Err(error) => current.notice = error,
                                 }
                                 p.refresh(true, cx);
@@ -71,17 +85,17 @@ impl SearchWindow {
         Some((page.clone(), label))
     }
 
-    /// Search the conversation in the active tab of the main window.
-    /// Returns false if this window already shows it.
-    pub(in crate::tabs) fn search_current(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Search the conversation in the active tab of the main window. The same
+    /// tab can show another one by now, so this always reads it again.
+    pub(in crate::tabs) fn search_current(&mut self, cx: &mut Context<Self>) {
         let Some((page, label)) = self.active_chat(cx) else {
-            return true;
+            return;
         };
         let Section::Project(p) = &mut self.section else {
-            return true;
+            return;
         };
         if p.follows(page.entity_id()) {
-            return false;
+            return p.read_current(cx);
         }
         if p.scope != Scope::History || p.related.is_some() {
             p.switch(Cmd::HistorySearch, cx);
@@ -92,10 +106,9 @@ impl SearchWindow {
             page: page.downgrade(),
             label,
             transcript: None,
-            notice: "Loading…",
+            notice: "",
             reading: None,
         });
         p.read_current(cx);
-        true
     }
 }

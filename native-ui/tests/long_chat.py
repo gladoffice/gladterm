@@ -269,6 +269,16 @@ end
         capture("conversation-places")
         x("key", "Home", "Return")
         copied_result("redacted source")
+        # Asking again reads the conversation again and keeps the query.
+        with saved.open("a") as file:
+            row = {
+                "type": "assistant",
+                "timestamp": "2026-01-03T11:05:00Z",
+                "message": {"content": [{"type": "text", "text": "redacted source 2"}]},
+            }
+            file.write(json.dumps(row) + "\n")
+        x("key", "ctrl+shift+f")
+        copied_result("redacted source 2")
         x("key", "Escape")
         title(wid, "Session 1")
         wait("draft restored from palette", ready)

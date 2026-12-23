@@ -723,6 +723,16 @@ impl Search {
                                     tr("No matches").into()
                                 } else {
                                     String::new()
+                                };
+                                if let Some(current) = &panel.current
+                                    && !current.notice.is_empty()
+                                {
+                                    // These results are older than the last F5.
+                                    let notice = tr(current.notice);
+                                    panel.status = match panel.status.as_str() {
+                                        "" => notice.to_owned(),
+                                        status => format!("{status} · {notice}"),
+                                    };
                                 }
                             }
                             Update::End(Err(error)) => panel.status = error,

@@ -91,7 +91,7 @@ Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search
 
 Enter some text from terminal output, a tab title or a PTY number. The search starts with the current terminal. [Check more sessions](#choose-sessions) to search them together. While **Terminal** is open, the terminals highlight every match on their screens and the selected one stands out.
 
-1. Press **Ctrl+Shift+F** in Terminal and type a literal query.
+1. Press **Ctrl+Shift+F** in Terminal and type a literal query. While the search window is open, press it in another terminal to search that one with the same query. Sessions that are already checked stay checked.
 2. Upper and lower case match each other. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on.
 3. Use **↑** or **↓** to select a line. Each logical line appears once, with all visible matches highlighted. **F3** and **Shift+F3** step through individual matches, including repeated text on the same line. **Enter**, **F3**, **Shift+F3** and a click bring the terminal forward and scroll it to the physical row where the match starts, even on a soft-wrapped line. The search window stays open.
 4. **Ctrl+Shift+C** copies the entire line. A watcher can search and copy but not scroll. **Esc** closes the window, removes the highlights and returns to the terminal.

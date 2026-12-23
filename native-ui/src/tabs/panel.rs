@@ -223,6 +223,9 @@ impl Tabs {
         {
             return false;
         }
+        if self.search_saving(cx) {
+            return false;
+        }
         // A pending claim, release or new tab can change the layout we're
         // about to save. Keep input suspended until the service responds.
         if matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {

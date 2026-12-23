@@ -4,7 +4,7 @@ mod picker;
 use super::{
     Client, Mode, Tabs,
     search_window::{Request, SearchWindow, Section},
-    wire::{Entry, Response, SessionList, Transcript},
+    wire::{Entry, Frame, Response, SessionList, Transcript},
 };
 use crate::{
     chat_view::Draft,
@@ -201,8 +201,6 @@ impl Source {
 struct Snapshot {
     id: Id,
     transcript: Transcript,
-    /// Rows the service had dropped before the first line.
-    evicted: usize,
 }
 
 /// A snapshot with its place in the results. The offset and revision follow
@@ -211,6 +209,14 @@ struct Loaded {
     rank: usize,
     seq: u64,
     offset: i32,
+    /// A jump put the viewport at this offset.
+    moved: bool,
+    /// The width of the terminal. Another one moves every row.
+    cols: Option<usize>,
+    /// The service had dropped at least this many rows before the first line.
+    dropped: usize,
+    /// How many exactly, once a frame proves it.
+    evicted: Option<usize>,
     snapshot: Arc<Snapshot>,
 }
 
@@ -220,8 +226,39 @@ impl Loaded {
             rank,
             seq: snapshot.transcript.seq,
             offset: snapshot.transcript.offset,
+            moved: false,
+            cols: None,
+            dropped: 0,
+            evicted: None,
             snapshot: Arc::new(snapshot),
         }
+    }
+
+    /// Learn where the first line is in the output. The transcript does not say
+    /// it, and the last frame of a hidden terminal can be much older. Returns
+    /// true once the place is known.
+    fn place(&mut self, frame: &Frame) -> bool {
+        if self.evicted.is_some() || *self.cols.get_or_insert(frame.cols) != frame.cols {
+            return false;
+        }
+        if frame.seq <= self.seq {
+            self.dropped = self.dropped.max(frame.evicted);
+        }
+        self.evicted = if frame.seq == self.seq
+            || frame.seq > self.seq && frame.evicted == self.dropped
+        {
+            Some(frame.evicted)
+        } else if frame.seq > self.seq && self.moved && (1..frame.history).contains(&frame.offset) {
+            // New output leaves a scrolled viewport on the same rows until
+            // the history drops them.
+            let history = self.snapshot.transcript.lines.first().map_or(0, |l| l.0);
+            usize::try_from(history - self.offset)
+                .ok()
+                .and_then(|above| frame.top().checked_sub(above))
+        } else {
+            None
+        };
+        self.evicted.is_some()
     }
 }
 
@@ -414,20 +451,24 @@ impl Find {
             .into_iter()
             .map(|(instance, path)| {
                 cx.background_spawn(async move {
-                    let entries = SessionList::load(&path)
-                        .await
-                        .ok()
-                        .filter(|list| list.instance == instance)
-                        .map(|list| list.entries);
+                    let list = SessionList::load(&path).await.ok();
+                    // Another instance at this address replaced the sessions.
+                    let entries = list.map(|list| match list.instance == instance {
+                        true => list.entries,
+                        false => Vec::new(),
+                    });
                     (instance, entries)
                 })
             })
             .collect::<FuturesUnordered<_>>();
         self.listing = Some(cx.spawn(async move |this, cx| {
             while let Some((instance, entries)) = lists.next().await {
+                let Some(entries) = entries else {
+                    continue; // The sessions can still be there.
+                };
                 let _ = this.update(cx, |search, cx| {
                     if let Section::Find(f) = &mut search.section {
-                        f.listed(&instance, entries.unwrap_or_default(), cx);
+                        f.listed(&instance, entries, cx);
                     }
                 });
             }
@@ -578,6 +619,20 @@ impl Find {
         Some((&self.snapshots[*s], hit))
     }
 
+    /// Compare the text read from this terminal with its newest frame.
+    pub(super) fn place(&mut self, page: &Client) -> bool {
+        self.snapshots
+            .iter_mut()
+            .find(|s| s.snapshot.id.1 == page.view.id && s.snapshot.id.0 == page.view.instance)
+            .is_some_and(|loaded| loaded.place(&page.frame))
+    }
+
+    /// The session of the selected line while its row is not known.
+    pub(super) fn unplaced(&self) -> Option<&Id> {
+        let (loaded, _) = self.selected_hit()?;
+        loaded.evicted.is_none().then_some(&loaded.snapshot.id)
+    }
+
     /// What the grid of this terminal should mark.
     pub(super) fn highlight(&self, page: &Client) -> Option<crate::grid::Search> {
         let id = (page.view.instance.clone(), page.view.id);
@@ -586,15 +641,11 @@ impl Find {
         }
         let selected = self
             .selected_hit()
-            .filter(|(loaded, _)| loaded.snapshot.id == id)
-            .map(|(loaded, hit)| {
-                let Snapshot {
-                    transcript,
-                    evicted,
-                    ..
-                } = &*loaded.snapshot;
+            .filter(|(loaded, _)| loaded.snapshot.id == id && loaded.cols == Some(page.frame.cols))
+            .and_then(|(loaded, hit)| {
+                let transcript = &loaded.snapshot.transcript;
                 let (row, byte) = transcript.row(hit.line, hit.span(self.occurrence).start);
-                (evicted + row, byte)
+                Some((loaded.evicted? + row, byte))
             });
         Some(crate::grid::Search::new(self.pattern.clone()?, selected))
     }
@@ -612,6 +663,8 @@ impl Find {
     }
 
     fn invalid(&mut self, error: regex::Error) {
+        self.pattern = None;
+        self.pane_hits();
         self.notice = Notice::Error(invalid_pattern(error));
     }
 
@@ -624,7 +677,6 @@ impl Find {
         self.navigated = false;
         self.hits.clear();
         self.searched = 0;
-        self.pattern = None;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         let options = self.options;
         let query = self.query.clone();
@@ -661,7 +713,10 @@ impl Find {
             input.close();
         }
         let (tx, rx) = async_channel::bounded(4);
-        let ready = self.pattern.as_deref().cloned();
+        // The terminals keep the marks of the last expression until then.
+        let ready = (!options.regex)
+            .then(|| self.pattern.as_deref().cloned())
+            .flatten();
         let job = cx.background_spawn(async move {
             if !query.is_empty() && (options.regex || pending.len() > 1) {
                 async_io::Timer::after(Duration::from_millis(40)).await;
@@ -1053,12 +1108,12 @@ impl Tabs {
         let request = if self.active_chat(cx).is_some() {
             Request::Conversation
         } else {
-            Request::Section(gladterm_control::Action::Search)
+            Request::Terminal
         };
         self.open_search(request, window, cx);
     }
 
-    fn page_of(&self, id: &Id, cx: &App) -> Option<&Entity<Client>> {
+    pub(super) fn page_of(&self, id: &Id, cx: &App) -> Option<&Entity<Client>> {
         self.pages.iter().map(|(_, page)| page).find(|page| {
             let view = &page.read(cx).view;
             view.id == id.1 && view.instance == id.0
@@ -1099,20 +1154,12 @@ impl SearchWindow {
         result: std::io::Result<Transcript>,
         cx: &mut Context<Self>,
     ) {
-        let evicted = self.evicted(&id, cx);
         let Section::Find(f) = &mut self.section else {
             return;
         };
         match result {
             Ok(transcript) => {
-                let loaded = Loaded::new(
-                    f.rank(&id),
-                    Snapshot {
-                        id,
-                        transcript,
-                        evicted,
-                    },
-                );
+                let loaded = Loaded::new(f.rank(&id), Snapshot { id, transcript });
                 if let Some(search) = &f.search {
                     let _ = search
                         .input
@@ -1127,14 +1174,6 @@ impl SearchWindow {
             }
         }
         cx.notify();
-    }
-
-    fn evicted(&self, id: &Id, cx: &App) -> usize {
-        self.main
-            .read(cx)
-            .ok()
-            .and_then(|tabs| tabs.page_of(id, cx))
-            .map_or(0, |page| page.read(cx).frame.evicted)
     }
 
     /// Show the selected result in the main window and keep the keyboard here.
@@ -1243,7 +1282,6 @@ impl SearchWindow {
     }
 
     fn retry(&mut self, id: &Id, transcript: Transcript, cx: &mut Context<Self>) -> Option<Jump> {
-        let evicted = self.evicted(id, cx);
         let Section::Find(f) = &mut self.section else {
             return None;
         };
@@ -1261,7 +1299,6 @@ impl SearchWindow {
         let snapshot = Snapshot {
             id: id.clone(),
             transcript,
-            evicted,
         };
         f.snapshots[index] = Loaded::new(f.snapshots[index].rank, snapshot);
         self.send_jump(cx)
@@ -1284,6 +1321,7 @@ impl SearchWindow {
             // Our own scroll is one revision and leaves the text alone.
             loaded.seq += 1;
             loaded.offset += jump.delta;
+            loaded.moved = true;
         }
         let key = jump.key;
         let blocked = self.main.update(cx, |tabs, w, cx| {
@@ -1372,6 +1410,64 @@ mod tests {
             snapshot,
             &compile_query(query, options)?,
         ))
+    }
+
+    fn loaded(seq: u64, offset: i32) -> Loaded {
+        let transcript = Transcript {
+            seq,
+            offset,
+            wraps: vec![],
+            lines: vec![(4000, "match".into()), (0, String::new())],
+        };
+        let id = ("test".into(), 1);
+        Loaded::new(0, Snapshot { id, transcript })
+    }
+
+    fn frame(seq: u64, evicted: usize, offset: usize) -> Frame {
+        Frame {
+            seq,
+            evicted,
+            offset,
+            history: 4000,
+            ..crate::grid::tests::frame()
+        }
+    }
+
+    #[test]
+    fn old_frames_never_place_the_text_of_a_full_history() {
+        let mut text = loaded(20, 0);
+        assert!(!text.place(&frame(10, 5, 0)));
+        assert!(!text.place(&frame(30, 90, 0)));
+        assert!(text.place(&frame(20, 60, 0)));
+        assert_eq!(text.evicted, Some(60));
+        // Nothing left the history between these two frames.
+        let mut text = loaded(20, 0);
+        assert!(!text.place(&frame(10, 60, 0)));
+        assert!(text.place(&frame(30, 60, 0)));
+        assert_eq!(text.evicted, Some(60));
+    }
+
+    #[test]
+    fn a_jump_places_the_text_while_output_continues() {
+        // The jump to 3000 rows above the end is revision 21.
+        let mut text = loaded(20, 0);
+        text.place(&frame(10, 5, 0));
+        (text.seq, text.offset, text.moved) = (21, 3000, true);
+        // Seven more rows arrived before the first frame.
+        assert!(text.place(&frame(25, 67, 3007)));
+        assert_eq!(text.evicted, Some(60));
+        // The end of the history can have dropped the rows.
+        let mut text = loaded(20, 0);
+        (text.seq, text.offset, text.moved) = (21, 4000, true);
+        assert!(!text.place(&frame(25, 67, 4000)));
+        // Another width wraps the text in other places.
+        let mut text = loaded(20, 0);
+        text.place(&frame(10, 5, 0));
+        let wide = Frame {
+            cols: frame(20, 60, 0).cols + 1,
+            ..frame(20, 60, 0)
+        };
+        assert!(!text.place(&wide));
     }
 
     #[test]

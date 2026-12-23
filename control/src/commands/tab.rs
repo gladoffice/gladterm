@@ -132,7 +132,7 @@ commands! {
         /// tab new --attach. Unsaved files and drafts stop the command without --discard.
         Close "close" Layout on Tab -> super::Nothing, covers [
             "tab.close", "tab.close_others", "tab.close_right",
-            "menu.close.Tab", "menu.close.EndTab", "menu.close.Others", "menu.close.Right",
+            "menu.tab.Close", "menu.close.Tab", "menu.close.EndTab", "menu.close.Others", "menu.close.Right",
         ] {
             /// Close every other tab instead.
             others: bool = "--others",

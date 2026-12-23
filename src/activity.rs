@@ -305,6 +305,12 @@ impl Job {
         }
         .into();
         let summary = self.finish();
+        if reply["source"] == "none"
+            && let Some(agent) = summary.agent.as_deref()
+            && crate::agents::without_rules(agent)
+        {
+            reply["note"] = format!("There are no screen rules for {agent}.").into();
+        }
         reply["id"] = summary.id.into();
         reply["program"] = summary.program.into();
         reply["agent"] = summary.agent.into();

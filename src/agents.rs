@@ -25,7 +25,7 @@ pub struct Agent {
     pub id: &'static str,
     file: &'static str,
     programs: &'static [&'static str],
-    rules: &'static str,
+    rules: Option<&'static str>,
 }
 
 macro_rules! agents {
@@ -35,12 +35,13 @@ macro_rules! agents {
             id: $id,
             file: $file,
             programs: &[$($program),*],
-            rules: include_str!(concat!("../vendor/herdr/", $file, ".toml")),
+            rules: Some(include_str!(concat!("../vendor/herdr/", $file, ".toml"))),
         }),+];
     };
 }
 
-// Name, rule ID, file in vendor/herdr and other names of the program.
+// Agents with screen rules: name, rule ID, file in vendor/herdr and other names
+// of the program.
 agents! {
     "agy" "agy" "antigravity" ["antigravity", "antigravity-cli"]
     "amp" "amp" "amp" ["amp-local"]
@@ -74,13 +75,103 @@ const ADDITIONS: &[(&str, &str)] = &[
     ("gemini", include_str!("rules/gemini.toml")),
 ];
 
-/// Entry points whose file name does not tell the program.
-const PACKAGES: &[(&str, &str)] = &[
-    ("/@earendil-works/pi-coding-agent/dist/cli.js", "pi"),
-    ("/@earendil-works/pi-coding-agent/dist/bundle/cli.js", "pi"),
-    ("/@moonshot-ai/kimi-code/dist/main.mjs", "kimi"),
-    ("/@qwen-code/qwen-code/dist/index.js", "qwen"),
+const fn plain(name: &'static str, programs: &'static [&'static str]) -> Agent {
+    Agent {
+        name,
+        id: name,
+        file: "",
+        programs,
+        rules: None,
+    }
+}
+
+/// Agents of the New menu without screen rules, with the names of their
+/// terminal programs. Without one, only a path below proves the agent.
+const OTHERS: &[Agent] = &[
+    plain("auggie", &["auggie"]),
+    plain("autohand", &["autohand", "autohand-code"]),
+    plain("bob", &[]),
+    plain("code-acp", &[]),
+    plain("codebuddy", &["codebuddy", "codebuddy-code"]),
+    plain("cortex", &[]),
+    plain("crow-cli", &["crow-cli", "crow-agent"]),
+    plain("deepagents-acp", &["deepagents-code"]),
+    plain("dimcode", &["dimcode"]),
+    plain("dirac", &[]),
+    plain("dsh", &[]),
+    plain("duo-linux-x64", &["duo-linux-x64"]),
+    plain("fast-agent-acp", &["fast-agent", "fast-agent-mcp"]),
+    plain("freehand", &["freehand"]),
+    plain("goose", &[]),
+    plain("junie", &["junie"]),
+    plain("kimchi", &["kimchi"]),
+    plain("minion-code", &["minion-code"]),
+    plain("nova", &[]),
+    plain("pool-linux-amd64", &["pool-linux-amd64"]),
+    plain("sigit-linux-amd64", &["sigit", "sigit-linux-amd64"]),
+    plain("stakpak", &["stakpak"]),
+    plain("vibe-acp", &[]),
+    plain("vtcode", &["vtcode"]),
 ];
+
+/// Scripts whose name is unclear or shared with other programs: the command,
+/// the end of the path it links to and the agent.
+const SCRIPTS: &[(&str, &str, &str)] = &[
+    ("ah", "/autohand-cli/dist/index.js", "autohand"),
+    ("bob", "/@ibm/bob/dist/bob.js", "bob"),
+    (
+        "cbc",
+        "/@tencent-ai/codebuddy-code/bin/codebuddy",
+        "codebuddy",
+    ),
+    (
+        "compass",
+        "/@compass-ai/nova/scripts/bin-wrapper.mjs",
+        "nova",
+    ),
+    ("dcode", "/deepagents-code/bin/dcode", "deepagents-acp"),
+    (
+        "deepagents",
+        "/deepagents-cli/dist/cli.js",
+        "deepagents-acp",
+    ),
+    ("dim", "/dimcode/bin/dim.mjs", "dimcode"),
+    ("dirac", "/dirac-cli/dist/cli.mjs", "dirac"),
+    ("dsh", "/@deepseek-ai/dsh/lib/bin.js", "dsh"),
+    (
+        "duo",
+        "/@gitlab/duo-cli/dist/version-guard.cjs",
+        "duo-linux-x64",
+    ),
+    ("kimi", "/@moonshot-ai/kimi-code/dist/main.mjs", "kimi"),
+    ("mcode", "/@minimax-ai/code/cli.js", "code-acp"),
+    ("mcode", "/minion-code/bin/mcode", "minion-code"),
+    ("nova", "/@compass-ai/nova/scripts/bin-wrapper.mjs", "nova"),
+    (
+        "pi",
+        "/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+        "pi",
+    ),
+    ("pi", "/@earendil-works/pi-coding-agent/dist/cli.js", "pi"),
+    ("qwen", "/@qwen-code/qwen-code/dist/index.js", "qwen"),
+    ("vibe", "/mistral-vibe/bin/vibe", "vibe-acp"),
+];
+
+/// Native programs with a shared name: the name, which is also the agent, and
+/// a folder that only its own installer uses.
+const FOLDERS: &[(&str, &str)] = &[
+    ("cortex", "/.local/share/cortex/"),
+    ("goose", "/Cellar/block-goose-cli/"),
+];
+
+fn agent(name: &str) -> Option<&'static Agent> {
+    AGENTS.iter().chain(OTHERS).find(|agent| agent.name == name)
+}
+
+/// Whether this agent is only known by name.
+pub fn without_rules(name: &str) -> bool {
+    OTHERS.iter().any(|agent| agent.name == name)
+}
 
 fn named(program: &str) -> Option<&'static Agent> {
     let program = program
@@ -99,6 +190,27 @@ fn named(program: &str) -> Option<&'static Agent> {
     AGENTS
         .iter()
         .find(|agent| matches(agent.name) || agent.programs.iter().any(|name| matches(name)))
+        .or_else(|| {
+            OTHERS
+                .iter()
+                .find(|agent| agent.programs.iter().any(|name| matches(name)))
+        })
+}
+
+fn script(path: &str) -> Option<&'static Agent> {
+    let command = basename(path);
+    named(command).or_else(|| {
+        let find = |path: &str| {
+            let (.., name) = SCRIPTS.iter().find(|(_, end, _)| path.ends_with(end))?;
+            agent(name)
+        };
+        // Package managers link the command to the script. Follow the link only
+        // for a command in the table.
+        find(path).or_else(|| {
+            let linked = path.starts_with('/') && SCRIPTS.iter().any(|(name, ..)| *name == command);
+            find(linked.then(|| fs::canonicalize(path).ok())??.to_str()?)
+        })
+    })
 }
 
 fn basename(path: &str) -> &str {
@@ -110,9 +222,16 @@ fn basename(path: &str) -> &str {
 pub fn identify(
     program: &str,
     arguments: impl FnOnce() -> Option<Vec<Vec<u8>>>,
+    executable: impl FnOnce() -> Option<PathBuf>,
 ) -> Option<&'static Agent> {
     if let Some(agent) = named(program) {
         return Some(agent);
+    }
+    if let Some((name, folder)) = FOLDERS.iter().find(|(name, _)| *name == program) {
+        return executable()?
+            .to_str()?
+            .contains(folder)
+            .then(|| agent(name))?;
     }
     let python = program.starts_with("python");
     if !python
@@ -158,10 +277,7 @@ pub fn identify(
             option if option.starts_with('-') => continue,
             script => script,
         };
-        return named(basename(script)).or_else(|| {
-            let (_, name) = PACKAGES.iter().find(|(path, _)| script.ends_with(path))?;
-            named(name)
-        });
+        return self::script(script);
     }
     None
 }
@@ -187,7 +303,11 @@ impl Loaded {
         let mut rules = Rules::default();
         // Tests load every bundled file.
         rules
-            .merge(agent.rules, agent.id, Origin::Herdr(agent.file))
+            .merge(
+                agent.rules.unwrap_or_default(),
+                agent.id,
+                Origin::Herdr(agent.file),
+            )
             .unwrap();
         if let Some((_, text)) = ADDITIONS.iter().find(|(id, _)| *id == agent.id) {
             rules
@@ -328,7 +448,11 @@ impl Session {
         let mut watch = self.watch.borrow_mut();
         if watch.as_ref().is_none_or(|watch| watch.job != job) {
             *watch = Some(Watch {
-                agent: identify(&job.program, || crate::process::arguments(job.group)),
+                agent: identify(
+                    &job.program,
+                    || crate::process::arguments(job.group),
+                    || crate::process::executable(job.group),
+                ),
                 job,
                 seq: 0,
                 read: None,
@@ -348,7 +472,8 @@ impl Session {
     pub fn check(&self, now: bool, reported: Notice) -> Option<Check> {
         let mut watch = self.watch.borrow_mut();
         let watch = watch.as_mut()?;
-        let agent = watch.agent?;
+        // Without rules there is no reason to read the screen.
+        let agent = watch.agent.filter(|agent| agent.rules.is_some())?;
         let seq = self.revision();
         let due = watch.seq != seq && watch.read.is_none_or(|at| at.elapsed() >= INTERVAL);
         let look = (now || due).then(|| self.look()).flatten();

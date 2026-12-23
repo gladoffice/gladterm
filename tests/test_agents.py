@@ -169,6 +169,34 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(reply["state"], "unknown")
         self.assertNotIn("esc to stop", reply["screen"]["text"])
 
+    def test_an_agent_without_rules_has_a_name_and_no_guessed_status(self):
+        junie = self.home / "junie"
+        shutil.copy("/bin/dash", junie)
+        report = "printf '\\033]7501;state=working\\007'"
+        sid = self.spawn(
+            junie,
+            "-c",
+            f"echo 'esc to interrupt'; read -r line; {report}; read -r line",
+        )
+        self.wait_until("the screen", lambda: "esc to" in self.text(sid))
+        row = self.session(sid)
+        self.assertEqual((row["agent"], row["state"]), ("junie", "unknown"))
+        reply = json.loads(self.cli("explain", sid, "--screen"))
+        self.assertEqual(reply["source"], "none")
+        self.assertEqual(reply["note"], "There are no screen rules for junie.")
+        # Neither rules nor the screen were read.
+        self.assertFalse({"rule", "versions", "screen"} & reply.keys())
+        self.control.call("input", id=sid, data=[10])
+        self.reaches(sid, "working")
+        self.assertEqual(json.loads(self.cli("explain", sid))["source"], "program")
+
+        # Another program can have the name of an agent.
+        goose = self.home / "goose"
+        shutil.copy("/bin/dash", goose)
+        sid = self.spawn(goose, "-c", "read -r line")
+        self.wait_until("goose", lambda: self.session(sid)["program"] == "goose")
+        self.assertIsNone(self.session(sid)["agent"])
+
     def test_events_and_reports_come_before_the_screen(self):
         # A log of our own decides, even while it has nothing to say.
         sid = self.spawn(self.qwen, events="acp:qwen")

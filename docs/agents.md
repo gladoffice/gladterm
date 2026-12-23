@@ -72,6 +72,14 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 - Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
 - The optional Ghostty engine has no screen rules.
 
+**Agents with a name only.** Other agents of the New menu get their name and logo in Sessions when you start their terminal program. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
+
+- By program name: Auggie (`auggie`), Autohand Code (`autohand`), CodeBuddy Code (`codebuddy`), crow-cli (`crow-cli`, `crow-agent`), DeepAgents (`deepagents-code`), DimCode (`dimcode`), fast-agent (`fast-agent`), Freehand (`freehand`), GitLab Duo (`duo-linux-x64`), Junie (`junie`), Kimchi (`kimchi`), Minion Code (`minion-code`), Poolside (`pool-linux-amd64`), siGit Code (`sigit`), Stakpak (`stakpak`) and VT Code (`vtcode`).
+- Only when the installation path proves it, because other programs share the name: Bob (`bob`), Dirac (`dirac`), DeepSeek Harness (`dsh`), GitLab Duo (`duo`), Nova (`nova`), MiniMax Code and Minion Code (`mcode`), Mistral Vibe (`vibe`), short names such as `ah`, `cbc`, `dcode` and `dim`, Cortex Code (`cortex`) from its own installer and goose (`goose`) from Homebrew.
+- Not recognized: `pool`, `duo` and `goose` from their install scripts, which leave nothing but a shared name in `~/.local/bin`. Harn is a programming language, and Corust Agent and GLM Agent offer only an ACP adapter.
+
+The names come from the packages and documentation of each project. None of these programs was started for a test.
+
 **Find out why.** Run `gladterm explain ID` to see the agent, the source and the rule with its file. Add `--screen` to print the text the rules read. That can include your conversation, so check it before sharing.
 
 **Use your own rules.** Create `~/.config/gladterm/agent-rules/NAME.toml` on the host that runs the session. `explain` prints the exact path as `user_file`. The format is the one of the [bundled files](../vendor/herdr). A rule with the ID of an existing rule replaces it. A new ID adds a rule. The rule with the highest priority that matches decides.

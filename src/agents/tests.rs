@@ -3,7 +3,7 @@ use State::*;
 
 fn identified(program: &str, arguments: &[&str]) -> Option<&'static str> {
     let arguments = arguments.iter().map(|s| s.as_bytes().to_vec()).collect();
-    identify(program, || Some(arguments)).map(|agent| agent.name)
+    identify(program, || Some(arguments), || None).map(|agent| agent.name)
 }
 
 #[test]
@@ -122,9 +122,111 @@ fn wrappers_and_versioned_programs_are_recognized() {
             "{program} {arguments:?}"
         );
     }
-    let unread = |program| identify(program, || panic!("Read the arguments of {program}"));
+    let unread = |program| {
+        identify(
+            program,
+            || panic!("Read the arguments of {program}"),
+            || panic!("Read the path of {program}"),
+        )
+    };
     assert!(unread("vim").is_none());
     assert_eq!(unread("claude").unwrap().id, "claude");
+}
+
+#[test]
+fn agents_without_rules_need_a_clear_name_or_path() {
+    for (program, arguments, expected) in [
+        ("junie", &[][..], Some("junie")),
+        ("sigit", &[], Some("sigit-linux-amd64")),
+        ("node", &["node", "/usr/local/bin/auggie"], Some("auggie")),
+        (
+            "python3.12",
+            &["/x/python", "/home/a/.local/bin/fast-agent"],
+            Some("fast-agent-acp"),
+        ),
+        (
+            "node",
+            &["node", "/x/node_modules/@ibm/bob/dist/bob.js"],
+            Some("bob"),
+        ),
+        (
+            "node",
+            &["node", "/x/node_modules/@minimax-ai/code/cli.js"],
+            Some("code-acp"),
+        ),
+        (
+            "python3.12",
+            &["/x/python", "/x/uv/tools/minion-code/bin/mcode"],
+            Some("minion-code"),
+        ),
+        (
+            "python3.12",
+            &["/x/python", "/x/uv/tools/deepagents-cli/bin/deepagents"],
+            None,
+        ),
+        // Other programs share these names.
+        ("goose", &[], None),
+        ("cortex", &[], None),
+        ("bob", &[], None),
+        ("nova", &[], None),
+        ("pool", &[], None),
+        ("duo", &[], None),
+        ("dsh", &[], None),
+        ("harn", &[], None),
+        ("vibe", &[], None),
+        ("python3", &["python3", "/usr/bin/nova", "list"], None),
+        ("node", &["node", "/nowhere/bob"], None),
+    ] {
+        assert_eq!(
+            identified(program, arguments),
+            expected,
+            "{program} {arguments:?}"
+        );
+    }
+    let installed = |program, path: &str| {
+        identify(program, || None, || Some(path.into())).map(|agent| agent.name)
+    };
+    let own = "/home/a/.local/share/cortex/1.0.73/cortex";
+    assert_eq!(installed("cortex", own), Some("cortex"));
+    assert_eq!(installed("cortex", "/usr/bin/cortex"), None);
+    let brew = "/opt/homebrew/Cellar/block-goose-cli/1.9.0/bin/goose";
+    assert_eq!(installed("goose", brew), Some("goose"));
+    assert_eq!(
+        installed("goose", "/opt/homebrew/Cellar/goose/3.1/bin/goose"),
+        None
+    );
+
+    // A package manager links a command to its script.
+    let dir = tempfile::tempdir().unwrap();
+    let package = dir.path().join("lib/@compass-ai/nova/scripts");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("bin-wrapper.mjs"), "").unwrap();
+    let command = dir.path().join("nova");
+    std::os::unix::fs::symlink(package.join("bin-wrapper.mjs"), &command).unwrap();
+    assert_eq!(
+        identified("node", &["node", command.to_str().unwrap()]),
+        Some("nova")
+    );
+    // The same command from elsewhere is another program.
+    fs::remove_file(&command).unwrap();
+    fs::write(&command, "").unwrap();
+    assert_eq!(
+        identified("node", &["node", command.to_str().unwrap()]),
+        None
+    );
+
+    // Every table entry leads to one agent.
+    for (.., name) in SCRIPTS {
+        assert!(agent(name).is_some(), "{name}");
+    }
+    for (name, _) in FOLDERS {
+        assert!(agent(name).is_some(), "{name}");
+    }
+    for agent in OTHERS {
+        assert!(agent.rules.is_none() && without_rules(agent.name));
+        assert!(AGENTS.iter().all(|other| other.name != agent.name));
+    }
+    assert!(!without_rules("claude"));
 }
 
 /// These screens repeat the texts that the rule files document. They were

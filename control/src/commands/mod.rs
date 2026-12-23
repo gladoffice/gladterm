@@ -195,6 +195,26 @@ impl Call {
             }
         };
         let mut words = vec![self.command.clone()];
+        let Target {
+            current,
+            pane,
+            session,
+            tab,
+        } = self.target;
+        if current {
+            words.push("--current".into());
+        }
+        let numbers = [
+            ("pane", pane),
+            ("session", session),
+            ("tab", tab.map(|n| n as u64)),
+        ];
+        for (name, number) in numbers {
+            words.extend(number.map(|number| format!("--{name} {number}")));
+        }
+        if self.focus {
+            words.push("--focus".into());
+        }
         let known: &[Arg] = find(&self.command).map_or(&[], |spec| spec.args);
         for arg in known {
             let option = arg.syntax.split(' ').next().unwrap_or_default();
@@ -218,14 +238,18 @@ impl Call {
         }
         // A newer program can send what this version does not know.
         for (key, value) in &self.args {
-            if known.iter().all(|arg| arg.key != key) {
+            // The older commands of the launcher send their words as typed.
+            if let ("arguments", Json::Array(list)) = (key.as_str(), value) {
+                words.extend(list.iter().map(quote));
+            } else if known.iter().all(|arg| arg.key != key) {
                 words.push(format!("{key}={}", quote(value)));
             }
         }
         words.join(" ")
     }
 
-    /// A dry run changes nothing. `--replace` overwrites a file. A program in a new pane runs with the user's rights, like typed input.
+    /// A dry run changes nothing. An export to a file, `--replace` and a program
+    /// in a new pane work with the user's rights, like typed input.
     pub fn level(&self, spec: &Spec) -> Level {
         if self.args.get("dry_run") == Some(&Json::Bool(true)) {
             return Level::Layout;
@@ -238,7 +262,10 @@ impl Call {
                     .and_then(Json::as_array)
                     .is_some_and(|argv| !argv.is_empty())
         });
-        if program || self.args.get("replace") == Some(&Json::Bool(true)) {
+        // Screenshots check this next to their own level.
+        let export = (spec.command == "export" || spec.name() == "layout save")
+            && self.args.get("file").is_some_and(Json::is_string);
+        if program || export || self.args.get("replace") == Some(&Json::Bool(true)) {
             spec.level.max(Level::Input)
         } else {
             spec.level
@@ -463,11 +490,34 @@ mod tests {
     }
 
     #[test]
+    fn an_export_to_a_file_counts_as_input() {
+        for name in ["settings export", "shortcut export", "layout save"] {
+            let spec = find(name).unwrap();
+            let mut call = Call::new(spec);
+            spec.complete(&mut call.args).unwrap();
+            assert_eq!(call.level(spec), Level::Layout);
+            call.args.insert("file".into(), "/tmp/new.json".into());
+            assert_eq!(call.level(spec), Level::Input);
+        }
+    }
+
+    #[test]
     fn a_question_shows_the_whole_command() {
         let mut call = Call::new(find("pane list").unwrap());
         assert_eq!(call.line(), "pane list");
         call.args.insert("new".into(), "a\u{1b}[2J\nb".into());
         assert_eq!(call.line(), r#"pane list new="a\u{1b}[2J\nb""#);
+
+        let mut call = Call::new(find("tab close").unwrap());
+        call.args.insert("end".into(), true.into());
+        call.target.tab = Some(3);
+        call.focus = true;
+        assert_eq!(call.line(), "tab close --tab 3 --focus --end");
+        call.target = Target::default();
+        call.focus = false;
+        call.command = "open".into();
+        call.args = Map::from_iter([("arguments".into(), serde_json::json!(["--", "a b"]))]);
+        assert_eq!(call.line(), r#"open -- "a b""#);
     }
 
     #[test]

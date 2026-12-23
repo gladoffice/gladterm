@@ -353,7 +353,7 @@ commands! {
         /// Prints them without FILE. Your own themes are only named, see theme
         /// export. Shortcuts have shortcut export.
         Export "export" Layout on Nothing -> Exported, covers [] {
-            /// The new file.
+            /// The new file. An agent needs the permission input.
             file: Option<FilePath> = "FILE",
             /// Overwrite an existing file.
             replace: bool = "--replace",

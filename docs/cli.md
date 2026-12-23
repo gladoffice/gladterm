@@ -72,14 +72,16 @@ Your own commands need no permission. If a recognized agent such as Claude Code 
 |---|---|---|
 | Layout | List, focus, split, move, resize and rename tabs and panes | Allowed |
 | Read | Text of terminals other than its own, and conversations | Ask |
-| Input | Text, keys and messages to a terminal, or a program in a new pane | Ask |
-| Manage | End sessions, clear history, change settings and use remote hosts | Ask |
+| Input | Text, keys and messages to a terminal, a program in a new pane, or a file that the agent names | Ask |
+| Manage | End sessions, clear history, lose unsaved work, change settings and use remote hosts | Ask |
 
-**Ask** shows a question in the window with the agent, the terminal and the whole command. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. For Manage only once and deny are available. The question does not take the keyboard, so typing cannot answer it. No answer within a minute means no. If no window is open, the command fails with exit code 5. `gladterm permission list` shows what applies, and `gladterm permission revoke` takes back what you allowed for sessions. Change the rules in [Settings](guide/configuration.md#agent-permissions).
+**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. For Manage only once and deny are available. The question does not take the keyboard, so typing cannot answer it. No answer within a minute means no. Questions appear one at a time, and a window refuses more than 16 at once. If no window is open, the command fails with exit code 5. `gladterm permission list` shows what applies, and `gladterm permission revoke` takes back what you allowed for sessions. Change the rules in [Settings](guide/configuration.md#agent-permissions).
 
 GladTerm refuses input to a terminal whose agent waits for an approval, whatever the rules say, because only you should answer it. The same checks apply to agents that use `gladterm cli`, `gladterm lua` or `gladterm mcp`, and to older commands such as `gladterm open` and `gladterm close`.
 
-An agent cannot loosen these rules with GladTerm commands: it cannot change the settings of its permissions, answer the question or change files in GladTerm's settings folder. A terminal that an agent typed into or started counts as that agent's until it closes, also for commands you type there yourself.
+An agent cannot loosen these rules with GladTerm commands: it cannot change the settings of its permissions, answer the question or change files in GladTerm's settings folder. A terminal that an agent typed into or started with a program counts as that agent's until it closes, also for commands you type there yourself.
+
+An agent outside the terminals of the service that it controls counts as you, for example in another terminal application or in another GladTerm service. The older launcher commands ask only for the default service, not for another one chosen with `--socket`.
 
 These rules prevent mistakes and simple prompt injection. They are no security boundary: a program that runs as your user can edit settings.json, press buttons through the desktop or reach the terminals without this command line. To prevent that, run the agent in its own sandbox.
 

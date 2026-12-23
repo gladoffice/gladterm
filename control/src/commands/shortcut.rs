@@ -165,7 +165,7 @@ commands! {
         ///
         /// Prints them without FILE.
         Export "export" Layout on Nothing -> Exported, covers [] {
-            /// The new file.
+            /// The new file. An agent needs the permission input.
             file: Option<FilePath> = "FILE",
             /// Overwrite an existing file.
             replace: bool = "--replace",

@@ -324,7 +324,7 @@ commands! {
         }
 
         /// Delete a saved layout.
-        Delete "delete" Input on Window -> Nothing, covers [] {
+        Delete "delete" Manage on Window -> Nothing, covers [] {
             /// A name from layout list.
             name: String = "NAME",
         }

@@ -173,15 +173,9 @@ impl Tabs {
                     place.is_some() || !replace,
                     Failure::usage("Use --replace with a name or --file.")
                 );
-                // The window writes with the user's rights, not the caller's.
-                let permit = (replace || matches!(place, Some(Place::File(_))))
-                    .then(|| self.permit(order, Level::Input, None, w, cx))
-                    .transpose()?;
+                // `Call::level` already covers --file and --replace.
                 let layouts = self.describe_layouts(all, w, cx)?;
                 let work = cx.spawn(async move |_, cx| {
-                    if let Some(permit) = permit {
-                        permit.await?;
-                    }
                     let (layouts, omitted) = layouts.await?;
                     let (windows, panes) = (layouts.windows(), layouts.panes());
                     let mut layout = Some(layouts.json()?);

@@ -91,6 +91,5 @@ SessionsRunning=GladTerm會話正在執行
 SessionsLeft=部分會話沒有結束。沒有更改任何檔案。請在GladTerm中關閉會話，執行“gladterm stop”，然後重試。
 UninstallText=解除安裝會結束所有會話及其中的程式。這些程式中未儲存的內容會丟失。
 UninstallEnd=結束所有會話並解除安裝
-UninstallCancel=取消
 CloseWindows=GladTerm仍在執行。請儲存內容，關閉其視窗，然後重試。
 DeleteData=是否同時刪除GladTerm的設定、主題、外掛和歷史記錄？%n%n選擇“否”可保留它們，供以後安裝時使用。

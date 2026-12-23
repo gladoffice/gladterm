@@ -12,6 +12,5 @@ SessionsRunning=GladTerm sessions are running
 SessionsLeft=Not every session ended. No files were changed. Close the sessions in GladTerm, run "gladterm stop" and try again.
 UninstallText=Uninstalling ends all sessions and the programs in them. Unsaved work in these programs is lost.
 UninstallEnd=End all sessions and uninstall
-UninstallCancel=Cancel
 CloseWindows=GladTerm is still open. Save your work, close its windows and try again.
 DeleteData=Also delete your GladTerm settings, themes, plugins and history?%n%nChoose No to keep them for a later installation.

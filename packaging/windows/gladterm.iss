@@ -89,6 +89,8 @@ Filename: "{app}\gladterm-start.exe"; Description: "{cm:LaunchProgram,GladTerm}"
 
 [UninstallDelete]
 Type: files; Name: "{app}\*.old-*"
+; Setup leaves a folder that existed before the installation.
+Type: dirifempty; Name: "{app}"
 
 [Code]
 const
@@ -297,7 +299,7 @@ begin
   if Running(Folder, Service + '*') then begin
     if not UninstallSilent then
       if TaskDialogMsgBox(CustomMessage('SessionsRunning'), CustomMessage('UninstallText'), mbConfirmation,
-        MB_YESNO, [CustomMessage('UninstallEnd'), CustomMessage('UninstallCancel')], 0) <> IDYES then
+        MB_OKCANCEL, [CustomMessage('UninstallEnd')], 0) <> IDOK then
         Abort;
     if not EndSessions(Folder) then begin
       if not UninstallSilent then

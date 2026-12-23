@@ -73,11 +73,11 @@ def build(target, placeholder):
         *release,
         *(["--features", "placeholder"] if placeholder else []),
     )
-    # The notices cover the real programs in any case.
-    for project, kinds in ((ROOT, ("all",)), (DESKTOP, ("all", "desktop"))):
-        if placeholder in kinds:
-            cargo("fetch", project / "Cargo.toml", "--target", target)
-        else:
+    for project, stand_in in ((ROOT, ("all",)), (DESKTOP, ("all", "desktop"))):
+        # The notices cover the real programs in any case, and list the crates
+        # for this computer as well as for the target.
+        cargo("fetch", project / "Cargo.toml")
+        if placeholder not in stand_in:
             cargo("build", project / "Cargo.toml", *release)
 
 

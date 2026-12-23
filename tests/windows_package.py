@@ -246,8 +246,9 @@ def test_uninstall(package):
 
     package.install()
     assert package.uninstall("/DELETEDATA") == 0
-    wait("the uninstaller", lambda: not APP.exists())
-    assert not any(file.parent.exists() for file in settings)
+    # The uninstaller returns before its copy in the temporary folder ends.
+    folders = [APP, *(file.parent for file in settings)]
+    wait("the uninstaller", lambda: not any(folder.exists() for folder in folders))
 
 
 def windows():
@@ -322,17 +323,17 @@ def picture(folder, name):
 def test_window(package, pictures):
     package.install()
     start()
-    for language, title, forward, cancel, yes in (
-        ("en", "Setup", ("Next >", "Next"), "Cancel", "Yes"),
-        ("zhcn", "安装", ("下一步(N) >", "下一步(N)"), "取消", "是(Y)"),
-        ("zhtw", "安裝", ("下一步(N) >", "下一步(N)"), "取消", "是(Y)"),
+    for language, title, forward, cancel in (
+        ("en", "Setup", ("Next >", "Next"), "Cancel"),
+        ("zhcn", "安装", ("下一步(N) >", "下一步(N)"), "取消"),
+        ("zhtw", "安裝", ("下一步(N) >", "下一步(N)"), "取消"),
     ):
         with subprocess.Popen([package.setup, f"/LANG={language}"]) as setup:
             press(title, *forward)
             picture(pictures, f"setup-{language}")
             press(title, cancel)
-            # A second window asks whether to leave.
-            press(title, yes)
+            # Windows asks in its own language whether to leave.
+            press(title, "Yes")
             setup.wait(30)
         assert services() == [APP / "gladtermd.exe"]
     with subprocess.Popen([APP / "unins000.exe"]):

@@ -403,6 +403,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let window = self.new_desktop(open, order.focus, w, cx);
+        // A caller that leaves must not leave an empty window behind.
+        let window = Self::settle(window, cx);
         let work = cx.spawn(async move |_, cx| {
             let Some(Desktop { window, .. }) = window.await? else {
                 bail!("The view did not move. Finish what is open in its window and try again.");

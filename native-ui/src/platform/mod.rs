@@ -5,6 +5,7 @@
 pub mod files;
 pub mod fonts;
 pub mod input;
+pub mod install;
 pub mod local;
 pub mod log;
 pub mod portal;

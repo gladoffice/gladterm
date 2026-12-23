@@ -140,7 +140,24 @@ brew install --cask "$name"
 [[ $(command -v gladterm) -ef /Applications/GladTerm.app/Contents/MacOS/gladterm ]]
 gladterm --version | grep -F "$version"
 xattr -p com.apple.quarantine /Applications/GladTerm.app
-spctl --assess --type execute --verbose=2 /Applications/GladTerm.app || echo 'Gatekeeper blocks the first launch.'
+if spctl --assess --type execute --verbose=2 "$app"; then
+    echo 'Gatekeeper accepts the application.'
+else
+    # Show what a person sees at the first launch and where to allow it.
+    echo 'Gatekeeper blocks the first launch.'
+    spctl --status || true
+    perl -e 'alarm 20; exec @ARGV' open "$app" || true
+    sleep 6
+    screencapture -x "$out/first-launch.png"
+    osascript -e 'tell application "System Events" to get value of static texts of windows of process "CoreServicesUIAgent"' || true
+    osascript -e 'tell application "System Events" to get name of buttons of windows of process "CoreServicesUIAgent"' || true
+    osascript -e 'tell application "System Events" to key code 53' || true
+    open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
+    sleep 8
+    screencapture -x "$out/open-anyway.png"
+    osascript -e 'tell application "System Settings" to quit' || true
+    xattr -d -r com.apple.quarantine "$app"
+fi
 # What the notice in GladTerm shows for an installation with Homebrew.
 command='brew update && brew upgrade --cask gladterm'
 start

@@ -122,15 +122,18 @@ jobs:
           mkdir "$RUNNER_TEMP/again"
           ditto "$RUNNER_TEMP/old/GladTerm.app" "$RUNNER_TEMP/again/GladTerm.app"
           hdiutil detach -quiet "$RUNNER_TEMP/old"
+          cp LICENSE NOTICE.md SECURITY.md "$RUNNER_TEMP/again/GladTerm.app/Contents/Resources/licenses/"
           scripts/macos-image.sh "$RUNNER_TEMP/again/GladTerm.app" "$(ls "$PWD"/target/dist/*-x86_64.dmg)"
           tests/macos-app.sh target/dist/*-x86_64.dmg
-      - name: Use the packaged desktop without Xcode
-        # The first start compiles the shaders. That must only need macOS.
+      - name: Copy the application from the disk image
         run: |
           mkdir "$RUNNER_TEMP/disk"
           hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk" target/dist/*-x86_64.dmg
           ditto "$RUNNER_TEMP/disk/GladTerm.app" "$RUNNER_TEMP/GladTerm.app"
           hdiutil detach -quiet "$RUNNER_TEMP/disk"
+      - name: Use the packaged desktop without Xcode
+        # The first start compiles the shaders. That must only need macOS.
+        run: |
           sudo xcode-select --switch /Library/Developer/CommandLineTools
           sudo mkdir /Applications/hidden
           sudo mv /Applications/Xcode*.app /Applications/hidden/
@@ -148,7 +151,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo chmod 755 /Applications/hidden
+          sudo chmod 755 /Applications/hidden || true
           tests/macos-homebrew.sh target/dist "$RUNNER_TEMP/pictures"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

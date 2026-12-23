@@ -613,18 +613,23 @@ impl Tabs {
             } else {
                 Some(wire::programs(&socket).await.map_err(|e| e.to_string())?)
             };
-            let elsewhere = reported.is_some_and(|list| {
-                let mut found = list.programs.values().filter_map(conversation_of);
-                found.any(|other| other.same(&conversation))
-            });
-            let mut running = conversation::running(&conversation);
+            let reported: Vec<_> = reported
+                .iter()
+                .flat_map(|list| list.programs.values())
+                .collect();
+            let elsewhere = reported
+                .iter()
+                .filter_map(|program| conversation_of(program))
+                .any(|other| other.same(&conversation));
+            let known: Vec<_> = reported.iter().filter_map(|program| program.pid).collect();
+            let mut running = conversation::running(&conversation, &known);
             // A launcher that just started writes its note in a moment.
             for _ in 0..10 {
                 if elsewhere || confirmed || running != Running::Unknown {
                     break;
                 }
                 async_io::Timer::after(Duration::from_millis(100)).await;
-                running = conversation::running(&conversation);
+                running = conversation::running(&conversation, &known);
             }
             match running {
                 _ if elsewhere => return Err(already_running().into()),

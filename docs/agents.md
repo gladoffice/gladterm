@@ -170,7 +170,15 @@ A conversation can be continued after its first message. GladTerm saves the agen
 
 While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
 
-If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot check the other programs on this computer, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
+If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot tell, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it.
+
+An agent can switch to another conversation in its own list, so its command line is not enough. On Linux, GladTerm looks at these signs:
+
+- **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list.
+- **Codex** keeps the files of its open conversations open. Plain Codex terminals can share one background server, which keeps them open even after a terminal closes or switches. GladTerm asks if this server has the conversation open while a plain Codex terminal runs, or if the saved pane used the GladTerm launcher, which starts its own server. It also asks if a Codex in the same folder shows no sign of its conversation.
+- **Programs that report how to resume them** tell the service their current conversation. GladTerm asks if the same program runs in the same folder without a report, for example in another terminal app.
+
+If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
 The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 

@@ -3,7 +3,7 @@
 pub mod acp;
 #[path = "agent.rs"]
 mod agent;
-pub(crate) use agent::{notice, summary};
+pub(crate) use agent::{PLAN, calls, notice, summary};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -13,13 +13,15 @@ pub mod profile;
 #[path = "worker/rich/mod.rs"]
 pub mod rich;
 
-use crate::rules;
+use crate::{history::Held, rules};
 pub use agent::{Conversation, Live};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, Screen};
 pub struct Request {
     pub initial: bool,
     pub records: Vec<serde_json::Value>,
+    /// What the calls in these or other records do, by call ID.
+    pub details: Vec<(String, calls::Detail)>,
 }
 
 use std::{
@@ -35,6 +37,7 @@ use std::{
 const LIMIT: usize = 1024 * 1024;
 const MAX_BLOCKS: usize = 200;
 const MAX_LINKS: usize = 64;
+pub(crate) const BUSY: &str = "Chat busy. Check the latest message and try again.";
 
 use gladterm_plugin::Link;
 mod links;
@@ -97,16 +100,27 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
 
 fn validate(document: &Screen) -> Result<(), String> {
     let blocks = &document.blocks;
-    if blocks.len() > MAX_BLOCKS {
+    validate_layout(document)?;
+    // Listed calls have their own limit. See EventLog::trim.
+    let mut calls = vec![false; blocks.len()];
+    for section in &document.sections {
+        if section.id.starts_with(calls::ID) {
+            calls[section.start..section.start + section.count].fill(true);
+        }
+    }
+    let listed = calls.iter().filter(|call| **call).count();
+    if blocks.len() - listed > MAX_BLOCKS || listed > agent::MAX_ENTRIES {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
-    validate_layout(document)?;
     let mut size = 0;
     let mut buttons = 0;
-    for block in blocks {
+    for (block, call) in blocks.iter().zip(calls) {
         let n = block.text.chars().count();
-        size += n;
+        if !call {
+            size += n;
+        }
         if size > 65536
+            || call && n > calls::LINE
             || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
             || !rules::valid_style(&block.style)
         {
@@ -140,7 +154,10 @@ fn validate(document: &Screen) -> Result<(), String> {
 }
 
 pub enum Direct {
-    Transcript(Vec<gladterm_plugin::harness::Event>),
+    Transcript(
+        Vec<gladterm_plugin::harness::Event>,
+        Vec<(String, calls::Detail)>,
+    ),
     Viewport(String),
 }
 
@@ -153,7 +170,7 @@ enum Job {
         done: async_channel::Sender<Result<(), String>>,
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
-    Replies(async_channel::Sender<Vec<String>>),
+    Held(async_channel::Sender<Held>),
 }
 
 #[derive(Clone, Debug)]
@@ -163,11 +180,10 @@ pub struct ChatChannel {
 }
 
 impl ChatChannel {
-    pub fn replies(&self) -> Result<Receiver<Vec<String>>, &'static str> {
+    /// The messages in memory, for search.
+    pub fn held(&self) -> Result<Receiver<Held>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
-        self.send
-            .try_send(Job::Replies(reply))
-            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+        self.send.try_send(Job::Held(reply)).map_err(|_| BUSY)?;
         Ok(result)
     }
 
@@ -175,7 +191,7 @@ impl ChatChannel {
         let (reply, result) = async_channel::bounded(1);
         self.send
             .try_send(Job::Prompt(text, reply))
-            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+            .map_err(|_| BUSY)?;
         Ok(result)
     }
 }
@@ -245,7 +261,7 @@ impl Worker {
                         let request = match job {
                             Job::Direct(batch,initial) => {
                                 direct=Some(batch);
-                                Request {initial,records:Vec::new()}
+                                Request {initial,records:Vec::new(),details:Vec::new()}
                             }
                             Job::History { mut records, checkpoint, done } => {
                                 // Do not render or inspect an intermediate permission.
@@ -257,8 +273,8 @@ impl Worker {
                                 let _ = done.try_send(result.and_then(|_| agent.consume(records)));
                                 continue;
                             }
-                            Job::Replies(reply) => {
-                                let _ = reply.try_send(agent.recent_replies());
+                            Job::Held(reply) => {
+                                let _ = reply.try_send(agent.held());
                                 continue;
                             }
                             Job::Prompt(text, reply) => {
@@ -271,7 +287,10 @@ impl Worker {
                                 let _ = reply.try_send(result);
                                 continue;
                             }
-                            Job::Project(request) => request,
+                            Job::Project(mut request) => {
+                                agent.describe(std::mem::take(&mut request.details));
+                                request
+                            }
                         };
                         if first_projection {
                             first_projection = false;

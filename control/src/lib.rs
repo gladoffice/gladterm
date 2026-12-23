@@ -1,10 +1,14 @@
 //! Commands shared by desktop, keymaps and external clients. No GPUI dependency.
 mod client;
+#[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "platform/linux.rs")]
+mod platform;
 mod structured;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
+pub use platform::{Listening, executable};
 pub use structured::Structured;
 
 use serde::{Deserialize, Serialize};
@@ -122,6 +126,7 @@ catalog! {
         Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];
+        CheckUpdates "updates.check" "Check for updates" "Ask GitHub for the latest release." [];
     }
 }
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess as sp
 from contextlib import contextmanager
@@ -15,14 +16,16 @@ from editor import check_draft, clipboard
 from flow import (
     CLI,
     ROOT,
+    capture,
     chat_active,
+    click,
     count,
-    highlighted,
     keep_sessions,
     screen,
     wait,
     x,
 )
+from history_search import copied_result, transcript
 from scrollbars import drag
 from sessions import close_window
 from workspace import title
@@ -45,6 +48,25 @@ with open("received", "wb", buffering=0) as received:
         if data.isalpha():
             os.write(1, data)
 """
+
+
+def tool_use(key, name, **fields):
+    return {"type": "tool_use", "id": key, "name": name, "input": fields}
+
+
+def tool_result(key, text, **fields):
+    return dict(type="tool_result", tool_use_id=key, content=text, **fields)
+
+
+def failure_mark():
+    """The top of the red warning in front of a run of calls."""
+    image = screen()
+    for y in range(110, 720):
+        for column in range(24, 90):
+            red, green, blue = image.getpixel((column, y))[:3]
+            if red > 170 and red - green > 50 and blue >= green:
+                return y
+    return None
 
 
 @contextmanager
@@ -193,16 +215,19 @@ end
         title(wid, "Session 1")
         answer("Replay Answer 1")
         check_draft(draft)
-        # This answer is outside the visible 200 blocks. The only searchable
-        # form must be the one returned by the display hook.
-        # Type immediately so a pending reply snapshot cannot absorb the
-        # search text into the Chat draft.
+        # This answer is outside the visible 200 blocks. No transcript is saved
+        # yet, so search reads what Chat holds after its display hook.
+        # Type immediately so the search text cannot reach the Chat draft.
         x("key", "ctrl+shift+f")
         x("type", "archived reply")
-        title(wid, "Find")
-        wait("earlier reply highlighted", highlighted)
+        title(wid, "AI conversations")
+        copied_result("archived reply 1234")
+        capture("current-conversation")
         x("key", "Return")
-        wait("filtered reply copied", lambda: clipboard() == "archived reply 1234")
+        copied_result("archived reply 1234")
+        x("key", "Escape", "ctrl+a")
+        x("type", "compact now")
+        copied_result("Compact now")
         assert received.read_bytes() == expected
         x("key", "Escape")
         title(wid, "Session 1")
@@ -210,13 +235,50 @@ end
         check_draft(draft)
         x("key", "ctrl+shift+p")
         title(wid, "Command palette")
-        x("type", "Find replies")
+        x("type", "Find in conversation")
         x("key", "Return")
-        title(wid, "Find")
+        title(wid, "AI conversations")
         x("type", "Replay Answer 1")
-        wait("palette searched replies", highlighted)
+        copied_result("Replay Answer 1")
+
+        # The saved transcript of this session has the text before the hook.
+        saved = home / ".claude/projects/demo/test.jsonl"
+        reply = "First line\nredacted source\nLast line"
+        transcript(
+            saved,
+            {
+                "type": "assistant",
+                "timestamp": "2026-01-03T11:00:00Z",
+                "message": {"content": [{"type": "text", "text": reply}]},
+            },
+        )
+        transcript(
+            saved.with_name("newer.jsonl"),
+            {"type": "user", "message": {"content": "redacted source elsewhere"}},
+        )
+        x("key", "71", "ctrl+a")
+        x("type", "redacted source")
+        copied_result("redacted source")
         x("key", "Return")
-        wait("palette copied the reply", lambda: clipboard() == "Replay Answer 1")
+        copied_result(reply)
+        capture("saved-conversation")
+        x("key", "Escape", "alt+a")
+        copied_result("redacted source elsewhere")
+        x("key", "alt+Down")
+        sleep(0.5)
+        capture("conversation-places")
+        x("key", "Home", "Return")
+        copied_result("redacted source")
+        # Asking again reads the conversation again and keeps the query.
+        with saved.open("a") as file:
+            row = {
+                "type": "assistant",
+                "timestamp": "2026-01-03T11:05:00Z",
+                "message": {"content": [{"type": "text", "text": "redacted source 2"}]},
+            }
+            file.write(json.dumps(row) + "\n")
+        x("key", "ctrl+shift+f")
+        copied_result("redacted source 2")
         x("key", "Escape")
         title(wid, "Session 1")
         wait("draft restored from palette", ready)
@@ -233,8 +295,57 @@ end
         assert original()["pid"] == session["pid"]
         x("type", "Still here")
         submit("Still here", 3)
+
+        # Two calls form one folded line. What they do comes from Claude's own
+        # transcript and never reaches the event file.
+        pid = session["pid"]
+        claude = home / ".claude"
+        project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(home))
+        (claude / "sessions").mkdir(parents=True)
+        project.mkdir(parents=True)
+        start = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19]
+        (claude / "sessions" / f"{pid}.json").write_text(
+            json.dumps(
+                {
+                    "pid": pid,
+                    "procStart": start,
+                    "sessionId": "f00",
+                    "cwd": str(home),
+                    "status": "busy",
+                }
+            )
+        )
+        rows = [
+            ("assistant", tool_use("a", "Bash", description="Run the checks")),
+            ("user", tool_result("a", "Exit code 1", is_error=True)),
+            ("assistant", tool_use("b", "Read", file_path=f"{home}/notes.md")),
+            ("user", tool_result("b", "text")),
+        ]
+        with (project / "f00.jsonl").open("w") as out:
+            for kind, block in rows:
+                row = {"type": kind, "cwd": str(home), "message": {"content": [block]}}
+                print(json.dumps(row), file=out)
+        hook("UserPromptSubmit")
+        hook("PreToolUse", tool_name="Bash", tool_use_id="a")
+        hook("PostToolUseFailure", tool_name="Bash", tool_use_id="a")
+        hook("PreToolUse", tool_name="Read", tool_use_id="b")
+        hook("PostToolUse", tool_name="Read", tool_use_id="b")
+        hook("Stop")
+        wait("ready after the calls", ready)
+        sleep(1)
+        assert "Run the checks" not in log.read_text()
+        folded = wait("one line for both calls", failure_mark)
+        click(200, folded + 6)
+        opened = wait(
+            "list of calls",
+            lambda: (y := failure_mark()) and y < folded - 20 and y,
+        )
+        click(875, opened + 6)
+        expected_calls = "Bash · Run the checks · Failed · Exit code 1\nRead · notes.md"
+        wait("both calls copied", lambda: clipboard() == expected_calls)
     print(
-        "64 historical turns, compaction, F5, tab switch, fresh attach and three sends."
+        "64 historical turns, compaction, F5, tab switch, fresh attach, three sends "
+        "and a run of tool calls."
     )
 
 

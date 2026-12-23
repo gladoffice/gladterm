@@ -14,9 +14,9 @@ The default engine keeps scrollback in memory and discards the oldest rows as th
 
 Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
+Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it.
 
-- **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
+- **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**. The search window closes and the command runs in the active tab.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
 - **Ctrl+Alt+H** opens Help. This guide lists Linux defaults. A desktop environment can intercept a shortcut before GladTerm sees it.
 
@@ -52,7 +52,7 @@ Hover over the wrench at the right of the tabs, or click it, and point at **Scre
 
 Bind **Screenshot the whole view** (`screenshot.all`) in Keyboard shortcuts to save the current view directly.
 
-Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor. Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
+Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor, where the pencil below it lets you [crop and annotate it](workspace.md#edit-a-picture). Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
 
 Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. Until then the notice reports that the session service is too old. **Select an area** works with any service.
 
@@ -87,34 +87,32 @@ Choose **Pick a color** in the Tools menu, then click any point on your screens.
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal** with **All** selected. Hover over the magnifying glass to choose a section directly. Inside the search panel, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-claude-code-and-codex-messages), **Commands** and **Help**.
+Click the magnifying glass or press **Ctrl+Shift+F** or **Ctrl+Alt+P** to search. Search opens in its own window, one for each main window. Move it aside to keep the terminals in view. Hover over the magnifying glass to choose a section directly. In the search window, **Ctrl+Tab** cycles through **Terminal**, [File](workspace.md#search-a-project), [AI conversations](../agents.md#search-saved-claude-code-and-codex-messages), **Commands** and **Help**.
 
-Enter a tab title, PTY number or text from terminal output. **All** combines tab and pane matches with matches on the screens and in the retained history of this window’s terminals. Press **Enter** on a tab or pane to focus it. Output results arrive as each terminal responds.
+Enter some text from terminal output, a tab title or a PTY number. The search starts with the current terminal. [Check more sessions](#choose-sessions) to search them together. While **Terminal** is open, the terminals highlight every match on their screens and the selected one stands out.
 
-1. Press **Ctrl+Shift+F** in Terminal to start with **Current**. [Choose terminals](#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window, **Alt+3** for selected terminals or **Alt+4** for sessions on the current daemon, including other windows and detached sessions.
-2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
-3. Use **↑** or **↓** to select a line. Each logical line appears once, with all visible matches highlighted. **F3** and **Shift+F3** step through individual matches, including repeated text on the same line. **Enter** jumps to the physical row where the selected match starts, even on a soft-wrapped line.
-4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.
+1. Press **Ctrl+Shift+F** in Terminal and type a literal query. While the search window is open, press it in another terminal to search that one with the same query. Sessions that are already checked stay checked.
+2. Upper and lower case match each other. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on.
+3. Use **↑** or **↓** to select a line. Each logical line appears once, with all visible matches highlighted. **F3** and **Shift+F3** step through individual matches, including repeated text on the same line. **Enter**, **F3**, **Shift+F3** and a click bring the terminal forward and scroll it to the physical row where the match starts, even on a soft-wrapped line. The search window stays open.
+4. **Ctrl+Shift+C** copies the entire line. A watcher can search and copy but not scroll. **Esc** closes the window, removes the highlights and returns to the terminal.
 5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 
-Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run. To search the underlying grid while in Chat, press **Ctrl+Alt+P** and choose **Current**.
+Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [the current conversation](../agents.md#long-conversations-and-search), your messages and the replies. To search the underlying grid while in Chat, press **Ctrl+Alt+P**.
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
-### Choose terminals
+### Choose sessions
 
-Press **Ctrl+Shift+F** in Terminal for **Current**. Click the magnifying glass or press **Ctrl+Alt+P** for **All**, which searches tab titles, panes and retained output in this window.
+Click the button below the query, or press **Alt+Down**, to list every session in this window and the other sessions on the same services. The active terminal carries the note **(Current)** and is the only one checked at first. Each check applies at once, and the button shows the name, the number of sessions or **All**.
 
-| Shortcut in **Terminal** | Where to search |
-|---|---|
-| **Alt+1** | The current terminal |
-| **Alt+2** | All terminals in this window, including split panes and SSH tabs |
-| **Alt+3** | Selected terminals. Move with **↑** and **↓**, toggle each pane with **Space**, then press **Enter** to apply. |
-| **Alt+4** | **Sessions** on the current terminal's daemon, including other windows and detached sessions. Results outside this window are read-only. |
+- **All** at the top is filled while every session is checked. Click it, or press **Alt+A**, to check all of them or none.
+- In the open list, move with **↑** and **↓**, toggle with **Space** and close with **Esc**.
+- Checks belong to sessions. Switching tabs moves only the **(Current)** note.
+- With **All**, the results also include the titles of tool panes, and sessions that start later are checked too.
 
-When searching multiple panes, each result identifies its source. Press **Enter** on a tab or pane to focus it. For output matches, **Ctrl+Shift+C** copies the full line and **Enter** jumps to that line if you control the session in this window. **F3** and **Shift+F3** move between matches. Search never attaches a session or takes control. If some panes are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
+When several sessions are checked, each result names its source. Press **Enter** on a tab or pane to focus it. Sessions of other windows and detached sessions can be searched and copied from, but not scrolled. Search never attaches a session or takes control. If some sessions are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
 
-Terminal search reads the original grid and retained output. Chat display hooks only affect [reply search](../agents.md#long-conversations-and-search), which opens with **Ctrl+Shift+F** in Chat. Text hidden by a Chat hook may still appear in terminal search.
+Terminal search reads the original grid and retained output. Text hidden by a Chat display hook may still appear in it.
 
 ## Input methods
 

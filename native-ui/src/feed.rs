@@ -1,6 +1,6 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
-use crate::platform::transcript::{Claude, Queue};
+use crate::platform::transcript::{Calls, Claude, Queue};
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
     worker::{Request, Update, Worker, acp},
@@ -120,7 +120,7 @@ impl Client {
                         let batch = match &review {
                             Review::Transcript(t) => {
                                 let t = t.clone();
-                                let ((events, queued), end) = cx
+                                let ((events, details, queued), end) = cx
                                     .background_spawn(async move {
                                         t.events(&mut offset).map(|events| (events, offset))
                                     })
@@ -129,7 +129,7 @@ impl Client {
                                 if last.is_some() && !queued.is_empty() {
                                     this.update(cx, |page, cx| page.confirm_queued(&queued, cx))?;
                                 }
-                                crate::worker::Direct::Transcript(events)
+                                crate::worker::Direct::Transcript(events, details)
                             }
                             Review::Viewport(_) => {
                                 crate::worker::Direct::Viewport(this.read_with(cx, |page, _| {
@@ -291,7 +291,8 @@ impl Client {
             self.direct_events(group, source, sender, cx)
         } else {
             cx.background_spawn(async move {
-                if let Err(e) = source.follow(helper, managed, &sender).await {
+                let calls = group.filter(|_| local_claude).map(Calls::new);
+                if let Err(e) = source.follow(helper, managed, calls, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
             })
@@ -427,6 +428,7 @@ impl Source {
 
         helper: Option<u32>,
         managed: bool,
+        mut calls: Option<Calls>,
         sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         enum Stream<'a> {
@@ -453,6 +455,9 @@ impl Source {
         let mut after = 0;
         let mut buffered = false;
         let mut replay = true;
+        // Claude can write a call to its transcript after the hook ran. Look a
+        // few more times after each event, then wait for the next one.
+        let mut looks = 5;
         loop {
             let (records, revision) = match &mut stream {
                 Stream::Local(tail) => tail.read()?,
@@ -489,11 +494,20 @@ impl Source {
                     )
                 }
             };
-            if initial || buffered || !records.is_empty() {
+            if buffered || !records.is_empty() {
+                looks = 5;
+            }
+            let details = calls
+                .as_mut()
+                .filter(|_| looks > 0)
+                .and_then(|calls| calls.read().ok())
+                .unwrap_or_default();
+            if initial || buffered || !records.is_empty() || !details.is_empty() {
                 worker
                     .enqueue(Request {
                         initial: replay,
                         records,
+                        details,
                     })
                     .map_err(anyhow::Error::msg)?;
                 let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
@@ -541,6 +555,14 @@ impl Source {
             }
             match &mut stream {
                 Stream::Local(tail) => tail.changed().await?,
+                Stream::Managed(file) if calls.is_some() && looks > 0 => {
+                    looks -= 1;
+                    futures_lite::future::or(file.changed(), async {
+                        async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                        Ok(())
+                    })
+                    .await?
+                }
                 Stream::Managed(file) => file.changed().await?,
                 Stream::Remote(_) => {
                     async_io::Timer::after(std::time::Duration::from_millis(350)).await;
@@ -617,6 +639,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
         .enqueue(Request {
             initial: true,
             records,
+            details: Vec::new(),
         })
         .map_err(anyhow::Error::msg)?;
     let update = rx.recv_blocking()?.map_err(anyhow::Error::msg)?;

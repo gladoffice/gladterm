@@ -5,14 +5,23 @@ import unittest
 from pathlib import Path
 
 import classic
-from builtin_views import ProjectDesktop, check_hex, file_row, hex_address, text_at
+from builtin_views import (
+    ProjectDesktop,
+    capture_view,
+    check_hex,
+    file_row,
+    hex_address,
+    text_at,
+)
 from crash import title
 from editor import check_draft, clipboard, keys
 from file_edit import paste
 from file_previews import dominant
-from flow import child_window, click, count, screen, wait, x
+from flow import child_window, click, count, drag, screen, wait, x
+from image_edit import BASE, PANE, PENCIL, RECTANGLE, RED, bounds
 from launch_menu import hover_panes
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 from sessions import close_window
 
 
@@ -258,6 +267,54 @@ class SharedEditor(ProjectDesktop):
             click(822, 160)
             wait("second page on right", lambda: dominant(2))
             self.assertTrue(red_on_left())
+            click(380, 380)
+
+    def test_an_unsaved_drawing_appears_in_the_other_view(self):
+        file = self.source.with_name("a.png")
+        Image.new("RGB", (240, 160), BASE).save(file)
+        left = (45, 300, 255, 800)
+
+        def tools():
+            return count(RED, (586, 170, 612, 200)) > 40
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("picture on the right", bounds)
+            self.open_left(file, lambda: bounds(left))
+            click(*PENCIL)
+            wait("editing tools", tools)
+            x0, y0, x1, y1 = wait("picture below the tools", bounds)
+            click(*RECTANGLE)
+            drag(x0 + 40, y0 + 40, x1 - 40, y1 - 40)
+            wait("drawn on the right", lambda: count(RED, PANE) > 300)
+            wait("drawn on the left", lambda: count(RED, left) > 150)
+            capture_view("image-edit-shared")
+            keys("ctrl+s")
+            wait("both saved", lambda: not tools() and bounds(left))
+            self.assertIn(RED, dict(map(reversed, Image.open(file).getcolors())))
+            click(380, 380)
+
+    def test_a_saved_large_picture_is_read_again_in_the_other_view(self):
+        file = self.source.with_name("a.png")
+        # A file too large for Hex, so the other view has only a preview.
+        info = PngInfo()
+        info.add_text("Comment", "x" * 300_000)
+        Image.new("RGB", (240, 160), BASE).save(file, pnginfo=info)
+        original = file.read_bytes()
+        left = (45, 300, 255, 800)
+        with self.project_window():
+            click(58, file_row(1))
+            wait("picture on the right", bounds)
+            self.open_left(file, lambda: bounds(left))
+            click(*PENCIL)
+            wait("editing tools", lambda: count(RED, (586, 170, 612, 200)) > 40)
+            x0, y0, x1, y1 = wait("picture below the tools", bounds)
+            click(*RECTANGLE)
+            drag(x0 + 40, y0 + 40, x1 - 40, y1 - 40)
+            wait("drawn on the right", lambda: count(RED, PANE) > 300)
+            keys("ctrl+s")
+            wait("saved", lambda: file.read_bytes() != original)
+            wait("saved picture on the left", lambda: count(RED, left) > 150)
             click(380, 380)
 
     def test_opening_edited_svg_shows_the_draft_instead_of_the_saved_image(self):

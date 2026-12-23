@@ -1,5 +1,8 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
-use super::{Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile};
+use super::{
+    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
+    search_window::Request,
+};
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
@@ -203,7 +206,7 @@ impl Tabs {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize
             | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
-            | PickColor => return None,
+            | PickColor | CheckUpdates => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -294,7 +297,9 @@ impl Tabs {
         let n = self.groups.len();
         match cmd {
             NewTab => self.connect(None, Placement::Tab, w, cx),
-            Search | FileSearch | HistorySearch => self.open_search(cmd, w, cx),
+            Search | FileSearch | HistorySearch | Palette | Help => {
+                self.open_search(Request::Section(cmd), w, cx)
+            }
             Rename => self.open_titles(i, w, cx),
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
@@ -396,13 +401,13 @@ impl Tabs {
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
-            Palette | Help => self.open_palette(cmd, w, cx),
             Tools => self.open_tools(true, w, cx),
             ScreenshotArea => self.screenshot_area(cx),
             ScreenshotAll => return self.capture_current(w, cx),
             ScreenshotScroll if self.scroll_shot_active() => self.stop_scroll_shot(cx),
             ScreenshotScroll => self.start_scroll_shot(w, cx),
             PickColor => self.pick_color(cx),
+            CheckUpdates => self.check_updates(cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
                 self.terminal()

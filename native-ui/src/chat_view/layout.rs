@@ -50,22 +50,25 @@ impl Layout {
         lines: Vec<Line>,
     ) -> Self {
         let notice = |s: &Section| s.id.starts_with(crate::worker::notice::ID);
+        let work = |s: &Section| s.id.starts_with(crate::worker::calls::ID);
         let mut views: Vec<_> = sections
             .iter()
             .map(|s| View {
-                folded: notice(s),
+                folded: notice(s) || work(s),
                 ..View::default()
             })
             .collect();
         // A plugin can reuse an id after a redraw. Never silently hide new output.
         for (i, section) in self.sections.iter().enumerate() {
-            if (self.views[i].folded || self.views[i].alternate || notice(section))
+            if (self.views[i].folded || self.views[i].alternate || notice(section) || work(section))
                 && let Some(n) = sections.iter().position(|s| s.id == section.id)
             {
                 let next = &sections[n];
-                if same_view(section, next)
-                    && before[section.start..section.start + section.count]
-                        == blocks[next.start..next.start + next.count]
+                // A run of calls grows while it is open. Its title stays visible.
+                if work(section)
+                    || same_view(section, next)
+                        && before[section.start..section.start + section.count]
+                            == blocks[next.start..next.start + next.count]
                 {
                     views[n] = self.views[i];
                 }
@@ -240,6 +243,32 @@ mod tests {
         let changed = layout.project(&old, &blocks, vec![section], lines.into());
         assert!(!changed.alternate(0));
         assert_eq!(changed.visible(&blocks, 2).unwrap().text, " context");
+    }
+
+    #[test]
+    fn a_growing_run_of_calls_stays_as_the_user_left_it() {
+        let blocks = ["Read · a", "Read · b"].map(|text| Block {
+            text: text.into(),
+            style: "code".into(),
+            links: vec![],
+        });
+        let section = |count| Section {
+            id: "work-4".into(),
+            title: format!("Read {count} files"),
+            kind: SectionKind::Activity {
+                state: ActivityState::Running,
+            },
+            start: 0,
+            count,
+        };
+        let lines = |n| (0..n).map(|_| Line::default()).collect();
+        let first = Layout::default().project(&[], &blocks[..1], vec![section(1)], lines(1));
+        assert!(first.folded(0));
+        let mut grown = first.project(&blocks[..1], &blocks, vec![section(2)], lines(2));
+        assert!(grown.folded(0));
+        grown.toggle(0, 2);
+        let next = grown.project(&blocks, &blocks[..1], vec![section(1)], lines(1));
+        assert!(!next.folded(0));
     }
 
     #[test]

@@ -8,7 +8,7 @@ const PAGE_BYTES: usize = 256 * 1024;
 const INFO_BYTES: u64 = 16 * 1024 * 1024;
 
 pub struct Reader {
-    source: Source,
+    transcript: Transcript,
     needle: Option<Regex>,
 }
 
@@ -24,6 +24,10 @@ pub struct Page {
     pub entries: Vec<Entry>,
     /// Where the next page in the same direction starts. None at the end.
     pub next: Option<u64>,
+    /// Where the page before a just opened one ends.
+    pub before: Option<u64>,
+    /// The opened message.
+    pub selected: usize,
     bytes: usize,
 }
 
@@ -59,44 +63,92 @@ pub fn local_time(timestamp: &str) -> String {
     )
 }
 
+impl Source {
+    // Codex appends a line to its index whenever it names a session.
+    fn codex_title(&self, id: &str) -> Option<String> {
+        let index = self.root.with_file_name("session_index.jsonl");
+        let mut bytes = Vec::new();
+        files::open_no_follow(&index)
+            .ok()?
+            .take(RECORD_LIMIT as u64)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        bytes
+            .split(|b| *b == b'\n')
+            .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+            .filter(|row| row["id"] == id)
+            .filter_map(|row| row["thread_name"].as_str().map(str::to_owned))
+            .next_back()
+            .filter(|name| !name.is_empty())
+    }
+}
+
 impl Reader {
-    /// Open the conversation of a result and the page that starts with it.
-    pub fn open(hit: &Hit, query: &str, cancelled: &AtomicBool) -> io::Result<(Self, Page)> {
-        read_message(hit)?;
+    /// Open the conversation of a result and the page that shows it.
+    pub fn open(
+        hit: &Hit,
+        needle: Option<Regex>,
+        cancelled: &AtomicBool,
+    ) -> io::Result<(Self, Page)> {
         let reader = Self {
-            source: hit.source.clone(),
-            needle: (!query.is_empty())
-                .then(|| {
-                    RegexBuilder::new(&regex::escape(query))
-                        .case_insensitive(true)
-                        .build()
-                        .ok()
-                })
-                .flatten(),
+            transcript: hit.transcript.clone(),
+            needle,
         };
-        let page = reader.newer(hit.offset, cancelled)?;
+        let page = match &hit.transcript {
+            Transcript::Saved(source) => {
+                read_message(source, hit)?;
+                Page {
+                    before: Some(hit.at),
+                    ..reader.newer(hit.at, cancelled)?
+                }
+            }
+            Transcript::Held(held) => Page {
+                selected: hit.at as usize,
+                ..reader.held(held)
+            },
+        };
         Ok((reader, page))
     }
 
-    fn entry(&self, bytes: &[u8]) -> Option<Entry> {
-        let row = serde_json::from_slice::<Value>(bytes).ok()?;
-        let (role, text) = message(self.source.agent, &row)?;
-        Some(Entry {
+    /// Chat keeps few enough messages to show them all.
+    fn held(&self, held: &Held) -> Page {
+        Page {
+            entries: held
+                .messages
+                .iter()
+                .map(|m| self.show(m.role(), m.text.clone(), &m.timestamp()))
+                .collect(),
+            ..Page::default()
+        }
+    }
+
+    fn show(&self, role: Role, text: String, timestamp: &str) -> Entry {
+        let needle = self.needle.iter();
+        Entry {
             role,
-            matches: self.needle.as_ref().map_or_else(Vec::new, |needle| {
-                needle.find_iter(&text).map(|m| m.range()).collect()
-            }),
+            matches: needle
+                .flat_map(|needle| needle.find_iter(&text))
+                .map(|m| m.range())
+                .filter(|range| !range.is_empty())
+                .collect(),
             text: text.into(),
-            time: row["timestamp"]
-                .as_str()
-                .map(local_time)
-                .unwrap_or_default(),
-        })
+            time: local_time(timestamp),
+        }
+    }
+
+    fn entry(&self, agent: Agent, bytes: &[u8]) -> Option<Entry> {
+        let row = serde_json::from_slice::<Value>(bytes).ok()?;
+        let (role, text) = message(agent, &row)?;
+        Some(self.show(role, text, row["timestamp"].as_str().unwrap_or_default()))
     }
 
     /// Messages from the record at this offset on.
     pub fn newer(&self, mut at: u64, cancelled: &AtomicBool) -> io::Result<Page> {
-        let mut file = BufReader::with_capacity(64 * 1024, self.source.open()?);
+        let source = match &self.transcript {
+            Transcript::Saved(source) => source,
+            Transcript::Held(held) => return Ok(self.held(held)),
+        };
+        let mut file = BufReader::with_capacity(64 * 1024, source.open()?);
         file.seek(SeekFrom::Start(at))?;
         let mut page = Page::default();
         let mut line = Vec::new();
@@ -115,7 +167,7 @@ impl Reader {
             at += read as u64;
             if read == RECORD_LIMIT && line.last() != Some(&b'\n') {
                 at += file.skip_until(b'\n')? as u64;
-            } else if let Some(entry) = self.entry(&line) {
+            } else if let Some(entry) = self.entry(source.agent, &line) {
                 page.push(entry);
             }
         }
@@ -124,12 +176,16 @@ impl Reader {
 
     /// Messages before this offset, or the last ones, in reading order.
     pub fn older(&self, end: Option<u64>, cancelled: &AtomicBool) -> io::Result<Page> {
-        let mut file = self.source.open()?;
+        let source = match &self.transcript {
+            Transcript::Saved(source) => source,
+            Transcript::Held(held) => return Ok(self.held(held)),
+        };
+        let mut file = source.open()?;
         let end = end.map_or_else(|| file.metadata().map(|meta| meta.len()), Ok)?;
         let mut page = Page::default();
         let mut buffer = vec![0; 64 * 1024];
         visit_recent(&mut file, end, &mut buffer, cancelled, |offset, bytes| {
-            if let Some(entry) = bytes.and_then(|bytes| self.entry(bytes)) {
+            if let Some(entry) = bytes.and_then(|bytes| self.entry(source.agent, bytes)) {
                 page.push(entry);
             }
             if page.full() {
@@ -142,7 +198,20 @@ impl Reader {
     }
 
     pub fn info(&self, cancelled: &AtomicBool) -> io::Result<Info> {
-        let mut file = self.source.open()?;
+        let source = match &self.transcript {
+            Transcript::Saved(source) => source,
+            Transcript::Held(held) => {
+                let mut times = held.messages.iter().filter_map(|m| m.time);
+                let started = times.next();
+                let show = |time: jiff::Timestamp| local_time(&time.to_string());
+                return Ok(Info {
+                    updated: times.next_back().or(started).map(show),
+                    started: started.map(show),
+                    ..Info::default()
+                });
+            }
+        };
+        let mut file = source.open()?;
         let mut info = Info::default();
         let text = |value: &Value| value.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
         for line in BufReader::new((&mut file).take(RECORD_LIMIT as u64)).split(b'\n') {
@@ -151,6 +220,9 @@ impl Reader {
             };
             if row["type"] == "session_meta" {
                 info.branch = text(&row["payload"]["git"]["branch"]);
+                info.title = row["payload"]["id"]
+                    .as_str()
+                    .and_then(|id| source.codex_title(id));
             }
             info.started = row["timestamp"].as_str().map(local_time);
             if info.started.is_some() || cancelled.load(Ordering::Relaxed) {
@@ -159,7 +231,7 @@ impl Reader {
         }
         let end = file.metadata()?.len();
         let mut buffer = vec![0; 64 * 1024];
-        let codex = matches!(self.source.agent, Agent::Codex);
+        let codex = matches!(source.agent, Agent::Codex);
         visit_recent(&mut file, end, &mut buffer, cancelled, |offset, bytes| {
             if let Some(bytes) = bytes
                 && let Ok(row) = serde_json::from_slice::<Value>(bytes)

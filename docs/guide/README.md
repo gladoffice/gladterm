@@ -32,7 +32,7 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package).
+To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). See [GladTerm on macOS](../macos.md) for the state of that port.
 
 Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 
@@ -62,11 +62,38 @@ The installer puts a copy in `~/.local/lib/gladterm`, a launcher in `~/.local/bi
 
 ## Update or uninstall
 
+Update GladTerm the way you installed it. The [installation guide](../linux-release.md) covers each package in detail.
+
+| Installation | Update |
+| --- | --- |
+| Website script | Run `curl -fsSL https://gladterm.com/install.sh \| sh` again |
+| tar.gz archive | Extract the new archive and run its `scripts/install.sh` |
+| deb, rpm or Arch package | Download the new package and [install it](../linux-release.md#install-a-system-package) with `apt`, `dnf` or `pacman` |
+| AppImage | [Replace the file](../linux-release.md#run-an-appimage) with the new one |
+| Nix profile | Run `nix profile upgrade gladterm` |
+| macOS app | Replace GladTerm in Applications |
+| GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
+| Source checkout | Check out the new release and follow the steps below |
+
+Open windows and the running service keep the version they loaded.
+
+### Update notices
+
+About five seconds after the start and then once a day, GladTerm asks GitHub for its latest release. When a newer one exists, an icon appears at the right of the title bar. Click it to read the release notes, see how to update your installation and open the release page in your browser. **Dismiss this version** hides the icon until a newer release appears. GladTerm never downloads or installs an update.
+
+Turn off **Check for updates** in **Settings → About** to stop the automatic checks. **Check now** on the same page and the **Check for updates** command also work with the automatic checks off. A failed automatic check stays silent and waits for the next day.
+
+Each check is one HTTPS request to `api.github.com` for the public [latest release](https://api.github.com/repos/gladoffice/gladterm/releases/latest). Its only headers are `Host`, `Accept: */*` and `User-Agent: GladTerm`. It carries no identifier, no account and no installed version. As with any request, GitHub sees your IP address. GladTerm respects `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`. It keeps the time of the last check, the latest release and your dismissed version in `update.json` in its state folder, normally `~/.local/state/gladterm`, so other windows and the next start do not ask again.
+
+### Update a source checkout
+
 1. Build both projects. When changing preview versions, follow the [upgrade guide](../linux-release.md#upgrade-without-interrupting-work). To reinstall the same build, rerun `./scripts/install.sh`. Existing windows and the running service continue using the versions they loaded.
 2. To switch the service to the new build, first check `gladterm list --details`. Finish work in every session you intend to remove and save any local drafts. **`gladterm close ID` removes the session and can terminate its running program.** Replace `ID` with a number from the current service. Remove exited sessions too.
 3. When the list is empty, run `gladterm stop`. The next `gladterm open` starts the updated local service. You can defer this step while you still need any of the sessions.
 
-To uninstall, run `./scripts/install.sh --uninstall` from the checkout. This leaves running processes, settings, plugins and saved window state in place.
+### Uninstall
+
+Run `./scripts/install.sh --uninstall` from the checkout. This leaves running processes, settings, plugins and saved window state in place.
 
 ## Isolate a development build
 

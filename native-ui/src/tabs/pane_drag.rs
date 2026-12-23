@@ -218,7 +218,7 @@ impl Tabs {
                 .on_click(cx.listener(move |tabs, _, w, cx| {
                     tabs.choose_action(select(), w, cx);
                 }))
-                .child(header.pane_mark())
+                .child(header.mark().icon())
                 .child(div().flex_1().min_w_0().truncate().child(title.clone()))
                 .child(
                     div()

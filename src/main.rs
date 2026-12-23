@@ -4,10 +4,12 @@ mod activity;
 mod chunks;
 #[path = "../shared/event_log.rs"]
 mod event_log;
+mod exit_watch;
 #[cfg(feature = "ghostty")]
 mod ghostty;
 #[path = "../shared/overview.rs"]
 mod overview;
+mod process;
 mod screen;
 mod session;
 mod startup;
@@ -37,7 +39,6 @@ use tokio::{
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
-    #[cfg(target_os = "linux")]
     Inline {
         token: String,
         reader: String,
@@ -225,7 +226,7 @@ impl Server {
     async fn handle(
         &self,
         req: Request,
-        #[cfg(target_os = "linux")] peer: &UnixStream,
+        peer: &UnixStream,
         client: &mut Option<Rc<()>>,
         base: &mut Option<(u64, bool, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
@@ -237,7 +238,6 @@ impl Server {
                 .ok_or_else(|| io::Error::other("Read only. Take control before sending commands."))
         };
         match req {
-            #[cfg(target_os = "linux")]
             Request::Inline { token, reader, cwd } => {
                 writer()?;
                 let id = token
@@ -347,7 +347,7 @@ impl Server {
                     ));
                 }
                 if argv.is_empty() {
-                    argv.push(startup::default_shell());
+                    argv = startup::default_shell();
                 }
                 let id = self.next.get() + 1;
                 let s = Session::start(
@@ -627,14 +627,8 @@ impl Server {
             let stop = matches!(request, Ok(Request::StopIdle));
             let result = match request {
                 Ok(req) => {
-                    self.handle(
-                        req,
-                        #[cfg(target_os = "linux")]
-                        r.get_ref().as_ref(),
-                        &mut client,
-                        &mut base,
-                    )
-                    .await
+                    self.handle(req, r.get_ref().as_ref(), &mut client, &mut base)
+                        .await
                 }
                 Err(e) => Err(e.into()),
             };
@@ -702,6 +696,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let mut nonce = [0; 16];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
     let listener = UnixListener::bind(&path)?;
+    let _listening = gladterm_control::Listening::mark(&path)?;
     let node = std::fs::symlink_metadata(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),

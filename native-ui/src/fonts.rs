@@ -17,46 +17,50 @@ pub(crate) static DRAWING: [&[u8]; 3] = [
     include_bytes!("../../assets/fonts/SourceHanSans-Regular.ttc"),
 ];
 
+macro_rules! face {
+    ($name:literal) => {
+        include_bytes!(concat!("../../assets/fonts/", $name))
+    };
+}
+
+/// Every typeface that comes with GladTerm.
+pub(crate) static BUNDLED: [&[u8]; 32] = [
+    face!("JetBrainsMono-Regular.ttf"),
+    face!("JetBrainsMono-Italic.ttf"),
+    face!("JetBrainsMono-Bold.ttf"),
+    face!("JetBrainsMono-BoldItalic.ttf"),
+    face!("GeistMono-Regular.ttf"),
+    face!("GeistMono-Italic.ttf"),
+    face!("GeistMono-Bold.ttf"),
+    face!("GeistMono-BoldItalic.ttf"),
+    face!("CascadiaCode-Regular.ttf"),
+    face!("CascadiaCode-Italic.ttf"),
+    face!("CascadiaCode-Bold.ttf"),
+    face!("CascadiaCode-BoldItalic.ttf"),
+    DRAWING[0],
+    face!("Inter-Italic.ttf"),
+    DRAWING[1],
+    face!("Inter-Bold.ttf"),
+    face!("Inter-BoldItalic.ttf"),
+    face!("IBMPlexSans-Regular.ttf"),
+    face!("IBMPlexSans-Italic.ttf"),
+    face!("IBMPlexSans-Medium.ttf"),
+    face!("IBMPlexSans-SemiBold.ttf"),
+    face!("IBMPlexSans-Bold.ttf"),
+    face!("IBMPlexSans-BoldItalic.ttf"),
+    face!("Geist-Regular.ttf"),
+    face!("Geist-Italic.ttf"),
+    face!("Geist-SemiBold.ttf"),
+    face!("Geist-Bold.ttf"),
+    face!("Geist-BoldItalic.ttf"),
+    face!("JuliaMono-Regular.ttf"),
+    DRAWING[2],
+    face!("SymbolsNerdFontMono-Regular.ttf"),
+    face!("NotoColorEmoji.ttf"),
+];
+
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
-    macro_rules! face {
-        ($name:literal) => {
-            Cow::Borrowed(&include_bytes!(concat!("../../assets/fonts/", $name))[..])
-        };
-    }
-    system.add_fonts(vec![
-        face!("JetBrainsMono-Regular.ttf"),
-        face!("JetBrainsMono-Italic.ttf"),
-        face!("JetBrainsMono-Bold.ttf"),
-        face!("JetBrainsMono-BoldItalic.ttf"),
-        face!("GeistMono-Regular.ttf"),
-        face!("GeistMono-Italic.ttf"),
-        face!("GeistMono-Bold.ttf"),
-        face!("GeistMono-BoldItalic.ttf"),
-        face!("CascadiaCode-Regular.ttf"),
-        face!("CascadiaCode-Italic.ttf"),
-        face!("CascadiaCode-Bold.ttf"),
-        face!("CascadiaCode-BoldItalic.ttf"),
-        Cow::Borrowed(DRAWING[0]),
-        face!("Inter-Italic.ttf"),
-        Cow::Borrowed(DRAWING[1]),
-        face!("Inter-Bold.ttf"),
-        face!("Inter-BoldItalic.ttf"),
-        face!("IBMPlexSans-Regular.ttf"),
-        face!("IBMPlexSans-Italic.ttf"),
-        face!("IBMPlexSans-Medium.ttf"),
-        face!("IBMPlexSans-SemiBold.ttf"),
-        face!("IBMPlexSans-Bold.ttf"),
-        face!("IBMPlexSans-BoldItalic.ttf"),
-        face!("Geist-Regular.ttf"),
-        face!("Geist-Italic.ttf"),
-        face!("Geist-SemiBold.ttf"),
-        face!("Geist-Bold.ttf"),
-        face!("Geist-BoldItalic.ttf"),
-        face!("JuliaMono-Regular.ttf"),
-        Cow::Borrowed(DRAWING[2]),
-        face!("SymbolsNerdFontMono-Regular.ttf"),
-        face!("NotoColorEmoji.ttf"),
-    ])
+    system.add_fonts(BUNDLED.map(Cow::Borrowed).to_vec())
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Debug)]

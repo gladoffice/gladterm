@@ -168,12 +168,12 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let local = self.local(cx);
         let files = cx.background_spawn(async { plugins::installed() });
         self.plugin_load = Some(cx.spawn_in(window, async move |this, cx| {
-            let picker = Picker::new(files.await, local);
+            let files = files.await;
             let _ = this.update_in(cx, |this, _, cx| {
-                this.plugins = Some(picker);
+                // This starts while drawing, which must not read the tabs.
+                this.plugins = Some(Picker::new(files, this.local(cx)));
                 cx.notify();
             });
         }));

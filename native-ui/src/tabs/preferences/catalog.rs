@@ -135,8 +135,7 @@ impl Section {
             | Widget::Hosts
             | Widget::Plugins
             | Widget::Shortcuts
-            | Widget::Indexes
-            | Widget::About) => Some(kind),
+            | Widget::Indexes) => Some(kind),
             _ => None,
         }
     }
@@ -154,6 +153,7 @@ impl Section {
                         order.extend([(field, i), (button, i)]);
                     }
                 }
+                About => {}
                 FileIcons => order.extend([FileIcons, IconActions].map(|id| (id, i))),
                 _ => order.push((c, i)),
             }

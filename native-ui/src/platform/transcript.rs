@@ -1,15 +1,16 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
 use super::{files::open_no_follow, log::Revision};
-use crate::worker::{notice, summary};
-use anyhow::{Result, ensure};
+use crate::i18n::tr;
+use crate::worker::{calls, notice, summary};
+use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
 use std::{
     env, fs,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     os::unix::fs::MetadataExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 #[derive(Deserialize)]
@@ -150,35 +151,22 @@ impl Queue {
     }
 
     fn read(&mut self) -> Result<()> {
-        let mut file = open_no_follow(&self.log)?;
-        let info = file.metadata()?;
-        ensure!(info.is_file());
-        if info.len() < self.offset {
+        if self.log.symlink_metadata()?.len() < self.offset {
             self.offset = 0;
             self.items.clear();
         }
-        let start = self.offset.max(info.len().saturating_sub(4 * 1024 * 1024));
-        file.seek(SeekFrom::Start(start))?;
-        let mut reader = BufReader::new(file.take(info.len() - start));
-        if start > self.offset {
-            self.offset = start + reader.skip_until(b'\n')? as u64;
-        }
-        let mut line = Vec::new();
-        while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
-            self.offset += line.len() as u64;
-            // Tool results can be large. Parse only the rows needed here.
-            if std::str::from_utf8(&line).is_ok_and(|s| s.contains("\"queue-operation\""))
-                && let Ok(row) = serde_json::from_slice::<serde_json::Value>(&line)
-                && row["type"] == "queue-operation"
-            {
+        let log = self.log.clone();
+        let mut offset = self.offset;
+        let result = tail(&log, &mut offset, "\"queue-operation\"", |row| {
+            if row["type"] == "queue-operation" {
                 self.apply(
                     row["operation"].as_str().unwrap_or_default(),
                     row["content"].as_str(),
                 );
             }
-            line.clear();
-        }
-        Ok(())
+        });
+        self.offset = offset;
+        result
     }
 
     fn apply(&mut self, operation: &str, text: Option<&str>) {
@@ -196,6 +184,82 @@ impl Queue {
         }
     }
 }
+
+/// Follow the rows of a transcript that contain some text. Tool results can be
+/// large, so no other row is parsed.
+fn tail(
+    log: &Path,
+    offset: &mut u64,
+    text: &str,
+    mut each: impl FnMut(serde_json::Value),
+) -> Result<()> {
+    let mut file = open_no_follow(log)?;
+    let info = file.metadata()?;
+    ensure!(info.is_file());
+    if info.len() < *offset {
+        *offset = 0;
+    }
+    let start = (*offset).max(info.len().saturating_sub(4 * 1024 * 1024));
+    file.seek(SeekFrom::Start(start))?;
+    let mut reader = BufReader::new(file.take(info.len() - start));
+    if start > *offset {
+        *offset = start + reader.skip_until(b'\n')? as u64;
+    }
+    let mut line = Vec::new();
+    while reader.read_until(b'\n', &mut line)? != 0 && line.ends_with(b"\n") {
+        *offset += line.len() as u64;
+        if std::str::from_utf8(&line).is_ok_and(|s| s.contains(text))
+            && let Ok(row) = serde_json::from_slice(&line)
+        {
+            each(row);
+        }
+        line.clear();
+    }
+    Ok(())
+}
+
+/// Hooks only record the name and ID of a call. Read what it does from the
+/// transcript, so the event file never holds it.
+pub(crate) struct Calls {
+    group: u32,
+    log: PathBuf,
+    offset: u64,
+}
+
+impl Calls {
+    pub fn new(group: u32) -> Self {
+        Self {
+            group,
+            log: PathBuf::new(),
+            offset: 0,
+        }
+    }
+
+    pub fn read(&mut self) -> Result<Vec<(String, calls::Detail)>> {
+        let log = Claude::locate(self.group).context("No Claude session")?.log;
+        if self.log != log {
+            self.log = log;
+            self.offset = 0;
+        }
+        self.follow()
+    }
+
+    fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
+        let mut found = Vec::new();
+        // This also matches the ID in a result.
+        tail(&self.log, &mut self.offset, "\"tool_use", |row| {
+            for (event, detail) in calls::claude(&row) {
+                if let Event::Tool { id, .. } = event {
+                    found.push((id, detail));
+                }
+            }
+        })?;
+        Ok(found)
+    }
+}
+
+/// New events, what the calls in them do and queued prompts.
+type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
@@ -249,6 +313,14 @@ impl Claude {
             }
     }
 
+    /// The exact session, as the CLI names it.
+    pub fn id(&self) -> &str {
+        self.log
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
     pub fn same_session(&self, other: &Self) -> bool {
         self.log == other.log
     }
@@ -257,8 +329,9 @@ impl Claude {
         self.status == "busy" && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
-    pub fn events(&self, offset: &mut u64) -> Result<(Vec<Event>, Vec<String>)> {
+    pub fn events(&self, offset: &mut u64) -> Result<Batch> {
         let mut events = Vec::new();
+        let mut details = Vec::new();
         let mut queued = Vec::new();
         if let Some(revision) = self.revision {
             let mut file = open_no_follow(&self.log)?;
@@ -268,7 +341,7 @@ impl Claude {
                 "Conversation changed. Check the latest message before sending."
             );
             // Keep only recent history on first attachment. Older transcript
-            // data, tool arguments and model context never enter the UI.
+            // data, tool output and model context never enter the UI.
             let start = (*offset).max(revision.bytes.saturating_sub(4 * 1024 * 1024));
             file.seek(SeekFrom::Start(start))?;
             let mut reader = BufReader::new(file.take(revision.bytes - start));
@@ -289,8 +362,14 @@ impl Claude {
                         id: format!("{}{offset}", summary::ID),
                         text,
                     });
-                } else if let Some(event) = message(&row, *offset) {
-                    events.push(event);
+                } else {
+                    events.extend(message(&row, *offset));
+                    for (event, detail) in calls::claude(&row) {
+                        if let Event::Tool { id, .. } = &event {
+                            details.push((id.clone(), detail));
+                        }
+                        events.push(event);
+                    }
                 }
                 buf.clear();
             }
@@ -302,13 +381,18 @@ impl Claude {
                 Event::Busy
             },
         );
-        Ok((events, queued))
+        Ok((events, details, queued))
     }
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
     let (role, text) = visible_message(row)?;
-    Some(if role == "user" && notice::automatic(row, &text) {
+    Some(if role == "user" && notice::interrupted(&text) {
+        Event::Message {
+            id: format!("{}{offset}", notice::STATUS),
+            text: tr("Interrupted").into(),
+        }
+    } else if role == "user" && notice::automatic(row, &text) {
         Event::Message {
             id: format!("{}{offset}", notice::ID),
             text: notice::shorten(&text),
@@ -439,6 +523,48 @@ mod tests {
     }
 
     #[test]
+    fn calls_are_read_as_the_transcript_grows() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let mut follow = Calls {
+            group: 0,
+            log: log.clone(),
+            offset: 0,
+        };
+        let request = serde_json::json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"a","name":"Bash","input":{"description":"Build"}}]}});
+        let result = serde_json::json!({"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"a","content":"ok"}]}});
+        write!(file, "{request}\n{{\"type\":\"user\"}}\n{result}").unwrap();
+        let ids = |found: Vec<(String, _)>| found.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(follow.follow().unwrap()), ["a"]);
+        // The last row is still being written.
+        assert!(follow.follow().unwrap().is_empty());
+        writeln!(file).unwrap();
+        assert_eq!(ids(follow.follow().unwrap()), ["a"]);
+        let esc = serde_json::json!({"type":"user",
+            "message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}});
+        writeln!(file, "{esc}").unwrap();
+        let stamp = Revision::new(&file.metadata().unwrap());
+        let claude = Claude {
+            session: log.clone(),
+            stamp,
+            log,
+            revision: Some(stamp),
+            status: "idle".into(),
+        };
+        let (events, details, _) = claude.events(&mut 0).unwrap();
+        assert_eq!(details.len(), 2);
+        assert!(matches!(&events[..], [
+            Event::Tool { phase: before, .. },
+            Event::Tool { phase: after, .. },
+            Event::Message { id, .. },
+            Event::Idle,
+        ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));
+    }
+
+    #[test]
     fn one_read_reports_every_queued_prompt() {
         let home = tempfile::tempdir().unwrap();
         let log = home.path().join("f00.jsonl");
@@ -457,7 +583,7 @@ mod tests {
             revision: Some(stamp),
             status: "busy".into(),
         };
-        let (_, queued) = claude.events(&mut 0).unwrap();
+        let (.., queued) = claude.events(&mut 0).unwrap();
         assert_eq!(queued, queue);
     }
 

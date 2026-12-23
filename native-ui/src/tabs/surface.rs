@@ -360,6 +360,7 @@ impl Tabs {
     }
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        self.stop_typing(w, cx);
         if self.dialog.is_some()
             || self.panel.is_some()
             || self.view_menu.is_some()
@@ -515,7 +516,7 @@ impl Render for Tabs {
         let toolbar = self.toolbar(window, cx);
         let mut root = root
             .when(
-                self.panel.is_none() && self.active_page().is_none(),
+                self.panel.is_none() && (self.active_page().is_none() || self.search.typing()),
                 |root| root.track_focus(&self.panel_focus),
             )
             .text_size(crate::theme::ui_text(cx))
@@ -524,6 +525,10 @@ impl Render for Tabs {
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
                 if tabs.dialog.is_some() || tabs.panel.is_some() {
                     return;
+                }
+                if tabs.forward_key(e, cx) {
+                    w.prevent_default();
+                    return cx.stop_propagation();
                 }
                 if tabs.folder_key(e, w, cx) || tabs.tool_key(e, w, cx) {
                     return cx.stop_propagation();

@@ -7,6 +7,7 @@ use gpui::{
 };
 use gpui_util::collections::FxHashMap;
 use log::warn;
+use parking_lot::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use smallvec::SmallVec;
@@ -122,6 +123,7 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
+#[derive(Clone)]
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     opaque_quads: wgpu::RenderPipeline,
@@ -170,12 +172,21 @@ struct InstanceBindings {
     polychrome_sprites: InstanceBinding,
 }
 
+#[derive(Clone)]
 struct WgpuBindGroupLayouts {
     globals: wgpu::BindGroupLayout,
     instances: wgpu::BindGroupLayout,
     path_tiles: wgpu::BindGroupLayout,
     texture: wgpu::BindGroupLayout,
     surfaces: wgpu::BindGroupLayout,
+}
+
+/// Compiling pipelines dominates the time to open a window. They depend only on
+/// the device, this format and the blending, so windows share them.
+pub(crate) struct SharedPipelines {
+    format: wgpu::TextureFormat,
+    layouts: WgpuBindGroupLayouts,
+    pipelines: WgpuPipelines,
 }
 
 /// Shared GPU context reference, used to coordinate device recovery across multiple windows.
@@ -212,6 +223,7 @@ struct CachedTextureBindGroup {
 }
 
 struct WgpuRendererCore {
+    shared: Arc<Mutex<Vec<SharedPipelines>>>,
     resources: WgpuResources,
     atlas: Arc<WgpuAtlas>,
     gamma_offset: u64,
@@ -1188,11 +1200,9 @@ impl WgpuRendererCore {
         let rendering_params = RenderingParameters::new();
         let uses_texture_instance_data = context.uses_texture_instance_data();
         let dual_source_blending = context.supports_dual_source_blending();
-        let bind_group_layouts =
-            Self::create_bind_group_layouts(&device, uses_texture_instance_data);
-        let pipelines = Self::create_pipelines(
+        let (bind_group_layouts, pipelines) = Self::shared_pipelines(
+            &context.pipelines,
             &device,
-            &bind_group_layouts,
             target_format,
             alpha_mode,
             dual_source_blending,
@@ -1278,6 +1288,7 @@ impl WgpuRendererCore {
         let max_texture_size = device.limits().max_texture_dimension_2d;
 
         Self {
+            shared: Arc::clone(&context.pipelines),
             resources: WgpuResources {
                 device,
                 queue,
@@ -1310,6 +1321,42 @@ impl WgpuRendererCore {
         }
     }
 
+    fn shared_pipelines(
+        shared: &Mutex<Vec<SharedPipelines>>,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        alpha_mode: wgpu::CompositeAlphaMode,
+        dual_source_blending: bool,
+        uses_texture_instance_data: bool,
+    ) -> (WgpuBindGroupLayouts, WgpuPipelines) {
+        let premultiplied = alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
+        let mut shared = shared.lock();
+        if let Some(found) = shared.iter().find(|shared| {
+            shared.format == format && shared.pipelines.premultiplied_alpha == premultiplied
+        }) {
+            return (found.layouts.clone(), found.pipelines.clone());
+        }
+        // A window that changes its transparency keeps its bind groups.
+        let layouts = shared.first().map_or_else(
+            || Self::create_bind_group_layouts(device, uses_texture_instance_data),
+            |shared| shared.layouts.clone(),
+        );
+        let pipelines = Self::create_pipelines(
+            device,
+            &layouts,
+            format,
+            alpha_mode,
+            dual_source_blending,
+            uses_texture_instance_data,
+        );
+        shared.push(SharedPipelines {
+            format,
+            layouts: layouts.clone(),
+            pipelines: pipelines.clone(),
+        });
+        (layouts, pipelines)
+    }
+
     fn resources(&self) -> &WgpuResources {
         &self.resources
     }
@@ -1319,9 +1366,9 @@ impl WgpuRendererCore {
         surface_format: wgpu::TextureFormat,
         alpha_mode: wgpu::CompositeAlphaMode,
     ) {
-        self.resources.pipelines = Self::create_pipelines(
+        (_, self.resources.pipelines) = Self::shared_pipelines(
+            &self.shared,
             &self.resources.device,
-            &self.resources.bind_group_layouts,
             surface_format,
             alpha_mode,
             self.dual_source_blending,

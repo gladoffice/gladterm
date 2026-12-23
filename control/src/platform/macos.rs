@@ -1,0 +1,163 @@
+//! macOS rules for sockets, paths and executables.
+use rustix::fs::{Mode, OFlags, open};
+use std::{
+    env,
+    ffi::{CStr, OsStr, OsString, c_char, c_int},
+    fs,
+    io::{self, ErrorKind},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, OpenOptionsExt},
+    },
+    path::{Path, PathBuf},
+};
+
+/// Finder starts applications with only the system directories on PATH.
+pub const PROGRAM_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
+
+/// This executable, with symbolic links resolved. The system reports the path
+/// used at launch, which can be a link outside the application bundle.
+pub fn executable() -> io::Result<PathBuf> {
+    env::current_exe()?.canonicalize()
+}
+
+/// Parent of the private runtime directory when XDG_RUNTIME_DIR is unset.
+/// The per-user directory is the same in Finder, a shell and an SSH login.
+/// The system removes unused files from /tmp and TMPDIR but not from here.
+pub fn runtime_parent() -> PathBuf {
+    const CS_DARWIN_USER_DIR: c_int = 65536;
+    unsafe extern "C" {
+        fn confstr(name: c_int, buffer: *mut c_char, size: usize) -> usize;
+    }
+    let mut buffer = [0u8; 1024];
+    // SAFETY: confstr writes at most the given size, including the final NUL.
+    let size = unsafe { confstr(CS_DARWIN_USER_DIR, buffer.as_mut_ptr().cast(), buffer.len()) };
+    match CStr::from_bytes_until_nul(&buffer) {
+        Ok(path) if size != 0 && path.count_bytes() + 1 == size => {
+            OsStr::from_bytes(path.to_bytes()).into()
+        }
+        _ => "/tmp".into(),
+    }
+}
+
+/// Identity of a socket, which macOS cannot open as a file. APFS never reuses
+/// an inode number, so its metadata still identifies it after unlink.
+#[derive(Debug)]
+pub struct Node(fs::Metadata);
+
+impl Node {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        path.symlink_metadata().map(Self)
+    }
+
+    pub fn metadata(&self) -> io::Result<fs::Metadata> {
+        Ok(self.0.clone())
+    }
+}
+
+fn lock_path(socket: &Path) -> PathBuf {
+    let mut name = OsString::from(socket);
+    name.push(".lock");
+    name.into()
+}
+
+fn remove_lock(path: &Path) -> io::Result<()> {
+    fs::remove_file(path).or_else(|e| match e.kind() {
+        ErrorKind::NotFound => Ok(()),
+        _ => Err(e),
+    })
+}
+
+pub fn remove_stale(socket: &Path) -> io::Result<()> {
+    remove_lock(&lock_path(socket))?;
+    fs::remove_file(socket)
+}
+
+/// macOS refuses a connection both when nobody listens and when the listen
+/// queue is full. A listener holds a lock beside its socket, so that a busy
+/// one is never mistaken for a stale socket and replaced.
+pub struct Listening {
+    path: PathBuf,
+    file: fs::File,
+}
+
+impl Listening {
+    /// Call after binding the socket. Only then is any older lock file stale.
+    pub fn mark(socket: &Path) -> io::Result<Self> {
+        let path = lock_path(socket);
+        remove_lock(&path)?;
+        let file = fs::File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        file.lock()?;
+        Ok(Self { path, file })
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        // A replacement listener may already have its own lock file.
+        if let (Ok(own), Ok(current)) = (self.file.metadata(), self.path.symlink_metadata())
+            && (own.dev(), own.ino()) == (current.dev(), current.ino())
+        {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+pub fn connect_error(socket: &Path, error: io::Error) -> io::Error {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let held = || {
+        open(lock_path(socket), flags, Mode::empty()).is_ok_and(|file| {
+            matches!(
+                fs::File::from(file).try_lock_shared(),
+                Err(fs::TryLockError::WouldBlock)
+            )
+        })
+    };
+    if error.kind() == ErrorKind::ConnectionRefused && held() {
+        return ErrorKind::WouldBlock.into();
+    }
+    error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn runtime_parent_belongs_to_this_user() {
+        let dir = runtime_parent();
+        assert!(dir.starts_with("/var/folders"), "{dir:?}");
+        assert_eq!(
+            dir.metadata().unwrap().uid(),
+            rustix::process::getuid().as_raw()
+        );
+    }
+
+    #[test]
+    fn a_full_queue_is_busy_and_a_dead_listener_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("socket");
+        let listener = UnixListener::bind(&path).unwrap();
+        let mark = Listening::mark(&path).unwrap();
+        let mut waiting = Vec::new();
+        let error = loop {
+            match crate::stream(&path) {
+                Ok(stream) => waiting.push(stream),
+                Err(error) => break error,
+            }
+            assert!(waiting.len() < 4096);
+        };
+        assert_eq!(error.kind(), ErrorKind::WouldBlock);
+        drop((listener, mark, waiting));
+        assert!(!lock_path(&path).exists());
+        assert_eq!(
+            crate::stream(&path).unwrap_err().kind(),
+            ErrorKind::ConnectionRefused
+        );
+    }
+}

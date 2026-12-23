@@ -5,7 +5,7 @@ from pathlib import Path
 
 from builtin_views import ProjectDesktop, text_at
 from editor import check_draft, clipboard, keys
-from flow import click, paste, title, wait, x
+from flow import click, paste, return_to_main, title, wait, x
 
 
 def search(wid, folder, query, *toggles):
@@ -13,7 +13,7 @@ def search(wid, folder, query, *toggles):
     title(wid, "File")
     keys("ctrl+l")
     # Queue literal path keystrokes so pasting the query can't replace
-    # a folder clipboard request while the search panel is still opening.
+    # a folder clipboard request while the search window is still opening.
     x("type", "--delay", "4", str(folder))
     keys("Tab", *toggles, "ctrl+a")
     paste(query)
@@ -27,14 +27,10 @@ def jump(wid, file):
         return clipboard() == str(file.absolute())
 
     wait("selected matching file", selected)
-    keys("Return")
-    wait(
-        "search result in the Editor",
-        lambda: (
-            x("getwindowname", wid) != "GladTerm · File"
-            and text_at((630, 137, 780, 165))
-        ),
-    )
+    # The file opens in the main window. Search stays until it is closed.
+    keys("Return", "Escape")
+    return_to_main(wid)
+    wait("search result in the Editor", lambda: text_at((630, 137, 780, 165)))
 
 
 class ProjectSearch(ProjectDesktop):
@@ -117,6 +113,7 @@ class ProjectSearch(ProjectDesktop):
             wait("undo saved files", undo)
             self.assertEqual(conflict.read_text(), "external edit\n")
             keys("Escape", "Escape")
+            return_to_main(wid)
             click(380, 380)
 
     def test_default_search_lists_names_then_contents_and_can_hide_contents(self):

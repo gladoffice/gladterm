@@ -50,7 +50,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 ## Everyday controls
 
-Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog or search panel to see the live panes behind it.
+Click the logo to open **Settings** in a separate, resizable window. Hover over the magnifying glass and choose **Commands** or press **Ctrl+Shift+P** to open the command palette. Choose **Toggle fullscreen** for full screen. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Drag the top of a dialog to see the live panes behind it. Search and the command palette open in their own window, which you can move aside.
 
 - Click **+** for a new shell tab. Click **New pane** to add **Files**, **Sessions** and **Git** to the left dock. It opens only the missing tools. Files opens first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
 - Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Choose a tool again to create another instance. Tools can also stay pinned to the left, right or bottom across tabs. Each Files pane can [open files in a specific editor](docs/guide/workspace.md#choose-an-editor-for-a-file-tree), even in another window. **Esc** cancels.
@@ -64,7 +64,7 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
-| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output across this window. |
+| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. Without a file, Editor starts with an empty document. |
 | Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file, or [stage individual hunks, commit, switch branches and inspect line history](docs/guide/git.md). |
@@ -72,12 +72,12 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
 | Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
-| Ctrl+Shift+F | Search the current terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. |
+| Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
-Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal** with **All** selected. Type a tab title, PTY number or text from a command’s output. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.
+Click the magnifying glass or press **Ctrl+Alt+P** to open the **Terminal** search in its own window. It starts with the current terminal. Type text from a command’s output, a tab title or a PTY number. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.
 
-[Search terminal output](docs/guide/terminal.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**), selected terminals (**Alt+3**) or sessions on this daemon (**Alt+4**). Results from outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
+[Check the sessions to search](docs/guide/terminal.md#choose-sessions) in one list (**Alt+Down**), or press **Alt+A** for all of them. Sessions outside this window are read-only. **F3** and **Shift+F3** move between individual matches. Press **F5** to refresh.
 
 Drag a pane header, terminal grip or dock tab to **New tab** in the title bar to give that view its own tab. Drop it on **New window** to [move it to a separate window](docs/guide/workspace.md#move-work-to-another-window). Dragging a top-level tab moves all its splits together. **New tab** puts that group at the end of the tab strip. Shells keep running and editors keep unsaved text. You can also drag directly to another window in the same process. Drop on its tab strip, on a pane edge to split, or in the center to stack a single view. Docks accept tools only. Each window has its own tabs, splits and docks. Enable **Restore additional windows** in [Startup](docs/guide/configuration.md#startup) to include other open local windows when you close the main window.
 
@@ -178,10 +178,10 @@ To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** 
 The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. When launched from **+**, Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
-- **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). To search the original screens and retained scrollback across the window, press **Ctrl+Alt+P**.
+- **Find in conversation** (**Ctrl+Shift+F**) searches [your messages and the replies](docs/agents.md#long-conversations-and-search) of the current Chat. To search the original screens and retained scrollback, press **Ctrl+Alt+P**.
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or use the copy icon for code, URLs and paths. [Click links](docs/agents.md#open-links-and-files) to open the browser or reveal local files in Files and Editor. Tables wider than eight columns or containing images or HTML keep their text layout.
-- Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.
+- Claude Code and Codex Chat show [what the agent is doing](docs/agents.md#follow-what-the-agent-is-doing) in one line, then what it did, such as *Ran 3 commands, read 2 files*. Click the line to list the calls.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
 - Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-claude-code-and-codex-messages) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
@@ -246,6 +246,8 @@ To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and
 If the service is busy, choose **Detach pane** in the command palette and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 
 ### Update or uninstall
+
+GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About](docs/guide/README.md#update-notices).
 
 Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
 

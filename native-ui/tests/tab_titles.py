@@ -8,7 +8,16 @@ from time import sleep
 import classic
 from crash import serve, shell, window
 from daily import copied
-from flow import click, count, keep_sessions, screen, terminal_active, wait, x
+from flow import (
+    click,
+    count,
+    keep_sessions,
+    pick,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import palette, send, title
 
@@ -92,19 +101,22 @@ def exercise(api):
         title(wid, "Session 3 · Build")
         click(518, 26)  # search from the tab strip
         title(wid, "Find")
-        wait("search panel", lambda: count(classic.PANEL, (200, 320, 730, 540)) > 13000)
-        click(855, 87)  # Dismiss with × and type into the same Bash.
+        wait(
+            "search window", lambda: count(classic.PANEL, (200, 320, 730, 540)) > 13000
+        )
+        click(890, 139)  # Dismiss with × and type into the same Bash.
         title(wid, "Session 3 · Build")
         send("echo $((7*11))")
         wait("keyboard returned to Build", lambda: "\n77\n" in shell_text(3))
         x("key", "ctrl+alt+p")
         title(wid, "Find")
+        x("key", "alt+a")
         x("type", "nothing")
         x("key", "Return")
         title(wid, "Find")
 
         def query():
-            return screen().crop((75, 122, 865, 152))
+            return screen().crop((55, 184, 885, 214))
 
         entered = query()
         x("key", "ctrl+a")
@@ -114,23 +126,23 @@ def exercise(api):
         # Copying replaces the clipboard, so the query must be pasted first.
         wait("query pasted", lambda: query() != selected)
         copied("服务端")
-        x("key", "Return")
-        title(wid, "Session 2 · 服务端")
+        pick(wid, "Session 2 · 服务端")
         send("echo $((20+7))")
         wait("kept the selected split", lambda: "\n27\n" in shell_text(2))
         # A session number can also select an inactive split inside a named tab.
         x("key", "ctrl+alt+p")
         title(wid, "Find")
+        x("key", "alt+a")
         x("type", "1")
         copied("服务端")
-        x("key", "Return")
-        title(wid, "Session 1 · 服务端")
+        pick(wid, "Session 1 · 服务端")
         x("key", "ctrl+alt+p")
         title(wid, "Find")
         sleep(0.2)
         screen().save("native-ui/target/tab-search.png")
-        send("bUiLd")
-        title(wid, "Session 3 · Build")
+        x("key", "alt+a")
+        x("type", "bUiLd")
+        pick(wid, "Session 3 · Build")
         for sid in (1, 2, 3):
             assert all(
                 text not in shell_text(sid)
@@ -153,8 +165,8 @@ def exercise(api):
         title(wid, "Session 3 · Build")
         x("key", "ctrl+alt+p")
         title(wid, "Find")
-        x("key", "Down", "Up", "Return")
-        title(wid, "Session 1 · 服务端")
+        x("key", "alt+a", "Down", "Up")
+        pick(wid, "Session 1 · 服务端")
         x("windowsize", wid, 940, 866)
         x("key", "ctrl+shift+w")
         title(wid, "Session 2 · 服务端")

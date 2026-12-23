@@ -1,7 +1,10 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
-use super::{MAX_BLOCKS, Screen, paragraph};
-use crate::i18n::{msg, tr};
+use super::{MAX_BLOCKS, Screen, paragraph, profile::Harness};
+use crate::{
+    history::{self, Held},
+    i18n::{msg, tr},
+};
 use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
@@ -9,6 +12,8 @@ use serde_json::Value;
 mod adapters;
 #[path = "../../shared/approvals.rs"]
 mod approvals;
+#[path = "worker/calls.rs"]
+pub(crate) mod calls;
 #[path = "../../shared/claude_notice.rs"]
 pub(crate) mod notice;
 #[path = "../../shared/claude_summary.rs"]
@@ -22,9 +27,8 @@ pub(super) enum Source {
     Adapter,
 }
 
-impl From<super::profile::Harness> for Source {
-    fn from(h: super::profile::Harness) -> Self {
-        use super::profile::Harness;
+impl From<Harness> for Source {
+    fn from(h: Harness) -> Self {
         match h {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
@@ -34,6 +38,10 @@ impl From<super::profile::Harness> for Source {
 
 // Bytes of transcript text on screen, below the document limit in validate().
 const MAX_TEXT: usize = 65000;
+// A folded run of calls takes one line, so many more of them can stay.
+pub(crate) const MAX_ENTRIES: usize = 1000;
+/// The task list of an agent.
+pub(crate) const PLAN: &str = "plan-";
 
 enum Entry {
     User(usize, Option<String>),
@@ -51,6 +59,10 @@ enum Entry {
 }
 
 impl Entry {
+    fn is_call(&self, key: &str) -> bool {
+        matches!(self, Self::Tool { id, .. } if !key.is_empty() && id == key)
+    }
+
     fn retained_bytes(&self) -> usize {
         match self {
             Self::User(_, text) => text.as_ref().map_or(0, String::capacity),
@@ -60,6 +72,10 @@ impl Entry {
             Self::Tool { id, name, phase } => id.capacity() + name.capacity() + phase.capacity(),
         }
     }
+}
+
+fn is_open(state: ActivityState) -> bool {
+    !matches!(state, ActivityState::Finished | ActivityState::Failed)
 }
 
 /// Derived from semantic events. A separate live foreground and prompt check
@@ -101,6 +117,14 @@ pub(super) struct EventLog {
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
+    // When entries arrived, by the same absolute numbers. All below `timed`
+    // were looked at.
+    times: std::collections::BTreeMap<usize, jiff::Timestamp>,
+    timed: usize,
+    // Where the run of calls at the front began, even if its start is gone.
+    first_run: usize,
+    // What a call does can arrive before or after the call itself.
+    details: std::collections::HashMap<String, calls::Detail>,
     status: &'static str,
     approvals: std::collections::HashSet<String>,
     requests: approvals::Approvals,
@@ -111,7 +135,8 @@ pub(super) struct EventLog {
 impl EventLog {
     pub(super) fn direct(&mut self, batch: super::Direct) -> Result<Screen, String> {
         match batch {
-            super::Direct::Transcript(events) => {
+            super::Direct::Transcript(events, details) => {
+                self.describe(details);
                 for event in events {
                     self.apply(event)?;
                     self.trim();
@@ -178,6 +203,7 @@ impl EventLog {
             live,
             closed,
             hooks: self.hooks.take(),
+            details: std::mem::take(&mut self.details),
             expected: self.expected,
             conversation: Conversation {
                 prompts,
@@ -226,8 +252,49 @@ impl EventLog {
     }
 
     fn trim(&mut self) {
-        while self.entries.len() > MAX_BLOCKS - 2 {
+        let limit = MAX_BLOCKS - 2;
+        while self.entries.len() > MAX_ENTRIES
+            || self.entries.len() > limit
+                && self.entries.iter().filter(|e| !self.is_work(e)).count() > limit
+        {
             self.discard(1);
+        }
+    }
+
+    pub(super) fn describe(&mut self, details: Vec<(String, calls::Detail)>) {
+        for (id, detail) in details {
+            self.details.entry(id).or_default().merge(detail);
+        }
+    }
+
+    /// Claude Code and Codex show a run of calls as one line. The progress
+    /// updates between them belong to the same run.
+    fn is_work(&self, entry: &Entry) -> bool {
+        matches!(
+            self.source.or(self.expected),
+            Some(Source::Claude | Source::Codex)
+        ) && match entry {
+            Entry::Tool { .. } => true,
+            Entry::Message { id, .. } => id.starts_with(summary::ID),
+            Entry::User(..) => false,
+        }
+    }
+
+    /// Show an interruption or an error once, where it happened.
+    fn status_line(&mut self, text: &str) {
+        let shown = matches!(self.entries.last(),
+            Some(Entry::Message { id, .. }) if id.starts_with(notice::STATUS));
+        if !shown {
+            self.entries.push(Entry::Message {
+                id: format!(
+                    "{}{}",
+                    notice::STATUS,
+                    self.first_entry + self.entries.len()
+                ),
+                body: text.into(),
+                display: None,
+                next: None,
+            });
         }
     }
 
@@ -257,8 +324,23 @@ impl EventLog {
 
     fn discard(&mut self, count: usize) {
         self.close_messages(count);
-        self.entries.drain(..count);
+        // Keep the identity of a run that loses only its first calls.
+        let kept = self.entries.get(count).is_some_and(|e| self.is_work(e));
+        let lost = self.entries[..count]
+            .iter()
+            .rev()
+            .take_while(|entry| kept && self.is_work(entry))
+            .count();
+        if lost < count {
+            self.first_run = self.first_entry + count - lost;
+        }
+        for entry in self.entries.drain(..count) {
+            if let Entry::Tool { id, .. } = entry {
+                self.details.remove(&id);
+            }
+        }
         self.first_entry += count;
+        self.times = self.times.split_off(&self.first_entry);
     }
 
     // An attached window can outlive many journal rotations. Reclaim old
@@ -318,7 +400,12 @@ impl EventLog {
                 self.status = "Message received";
             }
             Tool { id, name, phase } => {
-                self.tool(&id, Some(&name), Some(&phase));
+                // A transcript result names no tool. Skip one without its call.
+                if !name.is_empty() {
+                    self.tool(&id, Some(&name), Some(&phase));
+                } else if self.entries.iter().any(|entry| entry.is_call(&id)) {
+                    self.tool(&id, None, Some(&phase));
+                }
                 self.status = "Tool event";
             }
             Permission { id } => {
@@ -332,6 +419,7 @@ impl EventLog {
     }
 
     pub(super) fn render(&mut self) -> Result<Screen, String> {
+        self.note_times();
         if let Some(hooks) = &self.hooks {
             // One projection per changed message and batch, including replay.
             // Raw deltas still assemble against the untouched original body.
@@ -355,6 +443,18 @@ impl EventLog {
         }
         if let Some(live) = &mut self.live {
             live.review = self.approvals.iter().filter_map(|s| s.parse().ok()).min();
+        }
+        // A transcript can describe calls that never reach this view.
+        if self.details.len() > 2 * MAX_ENTRIES {
+            let ids: std::collections::HashSet<_> = self
+                .entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    Entry::Tool { id, .. } => Some(id.as_str()),
+                    _ => None,
+                })
+                .collect();
+            self.details.retain(|id, _| ids.contains(id.as_str()));
         }
         self.conversation.status = self.status;
         self.conversation.permission = !self.approvals.is_empty() || !self.requests.is_empty();
@@ -402,10 +502,8 @@ impl EventLog {
     // Only sources with stable call IDs can update in place. A log
     // opened mid-turn may start with a completion or a partial ACP update.
     fn tool(&mut self, key: &str, title: Option<&str>, status: Option<&str>) {
-        if let Some(Entry::Tool { name, phase, .. }) = self
-            .entries
-            .iter_mut()
-            .find(|e| matches!(e,Entry::Tool{id,..} if !key.is_empty() && id==key))
+        if let Some(Entry::Tool { name, phase, .. }) =
+            self.entries.iter_mut().rfind(|entry| entry.is_call(key))
         {
             if let Some(t) = title {
                 t.clone_into(name);
@@ -428,38 +526,192 @@ impl EventLog {
         line.replace(['\0', '\r', '\u{2029}'], "�")
     }
 
-    // Build this only on explicit search. Never substitute unfiltered text
-    // while an older batch is being folded or a display hook is pending.
-    pub(super) fn recent_replies(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        let mut remaining = super::LIMIT;
-        for entry in self.entries.iter().rev() {
-            let Entry::Message {
-                id, body, display, ..
-            } = entry
-            else {
-                continue;
-            };
-            if id.starts_with(notice::ID) {
-                continue;
-            }
-            let text = match display {
-                Some(text) => text,
-                None if self.hooks.is_none() => body,
-                None => continue,
-            };
-            for line in text.lines().rev().filter(|s| !s.is_empty()) {
-                let line = self.reply_line(line);
-                if lines.len() == 10_000 || line.len() > remaining {
-                    lines.reverse();
-                    return lines;
+    /// What can be searched here. Never substitute unfiltered text while an
+    /// older batch is being folded or a display hook is pending.
+    pub(super) fn held(&self) -> Held {
+        let messages = self.entries.iter().enumerate().filter_map(|(i, entry)| {
+            let (prompt, text) = match entry {
+                Entry::User(n, text) => (Some(*n), text.clone().unwrap_or_default()),
+                Entry::Message {
+                    id, body, display, ..
+                } if !id.starts_with(notice::ID) && !id.starts_with(PLAN) => {
+                    let text = match display {
+                        Some(text) => text,
+                        None if self.hooks.is_none() => body,
+                        None => return None,
+                    };
+                    let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+                    (None, lines.join("\n"))
                 }
-                remaining -= line.len();
-                lines.push(line);
-            }
+                _ => return None,
+            };
+            Some(history::Message {
+                prompt,
+                text,
+                time: self.times.get(&(self.first_entry + i)).copied(),
+            })
+        });
+        Held {
+            messages: messages.collect(),
+            native: match self.source {
+                Some(Source::Claude) => Some(Harness::Claude),
+                Some(Source::Codex) => Some(Harness::Codex),
+                _ => None,
+            },
+            session: self.session.clone().unwrap_or_default(),
+            ..Held::default()
         }
-        lines.reverse();
-        lines
+    }
+
+    // Events carry no time of their own. A replay cannot tell when it was.
+    fn note_times(&mut self) {
+        let end = self.first_entry + self.entries.len();
+        if !self.initial {
+            let now = jiff::Timestamp::now();
+            let first = self.timed.max(self.first_entry);
+            self.times.extend((first..end).map(|i| (i, now)));
+        }
+        self.timed = end;
+    }
+
+    /// Consecutive work forms one piece. Every other entry stands alone.
+    fn pieces(&self) -> Vec<std::ops::Range<usize>> {
+        let mut pieces: Vec<std::ops::Range<usize>> = Vec::new();
+        let mut before = false;
+        for (i, entry) in self.entries.iter().enumerate() {
+            let work = self.is_work(entry);
+            match pieces.last_mut() {
+                Some(piece) if work && before => piece.end = i + 1,
+                _ => pieces.push(i..i + 1),
+            }
+            before = work;
+        }
+        pieces
+    }
+
+    /// Claude Code runs no hook for a declined or interrupted call. Only the
+    /// result in its transcript says so.
+    fn call_state(&self, entry: &Entry) -> Option<ActivityState> {
+        let Entry::Tool { id, name, phase } = entry else {
+            return None;
+        };
+        Some(
+            if self.details.get(id).is_some_and(|detail| detail.failed) {
+                ActivityState::Failed
+            } else {
+                adapters::activity(self.source.or(self.expected), name, phase).0
+            },
+        )
+    }
+
+    fn work_line(&self, entry: &Entry) -> String {
+        match entry {
+            Entry::Tool { id, name, phase } => {
+                let title = adapters::activity(self.source.or(self.expected), name, phase).1;
+                if [adapters::ASKED, adapters::SETTLED].contains(&phase.as_str()) {
+                    return calls::line(&format!("{} · {title}", tr("Agent")), None, false);
+                }
+                let failed = self.call_state(entry) == Some(ActivityState::Failed);
+                calls::line(title, self.details.get(id), failed)
+            }
+            Entry::Message { body, display, .. } => {
+                calls::clip(display.as_ref().unwrap_or(body), calls::LINE)
+            }
+            Entry::User(..) => String::new(),
+        }
+    }
+
+    /// Add one line that says what the agent is doing, or did, and list the
+    /// calls below it.
+    fn work(&self, piece: std::ops::Range<usize>, screen: &mut Screen) {
+        let source = self.source.or(self.expected);
+        let entries = &self.entries[piece.clone()];
+        let mut totals = calls::Totals::default();
+        let mut waiting = false;
+        let mut open = false;
+        // The last thing worth a title, without settled requests of subagents.
+        let mut last = None;
+        let mut only = entries.last();
+        for entry in entries {
+            let state = self.call_state(entry);
+            waiting |= state == Some(ActivityState::Attention);
+            open |= state.is_some_and(is_open);
+            match entry {
+                Entry::Tool { phase, .. } if phase == adapters::SETTLED => continue,
+                Entry::Tool { phase, .. } if phase == adapters::ASKED => {}
+                Entry::Tool { id, name, .. } => {
+                    let failed = state == Some(ActivityState::Failed);
+                    totals.add(name, self.details.get(id), failed);
+                    only = Some(entry);
+                }
+                _ => {}
+            }
+            last = Some(entry);
+        }
+        let live = last.filter(|_| piece.end == self.entries.len() && !self.conversation.idle);
+        let state = if (waiting || live.is_some()) && self.conversation.permission {
+            ActivityState::Attention
+        } else if live.is_some() {
+            ActivityState::Running
+        } else if totals.failed > 0 {
+            ActivityState::Failed
+        } else if open {
+            ActivityState::Unknown
+        } else {
+            ActivityState::Finished
+        };
+        let title = if let Some(last) = live {
+            // Calls can run in parallel. One that finished says nothing about
+            // now, unless it is all there is since the last progress update.
+            let now = entries
+                .iter()
+                .rev()
+                .take_while(|entry| matches!(entry, Entry::Tool { .. }))
+                .find(|entry| self.call_state(entry).is_some_and(is_open))
+                .unwrap_or(last);
+            let mut text = match now {
+                Entry::Tool { id, name, phase } => calls::doing(
+                    adapters::activity(source, name, phase).1,
+                    self.details.get(id),
+                ),
+                update => self.work_line(update),
+            };
+            if !text.ends_with(['.', '…', '。', '!', '?']) {
+                text.push('…');
+            }
+            text
+        } else if totals.calls > 1 {
+            totals.title()
+        } else {
+            only.map(|entry| self.work_line(entry)).unwrap_or_default()
+        };
+        let title = calls::clip(&title, 119);
+        let start = screen.blocks.len();
+        // trim() bounds the number of entries.
+        for entry in entries {
+            let failed = self.call_state(entry) == Some(ActivityState::Failed);
+            screen.blocks.push(super::Block {
+                style: if failed { "removed" } else { "code" }.into(),
+                text: self.work_line(entry),
+                links: Vec::new(),
+            });
+        }
+        let first = if piece.start == 0 {
+            self.first_run
+        } else {
+            self.first_entry + piece.start
+        };
+        screen.sections.push(Section {
+            id: format!("{}{first}", calls::ID),
+            title: if title.is_empty() {
+                tr("Tool event").into()
+            } else {
+                title
+            },
+            kind: SectionKind::Activity { state },
+            start,
+            count: screen.blocks.len() - start,
+        });
     }
 
     fn screen(&self) -> Result<Screen, String> {
@@ -474,38 +726,46 @@ impl EventLog {
         };
         // Keep the most recent complete messages in the virtual list. Never
         // discard the active assistant's last lines when an answer is long.
-        let mut start_entry = 0;
+        let pieces = self.pieces();
+        let mut first = 0;
         let mut room = None;
         let mut rows = 0;
         let mut bytes = 0;
-        {
-            for (i, entry) in self.entries.iter().enumerate().rev() {
-                let (n, len) = match entry {
-                    Entry::Message { body, display, .. } => {
-                        let view = display.as_ref().unwrap_or(body);
-                        (view.lines().count(), view.len())
-                    }
-                    Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
-                    Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
-                };
-                if rows + n > MAX_BLOCKS || bytes + len > MAX_TEXT {
-                    // Show the end of a long reply in the space that is left.
-                    if matches!(entry, Entry::Message { .. }) && rows < MAX_BLOCKS {
-                        room = Some((MAX_BLOCKS - rows, MAX_TEXT - bytes));
-                    }
-                    start_entry = if room.is_some() || i + 1 == self.entries.len() {
-                        i
-                    } else {
-                        i + 1
-                    };
-                    break;
+        for (i, piece) in pieces.iter().enumerate().rev() {
+            let entry = &self.entries[piece.start];
+            let work = self.is_work(entry);
+            let (n, len) = match entry {
+                _ if work => (1, 120),
+                Entry::Message { body, display, .. } => {
+                    let view = display.as_ref().unwrap_or(body);
+                    (view.lines().count(), view.len())
                 }
-                rows += n;
-                bytes += len;
+                Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
+                Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
+            };
+            if rows + n > MAX_BLOCKS || bytes + len > MAX_TEXT {
+                // Show the end of a long reply in the space that is left.
+                if matches!(entry, Entry::Message { .. }) && !work && rows < MAX_BLOCKS {
+                    room = Some((MAX_BLOCKS - rows, MAX_TEXT - bytes));
+                }
+                first = if room.is_some() || i + 1 == pieces.len() {
+                    i
+                } else {
+                    i + 1
+                };
+                break;
             }
+            rows += n;
+            bytes += len;
         }
-        for (i, entry) in self.entries.iter().enumerate().skip(start_entry) {
-            let i = self.first_entry + i;
+        let pieces = &pieces[first..];
+        for piece in pieces {
+            let entry = &self.entries[piece.start];
+            if self.is_work(entry) {
+                self.work(piece.clone(), &mut screen);
+                continue;
+            }
+            let i = self.first_entry + piece.start;
             match entry {
                 Entry::User(n, text) => {
                     screen.sections.push(Section {
@@ -533,12 +793,17 @@ impl EventLog {
                 Entry::Message {
                     id, body, display, ..
                 } if !body.is_empty() => {
-                    let kind = [summary::ID, notice::ID]
+                    let kind = [notice::ID, PLAN]
                         .into_iter()
                         .find(|kind| id.starts_with(kind))
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
-                    let title = notice::title(body).filter(|_| kind == notice::ID);
+                    let title = if id.starts_with(notice::STATUS) {
+                        Some(calls::clip(body, 119)).filter(|title| !title.is_empty())
+                    } else {
+                        notice::title(body).filter(|_| kind == notice::ID)
+                    };
+                    let plan = kind == PLAN;
                     let reply = kind == "message-";
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
@@ -555,7 +820,7 @@ impl EventLog {
                     }
                     let start = screen.blocks.len();
                     for (n, line) in body.lines().enumerate() {
-                        if screen.blocks.len() >= MAX_BLOCKS {
+                        if n >= MAX_BLOCKS {
                             return Err(tr(
                                 "Too many lines. Continue in Terminal or attach a shorter log.",
                             )
@@ -569,6 +834,8 @@ impl EventLog {
                         title: title.unwrap_or_else(|| {
                             tr(if kind == notice::ID && notice::internal(body) {
                                 "Message"
+                            } else if plan {
+                                "Plan"
                             } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
@@ -608,6 +875,14 @@ impl EventLog {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn replies(reader: &EventLog) -> Vec<String> {
+        let messages = reader.held().messages;
+        let replies = messages.iter().filter(|m| m.prompt.is_none());
+        replies
+            .flat_map(|m| m.text.lines().map(str::to_owned))
+            .collect()
+    }
 
     fn activity(state: ActivityState) -> SectionKind {
         SectionKind::Activity { state }
@@ -691,9 +966,12 @@ mod tests {
         for unit in ["x", "中"] {
             let mut reader = EventLog::default();
             let screen = reader
-                .direct(super::super::Direct::Transcript(vec![Event::Submitted {
-                    text: Some(unit.repeat(70_000)),
-                }]))
+                .direct(super::super::Direct::Transcript(
+                    vec![Event::Submitted {
+                        text: Some(unit.repeat(70_000)),
+                    }],
+                    vec![],
+                ))
                 .unwrap();
             super::super::validate(&screen).unwrap();
             let shown = screen.blocks[0].text.strip_suffix(" …").unwrap();
@@ -760,7 +1038,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(screen.blocks.last().unwrap().text, "Earlier response");
-        assert_eq!(reader.recent_replies(), ["Earlier response"]);
+        assert_eq!(replies(&reader), ["Earlier response"]);
         assert_eq!(reader.conversation.prompts, 0);
         assert!(reader.conversation.idle && !screen.readonly);
     }
@@ -791,7 +1069,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(partial.blocks.last().unwrap().text, "line one�");
-        assert_eq!(reader.recent_replies(), ["line one�"]);
+        assert_eq!(replies(&reader), ["line one�"]);
         let done = reader
             .update(vec![
                 delta("\nline two"),
@@ -802,7 +1080,12 @@ mod tests {
             .unwrap();
         assert_eq!(done.blocks[1].text, "line one");
         assert_eq!(done.blocks[2].text, "line two");
-        assert_eq!(reader.recent_replies(), ["line one", "line two"]);
+        assert_eq!(replies(&reader), ["line one", "line two"]);
+        // A prompt from another tab has a number and no text.
+        let held = reader.held();
+        assert_eq!(held.messages[0].prompt, Some(0));
+        assert_eq!(held.messages[0].text, "");
+        assert!(held.native.is_none() && held.messages.iter().all(|m| m.time.is_some()));
         assert!(reader.conversation.idle && !reader.conversation.permission);
         let live = reader.live.as_ref().unwrap();
         assert!(live.review.is_none());
@@ -962,7 +1245,12 @@ mod tests {
                 .unwrap();
             assert!(!doc.readonly);
             assert_eq!(reader.conversation.status, "Stopped");
-            assert!(doc.blocks.last().unwrap().text.contains(phase));
+            let shown = if phase == "PostToolUse" {
+                "Read"
+            } else {
+                "Read · Failed"
+            };
+            assert_eq!(doc.blocks.last().unwrap().text, shown);
             let started = claude("tool", json!({"phase":"PreToolUse","name":"Read"}));
             assert!(reader.update(vec![started]).unwrap().readonly);
         }
@@ -1014,7 +1302,7 @@ mod tests {
                 batch(2, "end", true),
             ])
             .unwrap();
-        reader.consume(vec![tool; 2 * MAX_BLOCKS]).unwrap();
+        reader.consume(vec![tool; MAX_ENTRIES + 1]).unwrap();
         let doc = reader
             .update(vec![
                 batch(1, "late", false),
@@ -1059,13 +1347,13 @@ mod tests {
         let batch = || claude("hook", json!({"name":"PostToolBatch"}));
         let child_batch = || claude("hook", json!({"name":"PostToolBatch","agent":"child"}));
         let ended = |agent: &str| claude("hook", json!({"name":"SubagentStop","agent":agent}));
-        // Events, approval pending, parent idle, transcript entries.
+        // Events, approval pending, parent idle, sections. A run of calls is one section.
         for (events, permission, idle, entries) in [
-            (vec![request(), tool("PreToolUse", "Bash")], true, false, 2),
-            (vec![request(), tool("PostToolUse", "Read")], true, false, 2),
-            (vec![request(), request(), done()], true, false, 3),
-            (vec![request(), request(), done(), done()], true, false, 4),
-            (vec![request(), done(), batch()], false, false, 2),
+            (vec![request(), tool("PreToolUse", "Bash")], true, false, 1),
+            (vec![request(), tool("PostToolUse", "Read")], true, false, 1),
+            (vec![request(), request(), done()], true, false, 1),
+            (vec![request(), request(), done(), done()], true, false, 1),
+            (vec![request(), done(), batch()], false, false, 1),
             (vec![request(), child_batch()], true, false, 1),
             (vec![child("PermissionRequest"), batch()], true, false, 1),
             (
@@ -1084,10 +1372,10 @@ mod tests {
                 vec![request(), claude("interrupt", json!({}))],
                 false,
                 true,
-                1,
+                2,
             ),
             (vec![request(), stop()], false, true, 1),
-            (vec![child("PermissionRequest"), done()], true, false, 2),
+            (vec![child("PermissionRequest"), done()], true, false, 1),
             (vec![child("PermissionRequest"), stop()], true, true, 1),
             (
                 vec![child("PermissionRequest"), stop(), child("PostToolUse")],
@@ -1123,6 +1411,244 @@ mod tests {
     }
 
     #[test]
+    fn a_run_of_claude_calls_takes_one_line_and_says_what_happens_now() {
+        let row = |kind: &str, block: Value| {
+            calls::claude(&json!({"type":kind,"message":{"content":[block]}}))
+                .into_iter()
+                .map(|(event, detail)| match event {
+                    Event::Tool { id, .. } => (id, detail),
+                    _ => unreachable!(),
+                })
+                .collect::<Vec<_>>()
+        };
+        let tool = |phase: &str, id: &str, name: &str| {
+            claude("tool", json!({"phase":phase,"id":id,"name":name}))
+        };
+        let mut reader = EventLog::default();
+        // What a call does can arrive before or after its hook.
+        reader.describe(row(
+            "assistant",
+            json!({"type":"tool_use","id":"a","name":"Bash","input":{"description":"Run tests"}}),
+        ));
+        let doc = reader
+            .update(vec![
+                claude("submitted", json!({})),
+                tool("PreToolUse", "a", "Bash"),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Run tests…");
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Running));
+        let update =
+            json!({"message_id":"summary-1","index":0,"delta":"Reading the result","final":true});
+        let doc = reader
+            .update(vec![
+                tool("PostToolUseFailure", "a", "Bash"),
+                claude("message", update),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections.len(), 2);
+        assert_eq!(doc.sections[1].title, "Reading the result…");
+        reader.describe(row(
+            "user",
+            json!({"type":"tool_result","tool_use_id":"a","is_error":true,"content":"Exit code 1"}),
+        ));
+        let doc = reader
+            .update(vec![
+                tool("PreToolUse", "b", "Read"),
+                tool("PermissionRequest", "", "Read"),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Attention));
+        let doc = reader
+            .update(vec![
+                tool("PostToolUse", "b", "Read"),
+                claude("hook", json!({"name":"PostToolBatch"})),
+                batch(0, "Done", true),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections.len(), 3);
+        assert_eq!(
+            doc.sections[1].title,
+            "Ran 1 command, read 1 file, 1 failed"
+        );
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Failed));
+        let lines: Vec<_> = doc.blocks[1..4].iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(
+            lines,
+            [
+                "Bash · Run tests · Failed · Exit code 1",
+                "Reading the result",
+                "Read"
+            ]
+        );
+        super::super::validate(&doc).unwrap();
+    }
+
+    #[test]
+    fn many_calls_leave_earlier_replies_on_screen() {
+        let mut reader = EventLog::default();
+        reader
+            .consume(vec![batch(0, "Earlier reply", true)])
+            .unwrap();
+        let calls = (0..500).map(|n| {
+            claude(
+                "tool",
+                json!({"phase":"PostToolUse","id":n.to_string(),"name":"Read"}),
+            )
+        });
+        let doc = reader.update(calls.collect()).unwrap();
+        assert_eq!(doc.blocks[0].text, "Earlier reply");
+        assert_eq!(doc.sections[1].count, 500);
+        super::super::validate(&doc).unwrap();
+        // A run keeps its identity when its first calls are dropped.
+        let mut runs = std::collections::HashSet::new();
+        for n in 500..MAX_ENTRIES + 300 {
+            let id = n.to_string();
+            let call = json!({"phase":"PostToolUse","id":id,"name":"Read"});
+            let doc = reader.update(vec![claude("tool", call)]).unwrap();
+            let run = doc.sections.last().unwrap();
+            assert!(run.count <= MAX_ENTRIES);
+            runs.insert(run.id.clone());
+        }
+        assert_eq!(runs.len(), 1);
+        super::super::validate(&reader.render().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_declined_call_without_a_failure_hook_is_marked_from_the_transcript() {
+        let mut reader = EventLog::default();
+        reader
+            .consume(vec![
+                claude("submitted", json!({})),
+                claude("tool", json!({"phase":"PreToolUse","id":"a","name":"Bash"})),
+            ])
+            .unwrap();
+        let row = json!({"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"a","is_error":true,"content":"Declined"}]}});
+        let details = calls::claude(&row)
+            .into_iter()
+            .map(|(_, detail)| ("a".to_owned(), detail));
+        reader.describe(details.collect());
+        let doc = reader
+            .update(vec![claude("hook", json!({"name":"Stop"}))])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Bash · Failed · Declined");
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Failed));
+        assert_eq!(doc.blocks[1].style, "removed");
+    }
+
+    #[test]
+    fn the_live_line_follows_open_calls_of_the_parent() {
+        let tool = |phase: &str, id: &str, name: &str| {
+            claude("tool", json!({"phase":phase,"id":id,"name":name}))
+        };
+        let child = |event: &str, fields: Value| {
+            let mut row = claude(event, fields);
+            row["agent"] = "child".into();
+            row
+        };
+        let mut reader = EventLog::default();
+        let doc = reader
+            .update(vec![
+                claude("submitted", json!({})),
+                tool("PreToolUse", "a", "Bash"),
+                tool("PreToolUse", "b", "Read"),
+                tool("PostToolUse", "b", "Read"),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Bash…");
+        let ask = child("tool", json!({"phase":"PermissionRequest","name":"Write"}));
+        let doc = reader.update(vec![ask]).unwrap();
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Attention));
+        assert_eq!(doc.sections[1].title, "Write…");
+        let doc = reader
+            .update(vec![
+                child("hook", json!({"name":"PostToolBatch"})),
+                tool("PostToolUse", "a", "Bash"),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Running));
+        assert_eq!(doc.sections[1].title, "Read…");
+        let doc = reader
+            .update(vec![claude("hook", json!({"name":"Stop"}))])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "Ran 1 command, read 1 file");
+        assert_eq!(doc.blocks.last().unwrap().text, "Agent · Write");
+    }
+
+    #[test]
+    fn a_call_from_before_an_update_finishes_once() {
+        let mut reader = EventLog::default();
+        let doc = reader
+            .update(vec![
+                claude("submitted", json!({})),
+                claude("tool", json!({"phase":"PreToolUse","name":"Bash"})),
+                claude(
+                    "tool",
+                    json!({"phase":"PostToolUse","id":"a","name":"Bash"}),
+                ),
+                claude("hook", json!({"name":"Stop"})),
+            ])
+            .unwrap();
+        assert_eq!(doc.sections[1].count, 1);
+        assert_eq!(doc.sections[1].kind, activity(ActivityState::Finished));
+    }
+
+    #[test]
+    fn codex_shows_calls_its_plan_and_errors() {
+        let item = |event: &str, id: &str, mut fields: Value| {
+            fields["event"] = event.into();
+            fields["itemId"] = id.into();
+            fields["threadId"] = "t".into();
+            fields["turnId"] = "x".into();
+            fields
+        };
+        let mut reader = EventLog::default();
+        let run = json!({"item":"commandExecution","line":"make test"});
+        let doc = reader
+            .update(vec![item("item/started", "a", run.clone())])
+            .unwrap();
+        assert_eq!(doc.sections[1].title, "make test…");
+        let mut failed = run;
+        failed["failed"] = true.into();
+        let doc = reader
+            .update(vec![
+                item("item/completed", "a", failed),
+                item(
+                    "item/completed",
+                    "p",
+                    json!({"item":"todoList","plan":[
+                    {"step":"Read","status":"completed"},{"step":"Fix","status":"inProgress"}]}),
+                ),
+                json!({"event":"error","threadId":"t","text":"Usage limit"}),
+                item("turn/completed", "", json!({"status":"failed"})),
+            ])
+            .unwrap();
+        let titles: Vec<_> = doc.sections[1..].iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Shell command · make test · Failed", "Plan", "Usage limit"]
+        );
+        assert_eq!(doc.blocks[2].text, "- [x] Read");
+        assert_eq!(doc.blocks[3].text, "- [ ] **Fix**");
+        assert!(!replies(&reader).iter().any(|line| line.contains("Fix")));
+
+        // Only the latest plan of a turn stays.
+        let mut reader = EventLog::default();
+        let plans = ["pending", "inProgress", "completed"].map(|status| {
+            item(
+                "item/completed",
+                "p",
+                json!({"item":"todoList","plan":[
+                {"step":"Read","status":status}]}),
+            )
+        });
+        let doc = reader.update(plans.to_vec()).unwrap();
+        assert_eq!(doc.sections.len(), 2);
+        assert_eq!(doc.blocks[1].text, "- [x] Read");
+    }
+
+    #[test]
     fn a_long_reply_keeps_its_end_when_something_follows() {
         let lines = (0..300).map(|n| format!("line {n}\n")).collect::<String>();
         let wide = "界".repeat(40_000);
@@ -1141,7 +1667,7 @@ mod tests {
             assert_eq!(doc.sections.len(), 2);
             assert_eq!(doc.sections[0].count, rows);
             assert!(doc.blocks[rows - 1].text.ends_with(end));
-            assert_eq!(doc.blocks[rows].text, "Read   ·   PreToolUse");
+            assert_eq!(doc.blocks[rows].text, "Read");
             super::super::validate(&doc).unwrap();
         }
         // No space is left above a reply that fills the document.
@@ -1209,7 +1735,7 @@ mod tests {
             let n = doc.blocks.len();
             assert_eq!(doc.blocks[n - 2].text, "a�b�c�d");
             assert_eq!(doc.blocks[n - 1].text, "next");
-            assert_eq!(reader.recent_replies(), ["a�b�c�d", "next"]);
+            assert_eq!(replies(&reader), ["a�b�c�d", "next"]);
             super::super::validate(&doc).unwrap();
         }
     }

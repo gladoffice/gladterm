@@ -87,20 +87,26 @@ def exercise():
             added.write_text("recent addition\n")
             find("recent addition", added)
             keys("Escape")
+            title(wid, "Session 1")
             second = home / "other"
             second.mkdir()
             other = second / "other.md"
             other.write_text("separate directory\n")
             open_scope(wid, second)
             keys("alt+b", "y")
-            wait("two indexed folders", lambda: len(list(contents.glob("*.paths"))) == 2)
+            wait(
+                "two indexed folders", lambda: len(list(contents.glob("*.paths"))) == 2
+            )
             keys("alt+a")
             find("rare new", another)
             find("separate directory", other)
             find("second.rs", added)
             keys("alt+a", "alt+d")
-            wait("remove second index", lambda: len(list(contents.glob("*.paths"))) == 1)
+            wait(
+                "remove second index", lambda: len(list(contents.glob("*.paths"))) == 1
+            )
             keys("Escape")
+            title(wid, "Session 1")
             open_scope(wid, folder)
             keys("alt+d")
             wait("remove content index", lambda: not content_snapshot.exists())

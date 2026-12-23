@@ -36,6 +36,14 @@ def x(*args):
     return sp.check_output(["xdotool", *map(str, args)], timeout=15, text=True).strip()
 
 
+def focused():
+    """The window with the keyboard. There is none right after it closed."""
+    try:
+        return x("getwindowfocus")
+    except sp.CalledProcessError:
+        return None
+
+
 def click(xpos, ypos):
     x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
 
@@ -50,6 +58,7 @@ def wait(what, test, *, timeout=12):
 
 
 SETTINGS_TITLES = {"Settings", "Keyboard shortcuts", "Hosts", "Plugins"}
+SEARCH_TITLES = {"Find", "File", "AI conversations", "Command palette", "Help"}
 
 
 def visible_windows(wid):
@@ -72,7 +81,7 @@ def settings_window(wid, name=None):
             (
                 child
                 for child in visible_windows(wid)
-                if child != wid and (not name or x("getwindowname", child) == name)
+                if child != wid and (not name or window_name(child) == name)
             ),
             None,
         )
@@ -87,14 +96,53 @@ def return_to_main(wid):
     x("windowfocus", "--sync", wid)
 
 
+def window_name(wid):
+    # A window can close at any moment.
+    command = ["xdotool", "getwindowname", wid]
+    result = sp.run(command, check=False, capture_output=True, text=True, timeout=15)
+    return result.stdout.strip()
+
+
+def search_window(wid):
+    names = {f"GladTerm · {name}" for name in SEARCH_TITLES}
+    return next(
+        (w for w in visible_windows(wid) if w != wid and window_name(w) in names), None
+    )
+
+
 def title(wid, expected):
+    """Wait for a title in the window that shows it and move the keyboard there.
+
+    Return to the main window only after the search or Settings window closed.
+    """
     name = f"GladTerm · {expected}"
-    if expected in SETTINGS_TITLES:
+    if expected in SETTINGS_TITLES | SEARCH_TITLES:
         return settings_window(wid, name)
+    if focused() != wid:
+        names = {f"GladTerm · {name}" for name in SETTINGS_TITLES | SEARCH_TITLES}
+        wait(
+            "other window closed",
+            lambda: (
+                not any(
+                    window_name(child) in names
+                    for child in visible_windows(wid)
+                    if child != wid
+                )
+            ),
+        )
+        x("windowfocus", "--sync", wid)
     wait(expected, lambda: x("getwindowname", wid) == name)
-    if x("getwindowfocus") != wid:
-        return_to_main(wid)
     return wid
+
+
+def pick(wid, expected):
+    """Show the selected match, then close the search window it leaves open."""
+    x("key", "Return")
+    name = f"GladTerm · {expected}"
+    wait(expected, lambda: x("getwindowname", wid) == name)
+    assert search_window(wid)
+    x("key", "Escape")
+    title(wid, expected)
 
 
 def drag(x1, y1, x2, y2):
@@ -147,9 +195,19 @@ def count(color, bounds):
     return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
 
 
+# The results in a search window over the middle of the main window.
+RESULTS = (46, 255, 894, 725)
+MATCH = (101, 80, 43)
+SELECTED_MATCH = (255, 223, 140)
+
+
+def matches():
+    return count(MATCH, RESULTS)
+
+
 def highlighted():
-    """Whether the search panel marks a match."""
-    return count((101, 80, 43), (40, 100, 905, 740)) > 250
+    """Whether the search window marks a match."""
+    return matches() > 250
 
 
 def _mode_active(button, other, left, top):
@@ -263,6 +321,7 @@ class Desktop(unittest.TestCase):
             ]
             x("windowmove", win, 0, 0, "windowfocus", win, "mousemove", 1200, 980)
             wait("Terminal toolbar", terminal_active)
+            Desktop.wid = win
             yield app
         except Exception:
             screen().save(ROOT / "native-ui/target/failed-flow.png")

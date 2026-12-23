@@ -7,7 +7,7 @@ from pathlib import Path
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import check_draft, clipboard, keys
 from file_browser import choose
-from flow import click, title, wait
+from flow import click, return_to_main, title, wait
 from primary import put
 
 
@@ -45,6 +45,7 @@ class Related(ProjectDesktop):
 
             wait("original prompt for this file", copied)
             keys("Escape")
+            return_to_main(wid)
 
         with self.project_window() as wid:
             choose(1, "related")

@@ -15,6 +15,12 @@ The **host** runs the service, terminal engine, shell and programs. The **deskto
    printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
    ```
 
+   A [macOS host](../macos.md#where-files-are) uses another directory.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
+   ```
+
 3. On the desktop, check the host's identity with a trusted fingerprint and set up key-based, noninteractive OpenSSH login. Use a `~/.ssh/config` alias for custom ports, identities or jump hosts. The server must allow Unix socket forwarding (StreamLocal).
 4. Press **Ctrl+Shift+H** in GladTerm. Enter the SSH alias or `user@host` and paste the host socket path. The default guess uses your desktop user ID, which can differ. Choose **Save & connect**.
 5. In Sessions, select a row and press **Enter** to connect or **W** to watch. **New shell** starts a program on that host. Already controlled sessions open read-only.

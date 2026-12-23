@@ -24,13 +24,13 @@ class LongFields(Desktop):
         with self.window() as app:
             wid = x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
             for key, name, (left, top, right, bottom) in [
-                ("ctrl+alt+p", "Find", (90, 124, 840, 151)),
-                ("ctrl+shift+p", "Command palette", (172, 218, 762, 244)),
+                ("ctrl+alt+p", "Find", (60, 184, 880, 211)),
+                ("ctrl+shift+p", "Command palette", (60, 184, 880, 211)),
             ]:
                 x("key", key)
                 title(wid, name)
                 wait(
-                    "search panel painted",
+                    "search window painted",
                     lambda edge=(400, top - 8): screen().getpixel(edge) != (0, 0, 0),
                 )
                 x("sleep", 0.3)

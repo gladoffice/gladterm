@@ -5,7 +5,7 @@ use super::input_menu::Host as _;
 mod search;
 use super::{
     Panel, Tabs,
-    palette::Palette,
+    palette::{Bindings, Palette},
     picker::Picker,
     preferences::{
         Editor,
@@ -21,11 +21,11 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
-    Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div, prelude::*, px, rgb,
-    size,
+    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
+    Pixels, Role, Size, Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div,
+    prelude::*, px, rgb, size,
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,8 +82,26 @@ pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     area.mr(-gutter).pr(gutter)
 }
 
+/// Bounds for another window over the middle of this one, kept on its display.
+pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
+    let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
+    if let Some(display) = w.display(cx) {
+        let visible = display.visible_bounds();
+        bounds.size = desired.min(&visible.size);
+        let last = gpui::point(
+            visible.right() - bounds.size.width,
+            visible.bottom() - bounds.size.height,
+        );
+        bounds.origin = bounds.origin.clamp(&visible.origin, &last);
+    }
+    bounds
+}
+
 pub(super) struct SettingsWindow {
     pub(super) main: WindowHandle<Tabs>,
+    /// A copy, because GPUI runs a view's callbacks in the window that drew it
+    /// last. Drawing this window must not read `Tabs` or its panes.
+    pub(super) keys: Rc<Bindings>,
     pub(super) page: Page,
     pub(super) editor: Editor,
     pub(super) hosts: Hosts,
@@ -154,21 +172,14 @@ impl Tabs {
         self.dismiss_menu(w, cx);
         cx.notify();
         let main = w.window_handle().downcast::<Tabs>().unwrap();
+        let keys = self.keys.clone();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
-        let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
-        if let Some(display) = w.display(cx) {
-            let visible = display.visible_bounds();
-            bounds.size = desired.min(&visible.size);
-            let last = gpui::point(
-                visible.right() - bounds.size.width,
-                visible.bottom() - bounds.size.height,
-            );
-            bounds.origin = bounds.origin.clamp(&visible.origin, &last);
-        }
+        let bounds = centered(desired, w, cx);
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 s.main = main;
+                s.keys = keys;
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }
@@ -194,13 +205,16 @@ impl Tabs {
                 },
                 move |w, cx| {
                     cx.new(|cx| {
+                        let tabs = main.read(cx).unwrap();
+                        let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                         let mut s = SettingsWindow {
                             main,
                             page: Page::Appearance,
                             editor: SettingsWindow::preferences(cx),
                             hosts: Hosts::new(cx),
-                            shortcuts: SettingsWindow::shortcuts(main, cx),
-                            launchers: main.read(cx).unwrap().launchers.clone(),
+                            shortcuts: SettingsWindow::shortcuts(&keys, cx),
+                            keys,
+                            launchers,
                             plugins: None,
                             plugin_load: None,
                             focus: cx.focus_handle(),
@@ -239,13 +253,7 @@ impl SettingsWindow {
     ) {
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
-            if tabs.panel.is_some()
-                || tabs.dialog.is_some()
-                || tabs.tool_composing(cx)
-                || tabs
-                    .active_page()
-                    .is_some_and(|(_, p)| p.read(cx).composing(cx))
-            {
+            if tabs.blocked(cx).is_some() {
                 return false;
             }
             run(tabs, w, cx);
@@ -360,11 +368,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.main
-                .read(cx)
-                .ok()
-                .and_then(|tabs| tabs.keys.lookup(k))
-                .and_then(Page::command)
+            self.keys.lookup(k).and_then(Page::command)
         };
         if let Some(page) = next {
             cx.stop_propagation();
@@ -380,12 +384,6 @@ impl SettingsWindow {
             Page::Keys => self.shortcut_key(e, w, cx),
             Page::Hosts => self.host_key(e, w, cx),
             Page::Search => self.index_key(e, w, cx),
-            Page::About => {
-                if k.modifiers == Modifiers::default() && k.key == "escape" {
-                    self.close(w, cx);
-                    cx.stop_propagation();
-                }
-            }
             Page::Plugins => {
                 if k.modifiers == Modifiers::default() {
                     if k.key == "escape" {
@@ -465,32 +463,30 @@ impl Render for SettingsWindow {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("GladTerm · Settings")),
             )
-            .when(self.page != Page::About, |bar| {
-                bar.when(self.editor.source.is_none(), |bar| {
-                    bar.child(
-                        action("help", tr("Help"), self.help)
-                            .child(crate::icon!("info", 18.))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.help = !s.help;
-                                cx.notify();
-                            })),
+            .when(self.editor.source.is_none(), |bar| {
+                bar.child(
+                    action("help", tr("Help"), self.help)
+                        .child(crate::icon!("info", 18.))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.help = !s.help;
+                            cx.notify();
+                        })),
+                )
+            })
+            .when(self.page != Page::Search, |bar| {
+                bar.child(
+                    action(
+                        "source",
+                        self.page.source_name(),
+                        self.editor.source.is_some(),
                     )
-                })
-                .when(self.page != Page::Search, |bar| {
-                    bar.child(
-                        action(
-                            "source",
-                            self.page.source_name(),
-                            self.editor.source.is_some(),
-                        )
-                        .child(if self.page == Page::Plugins {
-                            crate::icon!("folder-open", 19.)
-                        } else {
-                            crate::icon!("code-xml", 19.)
-                        })
-                        .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
-                    )
-                })
+                    .child(if self.page == Page::Plugins {
+                        crate::icon!("folder-open", 19.)
+                    } else {
+                        crate::icon!("code-xml", 19.)
+                    })
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
+                )
             });
         let title =
             toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
@@ -586,15 +582,13 @@ impl Render for SettingsWindow {
             self.editor.source_card(self.page, card, cx)
         } else if filtering {
             self.results(card, hits, cx)
-        } else if self.page == Page::About {
-            card.child(self.wordmark.welcome(
-                super::layout::Rect::from_window(w.viewport_size()),
-                crate::theme::Color(ui.panel),
-                w,
-                cx,
-                None,
-            ))
         } else {
+            let header = (self.page == Page::About).then(|| {
+                let rect = super::layout::Rect::from_window(w.viewport_size());
+                let panel = crate::theme::Color(ui.panel);
+                let logo = self.wordmark.welcome(rect, panel, w, cx, None);
+                logo.h_auto().py_8()
+            });
             let section = self.page.section();
             let card = card.when(self.help && section.editor().is_some(), |card| {
                 let id = section.fields().next().unwrap().0;
@@ -608,7 +602,7 @@ impl Render for SettingsWindow {
                     Some(p) => p.render(card, cx),
                     None => card.child(tr("Loading…")),
                 },
-                _ => self.editor.render(card, self.page, self.help, cx),
+                _ => self.editor.render(card, self.page, self.help, header, cx),
             }
         };
         root.child(title)

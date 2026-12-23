@@ -102,7 +102,9 @@ view() {
     keys 'keystroke "main.rs"'
     sleep 3
     press 36
-    sleep 3
+    sleep 2
+    press 53 # Close Search.
+    sleep 1
     picture "$1"
     kill "$desktop"
     wait "$desktop"
@@ -459,7 +461,7 @@ sleep 2
 picture start
 if ! windows 1; then fail 'The last window closed with its tab'; fi
 keys 'keystroke "t" using command down'
-wait_for shows '~ %'
+wait_for shows ' %' # Without a terminal to follow, it starts in the folder of the service.
 "${gt[@]}" cli perform view.files
 mkdir -p "$work/home/Library/noise"
 sleep 3

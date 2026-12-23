@@ -21,6 +21,13 @@ hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/disk" "$dmg"
 ditto "$work/disk/GladTerm.app" "$work/My Apps/GladTerm.app"
 app="$work/My Apps/GladTerm.app"
 codesign --verify --deep --strict "$app"
+# A service must not run from the image.
+if message=$("${cli[@]:0:${#cli[@]}-1}" "$work/disk/GladTerm.app/Contents/MacOS/gladterm" \
+    open --detach 2>&1); then
+    echo 'The service started from the disk image.' >&2
+    exit 1
+fi
+[[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
 [[ -s $app/Contents/Resources/GladTerm.icns ]]
 grep -q 'GladTerm macOS third-party notices' "$app/Contents/Resources/licenses/THIRD-PARTY-LICENSES.txt"
@@ -31,6 +38,7 @@ ln -s "$app/Contents/MacOS/gladterm" "$work/bin/gladterm"
 
 # Default shells read the login files and find the shell integration.
 cat > "$work/home/.zshrc" <<'SH'
+locale charmap > "$HOME/charmap"
 [[ -o login && -r $_gladterm_chat_script ]] && touch "$HOME/zsh-ready"
 SH
 # shellcheck disable=SC2016 # The login shell expands HOME.
@@ -45,6 +53,8 @@ wait_for() {
 }
 "${cli[@]}" open --detach -- "$app/Contents/MacOS/gladterm" --internal-shell
 wait_for "$work/home/zsh-ready"
+# Finder sets no locale, like the empty environment here.
+[[ $(< "$work/home/charmap") == UTF-8 ]]
 "${cli[@]}" open --detach -- /usr/bin/env SHELL=/bin/bash "$app/Contents/MacOS/gladterm" --internal-shell
 wait_for "$work/home/bash-ready"
 [[ $("${cli[@]}" list | grep -c 'running detached') == 2 ]]

@@ -36,8 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ARM64 follows when x64 is green.
-        os: [windows-latest]
+        os: [windows-latest, windows-11-arm]
         check: [clippy, tests, consoles]
     name: service ${{ matrix.check }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

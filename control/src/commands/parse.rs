@@ -229,9 +229,8 @@ mod tests {
     fn typed_arguments_targets_and_a_literal_program() {
         let spec = &sample::InWindow::SPECS[0];
         let dir = crate::native("/a");
-        let line = format!(
-            "left --by=3 --pane 7 --focus --json --window 9 --cwd {dir} -- make --by x"
-        );
+        let line =
+            format!("left --by=3 --pane 7 --focus --json --window 9 --cwd {dir} -- make --by x");
         let parsed = read(spec, &line).unwrap();
         assert_eq!(
             Json::Object(parsed.call.args.clone()),

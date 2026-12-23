@@ -80,8 +80,9 @@ class Client:
         """The service refuses a key for a screen that has changed since."""
 
         def once():
-            screen = self.call("live")["result"]
-            return "error" not in self.call(
+            self.call("poll")
+            screen = self.call("live").get("result")
+            return screen and "error" not in self.call(
                 "press", key=key, revision=screen["revision"]
             )
 
@@ -136,7 +137,8 @@ class Service(unittest.TestCase):
     @classmethod
     def stop(cls):
         for session in cls.cli("terminal", "list")["terminals"]:
-            cls.cli("terminal", "close", "--force", "--session", session["session"])
+            sid = session["session"]
+            cls.cli("terminal", "close", "--force", "--shared", "--session", sid)
         done = cls.run_cli("stop")
         assert done.returncode == 0, done.stderr
 

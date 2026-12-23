@@ -53,17 +53,23 @@ fn scan(
         };
         let process = entry.path();
         // Another user has other conversations. Read what is public anyway.
-        let mine = fs::metadata(&process).is_ok_and(|meta| meta.uid() == own);
+        // The files of a protected process belong to the administrator.
+        let mine = fs::metadata(&process).is_ok_and(|meta| {
+            meta.uid() == own || meta.uid() == 0 && real_user(&process) == Some(own)
+        });
         visible |= mine;
         let found = shows(&process, conversation).and_then(|found| {
             if found != Running::No || !mine {
                 return Ok(found);
             }
             match conversation.agent.as_str() {
-                "claude" => claude(&process, conversation, registered(pid)),
+                "claude" => claude(proc, &process, conversation, registered(pid)),
                 "codex" => codex.look(proc, &process, conversation),
                 "program" if !reported.contains(&pid) => program(&process, conversation),
-                _ => Ok(found),
+                _ => match conversation.acp() {
+                    Some(agent) => acp(proc, &process, agent, conversation),
+                    None => Ok(found),
+                },
             }
         });
         match found {
@@ -85,6 +91,7 @@ fn scan(
 /// Claude Code lists the conversation of each process, also after a switch.
 /// One that is not in the list could show any conversation of its folder.
 fn claude(
+    proc: &Path,
     process: &Path,
     conversation: &Conversation,
     registered: Option<String>,
@@ -92,7 +99,8 @@ fn claude(
     if registered.is_some() || name(process)? != "claude" {
         return Ok(Running::No);
     }
-    if starting(&fs::read(process.join("cmdline"))?) {
+    // It gets into the list in its first moments. An older version never does.
+    if starting(&fs::read(process.join("cmdline"))?) && age(proc, process)? < STARTUP {
         return Ok(Running::No);
     }
     same_folder(process, conversation)
@@ -105,13 +113,36 @@ fn program(process: &Path, conversation: &Conversation) -> io::Result<Running> {
         return Ok(Running::No);
     };
     let program = file_name(program.as_bytes());
-    let command = fs::read(process.join("cmdline"))?;
-    // It can run behind an interpreter.
-    let mut words = command.split(|&c| c == 0).take(2);
-    if command.is_empty() || !words.any(|word| file_name(word) == program) {
+    if !runs(&fs::read(process.join("cmdline"))?, program) {
         return Ok(Running::No);
     }
     same_folder(process, conversation)
+}
+
+/// The original program of an ACP agent can show the same conversation. Only
+/// our launcher notes what it shows.
+fn acp(
+    proc: &Path,
+    process: &Path,
+    agent: &str,
+    conversation: &Conversation,
+) -> io::Result<Running> {
+    if !runs(&fs::read(process.join("cmdline"))?, agent.as_bytes())
+        || name(process)? == "gladterm-acp"
+        || launched(proc, process, "gladterm-acp")?
+    {
+        return Ok(Running::No);
+    }
+    same_folder(process, conversation)
+}
+
+/// Whether this is the program, possibly behind an interpreter with options.
+fn runs(command: &[u8], program: &[u8]) -> bool {
+    command
+        .split(|&c| c == 0)
+        .filter(|word| !word.is_empty() && !word.starts_with(b"-"))
+        .take(2)
+        .any(|word| file_name(word) == program)
 }
 
 fn same_folder(process: &Path, conversation: &Conversation) -> io::Result<Running> {
@@ -120,6 +151,9 @@ fn same_folder(process: &Path, conversation: &Conversation) -> io::Result<Runnin
         || fs::canonicalize(&conversation.directory).is_ok_and(|saved| saved == folder);
     Ok(if same { Running::Unknown } else { Running::No })
 }
+
+/// Longer than Claude Code needs to list its conversation.
+const STARTUP: f64 = 30.;
 
 /// Codex keeps the files of each conversation open, and their names contain
 /// the ID. Since 0.179 plain Codex terminals share one background server that
@@ -164,7 +198,7 @@ impl Codex {
         if held.contains(&conversation.id) {
             return Ok(Running::Elsewhere);
         }
-        if has(b"app-server") || !held.is_empty() || launched(proc, process)? {
+        if has(b"app-server") || !held.is_empty() || launched(proc, process, "gladterm-codex")? {
             return Ok(Running::No);
         }
         if has(b"--remote") {
@@ -195,9 +229,9 @@ fn codex_file(path: &Path) -> Option<&str> {
     (path.parent()?.file_name()? == "thread-writer-locks").then_some(stem)
 }
 
-/// Whether our launcher started this Codex, possibly through a script. Its
+/// Whether our launcher started this agent, possibly through a script. Its
 /// note tells the conversation.
-fn launched(proc: &Path, process: &Path) -> io::Result<bool> {
+fn launched(proc: &Path, process: &Path, launcher: &str) -> io::Result<bool> {
     let parent = |process: &Path| -> io::Result<PathBuf> {
         let stat = fs::read_to_string(process.join("stat"))?;
         let parent = stat
@@ -207,8 +241,31 @@ fn launched(proc: &Path, process: &Path) -> io::Result<bool> {
         Ok(proc.join(parent))
     };
     let first = parent(process)?;
-    let launcher = |process: &Path| name(process).is_ok_and(|name| name == "gladterm-codex");
+    let launcher = |process: &Path| name(process).is_ok_and(|name| name == launcher);
     Ok(launcher(&first) || parent(&first).is_ok_and(|second| launcher(&second)))
+}
+
+fn real_user(process: &Path) -> Option<u32> {
+    let status = fs::read_to_string(process.join("status")).ok()?;
+    let ids = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
+    ids.split_whitespace().next()?.parse().ok()
+}
+
+/// Seconds since the process started.
+fn age(proc: &Path, process: &Path) -> io::Result<f64> {
+    let stat = fs::read_to_string(process.join("stat"))?;
+    let uptime = fs::read_to_string(proc.join("uptime"))?;
+    let start: Option<f64> = stat
+        .rsplit_once(')')
+        .and_then(|(_, rest)| rest.split_whitespace().nth(19)?.parse().ok());
+    let now: Option<f64> = uptime
+        .split_whitespace()
+        .next()
+        .and_then(|now| now.parse().ok());
+    // Linux counts the start in hundredths of a second.
+    now.zip(start)
+        .map(|(now, start)| now - start / 100.)
+        .ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
 fn name(process: &Path) -> io::Result<String> {
@@ -265,10 +322,10 @@ fn shows(process: &Path, conversation: &Conversation) -> io::Result<Running> {
             return Ok(Running::Elsewhere);
         }
     }
-    // Agents choose short names for ACP sessions. Another program can use the same.
-    Ok(found(
-        conversation.acp().is_none() && continues(&command, &conversation.id),
-    ))
+    // Agents choose short names for ACP sessions. Another program can use the
+    // same. A UUID is unique, for example that of Codex behind its adapter.
+    let unique = conversation.acp().is_none() || conversation.id.len() == 36;
+    Ok(found(unique && continues(&command, &conversation.id)))
 }
 
 /// Whether this command line, possibly behind an interpreter, is the program
@@ -422,21 +479,27 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     };
     // Name, arguments, folder, parent and open files. PIDs start at 1.
     type Fake<'a> = (&'a str, &'a str, &'a str, u32, &'a [String]);
-    let look = |processes: &[Fake], conversation: &Conversation, reported: &[u32]| {
-        let proc = tempfile::tempdir().unwrap();
-        for (i, (name, command, folder, parent, files)) in processes.iter().enumerate() {
-            let dir = proc.path().join((i + 1).to_string());
-            fs::create_dir_all(dir.join("fd")).unwrap();
-            fs::write(dir.join("comm"), format!("{name}\n")).unwrap();
-            fs::write(dir.join("cmdline"), command.replace(' ', "\0") + "\0").unwrap();
-            fs::write(dir.join("stat"), format!("1 ({name}) S {parent} 1")).unwrap();
-            symlink(folder, dir.join("cwd")).unwrap();
-            for (fd, file) in files.iter().enumerate() {
-                symlink(file, dir.join("fd").join(fd.to_string())).unwrap();
+    let look_after =
+        |seconds: u32, processes: &[Fake], conversation: &Conversation, reported: &[u32]| {
+            let proc = tempfile::tempdir().unwrap();
+            fs::write(proc.path().join("uptime"), format!("{seconds}.5 0")).unwrap();
+            for (i, (name, command, folder, parent, files)) in processes.iter().enumerate() {
+                let dir = proc.path().join((i + 1).to_string());
+                fs::create_dir_all(dir.join("fd")).unwrap();
+                fs::write(dir.join("comm"), format!("{name}\n")).unwrap();
+                fs::write(dir.join("cmdline"), command.replace(' ', "\0") + "\0").unwrap();
+                let stat = format!("1 ({name}) S {parent}{}", " 0".repeat(18));
+                fs::write(dir.join("stat"), stat).unwrap();
+                symlink(folder, dir.join("cwd")).unwrap();
+                for (fd, file) in files.iter().enumerate() {
+                    symlink(file, dir.join("fd").join(fd.to_string())).unwrap();
+                }
             }
-        }
-        let registered = |pid| (pid == 9).then(|| other.to_owned());
-        scan(proc.path(), conversation, reported, &registered)
+            let registered = |pid| (pid == 9).then(|| other.to_owned());
+            scan(proc.path(), conversation, reported, &registered)
+        };
+    let look = |processes: &[Fake], conversation: &Conversation, reported: &[u32]| {
+        look_after(1, processes, conversation, reported)
     };
     let rollout =
         |id| format!("/home/a/.codex/sessions/2026/12/23/rollout-2026-12-23T10-00-00-{id}.jsonl");
@@ -505,11 +568,28 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     note.id = Some(id.into());
     note.write(events.path()).unwrap();
     assert_eq!(launched(), Running::Elsewhere);
+    // An agent under our ACP launcher has a note, too.
+    let acp = Conversation {
+        agent: "acp:codex".into(),
+        id: "short".into(),
+        ..launcher.clone()
+    };
+    let started = || scan(proc.path(), &acp, &[], &|_| None);
+    assert_eq!(started(), Running::Unknown);
+    for pid in ["1", "3"] {
+        fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
+    }
+    assert_eq!(started(), Running::No);
 
     let claude = conversation("claude", &[]);
     let plain = |folder| ("claude", "claude", folder, 0, &[][..]);
     assert_eq!(look(&[plain("/work")], &claude, &[]), Running::Unknown);
     assert_eq!(look(&[plain("/else")], &claude, &[]), Running::No);
+    // Later its arguments do not say what it shows.
+    let resumed = format!("claude --resume {other}");
+    let resumed = [("claude", resumed.as_str(), "/work", 0, &[][..])];
+    assert_eq!(look(&resumed, &claude, &[]), Running::No);
+    assert_eq!(look_after(60, &resumed, &claude, &[]), Running::Unknown);
     // The ninth is in the list of Claude Code with another conversation.
     let mut nine = [("bash", "bash", "/work", 0, &[][..]); 9];
     nine[8] = plain("/work");
@@ -518,12 +598,27 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let pi = conversation("program", &["pi", "--session", "a"]);
     let same = ("node", "node /opt/pi --session a", "/work", 0, &[][..]);
     assert_eq!(look(&[same], &pi, &[]), Running::Elsewhere);
-    for command in ["pi", "node /opt/pi --session b"] {
+    for command in [
+        "pi",
+        "node /opt/pi --session b",
+        "node --no-warnings /opt/pi --session b",
+    ] {
         let switched = |folder| ("node", command, folder, 0, &[][..]);
         assert_eq!(look(&[switched("/work")], &pi, &[]), Running::Unknown);
         assert_eq!(look(&[switched("/work")], &pi, &[1]), Running::No);
         assert_eq!(look(&[switched("/else")], &pi, &[]), Running::No);
     }
+    // The original program of an ACP agent tells nobody what it shows.
+    let acp = Conversation {
+        launcher: true,
+        ..conversation("acp:opencode", &[])
+    };
+    let original = |folder| ("opencode", "opencode", folder, 0, &[][..]);
+    assert_eq!(look(&[original("/work")], &acp, &[]), Running::Unknown);
+    assert_eq!(look(&[original("/else")], &acp, &[]), Running::No);
+    let resumed = format!("codex resume {id}");
+    let resumed = ("codex", resumed.as_str(), "/else", 0, &[][..]);
+    assert_eq!(look(&[resumed], &acp, &[]), Running::Elsewhere);
     let bare = conversation("program", &["pi"]);
     let plain = ("pi", "pi", "/work", 0, &[][..]);
     assert_eq!(look(&[plain], &bare, &[]), Running::No);

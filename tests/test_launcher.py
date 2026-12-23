@@ -1,5 +1,7 @@
 """Run ./gladterm from an unrelated directory with a private runtime directory."""
 
+import contextlib
+import fcntl
 import json
 import os
 import pty
@@ -15,12 +17,18 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from pathlib import Path
 
+from tests.processes import LINUX, PATH, descriptors, directory
 from tests.test_daemon import visible
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
+needs_desktop = unittest.skipUnless(
+    LINUX or (ROOT / "native-ui/target/release/gladterm-ui").exists(),
+    "the desktop manages plugins, so build native-ui",
+)
 
 
+@unittest.skipUnless(LINUX, "the Bash 3.2 of macOS cannot rebuild a prompt from a key")
 class FolderKeyTests(unittest.TestCase):
     """The private key that Files sends to change the folder of a Bash prompt."""
 
@@ -59,7 +67,7 @@ class FolderKeyTests(unittest.TestCase):
         path = "".join(f"\\x{byte:02x}" for byte in os.fsencode(self.folder))
         os.write(self.tty, b"\x1b[998~" + path.encode() + b"~")
         deadline = time.monotonic() + 5
-        while Path(f"/proc/{self.pid}/cwd").resolve() != self.folder.resolve():
+        while directory(self.pid) != self.folder.resolve():
             self.assertLess(time.monotonic(), deadline, "folder change")
             time.sleep(0.01)
 
@@ -101,16 +109,17 @@ class LauncherTests(unittest.TestCase):
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
             "XDG_RUNTIME_DIR": str(self.home),
-            "PATH": "/usr/bin:/bin",
+            "PATH": PATH,
         }
         self.socket = self.home / f"gladterm-{os.getuid()}/control"
         self.daemon = self.start_server()
 
-    def start_server(self):
+    def start_server(self, **options):
         daemon = sp.Popen(
             [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "alacritty")],
             cwd=self.home,
             env=self.env,
+            **options,
         )
         self.addCleanup(daemon.wait, timeout=5)
         self.addCleanup(daemon.terminate)
@@ -133,6 +142,14 @@ class LauncherTests(unittest.TestCase):
         )
 
     def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
+        limit = 48
+        self.daemon.terminate()
+        self.daemon.wait(timeout=5)
+        self.daemon = self.start_server(
+            preexec_fn=lambda: resource.setrlimit(
+                resource.RLIMIT_NOFILE, (limit, resource.getrlimit(resource.RLIMIT_NOFILE)[1])
+            )
+        )
         sid = self.cli(
             "open", "--detach", "--", "/bin/sh", "-c",
             'read n; echo "result $((n*2))"; read line',
@@ -140,16 +157,13 @@ class LauncherTests(unittest.TestCase):
         with closing(Connection(str(self.socket))) as owner:
             owner.call("claim", id=int(sid))
             pid = self.daemon.pid
-            limit = 48
-            _, hard = resource.prlimit(pid, resource.RLIMIT_NOFILE)
-            resource.prlimit(pid, resource.RLIMIT_NOFILE, (limit, hard))
             with ExitStack() as stack:
                 for _ in range(limit):
                     conn = stack.enter_context(socket.socket(socket.AF_UNIX))
                     conn.settimeout(1)
                     conn.connect(str(self.socket))
                 deadline = time.monotonic() + 2
-                while len(list(Path(f"/proc/{pid}/fd").iterdir())) < limit:
+                while descriptors(pid) < limit:
                     self.assertIsNone(self.daemon.poll())
                     self.assertLess(time.monotonic(), deadline, "descriptor pressure")
                     time.sleep(0.01)
@@ -162,10 +176,18 @@ class LauncherTests(unittest.TestCase):
 
     def test_saturated_socket_reports_busy_without_starting_another_service(self):
         path = self.home / "queue"
-        with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as pending:
+        with ExitStack() as stack:
+            server = stack.enter_context(socket.socket(socket.AF_UNIX))
             server.bind(str(path))
-            server.listen(0)
-            pending.connect(str(path))
+            server.listen(1)
+            # A listener on macOS also marks itself. See control/src/platform/macos.rs.
+            mark = stack.enter_context(open(f"{path}.lock", "w"))
+            fcntl.flock(mark, fcntl.LOCK_EX)
+            with contextlib.suppress(BlockingIOError, ConnectionRefusedError):
+                while True:
+                    pending = stack.enter_context(socket.socket(socket.AF_UNIX))
+                    pending.setblocking(False)
+                    pending.connect(str(path))
             result = self.cli("--socket", path, "open", "--detach", check=False)
             self.assertIn("busy", result.stderr)
             self.assertEqual(self.cli("list").stdout, "")
@@ -354,6 +376,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(list(private.glob("events-*")), [])
         self.cli("close", shell)
 
+    @needs_desktop
     def test_chat_replay_never_starts_a_program_and_reports_bad_input(self):
         self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
         log = self.home / "sample.jsonl"
@@ -371,6 +394,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.cli("list").stdout, "")
 
 
+    @needs_desktop
     def test_native_mode_selects_builtin_or_installed_adapter(self):
         self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
         for app in ("codex", "claude", "length"):
@@ -386,9 +410,10 @@ class LauncherTests(unittest.TestCase):
                     self.assertEqual(reader, app)
                 self.cli("close", sid)
 
+    @needs_desktop
     def test_invalid_modes_and_missing_acp_bridges_never_spawn(self):
         self.env["PATH"] = "."
-        (self.home / "sample").symlink_to("/bin/true")
+        (self.home / "sample").symlink_to("/usr/bin/true")
         cases = [
             (("run", "sample", "--acp"), "absolute directory"),
             (("run", "../sample", "--acp"), "executable name"),
@@ -426,6 +451,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(output.read_text(), f"{project}|{text}|--native")
         self.cli("close", sid)
 
+    @needs_desktop
     def test_adapter_receives_literal_args_project_and_private_log(self):
         project = self.home / "sample 项目"
         project.mkdir()
@@ -456,6 +482,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(log.read_text(), '{"seen":true}\n')
         self.cli("close", sid)
 
+    @needs_desktop
     def test_launch_requires_an_installed_regular_file_and_stops_a_busy_script(self):
         source = self.home / "busy.chat.lua"
         source.write_text("function launch(ctx) while true do end end")

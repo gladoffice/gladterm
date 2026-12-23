@@ -3,8 +3,10 @@
 import json
 import os
 import select
+import signal
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import termios
 import time
@@ -13,6 +15,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
+from tests.processes import PATH, alive
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -206,7 +209,7 @@ class AgentSession(unittest.TestCase):
         self.env = {
             "HOME": str(self.home),
             "XDG_RUNTIME_DIR": str(self.home),
-            "PATH": "/usr/bin:/bin",
+            "PATH": PATH,
         }
         self.service = self.home / f"gladterm-{os.getuid()}/control"
         # A failed launch may already have started the detached service.
@@ -273,11 +276,35 @@ class AcpTests(AgentSession):
             self.doCleanups()
             self.assertEqual(service.recv(1), b"")
 
+    def test_killed_helper_takes_its_agent_along(self):
+        self.start_agent("""
+import os, signal, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+time.sleep(0.5)
+with open("agent.tmp", "w") as file:
+    file.write(str(os.getpid()))
+os.rename("agent.tmp", "agent")
+time.sleep(60)
+""")
+        file = self.home / "agent"
+        deadline = time.monotonic() + 5
+        while not file.exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        agent = int(file.read_text())
+        with closing(Connection(str(self.service))) as api:
+            (session,) = api.call("list")["sessions"]
+        os.kill(session["pid"], signal.SIGKILL)
+        deadline = time.monotonic() + 5
+        while alive(agent):
+            self.assertLess(time.monotonic(), deadline, "the agent outlived its helper")
+            time.sleep(0.01)
+
     def test_stream_json_keeps_only_the_live_review_and_one_reply(self):
         agent = self.home / ".local/bin/claude"
         agent.parent.mkdir(parents=True)
         agent.write_text(
-            "#!/usr/bin/python3\n" + WIRE + r"""
+            f"#!{sys.executable}\n" + WIRE + r"""
 import sys
 assert "--permission-prompt-tool" in sys.argv and "stdio" in sys.argv
 assert not any("skip-permissions" in flag for flag in sys.argv)
@@ -326,7 +353,7 @@ read()
         agent = self.home / ".local/bin/agy"
         agent.parent.mkdir(parents=True)
         agent.write_text(
-            "#!/usr/bin/python3\n" + WIRE + r"""
+            f"#!{sys.executable}\n" + WIRE + r"""
 import os, sys
 assert sys.argv[1:] == ["acp", "--process-per-session"]
 assert os.path.basename(os.getcwd()) == "test project"
@@ -454,7 +481,7 @@ read()
     def test_check_adapter_negotiates_once_without_starting_a_session(self):
         agent = self.home / "sample cli"
         agent.write_text(
-            "#!/usr/bin/python3\n"
+            f"#!{sys.executable}\n"
             "import json,sys,pathlib\n"
             "assert sys.argv[1:] == ['one argument', '$HOME']\n"
             "request=json.loads(input())\n"

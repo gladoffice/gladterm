@@ -9,7 +9,7 @@
     "test": "playwright test"
   },
   "dependencies": {
-    "astro": "7.4.2",
+    "astro": "7.5.3",
     "github-slugger": "2.0.0",
     "lucide": "1.53.0",
     "marked": "17.0.6",
@@ -21,5 +21,10 @@
     "sharp": "0.35.6",
     "woff2-encoder": "2.0.0",
     "wrangler": "4.176.0"
+  },
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2"
   }
 }

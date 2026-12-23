@@ -397,6 +397,7 @@ impl ChatView {
                     marks,
                     selected,
                     surface.is_light(),
+                    false,
                 );
                 spans.push((range.start, shaped.layout().clone()));
                 let item = div()

@@ -460,6 +460,27 @@ print("whole" if whole else "cut", len(os.read(0, 100)) > 0)
 """)
         self.wait_for("whole True", exited=True)
 
+    def test_output_below_fixed_rows_leaves_an_earlier_view_alone(self):
+        self.spawn(r"""
+import os, time
+print(*range(20), sep="\n", flush=True)
+while not os.path.exists("scrolled"):
+    time.sleep(0.02)
+print("\x1b[2;8r\x1b[8;1H" + "\n" * 9000 + "done", flush=True)
+input()
+""")
+        self.wait_for("19")
+        self.rpc("scroll", id=self.sid, delta=1)
+        view = self.wait_for("12")
+        # Typing would leave the earlier output.
+        mark = Path(self.path).with_name("scrolled")
+        self.addCleanup(mark.unlink)
+        mark.touch()
+        frame = self.rpc("poll", id=self.sid, after=view["seq"], wait=2000)
+        self.assertEqual((frame["offset"], frame["lines"][0]), (1, view["lines"][0]))
+        self.rpc("scroll", id=self.sid, delta=-1)
+        self.wait_for("done")
+
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""
 import os

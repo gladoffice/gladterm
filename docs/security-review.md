@@ -80,19 +80,19 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 | Pairing | `cargo test --locked --manifest-path pair/Cargo.toml`, [pairing tests](remote.md#pairing) |
 | SSH | [SSH tests](remote.md#ssh), `remote_files.py`, unit tests in `native-ui/src/wire.rs` |
 | Previews | `file_previews.py`, `markdown_preview.py`, `view_pictures.py`, `image_view.py` |
-| Git | `git_source.py`, unit tests in `native-ui/src/views/data/` |
+| Git | `git_source.py`, `builtin_views.py`, unit tests in `native-ui/src/views/data/` |
 | File operations | `file_moves.py`, `file_edit.py` |
 | Themes and icons | `cli_theme.py`, `cli_icons.py`, unit tests in `native-ui/src/theme/` |
 | Plugins | `dock_plugin.py`, `cli_plugin.py` |
 | Updates and installation | `updates.py`, `tests/install-web.sh`, `tests/linux-packages.sh` |
 
-There is no fuzzing. The pairing and SSH desktop tests need extra preparation and are not part of every run on GitHub. [tests/ci.txt](../tests/ci.txt) lists what is.
+[src/screen/fuzz.rs](../src/screen/fuzz.rs) feeds broken escape sequences to the terminal state with a fixed seed. No other parser is fuzzed. The pairing and SSH desktop tests need extra preparation and are not part of every run on GitHub. [tests/ci.txt](../tests/ci.txt) lists what is.
 
 ## Where to look
 
 These places carry the most risk or have the least independent attention.
 
-1. **The parser and its replies.** Fuzz `src/screen/` with split reads, synchronized updates, long OSC strings, pictures and resizes. Every reply enters the input queue of a program. Check that no reply contains text that the output chose.
+1. **The parser and its replies.** `src/screen/fuzz.rs` only tries a small number of short random streams. Use a coverage-guided fuzzer on `src/screen/` with long OSC strings, pictures and synchronized updates. Every reply enters the input queue of a program. Check that no reply contains text that the output chose.
 2. **Observer and controller.** Look for a request that changes a session without control, and for races between `claim`, `watch`, a disconnect and a paste review.
 3. **Read-only pairing and the restricted SSH line.** Compare the requests that the bridge in `src/bin/gladterm/mobile.rs` lets through with everything the service accepts.
 4. **A hostile SSH host.** Send the desktop malformed frames, pictures, transcripts and events. Check the memory a host can make it use.

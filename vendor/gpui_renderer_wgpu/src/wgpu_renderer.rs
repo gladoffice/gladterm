@@ -1100,6 +1100,9 @@ impl WgpuRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) -> bool {
+        // Take it first, so that a failed frame never leaves it to another window.
+        let capture = crate::capture::take();
+
         #[cfg(target_family = "wasm")]
         if self.device_lost() {
             if matches!(self.state, RendererState::Ready { .. }) {
@@ -1177,6 +1180,9 @@ impl WgpuRenderer {
         {
             log::error!("{error:#}");
             return false;
+        }
+        if let Some(done) = capture {
+            done(core.capture_frame(scene, size, frame.texture.format()));
         }
 
         core.resources.queue.present(frame);
@@ -1419,6 +1425,19 @@ impl WgpuRendererCore {
                 // Queue writes are staged before encoding; flush them even if the frame fails.
                 self.resources.queue.submit(std::iter::empty());
             })
+    }
+
+    /// Draw the same scene again into a texture that can be copied.
+    fn capture_frame(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+        format: wgpu::TextureFormat,
+    ) -> Result<crate::CapturedFrame> {
+        let texture = crate::CapturedFrame::target(&self.resources.device, size, format);
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.render_frame(scene, &view, size, wgpu::Color::TRANSPARENT, None)?;
+        crate::CapturedFrame::copy(&self.resources.device, &self.resources.queue, &texture)
     }
 
     fn record_frame(

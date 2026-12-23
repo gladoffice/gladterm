@@ -13,7 +13,7 @@ use crate::{
     theme::{Preferences, Theme},
 };
 use anyhow::{Context as _, Result};
-use async_channel::Sender;
+use async_channel::{Receiver, Sender};
 use futures_lite::future;
 use gpui::{
     AnyWindowHandle, AsyncWindowContext, Bounds, Context, CursorStyle, FocusHandle, FontWeight,
@@ -56,6 +56,8 @@ enum Event {
 pub(super) struct ScrollShot {
     helper: Arc<Helper>,
     window: Option<AnyWindowHandle>,
+    /// Commands that wait for the picture. Dropping them means canceled.
+    waiting: Vec<Sender<Result<PathBuf, String>>>,
     _task: Task<()>,
 }
 
@@ -68,6 +70,13 @@ impl Drop for ScrollShot {
 impl Tabs {
     pub(super) fn scroll_shot_active(&self) -> bool {
         self.scroll_shot.is_some()
+    }
+
+    /// Tell a command where the running one saves its picture.
+    pub(super) fn await_scroll_shot(&mut self) -> Option<Receiver<Result<PathBuf, String>>> {
+        let (saved, picture) = async_channel::bounded(1);
+        self.scroll_shot.as_mut()?.waiting.push(saved);
+        Some(picture)
     }
 
     pub(super) fn start_scroll_shot(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -85,6 +94,7 @@ impl Tabs {
         self.scroll_shot = Some(ScrollShot {
             helper,
             window: None,
+            waiting: vec![],
             _task: task,
         });
         cx.notify();
@@ -108,8 +118,19 @@ impl Tabs {
     }
 
     fn finish_scroll_shot(&mut self, result: Result<Option<Picture>>, cx: &mut Context<Self>) {
-        self.scroll_shot = None;
+        let waiting = self
+            .scroll_shot
+            .take()
+            .map(|mut shot| std::mem::take(&mut shot.waiting));
         cx.notify();
+        for command in waiting.into_iter().flatten() {
+            let saved = match &result {
+                Ok(Some(picture)) => Ok(picture.path.clone()),
+                Ok(None) => continue,
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = command.try_send(saved);
+        }
         let picture = match result {
             Ok(Some(picture)) => picture,
             Ok(None) => return self.clear_notice(cx),

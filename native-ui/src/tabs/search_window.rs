@@ -50,18 +50,26 @@ pub(super) enum Choice {
     View(String, PathBuf),
 }
 
+/// Runs in the search window once it shows what was asked for.
+type Then = Box<dyn FnOnce(&mut SearchWindow, &mut Window, &mut Context<SearchWindow>)>;
+
 /// What the main window knows about its search window.
 #[derive(Default)]
 pub(super) struct Link {
     window: Option<WindowHandle<SearchWindow>>,
     /// What to show once the new window exists.
     request: Option<Request>,
+    then: Option<Then>,
     typing: Option<Typing>,
     /// Pasting on Wayland needs the keyboard, so a choice waits for it.
     choice: Option<(Choice, Task<()>)>,
 }
 
 impl Link {
+    pub(super) fn window(&self) -> Option<WindowHandle<SearchWindow>> {
+        self.window
+    }
+
     pub(super) fn typing(&self) -> bool {
         self.typing.is_some()
     }
@@ -150,7 +158,7 @@ impl Section {
             || matches!(self, Self::Project(p) if !p.can_switch())
     }
 
-    fn saving(&self) -> bool {
+    pub(super) fn saving(&self) -> bool {
         matches!(self, Self::Project(p) if p.saving())
     }
 }
@@ -230,6 +238,34 @@ impl Tabs {
         .detach();
     }
 
+    /// Open the search window for a command. Only a new window or `focus` takes
+    /// the keyboard. `then` is dropped if the window has unfinished work.
+    pub(super) fn show_search(
+        &mut self,
+        request: Request,
+        focus: bool,
+        then: Then,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(window) = self.search.window else {
+            self.search.then = Some(then);
+            return self.open_search(request, w, cx);
+        };
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |search, w, cx| {
+                if search.section.busy(cx) {
+                    return;
+                }
+                search.open(request, w, cx);
+                then(search, w, cx);
+                if focus {
+                    w.activate_window();
+                }
+            });
+        });
+    }
+
     /// Show a replacement that is still being saved instead of cutting it off.
     pub(super) fn search_saving(&self, cx: &mut Context<Self>) -> bool {
         self.search.window.is_some_and(|window| {
@@ -249,6 +285,7 @@ impl Tabs {
         self.stop_typing(w, cx);
         self.search.window = None;
         self.search.request = None;
+        self.search.then = None;
     }
 
     pub(super) fn stop_typing(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -355,13 +392,12 @@ impl SearchWindow {
         cx: &mut Context<Self>,
     ) -> Self {
         let handle = w.window_handle().downcast::<Self>().unwrap();
-        let request = main
+        let (request, then) = main
             .update(cx, |tabs, _, _| {
                 tabs.search.window = Some(handle);
-                tabs.search.request.take()
+                (tabs.search.request.take(), tabs.search.then.take())
             })
-            .ok()
-            .flatten();
+            .unwrap_or_default();
         if let Ok(tabs) = main.entity(cx) {
             cx.observe(&tabs, |search, tabs, cx| search.main_changed(&tabs, cx))
                 .detach();
@@ -401,6 +437,9 @@ impl SearchWindow {
             search.search_current(cx);
         }
         search.present(w, cx);
+        if let Some(then) = then {
+            then(&mut search, w, cx);
+        }
         w.activate_window();
         cx.defer(move |cx| {
             let keys = main

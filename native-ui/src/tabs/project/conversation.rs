@@ -430,7 +430,7 @@ impl Conversation {
 }
 
 impl Search {
-    pub(super) fn open_conversation(
+    pub(in crate::tabs) fn open_conversation(
         &mut self,
         hit: Hit,
         w: &mut Window,

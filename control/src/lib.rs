@@ -122,6 +122,7 @@ catalog! {
         Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];
+        CheckUpdates "updates.check" "Check for updates" "Ask GitHub for the latest release." [];
     }
 }
 

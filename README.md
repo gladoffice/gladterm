@@ -179,7 +179,7 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 - **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). To search the original screens and retained scrollback across the window, press **Ctrl+Alt+P**.
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or use the copy icon for code, URLs and paths. [Click links](docs/agents.md#open-links-and-files) to open the browser or reveal local files in Files and Editor. Tables wider than eight columns or containing images or HTML keep their text layout.
-- Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.
+- Claude Code and Codex Chat show [what the agent is doing](docs/agents.md#follow-what-the-agent-is-doing) in one line, then what it did, such as *Ran 3 commands, read 2 files*. Click the line to list the calls.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
 
@@ -243,6 +243,8 @@ To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and
 If the service is busy, choose **Detach pane** in the command palette and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 
 ### Update or uninstall
+
+GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About](docs/guide/README.md#update-notices).
 
 Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
 

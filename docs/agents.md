@@ -40,6 +40,19 @@ Claude Code also records background task results and the summary of a compacted 
 
 Click the status next to the agent name to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
 
+### Follow what the agent is doing
+
+In Claude Code and Codex, Chat shows a run of tool calls as one line, much like the original program.
+
+- While the agent works, the line says what it is doing now, such as *Reading the test results…*. This is the agent's own progress update, or the description, command or path of its latest call.
+- When it moves on, the line becomes a count, such as *Ran 3 commands, read 2 files, launched 1 agent*. Edits add the number of added and removed lines. A single call keeps its own line.
+- Click the line to list the calls. Each one has its name and its description, command or path. Long text is shortened. The output stays in the original program.
+- A failed or declined call is marked with a warning, counted in the title and shown in red in the list, with the first line of the error for Claude Code.
+
+The list includes every call that Chat [still keeps](#long-conversations-and-search). A permission request from a subagent is listed under **Agent** and left out of the count. Codex plans appear as a checklist, and only the latest one of each turn stays. *Interrupted*, *Failed* or the error from Codex marks where a turn ended early.
+
+For a managed Claude Code session on another computer, Chat shows the names and counts of the calls, without their descriptions. Codex shows the same details there as on this computer. ACP sessions and Lua adapters keep a card for each call.
+
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
 ### Read and copy tables
@@ -111,7 +124,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 
 **What gets saved**
 
-Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Chat or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
+Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. For each call it also contains the one line that Chat shows, cut to 160 characters: the command or the names of the files it reads, the paths of changed files with the number of added and removed lines, a search query, an image path, the server and tool name of an MCP call or the path of a new agent. It keeps the steps of the current plan at the same length and up to 320 characters of a final error. These lines can contain sensitive information, such as a password in a command. The log omits prompt text, command output, the text of changes, MCP arguments and approval details, although replies can repeat sensitive information. Logging continues when you close Chat or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
 
 **When you can send**
 
@@ -166,7 +179,7 @@ When Claude Code offers a dim suggestion in its empty prompt, Chat shows the tex
 
 Claude Code can accept a follow-up while a reply is in progress. Press **Enter** to send it to the original CLI, which controls when it runs. GladTerm requires the foreground Claude process, an empty live prompt and bracketed paste. Claude replaces its prompt with the dialog while a permission request waits, so Chat accepts messages again soon after you answer, even if the approved tool is still running. A status label in the upper border of the prompt is fine. Press F6 to check any text already on the original screen. Right before writing, GladTerm reads a fresh frame and requires an empty prompt, so animations and a changing status line do not matter. The service writes only if that frame and the foreground program are still current. If it refuses, nothing was sent, and Chat checks everything again for up to three seconds. A write with an unknown result is never repeated. GladTerm sends one bracketed paste followed by Enter. Before sending, Chat turns tabs and no-break spaces into ordinary spaces and removes trailing newlines, color codes and other invisible characters. Emoji and icon-font symbols stay in the message. The draft shows the cleaned text. Drafts can contain up to 64 KiB. For a regular message in a managed session, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. For direct sessions such as `claude --resume`, Chat also recognizes an exact match in Claude's live queue. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate.
 
-In a local session, Chat lists prompts that Claude has not read yet as **Queued**, including those typed in the original terminal. A **Summary** is the short progress update that Claude shows while it works. Chat reads both from the session transcript. Private reasoning is never shown.
+In a local session, Chat lists prompts that Claude has not read yet as **Queued**, including those typed in the original terminal. The short progress updates that Claude shows while it works become part of [the line for its tool calls](#follow-what-the-agent-is-doing). Chat reads both from the session transcript. Private reasoning is never shown.
 
 If you withdraw a queued follow-up in the original Claude Code prompt and edit it, Chat can mark the withdrawn text **Not sent**. The replacement is a separate submission. If the queue state is uncertain, check the original with **F6** before sending again.
 
@@ -176,7 +189,7 @@ Missing display fragments can leave gaps in a reply. Once Claude reports that th
 
 **Data and permissions**
 
-The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, the progress updates shown in the original screen, tool names, phases, batches, and session IDs. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. Subagent messages and tool activity are skipped. Only their permission requests appear, with the tool name and subagent ID. After a subagent asks, GladTerm records its batch completion or stop event to settle the request. These markers omit tool arguments and results. After an upgrade, update the service, launcher and desktop together. An older desktop shows these records as part of the parent conversation. GladTerm omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
+The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, the progress updates shown in the original screen, tool names, call IDs, phases, batches, and session IDs. In a local session, Chat uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It holds these shortened lines in memory and never writes them to the event file. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. Subagent messages and tool activity are skipped. Only their permission requests appear, with the tool name and subagent ID. After a subagent asks, GladTerm records its batch completion or stop event to settle the request. These markers omit tool arguments and results. After an upgrade, update the service, launcher and desktop together. An older desktop shows these records as part of the parent conversation. GladTerm omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
 
 **What gets saved**
 
@@ -199,7 +212,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-terminals). That view can include text hidden by Chat display hooks.
 
-Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool cards and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 entries and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool calls, plans and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
 The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
 
@@ -218,7 +231,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message, **Ctrl+Shift+C** copies it and **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
-The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output and private reasoning. A visible message may still contain sensitive information.
+The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
 
 **Related conversations** looks for a file path in supported edit requests, including Claude Code's Edit and Write tools and Codex's apply_patch, then shows the preceding user prompt. A request can fail or be declined. Edits made through ordinary shell commands may be missing.
 
@@ -226,7 +239,7 @@ These searches create no persistent index, contact no remote services and never 
 
 ## Tool call cards
 
-Expand a tool call in Chat to review its reported arguments and result. Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
+An ACP session or a Lua adapter shows a card with the name and state of each tool call. Claude Code and Codex [combine a run of calls](#follow-what-the-agent-is-doing). Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
 
 ## Start a structured Chat
 

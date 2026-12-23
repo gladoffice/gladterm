@@ -24,6 +24,7 @@ mod surface;
 mod titles;
 mod toolbar;
 mod tools;
+mod updates;
 mod welcome;
 use super::chat::Harness;
 use docks::Docks;

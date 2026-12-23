@@ -16,6 +16,18 @@ pub(super) fn activity_badge(state: ActivityState) -> (&'static str, u32, u32) {
     }
 }
 
+/// Mark a folded run of calls that needs a look. A finished one stays plain.
+pub(super) fn activity_glyph(state: ActivityState) -> Option<(gpui::Div, u32)> {
+    let color = activity_badge(state).1;
+    Some(match state {
+        ActivityState::Running => (crate::icon!("circle-fill", 8.), color),
+        ActivityState::Failed | ActivityState::Attention => {
+            (crate::icon!("triangle-exclamation-point", 14.), color)
+        }
+        _ => return None,
+    })
+}
+
 pub(super) fn diff_background(gutter: Gutter) -> Option<u32> {
     match gutter {
         Gutter::Hunk => Some(0x20324b),

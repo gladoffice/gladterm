@@ -166,19 +166,27 @@ impl ChatView {
         let source = self.layout.clone();
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
-        let notice = section.id.starts_with(crate::worker::notice::ID);
-        let summary = notice || section.id.starts_with(crate::worker::summary::ID);
+        let work = section.id.starts_with(crate::worker::calls::ID);
+        let notice = section.id.starts_with(crate::worker::notice::ID)
+            || section.id.starts_with(crate::worker::PLAN);
+        let quiet = work || notice;
         let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
+        let glyph = match section.kind {
+            SectionKind::Activity { state } if work => super::sections::activity_glyph(state),
+            _ => None,
+        };
         let badge = match section.kind {
-            SectionKind::Activity { state } => Some(super::sections::activity_badge(state)),
+            SectionKind::Activity { state } if !work => {
+                Some(super::sections::activity_badge(state))
+            }
             _ => None,
         };
         let tool = badge.is_some();
         let background = if tool { theme.tab } else { theme.chat };
-        let title = if user || summary {
+        let title = if user || notice {
             tr(&section.title).to_owned()
-        } else if tool {
+        } else if tool || work {
             section.title.clone()
         } else {
             h.title.clone()
@@ -196,7 +204,7 @@ impl ChatView {
                     .bg(rgb(background.0))
                     .when(folded, |s| s.rounded_b_md())
             })
-            .py(px(if summary {
+            .py(px(if quiet {
                 0.
             } else if tool {
                 4.
@@ -214,7 +222,10 @@ impl ChatView {
             .gap_2()
             .h(px(27.))
             .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
-            .when(!user && !tool && !summary, |s| s.child(h.mark(21.)))
+            .when(!user && !tool && !quiet, |s| s.child(h.mark(21.)))
+            .when_some(glyph, |s, (icon, color)| {
+                s.child(icon.text_color(rgb(background.ink(color))))
+            })
             .when(user, |s| {
                 s.child(crate::icon!("circle-user-round", 18.).text_color(rgb(theme.accent.0)))
             })
@@ -233,11 +244,7 @@ impl ChatView {
             })
             .text_size(crate::theme::ui_text(cx))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(background.ink(if summary {
-                0x8fa6c3
-            } else {
-                0xeff4fc
-            })))
+            .text_color(rgb(background.ink(if quiet { 0x8fa6c3 } else { 0xeff4fc })))
             .child(div().min_w_0().truncate().child(title))
             .when(queued, |s| {
                 s.child(
@@ -275,7 +282,7 @@ impl ChatView {
                         })),
                 );
             }
-            let labels: &[&str] = if tool || !self.visible() {
+            let labels: &[&str] = if tool || work || !self.visible() {
                 &["Copy"]
             } else {
                 &["Copy", "Quote"]
@@ -443,9 +450,7 @@ impl ChatView {
                 .py_2()
                 .px_4();
         }
-        if s.id.starts_with(crate::worker::summary::ID)
-            || s.id.starts_with(crate::worker::notice::ID)
-        {
+        if s.id.starts_with(crate::worker::notice::ID) {
             return row.text_color(rgb(theme.chat.ink(0xa9bbd1)));
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {
@@ -456,7 +461,11 @@ impl ChatView {
                 .font(crate::fonts::Face::Terminal.font(prefs))
                 .text_size(px(mono))
                 .line_height(px(mono + 6.))
-                .text_color(rgb(theme.composer.ink(0xb4c7df)));
+                .text_color(rgb(theme.composer.ink(if style == "removed" {
+                    0xffacb3
+                } else {
+                    0xb4c7df
+                })));
         }
         if gutter.is_some() || self.layout.alternate(section) {
             return row

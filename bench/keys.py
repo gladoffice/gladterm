@@ -128,6 +128,7 @@ if __name__ == "__main__":
                     "PATH": os.environ["PATH"],
                     "PS1": "$ ",
                     "LANG": "C.UTF-8",
+                    "GLADTERM_UPDATE_PORT": "0",
                     "HOME": home,
                 },
                 check=True,

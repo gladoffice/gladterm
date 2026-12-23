@@ -70,7 +70,13 @@ class ImageView(ProjectDesktop):
                 ),
             )
             x("keydown", "ctrl", "click", "--repeat", 12, 4, "keyup", "ctrl")
-            wait("larger again", lambda: count((255, 0, 0), area) > 25000)
+            wait(
+                "larger again around the middle",
+                lambda: (
+                    count((255, 0, 0), area) > 10000
+                    and count((0, 0, 255), area) > 10000
+                ),
+            )
             click(380, 380)
 
     def test_small_image_shows_at_its_original_size_and_smaller(self):
@@ -93,7 +99,7 @@ class ImageView(ProjectDesktop):
             x("keyup", "ctrl")
             # Smoothing can blend the outermost pixels.
             self.assertTrue(any(58 * 38 <= n <= 60 * 40 for n in seen), seen)
-            click(860, 816)  # Original size
+            click(860, 842)  # Original size
             wait("original size", lambda: 58 * 38 <= pixels() <= 60 * 40)
             capture_view("image-original")
             click(380, 380)

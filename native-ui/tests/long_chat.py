@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess as sp
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from flow import (
     CLI,
     ROOT,
     chat_active,
+    click,
     count,
     highlighted,
     keep_sessions,
@@ -45,6 +47,25 @@ with open("received", "wb", buffering=0) as received:
         if data.isalpha():
             os.write(1, data)
 """
+
+
+def tool_use(key, name, **fields):
+    return {"type": "tool_use", "id": key, "name": name, "input": fields}
+
+
+def tool_result(key, text, **fields):
+    return dict(type="tool_result", tool_use_id=key, content=text, **fields)
+
+
+def failure_mark():
+    """The top of the red warning in front of a run of calls."""
+    image = screen()
+    for y in range(110, 720):
+        for column in range(24, 90):
+            red, green, blue = image.getpixel((column, y))[:3]
+            if red > 170 and red - green > 50 and blue >= green:
+                return y
+    return None
 
 
 @contextmanager
@@ -233,8 +254,57 @@ end
         assert original()["pid"] == session["pid"]
         x("type", "Still here")
         submit("Still here", 3)
+
+        # Two calls form one folded line. What they do comes from Claude's own
+        # transcript and never reaches the event file.
+        pid = session["pid"]
+        claude = home / ".claude"
+        project = claude / "projects" / re.sub("[^A-Za-z0-9]", "-", str(home))
+        (claude / "sessions").mkdir(parents=True)
+        project.mkdir(parents=True)
+        start = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19]
+        (claude / "sessions" / f"{pid}.json").write_text(
+            json.dumps(
+                {
+                    "pid": pid,
+                    "procStart": start,
+                    "sessionId": "f00",
+                    "cwd": str(home),
+                    "status": "busy",
+                }
+            )
+        )
+        rows = [
+            ("assistant", tool_use("a", "Bash", description="Run the checks")),
+            ("user", tool_result("a", "Exit code 1", is_error=True)),
+            ("assistant", tool_use("b", "Read", file_path=f"{home}/notes.md")),
+            ("user", tool_result("b", "text")),
+        ]
+        with (project / "f00.jsonl").open("w") as out:
+            for kind, block in rows:
+                row = {"type": kind, "cwd": str(home), "message": {"content": [block]}}
+                print(json.dumps(row), file=out)
+        hook("UserPromptSubmit")
+        hook("PreToolUse", tool_name="Bash", tool_use_id="a")
+        hook("PostToolUseFailure", tool_name="Bash", tool_use_id="a")
+        hook("PreToolUse", tool_name="Read", tool_use_id="b")
+        hook("PostToolUse", tool_name="Read", tool_use_id="b")
+        hook("Stop")
+        wait("ready after the calls", ready)
+        sleep(1)
+        assert "Run the checks" not in log.read_text()
+        folded = wait("one line for both calls", failure_mark)
+        click(200, folded + 6)
+        opened = wait(
+            "list of calls",
+            lambda: (y := failure_mark()) and y < folded - 20 and y,
+        )
+        click(875, opened + 6)
+        expected_calls = "Bash · Run the checks · Failed · Exit code 1\nRead · notes.md"
+        wait("both calls copied", lambda: clipboard() == expected_calls)
     print(
-        "64 historical turns, compaction, F5, tab switch, fresh attach and three sends."
+        "64 historical turns, compaction, F5, tab switch, fresh attach, three sends "
+        "and a run of tool calls."
     )
 
 

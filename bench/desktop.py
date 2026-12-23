@@ -212,6 +212,7 @@ if __name__ == "__main__":
                     "GIO_USE_VFS": "local",
                     "NO_AT_BRIDGE": "1",
                     "GLADTERM_GPU": "1",
+                    "GLADTERM_UPDATE_PORT": "0",
                     "LP_NUM_THREADS": "3",
                     "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.json",
                 },

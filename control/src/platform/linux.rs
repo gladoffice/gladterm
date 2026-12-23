@@ -1,13 +1,15 @@
 //! Linux rules for sockets, paths and executables.
+pub use crate::unix::*;
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     env, fs, io,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
 
 /// Program directories a desktop launch can miss on PATH.
-pub const PROGRAM_DIRS: &[&str] = &[];
+pub fn program_dirs() -> Vec<PathBuf> {
+    Vec::new()
+}
 
 /// This executable, with symbolic links resolved.
 pub fn executable() -> io::Result<PathBuf> {
@@ -21,9 +23,9 @@ pub fn runtime_parent() -> PathBuf {
 
 /// Identity of a socket. Holding the inode open prevents its reuse after unlink.
 #[derive(Debug)]
-pub struct Node(fs::File);
+pub struct SocketFile(fs::File);
 
-impl Node {
+impl SocketFile {
     pub fn open(path: &Path) -> io::Result<Self> {
         let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         Ok(Self(open(path, flags, Mode::empty())?.into()))

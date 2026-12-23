@@ -94,6 +94,33 @@ class Paste(Desktop):
             typed = paste + b"a\x1b[Db"
             wait("keys after the paste", lambda: path.read_bytes().endswith(typed))
 
+    def test_busy_screen_accepts_a_paste(self):
+        config = Path.home() / ".config/gladterm/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps({"ctrl_v_paste": True}))
+        self.addCleanup(config.unlink, missing_ok=True)
+        path = Path.home() / "busy"
+        # Like an agent at work, the program redraws a line all the time.
+        self.start(
+            "sh",
+            "-ec",
+            r"""stty raw -echo
+            : >busy
+            printf '\033[?2004h'
+            (while :; do n=$((n + 1)); printf '\rworking %s' "$n"; sleep 0.002; done) &
+            exec cat >busy""",
+        )
+        wait("busy screen", lambda: "working" in self.raw())
+        expected = b""
+        with self.window():
+            for i in range(10):
+                put("clipboard", f"甲{i}\n乙")
+                x("key", "ctrl+v", "z")
+                expected += f"\x1b[200~甲{i}\n乙\x1b[201~z".encode()
+                size = len(expected)
+                wait("busy paste", lambda size=size: path.stat().st_size >= size)
+                self.assertEqual(path.read_bytes(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

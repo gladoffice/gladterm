@@ -179,7 +179,7 @@ impl From<Client> for Selected {
 impl Selected {
     pub fn get(&self) -> io::Result<&Client> {
         if self.client.get().is_none() {
-            let _ = self.client.set(Client::connect(self.id)?);
+            let _ = self.client.set(Client::connect_for_command(self.id)?);
         }
         Ok(self.client.get().unwrap())
     }

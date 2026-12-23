@@ -1,14 +1,19 @@
 """gladterm skill: the text, its installation and the refusal for agents."""
 
 import json
+from pathlib import Path
 
-from cli import APP, DENIED, HOME, USAGE, Agent, main
-from flow import wait
+from cli import DENIED, HOME, USAGE, Agent, main
+from flow import ROOT, wait
 
 
 def exercise(cli):
     text = cli.text("skill")
-    assert text.startswith("---\nname: gladterm\n") and f"{APP} --help" in text
+    assert text.startswith("---\nname: gladterm\n")
+    # The script in the checkout starts the program by its path.
+    program = next(word for word in text.split() if word.strip("`").endswith("/gladterm"))
+    program = program.strip("`")
+    assert Path(program).samefile(ROOT / "target/release/gladterm"), program
     assert cli.json("skill")["path"] is None
 
     # An agent reads the text but does not install it.
@@ -24,7 +29,7 @@ def exercise(cli):
     for _ in range(2):
         assert cli.json("skill", "--install", "claude")["path"] == str(file)
         installed = file.read_text()
-        assert '"$GLADTERM_CLI" --help' in installed and str(APP) not in installed
+        assert '"$GLADTERM_CLI" --help' in installed and program not in installed
     cli.fails(USAGE, "skill", "--install", "other")
 
     # Another skill with this name stays.

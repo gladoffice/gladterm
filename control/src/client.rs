@@ -437,6 +437,16 @@ impl Client {
     /// Choose an explicit window ID, GLADTERM_WINDOW, or the owner of GLADTERM_SESSION.
     /// Without a hint, exactly one window must be running.
     pub fn connect(window: Option<u64>) -> io::Result<Self> {
+        Self::choose(window, false)
+    }
+
+    /// Like `connect`, for commands of the catalog. If no window shows the
+    /// calling terminal, the only open window serves it.
+    pub fn connect_for_command(window: Option<u64>) -> io::Result<Self> {
+        Self::choose(window, true)
+    }
+
+    fn choose(window: Option<u64>, or_only: bool) -> io::Result<Self> {
         let dir = window_dir()?;
         let id = if let Some(id) = window {
             id
@@ -448,7 +458,8 @@ impl Client {
                 )
             })?
         } else {
-            return select(discover(&dir)?, env::var_os("GLADTERM_SESSION").as_deref());
+            let session = env::var_os("GLADTERM_SESSION");
+            return select(discover(&dir)?, session.as_deref(), or_only);
         };
         Self::pin(dir.join(id.to_string())).map_err(|e| {
             io::Error::new(
@@ -630,14 +641,22 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
     Ok(windows)
 }
 
-fn select(windows: Vec<(Client, WindowInfo)>, session: Option<&OsStr>) -> io::Result<Client> {
-    let mut matches = windows.into_iter().filter(|(_, info)| {
+fn select(
+    mut windows: Vec<(Client, WindowInfo)>,
+    session: Option<&OsStr>,
+    or_only: bool,
+) -> io::Result<Client> {
+    let controls = |info: &WindowInfo| {
         session.is_none_or(|hint| {
             info.panes.iter().any(|pane| {
                 !pane.watching && hint == OsStr::new(&format!("{}:{}", pane.instance, pane.session))
             })
         })
-    });
+    };
+    if !(or_only && windows.len() == 1) {
+        windows.retain(|(_, info)| controls(info));
+    }
+    let mut matches = windows.into_iter();
     let Some((client, _)) = matches.next() else {
         return Err(io::Error::new(
             ErrorKind::NotFound,
@@ -697,13 +716,13 @@ mod tests {
             desktop.join().unwrap();
         }
         assert_eq!(windows.len(), 3);
-        let selected = select(windows, Some("main:7".as_ref()))?;
+        let selected = select(windows, Some("main:7".as_ref()), true)?;
         assert_eq!(selected.path, dir.path().join("3"));
         Ok(())
     }
 
     #[test]
-    fn missing_session_never_falls_back_to_the_only_window() -> io::Result<()> {
+    fn only_commands_of_the_catalog_fall_back_to_the_only_window() -> io::Result<()> {
         let dir = tempdir()?;
         let path = dir.path().join("1");
         let (_listener, _guard) = bind(path.clone())?;
@@ -717,8 +736,12 @@ mod tests {
                 },
             )
         };
-        assert!(select(vec![window()], Some("missing:1".as_ref())).is_err());
-        assert_eq!(select(vec![window()], None)?.path, path);
+        let missing = Some("missing:1".as_ref());
+        assert!(select(vec![window()], missing, false).is_err());
+        assert_eq!(select(vec![window()], missing, true)?.path, path);
+        assert!(select(vec![window(), window()], missing, true).is_err());
+        assert!(select(vec![], missing, true).is_err());
+        assert_eq!(select(vec![window()], None, false)?.path, path);
         Ok(())
     }
 

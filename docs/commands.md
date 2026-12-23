@@ -1720,7 +1720,7 @@ Arguments
   --wait                   Wait for the end of the program and print its output and exit code.
   --timeout SECONDS        Stop waiting after this many seconds. The program continues.
   --lines N                With --wait: last lines of the output in the answer, by default 1000.
-  --close                  With --wait: remove the session after the program ended.
+  --close                  With --wait: remove the session after the program ended. It stays if you stop waiting before that, also through --timeout. Then use terminal close.
   -- COMMAND ...           Program and arguments.
 
 Options

@@ -77,13 +77,14 @@ def files(cli):
 
     def find(*args):
         found = cli.json("search", "files", *args, "--directory", folder)
-        return sorted(
+        return [
             (str(Path(m["path"]).relative_to(folder)), m["line"], m["column"])
             for m in found["matches"]
-        )
+        ]
 
     name, line = ("src/needle.txt", None, None), ("src/needle.txt", 2, 4)
-    assert set(find("needle")) == {name, line}
+    both = find("needle")
+    assert len(both) == 2 and set(both) == {name, line}, both
     assert find("needle", "--names") == [name]
     assert find("needle", "--contents") == [line]
     assert find("needle", "--contents", "--case") == []

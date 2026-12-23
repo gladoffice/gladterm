@@ -2,7 +2,7 @@
 use super::dialog::{Dialog, Outcome, Prompt};
 use super::{Panel, Tabs, settings_window::SettingsWindow};
 use crate::chat_view::Draft;
-use crate::i18n::{msg, tr};
+use crate::i18n::{msg, shortcut, tr};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -586,7 +586,7 @@ impl Palette {
                     (
                         gpui::SharedString::from(tr(title)),
                         "",
-                        tr(key).to_owned(),
+                        tr(shortcut(key)).to_owned(),
                         Some(tr(detail)),
                         None,
                         None,
@@ -883,7 +883,10 @@ impl SettingsWindow {
             return;
         }
         let k = &e.keystroke;
-        if k.modifiers == Modifiers::alt() && k.key == "r" {
+        if k.modifiers == Modifiers::alt()
+            && k.key == "r"
+            && !crate::platform::input::types_character(e, cx)
+        {
             if !e.is_held {
                 self.confirm_reset(w, cx);
             }

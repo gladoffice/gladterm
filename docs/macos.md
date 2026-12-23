@@ -41,6 +41,22 @@ Do this only for a file whose checksum you compared with the one from GladTerm's
 
 An ad hoc signature changes with every build. After an update, macOS can ask again for access to folders, the microphone or other applications.
 
+## Keyboard
+
+Command has the role of Ctrl in every shortcut, except **Ctrl+Tab** and **Ctrl+Shift+Tab**, which switch tabs. [Desktop actions](actions.md) lists the keys for Linux. These also work.
+
+| Keys | Action |
+| --- | --- |
+| Cmd+T, Cmd+W | New tab, close pane |
+| Cmd+C, Cmd+V | Copy, paste |
+| Cmd+F | Find |
+| Cmd+Q, Cmd+H, Cmd+, | Quit, hide, Settings |
+
+- Every plain Ctrl combination reaches the program in the terminal. Command never does.
+- Option acts as Alt with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`, also in search fields. Use the mouse or a [shortcut of your own](actions.md) for a command with Alt and a letter or digit there.
+- With the US layout Option+E, I, N, U and the backquote key start an accent.
+- Holding a letter repeats it.
+
 ## Where files are
 
 | Files | Location |
@@ -75,6 +91,12 @@ rm -r ~/.config/gladterm
 - A program that reads whole lines gets at most 1023 bytes per line. GladTerm refuses a longer paste instead of letting macOS cut it.
 - When a shell exits, macOS disconnects its background programs from the terminal. They keep running, but later output is lost.
 - The Ghostty engine is not built for macOS.
+- Scroll select and the primary selection do not exist here. Menus leave them out.
+- Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
+- macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
+- Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew.
+- Files watches your home folder without the contents of `~/Library` until you open that folder. Use **Refresh** after changes to its attributes.
+- Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
 
 ## Build an image
 

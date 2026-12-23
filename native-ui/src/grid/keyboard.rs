@@ -189,6 +189,9 @@ impl Client {
             cx.stop_propagation();
             return;
         }
+        if crate::platform::input::system_key(k) {
+            return;
+        }
         if let Some(data) = self
             .frame
             .enhanced(k, if e.is_held { 2 } else { 1 })

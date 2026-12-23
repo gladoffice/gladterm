@@ -1,6 +1,6 @@
 //! Resolve the compositor and IME once when attaching a pane. A pending
 //! candidate may be invisible to GPUI even when there is no marked text.
-use gpui::{App, ClipboardItem, Keystroke};
+use gpui::{App, ClipboardItem, KeyDownEvent, Keystroke};
 use std::{borrow::Cow, env};
 
 #[derive(Clone, Copy)]
@@ -173,6 +173,21 @@ pub fn repeat_held_keys() {
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
 }
 
+/// Command belongs to the desktop and the system. No terminal of macOS sends it
+/// to a program.
+pub fn system_key(key: &Keystroke) -> bool {
+    cfg!(target_os = "macos") && key.modifiers.platform
+}
+
+/// Whether this key types a character even though it has a modifier. Fields go
+/// before shortcuts then.
+pub fn types_character(e: &KeyDownEvent, cx: &App) -> bool {
+    e.prefer_character_input
+        || cfg!(target_os = "macos")
+            && e.keystroke.modifiers.alt
+            && option_types(&e.keystroke, cx.keyboard_layout().id())
+}
+
 /// The key that a terminal program should receive. On macOS the Option key types
 /// more characters, such as brackets on a German keyboard. Only the plain US
 /// layouts can do without them, so Option acts as Alt there.
@@ -184,20 +199,32 @@ pub fn terminal_key<'a>(key: &'a Keystroke, cx: &App) -> Cow<'a, Keystroke> {
     }
 }
 
-fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
+/// The letter, digit or symbol on the key, if it has one.
+fn printed(key: &Keystroke) -> Option<char> {
     let mut letters = key.key.chars();
-    let (Some(letter), None) = (letters.next(), letters.next()) else {
+    letters.next().filter(|_| letters.next().is_none())
+}
+
+fn option_types(key: &Keystroke, layout: &str) -> bool {
+    printed(key).is_some()
+        && !matches!(layout, "com.apple.keylayout.US" | "com.apple.keylayout.ABC")
+        && !key.modifiers.control
+        && !key.modifiers.platform
+}
+
+fn option_key<'a>(key: &'a Keystroke, layout: &str) -> Cow<'a, Keystroke> {
+    let Some(letter) = printed(key) else {
         return Cow::Borrowed(key);
     };
     let mut key = key.clone();
-    if matches!(layout, "com.apple.keylayout.US" | "com.apple.keylayout.ABC") {
+    if option_types(&key, layout) {
+        key.modifiers.alt = false;
+    } else if !key.modifiers.control && !key.modifiers.platform {
         key.key_char = Some(if key.modifiers.shift {
             letter.to_uppercase().collect()
         } else {
             letter.to_string()
         });
-    } else if !key.modifiers.control && !key.modifiers.platform {
-        key.modifiers.alt = false;
     }
     Cow::Owned(key)
 }
@@ -237,6 +264,15 @@ mod tests {
         let german = option_key(&bracket, "com.apple.keylayout.German").into_owned();
         assert!(!german.modifiers.alt);
         assert_eq!(german.key_char.as_deref(), Some("["));
+        for (key, layout, types) in [
+            ("alt-l", "com.apple.keylayout.German", true),
+            ("alt-3", "com.apple.keylayout.British", true),
+            ("alt-l", "com.apple.keylayout.US", false),
+            ("alt-cmd-l", "com.apple.keylayout.German", false),
+            ("alt-left", "com.apple.keylayout.German", false),
+        ] {
+            assert_eq!(option_types(&typed(key, "@"), layout), types, "{key}");
+        }
         let enter = typed("alt-enter", "\n");
         assert_eq!(*option_key(&enter, "com.apple.keylayout.German"), enter);
     }

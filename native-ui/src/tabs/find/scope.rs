@@ -67,7 +67,7 @@ impl Find {
     pub(super) fn scope_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Tabs>) -> bool {
         let k = &e.keystroke;
         let key = k.key.as_str();
-        if k.modifiers == Modifiers::alt() {
+        if k.modifiers == Modifiers::alt() && !crate::platform::input::types_character(e, cx) {
             let scope = match key {
                 "1" => Scope::Current,
                 "2" => Scope::All,

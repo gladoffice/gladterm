@@ -44,6 +44,7 @@ unsafe extern "C" {
         flags: u32,
     ) -> *mut c_void;
     fn FSEventStreamSetDispatchQueue(stream: *mut c_void, queue: *const DispatchQueue);
+    fn FSEventStreamSetExclusionPaths(stream: *mut c_void, paths: CFArrayRef) -> u8;
     fn FSEventStreamStart(stream: *mut c_void) -> u8;
     fn FSEventStreamStop(stream: *mut c_void);
     fn FSEventStreamInvalidate(stream: *mut c_void);
@@ -119,15 +120,17 @@ unsafe impl Send for Stream {}
 
 impl Stream {
     fn new(
-        roots: &[&Path],
+        roots: &[PathBuf],
+        ignored: Option<&Path>,
         since: u64,
         sender: Sender<Vec<Event>>,
         queue: &DispatchQueue,
     ) -> io::Result<Self> {
-        let roots: Vec<_> = roots
-            .iter()
-            .map(|path| CFString::new(&path.to_string_lossy()))
-            .collect();
+        let array = |paths: &[&Path]| {
+            let names = paths.iter().map(|p| CFString::new(&p.to_string_lossy()));
+            CFArray::from_CFTypes(&names.collect::<Vec<_>>())
+        };
+        let roots = array(&roots.iter().map(PathBuf::as_path).collect::<Vec<_>>());
         let context = Context {
             version: 0,
             info: Box::into_raw(Box::new(sender)).cast(),
@@ -141,7 +144,7 @@ impl Stream {
                 null(),
                 receive,
                 &context,
-                CFArray::from_CFTypes(&roots).as_concrete_TypeRef(),
+                roots.as_concrete_TypeRef(),
                 since,
                 LATENCY,
                 DETAILS,
@@ -150,6 +153,10 @@ impl Stream {
                 return Err(io::ErrorKind::Unsupported.into());
             }
             FSEventStreamSetDispatchQueue(stream, queue);
+            if let Some(path) = ignored {
+                // Without this the events arrive and are dropped here.
+                FSEventStreamSetExclusionPaths(stream, array(&[path]).as_concrete_TypeRef());
+            }
             let stream = Self(stream);
             if FSEventStreamStart(stream.0) == 0 {
                 return Err(io::ErrorKind::Unsupported.into());
@@ -177,6 +184,7 @@ pub(super) struct Group {
     // Events name real paths. A subscribed path can contain a link such as /tmp.
     paths: HashMap<PathBuf, PathBuf>,
     roots: Vec<PathBuf>,
+    ignored: Option<PathBuf>,
 }
 
 impl Group {
@@ -187,6 +195,7 @@ impl Group {
             events: async_channel::unbounded(),
             paths: HashMap::new(),
             roots: vec![],
+            ignored: None,
         })
     }
 
@@ -205,7 +214,11 @@ impl Group {
             .cloned()
             .collect();
         roots.sort_unstable();
-        if roots != self.roots {
+        // Every application keeps writing below ~/Library.
+        let ignored = std::env::home_dir()
+            .and_then(|home| home.join("Library").canonicalize().ok())
+            .filter(|library| !self.paths.keys().any(|path| path.starts_with(library)));
+        if roots != self.roots || ignored != self.ignored {
             // SAFETY: the old stream is live. Its successor continues after
             // the last event that it delivered.
             let since = unsafe {
@@ -216,11 +229,12 @@ impl Group {
             };
             self.stream = None;
             if !roots.is_empty() {
-                let borrowed: Vec<_> = roots.iter().map(PathBuf::as_path).collect();
                 let sender = self.events.0.clone();
-                self.stream = Stream::new(&borrowed, since, sender, &self.queue).ok();
+                self.stream =
+                    Stream::new(&roots, ignored.as_deref(), since, sender, &self.queue).ok();
             }
             self.roots = if self.stream.is_some() { roots } else { vec![] };
+            self.ignored = ignored;
         }
         Changes {
             subscription: true,

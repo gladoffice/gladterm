@@ -5,7 +5,7 @@ use super::{Panel, Tabs};
 use crate::{
     chat_view::{Draft, TextEdit},
     file_index, history,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
     project_search::{
         self as files, Options,
         replace::{Batch, Replacement},
@@ -411,9 +411,9 @@ impl Review {
                             "{}    {}",
                             tr(label),
                             if self.saved {
-                                "Ctrl+Z"
+                                shortcut("Ctrl+Z")
                             } else {
-                                "Ctrl+Shift+Enter"
+                                shortcut("Ctrl+Shift+Enter")
                             }
                         )))
                         .on_click(cx.listener(|tabs, _, _, cx| {
@@ -886,7 +886,10 @@ impl Tabs {
         let Some(Panel::Project(p)) = &mut self.panel else {
             return;
         };
-        if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
+        if !w.is_window_active()
+            || crate::platform::input::types_character(e, cx)
+            || p.composing(cx)
+        {
             return;
         }
         let k = &e.keystroke;
@@ -1287,8 +1290,9 @@ impl Search {
                 let ready = self.complete && !self.rows.is_empty();
                 let button = super::picker::button(ui, "Preview changes")
                     .tooltip(super::tip(format!(
-                        "{}    Ctrl+Enter",
-                        tr("Preview changes")
+                        "{}    {}",
+                        tr("Preview changes"),
+                        shortcut("Ctrl+Enter")
                     )))
                     .when(!ready, |s| s.opacity(0.5))
                     .on_click(cx.listener(|tabs, _, w, cx| {

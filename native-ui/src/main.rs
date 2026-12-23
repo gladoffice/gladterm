@@ -895,7 +895,10 @@ fn main() -> Result<()> {
     };
     let app_id = gladterm_control::app_id()?;
     #[cfg(target_os = "macos")]
-    platform::input::repeat_held_keys();
+    {
+        platform::input::repeat_held_keys();
+        platform::menu::ask_before_quit();
+    }
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
@@ -909,7 +912,7 @@ fn main() -> Result<()> {
         }
         views::icons::Icons::install(cx);
         #[cfg(target_os = "macos")]
-        platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit);
+        platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         update::start(cx);
         let bounds = saved
             .as_ref()

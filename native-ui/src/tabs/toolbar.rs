@@ -4,7 +4,7 @@ use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header
 use crate::{
     BAR, Handoff,
     context_menu::Actions,
-    i18n::{msg, shortcut, tr},
+    i18n::{msg, tr},
     platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
     theme::{Color, Theme, ui_text},
 };
@@ -108,7 +108,7 @@ pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     let text = text.into();
-    move |_, cx| cx.new(|_| Tip(shortcut(&text).to_owned().into())).into()
+    move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
@@ -991,7 +991,7 @@ impl Tabs {
             Content::Tools(_) => return self.tools_key(event, w, cx),
             Content::Update(_) => return self.update_key(event, w, cx),
         };
-        match actions.key(event, cx) {
+        match actions.key(event) {
             Some(Some(target)) => self.menu_action(target, true, w, cx),
             Some(None) => self.dismiss_menu(w, cx),
             None => cx.notify(),

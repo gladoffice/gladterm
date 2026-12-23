@@ -166,37 +166,40 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    let text = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize]
-        .catalog()
-        .and_then(|d| d.get(key))
-        .map_or(key, String::as_str);
-    if cfg!(target_os = "macos") {
-        command_key(text)
-    } else {
-        text
+    let lang = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize];
+    match lang.catalog().and_then(|d| d.get(key)) {
+        Some(text) => shortcut(text),
+        None if cfg!(target_os = "macos") => english(key),
+        None => key,
     }
 }
 
-/// Name the keys of a shortcut the way this system does.
-pub fn shortcut(keys: &str) -> &str {
-    if cfg!(target_os = "macos") {
-        command_key(keys)
-    } else {
-        keys
+/// Paths, labels and errors also pass through tr. Rename keys only in texts of
+/// the interface, which every catalog lists.
+fn english(text: &str) -> &str {
+    if !text.contains("Ctrl") {
+        return text;
     }
+    let known = Language::De.catalog().and_then(|d| d.get_key_value(text));
+    known.map_or(text, |(key, _)| shortcut(key))
+}
+
+/// Name the keys of a shortcut written in the code the way this system does.
+pub fn shortcut(keys: &'static str) -> &'static str {
+    if !cfg!(target_os = "macos") || !(keys.contains("Ctrl") || keys.contains("Strg")) {
+        return keys;
+    }
+    // The code and the catalogs hold a few dozen of these, each kept once.
+    static NAMES: LazyLock<Mutex<HashMap<&str, &str>>> = LazyLock::new(Mutex::default);
+    let mut names = NAMES.lock().unwrap();
+    names
+        .entry(keys)
+        .or_insert_with(|| command_key(keys).leak())
 }
 
 // Catalogs name Ctrl, but on macOS the Command key has its role. Ctrl+Tab
 // stays. So do sentences about Ctrl+C and Ctrl+V, which describe the terminal.
-fn command_key(text: &str) -> &str {
-    static RENAMED: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Mutex::default);
-    if !(text.contains("Ctrl") || text.contains("Strg")) {
-        return text;
-    }
-    let mut renamed = RENAMED.lock().unwrap();
-    if let Some(known) = renamed.get(text) {
-        return known;
-    }
+fn command_key(text: &str) -> String {
     let mut parts = text.replace("Strg", "Ctrl");
     let mut from = 0;
     while let Some(at) = parts[from..].find("Ctrl").map(|at| from + at) {
@@ -209,10 +212,7 @@ fn command_key(text: &str) -> &str {
         }
         from = at + 3;
     }
-    // The catalogs hold a few dozen of these texts, each kept once.
-    let name: &'static str = parts.leak();
-    renamed.insert(text.to_owned(), name);
-    name
+    parts
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -240,6 +240,13 @@ mod tests {
         ] {
             assert_eq!(command_key(text), expected);
         }
+        for text in ["CtrlPanel.tsx", "Ctrl+K"] {
+            assert_eq!(english(text), text);
+        }
+        assert_eq!(
+            english("Use Ctrl or Alt with a key."),
+            shortcut("Use Ctrl or Alt with a key.")
+        );
     }
     use regex::Regex;
     #[test]

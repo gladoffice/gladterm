@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     chat_view::TextEdit,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
     platform::process::CancelOnDrop,
     views::{
         browser::{tool, tool_icon},
@@ -100,7 +100,7 @@ impl Edit {
             let key = match action {
                 Action::Next | Action::Replace => "Enter",
                 Action::Previous => "Shift+Enter",
-                Action::ReplaceAll => "Ctrl+Alt+Enter",
+                Action::ReplaceAll => shortcut("Ctrl+Alt+Enter"),
                 Action::SelectAll => "Alt+Enter",
             };
             tool_icon(label, icon, ui)
@@ -140,7 +140,7 @@ impl Edit {
             bar.child(
                 tool_icon("Replace", arrow, ui)
                     .id("show-replace")
-                    .tooltip(tip(format!("{}    Ctrl+H", tr("Replace"))))
+                    .tooltip(tip(format!("{}    {}", tr("Replace"), shortcut("Ctrl+H"))))
                     .on_click(Self::listener(cx, move |edit, _, w, cx| {
                         edit.open_prompt(if replacing { Mode::Find } else { Mode::Replace }, w, cx)
                     })),
@@ -324,7 +324,7 @@ impl Edit {
             }
             key if mods == Modifiers::alt()
                 && prompt.is_some_and(|p| p.mode != Mode::Line)
-                && !e.prefer_character_input =>
+                && !crate::platform::input::types_character(e, cx) =>
             {
                 let kind = match key {
                     "c" => Toggle::Case,

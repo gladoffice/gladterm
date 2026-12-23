@@ -179,7 +179,11 @@ impl Indexes {
                 .id("index-folder")
                 .child(heading("Folder path"))
                 .child(action("Add folder…", "o", "Alt+O"))
-                .child(action("Paste path", "paste", "Ctrl+V")),
+                .child(action(
+                    "Paste path",
+                    "paste",
+                    crate::i18n::shortcut("Ctrl+V"),
+                )),
         );
         if let Some(path) = self.selected.as_ref() {
             let text = path.display().to_string();

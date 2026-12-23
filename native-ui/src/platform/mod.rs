@@ -2,6 +2,9 @@
 //! system calls here. The caller owns focus, user intent and protocol state.
 #![allow(unsafe_code)]
 
+pub mod archive;
+#[cfg_attr(target_os = "macos", path = "disks/macos.rs")]
+pub mod disks;
 pub mod files;
 pub mod fonts;
 pub mod input;

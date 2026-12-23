@@ -70,7 +70,7 @@ pub(super) trait Host: Sized + 'static {
             w.prevent_default();
             cx.stop_propagation();
             if let Some(menu) = host.input() {
-                if let Some(command) = menu.actions.key(e, cx) {
+                if let Some(command) = menu.actions.key(e) {
                     host.apply(command, w, cx);
                 } else {
                     cx.notify();

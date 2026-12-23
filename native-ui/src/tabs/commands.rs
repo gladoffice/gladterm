@@ -8,7 +8,7 @@ impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
-        if !m.secondary(cx) && !m.shift && !m.alt {
+        if !m.control && !m.platform && !m.shift && !m.alt {
             return None;
         }
         let owner = self.tabs.upgrade()?;

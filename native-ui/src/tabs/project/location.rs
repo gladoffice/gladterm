@@ -247,7 +247,7 @@ impl Tabs {
             return false;
         };
         if let Some(menu) = &mut p.location.menu {
-            if let Some(command) = menu.actions.key(e, cx) {
+            if let Some(command) = menu.actions.key(e) {
                 self.choose_location(command, w, cx);
             } else {
                 cx.notify();

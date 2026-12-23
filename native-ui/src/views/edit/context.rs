@@ -136,11 +136,11 @@ impl Views {
             let draft = code.read(cx);
             if !draft.focus.is_focused(w)
                 || draft.canceling_composition()
-                || event.prefer_character_input
+                || crate::platform::input::types_character(event, cx)
             {
                 return false;
             }
-            let command = if matches_shortcut(event, COPY_LOCATION, cx) {
+            let command = if matches_shortcut(event, COPY_LOCATION) {
                 if edit.document.original.borrow().page.is_some() {
                     w.prevent_default();
                     cx.stop_propagation();
@@ -148,13 +148,13 @@ impl Views {
                 }
                 let (first, last) = draft.caret_line_reference();
                 Command::Location(first, last)
-            } else if matches_shortcut(event, Related::SHORTCUT, cx) {
+            } else if matches_shortcut(event, Related::SHORTCUT) {
                 Command::Related
-            } else if matches_shortcut(event, NEXT, cx) {
+            } else if matches_shortcut(event, NEXT) {
                 Command::Occurrence { all: false }
-            } else if matches_shortcut(event, ALL, cx) {
+            } else if matches_shortcut(event, ALL) {
                 Command::Occurrence { all: true }
-            } else if matches_shortcut(event, WRAP, cx) {
+            } else if matches_shortcut(event, WRAP) {
                 Command::Wrap
             } else {
                 return false;
@@ -168,7 +168,7 @@ impl Views {
         };
         cx.stop_propagation();
         w.prevent_default();
-        if let Some(command) = menu.key(event, cx) {
+        if let Some(command) = menu.key(event) {
             self.edit_command(command, w, cx);
         } else {
             cx.notify();

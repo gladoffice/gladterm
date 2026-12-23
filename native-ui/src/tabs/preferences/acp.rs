@@ -300,12 +300,12 @@ impl Form {
             .child(div().flex_1())
             .child(
                 button(cx, ui, tr("Check adapter"))
-                    .tooltip(tip("ACP · initialize    Ctrl+Enter"))
+                    .tooltip(tip(crate::i18n::shortcut("ACP · initialize    Ctrl+Enter")))
                     .on_click(cx.listener(|t, _, _, cx| t.check_acp(cx))),
             )
             .child(
                 button(cx, ui, tr("Save"))
-                    .tooltip(tip("Ctrl+S"))
+                    .tooltip(tip(crate::i18n::shortcut("Ctrl+S")))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
                     .hover(|s| s.bg(rgb(ui.accent_hover)))

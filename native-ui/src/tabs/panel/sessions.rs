@@ -571,7 +571,10 @@ impl Tabs {
         let Some(Sessions { picker, list, .. }) = &mut self.sessions.view else {
             return;
         };
-        if !w.is_window_active() || e.prefer_character_input || picker.composing(cx) {
+        if !w.is_window_active()
+            || crate::platform::input::types_character(e, cx)
+            || picker.composing(cx)
+        {
             return;
         }
         let key = e.keystroke.key.as_str();

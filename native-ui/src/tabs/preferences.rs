@@ -17,7 +17,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     fonts::Cjk,
     grid::Metrics,
-    i18n::{Language, msg, set_language, tr},
+    i18n::{Language, msg, set_language, shortcut, tr},
     theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
     update::Updates,
 };
@@ -999,7 +999,10 @@ impl SettingsWindow {
     ) {
         let acp = self.page == Page::Acp && !self.filtering(cx);
         let p = &mut self.editor;
-        if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
+        if !w.is_window_active()
+            || crate::platform::input::types_character(e, cx)
+            || p.composing(cx)
+        {
             return;
         }
         let key = e.keystroke.key.as_str();
@@ -1999,7 +2002,7 @@ impl Editor {
         let reset =
             button(cx, ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
         let save = button(cx, ui, tr("Save"))
-            .tooltip(tip("Ctrl+S"))
+            .tooltip(tip(shortcut("Ctrl+S")))
             .bg(rgb(ui.accent))
             .text_color(rgb(ui.on_accent))
             .hover(|s| s.bg(rgb(ui.accent_hover)));

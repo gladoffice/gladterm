@@ -15,7 +15,7 @@ use super::{
     toolbar,
 };
 use crate::{
-    i18n::tr,
+    i18n::{shortcut, tr},
     platform::window::TitleDrag,
     theme::{Preferences, Theme},
 };
@@ -136,11 +136,33 @@ impl Tabs {
                     let _ = main.update(cx, |tabs, w, cx| {
                         if tabs.should_close(w, cx) {
                             w.remove_window();
+                        } else {
+                            // The Dock can ask while another application is active.
+                            w.activate_window();
                         }
                     });
                 }
             }
         });
+    }
+
+    /// Quit now if no window is left. A logout asks nothing unless work would
+    /// be lost, and keeps the layout.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn may_quit(cx: &mut App, session_ends: bool) -> bool {
+        let windows = cx.windows();
+        let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
+        if windows.all(|main| {
+            let ready = main.update(cx, |tabs, w, cx| {
+                session_ends && !tabs.has_unsaved(cx) && tabs.save_before_close(w, cx)
+            });
+            ready.unwrap_or(false)
+        }) {
+            return true;
+        }
+        cx.activate(true);
+        Self::quit(cx);
+        false
     }
 
     pub(crate) fn desktop_closed(cx: &mut App, id: gpui::WindowId) {
@@ -341,6 +363,7 @@ impl SettingsWindow {
         let k = &e.keystroke;
         if k.modifiers == (Modifiers::alt() | Modifiers::shift())
             && k.key == "r"
+            && !crate::platform::input::types_character(e, cx)
             && self.shortcuts.can_navigate(cx)
         {
             if !e.is_held {
@@ -577,7 +600,7 @@ impl Render for SettingsWindow {
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .when(filtering, |d| d.child(count.to_string()))
                     .tooltip(toolbar::tip(match i {
-                        0..=9 => format!("{label}    Ctrl+{}", (i + 1) % 10),
+                        0..=9 => format!("{label}    {}{}", shortcut("Ctrl+"), (i + 1) % 10),
                         _ => label.to_owned(),
                     }))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

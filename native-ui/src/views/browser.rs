@@ -309,7 +309,7 @@ impl Views {
         let Some(menu) = &mut self.menu else {
             return false;
         };
-        if let Some(action) = menu.actions.key(e, cx) {
+        if let Some(action) = menu.actions.key(e) {
             self.menu_command(action, w, cx);
         } else {
             cx.notify();
@@ -342,7 +342,7 @@ impl Views {
         let key = e.keystroke.key.as_str();
         let plain = e.keystroke.modifiers == Modifiers::default();
         let shift = e.keystroke.modifiers == Modifiers::shift();
-        if matches_shortcut(e, "Ctrl+A", cx) {
+        if matches_shortcut(e, "Ctrl+A") {
             if !e.is_held {
                 self.select_all_rows(cx);
             }
@@ -393,7 +393,7 @@ impl Views {
         let Some((_, _, action)) = groups(&entries)
             .iter()
             .flat_map(|group| group.iter())
-            .find(|(_, key, _)| matches_shortcut(e, key, cx))
+            .find(|(_, key, _)| matches_shortcut(e, key))
         else {
             return false;
         };

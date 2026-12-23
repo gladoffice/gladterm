@@ -123,7 +123,7 @@ impl Editor {
             )
             .child(
                 button(cx, ui, tr("Save"))
-                    .tooltip(tip("Ctrl+S"))
+                    .tooltip(tip(crate::i18n::shortcut("Ctrl+S")))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
                     .on_click(cx.listener(|s, _, w, cx| s.save_source(w, cx))),

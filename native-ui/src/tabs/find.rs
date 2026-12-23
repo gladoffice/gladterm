@@ -1012,7 +1012,7 @@ impl Tabs {
             || f.input.read(cx).composing()
             || (!f.chat && !f.sources.is_empty() && f.scope_key(event, cx))
             || f.picker.is_some()
-            || event.prefer_character_input
+            || crate::platform::input::types_character(event, cx)
         {
             return;
         }

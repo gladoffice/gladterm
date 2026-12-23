@@ -10,7 +10,6 @@ use gpui::{App, Context, Div, Stateful, Task, div, prelude::*, rgb};
 use std::{
     collections::HashSet,
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -221,13 +220,7 @@ impl Change {
         let root = Path::new("/");
         let written = files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
             let meta = source.symlink_metadata()?;
-            if meta.ino() != item.inode
-                || !(if item.is_dir {
-                    meta.is_dir()
-                } else {
-                    meta.is_file()
-                })
-            {
+            if !item.identifies(&meta) {
                 return Err(io::Error::other(tr(
                     "This item changed. Refresh Files and select it again.",
                 )));
@@ -522,7 +515,10 @@ impl Views {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
 
     fn entry(path: &Path) -> Entry {
         let metadata = path.symlink_metadata().unwrap();
@@ -531,6 +527,7 @@ mod tests {
             inode: metadata.ino(),
             path: path.into(),
             is_dir: metadata.is_dir(),
+            link: false,
         }
     }
 
@@ -599,6 +596,7 @@ mod tests {
             inode: path.metadata().unwrap().ino(),
             path: path.clone(),
             is_dir: false,
+            link: false,
         };
         let folder = dir.path().join("to");
         fs::create_dir(&folder).unwrap();

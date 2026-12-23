@@ -209,6 +209,9 @@ impl Tabs {
             }
             if let Some(saved) = saved {
                 view.editor_target = saved.editor;
+                if let Some(look) = saved.look {
+                    view.look = look;
+                }
                 if kind == Kind::Editor
                     && let Some(path) = saved.file
                 {

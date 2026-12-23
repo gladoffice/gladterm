@@ -1,9 +1,13 @@
 //! Multi-selection follows displayed tree order. Only explicit commands expand
 //! a selection into operations, so changing a selection never opens its files.
-use super::{Entry, UiColors, Views, msg, status_bar, tip, tr};
+use super::{Entry, Mode, UiColors, Views, msg, status_bar, tip, tr};
 use crate::platform::process::{self, CancelOnDrop};
 use gpui::{Context, Div, Task, div, prelude::*};
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 pub(super) type Batch = Arc<[Entry]>;
 
@@ -93,14 +97,23 @@ impl Views {
         let visible = self
             .tree
             .iter()
-            .map(|(_, item)| item)
+            .map(|(_, item)| item.as_ref())
             .filter(|item| self.multi.contains(item));
-        if !visible.map(|item| (&item.path, item.inode)).eq(self
+        // Another order keeps the selection. A missing entry ends it.
+        let rows: Vec<_> = visible.cloned().collect();
+        let old: HashMap<_, _> = self
             .multi
             .rows
             .iter()
-            .map(|item| (&item.path, item.inode)))
+            .map(|item| (&item.path, item.inode))
+            .collect();
+        if rows.len() == old.len()
+            && rows
+                .iter()
+                .all(|item| old.get(&item.path) == Some(&item.inode))
         {
+            self.multi.rows = rows.into();
+        } else {
             self.multi.clear();
         }
     }
@@ -226,7 +239,16 @@ impl Views {
             }
         } else {
             self.multi.clear();
-            if !item.is_dir && event.click_count() == 2 {
+            let twice = event.click_count() == 2;
+            if item.is_dir && self.look.mode == Mode::Icons {
+                self.selection = Some(item.path.clone());
+                cx.notify();
+                if twice {
+                    self.navigate(item.path.clone(), cx);
+                }
+            } else if item.link {
+                self.open_link(item.path.clone(), twice, cx);
+            } else if !item.is_dir && twice {
                 self.request_file(item.path.clone(), true, None, cx);
             } else {
                 self.choose(item.clone(), cx);

@@ -1,5 +1,6 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
 use super::dropdown::Place;
+use super::look::Column;
 use super::multi::Batch;
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
@@ -31,6 +32,13 @@ pub(super) enum Action {
     Trash,
     Store(Transfer),
     Paste,
+    Mode(Mode),
+    Sort(Column),
+    Descending(bool),
+    FoldersFirst,
+    Hidden,
+    Column(Column),
+    DefaultColumns,
 }
 
 type Binding = (&'static str, &'static str, Action);
@@ -349,6 +357,16 @@ impl Views {
             }
             return true;
         }
+        if matches_shortcut(e, "Ctrl+H", cx) {
+            if !e.is_held {
+                self.toggle_hidden(cx);
+            }
+            return true;
+        }
+        if e.keystroke.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
+            self.step(key, cx);
+            return true;
+        }
         if plain && key == "escape" && self.multi.active() {
             self.multi.clear();
             cx.notify();
@@ -357,7 +375,16 @@ impl Views {
         if plain
             && !matches!(
                 key,
-                "up" | "down" | "home" | "end" | "enter" | "f2" | "delete"
+                "up" | "down"
+                    | "left"
+                    | "right"
+                    | "home"
+                    | "end"
+                    | "pageup"
+                    | "pagedown"
+                    | "enter"
+                    | "f2"
+                    | "delete"
             )
         {
             return false;
@@ -367,14 +394,7 @@ impl Views {
             .iter()
             .position(|(_, item)| Some(&item.path) == self.selection.as_ref());
         if (plain || shift) && !self.tree.is_empty() {
-            let last = self.tree.len() - 1;
-            let index = match key {
-                "up" => Some(selected.map_or(last, |i| i.saturating_sub(1))),
-                "down" => Some(selected.map_or(0, |i| (i + 1).min(last))),
-                "home" => Some(0),
-                "end" => Some(last),
-                _ => None,
-            };
+            let index = self.step_to(key, selected);
             if let Some(index) = index {
                 if shift {
                     self.extend_selection(index, true, false, cx);
@@ -382,11 +402,16 @@ impl Views {
                     self.multi.clear();
                     self.selection = Some(self.tree[index].1.path.clone());
                 }
-                self.tree_scroll
-                    .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                self.scroll_to(index, gpui::ScrollStrategy::Nearest);
                 cx.notify();
                 return true;
             }
+        }
+        if plain && matches!(key, "left" | "right") {
+            if let Some(i) = selected {
+                self.fold(i, key == "right", cx);
+            }
+            return true;
         }
         let entries = selected
             .map(|i| self.multi.batch(&self.tree[i].1))
@@ -440,6 +465,25 @@ impl Views {
                 cx,
             ),
             (Action::Collapse, _) => self.collapse_folders(cx),
+            (Action::Mode(mode), _) => self.set_mode(mode, cx),
+            (Action::Sort(column), _) => self.change_look(
+                |look| {
+                    look.descending &= look.sort == column;
+                    look.sort = column;
+                },
+                cx,
+            ),
+            (Action::Descending(descending), _) => {
+                self.change_look(|look| look.descending = descending, cx)
+            }
+            (Action::FoldersFirst, _) => {
+                self.change_look(|look| look.folders_first = !look.folders_first, cx)
+            }
+            (Action::Hidden, _) => self.toggle_hidden(cx),
+            (Action::Column(column), _) => self.change_look(|look| look.toggle(column), cx),
+            (Action::DefaultColumns, _) => {
+                self.change_look(|look| look.columns = Look::columns(), cx)
+            }
             (Action::Default(path), _) => self.open_external(path, cx),
             (Action::Show(path), _) => cx.emit(ShowInFiles(path)),
             (Action::Containing(path), _) => self.open_containing(path, cx),
@@ -482,6 +526,8 @@ impl Views {
             (Action::Open, Some(item)) => {
                 if item.is_dir {
                     self.navigate(item.path, cx)
+                } else if item.link {
+                    self.open_link(item.path, false, cx)
                 } else {
                     self.open_file(item.path, cx)
                 }
@@ -494,6 +540,41 @@ impl Views {
                 self.open_external(path, cx);
             }
         }
+    }
+
+    /// Follow a link where it leads. Opening its target must not change the root.
+    pub(super) fn open_link(&mut self, link: PathBuf, pinned: bool, cx: &mut Context<Self>) {
+        self.selection = Some(link.clone());
+        self.multi.clear();
+        let job = cx.background_spawn(async move {
+            let target = link
+                .canonicalize()
+                .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
+            let is_dir = target.is_dir();
+            Ok::<_, String>((target, is_dir))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                match result {
+                    Ok((path, true)) => v.navigate(path, cx),
+                    Ok((path, false)) => {
+                        let inside = path.starts_with(&v.root);
+                        let root = path.parent().filter(|_| !inside).unwrap_or(&v.root);
+                        cx.emit(OpenFile {
+                            root: root.to_owned(),
+                            path,
+                            pinned,
+                            location: None,
+                        });
+                    }
+                    Err(error) => v.notice = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(super) fn open_external(&self, path: PathBuf, cx: &Context<Self>) {
@@ -645,6 +726,7 @@ impl Views {
                         }),
                     ),
             )
+            .child(self.look_button(ui, cx))
             .child(
                 div()
                     .id("files-editor")

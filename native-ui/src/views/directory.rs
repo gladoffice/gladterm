@@ -1,10 +1,14 @@
 //! An expanded folder keeps its rows during refresh. Collapsing it cancels
 //! its listing, and hiding Files releases the entire watch group.
+mod arrange;
 mod status;
+pub(super) use arrange::{Contents, Counts, fact_time};
 pub(super) use status::Status;
 
 use super::{
-    Entry, Views, data, display_path, editor_views, files_views, msg, process,
+    Entry, Views, data, display_path, editor_views, files_views,
+    look::Mode,
+    msg, process,
     transfer::{Clip, Relocation},
 };
 use crate::platform::files::watch;
@@ -17,7 +21,7 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Listing {
-    pub entries: Vec<Arc<Entry>>,
+    pub contents: Contents,
     pub message: Option<String>,
     task: Option<Task<()>>,
     dirty: bool,
@@ -40,6 +44,8 @@ impl Views {
         self.monitor = None;
         self.file_status = Status::default();
         self.dirs.clear();
+        self.counts = Counts::default();
+        self.sorting = None;
         self.multi.clear();
         self.tree.clear();
         self.selected_info = None;
@@ -102,14 +108,12 @@ impl Views {
         };
         // A listing already in flight might still return the old inode.
         dir.dirty |= dir.task.is_some();
-        let i = dir
-            .entries
-            .partition_point(|entry| entry.is_dir || entry.path.as_path() < path);
-        if let Some(item) = dir
-            .entries
-            .get_mut(i)
-            .filter(|entry| entry.path == path && entry.inode == old_inode)
+        if let Some(i) = dir
+            .contents
+            .position(path)
+            .filter(|&i| dir.contents.entries[i].inode == old_inode)
         {
+            let item = &mut Arc::make_mut(&mut dir.contents.entries)[i];
             let old = item.clone();
             let entry = Arc::make_mut(item);
             entry.inode = inode;
@@ -234,6 +238,7 @@ impl Views {
             self.broadcast_moves(&moved, cx);
         }
         if !changes.metadata.is_empty() {
+            self.refresh_stats(&changes.metadata, cx);
             if let Some(path) = &self.selection
                 && changes.metadata.contains(path)
             {
@@ -283,22 +288,23 @@ impl Views {
         let target = path.clone();
         let cancel = process::CancelOnDrop::default();
         let flag = cancel.flag();
-        let (send, recv) = async_channel::bounded(1);
+        let (send, recv) = async_channel::bounded(2);
+        let plan = self.look.clone();
         let job = cx.background_spawn(async move {
             process::cancelable(flag, || {
-                data::list_directory(&target, |rows| {
+                Contents::load(&target, &plan, |partial| {
                     if preview {
-                        let _ = send.try_send(rows.to_vec());
+                        let _ = send.try_send(partial);
                     }
                 })
             })
         });
         listing.task = Some(cx.spawn(async move |this, cx| {
             let _cancel = cancel;
-            if let Ok(rows) = recv.recv().await {
+            while let Ok(partial) = recv.recv().await {
                 let _ = this.update(cx, |views, cx| {
                     if let Some(dir) = views.dirs.get_mut(&path) {
-                        dir.entries = rows;
+                        dir.contents = partial;
                         views.rebuild_tree();
                         cx.notify();
                     }
@@ -312,26 +318,25 @@ impl Views {
                 dir.task = None;
                 let rescan = std::mem::take(&mut dir.dirty);
                 dir.complete = true;
+                let mut counts = Vec::new();
                 match result {
-                    Ok(rows) => {
-                        dir.entries = rows;
+                    Ok((contents, items)) => {
+                        dir.contents = contents;
+                        counts = items;
                         dir.message = None;
                     }
                     Err(error) => {
-                        dir.entries.clear();
+                        dir.contents = Contents::default();
                         dir.message = Some(error);
                     }
                 }
-                let subdirs = dir.entries.partition_point(|entry| entry.is_dir);
+                views.counts.outdate(&path);
+                views.counts.extend(counts);
                 let missing: Vec<_> = views
                     .dirs
                     .keys()
                     .filter(|child| child.parent() == Some(&path))
-                    .filter(|child| {
-                        views.dirs[&path].entries[..subdirs]
-                            .binary_search_by(|entry| entry.path.cmp(*child))
-                            .is_err()
-                    })
+                    .filter(|child| !views.dirs[&path].contents.has_folder(child))
                     .cloned()
                     .collect();
                 if !missing.is_empty() {
@@ -347,13 +352,14 @@ impl Views {
                     && let Some(index) =
                         views.tree.iter().position(|(_, row)| &row.path == selected)
                 {
-                    views
-                        .tree_scroll
-                        .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                    views.scroll_to(index, gpui::ScrollStrategy::Nearest);
                 }
                 if rescan {
                     views.scan(path, cx);
                 }
+                // The order may have changed during the scan, or depend on more
+                // than the folder itself.
+                views.arrange_folders(cx);
                 views.finish_reveal();
                 cx.notify();
             });
@@ -370,8 +376,7 @@ impl Views {
             return;
         };
         if let Some(index) = self.tree.iter().position(|(_, row)| &row.path == path) {
-            self.tree_scroll
-                .scroll_to_item(index, gpui::ScrollStrategy::Center);
+            self.scroll_to(index, gpui::ScrollStrategy::Center);
             self.revealing = false;
         } else if path
             .ancestors()
@@ -393,31 +398,37 @@ impl Views {
             dirs: &HashMap<PathBuf, Listing>,
             path: &Path,
             depth: usize,
+            nested: bool,
             rows: &mut Vec<(usize, Arc<Entry>)>,
         ) {
             if let Some(dir) = dirs.get(path) {
-                for entry in &dir.entries {
+                for entry in dir.contents.shown() {
                     rows.push((depth, entry.clone()));
-                    if entry.is_dir {
-                        append(dirs, &entry.path, depth + 1, rows);
+                    if entry.is_dir && nested {
+                        append(dirs, &entry.path, depth + 1, nested, rows);
                     }
                 }
             }
         }
         // Keep a visible selection at the same height when rows before it move.
+        let lanes = self.lanes();
         let scroll = self.tree_scroll.0.borrow();
         let base = &scroll.base_handle;
         let offset = base.offset();
         let anchor = self.selection.as_ref().and_then(|path| {
-            let height = scroll.last_item_size?.item.height;
-            let previous = self.tree.iter().position(|(_, e)| &e.path == path)?;
+            // At the top, new first rows should come into view instead.
+            let size = scroll.last_item_size.filter(|_| offset.y < gpui::px(0.))?;
+            let previous = self.tree.iter().position(|(_, e)| &e.path == path)? / lanes;
+            let height = size.contents.height / self.lines.max(1) as f32;
             let y = offset.y + height * previous as f32;
             (y >= gpui::px(0.) && y < base.bounds().size.height).then_some((path, height, previous))
         });
         self.tree.clear();
-        append(&self.dirs, &self.root, 0, &mut self.tree);
+        let nested = self.look.mode != Mode::Icons;
+        append(&self.dirs, &self.root, 0, nested, &mut self.tree);
         if let Some((path, height, previous)) = anchor
             && let Some(index) = self.tree.iter().position(|(_, e)| &e.path == path)
+            && let index = index / lanes
             && index != previous
         {
             base.set_offset(gpui::point(

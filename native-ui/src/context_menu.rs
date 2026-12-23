@@ -6,10 +6,11 @@ use crate::{
     theme::{Color, Theme},
 };
 use gpui::{
-    App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
+    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored,
-    deferred, div, prelude::*, px, rgb,
+    deferred, div, point, prelude::*, px, rgb,
 };
+use std::{cell::Cell, rc::Rc};
 
 pub fn popup(cx: &App) -> Div {
     let ui = Theme::get(cx).ui();
@@ -118,12 +119,16 @@ pub(crate) struct Actions<C> {
     cursor: Option<usize>,
     scroll: ScrollHandle,
     pub width: f32,
+    /// The row with an open submenu, and the last position of the pointer.
+    open: Rc<Cell<Option<usize>>>,
+    pointer: Rc<Cell<Point<Pixels>>>,
 }
 
 pub(crate) struct Item<C> {
     label: SharedString,
     shortcut: SharedString,
     command: Option<C>,
+    submenu: Option<Box<Actions<C>>>,
     pub divider: bool,
     pub checked: bool,
     pub danger: bool,
@@ -166,6 +171,54 @@ impl RenderOnce for Panel {
             .track_scroll(&self.scroll)
             .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
+}
+
+/// Place a submenu beside its row. Without room on either side it goes below,
+/// so the row and its chevron stay visible.
+#[derive(IntoElement)]
+pub(crate) struct Flyout {
+    pub panel: Panel,
+    pub parent: ScrollHandle,
+    pub row: usize,
+}
+
+impl RenderOnce for Flyout {
+    fn render(self, w: &mut Window, _: &mut App) -> impl IntoElement {
+        let menu = self.parent.bounds();
+        let row = self.parent.bounds_for_item(self.row).unwrap_or(menu);
+        let row = row + point(px(0.), self.parent.offset().y);
+        let width = self.panel.width;
+        let right = menu.right() + MENU_MARGIN;
+        let left = menu.left() - MENU_MARGIN - width;
+        let at = if right + width + MENU_MARGIN <= w.viewport_size().width {
+            point(right, row.top() - px(4.))
+        } else if left >= MENU_MARGIN {
+            point(left, row.top() - px(4.))
+        } else {
+            point(menu.left() + px(24.), row.bottom() + px(2.))
+        };
+        anchored()
+            .position(at)
+            .snap_to_window_with_margin(MENU_MARGIN)
+            .child(self.panel)
+    }
+}
+
+/// Is the pointer on its way to a submenu? It may cross other rows diagonally.
+pub(crate) fn heading_to(menu: Bounds<Pixels>, from: Point<Pixels>, to: Point<Pixels>) -> bool {
+    let edge = if from.x < menu.left() {
+        menu.left()
+    } else if from.x > menu.right() {
+        menu.right()
+    } else {
+        return false;
+    };
+    let progress = (to.x - from.x) / (edge - from.x);
+    if progress < 0.02 {
+        return false;
+    }
+    let arrival = from.y + (to.y - from.y) / progress;
+    arrival >= menu.top() - px(24.) && arrival <= menu.bottom() + px(24.)
 }
 
 impl Client {
@@ -277,6 +330,8 @@ impl<C: Clone + 'static> Actions<C> {
             cursor: None,
             scroll: ScrollHandle::new(),
             width: 250.,
+            open: Rc::default(),
+            pointer: Rc::default(),
         };
         menu.group(items);
         menu
@@ -299,6 +354,28 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.last_mut().unwrap()
     }
 
+    /// Submenus open one level deep.
+    pub(crate) fn submenu(
+        &mut self,
+        label: impl Into<SharedString>,
+        rows: Actions<C>,
+    ) -> &mut Item<C> {
+        let item = self.push(label, "", None);
+        item.submenu = Some(Box::new(rows));
+        item
+    }
+
+    fn opened(&self) -> Option<(usize, &Self)> {
+        let i = self.open.get()?;
+        Some((i, self.items.get(i)?.submenu.as_deref()?))
+    }
+
+    /// The submenu lies outside the panel but belongs to it.
+    pub(crate) fn in_submenu(&self, at: Point<Pixels>) -> bool {
+        self.opened()
+            .is_some_and(|(_, menu)| menu.scroll.bounds().contains(&at))
+    }
+
     pub(crate) fn group(&mut self, items: impl IntoIterator<Item = Entry<C>>) {
         let mut divider = !self.items.is_empty();
         for (label, key, command) in items {
@@ -314,6 +391,25 @@ impl<C: Clone + 'static> Actions<C> {
             return None;
         }
         let plain = e.keystroke.modifiers == gpui::Modifiers::default();
+        if let Some(i) = self.open.get()
+            && let Some(menu) = &mut self.items[i].submenu
+            && menu.cursor.is_some()
+        {
+            if plain && matches!(key, "left" | "escape") {
+                self.open.set(None);
+                return None;
+            }
+            return menu.key(e, cx);
+        }
+        if plain
+            && matches!(key, "enter" | "right")
+            && let Some(i) = self.cursor
+            && let Some(menu) = &mut self.items[i].submenu
+        {
+            menu.cursor = step(&menu.items, None, "home");
+            self.open.set(Some(i));
+            return None;
+        }
         if plain
             && key == "enter"
             && let Some(i) = self.cursor
@@ -333,6 +429,7 @@ impl<C: Clone + 'static> Actions<C> {
         match key {
             "escape" => return Some(None),
             "up" | "down" | "home" | "end" => {
+                self.open.set(None);
                 self.cursor = step(&self.items, self.cursor, key);
                 if let Some(i) = self.cursor {
                     self.scroll.scroll_to_item(i);
@@ -348,9 +445,17 @@ impl<C: Clone + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
+        let submenu = self.opened().map(|(_, menu)| menu.scroll.clone());
         let panel = self
             .panel("edit-menu", false, cx, apply)
-            .on_mouse_down_out(cx.listener(move |v, _, w, cx| apply(v, None, w, cx)));
+            .on_mouse_down_out(cx.listener(move |v, e: &MouseDownEvent, w, cx| {
+                if !submenu
+                    .as_ref()
+                    .is_some_and(|menu| menu.bounds().contains(&e.position))
+                {
+                    apply(v, None, w, cx);
+                }
+            }));
         div().absolute().child(
             deferred(
                 anchored()
@@ -374,6 +479,7 @@ impl<C: Clone + 'static> Actions<C> {
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> Stateful<Div> {
         self.panel("toolbar-menu", true, cx, apply)
+            .track_scroll(&self.scroll)
     }
 
     fn panel<T: 'static>(
@@ -385,6 +491,8 @@ impl<C: Clone + 'static> Actions<C> {
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let mut panel = popup(cx).id(id).role(Role::Menu).occlude();
+        let opened = self.opened();
+        let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
             let shortcut = match item.shortcut.as_ref() {
                 "Delete" => tr("DELETE"),
@@ -394,8 +502,8 @@ impl<C: Clone + 'static> Actions<C> {
             let row = menu_row(
                 item.label.clone(),
                 shortcut.to_owned().into(),
-                self.cursor == Some(i),
-                item.command.is_some(),
+                self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
+                item.command.is_some() || item.submenu.is_some(),
                 wrap,
                 None,
                 cx,
@@ -407,7 +515,35 @@ impl<C: Clone + 'static> Actions<C> {
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
             .when_some(item.command.clone(), |s, action| {
                 s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action.clone()), w, cx)))
+            })
+            .when(item.submenu.is_some(), |s| {
+                let open = self.open.clone();
+                s.child(crate::icon!("chevron-right", 14.).ml_2())
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        open.set(Some(i));
+                        cx.notify();
+                    }))
+            })
+            .when(self.items.iter().any(|item| item.submenu.is_some()), |s| {
+                let next = item.submenu.is_some().then_some(i);
+                let open = self.open.clone();
+                let pointer = self.pointer.clone();
+                let bounds = bounds.clone();
+                s.on_mouse_move(cx.listener(move |_, e: &gpui::MouseMoveEvent, _, cx| {
+                    let last = pointer.replace(e.position);
+                    let on_its_way = bounds
+                        .as_ref()
+                        .is_some_and(|menu| heading_to(menu.bounds(), last, e.position));
+                    if open.get() != next && !on_its_way {
+                        open.set(next);
+                        cx.notify();
+                    }
+                }))
             });
+            let flyout = item
+                .submenu
+                .as_ref()
+                .filter(|_| opened.is_some_and(|(row, _)| row == i));
             // The divider belongs to the following row, so keyboard and scroll
             // indexes always refer to commands, never to the separators.
             panel = panel.child(
@@ -416,7 +552,19 @@ impl<C: Clone + 'static> Actions<C> {
                     .when(item.divider, |s| {
                         s.child(div().h(px(1.)).my(px(4.)).mx_2().bg(rgb(ui.border)))
                     })
-                    .child(row),
+                    .child(row)
+                    .children(flyout.map(|menu| {
+                        deferred(Flyout {
+                            panel: Panel {
+                                panel: menu.panel("submenu", false, cx, apply),
+                                width: px(menu.width),
+                                scroll: menu.scroll.clone(),
+                            },
+                            parent: self.scroll.clone(),
+                            row: i,
+                        })
+                        .priority(5)
+                    })),
             );
         }
         panel
@@ -433,6 +581,7 @@ impl<C> Item<C> {
             label: label.into(),
             shortcut: shortcut.into(),
             command,
+            submenu: None,
             divider: false,
             checked: false,
             danger: false,
@@ -452,5 +601,5 @@ fn step<C>(items: &[Item<C>], cursor: Option<usize>, key: &str) -> Option<usize>
     };
     (0..n)
         .map(|d| (start + if forward { d } else { n - d }) % n)
-        .find(|&i| items[i].command.is_some())
+        .find(|&i| items[i].command.is_some() || items[i].submenu.is_some())
 }

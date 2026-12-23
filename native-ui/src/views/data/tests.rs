@@ -16,8 +16,9 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     fs::write(&bin, b"\0ABC\xff1234").unwrap();
     symlink(root, root.join("loop")).unwrap();
     let entries = load_dir(root).unwrap();
-    assert_eq!(entries.len(), 2);
+    assert_eq!(entries.len(), 3);
     assert!(entries[0].is_dir);
+    assert!(entries[1].link && !entries[1].is_dir);
     let entry = &load_dir(&entries[0].path).unwrap()[0];
     let code = load_view(root, Some(&entry.path), View::Code).unwrap();
     let bytes = code
@@ -31,7 +32,7 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     assert_eq!(text, "fn 示例() -> u8 { 42 }\r\n\t// 保留缩进\r\n");
     let spans = syntax::spans("示例.rs", text);
     assert!(spans.iter().any(|(r, _)| &text[r.clone()] == "42"));
-    let hex = load_view(root, Some(&entries[1].path), View::Code).unwrap();
+    let hex = load_view(root, Some(&entries[2].path), View::Code).unwrap();
     assert!(hex.binary);
     assert_eq!(hex.source.unwrap().bytes, b"\0ABC\xff1234");
 }

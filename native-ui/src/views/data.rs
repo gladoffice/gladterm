@@ -38,6 +38,8 @@ pub struct Entry {
     pub(super) details: Option<Details>,
     pub path: PathBuf,
     pub is_dir: bool,
+    /// A symbolic link is a leaf, even if it points at a folder.
+    pub link: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,15 +92,21 @@ pub(super) struct Details {
 }
 
 impl Details {
-    fn new(meta: &fs::Metadata) -> Self {
+    pub(super) fn new(meta: &fs::Metadata) -> Self {
         Self {
-            mode: meta.mode() & 0o7777,
+            mode: meta.mode(),
             bytes: meta.is_file().then_some(meta.len()),
         }
     }
 
     pub fn permissions(self) -> String {
-        let mut text = String::from(if self.bytes.is_some() { "-" } else { "d" });
+        // The file type in st_mode.
+        let kind = match self.mode & 0o170000 {
+            0o040000 => "d",
+            0o120000 => "l",
+            _ => "-",
+        };
+        let mut text = String::from(kind);
         for (shift, flag, special) in [(6, 0o4000, 's'), (3, 0o2000, 's'), (0, 0o1000, 't')] {
             let bits = self.mode >> shift;
             text.push(if bits & 4 != 0 { 'r' } else { '-' });
@@ -110,7 +118,7 @@ impl Details {
                 _ => '-',
             });
         }
-        format!("{text}  {:04o}", self.mode)
+        format!("{text}  {:04o}", self.mode & 0o7777)
     }
 
     pub fn size(self) -> Option<String> {
@@ -254,19 +262,36 @@ impl Row {
 impl Entry {
     pub(super) fn fetch_details(&self) -> Option<Details> {
         let meta = self.path.symlink_metadata().ok()?;
-        (self.inode == meta.ino()
+        self.identifies(&meta).then(|| Details::new(&meta))
+    }
+
+    /// Whether the path still leads to the entry that was listed.
+    pub(super) fn identifies(&self, meta: &fs::Metadata) -> bool {
+        self.inode == meta.ino()
             && if self.is_dir {
                 meta.is_dir()
+            } else if self.link {
+                meta.is_symlink()
             } else {
                 meta.is_file()
-            })
-        .then(|| Details::new(&meta))
+            }
     }
 }
 
 #[cfg(test)]
 fn load_dir(path: &Path) -> Result<Vec<Arc<Entry>>, String> {
     list_directory(path, |_| {})
+}
+
+/// Files shows folders, regular files and links, but no pipes or devices.
+pub(super) fn listed(entry: &fs::DirEntry) -> io::Result<Option<fs::FileType>> {
+    if entry.file_name() == ".git" {
+        return Ok(None);
+    }
+    match entry.file_type() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        result => result.map(|ty| (ty.is_file() || ty.is_dir() || ty.is_symlink()).then_some(ty)),
+    }
 }
 
 /// Show a small sorted prefix while a slow listing runs. Only the complete
@@ -285,15 +310,7 @@ pub(super) fn list_directory(
             return Err(error(io::ErrorKind::Interrupted.into()));
         }
         let entry = entry.map_err(error)?;
-        if entry.file_name() == ".git" {
-            continue;
-        }
-        let ty = match entry.file_type() {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            result => result.map_err(error)?,
-        };
-        // Never expand symlink cycles or try to preview a pipe or device.
-        if ty.is_file() || ty.is_dir() {
+        if let Some(ty) = listed(&entry).map_err(error)? {
             // At a directory mount point readdir reports the covered inode.
             // Regular files need no stat until selected.
             let meta = ty.is_dir().then(|| entry.metadata().ok()).flatten();
@@ -302,6 +319,7 @@ pub(super) fn list_directory(
                 inode: meta.map_or_else(|| entry.ino(), |meta| meta.ino()),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
+                link: ty.is_symlink(),
             }));
             if entries.len() == 512 {
                 sort(&mut entries);

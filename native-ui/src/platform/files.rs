@@ -103,6 +103,44 @@ pub fn private_dir(path: &Path) -> bool {
     meta.is_dir() && meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0
 }
 
+/// The name of a user or group. The directory service may be slow or remote.
+fn account<T>(
+    id: u32,
+    lookup: unsafe extern "C" fn(u32, *mut T, *mut libc::c_char, usize, *mut *mut T) -> libc::c_int,
+    name: fn(&T) -> *mut libc::c_char,
+) -> Option<String> {
+    let mut entry = std::mem::MaybeUninit::<T>::uninit();
+    // Large groups list their members here too.
+    let mut buffer = vec![0; 64 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call. A found entry is initialized
+    // and points into the buffer, which outlives the copy of its name.
+    unsafe {
+        lookup(
+            id,
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if found.is_null() {
+            return None;
+        }
+        CStr::from_ptr(name(&*found))
+            .to_str()
+            .ok()
+            .map(String::from)
+    }
+}
+
+pub fn user_name(id: u32) -> Option<String> {
+    account(id, libc::getpwuid_r, |entry: &libc::passwd| entry.pw_name)
+}
+
+pub fn group_name(id: u32) -> Option<String> {
+    account(id, libc::getgrgid_r, |entry: &libc::group| entry.gr_name)
+}
+
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)

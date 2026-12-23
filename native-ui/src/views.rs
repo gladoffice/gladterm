@@ -2,10 +2,13 @@
 mod archive;
 mod browser;
 mod capture;
+mod columns;
 pub(crate) mod data;
 mod directory;
 mod dropdown;
 mod edit;
+mod explorer;
+mod facts;
 mod git;
 mod hex;
 pub(crate) mod icons;
@@ -13,12 +16,18 @@ mod image;
 pub(crate) use image::{fits, swap_channels};
 mod inspection;
 pub(crate) mod instances;
+mod loader;
+mod look;
+pub(crate) use look::{Look, Mode};
 mod markdown;
 pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
 mod navigation;
+mod order;
 mod outline;
+mod stats;
+mod thumbnails;
 mod transfer;
 
 use crate::{
@@ -30,12 +39,14 @@ use crate::{
 use data::{Document, Entry, Row, View};
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FocusHandle, Hsla,
-    ListHorizontalSizingBehavior, MouseButton, Stateful, StyledText, Task, UniformListScrollHandle,
-    div, prelude::*, px, rgb, uniform_list,
+    ListHorizontalSizingBehavior, MouseButton, Pixels, Stateful, StyledText, Task,
+    UniformListScrollHandle, div, prelude::*, px, rgb, uniform_list,
 };
 use std::{
+    cell::Cell,
     collections::HashMap,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 use unicode_width::UnicodeWidthStr;
@@ -159,6 +170,14 @@ pub(crate) struct Views {
     selected_info: Option<directory::Selected>,
     tree: Vec<(usize, Arc<Entry>)>,
     tree_scroll: UniformListScrollHandle,
+    pub(crate) look: Look,
+    counts: directory::Counts,
+    /// The order that a background task is applying.
+    sorting: Option<(look::Order, Task<()>)>,
+    saving: Option<Task<()>>,
+    /// The list as it was last drawn: its width, and its rows or lines of icons.
+    width: Rc<Cell<Pixels>>,
+    lines: usize,
     kind: Kind,
     visible: bool,
     page: Option<Load<Page>>,
@@ -206,6 +225,12 @@ impl Views {
             selected_info: None,
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
+            look: cx.global::<crate::theme::Preferences>().files.clone(),
+            counts: Default::default(),
+            sorting: None,
+            saving: None,
+            width: Default::default(),
+            lines: 0,
             kind,
             visible: false,
             page: None,
@@ -448,149 +473,6 @@ impl Views {
             Kind::Git => self.git_toolbar(ui, cx),
             Kind::Editor => self.editor_bar(ui, cx),
         }
-    }
-
-    fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
-        let (depth, entry) = &self.tree[index];
-        let selected = self.selection.as_ref() == Some(&entry.path) || self.multi.contains(entry);
-        let expanded = self.dirs.contains_key(&entry.path);
-        let mut label = filename(&entry.path);
-        if let Some(dir) = self.dirs.get(&entry.path)
-            && dir.complete
-            && dir.message.is_none()
-            && dir.entries.is_empty()
-        {
-            label.push_str(tr("  (empty)"));
-        }
-        let relative = entry.path.strip_prefix(&self.root).unwrap_or(&entry.path);
-        let item = entry.clone();
-        div()
-            .id(("entry", index))
-            .map(|r| {
-                let items = self.multi.batch(entry);
-                let label = if items.len() > 1 {
-                    msg("{} selected", &[&items.len()])
-                } else {
-                    filename(&entry.path)
-                };
-                crate::tabs::draggable(r, items, label)
-            })
-            .when(entry.is_dir, |r| {
-                Self::drop_folder(r, entry.path.clone(), ui, cx)
-            })
-            .when(
-                transfer::Clip::get(cx).is_some_and(|clip| clip.is_cut(entry)),
-                |r| r.opacity(0.55),
-            )
-            .when(label.width() + depth * 2 > 18, |row| {
-                row.tooltip(tip(display_path(relative)))
-            })
-            .h(crate::theme::pane_text(cx).max(px(17.)) + px(4.))
-            .w_full()
-            .flex()
-            .items_center()
-            .pl(px(10. + *depth as f32 * 14.))
-            .pr_2()
-            .cursor_pointer()
-            .hover(move |s| s.bg(rgb(ui.hover)))
-            .when(selected, |s| {
-                s.bg(rgb(ui.selected)).text_color(rgb(ui.link)).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .w(px(2.))
-                        .h_full()
-                        .bg(rgb(ui.accent)),
-                )
-            })
-            .child(
-                div()
-                    .w(px(16.))
-                    .flex_none()
-                    .when(entry.is_dir, |d| d.child(chevron(expanded, ui.muted))),
-            )
-            .child(div().mr(px(6.)).flex_none().child(icons::entry(
-                &entry.path,
-                entry.is_dir,
-                expanded,
-                Color(ui.panel).is_light(),
-                cx,
-            )))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener({
-                    let item = item.clone();
-                    move |v, e: &gpui::MouseDownEvent, w, cx| {
-                        w.prevent_default();
-                        cx.stop_propagation();
-                        v.entry_menu(Some(item.as_ref().clone()), e.position, cx);
-                    }
-                }),
-            )
-            .child(div().min_w_0().flex_1().truncate().child(label))
-            .children(self.file_status.badge(&entry.path, ui))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
-    }
-
-    fn files(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Div {
-        let mut pane = div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .on_mouse_down(MouseButton::Right, cx.listener(Self::root_menu));
-        if let Some(text) = &self.notice {
-            pane = pane.child(note(ui, text));
-        }
-        pane = pane.children(self.transfer_status(ui, cx));
-        if self.tree.is_empty() {
-            let text = match self.dirs.get(&self.root) {
-                Some(dir) if dir.complete => dir
-                    .message
-                    .as_deref()
-                    .unwrap_or_else(|| tr("This folder is empty.")),
-                _ => tr("Opening folder…"),
-            };
-            return pane.child(note(ui, text));
-        }
-        pane = pane.child(
-            uniform_list(
-                "tree",
-                self.tree.len(),
-                cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                    range.map(|index| views.tree_row(index, ui, cx)).collect()
-                }),
-            )
-            .track_scroll(&self.tree_scroll)
-            .flex_1()
-            .min_h_0(),
-        );
-        pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
-        if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
-            pane = pane.child(note(ui, error));
-        }
-        if self.multi.active() {
-            return pane.child(self.multi.footer(ui, cx));
-        }
-        // Keep the bar without details too. Showing it later would cover the row
-        // that a click or a reveal has just brought to the end of the list.
-        let mut bar = status_bar(ui, cx).id("file-details").justify_between();
-        if let Some(info) = self.file_details(cx)
-            && let Some(path) = &self.selection
-        {
-            let mode = info.permissions();
-            let mut label = format!("{}   {mode}", filename(path));
-            if let Some(bytes) = info.bytes {
-                label.push_str(&format!("   {bytes} B"));
-            }
-            bar = bar
-                .tooltip(tip(label))
-                .child(div().truncate().child(mode))
-                .children(info.size().map(|size| div().flex_none().child(size)));
-        }
-        pane.child(bar)
     }
 
     fn page_row(

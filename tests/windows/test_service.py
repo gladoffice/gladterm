@@ -42,6 +42,17 @@ def until(condition, what, seconds=20):
     raise AssertionError(f"Timeout: {what}")
 
 
+AGENT = """
+import json, os, pathlib, sys
+for result in ({"protocolVersion": 1, "agentCapabilities": {}}, {"sessionId": "one"}):
+    request = json.loads(input())
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+pathlib.Path(__file__).with_name("pid").write_text(f"{os.getpid()} {sys.argv[1:]}")
+for line in sys.stdin:
+    pass
+"""
+
+
 class Client:
     """One connection that watches and controls terminals."""
 
@@ -94,6 +105,12 @@ class Service(unittest.TestCase):
             "XDG_RUNTIME_DIR": str(cls.home / "run"),
             "XDG_CONFIG_HOME": str(cls.home / "config"),
         }
+        # A stand-in for an ACP agent, with a launcher that needs cmd.
+        tools = cls.home / "tools"
+        tools.mkdir()
+        (tools / "agent.py").write_text(AGENT)
+        (tools / "opencode.cmd").write_text(f'@"{PYTHON}" "%~dp0agent.py" %*\n')
+        cls.env["PATH"] = f"{tools};{os.environ['PATH']}"
         # The launcher starts the service, opens the window and ends.
         started = time.monotonic()
         done = subprocess.run(
@@ -341,6 +358,26 @@ class Service(unittest.TestCase):
         for bad in ("%PATH%", 'a" & calc'):
             done = self.run_cli("terminal", "new", "--", shim, bad)
             self.assertNotEqual(done.returncode, 0, bad)
+
+    def test_an_acp_agent_runs_in_the_shell_and_ends_with_its_helper(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        note = self.home / "tools/pid"
+        self.type(sid, '"%GLADTERM_CLI%" inline opencode')
+        try:
+            until(note.exists, "ACP session", 30)
+        except AssertionError:
+            self.fail(self.text(sid))
+        pid, arguments = until(note.read_text, "note").split(" ", 1)
+        self.assertEqual(arguments, "['acp']")
+        until(lambda: self.get(sid)["agent"] == "opencode", "agent in the terminal")
+        self.assertTrue(alive(int(pid)))
+        self.cli("terminal", "key", "ctrl-c", "--session", sid)
+        until(lambda: self.get(sid)["program"] == "cmd", "shell after the agent")
+        until(lambda: not alive(int(pid)), "end of the agent")
+        self.assertIsNone(self.get(sid)["agent"])
+        self.type(sid, "echo back in %OS%")
+        self.wait_text(sid, "back in Windows_NT")
 
     def test_many_terminals_at_once(self):
         source = "import time; print('up', flush=True); time.sleep(300)"

@@ -280,9 +280,10 @@ mouse button Text
 mouse point "$((middle - 40))" "$((center - 15))"
 printf '中文注释' | LC_ALL=en_US.UTF-8 pbcopy
 keys 'keystroke "v" using command down'
-wait_for drawn "$((outline + 40))"
+sleep 1
+press 53 # Close the text field, which covers a part of the rectangle.
+wait_for drawn "$((outline + 15))"
 picture drawing
-press 53
 cmp "$work/pictures/a.bmp" "$work/original.bmp"
 keys 'keystroke "s" using command down'
 changed() { ! cmp -s "$work/pictures/a.bmp" "$work/original.bmp"; }

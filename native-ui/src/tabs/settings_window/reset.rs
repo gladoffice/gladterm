@@ -1,7 +1,10 @@
 //! Confirm live window layout changes separately from resetting saved preferences.
 use super::{
-    super::dialog::{Dialog, Outcome, Prompt},
-    SettingsWindow,
+    super::{
+        dialog::{Dialog, Outcome, Prompt},
+        palette::Bindings,
+    },
+    SettingsWindow, Tabs,
 };
 use crate::{
     i18n::{msg, tr},
@@ -11,7 +14,6 @@ use gpui::{Context, Window};
 use std::{
     fs,
     io::{ErrorKind, Write},
-    rc::Rc,
 };
 
 impl SettingsWindow {
@@ -64,42 +66,51 @@ impl SettingsWindow {
         );
     }
     fn finish_reset(&mut self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
-        self.main.update(cx, |tabs, w, cx| -> anyhow::Result<()> {
-            // Keep the exact bytes. Reset must also repair a malformed file.
-            let path = crate::plugin_paths::config_dir()?.join("settings.json");
-            let previous = match fs::read(&path) {
-                Ok(bytes) => Some(bytes),
-                Err(e) if e.kind() == ErrorKind::NotFound => None,
-                Err(e) => {
-                    anyhow::bail!(
-                        "{} · {e}",
-                        msg("Check permissions for {}", &[&path.display()])
-                    )
-                }
-            };
-            let defaults = Preferences::default();
-            defaults.save().map_err(|e| {
-                anyhow::anyhow!(msg(
-                    "Check write access to gladterm/settings.json. {}",
-                    &[&e]
-                ))
-            })?;
-            if let Err(e) = Rc::make_mut(&mut tabs.keys).reset() {
-                if let Some(bytes) = previous {
-                    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
-                    file.write_all(&bytes)?;
-                    file.persist(&path)?;
-                } else {
-                    fs::remove_file(&path)?;
-                }
-                return Err(e);
-            }
-            tabs.apply_preferences(defaults, w, cx);
-            Ok(())
-        })??;
-
+        self.main
+            .update(cx, |tabs, w, cx| tabs.reset_settings(w, cx))??;
         self.sync_keys(cx);
         self.close(w, cx);
+        Ok(())
+    }
+}
+
+impl Tabs {
+    /// Reset all preferences and keyboard shortcuts.
+    pub(in crate::tabs) fn reset_settings(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        // Keep the exact bytes. Reset must also repair a malformed file.
+        let path = crate::plugin_paths::config_dir()?.join("settings.json");
+        let previous = match fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => {
+                anyhow::bail!(
+                    "{} · {e}",
+                    msg("Check permissions for {}", &[&path.display()])
+                )
+            }
+        };
+        let defaults = Preferences::default();
+        defaults.save().map_err(|e| {
+            anyhow::anyhow!(msg(
+                "Check write access to gladterm/settings.json. {}",
+                &[&e]
+            ))
+        })?;
+        if let Err(e) = self.change_keys(Bindings::reset, cx) {
+            if let Some(bytes) = previous {
+                let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+                file.write_all(&bytes)?;
+                file.persist(&path)?;
+            } else {
+                fs::remove_file(&path)?;
+            }
+            return Err(e);
+        }
+        self.apply_preferences(defaults, w, cx);
         Ok(())
     }
 }

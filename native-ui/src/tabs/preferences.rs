@@ -1,6 +1,7 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
 mod acp;
+pub(super) use acp::{check_agent, save_agent};
 pub(super) mod catalog;
 use catalog::Widget;
 mod colors;
@@ -10,6 +11,7 @@ pub(crate) use fonts::Families;
 mod language;
 mod saved;
 pub(in crate::tabs) use saved::Saved;
+pub(super) mod outside;
 mod source;
 mod themes;
 
@@ -27,7 +29,7 @@ use crate::{
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
-    Subscription, Window, div, prelude::*, px, rgb,
+    Subscription, TextSystem, Window, div, prelude::*, px, rgb,
 };
 use std::ops::RangeInclusive;
 
@@ -282,6 +284,29 @@ fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<
     })
 }
 
+/// The second and third font can be empty.
+fn check_family(
+    face: Face,
+    slot: usize,
+    family: &str,
+    families: &[String],
+    text: &TextSystem,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        (slot > 0 && family.is_empty()) || families.iter().any(|name| name == family),
+        tr("Font not found. Type part of a name and choose an installed font.")
+    );
+    if slot == 0 && face == Face::Terminal {
+        let id = text.resolve_font(&gpui::font(family.to_owned()));
+        let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
+        anyhow::ensure!(
+            width('i').is_some() && width('i') == width('W'),
+            tr("Choose a fixed-width font for the terminal grid.")
+        );
+    }
+    Ok(())
+}
+
 // Close choices, line wrapping, permissions and the look of Files can be
 // remembered while Settings is open.
 // Any other change on disk belongs to someone else and must not be overwritten.
@@ -394,19 +419,7 @@ impl Editor {
         for (i, current) in face.fields(&mut self.options).into_iter().enumerate() {
             let family = self.font[i].read(cx).text().trim();
             if family != current.as_str() {
-                anyhow::ensure!(
-                    (i > 0 && family.is_empty()) || self.families.iter().any(|name| name == family),
-                    tr("Font not found. Type part of a name and choose an installed font.")
-                );
-                if i == 0 && face == Face::Terminal {
-                    let text = cx.text_system();
-                    let id = text.resolve_font(&gpui::font(family.to_owned()));
-                    let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
-                    anyhow::ensure!(
-                        width('i').is_some() && width('i') == width('W'),
-                        tr("Choose a fixed-width font for the terminal grid.")
-                    );
-                }
+                check_family(face, i, family, &self.families, cx.text_system())?;
                 *current = family.to_owned().into();
             }
         }
@@ -604,7 +617,7 @@ impl super::Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let old = cx.global::<Preferences>();
+        let old = cx.global::<Preferences>().clone();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
         let resize_bar = old.bar_size != options.bar_size;
         let reflow = resize
@@ -656,6 +669,10 @@ impl super::Tabs {
                     || serde_json::json!({ "theme": cx.global::<Preferences>().file_icons }),
                 );
             }
+            tabs.changed("settings.changed", || {
+                let settings = outside::changed(&old, cx.global::<Preferences>());
+                serde_json::json!({ "settings": settings })
+            });
             let metrics = Metrics::configured(cx, None);
             for (_, client) in &tabs.pages {
                 client.update(cx, |page, cx| {

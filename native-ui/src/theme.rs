@@ -370,7 +370,7 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 }
 
 /// Write a whole file or nothing.
-fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
     let file = Preferences::stage(path, bytes)?;
     if replace {
         file.persist(path)?;

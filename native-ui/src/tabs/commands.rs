@@ -420,7 +420,7 @@ impl Tabs {
 }
 
 impl Tile {
-    fn balance(&mut self) {
+    pub(super) fn balance(&mut self) {
         if let Self::Split {
             fraction, panes, ..
         } = self

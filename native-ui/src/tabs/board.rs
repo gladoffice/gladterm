@@ -175,13 +175,11 @@ impl Tabs {
     }
 
     pub(super) fn toggle_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(slot) = self
-            .docks
-            .slots
-            .iter_mut()
-            .find(|s| s.visible().any(|v| v == &Item::Inbox))
+        if self.tool_visible(&Item::Inbox)
+            && let Some(side) = self.docks.edge(&Item::Inbox)
         {
-            slot.remove(&Item::Inbox);
+            self.docks.slots[side as usize].remove(&Item::Inbox);
+            self.dock_changed(side);
             self.show(w, cx);
         } else {
             self.open_tool(Item::Inbox, w, cx);

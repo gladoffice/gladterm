@@ -55,7 +55,7 @@ impl Item {
 }
 
 impl Tabs {
-    fn items(&self) -> impl Iterator<Item = &Item> {
+    pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
         self.docks
             .slots
             .iter()

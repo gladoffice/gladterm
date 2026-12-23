@@ -1,7 +1,10 @@
 //! Docks belong to a window. A view has one owner even if the user moves
 //! it between edges.
+mod arrange;
 mod follow;
 mod instances;
+
+pub(super) use arrange::Spot;
 
 use super::{
     Action, Close, Panel, Tabs,
@@ -125,6 +128,10 @@ impl Dock {
             items: vec![],
             group: None,
         }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.items.len()
     }
 
     pub fn active(&self) -> Option<&Item> {
@@ -314,6 +321,37 @@ impl Snapshot {
     pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
         self.slots.iter().flat_map(|slot| &slot.items)
     }
+
+    /// Rename the views, because those of the saved window can still be open.
+    pub(super) fn rename(&mut self, names: &HashMap<Item, Item>) {
+        for slot in &mut self.slots {
+            for item in slot.items.iter_mut().chain(&mut slot.selected) {
+                if let Some(name) = names.get(item) {
+                    item.clone_from(name);
+                }
+            }
+        }
+        let number = |kind, id| names.get(&Item::Builtin(kind, id)).map(Item::id);
+        self.panes.retain_mut(|(id, pane)| {
+            pane.editor = pane.editor.and_then(|id| number(Kind::Editor, id));
+            let new = [Kind::Files, Kind::Editor, Kind::Git]
+                .into_iter()
+                .find_map(|kind| number(kind, *id));
+            *id = new.unwrap_or(*id);
+            new.is_some()
+        });
+    }
+
+    /// The sizes come from a file that anybody can edit.
+    pub(super) fn check(&mut self) {
+        for slot in &mut self.slots {
+            slot.size = if slot.size.is_finite() {
+                slot.size.clamp(100., 10_000.)
+            } else {
+                Side::Left.default_size(None)
+            };
+        }
+    }
 }
 
 impl Docks {
@@ -364,6 +402,11 @@ impl Docks {
 }
 
 impl Tabs {
+    /// Remember what the views of a layout showed, but leave the docks alone.
+    pub(super) fn remember_views(&mut self, snapshot: Snapshot) {
+        self.docks.reopen.extend(snapshot.panes);
+    }
+
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
         self.docks.project = snapshot.root.canonicalize().unwrap_or(snapshot.root);
         self.docks.reopen = snapshot.panes.into_iter().collect();
@@ -558,6 +601,7 @@ impl Tabs {
         let selected = members.iter().position(|&i| i == g.selected).unwrap();
         let items: Vec<_> = slot.members(g.selected).into_iter().cloned().collect();
         slot.retain(|item| !items.contains(item));
+        self.dock_changed(side);
         let mut keys = Vec::new();
         for item in items {
             self.next_key += 1;
@@ -902,26 +946,7 @@ impl Tabs {
             Action::Unpin(side)
         } else {
             let id = key.unwrap();
-            let side = match &self.groups[self.group].tree {
-                Tile::Split {
-                    axis: Axis::Across,
-                    panes,
-                    ..
-                } => {
-                    if panes[0].visible(id) {
-                        Side::Left
-                    } else {
-                        Side::Right
-                    }
-                }
-                Tile::Split {
-                    axis: Axis::Down,
-                    panes,
-                    ..
-                } if panes[1].visible(id) => Side::Bottom,
-                _ => item.edge(),
-            };
-            Action::Pin(id, side)
+            Action::Pin(id, self.pin_side(id, item))
         };
         header
             .when(!matches!(item, Item::Agent(..)), |header| {
@@ -997,6 +1022,7 @@ impl Tabs {
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         self.show(w, cx);
+        self.dock_changed(side);
         if let Some(item) = self.docks.slots[side as usize].active().cloned() {
             self.focus_tool(&item, w, cx);
         }

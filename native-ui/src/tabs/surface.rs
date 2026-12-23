@@ -450,10 +450,7 @@ impl Tabs {
                     Side::Right => root.w - x,
                     Side::Bottom => root.y + root.h - y,
                 };
-                self.docks.slots[side as usize].size = extent.clamp(
-                    if side == Side::Bottom { 112. } else { 170. },
-                    (root.length(side.axis()) - 100.).max(170.),
-                );
+                self.set_dock_size(side, extent, w);
             }
             Drag::Split(side, d) => {
                 let here = if d.axis == Axis::Across {
@@ -471,7 +468,9 @@ impl Tabs {
     }
 
     fn end_drag(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
-        self.drag = None;
+        if let Some(Drag::Dock(side) | Drag::Split(Some(side), _)) = self.drag.take() {
+            self.dock_changed(side);
+        }
         self.title_drag = Default::default();
     }
 }

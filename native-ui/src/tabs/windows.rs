@@ -105,7 +105,7 @@ impl Tabs {
     }
 
     pub(super) fn is_vacant(&self) -> bool {
-        self.groups.is_empty() && !self.docks.has_tools()
+        self.groups.is_empty() && self.docks.slots.iter().all(|slot| slot.active().is_none())
     }
 
     /// Only the last window shows the start page. Another one closes when its

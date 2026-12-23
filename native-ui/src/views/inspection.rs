@@ -60,7 +60,7 @@ impl Inspection {
         cx: &Context<Views>,
     ) -> AnyElement {
         match self {
-            Self::Image(picture) => picture.render(viewport, ui, cx),
+            Self::Image(picture) => picture.render(viewport, true, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
             Self::Archive(entries) => div()
                 .flex_1()
@@ -142,7 +142,7 @@ impl Inspection {
                     .flex_col()
                     .size_full()
                     .child(header)
-                    .child(image.render(viewport, ui, cx))
+                    .child(image.render(viewport, false, ui, cx))
                     .into_any_element()
             }
         }

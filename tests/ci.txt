@@ -77,6 +77,7 @@
 6 native-ui/tests/run.sh native-ui/tests/view_pictures.py
 35 native-ui/tests/run.sh native-ui/tests/git_source.py
 9 native-ui/tests/run.sh native-ui/tests/image_view.py
+20 native-ui/tests/run.sh native-ui/tests/image_edit.py
 14 native-ui/tests/run.sh native-ui/tests/file_previews.py
 19 native-ui/tests/run.sh native-ui/tests/scrollbars.py
 5 native-ui/tests/run.sh native-ui/tests/code_syntax.py
@@ -86,7 +87,7 @@
 8 native-ui/tests/run.sh native-ui/tests/multicursor.py
 9 native-ui/tests/run.sh native-ui/tests/file_gutter.py
 6 native-ui/tests/run.sh native-ui/tests/file_structure.py
-37 native-ui/tests/run.sh native-ui/tests/shared_editor.py
+42 native-ui/tests/run.sh native-ui/tests/shared_editor.py
 63 native-ui/tests/run.sh native-ui/tests/file_browser.py
 3 native-ui/tests/run.sh native-ui/tests/remote_files.py
 47 native-ui/tests/run.sh native-ui/tests/file_moves.py

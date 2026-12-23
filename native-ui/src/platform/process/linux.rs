@@ -2,7 +2,7 @@
 use std::{
     fs, io,
     os::unix::{fs::MetadataExt, process::CommandExt},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{self, Command},
 };
 
@@ -85,7 +85,7 @@ impl Processes {
     }
 
     #[cfg(test)]
-    pub fn in_folder(proc: &Path) -> Self {
+    pub fn in_folder(proc: &std::path::Path) -> Self {
         Self(proc.into())
     }
 

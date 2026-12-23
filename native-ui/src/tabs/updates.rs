@@ -256,11 +256,10 @@ impl Tabs {
                 div()
                     .flex_none()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(
-                        div()
-                            .text_color(rgb(ui.muted))
-                            .child(msg("Installed version: {}", &[&update::installed()])),
-                    ),
+                    .child(div().text_color(rgb(ui.muted)).child(gpui::text!(msg(
+                        "Installed version: {}",
+                        &[&update::installed()]
+                    )))),
             )
             .when(!notes.is_empty(), |s| {
                 s.child(

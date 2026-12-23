@@ -37,7 +37,14 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
         run: |
-          if [[ -z $CERTIFICATE ]]; then exit 0; fi
+          if [[ -z $CERTIFICATE ]]; then
+            if [[ -n $IDENTITY$NOTARY_KEY ]]; then
+              echo 'Set MACOS_CERTIFICATE too.' >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          : "${IDENTITY:?Set MACOS_SIGN_IDENTITY too}"
           keychain=$RUNNER_TEMP/signing.keychain-db
           secret=$(uuidgen)
           security create-keychain -p "$secret" "$keychain"

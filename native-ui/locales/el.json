@@ -847,6 +847,7 @@
   "Open in Editor": "Άνοιγμα στον Επεξεργαστή",
   "Open in Terminal": "Άνοιγμα στο τερματικό",
   "Open in Chat (ACP)": "Άνοιγμα στη συνομιλία (ACP)",
+  "At most {} files and one folder open at once.": "Ανοίγουν έως {} αρχεία και ένας φάκελος κάθε φορά.",
   "Open multiple tabs?": "Άνοιγμα πολλών καρτελών;",
   "Open tabs": "Ανοιχτές καρτέλες",
   "Open the Tools menu with screenshots and a color picker.": "Άνοιγμα του μενού «Εργαλεία» με στιγμιότυπα οθόνης και επιλογέα χρώματος.",

@@ -847,6 +847,7 @@
   "Open in Editor": "在編輯器中開啟",
   "Open in Terminal": "在終端開啟",
   "Open in Chat (ACP)": "在對話中開啟（ACP）",
+  "At most {} files and one folder open at once.": "一次最多開啟{}個檔案和一個資料夾。",
   "Open multiple tabs?": "開啟多個標籤頁？",
   "Open tabs": "開啟標籤頁",
   "Open the Tools menu with screenshots and a color picker.": "開啟包含截圖和取色器的工具選單。",

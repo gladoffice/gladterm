@@ -847,6 +847,7 @@
   "Open in Editor": "Отвори у уређивачу",
   "Open in Terminal": "Отвори у терминалу",
   "Open in Chat (ACP)": "Отвори у ћаскању (ACP)",
+  "At most {} files and one folder open at once.": "Одједном се отвара највише {} датотека и једна фасцикла.",
   "Open multiple tabs?": "Отворити више картица?",
   "Open tabs": "Отвори картице",
   "Open the Tools menu with screenshots and a color picker.": "Отвори мени Алатке са снимцима екрана и бирачем боја.",

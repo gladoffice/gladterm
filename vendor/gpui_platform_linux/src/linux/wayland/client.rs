@@ -3070,6 +3070,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                             drop(state);
                             if let Some((drag_window, input)) = input {
                                 drag_window.handle_input(input);
+                                drag_window.handle_input(crate::linux::workspace_pointer(position));
                             }
                         })
                         .detach();

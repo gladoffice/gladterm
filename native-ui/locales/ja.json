@@ -847,6 +847,7 @@
   "Open in Editor": "エディターで開く",
   "Open in Terminal": "端末で開く",
   "Open in Chat (ACP)": "チャットで開く（ACP）",
+  "At most {} files and one folder open at once.": "一度に開けるのは最大{}ファイルと1フォルダーです。",
   "Open multiple tabs?": "複数のタブを開きますか？",
   "Open tabs": "開いているタブ",
   "Open the Tools menu with screenshots and a color picker.": "スクリーンショットとカラーピッカーを含むツールメニューを開きます。",

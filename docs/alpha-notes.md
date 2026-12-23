@@ -18,6 +18,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
 - **Open a window with Ctrl+Shift+N** (Command+N on macOS). It starts a shell in the folder of the last active terminal. In Files, Ctrl+Shift+N creates a folder instead.
 - **Safer with hostile output and files.** A flood of terminal queries no longer ends a session, and scrolled-back output stays in place while a program scrolls part of the screen. Large icons in Files follow the same checks as small ones when you import an icon theme. Invisible characters that change the text direction show as small marks in Files, Editor and Git. Copying and saving keep the original text.
+- **Drop files to open them.** Drag a file from your file manager onto a window to [open it in Editor](guide/workspace.md#browse-local-folders). A folder opens in Files. Terminals receive nothing.
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
@@ -28,6 +29,8 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **See when an agent waits for you.** The new **Inbox** button in the title bar shows a yellow dot for [unread alerts](guide/workspace.md#read-notifications), also while Inbox and Sessions are closed. The dot on the logo is gone. Questions of Codex now raise an alert, too. **New pane** offers Inbox and adds it to the left dock.
 - **Start agents in their own interface.** A click on an agent in the **+** menu now starts its original terminal program for the [22 agents that GladTerm recognizes](agents.md#status-of-agents-without-events), such as Antigravity, OpenCode and Gemini CLI. Right-click the agent to open it in Chat over ACP instead. Agents without a recognized terminal program still open in Chat.
 - **Sort and group by agent.** [Sessions](guide/workspace.md#filter-and-sort) can sort or group by **Category & Agent**, with terminals first.
+- **Chat stays ready.** After **Esc** or a failed turn in Codex, Chat accepts your next message. Results of background tasks no longer appear as **You**. Chat also shows errors, plans, reviews and the start of a compaction.
+- **Folders that do not answer.** A dead network folder no longer freezes other terminals. Restored windows no longer attach to unrelated sessions of a new service.
 
 ### Command line for people and agents
 

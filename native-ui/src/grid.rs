@@ -862,6 +862,8 @@ impl Client {
         {
             self.select_to(drag, e.position, cx);
         } else if self.mouse_to_program(e.modifiers)
+            // A drag that began outside, such as a file, is not for the program.
+            && !(e.dragging() && self.grid.buttons.is_empty())
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && !self.grid.buttons.is_empty())
         {

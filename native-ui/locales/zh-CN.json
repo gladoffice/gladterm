@@ -847,6 +847,7 @@
   "Open in Editor": "在编辑器中打开",
   "Open in Terminal": "在终端打开",
   "Open in Chat (ACP)": "在对话中打开（ACP）",
+  "At most {} files and one folder open at once.": "一次最多打开{}个文件和一个文件夹。",
   "Open multiple tabs?": "打开多个标签页？",
   "Open tabs": "打开标签页",
   "Open the Tools menu with screenshots and a color picker.": "打开包含截图和取色器的工具菜单。",

@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "名前、プロジェクト、プログラム、ID（Ctrl+F）",
   "Narrow pane": "ペインを狭くする",
   "Needs approval": "要承認",
+  "Needs input": "要入力",
   "New Claude Code": "新しいClaude Code",
   "New Codex": "新しいCodex",
   "New OpenCode": "新しいOpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "リリースページから新しいアプリをダウンロードし、「アプリケーション」内のGladTermを置き換えてください。",
   "Update your checkout to this release and build it again.": "チェックアウトをこのリリースに更新し、もう一度ビルドしてください。",
   "Follow the update instructions for your installation.": "お使いのインストール方法に合った更新手順に従ってください。",
-  "Apply or cancel the crop or resize first.": "先に切り抜きまたはサイズ変更を適用するかキャンセルしてください。"
+  "Apply or cancel the crop or resize first.": "先に切り抜きまたはサイズ変更を適用するかキャンセルしてください。",
+  "Continue agent conversations": "エージェントの会話を続ける",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "「前回のレイアウトを復元」がオンのとき、GladTermまたはコンピューターの再起動後に、保存した会話を続けます。各会話はタブを開いたときに始まります。",
+  "Resume {}": "{}を再開",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "この会話はすでに実行中です。別のタブ、「セッション」または別の端末で探してください。",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "保存された会話IDが無効なため、GladTermは使用しませんでした。",
+  "The folder {} no longer exists.": "フォルダー{}はもう存在しません。",
+  "Reinstall GladTerm to restore {}.": "{}を復元するには、GladTermを再インストールしてください。",
+  "{} could not continue this conversation. It may have been deleted.": "{}はこの会話を続けられませんでした。会話が削除された可能性があります。",
+  "Continuing the conversation…": "会話を再開しています…",
+  "Try again": "再試行",
+  "Open a shell": "シェルを開く",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "この会話が別のプログラムで開かれているか、GladTermは確認できません。ほかのすべての場所で閉じている場合にのみ続けてください。",
+  "Continue here": "ここで続ける"
 }

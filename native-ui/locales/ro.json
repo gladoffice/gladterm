@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Nume, proiect, program sau ID    Ctrl+F",
   "Narrow pane": "Îngustează panoul",
   "Needs approval": "Necesită aprobare",
+  "Needs input": "Necesită răspuns",
   "New Claude Code": "Claude Code nou",
   "New Codex": "Codex nou",
   "New OpenCode": "OpenCode nou",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Descărcați noua aplicație de pe pagina versiunii și înlocuiți GladTerm în Aplicații.",
   "Update your checkout to this release and build it again.": "Actualizați copia codului sursă la această versiune și compilați-o din nou.",
   "Follow the update instructions for your installation.": "Urmați instrucțiunile de actualizare pentru instalarea dumneavoastră.",
-  "Apply or cancel the crop or resize first.": "Mai întâi aplică sau anulează decuparea ori redimensionarea."
+  "Apply or cancel the crop or resize first.": "Mai întâi aplică sau anulează decuparea ori redimensionarea.",
+  "Continue agent conversations": "Continuă conversațiile agenților",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Când „Restabilește aranjamentul anterior” este activat, conversațiile salvate continuă după repornirea GladTerm sau a computerului. Fiecare pornește când îi deschideți fila.",
+  "Resume {}": "Reia {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Această conversație rulează deja. Căutați-o în altă filă, în „Sesiuni” sau în alt terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "ID-ul conversației salvate nu este valid, așa că GladTerm nu l-a folosit.",
+  "The folder {} no longer exists.": "Dosarul {} nu mai există.",
+  "Reinstall GladTerm to restore {}.": "Reinstalați GladTerm pentru a restabili {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} nu a putut continua această conversație. Este posibil să fi fost ștearsă.",
+  "Continuing the conversation…": "Se continuă conversația…",
+  "Try again": "Încearcă din nou",
+  "Open a shell": "Deschide un shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nu poate verifica dacă această conversație este deschisă în alt program. Continuați numai dacă este închisă peste tot în altă parte.",
+  "Continue here": "Continuă aici"
 }

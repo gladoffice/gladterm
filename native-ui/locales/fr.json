@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Nom, projet, programme ou ID    Ctrl+F",
   "Narrow pane": "Rétrécir le volet",
   "Needs approval": "À approuver",
+  "Needs input": "Réponse requise",
   "New Claude Code": "Nouveau Claude Code",
   "New Codex": "Nouveau Codex",
   "New OpenCode": "Nouvel OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Téléchargez la nouvelle application depuis la page de la version et remplacez GladTerm dans Applications.",
   "Update your checkout to this release and build it again.": "Mettez votre copie des sources à jour vers cette version et recompilez-la.",
   "Follow the update instructions for your installation.": "Suivez les instructions de mise à jour correspondant à votre installation.",
-  "Apply or cancel the crop or resize first.": "Appliquez ou annulez d’abord le rognage ou le redimensionnement."
+  "Apply or cancel the crop or resize first.": "Appliquez ou annulez d’abord le rognage ou le redimensionnement.",
+  "Continue agent conversations": "Reprendre les conversations des agents",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Si « Restaurer la disposition précédente » est activé, les conversations enregistrées reprennent après le redémarrage de GladTerm ou de l’ordinateur. Chacune démarre à l’ouverture de son onglet.",
+  "Resume {}": "Reprendre {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Cette conversation est déjà en cours. Cherchez-la dans un autre onglet, dans « Sessions » ou dans un autre terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "L’identifiant de la conversation enregistrée n’est pas valide. GladTerm ne l’a pas utilisé.",
+  "The folder {} no longer exists.": "Le dossier {} n’existe plus.",
+  "Reinstall GladTerm to restore {}.": "Réinstallez GladTerm pour restaurer {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} n’a pas pu reprendre cette conversation. Elle a peut-être été supprimée.",
+  "Continuing the conversation…": "Reprise de la conversation…",
+  "Try again": "Réessayer",
+  "Open a shell": "Ouvrir un shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ne peut pas vérifier si cette conversation est ouverte dans un autre programme. Ne continuez que si elle est fermée partout ailleurs.",
+  "Continue here": "Continuer ici"
 }

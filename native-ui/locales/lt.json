@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Vardas, projektas, programa arba ID   Ctrl+F",
   "Narrow pane": "Susiaurinti sritį",
   "Needs approval": "Reikia patvirtinimo",
+  "Needs input": "Reikia įvesties",
   "New Claude Code": "Naujas Claude Code",
   "New Codex": "Naujas Codex",
   "New OpenCode": "Naujas OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Atsisiųskite naują programą iš laidos puslapio ir pakeiskite GladTerm aplanke „Programos“.",
   "Update your checkout to this release and build it again.": "Atnaujinkite savo išeities kodo kopiją iki šios laidos ir sukompiliuokite ją iš naujo.",
   "Follow the update instructions for your installation.": "Vadovaukitės savo diegimo būdui skirtomis naujinimo instrukcijomis.",
-  "Apply or cancel the crop or resize first.": "Pirma pritaikykite arba atšaukite apkarpymą ar dydžio keitimą."
+  "Apply or cancel the crop or resize first.": "Pirma pritaikykite arba atšaukite apkarpymą ar dydžio keitimą.",
+  "Continue agent conversations": "Tęsti agentų pokalbius",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Kai įjungta „Atkurti ankstesnį išdėstymą“, išsaugoti pokalbiai tęsiami iš naujo paleidus GladTerm arba kompiuterį. Kiekvienas prasideda atidarius jo kortelę.",
+  "Resume {}": "Tęsti {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Šis pokalbis jau vyksta. Ieškokite jo kitoje kortelėje, rodinyje „Seansai“ arba kitame terminale.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Išsaugotas pokalbio ID netinkamas, todėl GladTerm jo nenaudojo.",
+  "The folder {} no longer exists.": "Aplanko {} nebėra.",
+  "Reinstall GladTerm to restore {}.": "Norėdami atkurti {}, įdiekite GladTerm iš naujo.",
+  "{} could not continue this conversation. It may have been deleted.": "{} negalėjo tęsti šio pokalbio. Galbūt jis ištrintas.",
+  "Continuing the conversation…": "Pokalbis tęsiamas…",
+  "Try again": "Bandyti dar kartą",
+  "Open a shell": "Atidaryti komandų interpretatorių",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm negali patikrinti, ar šis pokalbis atidarytas kitoje programoje. Tęskite tik tada, jei jis visur kitur užvertas.",
+  "Continue here": "Tęsti čia"
 }

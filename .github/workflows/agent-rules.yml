@@ -1,0 +1,69 @@
+# Offer new agent rules from herdr as a pull request for a person to merge.
+# The run fails if our engine does not understand them.
+name: Agent rules
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Copy the latest rules
+        id: rules
+        run: |
+          python3 scripts/update_agent_rules.py
+          if [[ -n $(git status --porcelain vendor/herdr) ]]; then
+            echo "commit=$(cat vendor/herdr/COMMIT)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Pull requests from this token start no other workflow, so test here.
+      - name: Test the engine with them
+        if: steps.rules.outputs.commit
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo test --locked --bin gladtermd -- rules agents
+
+      - name: Open a pull request
+        if: steps.rules.outputs.commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.rules.outputs.commit }}
+        run: |
+          branch=update/agent-rules-${COMMIT::12}
+          gh auth setup-git
+          if ! git ls-remote --exit-code origin "refs/heads/$branch"; then
+            git switch -c "$branch"
+            git add vendor/herdr
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'Update the agent rules from herdr' \
+              -m "Copy the rule files of herdr at ${COMMIT::12} without changes.
+          The files in src/rules still replace or add rules by ID.
+          The engine and agent tests passed with the new files.
+          Nobody has compared them with live agents."
+            git push origin "$branch"
+          fi
+          if [[ -n $(gh pr list --head "$branch" --state all --json number --jq '.[].number') ]]; then
+            exit 0
+          fi
+          gh pr create --head "$branch" --base main --title 'Update the agent rules from herdr' \
+            --body "Rules of [herdr](https://github.com/herdrdev/herdr/tree/$COMMIT/src/detect/manifests) at \`${COMMIT::12}\`. The engine and agent tests passed. Compare the changes with the files in \`src/rules\` before merging." || {
+            echo "::error::Allow GitHub Actions to create pull requests in the repository settings, or open $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1"
+            exit 1
+          }

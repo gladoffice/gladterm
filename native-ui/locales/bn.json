@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "নাম, প্রকল্প, প্রোগ্রাম বা আইডি    Ctrl+F",
   "Narrow pane": "প্যান সরু করুন",
   "Needs approval": "অনুমোদন প্রয়োজন",
+  "Needs input": "ইনপুট প্রয়োজন",
   "New Claude Code": "নতুন Claude Code",
   "New Codex": "নতুন Codex",
   "New OpenCode": "নতুন OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "রিলিজ পৃষ্ঠা থেকে নতুন অ্যাপ ডাউনলোড করুন এবং Applications-এ GladTerm প্রতিস্থাপন করুন।",
   "Update your checkout to this release and build it again.": "আপনার সোর্স কোডের কপি এই রিলিজে আপডেট করুন এবং আবার বিল্ড করুন।",
   "Follow the update instructions for your installation.": "আপনার ইনস্টলেশনের জন্য আপডেটের নির্দেশনা অনুসরণ করুন।",
-  "Apply or cancel the crop or resize first.": "আগে ক্রপ বা আকার বদল প্রয়োগ বা বাতিল করুন।"
+  "Apply or cancel the crop or resize first.": "আগে ক্রপ বা আকার বদল প্রয়োগ বা বাতিল করুন।",
+  "Continue agent conversations": "এজেন্টের কথোপকথন চালিয়ে যান",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "“আগের বিন্যাস ফিরিয়ে আনুন” চালু থাকলে GladTerm বা কম্পিউটার পুনরায় চালু হওয়ার পর সংরক্ষিত কথোপকথন চালিয়ে যায়। প্রতিটি তার ট্যাব খুললে শুরু হয়।",
+  "Resume {}": "{} আবার শুরু করুন",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "এই কথোপকথন ইতিমধ্যে চলছে। অন্য ট্যাবে, “সেশন”-এ বা অন্য টার্মিনালে এটি খুঁজুন।",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "সংরক্ষিত কথোপকথনের আইডি বৈধ নয়, তাই GladTerm এটি ব্যবহার করেনি।",
+  "The folder {} no longer exists.": "{} ফোল্ডারটি আর নেই।",
+  "Reinstall GladTerm to restore {}.": "{} ফিরিয়ে আনতে GladTerm আবার ইনস্টল করুন।",
+  "{} could not continue this conversation. It may have been deleted.": "{} এই কথোপকথন চালিয়ে যেতে পারেনি। এটি হয়তো মুছে ফেলা হয়েছে।",
+  "Continuing the conversation…": "কথোপকথন চালিয়ে যাওয়া হচ্ছে…",
+  "Try again": "আবার চেষ্টা করুন",
+  "Open a shell": "শেল খুলুন",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "এই কথোপকথন অন্য কোনো প্রোগ্রামে খোলা আছে কি না, GladTerm তা যাচাই করতে পারছে না। অন্য সব জায়গায় বন্ধ থাকলেই কেবল চালিয়ে যান।",
+  "Continue here": "এখানে চালিয়ে যান"
 }

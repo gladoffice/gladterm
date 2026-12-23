@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Ad, proje, program veya kimlik    Ctrl+F",
   "Narrow pane": "Bölmeyi daralt",
   "Needs approval": "Onay gerekiyor",
+  "Needs input": "Yanıt gerekiyor",
   "New Claude Code": "Yeni Claude Code",
   "New Codex": "Yeni Codex",
   "New OpenCode": "Yeni OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Sürüm sayfasından yeni uygulamayı indirin ve Uygulamalar klasöründeki GladTerm ile değiştirin.",
   "Update your checkout to this release and build it again.": "Kaynak kodu kopyanızı bu sürüme güncelleyin ve yeniden derleyin.",
   "Follow the update instructions for your installation.": "Kurulumunuza uygun güncelleme yönergelerini izleyin.",
-  "Apply or cancel the crop or resize first.": "Önce kırpmayı veya yeniden boyutlandırmayı uygulayın ya da iptal edin."
+  "Apply or cancel the crop or resize first.": "Önce kırpmayı veya yeniden boyutlandırmayı uygulayın ya da iptal edin.",
+  "Continue agent conversations": "Aracı sohbetlerini sürdür",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "“Önceki düzeni geri yükle” açıkken kayıtlı sohbetler, GladTerm veya bilgisayar yeniden başlatıldıktan sonra sürer. Her biri, sekmesini açtığınızda başlar.",
+  "Resume {}": "{} oturumunu sürdür",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Bu sohbet zaten çalışıyor. Başka bir sekmede, “Oturumlar” görünümünde veya başka bir terminalde arayın.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Kayıtlı sohbet kimliği geçerli değil, bu yüzden GladTerm onu kullanmadı.",
+  "The folder {} no longer exists.": "{} klasörü artık yok.",
+  "Reinstall GladTerm to restore {}.": "{} dosyasını geri yüklemek için GladTerm’i yeniden yükleyin.",
+  "{} could not continue this conversation. It may have been deleted.": "{} bu sohbeti sürdüremedi. Sohbet silinmiş olabilir.",
+  "Continuing the conversation…": "Sohbet sürdürülüyor…",
+  "Try again": "Yeniden dene",
+  "Open a shell": "Kabuk aç",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm bu sohbetin başka bir programda açık olup olmadığını denetleyemiyor. Yalnızca diğer her yerde kapalıysa sürdürün.",
+  "Continue here": "Burada sürdür"
 }

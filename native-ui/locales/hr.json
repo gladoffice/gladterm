@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Naziv, projekt, program ili ID    Ctrl+F",
   "Narrow pane": "Suzi okno",
   "Needs approval": "Potrebno je odobrenje",
+  "Needs input": "Potreban je unos",
   "New Claude Code": "Novi Claude Code",
   "New Codex": "Novi Codex",
   "New OpenCode": "Novi OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Preuzmite novu aplikaciju sa stranice izdanja i zamijenite GladTerm u mapi Aplikacije.",
   "Update your checkout to this release and build it again.": "Ažurirajte svoju kopiju izvornog koda na ovo izdanje i ponovno je izgradite.",
   "Follow the update instructions for your installation.": "Slijedite upute za ažuriranje za svoj način instalacije.",
-  "Apply or cancel the crop or resize first.": "Prvo primijenite ili odustanite od obrezivanja ili promjene veličine."
+  "Apply or cancel the crop or resize first.": "Prvo primijenite ili odustanite od obrezivanja ili promjene veličine.",
+  "Continue agent conversations": "Nastavi razgovore s agentima",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Kad je uključeno „Vrati prethodni raspored“, spremljeni se razgovori nastavljaju nakon ponovnog pokretanja GladTerma ili računala. Svaki počinje kad otvorite njegovu karticu.",
+  "Resume {}": "Nastavi {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Ovaj je razgovor već pokrenut. Potražite ga u drugoj kartici, u prikazu „Sesije“ ili u drugom terminalu.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Spremljeni ID razgovora nije valjan pa ga GladTerm nije upotrijebio.",
+  "The folder {} no longer exists.": "Mapa {} više ne postoji.",
+  "Reinstall GladTerm to restore {}.": "Ponovno instalirajte GladTerm da biste vratili {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} ne može nastaviti ovaj razgovor. Možda je izbrisan.",
+  "Continuing the conversation…": "Nastavljanje razgovora…",
+  "Try again": "Pokušaj ponovno",
+  "Open a shell": "Otvori ljusku",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ne može provjeriti je li ovaj razgovor otvoren u drugom programu. Nastavite samo ako je svugdje drugdje zatvoren.",
+  "Continue here": "Nastavi ovdje"
 }

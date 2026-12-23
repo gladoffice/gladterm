@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "ชื่อ โครงการ โปรแกรม หรือ ID    Ctrl+F",
   "Narrow pane": "ลดความกว้างช่อง",
   "Needs approval": "ต้องได้รับอนุมัติ",
+  "Needs input": "ต้องการข้อมูลจากคุณ",
   "New Claude Code": "Claude Code ใหม่",
   "New Codex": "Codex ใหม่",
   "New OpenCode": "OpenCode ใหม่",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "ดาวน์โหลดแอปใหม่จากหน้าการเผยแพร่ แล้วแทนที่ GladTerm ในโฟลเดอร์แอปพลิเคชัน",
   "Update your checkout to this release and build it again.": "อัปเดตสำเนาซอร์สโค้ดของคุณเป็นรุ่นนี้ แล้วบิลด์ใหม่",
   "Follow the update instructions for your installation.": "ทำตามวิธีอัปเดตสำหรับการติดตั้งของคุณ",
-  "Apply or cancel the crop or resize first.": "ใช้หรือยกเลิกการครอบตัดหรือการปรับขนาดก่อน"
+  "Apply or cancel the crop or resize first.": "ใช้หรือยกเลิกการครอบตัดหรือการปรับขนาดก่อน",
+  "Continue agent conversations": "สนทนากับเอเจนต์ต่อ",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "เมื่อเปิด “คืนค่าเค้าโครงก่อนหน้า” บทสนทนาที่บันทึกไว้จะดำเนินต่อหลังจาก GladTerm หรือคอมพิวเตอร์เริ่มใหม่ แต่ละบทสนทนาจะเริ่มเมื่อคุณเปิดแท็บนั้น",
+  "Resume {}": "ดำเนินการต่อ {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "บทสนทนานี้กำลังทำงานอยู่แล้ว ค้นหาได้ในแท็บอื่น ใน “เซสชัน” หรือในเทอร์มินัลอื่น",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "รหัสบทสนทนาที่บันทึกไว้ไม่ถูกต้อง GladTerm จึงไม่ได้ใช้",
+  "The folder {} no longer exists.": "ไม่มีโฟลเดอร์ {} แล้ว",
+  "Reinstall GladTerm to restore {}.": "ติดตั้ง GladTerm ใหม่เพื่อกู้คืน {}",
+  "{} could not continue this conversation. It may have been deleted.": "{} ไม่สามารถดำเนินบทสนทนานี้ต่อได้ บทสนทนาอาจถูกลบไปแล้ว",
+  "Continuing the conversation…": "กำลังดำเนินบทสนทนาต่อ…",
+  "Try again": "ลองอีกครั้ง",
+  "Open a shell": "เปิดเชลล์",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ตรวจสอบไม่ได้ว่าบทสนทนานี้เปิดอยู่ในโปรแกรมอื่นหรือไม่ ดำเนินการต่อเฉพาะเมื่อปิดในที่อื่นทั้งหมดแล้ว",
+  "Continue here": "ดำเนินการต่อที่นี่"
 }

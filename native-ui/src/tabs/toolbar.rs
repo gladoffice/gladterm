@@ -871,7 +871,11 @@ impl Tabs {
             Action::Run(Cmd::Search),
         );
         let selected = self.groups[index].selected;
-        if self.tools.contains_key(&selected) {
+        if self
+            .tools
+            .get(&selected)
+            .is_some_and(|item| !matches!(item, super::docks::Item::Agent(..)))
+        {
             for side in super::docks::EDGES {
                 add(side.label(), String::new(), Action::Pin(selected, side));
             }

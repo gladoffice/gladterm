@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Název, projekt, program nebo ID    Ctrl+F",
   "Narrow pane": "Zúžit panel",
   "Needs approval": "Vyžaduje schválení",
+  "Needs input": "Čeká na vstup",
   "New Claude Code": "Nový Claude Code",
   "New Codex": "Nový Codex",
   "New OpenCode": "Nový OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Stáhněte novou aplikaci ze stránky vydání a nahraďte GladTerm ve složce Aplikace.",
   "Update your checkout to this release and build it again.": "Aktualizujte svou kopii zdrojového kódu na toto vydání a znovu ji sestavte.",
   "Follow the update instructions for your installation.": "Postupujte podle pokynů k aktualizaci pro svůj způsob instalace.",
-  "Apply or cancel the crop or resize first.": "Nejprve použijte nebo zrušte oříznutí či změnu velikosti."
+  "Apply or cancel the crop or resize first.": "Nejprve použijte nebo zrušte oříznutí či změnu velikosti.",
+  "Continue agent conversations": "Pokračovat v konverzacích agentů",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Je-li zapnuto „Obnovit předchozí rozvržení“, uložené konverzace budou po restartu GladTermu nebo počítače pokračovat. Každá se spustí, až otevřete její kartu.",
+  "Resume {}": "Obnovit {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Tato konverzace už běží. Najdete ji na jiné kartě, v zobrazení „Relace“ nebo v jiném terminálu.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Uložené ID konverzace není platné, proto ho GladTerm nepoužil.",
+  "The folder {} no longer exists.": "Složka {} už neexistuje.",
+  "Reinstall GladTerm to restore {}.": "Přeinstalujte GladTerm, abyste obnovili {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} nemůže v této konverzaci pokračovat. Možná byla smazána.",
+  "Continuing the conversation…": "Pokračování v konverzaci…",
+  "Try again": "Zkusit znovu",
+  "Open a shell": "Otevřít shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nemůže zjistit, zda je tato konverzace otevřená v jiném programu. Pokračujte jen tehdy, je-li všude jinde zavřená.",
+  "Continue here": "Pokračovat zde"
 }

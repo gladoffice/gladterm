@@ -111,6 +111,9 @@ def collect(output, target):
         groups[path.read_text().strip()].append(
             f"Launcher and file artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
         )
+    groups[(ROOT / "vendor/herdr/LICENSE").read_text().strip()].append(
+        "Agent status rules: vendor/herdr (see NOTICE.md for the source)"
+    )
     with output.open("w", encoding="utf-8") as file:
         system = "macOS" if target and "darwin" in target else "Linux"
         print(f"GladTerm {system} third-party notices\n", file=file)

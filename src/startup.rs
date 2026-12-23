@@ -11,17 +11,21 @@ use std::{
 };
 use tokio::process::Command;
 
-fn script() -> io::Result<Option<PathBuf>> {
+/// The user's files for this profile.
+pub fn config_dir() -> Option<PathBuf> {
     // The launcher resolves the same directory in shared/plugin_paths.rs.
     let absolute = |path: &PathBuf| path.is_absolute();
-    let Some(base) = env::var_os("XDG_CONFIG_HOME")
+    let base = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(absolute)
-        .or_else(|| env::home_dir().filter(absolute).map(|h| h.join(".config")))
-    else {
+        .or_else(|| env::home_dir().filter(absolute).map(|h| h.join(".config")))?;
+    Some(base.join(gladterm_control::app_id().ok()?))
+}
+
+fn script() -> io::Result<Option<PathBuf>> {
+    let Some(path) = config_dir().map(|dir| dir.join("startup.lua")) else {
         return Ok(None);
     };
-    let path = base.join(gladterm_control::app_id()?).join("startup.lua");
     match path.metadata() {
         Ok(meta) if meta.is_file() => Ok(Some(path)),
         Ok(_) => Err(io::Error::other(format!(

@@ -8,8 +8,8 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Copy, paste, search, take a screenshot or use an input method | [Terminal and keyboard](terminal.md) · [Screenshots](terminal.md#save-a-screenshot) |
 | Read Markdown or work with an agent | [Chat](terminal.md#chat) |
 | Arrange windows, split panes or edit files | [Move a tab or pane to a new window](workspace.md#move-work-to-another-window) · [Split a pinned dock](workspace.md#split-a-pinned-dock) · [Editor](workspace.md#edit-a-local-file) · [Large files](large-files.md) · [Code folding](editing.md#fold-code-in-the-file-editor) · [Search indexes](index.md) · [Git](workspace.md#inspect-git-changes) |
-| Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
-| Change colors, fonts, shortcuts or startup | [Customize GladTerm Daily](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
+| Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) · [Agent status](../agents.md#status-of-agents-without-events) · [Continue agents after a restart](../agents.md#continuing-after-a-restart) |
+| Change colors, fonts, shortcuts or startup | [Customize GladTerm](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
 | Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
 | Connect over SSH or check a task from a phone | [Desktop and mobile access](remote.md) |
@@ -26,7 +26,7 @@ For a quick tour, use a project with an ordinary shell and no custom startup scr
 3. Click the top-right **×** and choose **Keep running**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 
-The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them.
+The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them. Supported agents can [continue their conversations](../agents.md#continuing-after-a-restart) afterwards.
 
 To run a specific program, put its command after `--`, for example `gladterm open -- top`. To start a shell without opening a desktop window, use `gladterm open --detach` and attach later from Sessions.
 

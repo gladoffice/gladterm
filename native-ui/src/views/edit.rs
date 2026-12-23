@@ -596,6 +596,7 @@ impl Views {
             return Ok(Outcome::Done);
         }
         document.emit(shared::Update::Saving, cx);
+        let document = document.clone();
         let job = cx.background_spawn(async move {
             let folder = folder
                 .canonicalize()
@@ -607,27 +608,25 @@ impl Views {
         let focus = focus.clone();
         cx.spawn(async move |this, cx| {
             let result = job.await;
+            // This view can be closed by now while another one has the document.
+            document.saving.set(false);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source)| {
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.
-                        document.saving.set(false);
                         document.emit(shared::Update::Reload(super::View::Code), cx);
                         v.open_location(root, path, None, 0, cx);
                     } else {
                         v.name_document(&focus, root, path, source, revision, cx);
                     }
                 });
-                if result.is_err()
-                    && let Some(edit) = v.edit_for_focus(&focus)
-                {
-                    edit.document.saving.set(false);
-                }
                 // Close the dialog before anything that waits for this save.
                 Dialog::finish(dialog, result, cx);
                 cx.notify();
             });
+            // Other views of the document can be edited again.
+            cx.update(|cx| document.emit(shared::Update::Encoding, cx));
         })
         .detach();
         Ok(Outcome::Pending)

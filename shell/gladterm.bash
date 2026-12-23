@@ -29,10 +29,21 @@ _gladterm() {
 
     case $cmd in
         '')
-            options=(open attach list close codex claude run serve mobile --help)
+            options=(open attach list close explain wait codex claude run serve mobile --help)
             if (( ! remote )); then options+=(--socket stop plugin cli actions lua mcp); fi ;;
         list) options=(--details --json) ;;
         mobile) options=(--control) ;;
+        explain)
+            if (( $# )); then options=(--screen); shift; fi ;;
+        wait)
+            if (( $# )); then options=(--until --timeout); shift; fi
+            while (( $# )); do
+                case $1 in
+                    --until) if (( $# == 1 )); then options=(approval ready working failed exited); fi ;;
+                    --timeout) if (( $# == 1 )); then options=(); else options=(--until); fi ;;
+                esac
+                shift "$(( $# > 1 ? 2 : 1 ))"
+            done ;;
         actions) options=(--json --markdown --help) ;;
         serve)
             if [[ ${1-} == --engine ]]; then options=(alacritty ghostty); shift

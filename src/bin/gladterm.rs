@@ -13,6 +13,8 @@ mod mobile;
 mod plugin_paths;
 #[path = "gladterm/share.rs"]
 mod share;
+#[path = "gladterm/status.rs"]
+mod status;
 
 use gladterm_control::private_dir;
 use rustix_openpty::rustix::{
@@ -43,6 +45,9 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   stop                  Stop the local service only when no sessions remain
   list [--details|--json]
   close ID
+  explain ID [--screen]  Say where the status of an agent comes from. --screen adds the text it was read from.
+  wait ID --until STATE[,STATE...] [--timeout SECONDS]
+      Return at approval, ready, working, failed or exited. Exit codes: 2 timeout, 3 closed or unknown session, 4 no status.
   open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
       Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events
@@ -601,6 +606,8 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
+        ("explain", _) => status::explain(&socket, rest),
+        ("wait", _) => status::wait(&socket, rest),
         ("open" | "attach" | "codex" | "claude" | "run", _) => {
             launch::run(bin, &socket, local, action, rest)
         }

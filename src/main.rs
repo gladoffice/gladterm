@@ -1,4 +1,5 @@
 mod activity;
+mod agents;
 #[cfg(all(test, feature = "ghostty"))]
 #[path = "../research/replay/chunks.rs"]
 mod chunks;
@@ -10,6 +11,8 @@ mod ghostty;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod resume;
+mod rules;
 mod screen;
 mod session;
 mod startup;
@@ -63,7 +66,17 @@ enum Request {
         id: u64,
         name: String,
     },
-    Overview,
+    Overview {
+        /// Only this session. Every session by default.
+        #[serde(default)]
+        id: Option<u64>,
+    },
+    Explain {
+        id: u64,
+        #[serde(default)]
+        screen: bool,
+    },
+    Programs,
     StopIdle,
     Watch {
         id: Option<u64>,
@@ -366,18 +379,34 @@ impl Server {
                     .to_string()
                     .into_bytes());
             }
-            Request::Overview => {
+            Request::Overview { id: only } => {
                 let jobs = self
                     .sessions
                     .borrow()
                     .iter()
-                    .map(|(&id, session)| activity::summary(id, session))
+                    .filter(|(id, _)| only.is_none_or(|only| only == **id))
+                    .map(|(&id, session)| activity::job(id, session, Some(false)))
                     .collect::<Vec<_>>();
                 let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
                 return Ok(serde_json::to_vec(&overview::Overview {
                     instance: self.instance.clone(),
                     sessions,
                 })?);
+            }
+            Request::Explain { id, screen } => {
+                let job = activity::job(id, &*self.session(id)?, Some(true));
+                let reply = tokio::task::spawn_blocking(move || job.explain(screen)).await?;
+                return Ok(serde_json::to_vec(&reply)?);
+            }
+            Request::Programs => {
+                let sessions = self.sessions.borrow();
+                let programs: std::collections::BTreeMap<_, _> = sessions
+                    .iter()
+                    .filter_map(|(id, session)| Some((id, session.program()?)))
+                    .collect();
+                return Ok(serde_json::to_vec(
+                    &json!({"instance":self.instance,"programs":programs}),
+                )?);
             }
             Request::List { agents } => {
                 let items: Vec<_> = self
@@ -395,7 +424,7 @@ impl Server {
                         // The session picker needs project and process details
                         // but, unlike the dashboard, never reads event logs.
                         if agents {
-                            let summary = activity::summary(*id, s).0;
+                            let summary = activity::summary(*id, s);
                             row["agent"] = summary.agent.into();
                             row["program"] = summary.program.into();
                             row["directory"] = summary.directory.into();

@@ -47,6 +47,7 @@ fn open(
     cwd: Option<&Path>,
     events: Option<&Events>,
     launch: (&Path, &str),
+    token: Option<&str>,
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
@@ -58,6 +59,11 @@ fn open(
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }
+    // Never hand on the token of a terminal that started this service.
+    match token {
+        Some(token) => cmd.env(crate::resume::TOKEN, token),
+        None => cmd.env_remove(crate::resume::TOKEN),
+    };
     let (master, user) = terminal(size)?;
     cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
@@ -100,7 +106,7 @@ async fn sync_timer(deadline: Option<Instant>) {
 // neither proof of identity nor evidence that a program is accepting text.
 #[derive(serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
-    group: u32,
+    pub group: u32,
     pub program: String,
 }
 
@@ -174,6 +180,7 @@ pub struct Session {
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<InlinePty>>,
     pub exit: RefCell<Option<String>>,
+    pub watch: RefCell<Option<crate::agents::Watch>>,
 }
 
 impl Session {
@@ -186,14 +193,28 @@ impl Session {
         feed: Option<(&Path, String)>,
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
-        let (screen, replies) = engine.open(size.check()?)?;
+        let (mut screen, replies) = engine.open(size.check()?)?;
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref(), launch)?;
+        let token = match screen.programs() {
+            Some(_) => crate::resume::token()?,
+            None => None,
+        };
+        let (pty, mut child) = open(
+            size,
+            &argv,
+            cwd.as_deref(),
+            events.as_ref(),
+            launch,
+            token.as_deref(),
+        )?;
         let pty = Rc::new(pty);
+        if let (Some(programs), Some(token)) = (screen.programs(), token) {
+            programs.open(token, child.id().unwrap());
+        }
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             cwd,
@@ -214,6 +235,7 @@ impl Session {
             inline: RefCell::default(),
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
+            watch: RefCell::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -256,6 +278,14 @@ impl Session {
         });
         Ok(s)
     }
+    /// How to start the program in this terminal again, if it said so.
+    pub fn program(&self) -> Option<crate::resume::Program> {
+        if self.exit.borrow().is_some() {
+            return None;
+        }
+        self.screen.borrow_mut().programs()?.current()
+    }
+
     fn bump(&self) {
         self.seq.set(self.seq.get() + 1);
         self.published_seq.set(self.seq.get());
@@ -472,14 +502,24 @@ impl Session {
             .ok_or_else(|| io::Error::other("process ended"))
     }
 
-    pub fn reported_activity(
-        &self,
-    ) -> (
-        Option<crate::overview::State>,
-        Option<(u64, crate::overview::State)>,
-    ) {
+    pub fn reported_activity(&self) -> crate::screen::Reported {
         self.screen.borrow().activity()
     }
+
+    pub fn revision(&self) -> u64 {
+        self.seq.get()
+    }
+
+    pub fn look(&self) -> Option<crate::rules::Look> {
+        let mut look = self.screen.borrow().look()?;
+        look.seq = self.seq.get();
+        Some(look)
+    }
+
+    pub fn forget_title(&self) {
+        self.screen.borrow_mut().forget_title();
+    }
+
     pub fn inherited_directory(&self) -> Option<PathBuf> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.

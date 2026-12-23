@@ -11,6 +11,7 @@ mod permission;
 mod status;
 
 use acp::{Command, Event, Reply, Review, Status};
+use gladterm_control::Note;
 use journal::{Journal, Kind};
 use permission::Pending;
 use serde_json::{Value, json};
@@ -105,6 +106,8 @@ struct Agent {
     next_key: u64,
     pending: VecDeque<Pending>,
     log: Log,
+    /// Where to note the session once it has something to continue.
+    note: Option<PathBuf>,
 }
 
 #[derive(PartialEq)]
@@ -195,6 +198,9 @@ impl Agent {
     async fn start(&mut self, resume: Option<String>) -> Result<()> {
         let caps = self.initialize().await?;
         let mut params = json!({"cwd":env::current_dir()?, "mcpServers":[]});
+        if caps["loadSession"] != true && !caps["sessionCapabilities"]["resume"].is_object() {
+            self.note = None;
+        }
         let method = if let Some(id) = &resume {
             params["sessionId"] = json!(id);
             if caps["loadSession"] == true {
@@ -231,6 +237,17 @@ impl Agent {
         Ok(())
     }
 
+    // A restored window continues this session.
+    fn remember(&mut self) {
+        if let Some(dir) = self.note.take()
+            && let Ok(directory) = env::current_dir()
+        {
+            let id = Some(self.session.clone());
+            // Losing the note only means that this pane cannot be continued.
+            let _ = Note { id, directory }.write(&dir);
+        }
+    }
+
     async fn unsupported(&mut self, frame: &Value) -> Result<()> {
         self.write(json!({"jsonrpc":"2.0","id":frame["id"],
             "error":{"code":-32601,"message":"Unsupported client method"}}))
@@ -260,6 +277,7 @@ impl Agent {
                 )
                 .await?;
                 self.phase = Phase::Running;
+                self.remember();
                 self.log.append(Event::Submitted)?;
                 if let Some(status) = self.activity.begin(&self.status) {
                     self.report(status)?;
@@ -624,7 +642,13 @@ async fn serve(
 ) -> Result<()> {
     let program = args.next().ok_or("Choose an ACP agent.")?;
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
-    if let Launch::Chat { inline, .. } = &launch {
+    if let Launch::Chat { inline, resume } = &launch {
+        // The desktop looks here before it continues a session a second time.
+        Note {
+            id: resume.clone(),
+            directory: env::current_dir()?,
+        }
+        .write(dir)?;
         println!("GladTerm ACP · diagnostics only · F6 opens Chat");
         if *inline {
             println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
@@ -653,6 +677,7 @@ async fn serve(
         next_key: 0,
         pending: VecDeque::new(),
         log,
+        note: Some(dir.to_owned()),
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let result = match launch {

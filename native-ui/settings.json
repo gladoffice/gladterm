@@ -51,6 +51,7 @@
         { "divider": true, "top": 10 },
         { "heading": "Startup", "top": 4 },
         { "items": ["restore_layout"], "top": 8 },
+        { "items": ["resume_agents"], "top": 8 },
         { "items": ["restore_windows"], "top": 8 },
         { "items": ["remember_window"], "top": 8 },
         { "items": ["default_sidebar"], "top": 8 },
@@ -144,6 +145,10 @@
     "restore_layout": {
       "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window.",
       "type": "checkbox", "value": "restore_layout", "keywords": "startup restore workspace tabs restart resume 启动 布局 会话 分屏 恢复"
+    },
+    "resume_agents": {
+      "title": "Continue agent conversations", "description": "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.",
+      "type": "checkbox", "value": "resume_agents", "keywords": "startup restore resume restart Claude Codex ACP agent 启动 重启 恢复 继续 对话 会话"
     },
     "restore_windows": {
       "title": "Restore additional windows", "description": "With Restore previous layout on, reopen the other local windows that were open when you closed the main window.",

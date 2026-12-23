@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Tên, dự án, chương trình hoặc mã định danh    Ctrl+F",
   "Narrow pane": "Thu hẹp ngăn",
   "Needs approval": "Cần phê duyệt",
+  "Needs input": "Cần phản hồi",
   "New Claude Code": "Claude Code mới",
   "New Codex": "Codex mới",
   "New OpenCode": "OpenCode mới",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Tải ứng dụng mới từ trang phát hành và thay thế GladTerm trong thư mục Ứng dụng.",
   "Update your checkout to this release and build it again.": "Cập nhật bản sao mã nguồn của bạn lên bản phát hành này rồi biên dịch lại.",
   "Follow the update instructions for your installation.": "Làm theo hướng dẫn cập nhật dành cho cách cài đặt của bạn.",
-  "Apply or cancel the crop or resize first.": "Hãy áp dụng hoặc hủy việc cắt hoặc đổi kích thước trước."
+  "Apply or cancel the crop or resize first.": "Hãy áp dụng hoặc hủy việc cắt hoặc đổi kích thước trước.",
+  "Continue agent conversations": "Tiếp tục cuộc trò chuyện với tác nhân",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Khi bật “Khôi phục bố cục trước đó”, các cuộc trò chuyện đã lưu sẽ tiếp tục sau khi GladTerm hoặc máy tính khởi động lại. Mỗi cuộc trò chuyện bắt đầu khi bạn mở thẻ của nó.",
+  "Resume {}": "Tiếp tục {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Cuộc trò chuyện này đang chạy. Hãy tìm trong thẻ khác, trong “Các phiên” hoặc trong terminal khác.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "ID cuộc trò chuyện đã lưu không hợp lệ nên GladTerm không sử dụng.",
+  "The folder {} no longer exists.": "Thư mục {} không còn tồn tại.",
+  "Reinstall GladTerm to restore {}.": "Cài đặt lại GladTerm để khôi phục {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} không thể tiếp tục cuộc trò chuyện này. Có thể nó đã bị xóa.",
+  "Continuing the conversation…": "Đang tiếp tục cuộc trò chuyện…",
+  "Try again": "Thử lại",
+  "Open a shell": "Mở shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm không thể kiểm tra xem cuộc trò chuyện này có đang mở trong chương trình khác hay không. Chỉ tiếp tục nếu nó đã được đóng ở mọi nơi khác.",
+  "Continue here": "Tiếp tục tại đây"
 }

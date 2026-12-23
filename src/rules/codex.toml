@@ -1,0 +1,16 @@
+# GladTerm additions. Upstream accepts any title without a spinner as idle.
+# A shell often leaves "user@host: directory" behind, which says nothing.
+id = "codex"
+
+[[rules]]
+id = "osc_title_idle"
+state = "idle"
+priority = 100
+region = "osc_title"
+visible_idle = true
+regex = ['\S']
+not = [
+  { regex = ['(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)'] },
+  { contains = ["Action Required"] },
+  { regex = ['^[^\s@]+@[^\s:]+:'] },
+]

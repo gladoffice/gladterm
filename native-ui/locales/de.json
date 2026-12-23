@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Name, Projekt, Programm oder ID    Ctrl+F",
   "Narrow pane": "Bereich verschmälern",
   "Needs approval": "Freigabe erforderlich",
+  "Needs input": "Eingabe erforderlich",
   "New Claude Code": "Neue Claude Code-Sitzung",
   "New Codex": "Neue Codex-Sitzung",
   "New OpenCode": "Neue OpenCode-Sitzung",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Laden Sie die neue App von der Release-Seite herunter und ersetzen Sie GladTerm im Ordner „Programme“.",
   "Update your checkout to this release and build it again.": "Aktualisieren Sie Ihren Checkout auf diese Version und erstellen Sie ihn neu.",
   "Follow the update instructions for your installation.": "Folgen Sie der Update-Anleitung für Ihre Installation.",
-  "Apply or cancel the crop or resize first.": "Wende den Zuschnitt oder die Größenänderung zuerst an oder brich ab."
+  "Apply or cancel the crop or resize first.": "Wende den Zuschnitt oder die Größenänderung zuerst an oder brich ab.",
+  "Continue agent conversations": "Agentenunterhaltungen fortsetzen",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Wenn „Vorheriges Layout wiederherstellen“ aktiviert ist, werden gespeicherte Unterhaltungen nach einem Neustart von GladTerm oder des Computers fortgesetzt. Jede startet, sobald du ihren Tab öffnest.",
+  "Resume {}": "{} fortsetzen",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Diese Unterhaltung läuft bereits. Suche sie in einem anderen Tab, unter „Sitzungen“ oder in einem anderen Terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Die gespeicherte Unterhaltungs-ID ist ungültig. GladTerm hat sie nicht verwendet.",
+  "The folder {} no longer exists.": "Der Ordner {} existiert nicht mehr.",
+  "Reinstall GladTerm to restore {}.": "Installiere GladTerm erneut, um {} wiederherzustellen.",
+  "{} could not continue this conversation. It may have been deleted.": "{} konnte diese Unterhaltung nicht fortsetzen. Vielleicht wurde sie gelöscht.",
+  "Continuing the conversation…": "Unterhaltung wird fortgesetzt …",
+  "Try again": "Erneut versuchen",
+  "Open a shell": "Shell öffnen",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kann nicht prüfen, ob diese Unterhaltung in einem anderen Programm geöffnet ist. Fahre nur fort, wenn sie überall sonst geschlossen ist.",
+  "Continue here": "Hier fortsetzen"
 }

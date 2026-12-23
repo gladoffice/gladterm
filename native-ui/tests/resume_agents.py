@@ -1,0 +1,399 @@
+"""Continue agent conversations in a restored window. The agents are harmless scripts."""
+
+import json
+import os
+import signal
+import subprocess as sp
+import sys
+from contextlib import closing, contextmanager
+from pathlib import Path
+from time import sleep
+
+HOME = Path.home()
+BIN = HOME / ".local/bin"
+# Never reach an agent that is installed on this computer.
+os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
+
+from crash import window
+from flow import CLI, ROOT, Connection, capture, click, title, wait, x
+from sessions import close_window
+from workspace import send
+
+from tests.test_daemon import visible
+
+CALLS = HOME / "calls"
+SAVED = HOME / ".local/state/gladterm/last-window.json"
+SETTINGS = HOME / ".config/gladterm/settings.json"
+FIRST, SECOND, THIRD, LOST, FOURTH = (
+    f"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}" for n in range(1, 6)
+)
+SESSION = "one two;$(touch wrong)"
+
+# Record the arguments, report the conversation as the real program does and wait.
+CLAUDE = f"""#!/usr/bin/python3
+import json, os, subprocess, sys
+args = sys.argv[1:]
+with open({str(CALLS)!r}, "a") as calls:
+    print(json.dumps(["claude", os.getcwd(), args]), file=calls)
+resumed = args[args.index("--resume") + 1] if "--resume" in args else None
+if resumed == {LOST!r}:
+    sys.exit("No conversation found with session ID: " + resumed)
+if "--settings" in args:
+    with open(args[args.index("--settings") + 1]) as file:
+        hooks = json.load(file)["hooks"]
+    def hook(event, **values):
+        command = hooks[event][0]["hooks"][0]["command"]
+        data = dict(values, hook_event_name=event, session_id=resumed or {FIRST!r})
+        subprocess.run(command, shell=True, input=json.dumps(data), text=True, check=True)
+    hook("SessionStart", source="resume" if resumed else "startup")
+    if not resumed:
+        hook("UserPromptSubmit", prompt="a private question")
+print("Fake Claude is ready")
+sys.stdin.read()
+"""
+CODEX = f"""#!/usr/bin/python3
+import json, os, socket, sys
+args = sys.argv[1:]
+if args[0] == "app-server":
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(args[2].removeprefix("unix://"))
+    server.listen()
+    while True:
+        server.accept()[0].close()
+with open({str(CALLS)!r}, "a") as calls:
+    print(json.dumps(["codex", os.getcwd(), args]), file=calls)
+print("Fake Codex is ready")
+sys.stdin.read()
+"""
+
+# Report a session with OSC 7577 between two reports that must be ignored.
+PI = f"""#!/usr/bin/python3
+import base64, hashlib, json, os, sys, time
+def report(argument, when, token):
+    argv = ["pi", "--session", argument]
+    argv = ",".join(base64.b64encode(arg.encode()).decode() for arg in argv)
+    body = f"pid={{os.getpid()}}:time={{int(when)}}:argv={{argv}}"
+    mac = hashlib.sha256(f"{{body}}:{{token}}".encode()).hexdigest()
+    return f"\\x1b]7577;{{body}}:mac={{mac}}\\x1b\\\\"
+token = os.environ["OSC7577_TOKEN"]
+with open({str(CALLS)!r}, "a") as calls:
+    print(json.dumps(["pi", os.getcwd(), sys.argv[1:], token]), file=calls)
+valid = report({SESSION!r}, time.time(), token)
+with open({str(HOME / "recorded")!r}, "w") as file:
+    file.write(valid)
+print(valid, report("old", time.time() - 120, token), report("forged", time.time(), "x" * 32))
+print("Fake Pi is ready")
+sys.stdin.read()
+"""
+
+
+@contextmanager
+def service():
+    path = HOME / f"gladterm-{os.getuid()}/control"
+    # A service that was killed leaves its socket behind.
+    path.unlink(missing_ok=True)
+    with sp.Popen([CLI[0], "serve"]) as child:
+        try:
+
+            def connect():
+                try:
+                    return Connection(str(path))
+                except OSError:
+                    return None
+
+            with closing(wait("private service", connect)) as api:
+                yield child, api
+        finally:
+            child.terminate()
+
+
+def calls():
+    return [json.loads(line) for line in CALLS.read_text().splitlines()]
+
+
+def stays(expected):
+    sleep(1)
+    assert calls() == expected, calls()
+
+
+def saved():
+    try:
+        return json.loads(SAVED.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def agents():
+    return [tab.get("agent") for tab in (saved() or {"tabs": []})["tabs"]]
+
+
+def conversation(name, sid, directory, launcher=True):
+    return {
+        "agent": name,
+        "id": sid,
+        "directory": str(directory),
+        "launcher": launcher,
+    }
+
+
+def first_run(project):
+    with service() as (daemon, api):
+        helper = ROOT / "target/release/gladterm-claude"
+        api.call(
+            "spawn",
+            argv=[str(helper), str(project), str(BIN / "claude")],
+            events="claude",
+            cols=100,
+            rows=40,
+        )
+        with window(cli=[CLI[0], "attach", "1"]) as wid:
+            title(wid, "Session 1")
+            expected = conversation("claude", FIRST, project)
+            # The computer can stop at any time, so do not wait for a close.
+            wait("saved while running", lambda: agents() == [expected], timeout=40)
+            assert "private question" not in SAVED.read_text()
+            assert SAVED.stat().st_mode & 0o077 == 0
+            started = calls()
+            assert len(started) == 1 and started[0][:2] == ["claude", str(project)]
+            os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
+        daemon.kill()
+
+
+def seed(project, missing):
+    """Add hidden tabs that no single run of the fake agents would leave."""
+    data = saved()
+    group = json.dumps(data["groups"][0])
+    tab = data["tabs"][0]
+    assert group.count("1") == 2, group
+    for sid, agent in enumerate(
+        [
+            conversation("codex", SECOND, project),
+            conversation("codex", THIRD, project, launcher=False),
+            conversation("claude", FIRST, project),
+            conversation("claude", FOURTH, missing),
+            conversation("claude", "--continue", project),
+            conversation("claude", LOST, project, launcher=False),
+        ],
+        2,
+    ):
+        data["tabs"].append(tab | {"id": sid, "agent": agent})
+        data["groups"].append(json.loads(group.replace("1", str(sid))))
+    SAVED.write_text(json.dumps(data))
+    return data
+
+
+def restart(project, missing):
+    CALLS.write_text("")
+    first = ["claude", str(project), ["--settings", None, "--resume", FIRST]]
+
+    def seen():
+        found = calls()
+        for _, _, args in found:
+            if "--settings" in args:
+                args[1] = None
+        return found
+
+    def reached(expected):
+        wait(f"started {expected[-1]}", lambda: seen() == expected)
+        sleep(0.5)
+        assert seen() == expected, seen()
+
+    with service() as (_, api), window(cli=[CLI[0]]) as wid:
+
+        def sessions():
+            return [s["id"] for s in api.call("list")["sessions"]]
+
+        def screen(sid):
+            return visible(api.call("poll", id=sid, after=0, wait=0))
+
+        def following():
+            x("key", "ctrl+Page_Down")
+
+        # Only the pane on screen continues. Six hidden tabs start nothing.
+        title(wid, "Session 1")
+        reached([first])
+        wait("resumed Claude", lambda: "Fake Claude is ready" in screen(1))
+        assert sessions() == [1]
+        capture("resume-agents")
+
+        # A launcher that keeps no note could have any conversation open.
+        silent = HOME / "gladterm-codex"
+        silent.write_text("#!/usr/bin/python3\nimport time\ntime.sleep(60)\n")
+        silent.chmod(0o755)
+        with sp.Popen([silent]) as other:
+            following()
+            title(wid, "Resume Codex · project")
+            sleep(1.5)
+            x("key", "Return")
+            capture("resume-unsure")
+            reached([first])
+            click(405, 555)
+            title(wid, "Session 2")
+            other.terminate()
+        wait("resumed Codex", lambda: len(calls()) == 2)
+        name, directory, args = calls()[1]
+        assert (name, directory) == ("codex", str(project))
+        assert args[:2] == ["resume", "--remote"] and args[3:] == [SECOND]
+        assert args[2].startswith("unix:///")
+        second = [name, directory, args]
+
+        following()
+        title(wid, "Session 3")
+        third = ["codex", str(project), ["resume", THIRD]]
+        reached([first, second, third])
+
+        # The same conversation is open in the first tab.
+        following()
+        title(wid, "Resume Claude Code · project")
+        reached([first, second, third])
+
+        following()
+        title(wid, "Resume Claude Code · moved")
+        capture("resume-missing-folder")
+        reached([first, second, third])
+        missing.mkdir()
+        x("key", "Return")
+        title(wid, "Session 4")
+        fourth = ["claude", str(missing), ["--settings", None, "--resume", FOURTH]]
+        reached([first, second, third, fourth])
+
+        # An ID that looks like an option never becomes an argument.
+        following()
+        title(wid, "Resume Claude Code · project")
+        reached([first, second, third, fourth])
+
+        # The agent does not know the last one. The pane stays for later.
+        following()
+        lost = ["claude", str(project), ["--resume", LOST]]
+        reached([first, second, third, fourth, lost])
+        title(wid, "Resume Claude Code · project")
+        wait("failed session removed", lambda: sessions() == [1, 2, 3, 4])
+        capture("resume-failed")
+        close_window(wid)
+        wait(
+            "detached",
+            lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+        )
+        entries = [(a["agent"], a["id"]) for a in agents()]
+        assert sorted(entries) == sorted(
+            [
+                ("claude", FIRST),
+                ("codex", SECOND),
+                ("codex", THIRD),
+                ("claude", FIRST),
+                ("claude", FOURTH),
+                ("claude", "--continue"),
+                ("claude", LOST),
+            ]
+        ), entries
+
+        # The sessions are alive. Attach to them and start nothing.
+        CALLS.write_text("")
+        SAVED.write_text(
+            json.dumps(
+                saved()
+                | {"active": next(t["id"] for t in saved()["tabs"] if t["id"] == 1)}
+            )
+        )
+        with window(cli=[CLI[0]]) as again:
+            title(again, "Session 1")
+            stays([])
+            assert sessions() == [1, 2, 3, 4]
+            close_window(again)
+            wait("detached again", lambda: len(agents()) == 7)
+
+
+def disabled():
+    settings = json.loads(SETTINGS.read_text())
+    SETTINGS.write_text(json.dumps(settings | {"resume_agents": False}))
+    CALLS.write_text("")
+    with service() as (_, api), window(cli=[CLI[0]]) as wid:
+        title(wid, "Session 1")
+        stays([])
+        assert len(api.call("list")["sessions"]) == 1
+        close_window(wid)
+        wait("no conversation saved", lambda: agents() == [None])
+
+
+def reported(project):
+    """A program can say how to resume it. Printing its report again cannot."""
+    SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
+    SAVED.unlink()
+    CALLS.write_text("")
+    argv = ["pi", "--session", SESSION]
+    program = {"argv": argv, "directory": str(project)}
+    with service() as (daemon, api):
+
+        def programs():
+            return api.call("programs")["programs"]
+
+        def ready(count):
+            wait("Fake Pi", lambda: len(calls()) == count and programs())
+
+        api.call(
+            "spawn",
+            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+            cwd=str(project),
+            cols=100,
+            rows=40,
+        )
+        with window(cli=[CLI[0], "attach", "1"]) as wid:
+            title(wid, "Session 1")
+            send("pi")
+            ready(1)
+            assert programs() == {"1": program}
+            x("key", "ctrl+d")
+            wait("Pi ended", lambda: not programs())
+            send(f"cat {HOME}/recorded; echo d''one")
+            wait(
+                "report printed again",
+                lambda: "\ndone" in visible(api.call("poll", id=1, after=0, wait=0)),
+            )
+            assert not programs()
+            send("pi")
+            ready(2)
+            expected = {
+                "agent": "program",
+                "argv": argv,
+                "directory": str(project),
+                "launcher": False,
+            }
+            wait("saved report", lambda: agents() == [expected], timeout=40)
+            token = calls()[1][3]
+            assert token not in SAVED.read_text()
+            os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
+        daemon.kill()
+
+    CALLS.write_text("")
+    with service() as (_, api), window(cli=[CLI[0]]) as wid:
+        title(wid, "Session 1")
+        wait("resumed Pi", calls)
+        stays(calls())
+        [(name, directory, args, fresh)] = calls()
+        assert (name, directory, args) == ("pi", str(project), argv[1:])
+        assert fresh != token
+        assert not (project / "wrong").exists()
+        wait("reported again", lambda: api.call("programs")["programs"])
+        close_window(wid)
+        wait("saved again", lambda: agents() == [expected])
+
+
+def main():
+    BIN.mkdir(parents=True)
+    for name, source in ("claude", CLAUDE), ("codex", CODEX), ("pi", PI):
+        (BIN / name).write_text(source)
+        (BIN / name).chmod(0o755)
+    SETTINGS.parent.mkdir(parents=True)
+    SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
+    project, missing = HOME / "project", HOME / "moved"
+    project.mkdir()
+    first_run(project)
+    seed(project, missing)
+    restart(project, missing)
+    disabled()
+    reported(project)
+    print("continued agent conversations after a restart")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

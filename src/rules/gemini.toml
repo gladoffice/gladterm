@@ -1,0 +1,10 @@
+# GladTerm additions. The empty composer shows this text, also while a turn is
+# running. The upstream rules for running turns and questions come first.
+id = "gemini"
+
+[[rules]]
+id = "composer_idle"
+state = "idle"
+priority = 50
+region = "bottom_non_empty_lines(8)"
+contains = ["type your message or @path/to/file"]

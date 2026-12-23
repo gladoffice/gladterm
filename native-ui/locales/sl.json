@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Ime, projekt, program ali ID    Ctrl+F",
   "Narrow pane": "Zoži podokno",
   "Needs approval": "Potrebna je odobritev",
+  "Needs input": "Potreben je vnos",
   "New Claude Code": "Nov Claude Code",
   "New Codex": "Nov Codex",
   "New OpenCode": "Nov OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Prenesite novi program s strani izdaje in zamenjajte GladTerm v mapi Aplikacije.",
   "Update your checkout to this release and build it again.": "Posodobite svojo kopijo izvorne kode na to izdajo in jo znova zgradite.",
   "Follow the update instructions for your installation.": "Sledite navodilom za posodobitev za svoj način namestitve.",
-  "Apply or cancel the crop or resize first.": "Najprej uporabite ali prekličite obrezovanje ali spremembo velikosti."
+  "Apply or cancel the crop or resize first.": "Najprej uporabite ali prekličite obrezovanje ali spremembo velikosti.",
+  "Continue agent conversations": "Nadaljuj pogovore z agenti",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Ko je vklopljeno »Obnovi prejšnjo postavitev«, se shranjeni pogovori nadaljujejo po vnovičnem zagonu GladTerma ali računalnika. Vsak se začne, ko odprete njegov zavihek.",
+  "Resume {}": "Nadaljuj {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Ta pogovor že poteka. Poiščite ga v drugem zavihku, v pogledu »Seje« ali v drugem terminalu.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Shranjeni ID pogovora ni veljaven, zato ga GladTerm ni uporabil.",
+  "The folder {} no longer exists.": "Mapa {} ne obstaja več.",
+  "Reinstall GladTerm to restore {}.": "Znova namestite GladTerm, da obnovite {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} ne more nadaljevati tega pogovora. Morda je bil izbrisan.",
+  "Continuing the conversation…": "Nadaljevanje pogovora…",
+  "Try again": "Poskusi znova",
+  "Open a shell": "Odpri lupino",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ne more preveriti, ali je ta pogovor odprt v drugem programu. Nadaljujte samo, če je povsod drugod zaprt.",
+  "Continue here": "Nadaljuj tukaj"
 }

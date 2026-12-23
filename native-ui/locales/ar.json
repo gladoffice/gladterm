@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "الاسم أو المشروع أو البرنامج أو المعرّف    Ctrl+F",
   "Narrow pane": "تضييق الجزء",
   "Needs approval": "يتطلب موافقة",
+  "Needs input": "يتطلب إدخالًا",
   "New Claude Code": "جلسة Claude Code جديدة",
   "New Codex": "جلسة Codex جديدة",
   "New OpenCode": "جلسة OpenCode جديدة",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "نزّل التطبيق الجديد من صفحة الإصدار واستبدل GladTerm في مجلد التطبيقات.",
   "Update your checkout to this release and build it again.": "حدّث نسختك من الشيفرة المصدرية إلى هذا الإصدار ثم ابنِها من جديد.",
   "Follow the update instructions for your installation.": "اتبع تعليمات التحديث المناسبة لطريقة التثبيت لديك.",
-  "Apply or cancel the crop or resize first.": "طبّق الاقتصاص أو تغيير الحجم أو ألغه أولًا."
+  "Apply or cancel the crop or resize first.": "طبّق الاقتصاص أو تغيير الحجم أو ألغه أولًا.",
+  "Continue agent conversations": "متابعة محادثات الوكلاء",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "عند تفعيل «استعادة التخطيط السابق»، تُتابَع المحادثات المحفوظة بعد إعادة تشغيل GladTerm أو الكمبيوتر. تبدأ كل محادثة عند فتح علامة تبويبها.",
+  "Resume {}": "استئناف {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "هذه المحادثة قيد التشغيل بالفعل. ابحث عنها في علامة تبويب أخرى أو في «الجلسات» أو في طرفية أخرى.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "معرّف المحادثة المحفوظ غير صالح، لذلك لم يستخدمه GladTerm.",
+  "The folder {} no longer exists.": "لم يعد المجلد {} موجودًا.",
+  "Reinstall GladTerm to restore {}.": "أعد تثبيت GladTerm لاستعادة {}.",
+  "{} could not continue this conversation. It may have been deleted.": "تعذّر على {} متابعة هذه المحادثة. ربما حُذفت.",
+  "Continuing the conversation…": "جارٍ متابعة المحادثة…",
+  "Try again": "إعادة المحاولة",
+  "Open a shell": "فتح صدفة",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "لا يستطيع GladTerm التحقق مما إذا كانت هذه المحادثة مفتوحة في برنامج آخر. تابع فقط إذا كانت مغلقة في كل مكان آخر.",
+  "Continue here": "المتابعة هنا"
 }

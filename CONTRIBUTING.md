@@ -37,6 +37,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Change | Source entry points | Focused checks |
 |---|---|---|
 | PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
+| Agent status in Sessions | [precedence](src/activity.rs), [agents](src/agents.rs), [rule engine](src/rules.rs), [own rules](src/rules/), [upstream rules](vendor/herdr) | `cargo test --release --locked`, `tests/run.sh tests.test_agents` |
 | macOS and Linux differences of the service | [processes](src/process/), [bound helpers](src/bound_child/), [sockets and paths](control/src/platform/) | `tests/run.sh tests.test_daemon tests.test_acp` on both, [macOS guide](docs/macos.md) |
 | Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
@@ -69,7 +70,7 @@ The root Cargo package owns the version and mobile build number. The script adva
 
 A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Every release becomes Latest, including Pre-alpha, Alpha, Beta and RC builds, and its title is `GladTerm` followed by the tag. Every version tag needs a GitHub Release. If the workflow fails after a tag is pushed, fix the cause and rerun it until the release exists.
 
-After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and all ten download links.
+After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and every download link on the homepage.
 
 ## Check and submit
 

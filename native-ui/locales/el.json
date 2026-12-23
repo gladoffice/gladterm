@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Όνομα, έργο, πρόγραμμα ή ID    Ctrl+F",
   "Narrow pane": "Στένεμα τμήματος",
   "Needs approval": "Χρειάζεται έγκριση",
+  "Needs input": "Χρειάζεται απάντηση",
   "New Claude Code": "Νέο Claude Code",
   "New Codex": "Νέο Codex",
   "New OpenCode": "Νέο OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Κατεβάστε τη νέα εφαρμογή από τη σελίδα της έκδοσης και αντικαταστήστε το GladTerm στις Εφαρμογές.",
   "Update your checkout to this release and build it again.": "Ενημερώστε το αντίγραφο του πηγαίου κώδικα σε αυτήν την έκδοση και μεταγλωττίστε το ξανά.",
   "Follow the update instructions for your installation.": "Ακολουθήστε τις οδηγίες ενημέρωσης για τη δική σας εγκατάσταση.",
-  "Apply or cancel the crop or resize first.": "Πρώτα εφαρμόστε ή ακυρώστε την περικοπή ή την αλλαγή μεγέθους."
+  "Apply or cancel the crop or resize first.": "Πρώτα εφαρμόστε ή ακυρώστε την περικοπή ή την αλλαγή μεγέθους.",
+  "Continue agent conversations": "Συνέχιση συνομιλιών με πράκτορες",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Όταν η επιλογή «Επαναφορά προηγούμενης διάταξης» είναι ενεργή, οι αποθηκευμένες συνομιλίες συνεχίζονται μετά την επανεκκίνηση του GladTerm ή του υπολογιστή. Καθεμία ξεκινά όταν ανοίξετε την καρτέλα της.",
+  "Resume {}": "Συνέχιση {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Αυτή η συνομιλία εκτελείται ήδη. Αναζητήστε την σε άλλη καρτέλα, στην προβολή «Συνεδρίες» ή σε άλλο τερματικό.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Το αποθηκευμένο αναγνωριστικό συνομιλίας δεν είναι έγκυρο και το GladTerm δεν το χρησιμοποίησε.",
+  "The folder {} no longer exists.": "Ο φάκελος {} δεν υπάρχει πλέον.",
+  "Reinstall GladTerm to restore {}.": "Επανεγκαταστήστε το GladTerm για να επαναφέρετε το {}.",
+  "{} could not continue this conversation. It may have been deleted.": "Το {} δεν μπόρεσε να συνεχίσει αυτή τη συνομιλία. Ίσως έχει διαγραφεί.",
+  "Continuing the conversation…": "Συνέχιση της συνομιλίας…",
+  "Try again": "Νέα προσπάθεια",
+  "Open a shell": "Άνοιγμα κελύφους",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "Το GladTerm δεν μπορεί να ελέγξει αν αυτή η συνομιλία είναι ανοιχτή σε άλλο πρόγραμμα. Συνεχίστε μόνο αν είναι κλειστή παντού αλλού.",
+  "Continue here": "Συνέχεια εδώ"
 }

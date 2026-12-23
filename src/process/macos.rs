@@ -1,4 +1,5 @@
 //! Process details from libproc and sysctl.
+use super::Identity;
 use std::{
     ffi::{OsStr, c_int, c_void},
     mem::MaybeUninit,
@@ -71,6 +72,21 @@ fn parse_arguments(data: &[u8]) -> Option<Vec<Vec<u8>>> {
     (0..count)
         .map(|_| fields.next().map(<[u8]>::to_vec))
         .collect()
+}
+
+/// Only for a running process of this user.
+pub fn identity(pid: u32) -> Option<Identity> {
+    // SAFETY: this flavor fills in proc_bsdinfo.
+    let process: libc::proc_bsdinfo = unsafe { info(pid, libc::PROC_PIDTBSDINFO)? };
+    let own = rustix_openpty::rustix::process::geteuid().as_raw();
+    if process.pbi_uid != own || process.pbi_status == libc::SZOMB {
+        return None;
+    }
+    Some(Identity {
+        pid,
+        parent: process.pbi_ppid,
+        start: process.pbi_start_tvsec * 1_000_000 + process.pbi_start_tvusec,
+    })
 }
 
 /// Whether the process sleeps and has no children.

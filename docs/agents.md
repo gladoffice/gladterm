@@ -55,6 +55,52 @@ For a managed Claude Code session on another computer, Chat shows the names and 
 
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
+### Status of agents without events
+
+Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
+
+1. Events from Claude Code hooks, Codex, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
+2. A status that the program reports itself with OSC 7501.
+3. Rules that recognize what the agent shows on its screen, in its window title or as progress.
+4. Otherwise the status is **Unknown**.
+
+The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droid, Gemini, GitHub Copilot, Grok, Hermes, Kilo, Kimi, Kiro, Letta, Maki, Muse, OpenCode, Pi, Qoder and Qwen Code. They come from [herdr](https://github.com/herdrdev/herdr) with a few [additions](../src/rules). GladTerm reads the rows at the live end of the terminal, also while you scroll back.
+
+- The status is only for display and alerts. It never sends, approves or allows anything, and Chat ignores it.
+- **Ready** from the screen means that a prompt is visible. It does not prove that the work is finished.
+- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no completion alert.
+- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
+- The optional Ghostty engine has no screen rules.
+
+**Agents with a name only.** Other agents of the New menu get their name and logo in Sessions when you start their terminal program. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
+
+- By program name: Auggie (`auggie`), Autohand Code (`autohand`), CodeBuddy Code (`codebuddy`), crow-cli (`crow-cli`, `crow-agent`), DeepAgents (`deepagents-code`), DimCode (`dimcode`), fast-agent (`fast-agent`), Freehand (`freehand`), GitLab Duo (`duo-linux-x64`), Junie (`junie`), Kimchi (`kimchi`), Minion Code (`minion-code`), Poolside (`pool-linux-amd64`), siGit Code (`sigit`), Stakpak (`stakpak`) and VT Code (`vtcode`).
+- Only when the installation path proves it, because other programs share the name: Bob (`bob`), Dirac (`dirac`), DeepSeek Harness (`dsh`), GitLab Duo (`duo`), Nova (`nova`), MiniMax Code and Minion Code (`mcode`), Mistral Vibe (`vibe`), short names such as `ah`, `cbc`, `dcode` and `dim`, Cortex Code (`cortex`) from its own installer and goose (`goose`) from Homebrew.
+- Not recognized: `pool`, `duo` and `goose` from their install scripts, which leave nothing but a shared name in `~/.local/bin`. Harn is a programming language, and Corust Agent and GLM Agent offer only an ACP adapter.
+
+The names come from the packages and documentation of each project. None of these programs was started for a test.
+
+The service reads the screens, so a service started before an upgrade needs a [restart](linux-release.md#switch-the-daemon) first.
+
+**Find out why.** Run `gladterm explain ID` to see the agent, the source and the rule with its file. Add `--screen` to print the text the rules read. That can include your conversation, so check it before sharing.
+
+**Use your own rules.** Create `~/.config/gladterm/agent-rules/NAME.toml` on the host that runs the session. `explain` prints the exact path as `user_file`. The format is the one of the [bundled files](../vendor/herdr). A rule with the ID of an existing rule replaces it. A new ID adds a rule. The rule with the highest priority that matches decides.
+
+```toml
+id = "opencode"
+
+[[rules]]
+id = "my_idle_prompt"
+state = "idle"
+priority = 10
+region = "bottom_non_empty_lines(5)"
+contains = ["ask anything"]
+```
+
+States are `working`, `blocked`, `idle` and `unknown`. Saving the file takes effect at the next change on screen. An invalid file is ignored as a whole, and `explain` shows the error as `warning`. A file can hold up to 128 rules, counting the bundled ones.
+
+**Update the bundled rules.** A [weekly workflow](../.github/workflows/agent-rules.yml) runs [update_agent_rules.py](../scripts/update_agent_rules.py), tests the new files and offers them as a pull request. It fails if they need a newer engine.
+
 ### Read and copy tables
 
 Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.
@@ -108,6 +154,33 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 ```
 
 You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
+
+## Continuing after a restart
+
+A terminal session ends when its service stops or the computer restarts. GladTerm can continue the agent conversation that ran in it. Reopen the main window. Each agent pane returns to its place in the [saved layout](guide/workspace.md#restore-a-window). When you first show its tab, GladTerm starts the agent's own resume command in the saved folder. Hidden tabs start nothing. Their titles say what they will resume, such as **Resume Codex · project**.
+
+| Agent | Continues with | GladTerm learns the ID from |
+|---|---|---|
+| Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
+| Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
+| [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
+| Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
+
+A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or the options you typed. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
+
+While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
+
+If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot check the other programs on this computer, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
+
+The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+
+To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
+
+### Programs that report how to resume them
+
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. Terminals of a service started before an upgrade have no token.
+
+The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
 
 ## Launching Codex in one step
 
@@ -293,7 +366,7 @@ GladTerm checks the agent's [session capabilities](https://agentclientprotocol.c
 
 ### Reading live ACP status
 
-To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
+To add OpenCode to an open window, run `gladterm run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In a checkout, use `./gladterm` for both the window and the new session.
 
 Click the Chat status strip for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
 
@@ -321,7 +394,7 @@ The event file stores assistant replies, submission markers, tool IDs and status
 
 Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
-GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal RPCs are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
+GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal requests are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
 
 ### Reproducing the tests
 

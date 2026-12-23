@@ -765,6 +765,7 @@
   "Name, project, program or ID    Ctrl+F": "Nome, projeto, programa ou ID    Ctrl+F",
   "Narrow pane": "Estreitar painel",
   "Needs approval": "Requer aprovação",
+  "Needs input": "Requer resposta",
   "New Claude Code": "Nova sessão do Claude Code",
   "New Codex": "Nova sessão do Codex",
   "New OpenCode": "Nova sessão do OpenCode",
@@ -1527,5 +1528,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Baixe o novo aplicativo na página da versão e substitua o GladTerm em Aplicativos.",
   "Update your checkout to this release and build it again.": "Atualize sua cópia do código para esta versão e compile-a novamente.",
   "Follow the update instructions for your installation.": "Siga as instruções de atualização para a sua instalação.",
-  "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o corte ou o redimensionamento."
+  "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o corte ou o redimensionamento.",
+  "Continue agent conversations": "Continuar conversas dos agentes",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Com “Restaurar o layout anterior” ativado, as conversas salvas continuam depois que o GladTerm ou o computador é reiniciado. Cada uma começa quando você abre a aba dela.",
+  "Resume {}": "Retomar {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Esta conversa já está em andamento. Procure-a em outra aba, em “Sessões” ou em outro terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "O ID da conversa salva não é válido, então o GladTerm não o usou.",
+  "The folder {} no longer exists.": "A pasta {} não existe mais.",
+  "Reinstall GladTerm to restore {}.": "Reinstale o GladTerm para restaurar {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} não conseguiu continuar esta conversa. Ela pode ter sido excluída.",
+  "Continuing the conversation…": "Continuando a conversa…",
+  "Try again": "Tentar novamente",
+  "Open a shell": "Abrir um shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "O GladTerm não consegue verificar se esta conversa está aberta em outro programa. Continue somente se ela estiver fechada em todos os outros lugares.",
+  "Continue here": "Continuar aqui"
 }

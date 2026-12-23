@@ -235,6 +235,7 @@ impl Alacritty {
                         };
                         self.graphics.reset();
                         self.reports.reset();
+                        self.progress.clear();
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
@@ -429,7 +430,10 @@ impl Alacritty {
             }
             "7501" if value=="?"=>self.replies.push(b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"),
             "7501"=>{self.reports.update(value,&mut self.info);}
+            "7577"=>self.programs.report(value),
             "9" if value.starts_with("4;")=>{
+                self.progress.clear();
+                self.progress.extend(value.chars().take(32));
                 let mut fields=value[2..].split(';');
                 let state=fields.next().and_then(|v|v.parse::<u8>().ok()).unwrap_or_default();
                 let progress=fields.next().and_then(|v|v.parse::<u8>().ok()).unwrap_or_default().min(100);
@@ -676,11 +680,11 @@ mod tests {
     fn a_reset_never_repeats_a_notice_number() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
         screen.advance(b"\x1b]9;a\x07");
-        let first = screen.activity().1.unwrap();
+        let first = screen.activity().notice.unwrap();
         screen.advance(b"\x1bc");
-        assert!(screen.activity().1.is_none());
+        assert!(screen.activity().notice.is_none());
         screen.advance(b"\x1b]9;a\x07");
-        assert_ne!(screen.activity().1.unwrap(), first);
+        assert_ne!(screen.activity().notice.unwrap(), first);
     }
 
     #[test]

@@ -1,0 +1,10 @@
+# GladTerm additions. The upstream file names this footer as the idle one but
+# has no rule for it, because herdr treats every unmatched screen as idle.
+id = "agy"
+
+[[rules]]
+id = "shortcuts_footer_idle"
+state = "idle"
+priority = 50
+region = "bottom_non_empty_lines(2)"
+contains = ["? for shortcuts"]

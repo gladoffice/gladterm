@@ -431,7 +431,7 @@ mod tests {
             ),
             // Half of blue over red, then a broken frame on a green ground.
             (3, text(draw(0, None, 0, (0, 0), false), &[0, 0, 255, 128])),
-            (4, text(draw(2, None, 0x00ff_00ff, (0, 0), true), b"short")),
+            (4, text(draw(2, None, 0x00ff_00ff, (0, 0), true), b"abc")),
         ];
         let state = Animation {
             key: 1,

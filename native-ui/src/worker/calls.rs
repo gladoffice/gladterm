@@ -218,16 +218,14 @@ pub(crate) struct Totals {
 
 impl Totals {
     pub fn add(&mut self, name: &str, detail: Option<&Detail>, failed: bool) {
-        let kind = detail
-            .and_then(|detail| detail.kind)
-            .unwrap_or_else(|| match name {
-                "Bash" | "PowerShell" | "commandExecution" => Kind::Command,
-                "Read" | "imageView" => Kind::Read,
-                "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" => Kind::Edit,
-                "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" => Kind::Search,
-                "Agent" | "Task" | "subAgentActivity" => Kind::Agent,
-                _ => Kind::Other,
-            });
+        let kind = detail.and_then(|detail| detail.kind).unwrap_or(match name {
+            "Bash" | "PowerShell" | "commandExecution" => Kind::Command,
+            "Read" | "imageView" => Kind::Read,
+            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" => Kind::Edit,
+            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" => Kind::Search,
+            "Agent" | "Task" | "subAgentActivity" => Kind::Agent,
+            _ => Kind::Other,
+        });
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));
         self.calls += 1;
         self.failed += usize::from(failed);

@@ -1,7 +1,7 @@
 //! The HTML that GitHub shows in a README, mapped to the same rows as Markdown.
 use super::{
-    Align, Atom, Builder, DEPTH, Inline, Kind, Leaf, Length, Picture, Sources, Style, Table, Token,
-    Undo, clean, html,
+    Align, Atom, Builder, DEPTH, Inline, Kind, Leaf, Length, Picture, Sources, Table, Token, Undo,
+    clean, html,
 };
 use std::sync::Arc;
 

@@ -91,7 +91,7 @@ pub(super) struct Navigation {
     pub(super) file_error: Option<String>,
     _typing: Subscription,
     history: History,
-    pending: Option<Task<()>>,
+    pub(super) pending: Option<Task<()>>,
 }
 
 impl Navigation {
@@ -498,6 +498,8 @@ impl Views {
                             v.set_folder(root, Visit::Manual, cx);
                         }
                         v.multi.clear();
+                        // The filter could hide the file.
+                        v.filter = None;
                         for dir in path.ancestors().skip(1) {
                             if !dir.starts_with(&v.root) {
                                 break;

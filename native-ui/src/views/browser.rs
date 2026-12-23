@@ -582,9 +582,11 @@ impl Views {
             let is_dir = target.is_dir();
             Ok::<_, String>((target, is_dir))
         });
-        cx.spawn(async move |this, cx| {
+        // Going somewhere else in the meantime wins over a slow target.
+        self.nav.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
+                v.cancel_navigation();
                 match result {
                     Ok((path, true)) => v.navigate(path, cx),
                     Ok((path, false)) => {
@@ -601,8 +603,7 @@ impl Views {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
         cx.notify();
     }
 

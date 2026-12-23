@@ -31,8 +31,8 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | | |
 |---|---|
 | Code read | `feature/chat-replay` at `90478e34` and `feature/stability` at `f349a928`, both from `066369d2`, and `feature/drop-files` at `9ca713c8` |
-| Models | Two Claude Opus 5.6 reviewers at medium effort, one for each of the first two branches. Claude Opus 5.6 coordinated and read the dropped files and most of the corrected session start. |
-| Not reviewed | Translations, the full recordings of conversations, parts of the new tests, and the corrections of the Chat findings, which only their author read |
+| Models | Two Claude Opus 5.6 reviewers at medium effort, one for each of the first two branches. Claude Opus 5.6 coordinated and read the dropped files, the corrections of the Chat findings and most of the corrected session start. |
+| Not reviewed | Translations, the full recordings of conversations and parts of the new tests |
 | Findings | No P0, 3 P1, 15 P2, all from reading the code. Chat refused messages after **Esc** or a failed Codex turn, and during a first Claude turn that a notice started. A new program could run before the service knew its session and so skip a permission question. |
 | Outcome | The authors checked and answered all findings in `51c76f6d` and `deb6480c`. The service again starts and registers a session in one step. |
 

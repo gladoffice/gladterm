@@ -203,7 +203,10 @@ fn halves(path: &Path) -> Result<Vec<Half>> {
     }
     if text.starts_with(['{', '[', '/']) {
         let value = json(text.as_bytes())?;
-        return if value["themes"].is_array() {
+        // The settings of Windows Terminal also list themes for its window.
+        return if value["schemes"].is_array() {
+            Ok(terminals::windows(&value))
+        } else if value["themes"].is_array() {
             Ok(editors::zed(&value))
         } else if value["globals"].is_object() {
             Ok(editors::sublime(&value, &stem))
@@ -329,6 +332,43 @@ mod tests {
         assert_eq!(json(text.as_bytes()).unwrap(), expected);
         for open in ["[", "{\"a\":"] {
             assert!(json(open.repeat(1_000_000).as_bytes()).is_err());
+        }
+    }
+
+    #[test]
+    fn windows_terminal_settings_offer_their_schemes() {
+        let mut scheme = serde_json::json!({
+            "name": "Mine", "background": "#000000", "foreground": "#ffffff",
+        });
+        for name in [
+            "black", "red", "green", "yellow", "blue", "purple", "cyan", "white",
+        ] {
+            scheme[name] = "#123456".into();
+        }
+        let settings = serde_json::json!({ "profiles": {}, "schemes": [scheme], "themes": [] });
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, settings.to_string()).unwrap();
+        let themes = read_colors(&path).unwrap();
+        assert_eq!(themes.len(), 1);
+        assert_eq!(themes[0].name, "Mine");
+    }
+
+    #[test]
+    fn exported_themes_come_back_as_one_pair_with_their_name() {
+        let dir = tempfile::tempdir().unwrap();
+        for (id, family) in super::super::library::BUILTINS.iter() {
+            if !family.has(Layer::Terminal) {
+                continue;
+            }
+            for format in [Format::VsCode, Format::Zed] {
+                let path = dir.path().join(format!("{id}{}", format.suffix(false)));
+                format.write(family, false, &path, false).unwrap();
+                let themes = read_colors(&path).unwrap();
+                assert_eq!(themes.len(), 1, "{id} {format:?}");
+                assert_eq!(themes[0].name, family.name);
+                assert!(themes[0].modes.iter().all(Option::is_some));
+            }
         }
     }
 }

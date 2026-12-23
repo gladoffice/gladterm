@@ -1567,5 +1567,9 @@
   "Try again": "Νέα προσπάθεια",
   "Open a shell": "Άνοιγμα κελύφους",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "Το GladTerm δεν μπορεί να ελέγξει αν αυτή η συνομιλία είναι ανοιχτή σε άλλο πρόγραμμα. Συνεχίστε μόνο αν είναι κλειστή παντού αλλού.",
-  "Continue here": "Συνέχεια εδώ"
+  "Continue here": "Συνέχεια εδώ",
+  "Hide GladTerm": "Απόκρυψη GladTerm",
+  "Quit GladTerm": "Τερματισμός GladTerm",
+  "Not available on macOS.": "Δεν είναι διαθέσιμο στο macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών."
 }

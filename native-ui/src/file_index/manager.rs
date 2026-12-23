@@ -2,10 +2,10 @@
 //! eligible for automatic refresh. An explicit build is the only way to opt in
 //! a new location or start collecting content fingerprints.
 use super::{Stats, cancelled_or_continue, content, files};
+use crate::platform::disks;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
-    fs::{self, File, TryLockError},
+    fs::{File, TryLockError},
     io,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
@@ -89,60 +89,6 @@ pub(crate) fn excluded() -> io::Result<Vec<PathBuf>> {
     Ok(read(&directory()?)?.excluded)
 }
 
-// Advertise block-backed filesystems only. A bind of a subdirectory is not a
-// new disk. Btrfs mounts can have distinct, independently searchable subvolumes.
-fn disks(table: &str) -> Vec<PathBuf> {
-    let mut seen = HashSet::new();
-    let mut paths = Vec::new();
-    for line in table.lines() {
-        let Some((left, right)) = line.split_once(" - ") else {
-            continue;
-        };
-        let mut fields = left.split_whitespace();
-        let (Some(device), Some(root), Some(point)) = (fields.nth(2), fields.next(), fields.next())
-        else {
-            continue;
-        };
-        let mut fields = right.split_whitespace();
-        let (Some(kind), Some(source)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        if !matches!(
-            kind,
-            "ext2"
-                | "ext3"
-                | "ext4"
-                | "xfs"
-                | "btrfs"
-                | "f2fs"
-                | "bcachefs"
-                | "jfs"
-                | "vfat"
-                | "exfat"
-                | "ntfs"
-                | "ntfs3"
-                | "fuseblk"
-        ) || !source.starts_with("/dev/")
-            || ["/dev/loop", "/dev/ram", "/dev/zram", "/dev/nbd", "/dev/rbd"]
-                .iter()
-                .any(|x| source.starts_with(x))
-            || (root != "/" && kind != "btrfs")
-            || !point.starts_with('/')
-            || point.contains("\\011")
-            || point.contains("\\012")
-        {
-            continue;
-        }
-        let path = PathBuf::from(point.replace("\\040", " ").replace("\\134", "\\"));
-        if !super::sensitive(&path) && seen.insert((device, root)) {
-            paths.push(path);
-        }
-    }
-    paths.sort_unstable();
-    paths.dedup();
-    paths
-}
-
 pub(crate) fn load() -> io::Result<Catalog> {
     let rules = read(&directory()?)?;
     let entries = super::list()?
@@ -153,10 +99,9 @@ pub(crate) fn load() -> io::Result<Catalog> {
             stats,
         })
         .collect();
-    let table = fs::read("/proc/self/mountinfo")?;
     Ok(Catalog {
         entries,
-        disks: disks(&String::from_utf8_lossy(&table)),
+        disks: disks::local(super::sensitive)?,
         excluded: rules.excluded,
         automatic: rules.automatic,
     })

@@ -4,8 +4,12 @@ use super::{
 };
 use crate::{
     chat_view::TextEdit,
-    i18n::{msg, tr},
-    platform::process::CancelOnDrop,
+    context_menu::matches_shortcut,
+    i18n::{msg, shortcut, tr},
+    platform::{
+        process::CancelOnDrop,
+        shortcuts::{alt_key, match_step},
+    },
     views::{
         browser::{tool, tool_icon},
         strip, tip,
@@ -100,8 +104,8 @@ impl Edit {
             let key = match action {
                 Action::Next | Action::Replace => "Enter",
                 Action::Previous => "Shift+Enter",
-                Action::ReplaceAll => "Ctrl+Alt+Enter",
-                Action::SelectAll => "Alt+Enter",
+                Action::ReplaceAll => shortcut("Ctrl+Alt+Enter"),
+                Action::SelectAll => shortcut("Alt+Enter"),
             };
             tool_icon(label, icon, ui)
                 .tooltip(tip(format!("{}    {key}", tr(label))))
@@ -114,7 +118,7 @@ impl Edit {
             tool_icon(label, icon, ui)
                 .aria_selected(active)
                 .when(active, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
-                .tooltip(tip(format!("{}    {key}", tr(label))))
+                .tooltip(tip(format!("{}    {}", tr(label), shortcut(key))))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(Self::listener(cx, move |edit, _, _, cx| {
                     edit.toggle_find(kind, cx)
@@ -140,7 +144,7 @@ impl Edit {
             bar.child(
                 tool_icon("Replace", arrow, ui)
                     .id("show-replace")
-                    .tooltip(tip(format!("{}    Ctrl+H", tr("Replace"))))
+                    .tooltip(tip(format!("{}    {}", tr("Replace"), shortcut("Ctrl+H"))))
                     .on_click(Self::listener(cx, move |edit, _, w, cx| {
                         edit.open_prompt(if replacing { Mode::Find } else { Mode::Replace }, w, cx)
                     })),
@@ -263,20 +267,19 @@ impl Edit {
             return;
         }
         let plain = mods == Modifiers::default();
-        let ctrl = Modifiers::secondary_key(cx);
         let query = prompt.is_some_and(|p| p.input.read(cx).focus.is_focused(w));
         let replacement = prompt.and_then(|p| p.replacement.as_ref());
         let target = replacement.is_some_and(|f| f.read(cx).focus.is_focused(w));
         match k.key.as_str() {
-            "g" if mods == ctrl => self.open_prompt(Mode::Line, w, cx),
-            "f" if mods == ctrl => self.open_prompt(Mode::Find, w, cx),
-            "h" if mods == ctrl => self.open_prompt(Mode::Replace, w, cx),
+            _ if matches_shortcut(e, "Ctrl+G") => self.open_prompt(Mode::Line, w, cx),
+            _ if matches_shortcut(e, "Ctrl+F") => self.open_prompt(Mode::Find, w, cx),
+            _ if matches_shortcut(e, "Ctrl+H") => self.open_prompt(Mode::Replace, w, cx),
             "escape" if plain && prompt.is_some() => self.close_prompt(w, cx),
             "enter" | "l"
                 if (query || target)
                     && prompt.is_some_and(|p| p.mode != Mode::Line)
-                    && ((k.key == "enter" && mods == Modifiers::alt())
-                        || (k.key == "l" && mods == (ctrl | Modifiers::shift()))) =>
+                    && (matches_shortcut(e, "Alt+Enter")
+                        || matches_shortcut(e, "Ctrl+Shift+L")) =>
             {
                 self.submit_prompt(Action::SelectAll, w, cx);
             }
@@ -288,7 +291,7 @@ impl Edit {
             "enter"
                 if (query || target)
                     && replacement.is_some()
-                    && mods == (ctrl | Modifiers::alt()) =>
+                    && matches_shortcut(e, "Ctrl+Alt+Enter") =>
             {
                 if !e.is_held {
                     self.submit_prompt(Action::ReplaceAll, w, cx);
@@ -308,23 +311,15 @@ impl Edit {
                 w,
                 cx,
             ),
-            "f3" if plain || mods == Modifiers::shift() => {
+            _ if let Some(back) = match_step(k) => {
                 if prompt.is_none_or(|p| p.mode == Mode::Line) {
                     self.open_prompt(Mode::Find, w, cx);
                 }
-                self.submit_prompt(
-                    if mods.shift {
-                        Action::Previous
-                    } else {
-                        Action::Next
-                    },
-                    w,
-                    cx,
-                );
+                self.submit_prompt(if back { Action::Previous } else { Action::Next }, w, cx);
             }
-            key if mods == Modifiers::alt()
+            _ if let Some(key) = alt_key(e)
                 && prompt.is_some_and(|p| p.mode != Mode::Line)
-                && !e.prefer_character_input =>
+                && !crate::platform::input::types_character(e, cx) =>
             {
                 let kind = match key {
                     "c" => Toggle::Case,

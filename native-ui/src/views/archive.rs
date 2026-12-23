@@ -1,5 +1,5 @@
 //! Read only the table of contents. Member names are display text, never filesystem paths.
-use crate::{i18n::tr, platform::preview};
+use crate::{i18n::tr, platform::archive};
 use std::{fs::File, io::ErrorKind};
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
@@ -26,31 +26,10 @@ pub(super) fn supports(mime: &str) -> bool {
 }
 
 pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
-    let is_tar = tar(mime);
-    let output = if is_tar {
-        // GNU tar recognizes the compression stream when given a seekable filename.
-        preview::run(
-            file,
-            "tar",
-            &[
-                "--numeric-owner",
-                "--quoting-style=escape",
-                "-tvf",
-                "/proc/self/fd/0",
-            ],
-            MAX_OUTPUT,
-        )
-    } else {
-        let args = ["l", "-ba", "-slt", "-sccUTF-8", "/proc/self/fd/0"];
-        match preview::run(file, "7z", &args, MAX_OUTPUT) {
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                preview::run(file, "7zz", &args, MAX_OUTPUT)
-            }
-            result => result,
-        }
-    };
+    let is_tar = archive::reads_all() || tar(mime);
+    let output = archive::list(file, is_tar, MAX_OUTPUT);
     let failed = || {
-        if is_tar {
+        if tar(mime) {
             tr("Could not list this file as a tar archive. Try opening it in an archive manager.")
         } else {
             tr(
@@ -80,7 +59,7 @@ pub(super) fn list(file: &File, mime: &str) -> Result<Vec<String>, String> {
             break;
         }
         let mut row = if is_tar {
-            tar_row(record)
+            archive::tar_row(record).map(|(size, name)| row(size, name))
         } else {
             seven_zip_row(record)
         }
@@ -112,21 +91,6 @@ fn row(size: u64, name: &str) -> String {
     format!("{size:>12} B  {name}")
 }
 
-fn tar_row(line: &str) -> Option<String> {
-    // Mode, numeric owner/group, size, date, time, then the entire name including spaces.
-    let mut fields = line.split_ascii_whitespace();
-    let size = fields.nth(2)?;
-    // Device entries have no data and list "major,minor" in the size column.
-    let size = if line.starts_with(['b', 'c']) {
-        0
-    } else {
-        size.parse().ok()?
-    };
-    let time = fields.nth(1)?;
-    let (_, name) = line.split_once(time)?;
-    Some(row(size, name.strip_prefix(' ')?))
-}
-
 fn seven_zip_row(record: &str) -> Option<String> {
     let mut lines = record.lines();
     let name = lines.next()?.strip_prefix("Path = ")?;
@@ -150,23 +114,6 @@ mod tests {
     use std::{fs, process::Command};
 
     #[test]
-    fn tar_listing_accepts_device_entries() {
-        for (line, expected) in [
-            (
-                "crw-r--r-- 0/0            8,13 2023-11-14 23:13 dev/null",
-                "           0 B  dev/null",
-            ),
-            (
-                "-rw-r--r-- 0/0              13 2023-11-14 23:13 a b",
-                "          13 B  a b",
-            ),
-        ] {
-            assert_eq!(tar_row(line).as_deref(), Some(expected));
-        }
-        assert!(tar_row("-rw-r--r-- 0/0 8,13 2023-11-14 23:13 name").is_none());
-    }
-
-    #[test]
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -179,7 +126,7 @@ mod tests {
             fs::write(root.join(name), "hello").unwrap();
             let output = Command::new(program)
                 .current_dir(root)
-                .env("LC_ALL", "C.UTF-8")
+                .env("LC_ALL", archive::UTF8)
                 .args(args)
                 .arg(name)
                 .output();
@@ -192,7 +139,8 @@ mod tests {
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(supports(mime));
             let rows = list(&File::open(&path).unwrap(), mime).unwrap();
-            assert_eq!(rows, ["           5 B  项目 = �文件.txt"]);
+            let mark = archive::INVISIBLE;
+            assert_eq!(rows, [format!("           5 B  项目 = {mark}文件.txt")]);
             assert!(!root.join(name).exists());
         }
     }

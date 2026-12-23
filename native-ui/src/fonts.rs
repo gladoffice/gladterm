@@ -24,7 +24,7 @@ macro_rules! face {
 }
 
 /// Every typeface that comes with GladTerm.
-pub(crate) static BUNDLED: [&[u8]; 32] = [
+pub(crate) static BUNDLED: &[&[u8]] = &[
     face!("JetBrainsMono-Regular.ttf"),
     face!("JetBrainsMono-Italic.ttf"),
     face!("JetBrainsMono-Bold.ttf"),
@@ -56,11 +56,21 @@ pub(crate) static BUNDLED: [&[u8]; 32] = [
     face!("JuliaMono-Regular.ttf"),
     DRAWING[2],
     face!("SymbolsNerdFontMono-Regular.ttf"),
+    // CoreText reads no color bitmaps from an ordinary font. macOS has its own.
+    #[cfg(not(target_os = "macos"))]
     face!("NotoColorEmoji.ttf"),
 ];
 
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
-    system.add_fonts(BUNDLED.map(Cow::Borrowed).to_vec())
+    let fonts = BUNDLED.iter().copied();
+    // CoreText reads only one face of a collection, and macOS has its own
+    // regional fonts.
+    #[cfg(target_os = "macos")]
+    let fonts = fonts.filter(|font| !std::ptr::eq(*font, DRAWING[2]));
+    let fonts: Vec<_> = fonts.map(Cow::Borrowed).collect();
+    #[cfg(target_os = "macos")]
+    crate::platform::fonts::share(&fonts)?;
+    system.add_fonts(fonts)
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -95,6 +105,17 @@ impl Cjk {
     }
 
     fn family(self) -> &'static str {
+        match self {
+            Self::Cn if cfg!(target_os = "macos") => "PingFang SC",
+            Self::Tw if cfg!(target_os = "macos") => "PingFang TC",
+            Self::Hk if cfg!(target_os = "macos") => "PingFang HK",
+            Self::Jp if cfg!(target_os = "macos") => "Hiragino Sans",
+            Self::Kr if cfg!(target_os = "macos") => "Apple SD Gothic Neo",
+            _ => self.bundled(),
+        }
+    }
+
+    fn bundled(self) -> &'static str {
         match self {
             Self::Auto => unreachable!(),
             Self::Cn => "Source Han Sans SC",
@@ -249,10 +270,7 @@ impl Preferences {
         if marks.is_empty() {
             return StyledText::new(text).with_highlights(highlight);
         }
-        let form = match self
-            .cjk
-            .resolve(self.language, crate::i18n::system_locale())
-        {
+        let form = match self.region() {
             region @ (Cjk::Tw | Cjk::Hk) => region,
             _ => Cjk::Cn,
         };
@@ -270,12 +288,30 @@ impl Preferences {
             .with_font_family_overrides(marks.into_iter().map(|r| (r, form.family().into())))
     }
 
+    fn region(&self) -> Cjk {
+        self.cjk
+            .resolve(self.language, crate::i18n::system_locale())
+    }
+
+    /// The families for text on a picture, which is drawn from font files. New
+    /// versions of macOS keep the outlines of PingFang where only CoreText can
+    /// read them, so the bundled regional family takes its place.
+    pub(crate) fn picture_families(&self) -> Vec<String> {
+        let font = Face::Interface.font(self);
+        let region = self.region();
+        let mut families = vec![font.family.to_string()];
+        families.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
+        for family in &mut families {
+            if family == region.family() {
+                *family = region.bundled().to_owned();
+            }
+        }
+        families
+    }
+
     fn with_fallbacks(&self, family: SharedString, extra: &[SharedString]) -> Font {
         let mut face = gpui::font(family);
-        let regional = self
-            .cjk
-            .resolve(self.language, crate::i18n::system_locale())
-            .family();
+        let regional = self.region().family();
         let mut chain = Vec::with_capacity(5);
         for name in extra
             .iter()
@@ -323,18 +359,18 @@ mod tests {
             [
                 "Source Han Sans SC",
                 "DejaVu Sans",
-                "Source Han Sans",
+                Cjk::Jp.family(),
                 EMOJI.as_str(),
                 ICONS
             ]
         );
         assert_eq!(
             *names(Face::Status),
-            ["DejaVu Serif", "Source Han Sans", EMOJI.as_str(), ICONS]
+            ["DejaVu Serif", Cjk::Jp.family(), EMOJI.as_str(), ICONS]
         );
         assert_eq!(
             *names(Face::Chat),
-            ["Source Han Sans", EMOJI.as_str(), ICONS]
+            [Cjk::Jp.family(), EMOJI.as_str(), ICONS]
         );
         assert_eq!(
             *symbols(Face::Status.font(&prefs)).fallbacks.unwrap().0,
@@ -342,7 +378,7 @@ mod tests {
                 "DejaVu Serif",
                 ICONS,
                 "JuliaMono",
-                "Source Han Sans",
+                Cjk::Jp.family(),
                 EMOJI.as_str(),
                 ICONS
             ]

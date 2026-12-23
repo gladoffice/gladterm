@@ -1,12 +1,13 @@
 //! A desktop process owns one window. Load only the dictionaries it uses.
 //! English source text is the lookup key. Never look up PTY or user content.
+use crate::platform::shortcuts;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     env,
     fmt::{Display, Write},
     sync::{
-        LazyLock,
+        LazyLock, Mutex,
         atomic::{AtomicU8, Ordering},
     },
 };
@@ -155,6 +156,7 @@ pub(crate) fn system_locale() -> &'static str {
         ["LC_ALL", "LC_MESSAGES", "LANG"]
             .into_iter()
             .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
+            .or_else(crate::platform::input::language)
             .unwrap_or_default()
     });
     &LOCALE
@@ -165,10 +167,40 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    Language::ALL[CURRENT.load(Ordering::Relaxed) as usize]
-        .catalog()
-        .and_then(|d| d.get(key))
-        .map_or(key, String::as_str)
+    let lang = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize];
+    match lang.catalog().and_then(|d| d.get(key)) {
+        // Other words can look like a key in a translation.
+        Some(text) if names_keys(key) => shortcut(text),
+        Some(text) => text,
+        None => english(key),
+    }
+}
+
+/// Paths, labels and errors also pass through tr. Rename keys only in texts of
+/// the interface, which every catalog lists.
+fn english(text: &str) -> &str {
+    if !names_keys(text) {
+        return text;
+    }
+    let known = Language::De.catalog().and_then(|d| d.get_key_value(text));
+    known.map_or(text, |(key, _)| shortcut(key))
+}
+
+fn names_keys(text: &str) -> bool {
+    cfg!(target_os = "macos") && ["Ctrl", "Strg", "Alt"].iter().any(|key| text.contains(key))
+}
+
+/// Name the keys of a shortcut written in the code the way this system does.
+pub fn shortcut(keys: &'static str) -> &'static str {
+    if !cfg!(target_os = "macos") {
+        return keys;
+    }
+    // The code and the catalogs hold a few dozen of these, each kept once.
+    static NAMES: LazyLock<Mutex<HashMap<&str, &str>>> = LazyLock::new(Mutex::default);
+    let mut names = NAMES.lock().unwrap();
+    names
+        .entry(keys)
+        .or_insert_with(|| shortcuts::mac(keys).leak())
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -183,7 +215,16 @@ pub fn msg(key: &str, args: &[&dyn Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use regex::Regex;
+    #[test]
+    fn only_texts_of_the_interface_rename_keys() {
+        for text in ["CtrlPanel.tsx", "Alt.tsx", "Ctrl+K"] {
+            assert_eq!(english(text), text);
+        }
+        let known = "Use Ctrl or Alt with a key.";
+        assert_eq!(english(known), shortcut(known));
+    }
     #[test]
     fn locales_follow_system_scripts_and_regions() {
         for value in ["zh_TW.UTF-8", "zh-Hant", "zh_HK"] {

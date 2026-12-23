@@ -2,7 +2,7 @@
 
 [User guide](../docs/guide/README.md) · [Desktop actions](../docs/actions.md) · [Extension guide](../docs/extensions/README.md) · [Plugin reference](../docs/worker.md) · [Agent sessions](../docs/agents.md) · [Run the checks](#checks)
 
-This is the Rust and GPUI client for Linux, tested on X11 and Wayland. It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
+This is the Rust and GPUI client for Linux, tested on X11 and Wayland. A [macOS port](#macos) is under way. It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
 
 ## Desktop platform boundary
 
@@ -20,7 +20,17 @@ The GPUI client owns tabs, splits, Chat, drafts and the session protocol. Operat
 
 The [action catalog](../control/src/lib.rs) supplies command names, identifiers and defaults. [Window commands](src/tabs/commands.rs) determine availability and [the palette](src/tabs/palette.rs) resolves key overrides. [Grid input](src/grid.rs) encodes actual modifiers for the PTY. When changing a shortcut, check how the operating system maps GPUI's `secondary_key` and `secondary` and which Ctrl combinations reach shells and TUIs.
 
-Only Linux has a desktop implementation. A port needs to check shortcuts and their labels, primary selection, [configuration paths](../shared/plugin_paths.rs) and input methods. A new desktop could first connect to a remote Linux host. Starting programs locally would also require a PTY, process tracking and signal support on that platform.
+### macOS
+
+The files named `macos.rs` below [platform](src/platform/mod.rs) hold what differs. [One table](src/platform/shortcuts.rs) maps the shortcuts in the code, which are written as on Linux, to those of macOS. Apart from **Ctrl+Tab**, the terminal gets every plain Ctrl combination. Option acts as Alt with the US and ABC keyboard layouts. Other layouts need it to type characters.
+
+These features are missing or differ:
+
+- Scroll select has no source of pictures and there is no primary selection. Menus leave both out.
+- Files cannot open SFTP folders mounted by GVfs. Mount an SSH file system instead.
+- The system hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
+- Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew. The memory limit of these tools is checked at intervals.
+- File systems without persistent file IDs, such as exFAT, check the real path of an opened folder again before each use.
 
 ## Build and run
 

@@ -1,5 +1,5 @@
 //! GPUI installs the text backend through Platform. Intercept shaping before
-//! its line cache and wrapping, leaving the Linux window system unchanged.
+//! its line cache and wrapping, leaving the window system unchanged.
 use crate::spacing::Spacing;
 use futures_channel::oneshot;
 use gpui::*;
@@ -24,6 +24,16 @@ pub fn application() -> (Application, Rasterizer) {
     )
 }
 
+/// Shape and draw text without a window.
+#[cfg(test)]
+pub fn rasterizer() -> Arc<dyn PlatformTextSystem> {
+    // The macOS platform belongs to the main thread, which tests do not have.
+    #[cfg(target_os = "macos")]
+    return Arc::new(gpui_platform_apple::AppleTextSystem::new());
+    #[cfg(not(target_os = "macos"))]
+    gpui_platform::current_platform(true).text_system()
+}
+
 struct Desktop(Rc<dyn Platform>);
 struct Text {
     inner: Arc<dyn PlatformTextSystem>,
@@ -44,6 +54,37 @@ impl Platform for Desktop {
             inner: self.0.text_system(),
             spacing: Default::default(),
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    forward! { 0;
+        read_from_find_pasteboard() -> Option<ClipboardItem>;
+        write_to_find_pasteboard(item: ClipboardItem);
+    }
+
+    // GPUI calls these without a check, but they are new in macOS 12.
+    #[cfg(target_os = "macos")]
+    fn power_mode(&self) -> PowerMode {
+        if objc2::available!(macos = 12.0) {
+            self.0.power_mode()
+        } else {
+            PowerMode::Unknown
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
+        if objc2::available!(macos = 12.0) {
+            self.0.on_power_mode_change(callback);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    forward! { 0;
+        power_mode() -> PowerMode;
+        on_power_mode_change(callback: Box<dyn FnMut()>);
+        read_from_primary() -> Option<ClipboardItem>;
+        write_to_primary(item: ClipboardItem);
     }
 
     forward! { 0;
@@ -100,8 +141,6 @@ impl Platform for Desktop {
         thermal_state() -> ThermalState;
         on_thermal_state_change(callback: Box<dyn FnMut()>);
         prevent_idle_sleep(reason: &str) -> Task<Result<ActivityGuard>>;
-        power_mode() -> PowerMode;
-        on_power_mode_change(callback: Box<dyn FnMut()>);
         set_app_identity(identifier: &str, name: &str);
         show_system_notification(notification: SystemNotification);
         dismiss_system_notification(tag: &str) -> Task<()>;
@@ -117,8 +156,6 @@ impl Platform for Desktop {
         read_from_clipboard() -> Option<ClipboardItem>;
         write_to_clipboard(item: ClipboardItem);
         read_from_clipboard_async() -> Task<Result<Option<ClipboardItem>, ClipboardReadError>>;
-        read_from_primary() -> Option<ClipboardItem>;
-        write_to_primary(item: ClipboardItem);
         write_credentials(url: &str, username: &str, password: &[u8]) -> Task<Result<()>>;
         read_credentials(url: &str) -> Task<Result<Option<(String, Vec<u8>)>>>;
         delete_credentials(url: &str) -> Task<Result<()>>;

@@ -1567,5 +1567,9 @@
   "Try again": "Спробувати знову",
   "Open a shell": "Відкрити оболонку",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm не може перевірити, чи відкрита ця розмова в іншій програмі. Продовжуйте, лише якщо її закрито в усіх інших місцях.",
-  "Continue here": "Продовжити тут"
+  "Continue here": "Продовжити тут",
+  "Hide GladTerm": "Сховати GladTerm",
+  "Quit GladTerm": "Завершити GladTerm",
+  "Not available on macOS.": "Недоступно в macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може відкрити своє вікно. macOS повідомила про помилку графіки."
 }

@@ -1567,5 +1567,9 @@
   "Try again": "Skúsiť znova",
   "Open a shell": "Otvoriť shell",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nemôže zistiť, či je táto konverzácia otvorená v inom programe. Pokračujte len vtedy, ak je všade inde zatvorená.",
-  "Continue here": "Pokračovať tu"
+  "Continue here": "Pokračovať tu",
+  "Hide GladTerm": "Skryť GladTerm",
+  "Quit GladTerm": "Ukončiť GladTerm",
+  "Not available on macOS.": "V systéme macOS nie je k dispozícii.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky."
 }

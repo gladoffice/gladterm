@@ -176,7 +176,7 @@ While agents run, the main window saves the layout about every 15 seconds. A res
 
 If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot tell, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it.
 
-An agent can switch to another conversation in its own list, so its command line is not enough. On Linux, GladTerm looks at these signs:
+An agent can switch to another conversation in its own list, so its command line is not enough. GladTerm looks at these signs:
 
 - **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list, for example an older version.
 - **Codex** keeps the files of its open conversations open. Plain Codex terminals can share one background server, which keeps them open even after a terminal closes or switches. GladTerm asks if this server has the conversation open while a plain Codex terminal runs, or if the saved pane used the GladTerm launcher, which starts its own server. It also asks if a Codex in the same folder shows no sign of its conversation.

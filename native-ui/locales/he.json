@@ -1567,5 +1567,9 @@
   "Try again": "ניסיון נוסף",
   "Open a shell": "פתיחת מעטפת",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm לא יכול לבדוק אם השיחה הזאת פתוחה בתוכנה אחרת. המשיכו רק אם היא סגורה בכל מקום אחר.",
-  "Continue here": "המשך כאן"
+  "Continue here": "המשך כאן",
+  "Hide GladTerm": "הסתר את GladTerm",
+  "Quit GladTerm": "סגור את GladTerm",
+  "Not available on macOS.": "לא זמין ב-macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה."
 }

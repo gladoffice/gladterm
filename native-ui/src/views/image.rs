@@ -185,7 +185,7 @@ fn frame<T: 'static>(
             let delta = e.delta.pixel_delta(w.line_height());
             let view = access(owner);
             let offset = view.scroll.offset();
-            if e.modifiers.control && delta.y != px(0.) {
+            if e.modifiers.secondary(cx) && delta.y != px(0.) {
                 let next = view.step(delta.y > px(0.), 1. / w.scale_factor(), size);
                 view.zoom(next, size);
             } else if e.modifiers.shift && delta.x == px(0.) {

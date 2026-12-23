@@ -1567,5 +1567,9 @@
   "Try again": "Yeniden dene",
   "Open a shell": "Kabuk aç",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm bu sohbetin başka bir programda açık olup olmadığını denetleyemiyor. Yalnızca diğer her yerde kapalıysa sürdürün.",
-  "Continue here": "Burada sürdür"
+  "Continue here": "Burada sürdür",
+  "Hide GladTerm": "GladTerm’i Gizle",
+  "Quit GladTerm": "GladTerm’den Çık",
+  "Not available on macOS.": "macOS’te kullanılamaz.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi."
 }

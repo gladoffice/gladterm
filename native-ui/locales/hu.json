@@ -1567,5 +1567,9 @@
   "Try again": "Próbálja újra",
   "Open a shell": "Parancsértelmező megnyitása",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "A GladTerm nem tudja ellenőrizni, hogy ez a beszélgetés meg van-e nyitva egy másik programban. Csak akkor folytassa, ha mindenhol máshol be van zárva.",
-  "Continue here": "Folytatás itt"
+  "Continue here": "Folytatás itt",
+  "Hide GladTerm": "A GladTerm elrejtése",
+  "Quit GladTerm": "Kilépés a GladTermből",
+  "Not available on macOS.": "macOS rendszeren nem érhető el.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett."
 }

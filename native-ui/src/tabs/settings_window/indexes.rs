@@ -2,8 +2,8 @@
 use super::{SettingsWindow, scroll_gutter};
 use crate::{
     file_index::manager::{self, Action, Catalog},
-    i18n::{msg, tr},
-    platform::process::CancelOnDrop,
+    i18n::{msg, shortcut, tr},
+    platform::{process::CancelOnDrop, shortcuts::alt_key},
     tabs::{
         dialog::{Dialog, Outcome, Prompt},
         preferences::button,
@@ -124,9 +124,9 @@ impl Indexes {
             .flex_col()
             .gap_3()
             .when(self.job.is_some(), |s| s.opacity(0.55));
-        let action = |label, key: &'static str, shortcut| {
+        let action = |label, key: &'static str, keys| {
             button(cx, ui, tr(label))
-                .tooltip(tip(shortcut))
+                .tooltip(tip(shortcut(keys)))
                 .on_click(cx.listener(move |s, _, w, cx| s.index_action(key, w, cx)))
         };
         let automatic = tr("Update indexes automatically at low priority");
@@ -139,7 +139,7 @@ impl Indexes {
                 .cursor_pointer()
                 .rounded_md()
                 .hover(|s| s.bg(rgb(ui.hover)))
-                .tooltip(tip("Alt+A"))
+                .tooltip(tip(shortcut("Alt+A")))
                 .child(crate::icons::checkbox(data.automatic, ui))
                 .child(div().min_w_0().child(automatic))
                 .on_click(cx.listener(|s, _, w, cx| s.index_action("a", w, cx))),
@@ -192,8 +192,8 @@ impl Indexes {
                     .text_color(rgb(ui.link))
                     .child(text),
             );
-            let tab = |label, key, shortcut, active: bool| {
-                action(label, key, shortcut)
+            let tab = |label, key, keys, active: bool| {
+                action(label, key, keys)
                     .aria_toggled(active.into())
                     .when(active, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
             };
@@ -322,7 +322,7 @@ impl SettingsWindow {
             self.indexes.run(None, cx);
         } else if mods == Modifiers::secondary_key(cx) && key == "v" {
             self.index_action("paste", w, cx);
-        } else if mods == Modifiers::alt() {
+        } else if let Some(key) = alt_key(e) {
             self.index_action(key, w, cx);
         } else {
             return;

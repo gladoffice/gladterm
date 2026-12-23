@@ -197,10 +197,12 @@ impl Tabs {
                 RowKind::Submenu(exports),
             ));
         }
-        shots.push(Row {
-            note: Some("Experimental"),
-            ..command("Scroll select", Cmd::ScreenshotScroll)
-        });
+        if crate::platform::unsupported(Cmd::ScreenshotScroll).is_none() {
+            shots.push(Row {
+                note: Some("Experimental"),
+                ..command("Scroll select", Cmd::ScreenshotScroll)
+            });
+        }
         vec![
             Row::new(
                 tr("Screenshot"),

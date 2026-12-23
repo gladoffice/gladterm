@@ -1567,5 +1567,9 @@
   "Try again": "Erneut versuchen",
   "Open a shell": "Shell öffnen",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kann nicht prüfen, ob diese Unterhaltung in einem anderen Programm geöffnet ist. Fahre nur fort, wenn sie überall sonst geschlossen ist.",
-  "Continue here": "Hier fortsetzen"
+  "Continue here": "Hier fortsetzen",
+  "Hide GladTerm": "GladTerm ausblenden",
+  "Quit GladTerm": "GladTerm beenden",
+  "Not available on macOS.": "Unter macOS nicht verfügbar.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kann sein Fenster nicht öffnen. macOS hat einen Grafikfehler gemeldet."
 }

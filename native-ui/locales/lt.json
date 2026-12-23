@@ -1567,5 +1567,9 @@
   "Try again": "Bandyti dar kartą",
   "Open a shell": "Atidaryti komandų interpretatorių",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm negali patikrinti, ar šis pokalbis atidarytas kitoje programoje. Tęskite tik tada, jei jis visur kitur užvertas.",
-  "Continue here": "Tęsti čia"
+  "Continue here": "Tęsti čia",
+  "Hide GladTerm": "Slėpti „GladTerm“",
+  "Quit GladTerm": "Baigti „GladTerm“ darbą",
+  "Not available on macOS.": "„macOS“ sistemoje nepasiekiama.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "„GladTerm“ negali atidaryti savo lango. „macOS“ pranešė apie grafikos klaidą."
 }

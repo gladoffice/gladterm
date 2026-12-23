@@ -2,7 +2,8 @@
 //! Keep the selected text at right click, since output can stream under the menu.
 use crate::{
     Client, Mode,
-    i18n::tr,
+    i18n::{shortcut, tr},
+    platform::shortcuts::matches,
     theme::{Color, Theme},
 };
 use gpui::{
@@ -134,21 +135,9 @@ pub(crate) struct Item<C> {
     pub danger: bool,
 }
 
-pub(crate) fn matches_shortcut(e: &KeyDownEvent, shortcut: &str, cx: &App) -> bool {
-    let mut modifiers = gpui::Modifiers::default();
-    let mut key = shortcut;
-    while let Some((prefix, rest)) = key.split_once('+') {
-        modifiers |= match prefix {
-            "Ctrl" => gpui::Modifiers::secondary_key(cx),
-            "Alt" => gpui::Modifiers::alt(),
-            "Shift" => gpui::Modifiers::shift(),
-            _ => return false,
-        };
-        key = rest;
-    }
-    !key.is_empty()
-        && e.keystroke.modifiers == modifiers
-        && e.keystroke.key.eq_ignore_ascii_case(key)
+/// Compare with a shortcut written in the code.
+pub(crate) fn matches_shortcut(e: &KeyDownEvent, keys: &'static str) -> bool {
+    matches(&e.keystroke, shortcut(keys))
 }
 
 pub(crate) const MENU_MARGIN: Pixels = px(6.);
@@ -282,7 +271,7 @@ impl Client {
         let menu = self.menu.as_mut().unwrap();
         cx.stop_propagation();
         w.prevent_default();
-        if let Some(action) = menu.actions.key(e, cx) {
+        if let Some(action) = menu.actions.key(e) {
             self.menu_command(action, w, cx);
         }
         cx.notify();
@@ -383,13 +372,13 @@ impl<C: Clone + 'static> Actions<C> {
     pub(crate) fn group(&mut self, items: impl IntoIterator<Item = Entry<C>>) {
         let mut divider = !self.items.is_empty();
         for (label, key, command) in items {
-            self.push(tr(label), key, command).divider = divider;
+            self.push(tr(label), shortcut(key), command).divider = divider;
             divider = false;
         }
     }
 
     // Only the outer Some closes the menu. Escape dismisses without a command.
-    pub(crate) fn key(&mut self, e: &KeyDownEvent, cx: &App) -> Option<Option<C>> {
+    pub(crate) fn key(&mut self, e: &KeyDownEvent) -> Option<Option<C>> {
         let key = e.keystroke.key.as_str();
         if e.is_held && !matches!(key, "up" | "down") {
             return None;
@@ -403,7 +392,7 @@ impl<C: Clone + 'static> Actions<C> {
                 self.open.set(None);
                 return None;
             }
-            return menu.key(e, cx);
+            return menu.key(e);
         }
         if plain
             && matches!(key, "enter" | "right")
@@ -423,7 +412,7 @@ impl<C: Clone + 'static> Actions<C> {
         if let Some(item) = self
             .items
             .iter()
-            .find(|item| item.command.is_some() && matches_shortcut(e, &item.shortcut, cx))
+            .find(|item| item.command.is_some() && matches(&e.keystroke, &item.shortcut))
         {
             return item.command.clone().map(Some);
         }

@@ -48,7 +48,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let k = &e.keystroke;
+        let k = &*crate::platform::input::terminal_key(&e.keystroke, cx);
         // Keep explicit shortcuts ahead of these aliases and let the PTY
         // negotiate Ctrl+C normally when there is no selection.
         if k.modifiers == Modifiers::control() {
@@ -77,7 +77,7 @@ impl Client {
                 return;
             }
         }
-        if k.modifiers.control
+        if k.modifiers.secondary(cx)
             && k.modifiers.shift
             && !k.modifiers.alt
             && !self.frame.mode("alt")
@@ -106,6 +106,15 @@ impl Client {
                 self.status(err, cx)
             }
             cx.stop_propagation();
+            return;
+        }
+        if self.frame.terminal.keyboard == 0
+            && let Some(data) = crate::platform::shortcuts::line_editing(k)
+        {
+            self.raw(data.to_vec(), window, cx);
+            return cx.stop_propagation();
+        }
+        if crate::platform::input::system_key(k) {
             return;
         }
         if let Some(data) = self

@@ -1567,5 +1567,9 @@
   "Try again": "تلاش دوباره",
   "Open a shell": "باز کردن پوسته",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm نمی‌تواند بررسی کند که این گفتگو در برنامهٔ دیگری باز است یا نه. فقط اگر در همه‌جای دیگر بسته است ادامه دهید.",
-  "Continue here": "ادامه در اینجا"
+  "Continue here": "ادامه در اینجا",
+  "Hide GladTerm": "پنهان کردن GladTerm",
+  "Quit GladTerm": "خروج از GladTerm",
+  "Not available on macOS.": "در macOS در دسترس نیست.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد."
 }

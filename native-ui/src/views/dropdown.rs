@@ -159,7 +159,11 @@ impl Views {
             Kind::Git => false,
         };
         let context = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Pointer));
-        if available && !context && !e.prefer_character_input && matches_shortcut(e, SHORTCUT, cx) {
+        if available
+            && !context
+            && !crate::platform::input::types_character(e, cx)
+            && matches_shortcut(e, SHORTCUT)
+        {
             if !e.is_held {
                 self.toggle_dropdown(w, cx);
             }

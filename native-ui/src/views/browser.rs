@@ -5,6 +5,7 @@ use super::multi::Batch;
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
 use crate::context_menu::{Actions, matches_shortcut};
+use crate::platform::shortcuts::HIDDEN;
 use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
 #[derive(Clone)]
@@ -331,7 +332,7 @@ impl Views {
         let Some(menu) = &mut self.menu else {
             return false;
         };
-        if let Some(action) = menu.actions.key(e, cx) {
+        if let Some(action) = menu.actions.key(e) {
             self.menu_command(action, w, cx);
         } else {
             cx.notify();
@@ -364,25 +365,31 @@ impl Views {
         let key = e.keystroke.key.as_str();
         let plain = e.keystroke.modifiers == Modifiers::default();
         let shift = e.keystroke.modifiers == Modifiers::shift();
-        if matches_shortcut(e, "Ctrl+A", cx) {
+        if matches_shortcut(e, "Ctrl+A") {
             if !e.is_held {
                 self.select_all_rows(cx);
             }
             return true;
         }
-        if matches_shortcut(e, "Ctrl+H", cx) {
+        if matches_shortcut(e, HIDDEN) {
             if !e.is_held {
                 self.toggle_hidden(cx);
             }
             return true;
         }
-        if matches_shortcut(e, "Ctrl+F", cx) {
+        if matches_shortcut(e, "Ctrl+F") {
             self.open_filter(w, cx);
             return true;
         }
-        if e.keystroke.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
-            self.step(key, cx);
-            return true;
+        for (keys, step) in [
+            ("Alt+Left", "left"),
+            ("Alt+Right", "right"),
+            ("Alt+Up", "up"),
+        ] {
+            if matches_shortcut(e, keys) {
+                self.step(step, cx);
+                return true;
+            }
         }
         if plain && key == "escape" && self.multi.active() {
             self.multi.clear();
@@ -433,10 +440,14 @@ impl Views {
         let entries = selected
             .map(|i| self.multi.batch(&self.tree[i].1))
             .unwrap_or_default();
-        let Some((_, _, action)) = groups(&entries)
-            .iter()
-            .flat_map(|group| group.iter())
-            .find(|(_, key, _)| matches_shortcut(e, key, cx))
+        let Some((_, _, action)) =
+            groups(&entries)
+                .iter()
+                .flat_map(|group| group.iter())
+                .find(|(_, keys, _)| {
+                    // Full keyboards of a Mac have this key too.
+                    matches_shortcut(e, keys) || plain && key == "delete" && *keys == "Delete"
+                })
         else {
             return false;
         };

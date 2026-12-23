@@ -331,14 +331,10 @@ fn text(file: &File) -> Option<Facts> {
 }
 
 fn attributes(path: &Path) -> Facts {
-    let value = |name| {
-        let bytes = files::attribute(path, name)?;
-        String::from_utf8(bytes).ok()
-    };
-    let tags = value(c"user.xdg.tags").unwrap_or_default();
+    let (tags, address) = files::labels(path);
     Facts {
-        tags: tags.split(',').filter_map(line).collect(),
-        downloaded_from: value(c"user.xdg.origin.url").as_deref().and_then(line),
+        tags: tags.iter().filter_map(|tag| line(tag)).collect(),
+        downloaded_from: address.as_deref().and_then(line),
         ..Facts::default()
     }
 }
@@ -347,7 +343,7 @@ fn attributes(path: &Path) -> Facts {
 pub(super) mod tests {
     use super::*;
     use ::image::{ImageEncoder, RgbImage, codecs::jpeg::JpegEncoder};
-    use std::{fs, io, process::Command};
+    use std::{fs, process::Command};
 
     /// One page that is twice as wide as high. Poppler repairs the missing index.
     pub(in crate::views) const PDF: &str = "%PDF-1.4
@@ -514,6 +510,7 @@ trailer <</Root 1 0 R/Info 4 0 R/Size 5>>
         assert_eq!(count(&vec![b'a'; MAX_TEXT as usize + 1]), None);
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn tags_and_the_download_address_come_from_attributes() {
         use std::os::unix::ffi::OsStrExt;
@@ -530,7 +527,7 @@ trailer <</Root 1 0 R/Info 4 0 R/Size 5>>
         };
         let result = set(c"user.xdg.tags", "work, blue sky,,");
         // Not every folder for temporary files supports them.
-        if result.is_err_and(|e| io::Error::from(e).kind() == io::ErrorKind::Unsupported) {
+        if result.is_err_and(|e| e == rustix::io::Errno::OPNOTSUPP) {
             return;
         }
         result.unwrap();

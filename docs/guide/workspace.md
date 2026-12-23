@@ -9,6 +9,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Goal | Default control |
 |---|---|
 | New shell on the current host | **Ctrl+Shift+T** or **+** |
+| New window with a shell | **Ctrl+Shift+N**, except in Files, where it creates a folder |
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |

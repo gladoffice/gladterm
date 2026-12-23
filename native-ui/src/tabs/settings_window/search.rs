@@ -2,7 +2,7 @@
 use super::{CATALOG, Page, SettingsWindow, Widget};
 use crate::{
     chat_view::{Draft, TextEdit},
-    i18n::tr,
+    i18n::{shortcut, tr},
     tabs::{launcher::acp, preferences::Control, toolbar},
     theme::Theme,
 };
@@ -361,7 +361,8 @@ impl SettingsWindow {
         // Keep page navigation available while the search field has focus.
         if !input.focus.is_focused(w)
             || (k.modifiers.control && k.key == "tab")
-            || (k.modifiers == Modifiers::control() && matches!(k.key.as_bytes(), [b'0'..=b'9']))
+            || (k.modifiers == Modifiers::secondary_key(cx)
+                && matches!(k.key.as_bytes(), [b'0'..=b'9']))
         {
             return false;
         }
@@ -408,7 +409,11 @@ impl SettingsWindow {
             })
             .child(
                 button("Search settings")
-                    .tooltip(toolbar::tip(format!("{}    Ctrl+F", tr("Search settings"))))
+                    .tooltip(toolbar::tip(format!(
+                        "{}    {}",
+                        tr("Search settings"),
+                        shortcut("Ctrl+F")
+                    )))
                     .child(crate::icons::search().text_color(rgb(ui.link)))
                     .on_click(cx.listener(|s, _, w, cx| s.submit_search(w, cx))),
             )

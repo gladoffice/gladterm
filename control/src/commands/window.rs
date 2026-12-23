@@ -132,7 +132,7 @@ commands! {
         ///
         /// It belongs to the desktop of the selected window. Start the first window with
         /// gladterm open. The desktop environment can still raise a new window.
-        New "new" Layout on Window focus -> TabPlace, covers ["menu.tab.NewWindow"] {
+        New "new" Layout on Window focus -> TabPlace, covers ["window.new", "menu.tab.NewWindow"] {
             /// Start an agent from the New menu, such as claude, codex or opencode.
             agent: Option<String> = "--agent NAME",
             /// Open a tool instead of a terminal.

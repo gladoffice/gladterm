@@ -1,4 +1,4 @@
-//! Fontconfig spacing distinguishes fixed-pitch families without loading each face.
+//! Font traits or Fontconfig spacing distinguish fixed-pitch families without loading each face.
 use std::{collections::HashSet, process::Command, sync::LazyLock};
 
 const BUNDLED_EMOJI: &str = "Noto Color Emoji";
@@ -35,6 +35,62 @@ fn only_a_color_family_is_used_for_emoji() {
     assert_eq!(color_family(""), None);
 }
 
+/// Let CoreText find the bundled fonts by name in this process. GPUI keeps them
+/// to itself, but lists of fallback fonts only contain names.
+#[cfg(target_os = "macos")]
+pub fn share(fonts: &[std::borrow::Cow<'static, [u8]>]) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    use core_graphics::{data_provider::CGDataProvider, font::CGFont};
+    use foreign_types::ForeignType;
+
+    #[link(name = "CoreText", kind = "framework")]
+    unsafe extern "C" {
+        fn CTFontManagerRegisterGraphicsFont(
+            font: core_graphics::sys::CGFontRef,
+            error: *mut *mut std::ffi::c_void,
+        ) -> bool;
+    }
+    for font in fonts {
+        let std::borrow::Cow::Borrowed(font) = *font else {
+            continue;
+        };
+        // SAFETY: the provider borrows bytes that live as long as the program.
+        let provider = unsafe { CGDataProvider::from_slice(font) };
+        let font = CGFont::from_data_provider(provider)
+            .ok()
+            .context("CoreText cannot read a bundled font.")?;
+        // This is refused for a font that the user installed too, which the
+        // lists then find. SAFETY: the font is live. The error is optional.
+        unsafe { CTFontManagerRegisterGraphicsFont(font.as_ptr(), std::ptr::null_mut()) };
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn monospace() -> HashSet<String> {
+    use core_foundation::{base::TCFType, string::CFString};
+    use core_text::{font_collection::create_for_all_families, font_descriptor::*};
+    let fonts = create_for_all_families();
+    fonts
+        .get_descriptors()
+        .iter()
+        .flat_map(|list| list.iter())
+        .filter(|font| font.traits().symbolic_traits().is_monospace())
+        .filter_map(|font| {
+            // A damaged font can lack its name.
+            // SAFETY: the descriptor is live, and this attribute is a string.
+            unsafe {
+                let name = CTFontDescriptorCopyAttribute(
+                    font.as_concrete_TypeRef(),
+                    kCTFontFamilyNameAttribute,
+                );
+                (!name.is_null()).then(|| CFString::wrap_under_create_rule(name.cast()).to_string())
+            }
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn monospace() -> HashSet<String> {
     let Ok(result) = Command::new("fc-list")
         .args(["--format", "%{spacing}\\t%{family}\\n"])
@@ -50,4 +106,15 @@ pub fn monospace() -> HashSet<String> {
         .flat_map(|(_, names)| names.split(','))
         .map(str::to_owned)
         .collect()
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn coretext_finds_bundled_fonts_by_name() {
+    crate::fonts::register(&gpui::TextSystem::new(super::text::rasterizer())).unwrap();
+    for name in ["Symbols Nerd Font Mono", "JuliaMono", "JetBrains Mono"] {
+        let font = core_text::font::new_from_name(name, 12.).unwrap();
+        assert_eq!(font.family_name(), name);
+    }
+    assert!(monospace().contains("Menlo"));
 }

@@ -9,7 +9,7 @@ use super::{
     thumbnails::Thumbnails,
     *,
 };
-use crate::{context_menu::Actions, theme::pane_text};
+use crate::{context_menu::Actions, platform::shortcuts::HIDDEN, theme::pane_text};
 use gpui::{DragMoveEvent, ObjectFit, Point, ScrollStrategy, Window, img};
 use std::{
     ops::Range,
@@ -538,7 +538,7 @@ impl Views {
         self.space.as_ref()?.free
     }
 
-    /// Ctrl and the wheel change the size of the icons instead of scrolling. A
+    /// Ctrl, or Command on macOS, and the wheel change the size of the icons instead of scrolling. A
     /// drag from an empty place selects.
     fn pointer(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let views = cx.weak_entity();
@@ -572,7 +572,7 @@ impl Views {
                 });
                 w.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
                     if phase != gpui::DispatchPhase::Capture
-                        || !e.modifiers.control
+                        || !e.modifiers.secondary(cx)
                         || !scroll.bounds().contains(&e.position)
                     {
                         return;
@@ -770,7 +770,7 @@ impl Views {
         actions.submenu(tr("Sort by"), order).divider = true;
         actions.push(tr("Filter names"), "Ctrl+F", Some(Action::Filter));
         actions
-            .push(tr("Show hidden files"), "Ctrl+H", Some(Action::Hidden))
+            .push(tr("Show hidden files"), HIDDEN, Some(Action::Hidden))
             .checked = self.look.hidden;
     }
 

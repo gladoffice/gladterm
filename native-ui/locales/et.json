@@ -1567,5 +1567,9 @@
   "Try again": "Proovi uuesti",
   "Open a shell": "Ava käsukest",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ei saa kontrollida, kas see vestlus on mõnes teises programmis avatud. Jätka ainult siis, kui see on kõikjal mujal suletud.",
-  "Continue here": "Jätka siin"
+  "Continue here": "Jätka siin",
+  "Hide GladTerm": "Peida GladTerm",
+  "Quit GladTerm": "Lõpeta GladTerm",
+  "Not available on macOS.": "macOS-is pole saadaval.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast."
 }

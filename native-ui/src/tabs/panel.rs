@@ -243,6 +243,17 @@ impl Tabs {
         self.close_after_edits(window, cx)
     }
 
+    fn drafts(&self, cx: &gpui::App) -> usize {
+        let pages = self.pages.iter();
+        let drafts = pages.filter(|(_, c)| c.read(cx).conversation.has_draft(cx));
+        drafts.count() + self.kept_drafts.len()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn has_unsaved(&self, cx: &gpui::App) -> bool {
+        self.unsaved_editor(cx) || self.drafts(cx) > 0
+    }
+
     fn close_after_edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
@@ -250,12 +261,7 @@ impl Tabs {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
             return false;
         }
-        let count = self
-            .pages
-            .iter()
-            .filter(|(_, c)| c.read(cx).conversation.has_draft(cx))
-            .count()
-            + self.kept_drafts.len();
+        let count = self.drafts(cx);
         if count == 0 {
             return self.close_main_window(window, cx);
         }

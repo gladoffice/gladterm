@@ -11,7 +11,7 @@ impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
-        if !m.secondary(cx) && !m.shift && !m.alt {
+        if !m.control && !m.platform && !m.shift && !m.alt {
             return None;
         }
         let owner = self.tabs.upgrade()?;
@@ -77,7 +77,9 @@ impl Action {
 
 impl Tabs {
     pub(super) fn tab_shortcut(&self, k: &Keystroke, cx: &App) -> Option<usize> {
-        if k.modifiers == Modifiers::secondary_key(cx) | Modifiers::alt()
+        let main = Modifiers::secondary_key(cx);
+        if (k.modifiers == main | Modifiers::alt()
+            || cfg!(target_os = "macos") && k.modifiers == main)
             && let [digit @ b'1'..=b'9'] = k.key.as_bytes()
         {
             let i = usize::from(*digit - b'1');
@@ -129,6 +131,7 @@ impl Tabs {
                     | Cmd::Editor
                     | Cmd::Git
                     | Cmd::Sessions
+                    | Cmd::NewWindow
                     | Cmd::Settings
                     | Cmd::Tools
                     | Cmd::ScreenshotArea
@@ -148,16 +151,20 @@ impl Tabs {
         {
             return false;
         }
-        // Keep Redo in the editor even when the editor occupies a split.
-        if k.key == "z"
-            && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift()
-            && matches!(
-                self.groups
-                    .get(self.group)
-                    .and_then(|g| self.tools.get(&g.selected)),
-                Some(Item::Builtin(Kind::Editor, _))
-            )
-        {
+        // Editor and Files keep their own keys even when they occupy a split.
+        let redo = k.key == "z" && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift();
+        let command = cfg!(target_os = "macos") && k.modifiers == Modifiers::command();
+        let shown = self
+            .groups
+            .get(self.group)
+            .and_then(|g| self.tools.get(&g.selected));
+        if match shown {
+            Some(Item::Builtin(Kind::Editor, _)) => redo || command && k.key == "d",
+            Some(Item::Builtin(Kind::Files, _)) => {
+                command && matches!(k.key.as_str(), "d" | "[" | "]")
+            }
+            _ => false,
+        } {
             return false;
         }
         if self.command_unavailable(cmd, cx).is_some() {
@@ -202,10 +209,13 @@ impl Tabs {
 
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
+        if let Some(reason) = crate::platform::unsupported(cmd) {
+            return Some(reason);
+        }
         match cmd {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git | Palette
-            | Keys | Help | Settings | Minimize | Maximize | Fullscreen | Tools
+            | Keys | Help | Settings | NewWindow | Minimize | Maximize | Fullscreen | Tools
             | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates => {
                 return None;
             }
@@ -409,6 +419,7 @@ impl Tabs {
             }
             Find => self.find(w, cx),
 
+            NewWindow => self.new_program_window(None, w, cx),
             Minimize => w.minimize_window(),
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),

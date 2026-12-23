@@ -572,6 +572,7 @@ mod tests {
         assert_eq!(image.dimensions(), (128, 64));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
     fn open_a_folder_of_two_hundred_photos() {

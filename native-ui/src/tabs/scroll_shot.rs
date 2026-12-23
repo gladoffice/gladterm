@@ -18,8 +18,8 @@ use futures_lite::future;
 use gpui::{
     AnyWindowHandle, AsyncWindowContext, Bounds, Context, CursorStyle, FocusHandle, FontWeight,
     KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    Pixels, Point, RenderImage, Role, Task, WeakEntity, Window, WindowBounds, WindowDecorations,
-    WindowOptions, div, img, point, prelude::*, px, rgb, rgba, size,
+    Pixels, Point, RenderImage, Role, Task, WeakEntity, Window, WindowBounds, WindowOptions, div,
+    img, point, prelude::*, px, rgb, rgba, size,
 };
 use image::RgbImage;
 use std::{
@@ -351,13 +351,12 @@ async fn open_area(
     })?;
     let owner = tabs.clone();
     let window = cx.open_window(
-        WindowOptions {
+        crate::platform::window::with_own_title_bar(WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             app_id: gladterm_control::app_id().ok().map(Into::into),
-            window_decorations: Some(WindowDecorations::Client),
             window_min_size: Some(gpui::size(px(560.), px(320.))),
             ..Default::default()
-        },
+        }),
         move |w, cx| {
             w.set_window_title(tr("GladTerm · Scroll select"));
             cx.new(|cx| {

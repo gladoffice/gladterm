@@ -1,6 +1,8 @@
 //! Follow a local PTY by service instance and session number, independently of its tabs.
 use super::{Item, Kind, Panel, Tabs, Views, tr};
-use crate::{Client, Foreground, Mode, grid, platform, views::Follow};
+use crate::{
+    Client, Foreground, Mode, context_menu::matches_shortcut, grid, platform, views::Follow,
+};
 use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
 use std::{io::Write, path::Path, time::Duration};
 
@@ -188,11 +190,15 @@ impl Tabs {
             self.choose_action(self.group_action(i), w, cx);
             return true;
         }
-        if e.keystroke.modifiers.shift
+        // macOS reports Shift and a bracket as one character.
+        let shift = e.keystroke.modifiers.shift || matches!(key.as_str(), "{" | "}");
+        if shift
             && e.keystroke.modifiers.secondary(cx)
             && !views.read(cx).address_composing(cx)
             && let Some(cmd) = self.keys.lookup(&e.keystroke)
             && !cmd.is_grid()
+            // The key of New folder.
+            && !(cmd == gladterm_control::Action::NewWindow && matches_shortcut(e, "Ctrl+Shift+N"))
         {
             if (!e.is_held || super::super::Action::Run(cmd).repeats())
                 && let Err(error) = self.run_command(cmd, w, cx)

@@ -7,7 +7,7 @@ use super::{
     strip,
 };
 use crate::{
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
     platform::process,
     views::{browser::tool_icon, editor_views, filename, tip},
 };
@@ -54,7 +54,7 @@ impl Edit {
         let turn = |index: usize, icon| {
             let (label, key, target) = targets[index];
             tool_icon(label, icon, ui)
-                .tooltip(tip(format!("{}    Alt+{key}", tr(label))))
+                .tooltip(tip(format!("{}    {}{key}", tr(label), shortcut("Alt+"))))
                 .when(target.is_none(), |b| b.opacity(0.35).cursor_default())
                 .when_some(target, |b, target| {
                     b.on_click(cx.listener(move |v, _, w, cx| {

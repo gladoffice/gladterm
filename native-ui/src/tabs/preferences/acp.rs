@@ -300,12 +300,12 @@ impl Form {
             .child(div().flex_1())
             .child(
                 button(cx, ui, tr("Check adapter"))
-                    .tooltip(tip("ACP · initialize    Ctrl+Enter"))
+                    .tooltip(tip(crate::i18n::shortcut("ACP · initialize    Ctrl+Enter")))
                     .on_click(cx.listener(|t, _, _, cx| t.check_acp(cx))),
             )
             .child(
                 button(cx, ui, tr("Save"))
-                    .tooltip(tip("Ctrl+S"))
+                    .tooltip(tip(crate::i18n::shortcut("Ctrl+S")))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
                     .hover(|s| s.bg(rgb(ui.accent_hover)))
@@ -544,11 +544,12 @@ impl SettingsWindow {
         let Some(f) = self.current_acp() else {
             return false;
         };
+        let main = mods.secondary(cx);
         match key {
             "escape" => self.close(w, cx),
-            "s" if mods.control => self.save_acp(w, cx),
-            "enter" if mods.control => self.check_acp(cx),
-            "n" if mods.control => self.open_acp(None, w, cx),
+            "s" if main => self.save_acp(w, cx),
+            "enter" if main => self.check_acp(cx),
+            "n" if main => self.open_acp(None, w, cx),
             "tab" => {
                 let at = f
                     .fields

@@ -1,9 +1,11 @@
 //! File access for UI features. A path can become a FIFO or a symlink
 //! between listing and opening it. Inspect the opened file before reading.
+#[cfg_attr(target_os = "macos", path = "files/macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "files/linux.rs")]
+mod system;
 pub mod watch;
 use crate::i18n::tr;
 use std::{
-    collections::BTreeMap,
     env,
     ffi::{CStr, CString},
     fs::{self, File},
@@ -13,6 +15,9 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
+#[cfg(target_os = "macos")]
+pub use system::mounts;
+pub use system::{directory_info, keep_extended_attributes, labels, open_default, trash};
 
 /// Use the folder from Settings. An empty value means Pictures/GladTerm.
 pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
@@ -227,8 +232,8 @@ pub fn open_source(path: &str) -> io::Result<File> {
         .open(path)
 }
 
-/// Keep the root pinned across the search. Linux can check every component
-/// in one openat2 call, instead of reopening the same parents for each file.
+/// Keep the root pinned across the search. The system can check every component
+/// in one call, instead of reopening the same parents for each file.
 pub struct SearchRoot<'a> {
     path: &'a Path,
     directory: File,
@@ -236,13 +241,12 @@ pub struct SearchRoot<'a> {
 
 impl<'a> SearchRoot<'a> {
     pub fn new(path: &'a Path) -> io::Result<Self> {
-        use std::os::fd::AsRawFd;
         let directory = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
             .open(path)?;
         // Inspect the opened root, even if a parent link or ".." masked it.
-        let absolute = fs::read_link(format!("/proc/self/fd/{}", directory.as_raw_fd()))?;
+        let absolute = system::real_path(&directory)?;
         if ["/proc", "/sys", "/dev"]
             .iter()
             .any(|base| absolute.starts_with(base))
@@ -253,17 +257,11 @@ impl<'a> SearchRoot<'a> {
     }
 
     pub fn open(&self, relative: &Path) -> io::Result<File> {
-        use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
-        match openat2(
-            &self.directory,
-            relative,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
-            Mode::empty(),
-            ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH | ResolveFlags::NO_XDEV,
-        ) {
-            Ok(fd) => Ok(fd.into()),
-            Err(rustix::io::Errno::NOSYS) => with_project_file(self.path, relative, open_no_follow),
-            Err(error) => Err(error.into()),
+        match system::open_beneath(&self.directory, relative) {
+            Err(error) if error.raw_os_error() == Some(libc::ENOSYS) => {
+                with_project_file(self.path, relative, open_no_follow)
+            }
+            result => result,
         }
     }
 }
@@ -298,9 +296,26 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
             None => Some(PathBuf::from(value)).filter(|path| path.is_absolute()),
         }
     });
+    // macOS has no list of these. Their names are the same in every language.
+    let system: &[&str] = if cfg!(target_os = "macos") {
+        &[
+            "Applications",
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Library",
+            "Movies",
+            "Music",
+            "Pictures",
+            "Public",
+        ]
+    } else {
+        &[]
+    };
     let mut folders: Vec<_> = ["", ".config", ".local", ".ssh"]
+        .iter()
+        .chain(system)
         .map(|name| home.join(name))
-        .into_iter()
         .chain(user)
         .collect();
     // Files can show the same folder at the target of a link.
@@ -322,30 +337,10 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
 /// Whether reading this file may wait for a network or a program. The table of
 /// mounts answers this. Asking the file itself could already wait.
 pub fn slow(path: &Path) -> bool {
-    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
-    slow_in(&String::from_utf8_lossy(&table), path)
+    on_slow_mount(&system::mount_points(), path) || system::downloads(path)
 }
 
-fn slow_in(table: &str, path: &Path) -> bool {
-    let mounts: Vec<_> = table
-        .lines()
-        .filter_map(|line| {
-            let (fields, filesystem) = line.split_once(" - ")?;
-            let point = fields.split(' ').nth(4)?;
-            let point = [
-                ("\\040", " "),
-                ("\\011", "\t"),
-                ("\\012", "\n"),
-                ("\\134", "\\"),
-            ]
-            .into_iter()
-            .fold(point.to_owned(), |text, (from, to)| text.replace(from, to));
-            Some((
-                PathBuf::from(point),
-                slow_kind(filesystem.split(' ').next()?),
-            ))
-        })
-        .collect();
+fn on_slow_mount(mounts: &[(PathBuf, bool)], path: &Path) -> bool {
     // Follow links by hand, so that nothing touches a slow folder.
     let mut real = PathBuf::new();
     let mut rest = path.to_owned();
@@ -382,72 +377,12 @@ fn slow_in(table: &str, path: &Path) -> bool {
     }
 }
 
-/// SSHFS and cloud folders use FUSE. NTFS on a local disk has its own kind.
-fn slow_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "ceph" | "afs" | "coda" | "9p" | "autofs"
-    ) || kind.starts_with("fuse") && kind != "fuseblk"
-}
-
 /// An extended attribute that a user program stored with a file.
 pub fn attribute(path: &Path, name: &CStr) -> Option<Vec<u8>> {
     let mut buf = vec![0; 64 * 1024];
     let size = rustix::fs::lgetxattr(path, name, &mut buf[..]).ok()?;
     buf.truncate(size);
     Some(buf)
-}
-
-type Attributes = BTreeMap<CString, Vec<u8>>;
-
-/// Whether replacing a file keeps its ACLs, capabilities and user metadata.
-pub fn same_extended_attributes(original: &File, replacement: &File) -> io::Result<bool> {
-    Ok(interchangeable(
-        &extended_attributes(original)?,
-        &extended_attributes(replacement)?,
-    ))
-}
-
-// The kernel labels every file on SELinux systems, so a matching label is fine.
-// An extra attribute matters too: an inherited ACL can grant new access.
-fn interchangeable(original: &Attributes, replacement: &Attributes) -> bool {
-    original == replacement
-}
-
-fn extended_attributes(file: &File) -> io::Result<Attributes> {
-    use std::os::fd::AsRawFd;
-    let fd = file.as_raw_fd();
-    // SAFETY: the pointer and length describe a live, writable buffer.
-    let list =
-        read_attribute(|buf| unsafe { libc::flistxattr(fd, buf.as_mut_ptr().cast(), buf.len()) });
-    let names = match list {
-        Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => return Ok(Attributes::new()),
-        list => list?,
-    };
-    let mut attributes = Attributes::new();
-    for name in names.split_inclusive(|&b| b == 0) {
-        let name = CStr::from_bytes_with_nul(name).map_err(io::Error::other)?;
-        // SAFETY: the name is NUL-terminated and the buffer is live and writable.
-        let value = read_attribute(|buf| unsafe {
-            libc::fgetxattr(fd, name.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
-        });
-        match value {
-            Ok(value) => drop(attributes.insert(name.to_owned(), value)),
-            // Removed after listing.
-            Err(e) if e.raw_os_error() == Some(libc::ENODATA) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(attributes)
-}
-
-fn read_attribute(read: impl FnOnce(&mut [u8]) -> isize) -> io::Result<Vec<u8>> {
-    // Linux limits a name list or a value to 64 KiB. A buffer of that size
-    // cannot become too small between a size query and the read.
-    let mut buf = vec![0; 64 * 1024];
-    let size = usize::try_from(read(&mut buf)).map_err(|_| io::Error::last_os_error())?;
-    buf.truncate(size);
-    Ok(buf)
 }
 
 /// Keep the selected directory open across file checks, temporary file creation
@@ -457,28 +392,36 @@ pub fn with_project_file<T>(
     relative: &Path,
     op: impl FnOnce(&Path) -> io::Result<T>,
 ) -> io::Result<T> {
-    use std::os::fd::AsRawFd;
-    let directory = |path: &Path| {
-        File::options()
-            .read(true)
-            .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(path)
-    };
-    let mut parent = directory(root)?;
+    use rustix::fs::{CWD, Mode, openat};
+    let mut parent: File = openat(CWD, root, system::PIN_DIRECTORY, Mode::empty())?.into();
     let mut names = relative.components().peekable();
     while let Some(std::path::Component::Normal(name)) = names.next() {
-        let path = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
         if names.peek().is_none() {
-            return op(&path);
+            return op(&system::pinned_path(&parent)?.join(name));
         }
-        parent = directory(&path)?;
+        parent = openat(&parent, name, system::PIN_DIRECTORY, Mode::empty())?.into();
     }
     Err(io::Error::from(io::ErrorKind::InvalidInput))
 }
 
-// GIO resolves the desktop handler. Never interpret a selected path as shell text.
-pub fn open_default(path: &Path) -> io::Result<()> {
-    run(Command::new("gio").arg("open").arg(path))
+/// Open the same file again with its own position.
+pub fn reopen(file: &File) -> io::Result<File> {
+    let own = file.metadata()?;
+    let copy = File::open(system::pinned_path(file)?)?;
+    let found = copy.metadata()?;
+    if (own.dev(), own.ino()) != (found.dev(), found.ino()) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    Ok(copy)
+}
+
+/// What tells whether a directory changed or another one took its place.
+pub struct DirectoryInfo {
+    pub mount: u64,
+    pub device: (u32, u32),
+    pub inode: u64,
+    /// Seconds and nanoseconds of the last change.
+    pub changed: (i64, u32),
 }
 
 fn run(command: &mut Command) -> io::Result<()> {
@@ -503,20 +446,9 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let from = CString::new(source.as_os_str().as_bytes())?;
     let to = CString::new(destination.as_os_str().as_bytes())?;
-    // SAFETY: Both NUL-terminated paths remain alive for the system call.
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
+    let Err(error) = system::rename_new(&from, &to) else {
         return Ok(());
-    }
-    let error = io::Error::last_os_error();
+    };
     // A link followed by unlink can delete a concurrent save at the old name.
     // Refuse the operation if we cannot publish it in one no-replace rename.
     match error.raw_os_error() {
@@ -527,13 +459,10 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
     }
 }
 
-/// Run the desktop trash handler from the verified parent. The child cannot
-/// use our /proc/self/fd paths after exec. Never fall back to unlink.
-pub fn trash(source: &Path) -> io::Result<()> {
-    run(Command::new("gio")
-        .current_dir(source.parent().unwrap())
-        .args(["trash", "--"])
-        .arg(Path::new(".").join(source.file_name().unwrap())))
+/// A temporary directory whose path has no links. On macOS /var is one.
+#[cfg(test)]
+pub fn tempdir() -> io::Result<tempfile::TempDir> {
+    tempfile::tempdir_in(env::temp_dir().canonicalize()?)
 }
 
 #[cfg(test)]
@@ -601,13 +530,14 @@ mod tests {
         std::os::unix::fs::symlink("net work/a", root.join("link"))?;
         std::os::unix::fs::symlink("loop", root.join("loop"))?;
         let at = root.display();
-        let table = format!(
-            "1 0 8:1 / / rw - ext4 /dev/a rw\n\
-             2 1 0:9 / {at}/net\\040work rw shared:1 - nfs4 host:/ rw\n\
-             3 2 8:2 / {at}/net\\040work/disk rw - fuseblk /dev/b rw\n\
-             4 1 0:8 / {at}/twice rw - autofs auto rw\n\
-             5 4 8:3 / {at}/twice rw - ext4 /dev/c rw\n"
-        );
+        let mounts = [
+            ("/", false),
+            (&format!("{at}/net work"), true),
+            (&format!("{at}/net work/disk"), false),
+            (&format!("{at}/twice"), true),
+            (&format!("{at}/twice"), false),
+        ]
+        .map(|(point, slow)| (point.into(), slow));
         for (name, slow) in [
             ("file", false),
             ("net work", true),
@@ -619,7 +549,7 @@ mod tests {
             ("loop", true),
             ("twice/b", false),
         ] {
-            assert_eq!(slow_in(&table, &root.join(name)), slow, "{name}");
+            assert_eq!(on_slow_mount(&mounts, &root.join(name)), slow, "{name}");
         }
         Ok(())
     }
@@ -661,6 +591,11 @@ mod tests {
 
         for source in [&file, &folder] {
             for taken in [&file, &folder, &link, &empty, &full] {
+                // macOS accepts a new name for the same file, for example in
+                // other letter case. Nothing is replaced.
+                if cfg!(target_os = "macos") && source == taken {
+                    continue;
+                }
                 let error = rename_new(source, taken).unwrap_err();
                 assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
             }
@@ -690,31 +625,5 @@ mod tests {
         assert_eq!(fs::read(folder.join("keep"))?, b"unchanged");
         assert_eq!(folder.read_dir()?.count(), 1);
         Ok(())
-    }
-
-    #[test]
-    fn replacement_requires_identical_extended_attributes() {
-        let attributes = |pairs: &[(&CStr, &str)]| -> Attributes {
-            pairs
-                .iter()
-                .map(|&(name, value)| (name.to_owned(), value.into()))
-                .collect()
-        };
-        let plain = attributes(&[]);
-        let label = (c"security.selinux", "user_home_t");
-        let labeled = attributes(&[label]);
-        assert!(interchangeable(&plain, &plain));
-        assert!(interchangeable(&labeled, &attributes(&[label])));
-        let relabeled = attributes(&[(c"security.selinux", "etc_t")]);
-        assert!(!interchangeable(&labeled, &relabeled));
-        for name in [
-            c"security.capability",
-            c"system.posix_acl_access",
-            c"user.review",
-        ] {
-            let special = attributes(&[label, (name, "value")]);
-            assert!(!interchangeable(&special, &labeled), "lost {name:?}");
-            assert!(!interchangeable(&labeled, &special), "gained {name:?}");
-        }
     }
 }

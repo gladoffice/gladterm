@@ -1567,5 +1567,9 @@
   "Try again": "Yritä uudelleen",
   "Open a shell": "Avaa komentotulkki",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ei voi tarkistaa, onko tämä keskustelu avoinna toisessa ohjelmassa. Jatka vain, jos se on suljettu kaikkialla muualla.",
-  "Continue here": "Jatka tässä"
+  "Continue here": "Jatka tässä",
+  "Hide GladTerm": "Kätke GladTerm",
+  "Quit GladTerm": "Lopeta GladTerm",
+  "Not available on macOS.": "Ei käytettävissä macOS:ssä.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä."
 }

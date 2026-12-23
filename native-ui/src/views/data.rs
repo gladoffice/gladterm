@@ -807,7 +807,7 @@ fn persist(
         {
             return Err(changed());
         }
-        if !files::same_extended_attributes(&current, temp.as_file())? {
+        if !files::keep_extended_attributes(&current, temp.as_file())? {
             return Err(io::Error::other(tr(
                 "This file has extended attributes. Use an editor that preserves them.",
             )));

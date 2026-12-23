@@ -7,7 +7,7 @@ use crate::{
 use ::image::RgbaImage;
 use std::{fs::File, io::ErrorKind, path::Path};
 
-const INPUT: &str = "/proc/self/fd/0";
+const INPUT: &str = preview::STDIN;
 const MAX_PNG: usize = 16 * 1024 * 1024;
 /// The longest side of a page or frame in the Editor.
 const SIDE: u32 = 1536;

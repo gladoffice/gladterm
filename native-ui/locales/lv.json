@@ -1567,5 +1567,9 @@
   "Try again": "Mēģināt vēlreiz",
   "Open a shell": "Atvērt čaulu",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nevar pārbaudīt, vai šī saruna ir atvērta citā programmā. Turpiniet tikai tad, ja tā visur citur ir aizvērta.",
-  "Continue here": "Turpināt šeit"
+  "Continue here": "Turpināt šeit",
+  "Hide GladTerm": "Paslēpt GladTerm",
+  "Quit GladTerm": "Iziet no GladTerm",
+  "Not available on macOS.": "Nav pieejams operētājsistēmā macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu."
 }

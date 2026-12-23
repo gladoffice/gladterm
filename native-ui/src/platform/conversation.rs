@@ -1,12 +1,15 @@
 //! Find a live process that already shows a conversation. Two programs must
 //! never write to the same one.
-use super::transcript::Claude;
+use super::{
+    process::{Processes, arguments},
+    transcript::Claude,
+};
 use gladterm_control::{Conversation, Note};
 use std::{
     collections::HashSet,
     ffi::{OsStr, OsString},
     fs, io,
-    os::unix::{ffi::OsStringExt, fs::MetadataExt},
+    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
 };
 
@@ -26,48 +29,35 @@ pub fn running(conversation: &Conversation, reported: &[u32]) -> Running {
         return Running::Elsewhere;
     }
     let registered = |pid| Claude::locate(pid).map(|claude| claude.id().to_owned());
-    scan(Path::new("/proc"), conversation, reported, &registered)
+    scan(&Processes::new(), conversation, reported, &registered)
 }
 
 fn scan(
-    proc: &Path,
+    all: &Processes,
     conversation: &Conversation,
     reported: &[u32],
     registered: &dyn Fn(u32) -> Option<String>,
 ) -> Running {
-    let Ok(entries) = fs::read_dir(proc) else {
+    let Ok((processes, complete)) = all.list() else {
         return Running::Unknown;
     };
-    let own = rustix::process::geteuid().as_raw();
-    let mut unsure = false;
+    let mut unsure = !complete;
     let mut visible = false;
     let mut codex = Codex::default();
-    for entry in entries {
-        let Ok(entry) = entry else {
-            unsure = true;
-            continue;
-        };
-        let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) else {
-            continue;
-        };
-        let process = entry.path();
+    for pid in processes {
         // Another user has other conversations. Read what is public anyway.
-        // The files of a protected process belong to the administrator.
-        let mine = fs::metadata(&process).is_ok_and(|meta| {
-            meta.uid() == own || meta.uid() == 0 && real_user(&process) == Some(own)
-        });
+        let mine = all.own(pid);
         visible |= mine;
-        let found = shows(&process, conversation).and_then(|found| {
+        let found = shows(all, pid, conversation).and_then(|found| {
             if found != Running::No || !mine {
                 return Ok(found);
             }
             match conversation.agent.as_str() {
-                "claude" => claude(proc, &process, conversation, registered(pid)),
-                "codex" => codex.look(proc, &process, conversation),
-                "program" if !reported.contains(&pid) => program(&process, conversation),
+                "claude" => claude(all, pid, conversation, registered(pid)),
+                "codex" => codex.look(all, pid, conversation),
+                "program" if !reported.contains(&pid) => program(all, pid, conversation),
                 _ => match conversation.acp() {
-                    Some(agent) => acp(proc, &process, agent, conversation),
+                    Some(agent) => acp(all, pid, agent, conversation),
                     None => Ok(found),
                 },
             }
@@ -76,7 +66,7 @@ fn scan(
             Ok(Running::Elsewhere) => return Running::Elsewhere,
             Ok(Running::No) => {}
             // It ended during the search.
-            Err(_) if !mine || !process.exists() => {}
+            Err(_) if !mine || !all.exists(pid) => {}
             Ok(Running::Unknown) | Err(_) => unsure = true,
         }
     }
@@ -91,49 +81,44 @@ fn scan(
 /// Claude Code lists the conversation of each process, also after a switch.
 /// One that is not in the list could show any conversation of its folder.
 fn claude(
-    proc: &Path,
-    process: &Path,
+    all: &Processes,
+    pid: u32,
     conversation: &Conversation,
     registered: Option<String>,
 ) -> io::Result<Running> {
-    if registered.is_some() || name(process)? != "claude" {
+    if registered.is_some() || !all.is_claude(pid)? {
         return Ok(Running::No);
     }
     // It gets into the list in its first moments. An older version never does.
-    if starting(&fs::read(process.join("cmdline"))?) && age(proc, process)? < STARTUP {
+    if starting(&all.command(pid)?) && all.age(pid)? < STARTUP {
         return Ok(Running::No);
     }
-    same_folder(process, conversation)
+    same_folder(all, pid, conversation)
 }
 
 /// A program can switch to another conversation than its arguments name.
-fn program(process: &Path, conversation: &Conversation) -> io::Result<Running> {
+fn program(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
     let [program, _, ..] = conversation.argv.as_slice() else {
         // Without arguments it names no conversation.
         return Ok(Running::No);
     };
     let program = file_name(program.as_bytes());
-    if !runs(&fs::read(process.join("cmdline"))?, program) {
+    if !runs(&all.command(pid)?, program) {
         return Ok(Running::No);
     }
-    same_folder(process, conversation)
+    same_folder(all, pid, conversation)
 }
 
 /// The original program of an ACP agent can show the same conversation. Only
 /// our launcher notes what it shows.
-fn acp(
-    proc: &Path,
-    process: &Path,
-    agent: &str,
-    conversation: &Conversation,
-) -> io::Result<Running> {
-    if !runs(&fs::read(process.join("cmdline"))?, agent.as_bytes())
-        || name(process)? == "gladterm-acp"
-        || launched(proc, process, "gladterm-acp")?
+fn acp(all: &Processes, pid: u32, agent: &str, conversation: &Conversation) -> io::Result<Running> {
+    if !runs(&all.command(pid)?, agent.as_bytes())
+        || all.name(pid)? == "gladterm-acp"
+        || launched(all, pid, "gladterm-acp")?
     {
         return Ok(Running::No);
     }
-    same_folder(process, conversation)
+    same_folder(all, pid, conversation)
 }
 
 /// Whether this is the program, possibly behind an interpreter with options.
@@ -145,8 +130,8 @@ fn runs(command: &[u8], program: &[u8]) -> bool {
         .any(|word| file_name(word) == program)
 }
 
-fn same_folder(process: &Path, conversation: &Conversation) -> io::Result<Running> {
-    let folder = fs::read_link(process.join("cwd"))?;
+fn same_folder(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
+    let folder = all.folder(pid)?;
     let same = folder == conversation.directory
         || fs::canonicalize(&conversation.directory).is_ok_and(|saved| saved == folder);
     Ok(if same { Running::Unknown } else { Running::No })
@@ -170,25 +155,20 @@ struct Codex {
 impl Codex {
     fn look(
         &mut self,
-        proc: &Path,
-        process: &Path,
+        all: &Processes,
+        pid: u32,
         conversation: &Conversation,
     ) -> io::Result<Running> {
-        if !name(process)?.starts_with("codex") {
+        if !all.name(pid)?.starts_with("codex") {
             return Ok(Running::No);
         }
-        let command = fs::read(process.join("cmdline"))?;
+        let command = all.command(pid)?;
         if command.is_empty() {
             return Ok(Running::No);
         }
         let mut held = HashSet::new();
-        for file in fs::read_dir(process.join("fd"))? {
-            // Files open and close during the search.
-            if let Ok(path) = fs::read_link(file?.path())
-                && let Some(id) = codex_file(&path)
-            {
-                held.insert(id.to_owned());
-            }
+        for path in all.files(pid)? {
+            held.extend(codex_file(&path).map(str::to_owned));
         }
         let has = |word: &[u8]| command.split(|&c| c == 0).any(|other| other == word);
         if has(b"--managed-daemon") {
@@ -198,15 +178,15 @@ impl Codex {
         if held.contains(&conversation.id) {
             return Ok(Running::Elsewhere);
         }
-        if has(b"app-server") || !held.is_empty() || launched(proc, process, "gladterm-codex")? {
+        if has(b"app-server") || !held.is_empty() || launched(all, pid, "gladterm-codex")? {
             return Ok(Running::No);
         }
         if has(b"--remote") {
-            return same_folder(process, conversation);
+            return same_folder(all, pid, conversation);
         }
         self.terminal = true;
         self.unexplained |=
-            !starting(&command) && same_folder(process, conversation)? == Running::Unknown;
+            !starting(&command) && same_folder(all, pid, conversation)? == Running::Unknown;
         Ok(Running::No)
     }
 
@@ -231,47 +211,10 @@ fn codex_file(path: &Path) -> Option<&str> {
 
 /// Whether our launcher started this agent, possibly through a script. Its
 /// note tells the conversation.
-fn launched(proc: &Path, process: &Path, launcher: &str) -> io::Result<bool> {
-    let parent = |process: &Path| -> io::Result<PathBuf> {
-        let stat = fs::read_to_string(process.join("stat"))?;
-        let parent = stat
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.split_whitespace().nth(1))
-            .ok_or(io::ErrorKind::InvalidData)?;
-        Ok(proc.join(parent))
-    };
-    let first = parent(process)?;
-    let launcher = |process: &Path| name(process).is_ok_and(|name| name == launcher);
-    Ok(launcher(&first) || parent(&first).is_ok_and(|second| launcher(&second)))
-}
-
-fn real_user(process: &Path) -> Option<u32> {
-    let status = fs::read_to_string(process.join("status")).ok()?;
-    let ids = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
-    ids.split_whitespace().next()?.parse().ok()
-}
-
-/// Seconds since the process started.
-fn age(proc: &Path, process: &Path) -> io::Result<f64> {
-    let stat = fs::read_to_string(process.join("stat"))?;
-    let uptime = fs::read_to_string(proc.join("uptime"))?;
-    let start: Option<f64> = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().nth(19)?.parse().ok());
-    let now: Option<f64> = uptime
-        .split_whitespace()
-        .next()
-        .and_then(|now| now.parse().ok());
-    // Linux counts the start in hundredths of a second.
-    now.zip(start)
-        .map(|(now, start)| now - start / 100.)
-        .ok_or_else(|| io::ErrorKind::InvalidData.into())
-}
-
-fn name(process: &Path) -> io::Result<String> {
-    Ok(fs::read_to_string(process.join("comm"))?
-        .trim_end()
-        .to_owned())
+fn launched(all: &Processes, pid: u32, launcher: &str) -> io::Result<bool> {
+    let first = all.parent(pid)?;
+    let launcher = |pid| all.name(pid).is_ok_and(|name| name == launcher);
+    Ok(launcher(first) || all.parent(first).is_ok_and(launcher))
 }
 
 fn file_name(path: &[u8]) -> &[u8] {
@@ -280,15 +223,14 @@ fn file_name(path: &[u8]) -> &[u8] {
 
 /// The thread a plain `codex resume ID` was started with.
 pub fn codex_argument(pid: u32) -> Option<String> {
-    let command = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let mut arguments = command.split(|&c| c == 0);
-    arguments.find(|&argument| argument == b"resume")?;
-    String::from_utf8(arguments.next()?.to_vec()).ok()
+    let mut arguments = arguments(pid)?.into_iter();
+    arguments.find(|argument| argument == b"resume")?;
+    String::from_utf8(arguments.next()?).ok()
 }
 
 /// An error means that this process could have the conversation open.
-fn shows(process: &Path, conversation: &Conversation) -> io::Result<Running> {
-    let command = fs::read(process.join("cmdline"))?;
+fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
+    let command = all.command(pid)?;
     if command.is_empty() {
         // It has ended and waits for its parent, or belongs to the kernel.
         return Ok(Running::No);
@@ -310,9 +252,9 @@ fn shows(process: &Path, conversation: &Conversation) -> io::Result<Running> {
         _ => Some("gladterm-acp"),
     };
     if let Some(helper) = helper
-        && name(process)? == helper
+        && all.name(pid)? == helper
     {
-        let variables = fs::read(process.join("environ"))?;
+        let variables = all.environment(pid)?;
         let note = variables
             .split(|&c| c == 0)
             .find_map(|entry| entry.strip_prefix(b"GLADTERM_EVENT_DIR="))
@@ -393,7 +335,7 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert!(!repeats(b"pi\0", &argv[..1]));
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 #[test]
 fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
@@ -409,8 +351,14 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let events = tempfile::tempdir().unwrap();
     // Other systems have no such folder, or an empty one.
     let missing = proc.path().join("missing");
-    assert_eq!(scan(&missing, &claude, &[], &|_| None), Running::Unknown);
-    assert_eq!(scan(proc.path(), &claude, &[], &|_| None), Running::Unknown);
+    assert_eq!(
+        scan(&Processes::in_folder(&missing), &claude, &[], &|_| None),
+        Running::Unknown
+    );
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &claude, &[], &|_| None),
+        Running::Unknown
+    );
 
     let process = |pid: &str, name: &str, command: &str| {
         let dir = proc.path().join(pid);
@@ -426,25 +374,40 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
         dir
     };
     process("10", "bash", "bash\0");
-    assert_eq!(scan(proc.path(), &claude, &[], &|_| None), Running::No);
-    assert_eq!(scan(proc.path(), &codex, &[], &|_| None), Running::No);
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &claude, &[], &|_| None),
+        Running::No
+    );
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None),
+        Running::No
+    );
 
     process("15", "gladterm-codex", "");
-    assert_eq!(scan(proc.path(), &codex, &[], &|_| None), Running::No);
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None),
+        Running::No
+    );
 
     // A launcher without a note can show any conversation.
     process("20", "gladterm-codex", "gladterm-codex\0/tmp\0");
-    assert_eq!(scan(proc.path(), &codex, &[], &|_| None), Running::Unknown);
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None),
+        Running::Unknown
+    );
     let mut note = Note {
         id: None,
         directory: "/tmp".into(),
     };
     note.write(events.path()).unwrap();
-    assert_eq!(scan(proc.path(), &codex, &[], &|_| None), Running::No);
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None),
+        Running::No
+    );
     note.id = Some(id.into());
     note.write(events.path()).unwrap();
     assert_eq!(
-        scan(proc.path(), &codex, &[], &|_| None),
+        scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None),
         Running::Elsewhere
     );
 
@@ -452,15 +415,18 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let hidden = process("30", "node", "");
     fs::remove_file(hidden.join("cmdline")).unwrap();
     fs::create_dir(hidden.join("cmdline")).unwrap();
-    assert_eq!(scan(proc.path(), &claude, &[], &|_| None), Running::Unknown);
+    assert_eq!(
+        scan(&Processes::in_folder(proc.path()), &claude, &[], &|_| None),
+        Running::Unknown
+    );
     process("40", "claude", &format!("claude\0--resume\0{id}\0"));
     assert_eq!(
-        scan(proc.path(), &claude, &[], &|_| None),
+        scan(&Processes::in_folder(proc.path()), &claude, &[], &|_| None),
         Running::Elsewhere
     );
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 #[test]
 fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     use std::os::unix::fs::symlink;
@@ -496,7 +462,12 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
                 }
             }
             let registered = |pid| (pid == 9).then(|| other.to_owned());
-            scan(proc.path(), conversation, reported, &registered)
+            scan(
+                &Processes::in_folder(proc.path()),
+                conversation,
+                reported,
+                &registered,
+            )
         };
     let look = |processes: &[Fake], conversation: &Conversation, reported: &[u32]| {
         look_after(1, processes, conversation, reported)
@@ -563,7 +534,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
         fs::write(dir.join("environ"), format!("GLADTERM_EVENT_DIR={path}\0")).unwrap();
         symlink("/work", dir.join("cwd")).unwrap();
     }
-    let launched = || scan(proc.path(), &codex, &[], &|_| None);
+    let launched = || scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None);
     assert_eq!(launched(), Running::No);
     note.id = Some(id.into());
     note.write(events.path()).unwrap();
@@ -574,7 +545,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
         id: "short".into(),
         ..launcher.clone()
     };
-    let started = || scan(proc.path(), &acp, &[], &|_| None);
+    let started = || scan(&Processes::in_folder(proc.path()), &acp, &[], &|_| None);
     assert_eq!(started(), Running::Unknown);
     for pid in ["1", "3"] {
         fs::write(proc.path().join(pid).join("comm"), "gladterm-acp").unwrap();
@@ -622,4 +593,80 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let bare = conversation("program", &["pi"]);
     let plain = ("pi", "pi", "/work", 0, &[][..]);
     assert_eq!(look(&[plain], &bare, &[]), Running::No);
+}
+
+/// Runs under the name of an agent until its input ends.
+#[cfg(test)]
+#[test]
+#[ignore]
+fn pretend_to_be_an_agent() {
+    let _file = std::env::var_os("GLADTERM_TEST_FILE").map(|path| fs::File::open(path).unwrap());
+    println!("ready");
+    let _ = io::stdin().read_line(&mut String::new());
+}
+
+#[cfg(test)]
+#[test]
+fn real_processes_are_found_by_name_file_note_and_folder() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    // Links to this program work only on its own file system.
+    let own = std::env::current_exe().unwrap();
+    let folder = tempfile::tempdir_in(own.parent().unwrap()).unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f07";
+    let conversation = |agent: &str| Conversation {
+        agent: agent.into(),
+        id: id.into(),
+        argv: vec![],
+        directory: root.clone(),
+        launcher: false,
+    };
+    let look = |agent: &str| running(&conversation(agent), &[]);
+    let rollout = root.join(format!("rollout-2026-12-23T10-00-00-{id}.jsonl"));
+    fs::write(&rollout, "").unwrap();
+    let note = Note {
+        id: Some(id.into()),
+        directory: root.clone(),
+    };
+    note.write(&root).unwrap();
+    let start = |name: &str, folder: &Path, variable: &str, value: &Path| {
+        let program = root.join(name);
+        fs::hard_link(&own, &program).unwrap();
+        let mut child = Command::new(program)
+            .args(["--ignored", "--nocapture", "pretend_to_be_an_agent"])
+            .current_dir(folder)
+            .env(variable, value)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        assert!(lines.any(|line| line.unwrap().contains("ready")));
+        // Keep the pipe open, so that the program can print its result.
+        (child, lines)
+    };
+    let stop = |(mut child, lines): (std::process::Child, std::io::Lines<_>)| {
+        drop(child.stdin.take());
+        lines.for_each(drop);
+        child.wait().unwrap();
+    };
+    assert_eq!(look("claude"), Running::No);
+    let agent = start("claude", &root, "UNUSED", &root);
+    assert_eq!(look("claude"), Running::Unknown);
+    stop(agent);
+    let agent = start("codex", Path::new("/"), "GLADTERM_TEST_FILE", &rollout);
+    assert_eq!(look("codex"), Running::Elsewhere);
+    stop(agent);
+    let agent = start(
+        "gladterm-codex",
+        Path::new("/"),
+        "GLADTERM_EVENT_DIR",
+        &root,
+    );
+    assert_eq!(look("codex"), Running::Elsewhere);
+    stop(agent);
+    assert_eq!(look("claude"), Running::No);
 }

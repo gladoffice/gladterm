@@ -1,13 +1,13 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
-use super::{files::open_no_follow, log::Revision};
+use super::{files::open_no_follow, log::Revision, process::started_at};
 use crate::i18n::tr;
 use crate::worker::{calls, notice, summary};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
 use std::{
-    env, fs,
+    env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -283,7 +283,7 @@ impl Claude {
 
     /// Whether a live process on this computer shows the conversation.
     pub fn running(id: &str) -> bool {
-        let Some(sessions) = claude_home().and_then(|h| fs::read_dir(h.join("sessions")).ok())
+        let Some(sessions) = claude_home().and_then(|h| std::fs::read_dir(h.join("sessions")).ok())
         else {
             return false;
         };
@@ -305,10 +305,8 @@ impl Claude {
             return None;
         }
         let info: Session = serde_json::from_reader(file.take(65536)).ok()?;
-        let stat = fs::read_to_string(format!("/proc/{group}/stat")).ok()?;
-        let start = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?;
         if info.pid != group
-            || start != info.proc_start
+            || !started_at(group, &info.proc_start)
             || info.session_id.is_empty()
             || !info
                 .session_id

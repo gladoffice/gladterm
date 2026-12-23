@@ -1567,5 +1567,9 @@
   "Try again": "Cuba lagi",
   "Open a shell": "Buka shell",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm tidak dapat menyemak sama ada perbualan ini dibuka dalam program lain. Teruskan hanya jika ia telah ditutup di semua tempat lain.",
-  "Continue here": "Teruskan di sini"
+  "Continue here": "Teruskan di sini",
+  "Hide GladTerm": "Sembunyikan GladTerm",
+  "Quit GladTerm": "Keluar dari GladTerm",
+  "Not available on macOS.": "Tidak tersedia pada macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka tetingkapnya. macOS melaporkan ralat grafik."
 }

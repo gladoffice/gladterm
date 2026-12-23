@@ -1,8 +1,7 @@
 name: GladTerm macOS
 on:
   push:
-    # Remove the feature branches here and below after merging them.
-    branches: [main, feature/macos, feature/macos-service]
+    branches: [main]
     # Mac runners are scarce. Skip changes that cannot affect macOS.
     paths:
       - .github/workflows/macos*.yml
@@ -84,18 +83,46 @@ jobs:
 
   package:
     uses: ./.github/workflows/macos-package.yml
-    with:
-      # Remove once the desktop builds on macOS.
-      without-desktop: true
     secrets: inherit
 
-  desktop:
-    # Developed on feature/macos. Drop this condition after merging both.
-    if: github.ref != 'refs/heads/feature/macos-service'
+  window:
+    needs: package
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-macos
+          path: target/dist
+      - name: Use the packaged desktop without Xcode
+        # The first start compiles the shaders. That must only need macOS.
+        run: |
+          mkdir "$RUNNER_TEMP/disk"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk" target/dist/*-x86_64.dmg
+          ditto "$RUNNER_TEMP/disk/GladTerm.app" "$RUNNER_TEMP/GladTerm.app"
+          hdiutil detach -quiet "$RUNNER_TEMP/disk"
+          sudo xcode-select --switch /Library/Developer/CommandLineTools
+          sudo mkdir /Applications/hidden
+          sudo mv /Applications/Xcode*.app /Applications/hidden/
+          sudo chmod 0 /Applications/hidden
+          if xcrun --find metal; then exit 1; fi
+          native-ui/tests/macos.sh "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/GladTerm.app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gladterm-macos-app-window
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+
+  desktop:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -103,8 +130,37 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: native-ui
+          workspaces: |
+            native-ui
+            .
           cache-on-failure: true
-      - name: Check the desktop
+      - name: Remove the runner's Git LFS filter
+        # Git staging refuses clean filters, including those in user and system settings.
+        run: |
+          sudo git config --system --remove-section filter.lfs || true
+          git config --global --remove-section filter.lfs || true
+          if git config --get-regexp '^filter\.'; then exit 1; fi
+      - name: Build the desktop
         working-directory: native-ui
-        run: cargo check --release --locked
+        run: |
+          cargo build --release --locked
+          tests/macos_sdk.py target/release/gladterm-ui "$MACOSX_DEPLOYMENT_TARGET"
+      - name: Lint the desktop
+        if: ${{ !cancelled() }}
+        working-directory: native-ui
+        run: cargo clippy --release --locked --all-targets -- -D warnings
+      - name: Test the desktop
+        if: ${{ !cancelled() }}
+        working-directory: native-ui
+        run: cargo test --release --locked --no-fail-fast
+      - name: Use a real window
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --release --locked
+          native-ui/tests/macos.sh "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gladterm-macos-window
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7

@@ -5,6 +5,7 @@ use crate::{
     BAR, Handoff,
     context_menu::Actions,
     i18n::{msg, tr},
+    platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
     theme::{Color, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
@@ -995,7 +996,7 @@ impl Tabs {
             Content::Tools(_) => return self.tools_key(event, w, cx),
             Content::Update(_) => return self.update_key(event, w, cx),
         };
-        match actions.key(event, cx) {
+        match actions.key(event) {
             Some(Some(target)) => self.menu_action(target, true, w, cx),
             Some(None) => self.dismiss_menu(w, cx),
             None => cx.notify(),
@@ -1091,11 +1092,22 @@ pub(super) fn window_edges(window: &Window, cx: &gpui::App) -> Vec<Div> {
 }
 
 pub(super) fn window_buttons(
-    bar: Div,
+    content: Div,
     window: &Window,
     cx: &gpui::App,
     close: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> Stateful<Div> {
+    let bar = |bar: Div| {
+        bar.id("titlebar")
+            .role(Role::TitleBar)
+            .aria_label("GladTerm")
+    };
+    if NATIVE_BUTTONS {
+        // They move out of the way in full screen.
+        return bar(content
+            .pr(px(8.))
+            .when(!window.is_fullscreen(), |bar| bar.pl(NATIVE_BUTTONS_WIDTH)));
+    }
     let theme = Theme::get(cx);
     let strip = theme.toolbar;
     let hover = strip.mix(theme.accent, 17);
@@ -1117,7 +1129,7 @@ pub(super) fn window_buttons(
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(icon)
     };
-    bar.child(
+    bar(content.child(
         div()
             .flex_none()
             .flex()
@@ -1146,8 +1158,5 @@ pub(super) fn window_buttons(
                 .on_click(|_, w, _| w.zoom_window()),
             )
             .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
-    )
-    .id("titlebar")
-    .role(Role::TitleBar)
-    .aria_label("GladTerm")
+    ))
 }

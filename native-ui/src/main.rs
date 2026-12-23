@@ -48,7 +48,10 @@ use gpui::{
     div, prelude::*, px, rgb, size,
 };
 use grid::Grid;
-use platform::input::{InputMethod, Switch};
+use platform::{
+    input::{InputMethod, Switch},
+    shortcuts::switches_chat,
+};
 use std::rc::Rc;
 use tabs::{Action, Tabs};
 use wire::{Access, Foreground, Frame, View};
@@ -617,7 +620,8 @@ impl Client {
             cx.stop_propagation();
             return;
         }
-        match k.key.as_str() {
+        let key = if switches_chat(k) { "f6" } else { &k.key };
+        match key {
             "e" if k.modifiers
                 == (gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift())
                 && self.event_draft().is_some() =>
@@ -901,6 +905,11 @@ fn main() -> Result<()> {
         Ok(None)
     };
     let app_id = gladterm_control::app_id()?;
+    #[cfg(target_os = "macos")]
+    {
+        platform::input::repeat_held_keys();
+        platform::menu::ask_before_quit();
+    }
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
@@ -913,6 +922,8 @@ fn main() -> Result<()> {
             cx.set_global(theme::LoadNotice(message));
         }
         views::icons::Icons::install(cx);
+        #[cfg(target_os = "macos")]
+        platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         update::start(cx);
         let bounds = saved
             .as_ref()
@@ -923,26 +934,33 @@ fn main() -> Result<()> {
                 || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
                 |placement| placement.restore(cx),
             );
-        cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
+        let opened = cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
             cx.on_window_closed(Tabs::desktop_closed).detach();
             if std::env::var_os("GLADTERM_GPU").is_some() {
                 window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
             }
             cx.new(|cx| Tabs::new(path, project, session, saved, temporary, window, cx))
+        });
+        #[cfg(target_os = "macos")]
+        cx.spawn(async move |_| {
+            if let Err(error) = opened.await {
+                platform::menu::no_window(&error);
+            }
         })
-        .detach_and_log_err(cx);
+        .detach();
+        #[cfg(not(target_os = "macos"))]
+        opened.detach_and_log_err(cx);
         cx.activate(true);
     });
     Ok(())
 }
 
 fn desktop_options(app_id: &'static str, bounds: WindowBounds, cx: &App) -> WindowOptions {
-    WindowOptions {
+    platform::window::with_own_title_bar(WindowOptions {
         window_background: cx.global::<theme::Preferences>().window_background(),
         app_id: Some(app_id.into()),
-        window_decorations: Some(gpui::WindowDecorations::Client),
         window_bounds: Some(bounds),
         window_min_size: Some(platform::window::minimum_size()),
         ..Default::default()
-    }
+    })
 }

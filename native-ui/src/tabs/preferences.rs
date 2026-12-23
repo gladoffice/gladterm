@@ -23,7 +23,8 @@ use crate::{
     chat_view::{Draft, TextEdit},
     fonts::Cjk,
     grid::Metrics,
-    i18n::{Language, msg, set_language, tr},
+    i18n::{Language, msg, set_language, shortcut, tr},
+    platform::shortcuts::{self as keys, alt_key},
     theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
     update::Updates,
 };
@@ -643,6 +644,10 @@ impl super::Tabs {
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
+        #[cfg(target_os = "macos")]
+        if old.language != options.language {
+            crate::platform::menu::translate(cx);
+        }
         cx.set_global(options);
         if icons {
             Icons::install(cx);
@@ -1077,7 +1082,10 @@ impl SettingsWindow {
     ) {
         let acp = self.page == Page::Acp && !self.filtering(cx);
         let p = &mut self.editor;
-        if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
+        if !w.is_window_active()
+            || crate::platform::input::types_character(e, cx)
+            || p.composing(cx)
+        {
             return;
         }
         let key = e.keystroke.key.as_str();
@@ -1135,9 +1143,8 @@ impl SettingsWindow {
                 p.menu = Some((menu, next));
                 p.menu_scroll.scroll_to_item(next);
             });
-        } else if mods == Modifiers::alt()
-            && matches!(self.page, Page::Appearance | Page::Fonts)
-            && let [n @ b'1'..=b'8'] = key.as_bytes()
+        } else if matches!(self.page, Page::Appearance | Page::Fonts)
+            && let Some([n @ b'1'..=b'8']) = alt_key(e).map(str::as_bytes)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
@@ -1659,7 +1666,7 @@ impl Editor {
     fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let current = menu.current(self);
-        let (label_text, shortcut) = match menu {
+        let (label_text, keys) = match menu {
             Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
@@ -1735,8 +1742,8 @@ impl Editor {
             .when(open, |s| s.border_color(rgb(ui.accent)))
             .rounded_md()
             .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-            .when(!shortcut.is_empty(), |s| {
-                s.tooltip(tip(format!("{name}    {shortcut}")))
+            .when(!keys.is_empty(), |s| {
+                s.tooltip(tip(format!("{name}    {}", shortcut(keys))))
             })
             .child(item(name, color, current).flex_1().min_w_0())
             .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
@@ -1948,7 +1955,7 @@ impl Editor {
                     row().my_2().children(
                         self.choices(c, ["Off", "On"].map(tr), cx)
                             .into_iter()
-                            .map(|s| s.tooltip(tip("Alt+5"))),
+                            .map(|s| s.tooltip(tip(shortcut("Alt+5")))),
                     ),
                 ),
             Widget::Toggle | Widget::Choice => {
@@ -1961,9 +1968,9 @@ impl Editor {
                     .flex_wrap()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .children(
-                        self.choices(c, names, cx)
-                            .into_iter()
-                            .map(|s| s.when(c == Control::Mode, |s| s.tooltip(tip("Alt+4")))),
+                        self.choices(c, names, cx).into_iter().map(|s| {
+                            s.when(c == Control::Mode, |s| s.tooltip(tip(shortcut("Alt+4"))))
+                        }),
                     )
             }
             Widget::Glyphs => row()
@@ -1985,7 +1992,10 @@ impl Editor {
                     .choices(Control::Face, spec.options.iter().map(|name| tr(name)), cx)
                     .into_iter()
                     .enumerate()
-                    .map(|(i, s)| s.px(px(6.)).tooltip(tip(format!("Alt+{}", i + 1))));
+                    .map(|(i, s)| {
+                        s.px(px(6.))
+                            .tooltip(tip(keys::label(&format!("Alt+{}", i + 1)).into_owned()))
+                    });
                 div()
                     .flex_1()
                     .min_w_0()
@@ -2118,7 +2128,7 @@ impl Editor {
         let reset =
             button(cx, ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
         let save = button(cx, ui, tr("Save"))
-            .tooltip(tip("Ctrl+S"))
+            .tooltip(tip(shortcut("Ctrl+S")))
             .bg(rgb(ui.accent))
             .text_color(rgb(ui.on_accent))
             .hover(|s| s.bg(rgb(ui.accent_hover)));

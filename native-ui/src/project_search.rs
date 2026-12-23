@@ -350,12 +350,12 @@ fn search_folders(
         if !running || cancelled.load(Relaxed) {
             break;
         }
-        let Ok(info) = file_index::directory_info(&root) else {
+        let Ok(info) = files::directory_info(&root) else {
             summary.skipped += 1;
             continue;
         };
         if visited.iter().any(|(path, mount): &(PathBuf, u64)| {
-            *mount == info.stx_mnt_id
+            *mount == info.mount
                 && root.starts_with(path)
                 && walk(&options, path, excluded, Some(*mount), Some(&root))
                     .build()
@@ -386,7 +386,7 @@ fn search_folders(
         );
         match result {
             Ok(part) => {
-                visited.push((std::mem::take(&mut options.root), info.stx_mnt_id));
+                visited.push((std::mem::take(&mut options.root), info.mount));
                 summary.skipped += part.skipped;
                 summary.indexed &= part.indexed;
             }
@@ -421,8 +421,7 @@ fn walk(
                 && mount.is_none_or(|id| {
                     !file_index::sensitive(path)
                         && (!e.file_type().is_some_and(|kind| kind.is_dir())
-                            || file_index::directory_info(path)
-                                .is_ok_and(|info| info.stx_mnt_id == id))
+                            || files::directory_info(path).is_ok_and(|info| info.mount == id))
                 })
         });
     walk
@@ -442,7 +441,7 @@ fn search_folder(
     let root = &options.root;
     let mount = options
         .all_indexed
-        .then(|| file_index::directory_info(root).map(|d| d.stx_mnt_id))
+        .then(|| files::directory_info(root).map(|d| d.mount))
         .transpose()
         .map_err(|e| e.to_string())?;
     if exclusions.iter().any(|p| root.starts_with(p)) {

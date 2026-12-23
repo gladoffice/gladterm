@@ -3,7 +3,7 @@
 use super::{Scope, Search, SearchWindow, Section};
 use crate::{
     context_menu::Actions,
-    i18n::tr,
+    i18n::{shortcut, tr},
     tabs::tip,
     theme::Theme,
     views::{Follow, Views},
@@ -228,7 +228,7 @@ impl SearchWindow {
                     .checked = p.follows(page.entity_id());
             }
             actions
-                .push(tr("All projects"), "Alt+A", Some(Place::All))
+                .push(tr("All projects"), shortcut("Alt+A"), Some(Place::All))
                 .checked = p.flags.all;
         }
         for source in [Follow::Fixed, Follow::Active] {
@@ -300,7 +300,7 @@ impl SearchWindow {
             return false;
         };
         if let Some(menu) = &mut p.location.menu {
-            if let Some(command) = menu.actions.key(e, cx) {
+            if let Some(command) = menu.actions.key(e) {
                 self.choose_location(command, w, cx);
             } else {
                 cx.notify();

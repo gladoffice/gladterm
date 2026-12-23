@@ -4,8 +4,8 @@ use super::{
     data::{self, Source},
 };
 use crate::{
-    fonts::Face,
     i18n::tr,
+    theme::Preferences,
     views::{
         View, editor_views,
         image::{Opened, Typefaces},
@@ -31,11 +31,7 @@ impl Views {
             return;
         };
         let root = self.documents.root.clone();
-        let font = Face::Interface.current(cx);
-        let mut families = vec![font.family.to_string()];
-        if let Some(fallbacks) = font.fallbacks {
-            families.extend(fallbacks.0.iter().cloned());
-        }
+        let families = cx.global::<Preferences>().picture_families();
         let job = cx.background_spawn(async move {
             let (source, picture) = data::load_picture(&root, &path)?;
             let image = picture.editable()?;

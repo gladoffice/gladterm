@@ -1,13 +1,14 @@
 //! Extra selections are sorted, disjoint byte ranges in the committed rope.
 //! IME preedit stays private to the primary selection until commit.
-use super::{Buffer, Context, Draft, Range, TextLayout, Window};
+use super::{Buffer, Context, Draft, Range, TextLayout, Window, motion::Motion};
 use gpui::{Bounds, fill, px, rgb, size};
 
 #[derive(Clone, Copy)]
 pub(super) enum Batch<'a> {
     Insert(&'a str),
     Newline,
-    Delete { forward: bool },
+    /// Delete each selection, or up to where this motion leads.
+    Delete(Motion),
 }
 
 impl Buffer {
@@ -77,9 +78,23 @@ impl Buffer {
         let mut next = Vec::with_capacity(self.extra.len() + 1);
         let mut head = 0;
         let mut touched = 0;
-        let mut consumed = 0;
+        let mut ranges: Vec<(Range<usize>, bool)> = Vec::with_capacity(self.extra.len() + 1);
         for mut range in self.sorted_selections() {
-            let active = range == primary;
+            let mut active = range == primary;
+            if let Batch::Delete(motion) = action
+                && range.is_empty()
+            {
+                let to = self.target(range.start, motion);
+                range = range.start.min(to)..range.end.max(to);
+            }
+            // Cursors may delete the same text, or text around a selection.
+            while let Some((last, was_active)) = ranges.pop_if(|(last, _)| last.end > range.start) {
+                range = last.start.min(range.start)..last.end.max(range.end);
+                active |= was_active;
+            }
+            ranges.push((range, active));
+        }
+        for (range, active) in ranges {
             let newline;
             let insert = match action {
                 Batch::Insert(text) => text,
@@ -87,22 +102,8 @@ impl Buffer {
                     newline = self.line_break(range.start);
                     &newline
                 }
-                Batch::Delete { forward } => {
-                    if range.is_empty() {
-                        if forward {
-                            range.end = self.text.next(range.end);
-                        } else {
-                            range.start = self.text.previous(range.start);
-                        }
-                    }
-                    ""
-                }
+                Batch::Delete(_) => "",
             };
-            // Cursors may delete the same grapheme, or one around a selection.
-            // Consume it once.
-            range.start = range.start.max(consumed);
-            range.end = range.end.max(range.start);
-            consumed = range.end;
             let start = tree.byte_len() - (self.text.len() - range.start);
             if range.len() != insert.len() || self.text.file().byte_slice(range.clone()) != insert {
                 tree.replace(start..start + range.len(), insert);
@@ -219,7 +220,7 @@ mod tests {
         assert_eq!(b.text.file(), "  a\r\n  \r\n\tb\r\n\t");
         let mut b = file("e\u{301}猫");
         b.toggle_cursor(3);
-        b.batch(Batch::Delete { forward: false }, false);
+        b.batch(Batch::Delete(Motion::Left), false);
         assert_eq!(b.text.file(), "猫");
         assert!(b.extra.is_empty());
         assert_eq!(b.head, 0);
@@ -232,7 +233,7 @@ mod tests {
         b.set_selection(7..11);
         assert_eq!(&*b.text.slice(b.selection()), "👩");
         b.toggle_cursor(0);
-        b.batch(Batch::Delete { forward: true }, false);
+        b.batch(Batch::Delete(Motion::Right), false);
         assert_eq!(b.text.file(), "!");
         assert!(b.extra.is_empty());
         assert!(b.undo());

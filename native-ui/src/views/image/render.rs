@@ -25,7 +25,11 @@ use resvg::{
         fontdb::{Database, Family, Query, Source, Style},
     },
 };
-use skrifa::{FontRef, MetadataProvider};
+use skrifa::{
+    FontRef, MetadataProvider,
+    instance::{LocationRef, Size as FontSize},
+    outline::{DrawSettings, pen::SvgPen},
+};
 use std::{
     cell::OnceCell, collections::HashSet, fmt::Write, io::Cursor, ops::Range, path::Path, rc::Rc,
     sync::Arc,
@@ -48,10 +52,17 @@ impl Typefaces {
     pub(in crate::views) fn load(families: &[String]) -> Self {
         let mut all = Database::new();
         for font in crate::fonts::BUNDLED {
-            all.load_font_source(Source::Binary(Arc::new(font)));
+            all.load_font_source(Source::Binary(Arc::new(*font)));
         }
         all.load_system_fonts();
-        let faces: Vec<_> = all.faces().collect();
+        let faces: Vec<_> = (all.faces())
+            // Some fonts of macOS have outlines that only CoreText can read.
+            // They would leave gaps, also in place of missing characters.
+            .filter(|face| {
+                cfg!(not(target_os = "macos"))
+                    || all.with_face_data(face.id, drawable).unwrap_or(false)
+            })
+            .collect();
         // A missing character takes the first face that has it.
         let mut db = Database::new();
         db.set_serif_family(crate::fonts::SANS[0]);
@@ -240,6 +251,33 @@ fn moved(area: Area, by: Transform) -> Area {
         point(p[0].x, p[0].y)
     };
     corners(to(area.origin), to(area.bottom_right()))
+}
+
+/// Whether the renderer can draw a font: one of its first characters has an
+/// outline, a color glyph or a bitmap.
+fn drawable(data: &[u8], index: u32) -> bool {
+    let Ok(font) = FontRef::from_index(data, index) else {
+        return false;
+    };
+    let (outlines, colors, bitmaps) = (
+        font.outline_glyphs(),
+        font.color_glyphs(),
+        font.bitmap_strikes(),
+    );
+    (font.charmap().mappings())
+        .filter(|(ch, _)| {
+            char::from_u32(*ch).is_some_and(|ch| !ch.is_control() && !ch.is_whitespace())
+        })
+        .take(100)
+        .any(|(_, glyph)| {
+            let mut path = SvgPen::new();
+            let settings = DrawSettings::unhinted(FontSize::unscaled(), LocationRef::default());
+            let outline = outlines.get(glyph);
+            outline.is_some_and(|outline| outline.draw(settings, &mut path).is_ok())
+                && !path.as_ref().is_empty()
+                || colors.get(glyph).is_some()
+                || bitmaps.glyph_for_size(FontSize::new(16.), glyph).is_some()
+        })
 }
 
 /// Extra pixels around a text. A scaled picture is blended with whatever lies
@@ -612,7 +650,7 @@ fn blend(under: &mut Rgba<u8>, ink: PremultipliedColorU8) {
 mod tests {
     use super::super::{editor::Placement, from_bytes, glyphs::Written};
     use super::*;
-    use crate::chat_view::Stage;
+    use crate::{chat_view::Stage, fonts::SANS};
     use gpui::{Bounds, Pixels, px, size};
     use std::{cell::Cell, sync::LazyLock};
 
@@ -672,6 +710,61 @@ mod tests {
             },
             color: Color(0x0000ff),
             size: 24.,
+        }
+    }
+
+    #[test]
+    fn a_picture_shows_chinese_in_the_chosen_region_and_color_emoji() {
+        let preferences = crate::theme::Preferences {
+            cjk: crate::fonts::Cjk::Tw,
+            ..Default::default()
+        };
+        let draw = |families: &[String], words| {
+            let typefaces = Typefaces::load(families);
+            let tile = Tile::new(at_origin(&text(words, 0)).unwrap().0, &[], &typefaces);
+            tile.draw(tile.area.unwrap(), 1.).unwrap().image
+        };
+        let families = preferences.picture_families();
+        let bytes = |image: &RenderImage| image.as_bytes(0).unwrap().to_vec();
+        let shown = bytes(&draw(&families, "骨"));
+        assert!(shown.chunks(4).filter(|p| p[3] > 200).count() > 60);
+        // This character has another shape on the mainland.
+        let han = |family: &str| bytes(&draw(&[SANS[0].into(), family.into()], "骨"));
+        assert!(shown == han("Source Han Sans TC"));
+        assert!(shown != han("Source Han Sans SC"));
+        // The text is blue. The bytes are in the order of the screen.
+        let emoji = bytes(&draw(&families, "🎉"));
+        assert!(emoji.chunks(4).any(|p| p[3] > 200 && p[2] > 150));
+    }
+
+    #[test]
+    fn the_font_menu_only_has_fonts_that_can_be_drawn() {
+        for font in crate::fonts::BUNDLED {
+            assert!(drawable(font, 0));
+        }
+        // PingFang has outlines in a table of its own in new versions of macOS.
+        let mut font = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf").to_vec();
+        let table = font.windows(4).position(|tag| tag == b"glyf").unwrap();
+        font[table..table + 4].copy_from_slice(b"hvgl");
+        assert!(!drawable(&font, 0));
+        assert!(
+            TYPEFACES
+                .names
+                .iter()
+                .any(|name| name == "Source Han Sans SC")
+        );
+        #[cfg(target_os = "macos")]
+        for name in &TYPEFACES.names {
+            let query = Query {
+                families: &[Family::Name(name)],
+                ..Default::default()
+            };
+            let face = TYPEFACES.db.query(&query).expect(name);
+            assert_eq!(
+                TYPEFACES.db.with_face_data(face, drawable),
+                Some(true),
+                "{name}"
+            );
         }
     }
 

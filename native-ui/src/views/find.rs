@@ -139,7 +139,7 @@ impl Views {
         }
         let plain = e.keystroke.modifiers == Modifiers::default();
         match e.keystroke.key.as_str() {
-            _ if matches_shortcut(e, "Ctrl+F", cx) => self.open_filter(w, cx),
+            _ if matches_shortcut(e, "Ctrl+F") => self.open_filter(w, cx),
             "escape" if plain => self.close_filter(w, cx),
             "enter" | "down" if plain => {
                 self.focus_tree(w, cx);

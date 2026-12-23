@@ -1567,5 +1567,9 @@
   "Try again": "다시 시도",
   "Open a shell": "셸 열기",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "이 대화가 다른 프로그램에서 열려 있는지 GladTerm이 확인할 수 없습니다. 다른 모든 곳에서 닫혀 있을 때만 계속하세요.",
-  "Continue here": "여기서 계속"
+  "Continue here": "여기서 계속",
+  "Hide GladTerm": "GladTerm 가리기",
+  "Quit GladTerm": "GladTerm 종료",
+  "Not available on macOS.": "macOS에서는 사용할 수 없습니다.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다."
 }

@@ -4,6 +4,7 @@ use super::{Batch, Route, Sessions, Tabs, wire};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::{Draft, TextEdit},
+    context_menu::matches_shortcut,
     i18n::{msg, tr},
     tabs::{search_window::Request, tip},
     theme::Theme,
@@ -571,7 +572,10 @@ impl Tabs {
         let Some(Sessions { picker, list, .. }) = &mut self.sessions.view else {
             return;
         };
-        if !w.is_window_active() || e.prefer_character_input || picker.composing(cx) {
+        if !w.is_window_active()
+            || crate::platform::input::types_character(e, cx)
+            || picker.composing(cx)
+        {
             return;
         }
         let key = e.keystroke.key.as_str();
@@ -620,9 +624,15 @@ impl Tabs {
             picker.filter_rows(list);
             w.focus(&self.sessions.focus, cx);
             cx.notify();
-        } else if mods == Modifiers::alt() && !e.is_held && matches!(key, "a" | "delete") {
+        } else if !e.is_held
+            // Option+Delete deletes a word in a text field of macOS.
+            && !(cfg!(target_os = "macos") && focused && key == "delete")
+            && let Some(keys) = ["Alt+A", "Alt+Delete"]
+                .into_iter()
+                .find(|keys| matches_shortcut(e, keys))
+        {
             self.request_batch(
-                if key == "a" {
+                if keys == "Alt+A" {
                     Batch::Attach
                 } else {
                     Batch::EndAll

@@ -661,9 +661,9 @@ impl ImageEditor {
             return;
         }
         let plain = e.keystroke.modifiers == Modifiers::default();
-        if matches_shortcut(e, "Ctrl+Z", cx) {
+        if matches_shortcut(e, "Ctrl+Z") {
             self.step(true, cx);
-        } else if matches_shortcut(e, "Ctrl+Shift+Z", cx)
+        } else if matches_shortcut(e, "Ctrl+Shift+Z")
             || e.keystroke.key == "y" && e.keystroke.modifiers == Modifiers::control()
         {
             self.step(false, cx);

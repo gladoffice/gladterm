@@ -13,7 +13,7 @@ fn snapshot(base: &Path) -> Snapshot {
 
 #[test]
 fn literal_filters_keep_unicode_equivalents_and_cross_block_matches() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let file = index.root.join("input");
     let other = index.root.join("other");
@@ -36,7 +36,7 @@ fn literal_filters_keep_unicode_equivalents_and_cross_block_matches() {
 
 #[test]
 fn private_signatures_exclude_sensitive_paths_and_leave_utf16_live() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     for name in [".ssh", "credentials", "ignored"] {
@@ -70,7 +70,7 @@ fn private_signatures_exclude_sensitive_paths_and_leave_utf16_live() {
 
 #[test]
 fn cancelled_rebuild_keeps_the_index_and_corruption_disables_exclusions() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     fs::write(index.root.join("sample"), "body text").unwrap();
@@ -93,8 +93,9 @@ fn cancelled_rebuild_keeps_the_index_and_corruption_disables_exclusions() {
 
 #[test]
 fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
+    #[cfg(target_os = "linux")]
     use inotify::{Inotify, WatchMask};
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     let unchanged = index.root.join("same");
@@ -109,7 +110,9 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
         [(index.root.clone(), true, stats)]
     );
     let id = index.path().metadata().unwrap().ino();
+    #[cfg(target_os = "linux")]
     let mut watch = Inotify::init().unwrap();
+    #[cfg(target_os = "linux")]
     watch.watches().add(&unchanged, WatchMask::OPEN).unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap(), stats);
     assert_eq!(index.path().metadata().unwrap().ino(), id);
@@ -120,6 +123,7 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
     fs::write(&added, "new").unwrap();
     assert_eq!(create(&index, &[], true, &cancel).unwrap().entries, 3);
     assert_ne!(index.path().metadata().unwrap().ino(), id);
+    #[cfg(target_os = "linux")]
     assert!(
         matches!(watch.read_events(&mut [0;1024]),Err(error) if error.kind()==io::ErrorKind::WouldBlock)
     );
@@ -133,7 +137,7 @@ fn refresh_opens_only_changed_files_and_preserves_a_current_snapshot() {
 
 #[test]
 fn refresh_drops_excluded_subtrees_and_counts_hard_links_independently() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     let exclude = index.root.join("draft");
@@ -168,7 +172,7 @@ fn refresh_drops_excluded_subtrees_and_counts_hard_links_independently() {
 
 #[test]
 fn refresh_never_reuses_a_damaged_snapshot_or_replaced_root() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     fs::write(index.root.join("input"), "stable").unwrap();

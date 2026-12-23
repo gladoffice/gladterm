@@ -12,14 +12,14 @@ use super::{
 use crate::{
     chat_view::Draft,
     i18n::tr,
-    platform::window::TitleDrag,
+    platform::window::{TitleDrag, with_own_title_bar},
     theme::{Preferences, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
     AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
     Modifiers, MouseButton, PlatformInput, Role, Subscription, Task, Window, WindowBounds,
-    WindowDecorations, WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
+    WindowHandle, WindowKind, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
@@ -219,14 +219,13 @@ impl Tabs {
         let desired = size(px(880. + 30. * extra), px(640. + 14. * extra));
         let bounds = centered(desired, w, cx);
         let window = cx.open_window(
-            WindowOptions {
+            with_own_title_bar(WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 app_id: gladterm_control::app_id().ok().map(Into::into),
-                window_decorations: Some(WindowDecorations::Client),
                 window_min_size: Some(size(px(680.), px(360.))),
                 kind: WindowKind::Floating,
                 ..Default::default()
-            },
+            }),
             move |w, cx| cx.new(|cx| SearchWindow::new(main, keys, w, cx)),
         );
         cx.spawn_in(w, async move |this, cx| {

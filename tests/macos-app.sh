@@ -30,6 +30,9 @@ fi
 [[ $message == *'Move GladTerm to Applications first'* ]]
 plutil -lint "$app/Contents/Info.plist"
 [[ -s $app/Contents/Resources/GladTerm.icns ]]
+for notice in LICENSE NOTICE.md SECURITY.md; do
+    cmp "$(dirname "$0")/../$notice" "$app/Contents/Resources/licenses/$notice"
+done
 grep -q 'GladTerm macOS third-party notices' "$app/Contents/Resources/licenses/THIRD-PARTY-LICENSES.txt"
 
 # The link that docs/macos.md suggests for the command line.

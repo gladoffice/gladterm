@@ -1567,5 +1567,9 @@
   "Try again": "Încearcă din nou",
   "Open a shell": "Deschide un shell",
   "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nu poate verifica dacă această conversație este deschisă în alt program. Continuați numai dacă este închisă peste tot în altă parte.",
-  "Continue here": "Continuă aici"
+  "Continue here": "Continuă aici",
+  "Hide GladTerm": "Ascunde GladTerm",
+  "Quit GladTerm": "Închide GladTerm",
+  "Not available on macOS.": "Indisponibil pe macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică."
 }

@@ -9,7 +9,8 @@ use super::{
 use crate::{
     chat_view::{Draft, TextEdit},
     file_index, history,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
+    platform::shortcuts::{self as keys, alt_key, match_step},
     project_search::{
         self as files, Options,
         replace::{Batch, Replacement},
@@ -448,9 +449,9 @@ impl Review {
                             "{}    {}",
                             tr(label),
                             if self.saved {
-                                "Ctrl+Z"
+                                shortcut("Ctrl+Z")
                             } else {
-                                "Ctrl+Shift+Enter"
+                                shortcut("Ctrl+Shift+Enter")
                             }
                         )))
                         .on_click(cx.listener(|search, _, _, cx| {
@@ -1021,7 +1022,7 @@ impl SearchWindow {
         let Section::Project(p) = &mut self.section else {
             return;
         };
-        if e.prefer_character_input || p.composing(cx) {
+        if crate::platform::input::types_character(e, cx) || p.composing(cx) {
             return;
         }
         let k = &e.keystroke;
@@ -1036,11 +1037,11 @@ impl SearchWindow {
         }
         if let Some(review) = &p.review {
             let confirm = if review.saved {
-                m == Modifiers::control() && key == "z"
+                m == Modifiers::secondary_key(cx) && key == "z"
             } else {
-                m == Modifiers::control() | Modifiers::shift() && key == "enter"
+                m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "enter"
             };
-            if m == Modifiers::control() | Modifiers::shift() && key == "c" {
+            if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
                 let mut text = String::new();
                 for change in &review.batch.changes {
                     use std::fmt::Write;
@@ -1064,28 +1065,31 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        if p.scope == Scope::Contents && p.replace && m == Modifiers::control() && key == "enter" {
+        if p.scope == Scope::Contents
+            && p.replace
+            && m == Modifiers::secondary_key(cx)
+            && key == "enter"
+        {
             if !e.is_held {
                 p.preview(w, cx);
             }
             cx.stop_propagation();
             return;
         }
-        if m == Modifiers::alt() {
+        if let Some(key) = alt_key(e) {
             if !e.is_held && self.project_option(key, w, cx) {
                 cx.stop_propagation();
             }
             return;
         }
-        if m == Modifiers::control() | Modifiers::shift() && key == "c" {
+        if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
             p.copy(cx);
-        } else if key == "f3"
-            && (m == Modifiers::default() || m == Modifiers::shift())
+        } else if let Some(back) = match_step(k)
             && p.detail.is_none()
             && !p.rows.is_empty()
         {
-            p.step(m.shift);
-        } else if m == Modifiers::control()
+            p.step(back);
+        } else if m == Modifiers::secondary_key(cx)
             && key == "l"
             && p.detail.is_none()
             && p.related.is_none()
@@ -1170,7 +1174,10 @@ impl Search {
             .bg(rgb(if selected { ui.selected } else { ui.control }))
             .text_color(rgb(if selected { ui.link } else { ui.muted }))
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
-            .tooltip(super::tip(format!("{text}    Alt+{}", key.to_uppercase())))
+            .tooltip(super::tip(format!(
+                "{text}    {}",
+                keys::label(&format!("Alt+{}", key.to_uppercase()))
+            )))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |search, _, w, cx| {
                 search.project_option(key, w, cx);
@@ -1418,8 +1425,9 @@ impl Search {
                 let ready = self.complete && !self.rows.is_empty();
                 let button = super::picker::button(ui, "Preview changes")
                     .tooltip(super::tip(format!(
-                        "{}    Ctrl+Enter",
-                        tr("Preview changes")
+                        "{}    {}",
+                        tr("Preview changes"),
+                        shortcut("Ctrl+Enter")
                     )))
                     .when(!ready, |s| s.opacity(0.5))
                     .on_click(cx.listener(|search, _, w, cx| {

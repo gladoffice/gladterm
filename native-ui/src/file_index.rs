@@ -1,9 +1,8 @@
 //! Local, opt-in name and content indexes. A worker validates the name
 //! directory tree and refreshes changed branches on demand. Invalid snapshots
 //! fall back to ordinary live search, without appending duplicate results.
-use crate::platform::files;
+use crate::platform::files::{self, directory_info};
 use ignore::WalkBuilder;
-use rustix::fs::{AtFlags, CWD, Statx, StatxFlags, statx};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufWriter, Seek, Write},
@@ -70,6 +69,17 @@ fn cancelled_or_continue(cancelled: &AtomicBool) -> io::Result<()> {
 }
 
 pub(crate) fn sensitive(path: &Path) -> bool {
+    // Apps on macOS keep keys, cookies and messages in ~/Library.
+    let library = || {
+        let mut parts = path.components().skip(1).map(|part| part.as_os_str());
+        parts.next().is_some_and(|dir| dir == "Users")
+            && parts.nth(1).is_some_and(|dir| dir == "Library")
+    };
+    if cfg!(target_os = "macos")
+        && (library() || path.starts_with("/System/Volumes") || path.starts_with("/private/var/db"))
+    {
+        return true;
+    }
     // Many distributions mount removable drives below /run/media.
     (path.starts_with("/run") && !path.starts_with("/run/media"))
         || ["/proc", "/dev", "/sys", "/etc/ssl/private"]
@@ -93,19 +103,6 @@ pub(crate) fn sensitive(path: &Path) -> bool {
                     | b"credentials"
             )
         })
-}
-
-// Linux reports a distinct mount ID even for a bind mount on the same device.
-pub(crate) fn directory_info(path: &Path) -> io::Result<Statx> {
-    let flags = StatxFlags::MNT_ID | StatxFlags::TYPE | StatxFlags::INO | StatxFlags::CTIME;
-    let info = statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, flags)?;
-    if info.stx_mask & flags.bits() != flags.bits() {
-        return Err(io::ErrorKind::Unsupported.into());
-    }
-    if u32::from(info.stx_mode) & libc::S_IFMT != libc::S_IFDIR {
-        return Err(io::ErrorKind::NotADirectory.into());
-    }
-    Ok(info)
 }
 
 // A newly created ignore file changes the parent. Check for edits in place
@@ -135,13 +132,7 @@ fn rule(path: &Path, hash: &mut DefaultHasher) -> io::Result<bool> {
 fn stamp(path: &Path, check_rules: bool, root: bool) -> io::Result<(u64, bool)> {
     let m = directory_info(path)?;
     let mut hash = DefaultHasher::new();
-    (
-        m.stx_mnt_id,
-        m.stx_ino,
-        m.stx_ctime.tv_sec,
-        m.stx_ctime.tv_nsec,
-    )
-        .hash(&mut hash);
+    (m.mount, m.inode, m.changed.0, m.changed.1).hash(&mut hash);
     let mut rules = false;
     if check_rules {
         for parent in path.ancestors().take(if root { usize::MAX } else { 1 }) {
@@ -168,14 +159,7 @@ fn scope_stamp(root: &Path, excluded: &[PathBuf]) -> io::Result<u64> {
 fn root_digest(root: &Path, root_stamp: u64) -> io::Result<DefaultHasher> {
     let m = directory_info(root)?;
     let mut hash = DefaultHasher::new();
-    (
-        root,
-        m.stx_dev_major,
-        m.stx_dev_minor,
-        m.stx_ino,
-        root_stamp,
-    )
-        .hash(&mut hash);
+    (root, m.device.0, m.device.1, m.inode, root_stamp).hash(&mut hash);
     Ok(hash)
 }
 
@@ -225,7 +209,7 @@ pub(crate) fn walk_excluding(
                 return false;
             }
             !entry.file_type().is_some_and(|kind| kind.is_dir())
-                || directory_info(path).is_ok_and(|info| info.stx_mnt_id == mount_id)
+                || directory_info(path).is_ok_and(|info| info.mount == mount_id)
         })
         .build()
 }
@@ -249,7 +233,7 @@ impl Builder<'_> {
     }
 
     fn scan(&mut self, start: &Path) -> io::Result<()> {
-        let mount_id = directory_info(self.root)?.stx_mnt_id;
+        let mount_id = directory_info(self.root)?.mount;
         let cache = self.cache.clone();
         let walk = walk_excluding(start, mount_id, cache, self.excluded);
         for entry in walk {
@@ -309,7 +293,7 @@ impl Builder<'_> {
                 let path = self.root.join(entry.path);
                 if stamp(&path, entry.rules, false)?.0 != saved {
                     // A mounted subtree is outside the scope of this index.
-                    if directory_info(&path)?.stx_mnt_id != directory_info(self.root)?.stx_mnt_id {
+                    if directory_info(&path)?.mount != directory_info(self.root)?.mount {
                         return Err(io::ErrorKind::CrossesDevices.into());
                     }
                     self.scan(&path)?;

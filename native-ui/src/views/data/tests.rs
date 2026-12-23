@@ -40,11 +40,11 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
 #[test]
 fn listing_a_mount_point_records_the_inode_used_by_transfers() {
     let entries = load_dir(Path::new("/")).unwrap();
-    let proc = entries
+    let devices = entries
         .iter()
-        .find(|e| e.path == Path::new("/proc"))
+        .find(|e| e.path == Path::new("/dev"))
         .unwrap();
-    assert_eq!(proc.inode, fs::symlink_metadata("/proc").unwrap().ino());
+    assert_eq!(devices.inode, fs::symlink_metadata("/dev").unwrap().ino());
 }
 
 #[test]
@@ -113,7 +113,13 @@ fn files_status_scopes_changes_and_keeps_raw_names_and_deleted_counts() {
     fs::remove_file(src.join("also deleted")).unwrap();
     fs::write(src.join("unchanged"), "edited after commit").unwrap();
     fs::write(top.join("outside"), "outside the tree").unwrap();
-    let raw = src.join(OsStr::from_bytes(b" \xff\n"));
+    // Disks of macOS only accept names in UTF-8.
+    let name: &[u8] = if cfg!(target_os = "macos") {
+        b" \n"
+    } else {
+        b" \xff\n"
+    };
+    let raw = src.join(OsStr::from_bytes(name));
     fs::write(&raw, "raw filename").unwrap();
     let snapshot = git::status::load(&root).unwrap();
     assert_eq!(snapshot.watch.as_deref(), Some(top.join(".git").as_path()));

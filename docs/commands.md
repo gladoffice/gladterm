@@ -241,7 +241,7 @@ Permission: layout
 | JSON field | Meaning |
 |---|---|
 | `window` | Number of the window |
-| `tabs` | One entry per tab: tab, title, name, active, pane, panes, sessions, tool |
+| `tabs` | One entry per tab: tab, title, name, color, active, pane, panes, sessions, tool |
 
 #### tab new
 
@@ -466,6 +466,86 @@ Options
 
 Permission: layout
 ```
+
+#### tab color
+
+```text
+Usage: gladterm tab color COLOR [OPTIONS]
+Give a tab a color.
+
+Arguments
+  COLOR                    Name of the color, or none. One of none, red, yellow, green, blue, purple.
+
+Options
+  --current                The caller's own pane, the default inside GladTerm
+  --pane N                 A pane number from pane list
+  --session N              A session number
+  --tab N                  A tab by its position, from 1
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+Permission: layout
+```
+
+#### tab duplicate
+
+```text
+Usage: gladterm tab duplicate [OPTIONS]
+Open a copy of a tab beside it.
+
+The copy has the same folders, splits, title and color. Terminals start a new
+shell and agents a new conversation. Programs and commands that ran in a shell
+do not start again. Copying an agent needs the input permission.
+
+Options
+  --current                The caller's own pane, the default inside GladTerm
+  --pane N                 A pane number from pane list
+  --session N              A session number
+  --tab N                  A tab by its position, from 1
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: window, tab, pane, session, active
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `window` | Number of the window |
+| `tab` | Position in the window, from 1 |
+| `pane` | The selected pane |
+| `session` | The session in that pane, or null for a tool |
+| `active` | Whether the tab is visible in its window |
+
+#### tab reopen
+
+```text
+Usage: gladterm tab reopen [OPTIONS]
+Open the tab that was closed last in this window.
+
+Sessions that still run come back. Others start a new shell in the same folder,
+and agents continue their saved conversation when the tab is shown, which needs
+the input permission. A window remembers its last 10 closed tabs until it closes.
+
+Options
+  --window N               A window number from window list
+  --focus                  Also select the result and give it the keyboard
+  --json                   Print the result as JSON
+
+JSON fields: window, tab, pane, session, active
+
+Permission: layout
+```
+
+| JSON field | Meaning |
+|---|---|
+| `window` | Number of the window |
+| `tab` | Position in the window, from 1 |
+| `pane` | The selected pane |
+| `session` | The session in that pane, or null for a tool |
+| `active` | Whether the tab is visible in its window |
 
 ### pane
 

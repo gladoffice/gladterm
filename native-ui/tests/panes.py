@@ -1069,7 +1069,7 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+shift+space")
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 3)
-            x("key", "Home", "Down", "Down", "Return")
+            x("key", "Home", *(["Down"] * 4), "Return")
             title(wid, "Session 2")
             wait(
                 "Files pinned on the left",
@@ -1095,7 +1095,7 @@ class Panes(unittest.TestCase):
             drag(35, 68, 595, 400)
             title(wid, "Files")
             x("mousemove", 260, 28, "click", 3)
-            x("key", "Home", *(["Down"] * 6), "Return")
+            x("key", "Home", *(["Down"] * 8), "Return")
             title(wid, "End session")
             self.assertEqual(sessions(), [1, 2])
             x("key", "y")

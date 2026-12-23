@@ -8,7 +8,7 @@ use crate::{
     platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH},
     theme::{Color, Theme, ui_text},
 };
-use gladterm_control::Action as Cmd;
+use gladterm_control::{Action as Cmd, commands::tab::TabColor};
 use gpui::{
     AccessibleAction, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels,
     Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, div, point, prelude::*,
@@ -140,6 +140,17 @@ fn button_frame(cx: &gpui::App, label: &'static str, width: f32, selected: bool)
             s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
                 .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
         })
+}
+
+fn color_name(color: TabColor) -> &'static str {
+    match color {
+        TabColor::None => "None",
+        TabColor::Red => "Red",
+        TabColor::Yellow => "Yellow",
+        TabColor::Green => "Green",
+        TabColor::Blue => "Blue",
+        TabColor::Purple => "Purple",
+    }
 }
 
 fn command_title(action: Cmd) -> &'static str {
@@ -362,6 +373,8 @@ impl Tabs {
         } else {
             theme.background
         };
+        let mark = surface.tab_mark(group.color);
+        let surface = mark.map_or(surface, |mark| surface.mix(mark, 14));
         // The sliver of a scrolled tab must remain a safe target for switching.
         let clipped = self
             .scroll
@@ -406,6 +419,18 @@ impl Tabs {
             .when(!compact, |s| s.pl(px(13.)).pr(px(8.)))
             .text_color(rgb(surface.ink(0xb4c6de)))
             .bg(rgb(surface.0))
+            .when_some(mark, |s, mark| {
+                s.aria_description(tr(color_name(group.color))).child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left(px(10.))
+                        .right(px(10.))
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(rgb(mark.0)),
+                )
+            })
             .when(selected, |s| {
                 s.text_color(rgb(surface.ink(0xf0f6ff)))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -858,15 +883,37 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mut menu = Actions::new(position, vec![]);
-        let rename = if index == self.group {
-            self.keys.label(Cmd::Rename)
-        } else {
-            String::new()
+        let shortcut = |cmd| {
+            if index == self.group {
+                self.keys.label(cmd)
+            } else {
+                String::new()
+            }
         };
+        menu.push(
+            tr("Rename tab"),
+            shortcut(Cmd::Rename),
+            Some(Handoff::Tab(Action::RenameTab(index))),
+        );
+        menu.submenu(tr("Tab color"), self.color_rows(index, position, cx));
+        menu.push(
+            tr("Duplicate tab"),
+            shortcut(Cmd::DuplicateTab),
+            Some(Handoff::Tab(Action::DuplicateTab(index))),
+        );
+        // Without a closed tab the row stays, so that people can find it.
+        let reopen = self
+            .command_unavailable(Cmd::ReopenTab, cx)
+            .is_none()
+            .then_some(Handoff::Tab(Action::Run(Cmd::ReopenTab)));
+        menu.push(
+            tr("Reopen closed tab"),
+            self.keys.label(Cmd::ReopenTab),
+            reopen,
+        );
         let mut add = |label: &'static str, key: String, action| {
             menu.push(tr(label), key, Some(Handoff::Tab(action)));
         };
-        add("Rename tab", rename, Action::RenameTab(index));
         add(
             "Search",
             self.keys.label(Cmd::Search),
@@ -904,6 +951,36 @@ impl Tabs {
             );
         }
         self.show_menu(menu, w, cx);
+    }
+
+    fn color_rows(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        cx: &gpui::App,
+    ) -> Actions<Handoff> {
+        let popup = Theme::get(cx).toolbar;
+        let mut rows = Actions::new(position, vec![]);
+        for color in TabColor::ALL {
+            let action = Handoff::Tab(Action::ColorTab(index, color));
+            let row = rows.push(tr(color_name(color)), "", Some(action));
+            row.checked = self.groups[index].color == color;
+            // An invisible dot keeps the labels in line.
+            row.dot = Some(popup.tab_mark(color).unwrap_or(popup).0);
+        }
+        rows
+    }
+
+    /// The colors of the visible tab, below it.
+    pub(super) fn color_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let strip = self.scroll.bounds();
+        let left = self
+            .scroll
+            .bounds_for_item(self.group)
+            .map_or(strip.left(), |tab| tab.left() + self.scroll.offset().x);
+        let position = point(left.max(strip.left()), px(BAR));
+        let rows = self.color_rows(self.group, position, cx);
+        self.show_menu(rows, w, cx);
     }
 
     pub(super) fn pane_menu(

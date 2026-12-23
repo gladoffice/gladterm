@@ -11,6 +11,39 @@ choices! {
     }
 }
 
+choices! {
+    /// The color of a tab. The theme decides about the exact shade.
+    pub enum TabColor {
+        None "none",
+        Red "red",
+        Yellow "yellow",
+        Green "green",
+        Blue "blue",
+        Purple "purple",
+    }
+}
+
+impl TabColor {
+    pub const ALL: [Self; 6] = [
+        Self::None,
+        Self::Red,
+        Self::Yellow,
+        Self::Green,
+        Self::Blue,
+        Self::Purple,
+    ];
+
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+}
+
+impl Default for TabColor {
+    fn default() -> Self {
+        Self::None
+    }
+}
+
 record! {
     /// One tab of a window.
     pub struct TabInfo {
@@ -20,6 +53,8 @@ record! {
         pub title: String,
         /// The title that someone chose, or null
         pub name: Option<String>,
+        /// none, red, yellow, green, blue or purple
+        pub color: TabColor,
         /// Whether this tab is visible
         pub active: bool,
         /// The selected pane
@@ -38,7 +73,7 @@ record! {
     pub struct TabList {
         /// Number of the window
         pub window: u64,
-        /// One entry per tab: tab, title, name, active, pane, panes, sessions, tool
+        /// One entry per tab: tab, title, name, color, active, pane, panes, sessions, tool
         pub tabs: Vec<TabInfo>,
     }
 }
@@ -182,6 +217,25 @@ commands! {
             /// Restore the automatic title.
             reset: bool = "--reset",
         }
+        /// Give a tab a color.
+        Color "color" Layout on Tab -> super::Nothing, covers ["tab.color", "menu.tab.ColorTab"] {
+            /// Name of the color, or none.
+            color: TabColor = "COLOR",
+        }
+        /// Open a copy of a tab beside it.
+        ///
+        /// The copy has the same folders, splits, title and color. Terminals start a new
+        /// shell and agents a new conversation. Programs and commands that ran in a shell
+        /// do not start again. Copying an agent needs the input permission.
+        Duplicate "duplicate" Layout on Tab focus -> TabPlace, covers [
+            "tab.duplicate", "menu.tab.DuplicateTab",
+        ] {}
+        /// Open the tab that was closed last in this window.
+        ///
+        /// Sessions that still run come back. Others start a new shell in the same folder,
+        /// and agents continue their saved conversation when the tab is shown, which needs
+        /// the input permission. A window remembers its last 10 closed tabs until it closes.
+        Reopen "reopen" Layout on Window focus -> TabPlace, covers ["tab.reopen"] {}
     }
     service {}
     launcher {}
@@ -226,6 +280,21 @@ mod tests {
         assert_eq!(plain.call.level(spec), Level::Layout);
         let wrong = parse(spec, &words("--tool browser")).unwrap_err();
         assert_eq!(wrong.code, Code::Usage);
+    }
+
+    #[test]
+    fn a_color_is_one_of_the_list_and_none_removes_it() {
+        let spec = find("tab color").unwrap();
+        for (name, color) in [("none", TabColor::None), ("purple", TabColor::Purple)] {
+            let parsed = parse(spec, &words(name)).unwrap();
+            let Ok(WindowRequest::Tab(InWindow::Color { color: found })) =
+                WindowRequest::new(&parsed.call)
+            else {
+                panic!("not a color");
+            };
+            assert_eq!(found, color);
+        }
+        assert_eq!(parse(spec, &words("#ff0000")).unwrap_err().code, Code::Usage);
     }
 
     #[test]

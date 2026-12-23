@@ -19,6 +19,7 @@ impl Tabs {
             .closing_sessions(keys)
             .map(|(key, page)| {
                 let page = page.read(cx);
+                page.view.note_folder(self.on_this_computer(&page.route));
                 (*key, session_label(page), page.view.end(mode))
             })
             .collect();
@@ -111,6 +112,7 @@ impl Tabs {
                 let blocked = window && tabs.search_saving(cx);
                 if blocked || !failed.is_empty() {
                     if !ended.is_empty() {
+                        tabs.remember_closed(&ended, cx);
                         tabs.remove_pages(&ended, w, cx);
                     }
                     let error = (!failed.is_empty()).then(|| Panel::ViewError(failed.join("\n")));

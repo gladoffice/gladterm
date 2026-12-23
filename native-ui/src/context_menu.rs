@@ -133,6 +133,8 @@ pub(crate) struct Item<C> {
     pub divider: bool,
     pub checked: bool,
     pub danger: bool,
+    /// The color of a dot before the label.
+    pub dot: Option<u32>,
 }
 
 /// Compare with a shortcut written in the code.
@@ -494,7 +496,12 @@ impl<C: Clone + 'static> Actions<C> {
                 self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,
-                None,
+                item.dot.map(|color| {
+                    div()
+                        .flex_none()
+                        .text_color(rgb(color))
+                        .child(crate::icon!("circle-fill", 11.))
+                }),
                 cx,
             )
             .id(("menu-command", i))
@@ -574,6 +581,7 @@ impl<C> Item<C> {
             divider: false,
             checked: false,
             danger: false,
+            dot: None,
         }
     }
 }

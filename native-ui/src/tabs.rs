@@ -1,4 +1,5 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
+mod again;
 mod board;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
@@ -29,6 +30,7 @@ mod updates;
 mod welcome;
 use super::chat::Harness;
 use docks::Docks;
+use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
 use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
@@ -65,6 +67,8 @@ pub enum Action {
     NewWindow(Option<String>),
     RenameTab(usize),
     MoveTab(usize, usize),
+    ColorTab(usize, TabColor),
+    DuplicateTab(usize),
     Reconnect,
     Select(u64),
     Pin(u64, docks::Side),
@@ -176,6 +180,8 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
+    /// The last closed tabs, the newest at the end. Never saved.
+    closed: Vec<again::Closed>,
     control: Option<control::Listener>,
     changes: control::Changes,
     layout_queue: control::Queue,
@@ -268,6 +274,7 @@ impl Tabs {
             arriving: false,
             primary_instance: None,
             kept_drafts: Default::default(),
+            closed: vec![],
             control: None,
             changes: Default::default(),
             layout_queue: Default::default(),
@@ -644,6 +651,14 @@ impl Tabs {
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
+            Action::ColorTab(i, color) => {
+                self.groups[i].color = color;
+                cx.notify();
+            }
+            Action::DuplicateTab(i) => {
+                let work = self.duplicate_tab(i, false, window, cx);
+                self.show_when_open(work, window, cx);
+            }
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.connect(None, Placement::Tab, window, cx),

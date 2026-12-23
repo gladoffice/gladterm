@@ -1,5 +1,6 @@
 //! Window coordinates in logical pixels. Leaves store stable window keys for
 //! sessions and tools so removing a tab cannot retarget a split or a drag.
+use gladterm_control::commands::tab::TabColor;
 use gpui::{Pixels, Point, Size, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -95,6 +96,8 @@ impl Rect {
 pub struct Group {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "TabColor::is_none")]
+    pub color: TabColor,
     pub selected: u64,
     pub tree: Tile,
 }
@@ -104,6 +107,7 @@ impl Group {
         Self {
             selected: id,
             name: None,
+            color: TabColor::None,
             tree: Tile::Pane(id),
         }
     }
@@ -124,6 +128,7 @@ impl Group {
         tree.activate(selected);
         Some(Self {
             name: self.name,
+            color: self.color,
             selected,
             tree,
         })
@@ -461,6 +466,7 @@ mod tests {
         g.tree.stack(3, 4);
         g.tree.stack(4, 5);
         g.selected = 5;
+        g.color = TabColor::Green;
 
         let file = tempfile::NamedTempFile::new().unwrap();
         serde_json::to_writer(file.as_file(), &g).unwrap();
@@ -476,7 +482,7 @@ mod tests {
         assert_eq!(visible(&g.tree), [12, 15]);
         assert_eq!(g.tree.members(11), [11, 12]);
         let g = g.retain(&mut HashSet::from([11, 12, 13, 14])).unwrap();
-        assert_eq!(g.selected, 13);
+        assert_eq!((g.selected, g.color), (13, TabColor::Green));
         assert_eq!(visible(&g.tree), [12, 13]);
         assert_eq!(g.tree.members(13), [13, 14]);
         let g = g.retain(&mut HashSet::from([11])).unwrap();

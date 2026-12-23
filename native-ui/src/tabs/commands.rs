@@ -138,6 +138,7 @@ impl Tabs {
                     | Cmd::ScreenshotAll
                     | Cmd::ScreenshotScroll
                     | Cmd::PickColor
+                    | Cmd::ReopenTab
             ) || self
                 .active_page()
                 .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
@@ -225,6 +226,9 @@ impl Tabs {
                 return Some("Requires a local launcher");
             }
             NewTab | Claude | Codex | OpenCode if page.is_none() => return None,
+            ReopenTab => {
+                return self.closed.is_empty().then_some("No closed tab to reopen");
+            }
             _ => {}
         }
         if self.groups.is_empty() {
@@ -248,7 +252,8 @@ impl Tabs {
             {
                 return Some("Switch to another tab first");
             }
-            Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers | CloseRight => {
+            Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers | CloseRight
+            | TabColor => {
                 return None;
             }
             Reconnect => return (!disconnected).then_some("Available after disconnection"),
@@ -313,6 +318,15 @@ impl Tabs {
                 self.open_search(Request::Section(cmd), w, cx)
             }
             Rename => self.open_titles(i, w, cx),
+            TabColor => self.color_menu(w, cx),
+            DuplicateTab => {
+                let work = self.duplicate_tab(i, false, w, cx);
+                self.show_when_open(work, w, cx);
+            }
+            ReopenTab => {
+                let work = self.reopen_tab(false, w, cx);
+                self.show_when_open(work, w, cx);
+            }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
             Last => self.select_view(self.last_tab.unwrap(), w, cx),

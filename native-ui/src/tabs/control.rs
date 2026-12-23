@@ -195,7 +195,7 @@ fn older_level(req: &Request) -> Level {
         Request::SendText { .. } | Request::Chat { .. } => Level::Input,
         Request::Perform { action } if super::Placement::chat(*action).is_some() => Level::Input,
         Request::Perform {
-            action: Action::Paste | Action::Primary,
+            action: Action::Paste | Action::Primary | Action::DuplicateTab | Action::ReopenTab,
         } => Level::Input,
         // Closing can end sessions, depending on the settings.
         Request::Perform {
@@ -453,6 +453,7 @@ impl Tabs {
                     Action::ScreenshotArea | Action::ScreenshotScroll | Action::PickColor => {
                         bail!("Use the desktop to select an area or pick a color.")
                     }
+                    Action::TabColor => bail!("Use gladterm tab color."),
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

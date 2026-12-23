@@ -92,6 +92,8 @@ fn program_name(conversation: &Conversation) -> &str {
 #[derive(Default)]
 pub(crate) struct Memory {
     known: Option<Conversation>,
+    // Of a session that the user ended. Only its closed tab can continue it.
+    last: Option<Conversation>,
     // The service removes the note of an agent that exited. During a shutdown
     // this can happen just before the connection drops, so look twice.
     missed: bool,
@@ -111,8 +113,13 @@ impl Memory {
 
     /// The user ended this session.
     pub fn forget(&mut self) {
-        self.known = None;
+        self.last = self.known.take();
         self.ended = true;
+    }
+
+    /// The conversation for a tab that opens again.
+    pub fn last(&self) -> Option<&Conversation> {
+        self.known.as_ref().or(self.last.as_ref())
     }
 
     fn learn(&mut self, found: Option<Conversation>, closing: bool) {

@@ -6,7 +6,10 @@ pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
-use gladterm_control::permission::{Policy, Rule, Saved};
+use gladterm_control::{
+    commands::tab::TabColor,
+    permission::{Policy, Rule, Saved},
+};
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf};
@@ -54,6 +57,19 @@ impl Color {
 
     pub fn ink(self, light: u32) -> u32 {
         if self.is_light() { 0x082439 } else { light }
+    }
+
+    /// The mark of a tab on this background.
+    pub fn tab_mark(self, color: TabColor) -> Option<Self> {
+        let (on_light, on_dark) = match color {
+            TabColor::None => return None,
+            TabColor::Red => (0xdc2626, 0xf87171),
+            TabColor::Yellow => (0xa16207, 0xfacc15),
+            TabColor::Green => (0x15803d, 0x4ade80),
+            TabColor::Blue => (0x2563eb, 0x60a5fa),
+            TabColor::Purple => (0x9333ea, 0xc084fc),
+        };
+        Some(Self(if self.is_light() { on_light } else { on_dark }))
     }
 
     /// Background and text of a search match on this background.
@@ -579,6 +595,26 @@ mod tests {
         }
         p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
+    }
+    #[test]
+    fn tab_marks_stand_out_from_light_and_dark_tabs() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let p = Preferences {
+                appearance,
+                ..Preferences::default()
+            };
+            let theme = p.colors();
+            for surface in [theme.tab, theme.background, theme.chat] {
+                assert_eq!(surface.tab_mark(TabColor::None), None);
+                for color in &TabColor::ALL[1..] {
+                    let mark = surface.tab_mark(*color).unwrap();
+                    assert!(mark.luma().abs_diff(surface.luma()) >= 75, "{color:?}");
+                    // The tint must not change the color of the title.
+                    let tinted = surface.mix(mark, 14);
+                    assert_eq!(tinted.is_light(), surface.is_light());
+                }
+            }
+        }
     }
     #[test]
     fn colors_are_selected_by_source_not_by_rgb() {

@@ -288,11 +288,11 @@ pub(super) struct Snapshot {
     file: Option<PathBuf>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SavedPane {
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct SavedPane {
     root: PathBuf,
     file: Option<PathBuf>,
-    editor: Option<u64>,
+    pub(super) editor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<crate::views::Look>,
 }
@@ -382,25 +382,41 @@ impl Docks {
                     let Item::Builtin(kind, id) = item else {
                         return None;
                     };
-                    let v = p.view.read(cx);
-                    Some((
-                        *id,
-                        SavedPane {
-                            root: v.root().to_owned(),
-                            file: v.file().map(PathBuf::from),
-                            editor: (*kind == Kind::Files)
-                                .then_some(v.editor_target)
-                                .flatten()
-                                .filter(|target| {
-                                    self.panes
-                                        .contains_key(&Item::Builtin(Kind::Editor, *target))
-                                }),
-                            look: (*kind == Kind::Files).then(|| v.look.clone()),
-                        },
-                    ))
+                    Some((*id, self.saved_pane(*kind, p.view.read(cx))))
                 })
                 .collect(),
         }
+    }
+
+    fn saved_pane(&self, kind: Kind, v: &Views) -> SavedPane {
+        SavedPane {
+            root: v.root().to_owned(),
+            file: v.file().map(PathBuf::from),
+            editor: (kind == Kind::Files)
+                .then_some(v.editor_target)
+                .flatten()
+                .filter(|target| {
+                    self.panes
+                        .contains_key(&Item::Builtin(Kind::Editor, *target))
+                }),
+            look: (kind == Kind::Files).then(|| v.look.clone()),
+        }
+    }
+
+    /// What one view shows, or will show once it becomes visible.
+    pub(super) fn saved_view(&self, item: &Item, cx: &gpui::App) -> Option<SavedPane> {
+        let Item::Builtin(kind, id) = item else {
+            return None;
+        };
+        match self.panes.get(item) {
+            Some(pane) => Some(self.saved_pane(*kind, pane.view.read(cx))),
+            None => self.reopen.get(id).cloned(),
+        }
+    }
+
+    /// Show the same in a view that opens later.
+    pub(super) fn reopen_view(&mut self, item: &Item, saved: SavedPane) {
+        self.reopen.insert(item.id(), saved);
     }
 }
 

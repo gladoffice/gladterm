@@ -2,16 +2,25 @@
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import capture, paste, title, wait, x
+from flow import capture, click, paste, title, wait, x
 
 
 def transcript(path, *rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+
+
+def said(author, text, timestamp=None):
+    """The text that a session page copies for one message."""
+    if not timestamp:
+        return f"{author}: {text}"
+    time = datetime.fromisoformat(timestamp).astimezone()
+    return f"{author} ({time:%Y-%m-%d %H:%M:%S}): {text}"
 
 
 def copied_result(text):
@@ -21,6 +30,12 @@ def copied_result(text):
         return clipboard() == text
 
     wait("copy selected AI message", matches)
+
+
+def select(key, row):
+    x("keydown", key)
+    click(400, 305 + 60 * row)
+    x("keyup", key)
 
 
 def exercise():
@@ -41,7 +56,11 @@ def exercise():
         }
         for n in range(300)
     ]
-    first, last = (row["message"]["content"] for row in (filler[0], filler[-1]))
+
+    def line(n):
+        row = filler[n]
+        return said("User", row["message"]["content"], row["timestamp"])
+
     transcript(
         claude,
         *filler[:150],
@@ -96,19 +115,30 @@ def exercise():
             paste("窗口缩放")
             copied_result(prompt.replace("\n", " "))
             keys("Return")
-            copied_result(prompt)
+            copied_result(f"User: {prompt}")
             capture("conversation")
             # The rest of the session is on the same page.
             keys("Down")
-            copied_result(follow_up)
+            copied_result(f"User: {follow_up}")
+            keys("shift+Up")
+            copied_result(f"User: {prompt}\n\nUser: {follow_up}")
             keys("End", "Down")
-            copied_result(last)
+            copied_result(line(-1))
             keys("Home", "Up")
-            copied_result(first)
+            copied_result(line(0))
+            select("ctrl", 2)
+            copied_result(f"{line(0)}\n\n{line(2)}")
+            select("shift", 5)
+            capture("conversation-selection")
+            copied_result("\n\n".join(line(n) for n in (2, 3, 4, 5)))
+            select("ctrl", 3)
+            copied_result("\n\n".join(line(n) for n in (2, 4, 5)))
+            click(400, 305 + 60)
+            copied_result(line(1))
             keys("Escape", "alt+a")
             copied_result(answer.replace("\n", " "))
             keys("Return")
-            copied_result(answer)
+            copied_result(f"Codex: {answer}")
             keys("Escape", "ctrl+a")
             paste("检查进度")
             copied_result(follow_up)

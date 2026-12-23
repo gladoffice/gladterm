@@ -329,6 +329,9 @@ impl Draft {
     /// inside the view, so there is no layout past its edge or around a caret
     /// that was scrolled away.
     pub(super) fn vertical(&self, up: bool, window: &Window) -> Option<usize> {
+        if let Some(stage) = &self.stage {
+            return Some(stage.glyphs.as_ref()?.step(self.buffer.head, up));
+        }
         let caret = self.position(self.buffer.head);
         if let Some((mut point, height)) = caret {
             point.y += height * if up { -0.5 } else { 1.5 };

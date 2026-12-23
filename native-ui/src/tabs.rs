@@ -16,7 +16,7 @@ mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
-pub(crate) use preferences::{Spectrum, Track};
+pub(crate) use preferences::{Families, Spectrum, Track};
 mod project;
 mod scroll_shot;
 mod search_window;
@@ -126,6 +126,8 @@ pub struct Tabs {
     temporary: bool,
     /// Nothing is open here, not even a dock.
     vacant: bool,
+    /// Panes came from another window, and this one has not drawn them yet.
+    arriving: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -214,6 +216,7 @@ impl Tabs {
             primary,
             temporary,
             vacant: true,
+            arriving: false,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
@@ -624,10 +627,8 @@ impl Tabs {
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
                             let builtin = Harness::lookup(plugin);
-                            let agent_id = crate::worker::profile::acp_name(plugin);
-                            let direct = agent_id.and_then(gladterm_control::Structured::from_id);
-                            acp = agent_id.and_then(launcher::acp::resolve);
-                            let name = if acp.is_some() || direct.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
+                            acp = crate::worker::profile::acp_name(plugin).and_then(launcher::acp::resolve);
+                            let name = if acp.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
                             helper = launchers
                                 .ok_or_else(|| {
                                     std::io::Error::other("Open a local tab to launch Chat.")
@@ -642,12 +643,11 @@ impl Tabs {
                             let exe = helper.to_str().ok_or_else(|| {
                                 std::io::Error::other("Use a UTF-8 install directory.")
                             })?;
-                            if acp.is_some() || builtin.is_some() || direct.is_some() {
+                            if acp.is_some() || builtin.is_some() {
                                 let paths = gladterm_control::AgentPath::detect();
-                                let (path, title, events) = match (direct, &acp) {
-                                    (Some(mode), _) => (mode.program(&paths), mode.title(), plugin.as_str()),
-                                    (_, Some(agent)) => (paths.find(&agent.program), agent.name.as_str(), plugin.as_str()),
-                                    (None, None) => {
+                                let (path, title, events) = match &acp {
+                                    Some(agent) => (paths.find(&agent.program), agent.name.as_str(), plugin.as_str()),
+                                    None => {
                                         let h = builtin.unwrap();
                                         (paths.find(h.program()), h.title(), h.program())
                                     }
@@ -656,11 +656,7 @@ impl Tabs {
                                     .ok_or_else(|| std::io::Error::other(crate::i18n::msg(
                                         "Install {} and add its directory to PATH, then reopen GladTerm.", &[&title]
                                     )))?;
-                                agent_argv = vec![exe, "."];
-                                if let Some(mode) = direct {
-                                    agent_argv.extend(["--structured", mode.id()]);
-                                }
-                                agent_argv.push(program.as_str());
+                                agent_argv = vec![exe, ".", program.as_str()];
                                 if let Some(agent)=&acp{agent_argv.extend(agent.args.iter().map(String::as_str));}
                                 (&agent_argv, Some(events))
                             } else {

@@ -5,7 +5,7 @@ from time import sleep
 
 from builtin_views import ProjectDesktop, capture_view, file_row
 from crash import title
-from editor import keys
+from editor import check_draft, clipboard, keys
 from file_edit import error_message
 from file_previews import dominant
 from flow import click, count, drag, screen, wait, x
@@ -21,6 +21,9 @@ PANE = (582, 215, 938, 825)
 PENCIL = (776, 842)
 RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (654, 708, 739, 820))
 
+FONT = (780, 185)
+ZOOM_IN = (832, 842)
+
 
 def bounds(pane=PANE):
     """The picture on screen, found by the colors only it has."""
@@ -35,6 +38,17 @@ def bounds(pane=PANE):
         found = ImageChops.logical_or(found, same.convert("1", dither=0))
     box = found.getbbox()
     return box and tuple(v + pane[i % 2] for i, v in enumerate(box))
+
+
+def red(image):
+    """Where the red covers most of the picture. Thin lines are not full red."""
+    r, _, b = image.convert("RGB").split()
+    return ImageChops.subtract(r, b).point(lambda v: 255 * (v > 90))
+
+
+def inked():
+    """How much of the picture on screen is red."""
+    return red(screen().crop(PANE)).histogram()[255]
 
 
 class ImageEdit(ProjectDesktop):
@@ -80,9 +94,9 @@ class ImageEdit(ProjectDesktop):
             click(*TEXT)
             click(*self.spot(130, 30))
             put("clipboard", "中文注释\nHi")
-            before = count(RED, PANE)
+            before = wait("rectangle and caret", inked)
             keys("ctrl+v")
-            wait("text on the picture", lambda: count(RED, PANE) > before + 40)
+            wait("text on the picture", lambda: inked() > before + 200)
             capture_view("image-edit-text")
             keys("Escape")
             self.assertEqual(self.file.read_bytes(), self.original)
@@ -98,12 +112,210 @@ class ImageEdit(ProjectDesktop):
                 self.assertEqual(image.getpixel(spot), BASE, spot)
             self.assertEqual(image.getpixel((230, 150)), MARK)
 
-            def inked(area):
+            def drawn(area):
                 colors = image.crop(area).getcolors(10000)
                 return sum(n for n, (r, _, _) in colors if r > 200)
 
-            self.assertGreater(inked((128, 28, 198, 52)), 60)  # 中文注释
-            self.assertGreater(inked((128, 52, 150, 74)), 20)  # Hi
+            self.assertGreater(drawn((128, 28, 198, 52)), 60)  # 中文注释
+            self.assertGreater(drawn((128, 52, 150, 74)), 20)  # Hi
+            click(380, 380)
+
+    def write(self, text, left, top):
+        """Start a text at a place of the picture and paste into it."""
+        click(*TEXT)
+        click(*self.spot(left, top))
+        put("clipboard", text)
+        keys("ctrl+v")
+        sleep(0.4)
+
+    def ink(self):
+        """The bounds of everything red on the picture."""
+        box = red(screen().crop(PANE)).getbbox()
+        return box and tuple(v + PANE[i % 2] for i, v in enumerate(box))
+
+    def test_type_select_and_replace_in_the_text_itself(self):
+        # Each of these characters is 16 pixels wide in the picture.
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            self.write("中文字号", 30, 40)
+            click(*self.spot(30 + 32, 50))
+            keys("A")
+            check_draft("中文A字号")
+            keys("ctrl+z")
+            drag(*self.spot(30, 50), *self.spot(30 + 16, 50))
+            capture_view("image-edit-selection")
+            keys("B")
+            check_draft("B文字号")
+            # Drag past both ends of the text.
+            keys("End")
+            drag(*self.spot(30 + 26, 50), *self.spot(30 + 120, 50))
+            keys("ctrl+x")
+            wait("cut text", lambda: clipboard() == "字号")
+            check_draft("B文")
+            put("clipboard", "字号")
+            keys("End", "Return", "ctrl+v", "Up", "Home", "C", "Down", "End", "D")
+            check_draft("CB文\n字号D")
+            x("mousemove", *self.spot(34, 70), "click", "--repeat", 2, 1)
+            keys("E")
+            check_draft("CB文\nE")
+            keys("Right", "BackSpace", "BackSpace")
+            check_draft("CB文")
+            keys("Escape")
+            keys("ctrl+z")
+            wait("typing undone in one step", lambda: inked() == 0)
+            keys("ctrl+shift+z")
+            # A blank text leaves nothing behind.
+            before = wait("typing redone", inked)
+            click(*TEXT)
+            click(*self.spot(30, 120))
+            keys("space", "Return", "Escape", "ctrl+z")
+            wait("blank text was no step", lambda: inked() == 0)
+            keys("ctrl+shift+z")
+            wait("only the first text", lambda: inked() == before)
+            click(380, 380)
+
+    def test_choose_a_font_and_find_it_in_the_file(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            self.write("iiii", 30, 40)
+            keys("Escape")
+            left, _, right, _ = wait("text", self.ink)
+            narrow = right - left
+            click(*FONT)
+            sleep(0.4)
+            capture_view("image-edit-fonts")
+            keys(*"jetbrains")
+            sleep(0.3)
+            capture_view("image-edit-fonts-search")
+            keys("Return")
+
+            def width():
+                box = self.ink()
+                return box and box[2] - box[0]
+
+            wait("fixed width", lambda: width() > 1.5 * narrow)
+            keys("ctrl+z")
+            wait("font undone", lambda: width() == narrow)
+            keys("ctrl+shift+z")
+            wait("font redone", lambda: width() > 1.5 * narrow)
+            # The next text has the same font, and one step up is another one.
+            self.write("iiii", 30, 90)
+            keys("Escape")
+            keys("ctrl+s")
+            wait("saved", lambda: self.file.read_bytes() != self.original)
+            image = Image.open(self.file).convert("RGB")
+            widths = []
+            for top in (40, 90):
+                box = red(image.crop((20, top, 180, top + 25))).getbbox()
+                widths.append(box[2] - box[0])
+            self.assertEqual(*widths)
+            # Four characters of 0.6 em, less the space beside the outer ones.
+            self.assertTrue(30 <= widths[0] <= 39, widths)
+            click(380, 380)
+
+    def test_edit_turned_text_in_its_place(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            self.write("中文", 30, 40)
+            keys("Escape")
+            click(*TURN_RIGHT)
+
+            def tall():
+                box = bounds()
+                return box and box[3] - box[1] > box[2] - box[0]
+
+            wait("turned", tall)
+            sleep(0.3)
+            left, top, right, bottom = wait("turned text", self.ink)
+            self.assertGreater(bottom - top, right - left)
+            # The text goes down now, so its second character is the lower one.
+            click(*TEXT)
+            click((left + right) // 2, (top + 3 * bottom) // 4 - 6)
+            keys("H", "i")
+            check_draft("中Hi文")
+            capture_view("image-edit-turned")
+            keys("Escape")
+            box = self.ink()
+            self.assertGreater(box[3] - box[1], bottom - top + 10)
+            self.assertLess(box[2] - box[0], right - left + 12)
+            keys("ctrl+s")
+            wait("saved", lambda: self.file.read_bytes() != self.original)
+            image = Image.open(self.file).convert("RGB")
+            self.assertEqual(image.size, (160, 240))
+            box = red(image).getbbox()
+            self.assertGreater(box[3] - box[1], 1.8 * (box[2] - box[0]))
+            click(380, 380)
+
+    def caret(self):
+        """The middle of the caret on screen, the only full red line this tall."""
+        image = screen().crop(PANE)
+        for left in range(image.width):
+            column = image.crop((left, 0, left + 1, image.height))
+            red_pixels = sum(n for n, p in column.getcolors(10000) if p == RED)
+            if red_pixels > 70:
+                box = column.point(lambda v: 255 * (v == RED[0])).getbbox()
+                return PANE[0] + left, PANE[1] + (box[1] + box[3]) // 2
+        return None
+
+    def test_scroll_to_the_caret_and_choose_a_font_with_the_mouse(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            for _ in range(5):
+                click(*ZOOM_IN)
+            sleep(0.3)
+            click(*TEXT)
+            click(620, 480)
+            wait("caret", self.caret)
+            # The end of this text is outside the pane at first.
+            put("clipboard", "中文字" * 2)
+            keys("ctrl+v")
+            sleep(0.4)
+            right, _ = wait("caret at the end", self.caret)
+            self.assertGreater(right, 880)
+            capture_view("image-edit-zoomed")
+            keys("Return", "Return", "Return", "A")
+            sleep(0.4)
+            wait("caret below", self.caret)
+            keys("Up", "Up", "Up", "End", "Home")
+            sleep(0.4)
+            left, _ = wait("caret at the start", self.caret)
+            self.assertLess(left, 660)
+            # Choose the second row, then type on in the same text.
+            click(*FONT)
+            sleep(0.4)
+            click(720, 294)
+            keys("B")
+            check_draft("B" + "中文字" * 2 + "\n" * 3 + "A")
+            keys("Escape")
+            click(*FONT)
+            sleep(0.4)
+            before = screen().getpixel((900, 500))
+            click(*FONT)
+            wait("menu closed", lambda: screen().getpixel((900, 500)) != before)
+            keys("ctrl+z")
+            click(380, 380)
+
+    def test_compose_a_letter_on_the_picture(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            click(*TEXT)
+            click(*self.spot(30, 40))
+            caret = wait("caret", inked)
+            # A dead key composes in the window like an input method.
+            keys("dead_acute")
+            wait("underlined accent on the picture", lambda: inked() > caret)
+            capture_view("image-edit-composition")
+            keys("e")
+            check_draft("é")
+            keys("Escape", "ctrl+z")
+            wait("undone in one step", lambda: inked() == 0)
+            click(924, 69)  # Close the Editor, which has no unsaved changes.
+            wait("closed", lambda: not bounds())
             click(380, 380)
 
     def test_grips_show_where_they_can_go(self):

@@ -5,11 +5,13 @@ import os
 import signal
 import subprocess as sp
 import sys
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, chdir, contextmanager, nullcontext
 from pathlib import Path
 from time import sleep
 
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
+import image_edit
+from builtin_views import file_row
 from crash import serve, window
 from editor import check_draft
 from flow import (
@@ -30,12 +32,14 @@ from flow import (
     x,
 )
 from harness import plugin, ready
+from PIL import Image
 from primary import put
 from workspace import palette, send
 
 from tests.test_daemon import visible
 
 HOME = Path.home()
+SHOTS = Path("native-ui/target").resolve()
 INLINE = (HOME / ".config/fcitx5/conf/xim.conf").exists()
 
 
@@ -316,6 +320,66 @@ def chat(api, wid, case):
     assert text(api) == original
 
 
+@contextmanager
+def capture_failure(case):
+    try:
+        yield
+    except Exception:
+        screen().save(SHOTS / f"failed-rime-{case}.png")
+        raise
+
+
+def picture(api):
+    folder = HOME / "pictures"
+    folder.mkdir()
+    file = folder / "a.png"
+    Image.new("RGB", (240, 160), image_edit.BASE).save(file)
+    original = file.read_bytes()
+    api.call("spawn", argv=["cat"], cwd=str(folder), cols=100, rows=40)
+
+    ink = image_edit.inked
+    # Files shows the folder that the window starts in.
+    with chdir(folder), window(1) as wid, capture_failure("picture"):
+        wait("terminal", terminal_active)
+        key("ctrl+shift+b")
+        sleep(1)
+        click(142, file_row(0))
+        wait("picture", image_edit.bounds)
+        click(*image_edit.PENCIL)
+        wait("tools", lambda: count(image_edit.RED, (586, 170, 612, 200)) > 40)
+        click(*image_edit.TEXT)
+        left, top = 640, 420
+        click(left, top)
+        wait("caret", ink)
+        caret = ink()
+        activate("rime")
+        key(*"nihao")
+        screen().save(SHOTS / "native-rime-picture.png")
+        # The candidates are below the caret, not over the text.
+        popup = x("search", "--onlyvisible", "--class", "fcitx").splitlines()[-1]
+        place = dict(
+            line.split("=") for line in x("getwindowgeometry", "--shell", popup).split()
+        )
+        assert left - 10 <= int(place["X"]) <= left + 90, place
+        assert top + 15 <= int(place["Y"]) <= top + 60, place
+        if INLINE:
+            assert ink() > caret + 20
+        key("Escape")
+        wait("composition removed", lambda: ink() == caret)
+        key(*"nihao", "space")
+        wait("committed Chinese", lambda: ink() > caret + 40)
+        draft("你好")
+        # Compose over a selection in the middle and cancel.
+        key("Home", "shift+Right", *"zhong", "Escape")
+        draft("你好")
+        key("Home", *"zhongwen", "space")
+        draft("中文你好")
+        activate("keyboard-us")
+        key("Escape", "ctrl+s")
+        wait("saved", lambda: file.read_bytes() != original)
+        title(wid, "Session 1")
+
+
 def main():
     if not (HOME / "bus.conf").is_file():
         raise SystemExit("Run via research/ime/native.sh")
@@ -339,6 +403,7 @@ def main():
             "mouse",
             "pending",
             "cancel",
+            "picture",
         ],
     )
     case = parser.parse_args().case
@@ -350,14 +415,13 @@ def main():
     with serve() as (_, api):
         if case in {"flow", "startup", "focus", "windows", "boundaries"}:
             terminal(api, case)
+        elif case == "picture":
+            picture(api)
         else:
             plugin("install", Path("plugins/length.chat.lua").resolve())
-            with window(cli=[*CLI, "run", "length"]) as wid:
-                try:
-                    chat(api, wid, case)
-                except Exception:
-                    screen().save(f"native-ui/target/failed-rime-{case}.png")
-                    raise
+            app = window(cli=[*CLI, "run", "length"])
+            with app as wid, capture_failure(case):
+                chat(api, wid, case)
     print(case, "passed")
 
 

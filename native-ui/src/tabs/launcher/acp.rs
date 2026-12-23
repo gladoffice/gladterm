@@ -36,6 +36,34 @@ pub fn entries() -> Vec<Agent> {
     list
 }
 
+/// An agent's name and its place in the New menu. A program and its ACP adapter
+/// count as one agent. Agents missing from the menu come last, by name.
+pub fn place(id: &str) -> (usize, String) {
+    let custom = agents::place(id);
+    let id = id.strip_suffix("-acp").unwrap_or(id);
+    match id {
+        "claude" | "claude-agent" => return (0, "Claude Code".into()),
+        "codex" => return (1, "Codex".into()),
+        _ => {}
+    }
+    let matches = |p: &&Preset| p.program.strip_suffix("-acp").unwrap_or(p.program) == id;
+    let preset = AGENTS.iter().position(|p| matches(&p));
+    let rank = match id {
+        "agy" => 2,
+        "opencode" => 3,
+        _ => match (&custom, preset) {
+            (Some((at, _)), _) => 4 + at,
+            (None, Some(at)) => usize::MAX / 2 + at,
+            (None, None) => usize::MAX,
+        },
+    };
+    let name = custom
+        .map(|(_, name)| name)
+        .or_else(|| preset.map(|at| AGENTS[at].name.trim_end_matches(" ACP").into()))
+        .unwrap_or_else(|| id.into());
+    (rank, name)
+}
+
 macro_rules! preset {
     ($cmd:literal, $name:literal, $args:expr) => {
         Preset {
@@ -110,7 +138,6 @@ pub const AGENTS: &[Preset] = &[
 pub(super) struct Installed {
     pub programs: Vec<Action>,
     pub featured: Vec<Agent>,
-    pub structured: Vec<gladterm_control::Structured>,
     pub agents: Vec<Agent>,
     pub error: Option<String>,
 }
@@ -135,15 +162,10 @@ fn discover(paths: &AgentPath) -> Installed {
             Some(agents.remove(index))
         })
         .collect();
-    let structured = gladterm_control::Structured::ALL
-        .into_iter()
-        .filter(|m| m.program(paths).is_some())
-        .collect();
     Installed {
         programs,
         featured,
         agents,
-        structured,
         error,
     }
 }
@@ -151,6 +173,29 @@ fn discover(paths: &AgentPath) -> Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agents_follow_the_new_menu_and_share_a_place_with_their_adapter() {
+        let names = [
+            "zeta", "pi-acp", "gemini", "opencode", "agy", "codex", "claude",
+        ];
+        let mut places = names.map(place);
+        places.sort();
+        assert_eq!(
+            places.map(|(_, name)| name),
+            [
+                "Claude Code",
+                "Codex",
+                "Google Antigravity",
+                "OpenCode",
+                "Gemini CLI",
+                "pi",
+                "zeta"
+            ]
+        );
+        assert_eq!(place("claude-agent-acp"), place("claude"));
+        assert_eq!(place("amp"), place("amp-acp"));
+    }
+
     #[test]
     fn launcher_tooltips_show_the_exact_acp_command() {
         assert_eq!(OPENCODE.agent().hint(), "OpenCode · ACP    opencode acp");

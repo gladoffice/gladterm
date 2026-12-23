@@ -36,8 +36,7 @@ impl Agent {
     pub fn validate(&mut self) -> Result<()> {
         ensure!(
             crate::worker::profile::acp_name(&format!("acp:{}", self.id)).is_some()
-                && !matches!(self.id.as_str(), "codex" | "claude")
-                && gladterm_control::Structured::from_id(&self.id).is_none(),
+                && !matches!(self.id.as_str(), "codex" | "claude"),
             "ID · a–z 0–9 . _ -"
         );
         ensure!(
@@ -139,6 +138,14 @@ pub fn get(id: &str) -> Option<Agent> {
         .iter()
         .find(|a| a.id == id)
         .cloned()
+}
+
+/// The position and name of a saved agent.
+pub fn place(id: &str) -> Option<(usize, String)> {
+    let saved = SAVED.read().unwrap();
+    let agents = saved.as_ref().ok()?;
+    let at = agents.iter().position(|a| a.id == id)?;
+    Some((at, agents[at].name.clone()))
 }
 
 pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {

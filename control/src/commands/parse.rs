@@ -121,6 +121,10 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
             Some((name, text)) => (name, Some(text)),
             None => (word.as_str(), None),
         };
+        let flag = || match inline {
+            Some(_) => Err(Failure::usage(format!("{name} takes no value."))),
+            None => Ok(true),
+        };
         let mut text = || {
             inline
                 .or_else(|| words.next().map(String::as_str))
@@ -132,7 +136,7 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
             .find(|arg| arg.syntax.split(' ').next() == Some(name))
         {
             let item = if arg.shape == Shape::Flag {
-                Json::Bool(true)
+                flag()?.into()
             } else {
                 value(arg, text()?)?
             };
@@ -157,27 +161,16 @@ pub fn parse(spec: &'static Spec, words: &[String]) -> Result<Parsed, Failure> {
         }
         let target = &mut parsed.call.target;
         match name {
-            "--current" => target.current = true,
+            "--current" => target.current = flag()?,
             "--pane" => target.pane = Some(number(name, text()?)?),
             "--session" => target.session = Some(number(name, text()?)?),
             "--tab" => target.tab = Some(number(name, text()?)?),
             "--window" => parsed.window = Some(number(name, text()?)?),
-            "--focus" => parsed.call.focus = true,
-            _ => parsed.json = true,
+            "--focus" => parsed.call.focus = flag()?,
+            _ => parsed.json = flag()?,
         }
     }
-    let target = &parsed.call.target;
-    let targets = [
-        target.current,
-        target.pane.is_some(),
-        target.session.is_some(),
-        target.tab.is_some(),
-    ];
-    if targets.into_iter().filter(|set| *set).count() > 1 {
-        return Err(Failure::usage(
-            "Choose one of --current, --pane, --session and --tab.",
-        ));
-    }
+    parsed.call.target.check(spec)?;
     spec.complete(&mut parsed.call.args)?;
     Ok(parsed)
 }
@@ -268,6 +261,8 @@ mod tests {
             "left --by 1 --by 2",
             "left --pane 1 --tab 2",
             "left --unknown",
+            "left --quiet=false",
+            "left --focus=false",
             "left --",
         ] {
             assert_eq!(read(spec, line).unwrap_err().code, Code::Usage, "{line}");

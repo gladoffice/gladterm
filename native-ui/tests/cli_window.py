@@ -87,7 +87,7 @@ def exercise(cli):
 
     # Windows for the user.
     for page, name in (("keys", "Keyboard shortcuts"), ("fonts", "Settings")):
-        cli.text("window", "settings", page, "--window", cli.window)
+        cli.text("settings", "open", page, "--window", cli.window)
         settings_window(cli.wid, f"GladTerm · {name}")
     x("key", "Escape")
     wait("settings closed", lambda: visible_windows(cli.wid) == [cli.wid])

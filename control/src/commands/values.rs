@@ -92,7 +92,9 @@ pub fn table<const N: usize>(
             if cell.is_empty() {
                 "-".to_owned()
             } else {
-                cell.escape_debug().to_string()
+                // Quotes are harmless, so do not mark them.
+                let cell = cell.escape_debug().to_string();
+                cell.replace("\\'", "'").replace("\\\"", "\"")
             }
         })
     }));

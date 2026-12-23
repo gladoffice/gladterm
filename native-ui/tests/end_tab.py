@@ -36,16 +36,17 @@ def exercise(api, wid):
 
     end_tab(wid, 260)
     # Enter presses Cancel, which has the keyboard first.
-    for cancel in ("Return", "Escape"):
+    for cancel, factor in (("Return", 9), ("Escape", 8)):
         x("key", cancel)
         title(wid, "Session 3")
         assert pids() == before
-        if cancel == "Return":
-            end_tab(wid, 260)
-    send("echo $((7*9))")
-    wait("canceled split still interactive", lambda: "\n63\n" in output(3))
+        send(f"echo $((7*{factor}))")
+        wait(
+            "canceled split still interactive",
+            lambda n=7 * factor: f"\n{n}\n" in output(3),
+        )
+        end_tab(wid, 260)
 
-    end_tab(wid, 260)
     x("key", "y")
     title(wid, "Session 1")
     wait("only original shell remains", lambda: pids() == {1: before[1]})

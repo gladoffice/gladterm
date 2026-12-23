@@ -90,13 +90,16 @@ def exercise(api, wid):
     wait("Files after a dialog", in_files)
 
     # The review of a paste starts on Cancel.
-    choose(3, "cd", folder=True)
-    wait("review", review)
+    # Other programs also create folders in this home.
+    folders = sorted(p.name for p in HOME.iterdir() if p.is_dir())
+    row = folders.index("aaa")
+    choose(row, "cd", folder=True)
+    wait(f"review of row {row} in {folders}", review)
     screen().save("native-ui/target/keyboard-review.png")
     keys("Return")
     wait("canceled", lambda: not review())
     assert "cd --" not in text(3)
-    choose(3, "cd", folder=True)
+    choose(row, "cd", folder=True)
     wait("second review", review)
     keys("Tab", "Return")
     wait("pasted", lambda: not review() and "cd --" in text(3))

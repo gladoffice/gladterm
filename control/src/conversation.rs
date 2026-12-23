@@ -91,7 +91,9 @@ impl Conversation {
 pub fn plain_program(argv: &[String]) -> bool {
     argv.first().is_some_and(|name| {
         Path::new(name).is_absolute()
-            || !name.is_empty() && !name.starts_with(['-', '.']) && !name.contains(std::path::is_separator)
+            || !name.is_empty()
+                && !name.starts_with(['-', '.'])
+                && !name.contains(std::path::is_separator)
     }) && argv.len() <= 256
         && argv.iter().map(String::len).sum::<usize>() <= 8192
         && !argv.iter().any(|arg| arg.contains(char::is_control))

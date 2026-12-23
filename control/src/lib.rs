@@ -2,6 +2,8 @@
 mod client;
 pub mod commands;
 mod conversation;
+#[cfg(any(windows, test))]
+pub mod crash_log;
 pub mod permission;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(windows, path = "platform/windows.rs")]

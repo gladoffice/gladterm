@@ -60,10 +60,15 @@ case "$1 $2" in
     *) exec /usr/bin/xcrun "$@" ;;
 esac
 SH
-printf '#!/bin/bash\necho "spctl $*" >> "$APPLE/calls"\n' > "$work/bin/spctl"
+cat > "$work/bin/spctl" <<'SH'
+#!/bin/bash
+echo "spctl $*" >> "$APPLE/calls"
+SH
 chmod +x "$work"/bin/*
 image() {
-    env APPLE="$work" PATH="$work/bin:$PATH" $(cat "$work/env") \
+    local line settings=()
+    while IFS= read -r line; do settings+=("$line"); done < "$work/env"
+    env APPLE="$work" PATH="$work/bin:$PATH" "${settings[@]}" \
         scripts/macos-image.sh "$work/GladTerm.app" "$work/out/$1.dmg"
 }
 echo Invalid > "$work/answer"

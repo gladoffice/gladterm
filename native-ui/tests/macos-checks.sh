@@ -92,6 +92,7 @@ cp plugins/chat-hooks/20-language.lua "$config/chat-hooks/"
 
 start '{}'
 wait_for shows '%'
+# shellcheck disable=SC2016 # The shell in the terminal expands this.
 keys 'keystroke "echo $((6*7))$FROM_LUA; cat ~/symbols.txt"'
 keys 'key code 36'
 wait_for shows 42startup
@@ -100,9 +101,11 @@ picture symbols-terminal
 # A child of a hardened program is not hardened itself, so it can load a
 # library of its own, such as a Python module or an injected allocator.
 if command -v cc > /dev/null; then
-    echo '__attribute__((constructor)) static void start(void) { write(1, "loaded\n", 7); }' |
-        cc -include unistd.h -x c -dynamiclib -o "$work/home/own.dylib" -
+    cc -include unistd.h -x c -dynamiclib -o "$work/home/own.dylib" - <<'C'
+__attribute__((constructor)) static void start(void) { write(1, "loaded\n", 7); }
+C
     echo 'int main(void) { return 0; }' | cc -x c -o "$work/home/own" -
+    # shellcheck disable=SC2016 # The shell in the terminal expands this.
     keys 'keystroke "DYLD_INSERT_LIBRARIES=$HOME/own.dylib ~/own"'
     keys 'key code 36'
     wait_for shows loaded

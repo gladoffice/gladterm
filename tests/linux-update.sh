@@ -33,25 +33,25 @@ home=/home/tester
 install -d -o tester -g "$(id -g tester)" "$home/downloads" "$home/apps"
 install -d -m 700 -o tester -g "$(id -g tester)" /run/tester
 # Only what a person would download from the release page.
-place() { install -o tester -m 644 "$files/$1"/$2 "$home/$3/"; }
+place() { install -o tester -m 644 "$@" "$home/downloads/"; }
 program=gladterm
 case $kind in
     deb)
-        place next '*.deb' downloads
+        place "$files"/next/*.deb
         apt-get install -yq "$files"/current/*.deb ;;
     rpm)
-        place next '*.rpm' downloads
+        place "$files"/next/*.rpm
         dnf install -yq "$files"/current/*.rpm ;;
     zypper)
-        place next '*.rpm' downloads
+        place "$files"/next/*.rpm
         zypper -nq install --allow-unsigned-rpm "$files"/current/*.rpm ;;
     arch)
-        place next '*.pkg.tar.zst' downloads
+        place "$files"/next/*.pkg.tar.zst
         pacman -U --noconfirm "$files"/current/*.pkg.tar.zst ;;
     appimage)
         # Containers have no FUSE.
         export APPIMAGE_EXTRACT_AND_RUN=1
-        place next '*.AppImage' downloads
+        place "$files"/next/*.AppImage
         install -o tester -m 755 "$files"/current/*.AppImage "$home/apps/GladTerm.AppImage"
         program=$home/apps/GladTerm.AppImage ;;
     targz)

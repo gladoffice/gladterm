@@ -1,6 +1,12 @@
 //! Local desktop clients. Both front ends dispatch the same typed requests.
-use super::Result;
-use gladterm_control::{Action, Client, Direction, Request, WindowInfo};
+use super::{
+    Result,
+    commands::{Selected, send},
+};
+use gladterm_control::{
+    Action, Client, Direction, Request, WindowInfo,
+    commands::{self, Call, Target},
+};
 use mlua::{Lua, LuaSerdeExt, Table, chunk::ChunkMode, serde::SerializeOptions};
 use serde::Deserialize;
 use std::path::{Path, absolute};
@@ -30,10 +36,12 @@ const LUA_HELP: &str = "Usage: gladterm lua [--window ID] FILE [ARG ...]
 Run a trusted Lua 5.4 script against a local window. See examples/window.lua.
 The gladterm table exposes list_windows, list, spawn, split_pane, activate_pane,
 activate_tab, set_tab_title, set_window_title, get_text, send_text,
-get_pane_direction, actions and perform.";
+get_pane_direction, actions and perform. gladterm.command(NAME, ARGS, OPTIONS)
+runs any command of gladterm GROUP --help, such as command(\"pane list\").
+OPTIONS: pane, session, tab, current, focus.";
 const ACTIONS_HELP: &str = "Usage: gladterm actions [--json|--markdown]";
 
-pub fn run(args: &[String]) -> Result<()> {
+pub fn run(socket: &Path, args: &[String]) -> Result<()> {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["actions", rest @ ..] => actions(rest),
@@ -53,7 +61,7 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             match (*cmd, rest) {
                 ("lua", [] | ["-h" | "--help"]) => println!("{LUA_HELP}"),
-                ("lua", [file, args @ ..]) => run_lua(window, file, args)?,
+                ("lua", [file, args @ ..]) => run_lua(socket, window, file, args)?,
                 (_, [] | ["-h" | "--help"] | [_, "--help"]) => println!("{HELP}"),
                 _ => cli(window, rest)?,
             }
@@ -295,6 +303,48 @@ impl LaunchOptions {
     }
 }
 
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct CommandOptions {
+    current: bool,
+    pane: Option<u64>,
+    session: Option<u64>,
+    tab: Option<usize>,
+    focus: bool,
+}
+
+fn lua_command(
+    lua: &Lua,
+    name: &str,
+    args: Option<Table>,
+    options: Option<Table>,
+) -> mlua::Result<Call> {
+    let spec = commands::find(name).ok_or_else(|| {
+        mlua::Error::runtime(format!("Unknown command {name:?}. Run gladterm --help."))
+    })?;
+    let mut call = Call::new(spec);
+    if let Some(args) =
+        args.filter(|table| table.pairs::<mlua::Value, mlua::Value>().next().is_some())
+    {
+        call.args = lua.from_value(mlua::Value::Table(args))?;
+    }
+    let options: CommandOptions = match options {
+        Some(table) => lua.from_value(mlua::Value::Table(table))?,
+        None => CommandOptions::default(),
+    };
+    if options.focus && !spec.focus {
+        return Err(mlua::Error::runtime(format!("{name} has no focus option.")));
+    }
+    call.focus = options.focus;
+    call.target = Target {
+        current: options.current,
+        pane: options.pane,
+        session: options.session,
+        tab: options.tab,
+    };
+    Ok(call)
+}
+
 fn lua_launch(lua: &Lua, opts: Option<Table>, split: bool) -> mlua::Result<Request> {
     let options = match opts {
         Some(table) => lua.from_value(mlua::Value::Table(table))?,
@@ -303,7 +353,7 @@ fn lua_launch(lua: &Lua, opts: Option<Table>, split: bool) -> mlua::Result<Reque
     options.request(split).map_err(mlua::Error::runtime)
 }
 
-fn run_lua(window: Option<u64>, file: &str, args: &[&str]) -> Result<()> {
+fn run_lua(socket: &Path, window: Option<u64>, file: &str, args: &[&str]) -> Result<()> {
     let lua = Lua::new();
     let argv = lua.create_sequence_from(args.iter().copied())?;
     argv.set(0, file)?;
@@ -313,7 +363,8 @@ fn run_lua(window: Option<u64>, file: &str, args: &[&str]) -> Result<()> {
         .load(Path::new(file))
         .set_mode(ChunkMode::Text)
         .into_function()?;
-    let client = Client::connect(window)?;
+    let selected = Selected::from(Client::connect(window)?);
+    let client = selected.get()?;
     let options = SerializeOptions::new()
         .serialize_unit_to_null(false)
         .serialize_none_to_null(false);
@@ -326,6 +377,26 @@ fn run_lua(window: Option<u64>, file: &str, args: &[&str]) -> Result<()> {
         api.set(
             "actions",
             scope.create_function(|lua, ()| lua.to_value(Action::ALL))?,
+        )?;
+        api.set(
+            "command",
+            scope.create_function(
+                |lua, (name, args, target): (String, Option<Table>, Option<Table>)| {
+                    let call = lua_command(lua, &name, args, target)?;
+                    // A script gets the parts of a stream as an array.
+                    let mut items = Vec::new();
+                    let reply = send(socket, &selected, call, |item| {
+                        items.push(item);
+                        Ok(())
+                    })
+                    .map_err(mlua::Error::external)?;
+                    if items.is_empty() {
+                        lua.to_value_with(&reply, options)
+                    } else {
+                        lua.to_value_with(&items, options)
+                    }
+                },
+            )?,
         )?;
         api.set(
             "list_windows",
@@ -449,6 +520,19 @@ mod tests {
         }
         assert!(command(&["send-text", "missing-target"]).is_err());
         assert!(command(&["activate-tab", "--tab-index", "0"]).is_err());
+    }
+
+    #[test]
+    fn lua_commands_use_the_catalog() -> mlua::Result<()> {
+        let lua = Lua::new();
+        let table = |text: &str| lua.load(text).eval::<Table>().map(Some);
+        let call = lua_command(&lua, "pane list", table("return {}")?, table("return {}")?)?;
+        assert_eq!(call.command, "pane list");
+        assert!(call.args.is_empty() && !call.focus);
+        assert!(lua_command(&lua, "pane lists", None, None).is_err());
+        assert!(lua_command(&lua, "pane list", None, table("return {focus=true}")?).is_err());
+        assert!(lua_command(&lua, "pane list", None, table("return {panes=1}")?).is_err());
+        Ok(())
     }
 
     #[test]

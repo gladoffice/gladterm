@@ -2,12 +2,16 @@
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     env,
-    ffi::{CStr, OsStr, OsString, c_char, c_int},
+    ffi::{CStr, OsStr, OsString, c_char, c_int, c_void},
     fs,
     io::{self, ErrorKind},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{MetadataExt, OpenOptionsExt},
+    os::{
+        fd::AsRawFd,
+        unix::{
+            ffi::OsStrExt,
+            fs::{MetadataExt, OpenOptionsExt},
+            net::UnixStream,
+        },
     },
     path::{Path, PathBuf},
 };
@@ -121,6 +125,37 @@ pub fn connect_error(socket: &Path, error: io::Error) -> io::Error {
         return ErrorKind::WouldBlock.into();
     }
     error
+}
+
+/// The process at the other end of a connected socket.
+pub fn peer_pid(socket: &UnixStream) -> io::Result<u32> {
+    const SOL_LOCAL: c_int = 0;
+    const LOCAL_PEERPID: c_int = 2;
+    unsafe extern "C" {
+        fn getsockopt(
+            socket: c_int,
+            level: c_int,
+            name: c_int,
+            value: *mut c_void,
+            size: *mut u32,
+        ) -> c_int;
+    }
+    let mut pid: c_int = 0;
+    let mut size = size_of::<c_int>() as u32;
+    // SAFETY: the kernel writes at most the given size.
+    let result = unsafe {
+        getsockopt(
+            socket.as_raw_fd(),
+            SOL_LOCAL,
+            LOCAL_PEERPID,
+            (&raw mut pid).cast(),
+            &mut size,
+        )
+    };
+    if result != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    u32::try_from(pid).map_err(io::Error::other)
 }
 
 #[cfg(test)]

@@ -1,0 +1,2 @@
+settings.open = pending
+setting.* = pending

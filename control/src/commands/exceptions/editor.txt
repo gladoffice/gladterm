@@ -1,0 +1,14 @@
+view.editor = pending
+menu.text.Undo = pending
+menu.text.Redo = pending
+menu.text.Cut = pending
+menu.text.Copy = pending
+menu.text.Paste = pending
+menu.text.SelectAll = pending
+menu.editor.Edit = pending
+menu.editor.Prompt = pending
+menu.editor.Occurrence = pending
+menu.editor.Location = pending
+menu.editor.Related = pending
+menu.editor.Save = pending
+menu.editor.Wrap = pending

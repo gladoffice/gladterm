@@ -1,0 +1,243 @@
+//! Commands from the catalog that the service answers. One file per group.
+mod agent;
+mod dock;
+mod editor;
+mod events;
+mod file;
+mod git;
+mod host;
+mod icons;
+mod layout;
+mod notification;
+mod pane;
+mod permission;
+mod plugin;
+mod screenshot;
+mod search;
+mod settings;
+mod shortcut;
+mod skill;
+mod tab;
+mod terminal;
+mod theme;
+mod update;
+mod window;
+
+use crate::{Server, activity, agents, overview::State, process, session::Session, startup};
+use gladterm_control::{
+    commands::{Call, Code, Failure, Object, ServiceRequest, Spec},
+    permission::{Accessed, Caller, Level, Policy, Query, Verdict},
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{io, rc::Rc, time::Duration};
+use tokio::time::timeout;
+
+/// What a handler knows besides its arguments.
+pub struct Order {
+    /// The process behind the command and its GLADTERM_SESSION.
+    pid: u32,
+    claim: Option<String>,
+    /// The terminal the command works on, for commands `on Terminal`.
+    target: Option<u64>,
+}
+
+impl Order {
+    /// The terminal for commands `on Terminal`. Its permission is checked.
+    #[allow(dead_code)]
+    pub fn session(&self) -> Result<u64, Failure> {
+        self.target
+            .ok_or_else(|| Failure::usage("Choose a terminal with --session N. See terminal list."))
+    }
+}
+
+/// Wait until a terminal draws something new after revision `after` or ends.
+/// Returns the new revision. Start with `session.revision()`. No polling.
+#[allow(dead_code)]
+pub async fn next_change(session: &Session, after: u64) -> Result<u64, Failure> {
+    session.next_change(after).await.map_err(Into::into)
+}
+
+/// Give up after this many seconds. `None` waits without a limit.
+#[allow(dead_code)]
+pub async fn within<T>(
+    seconds: Option<f64>,
+    work: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    let Some(seconds) = seconds else {
+        return work.await;
+    };
+    let limit = Duration::try_from_secs_f64(seconds)
+        .map_err(|_| Failure::usage("Use a time limit of zero or more seconds."))?;
+    timeout(limit, work)
+        .await
+        .unwrap_or_else(|_| Err(Failure::new(Code::Timeout, "The time limit passed.")))
+}
+
+/// Turn a reply of the catalog into JSON.
+fn done(reply: impl Serialize) -> Result<Value, Failure> {
+    serde_json::to_value(reply).map_err(|e| io::Error::from(e).into())
+}
+
+impl Server {
+    /// Check the permission, then run the command. Nothing here retries.
+    pub async fn command(&self, call: Call, pid: Option<i32>) -> Result<Value, Failure> {
+        let spec = call.spec()?;
+        let request = ServiceRequest::new(&call)?;
+        let level = call.level(spec);
+        let order = Order {
+            target: self.target(&call, spec)?,
+            claim: call.caller,
+            pid: pid
+                .and_then(|pid| pid.try_into().ok())
+                .ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
+        };
+        self.permit(&order, level, order.target).await?;
+        match request {
+            ServiceRequest::Window(request) => self.window(request, &order).await,
+            ServiceRequest::Tab(request) => self.tab(request, &order).await,
+            ServiceRequest::Pane(request) => self.pane(request, &order).await,
+            ServiceRequest::Dock(request) => self.dock(request, &order).await,
+            ServiceRequest::Layout(request) => self.layout(request, &order).await,
+            ServiceRequest::Terminal(request) => self.terminal(request, &order).await,
+            ServiceRequest::Agent(request) => self.agent(request, &order).await,
+            ServiceRequest::File(request) => self.file(request, &order).await,
+            ServiceRequest::Editor(request) => self.editor(request, &order).await,
+            ServiceRequest::Git(request) => self.git(request, &order).await,
+            ServiceRequest::Search(request) => self.search(request, &order).await,
+            ServiceRequest::Screenshot(request) => self.screenshot(request, &order).await,
+            ServiceRequest::Notification(request) => self.notification(request, &order).await,
+            ServiceRequest::Events(request) => self.events(request, &order).await,
+            ServiceRequest::Settings(request) => self.settings(request, &order).await,
+            ServiceRequest::Theme(request) => self.theme(request, &order).await,
+            ServiceRequest::Icons(request) => self.icons(request, &order).await,
+            ServiceRequest::Shortcut(request) => self.shortcut(request, &order).await,
+            ServiceRequest::Plugin(request) => self.plugin(request, &order).await,
+            ServiceRequest::Host(request) => self.host(request, &order).await,
+            ServiceRequest::Update(request) => self.update(request, &order).await,
+            ServiceRequest::Permission(request) => self.permission(request, &order).await,
+            ServiceRequest::Skill(request) => self.skill(request, &order).await,
+        }
+    }
+
+    fn target(&self, call: &Call, spec: &Spec) -> Result<Option<u64>, Failure> {
+        if spec.object != Object::Terminal {
+            return Ok(None);
+        }
+        let target = call.target;
+        if target.pane.is_some() || target.tab.is_some() {
+            return Err(Failure::usage("The service knows sessions, not panes."));
+        }
+        let id = target
+            .session
+            .or_else(|| self.own_session(call.caller.as_deref()?));
+        id.map(|id| self.find_session(id).map(|_| id)).transpose()
+    }
+
+    /// A session by its number. Do not keep it across an await longer than
+    /// needed: a closed terminal lives as long as somebody holds it.
+    pub fn find_session(&self, id: u64) -> Result<Rc<Session>, Failure> {
+        self.session(id)
+            .map_err(|_| Failure::missing(format!("No session {id}. See terminal list.")))
+    }
+
+    /// Check a permission. `command` already did this for the level and the
+    /// target of the command. Call it again before another terminal is read or
+    /// written, and after a wait before writing: the agent in the terminal can
+    /// need approval by now.
+    pub async fn permit(
+        &self,
+        order: &Order,
+        level: Level,
+        session: Option<u64>,
+    ) -> Result<(), Failure> {
+        let query = Query {
+            pid: order.pid,
+            level,
+            caller: order.claim.clone(),
+            object: session.map(|id| format!("{}:{id}", self.instance)),
+        };
+        self.authorize(query).await?.decision.check()
+    }
+
+    /// The only place that decides about permissions, also for the windows.
+    pub async fn authorize(&self, query: Query) -> io::Result<Verdict> {
+        let caller = self.caller(query.pid, query.caller.as_deref())?;
+        let object = match &query.object {
+            Some(token) => {
+                let id = self
+                    .own_session(token)
+                    .ok_or_else(|| io::Error::other("Session service changed."))?;
+                Some(Accessed {
+                    session: id,
+                    waits: query.level == Level::Input && self.waits(id).await?,
+                })
+            }
+            None => None,
+        };
+        let policy = startup::config_dir()
+            .map(|dir| Policy::load(&dir))
+            .unwrap_or_default();
+        let decision = policy.decide(&caller, query.level, object, &[]);
+        Ok(Verdict { caller, decision })
+    }
+
+    /// Whether an agent in this terminal waits for a person.
+    async fn waits(&self, id: u64) -> io::Result<bool> {
+        let job = activity::job(id, &*self.session(id)?, Some(true));
+        let state = tokio::task::spawn_blocking(move || job.finish().state).await?;
+        Ok(matches!(state, State::Approval | State::Blocked))
+    }
+
+    /// Follow the parents of a process to the shell of a session. A process
+    /// that left its session still has the variable in its request, which can
+    /// only add limits.
+    fn caller(&self, pid: u32, claim: Option<&str>) -> io::Result<Caller> {
+        let mut agent = None;
+        let mut found = None;
+        let mut next = process::identity(pid);
+        if next.is_none() {
+            return Err(io::Error::other("Cannot identify the calling process."));
+        }
+        // A cycle cannot exist, but the table can change while we read it.
+        for _ in 0..256 {
+            let Some(process) = next.filter(|process| process.pid > 1) else {
+                break;
+            };
+            let executable = process::executable(process.pid);
+            let name = executable
+                .as_deref()
+                .and_then(|path| path.file_name()?.to_str())
+                .unwrap_or_default();
+            agent = agent.or_else(|| {
+                agents::identify(
+                    name,
+                    || process::arguments(process.pid),
+                    || executable.clone(),
+                )
+            });
+            found = self
+                .sessions
+                .borrow()
+                .iter()
+                .find(|(_, session)| session.pid == process.pid)
+                .map(|(id, _)| *id);
+            if found.is_some() {
+                break;
+            }
+            next = process::identity(process.parent);
+        }
+        let Some(id) = found.or_else(|| {
+            claim
+                .and_then(|token| self.own_session(token))
+                .filter(|id| self.sessions.borrow().contains_key(id))
+        }) else {
+            return Ok(Caller::default());
+        };
+        let foreground = activity::summary(id, &*self.session(id)?).agent;
+        Ok(Caller {
+            session: Some(id),
+            agent: foreground.or_else(|| Some(agent?.name.to_owned())),
+        })
+    }
+}

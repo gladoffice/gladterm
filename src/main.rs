@@ -3,6 +3,7 @@ mod agents;
 #[cfg(all(test, feature = "ghostty"))]
 #[path = "../research/replay/chunks.rs"]
 mod chunks;
+mod commands;
 #[path = "../shared/event_log.rs"]
 mod event_log;
 mod exit_watch;
@@ -161,6 +162,10 @@ enum Request {
     CloseRunning {
         id: u64,
     },
+    /// Whether the process behind a window command has the permission.
+    Authorize(gladterm_control::permission::Query),
+    /// A command from the catalog. `serve` answers it.
+    Command(gladterm_control::commands::Call),
 }
 
 fn valid_label(text: &str) -> bool {
@@ -228,6 +233,12 @@ impl Server {
         Ok(())
     }
 
+    /// Read INSTANCE:SESSION, as in GLADTERM_SESSION.
+    fn own_session(&self, token: &str) -> Option<u64> {
+        let (instance, id) = token.split_once(':')?;
+        (instance == self.instance).then(|| id.parse().ok())?
+    }
+
     fn session(&self, id: u64) -> io::Result<Rc<Session>> {
         self.sessions
             .borrow()
@@ -253,10 +264,8 @@ impl Server {
         match req {
             Request::Inline { token, reader, cwd } => {
                 writer()?;
-                let id = token
-                    .split_once(':')
-                    .filter(|(instance, _)| *instance == self.instance)
-                    .and_then(|(_, id)| id.parse().ok())
+                let id = self
+                    .own_session(&token)
                     .ok_or_else(|| io::Error::other("Open a shell on this GladTerm service."))?;
                 if !std::path::Path::new(&cwd).is_absolute()
                     || !valid_label(&reader)
@@ -398,6 +407,10 @@ impl Server {
                 let reply = tokio::task::spawn_blocking(move || job.explain(screen)).await?;
                 return Ok(serde_json::to_vec(&reply)?);
             }
+            Request::Authorize(query) => {
+                return Ok(serde_json::to_vec(&self.authorize(query).await?)?);
+            }
+            Request::Command(_) => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -652,7 +665,25 @@ impl Server {
             if !line.ends_with(b"\n") {
                 return Ok(());
             }
-            let request = serde_json::from_slice(&line);
+            let request = match serde_json::from_slice(&line) {
+                Ok(Request::Command(call)) => {
+                    send(&mut w, b"{\"accepted\":null}\n").await?;
+                    let pid = r.get_ref().as_ref().peer_cred()?.pid();
+                    let result = tokio::select! {
+                        result = self.command(call, pid) => result,
+                        // The caller has gone, so nobody waits for the result.
+                        _ = r.fill_buf() => return Ok(()),
+                    };
+                    let mut reply = match result {
+                        Ok(value) => serde_json::to_vec(&json!({"ok":value}))?,
+                        Err(failure) => serde_json::to_vec(&failure)?,
+                    };
+                    reply.push(b'\n');
+                    send(&mut w, &reply).await?;
+                    continue;
+                }
+                request => request,
+            };
             let stop = matches!(request, Ok(Request::StopIdle));
             let result = match request {
                 Ok(req) => {

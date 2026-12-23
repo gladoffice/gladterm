@@ -2,6 +2,7 @@
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     env, fs, io,
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
 
@@ -48,4 +49,10 @@ pub fn remove_stale(socket: &Path) -> io::Result<()> {
 
 pub fn connect_error(_: &Path, error: io::Error) -> io::Error {
     error
+}
+
+/// The process at the other end of a connected socket.
+pub fn peer_pid(socket: &UnixStream) -> io::Result<u32> {
+    let peer = rustix::net::sockopt::socket_peercred(socket)?;
+    Ok(peer.pid.as_raw_nonzero().get() as u32)
 }

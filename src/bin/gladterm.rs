@@ -1,6 +1,8 @@
 //! The launcher manages host sessions and controls local desktop windows.
 #[path = "gladterm/automation.rs"]
 mod automation;
+#[path = "gladterm/commands.rs"]
+mod commands;
 #[path = "../../shared/desktop_shell.rs"]
 mod desktop_shell;
 #[path = "gladterm/launch.rs"]
@@ -16,7 +18,7 @@ mod share;
 #[path = "gladterm/status.rs"]
 mod status;
 
-use gladterm_control::private_dir;
+use gladterm_control::{commands::Failure, private_dir};
 use rustix_openpty::rustix::{
     fs::{StatVfsMountFlags, statvfs},
     process::setsid,
@@ -493,8 +495,11 @@ fn run(args: &[String]) -> Result<()> {
         let err = window.arg(socket).exec();
         return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
     };
+    if commands::known(args) {
+        return commands::run(&socket, args);
+    }
     match (action.as_str(), rest) {
-        ("cli" | "actions" | "lua", _) if local => automation::run(args),
+        ("cli" | "actions" | "lua", _) if local => automation::run(&socket, args),
         ("mcp", _) if local => mcp::run(rest),
         ("cli" | "actions" | "lua" | "mcp", _) => {
             Err("Desktop commands run locally. Omit --socket.".into())
@@ -612,7 +617,8 @@ fn run(args: &[String]) -> Result<()> {
             launch::run(bin, &socket, local, action, rest)
         }
         ("-h" | "--help", []) => {
-            println!("{HELP}");
+            println!("{HELP}\n\nCommands for people and agents, see gladterm GROUP --help:");
+            print!("{}", gladterm_control::commands::overview());
             Ok(())
         }
         _ => Err(HELP.into()),
@@ -629,7 +635,8 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
-            ExitCode::FAILURE
+            e.downcast_ref::<Failure>()
+                .map_or(ExitCode::FAILURE, |e| ExitCode::from(e.code as u8))
         }
     }
 }

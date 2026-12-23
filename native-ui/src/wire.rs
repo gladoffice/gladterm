@@ -7,6 +7,7 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
 };
+use gladterm_control::permission::{Query, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -610,6 +611,19 @@ pub async fn programs(path: &str) -> io::Result<Programs> {
     let mut control = Connection::open(path).await?;
     let data = control.call(&json!({"op":"programs"})).await?;
     decode_reply(&data)
+}
+
+/// Ask the service about the process behind a window command.
+pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
+    #[derive(Serialize)]
+    struct Message<'a> {
+        op: &'static str,
+        #[serde(flatten)]
+        query: &'a Query,
+    }
+    let mut control = Connection::open(path).await?;
+    let op = "authorize";
+    decode_reply(&control.call(&Message { op, query }).await?)
 }
 
 pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview::Overview> {

@@ -1,0 +1,115 @@
+//! Types of arguments and results.
+use crate::Direction;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Flag,
+    Integer,
+    Number,
+    Text,
+    /// Relative to the caller's directory. The launcher makes it absolute.
+    Path,
+    Choice(&'static [&'static str]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Required,
+    Optional,
+    Flag,
+    Many,
+}
+
+/// A type that an argument can have.
+pub trait Value {
+    const KIND: Kind;
+    const SHAPE: Shape = Shape::Required;
+}
+
+macro_rules! kinds {
+    ($($kind:ident: $($ty:ty),+;)+) => {
+        $($(impl Value for $ty { const KIND: Kind = Kind::$kind; })+)+
+    };
+}
+kinds! {
+    Integer: u8, u16, u32, u64, usize, i32, i64;
+    Number: f32, f64;
+    Text: String;
+    Path: FilePath;
+}
+
+impl Value for bool {
+    const KIND: Kind = Kind::Flag;
+    const SHAPE: Shape = Shape::Flag;
+}
+
+impl<T: Value> Value for Option<T> {
+    const KIND: Kind = T::KIND;
+    const SHAPE: Shape = Shape::Optional;
+}
+
+impl<T: Value> Value for Vec<T> {
+    const KIND: Kind = T::KIND;
+    const SHAPE: Shape = Shape::Many;
+}
+
+impl Value for Direction {
+    const KIND: Kind = Kind::Choice(&["left", "right", "up", "down"]);
+}
+
+/// An absolute path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FilePath(pub String);
+
+/// The result of a command: JSON fields and a text for people.
+pub trait Reply: Serialize + DeserializeOwned {
+    const FIELDS: &'static [(&'static str, &'static str)];
+    fn text(&self) -> String;
+}
+
+/// A command that prints nothing. JSON is `null`.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Nothing;
+
+impl Reply for Nothing {
+    const FIELDS: &'static [(&'static str, &'static str)] = &[];
+    fn text(&self) -> String {
+        String::new()
+    }
+}
+
+/// Columns separated by at least two spaces. The last one keeps its length.
+pub fn table<const N: usize>(
+    head: [&str; N],
+    rows: impl IntoIterator<Item = [String; N]>,
+) -> String {
+    let mut lines = vec![head.map(str::to_owned)];
+    // A title can contain anything. Keep it on its line.
+    lines.extend(rows.into_iter().map(|row| {
+        row.map(|cell| {
+            if cell.is_empty() {
+                "-".to_owned()
+            } else {
+                cell.escape_debug().to_string()
+            }
+        })
+    }));
+    let width: [usize; N] = std::array::from_fn(|i| {
+        lines
+            .iter()
+            .map(|row| row[i].chars().count())
+            .max()
+            .unwrap()
+    });
+    let rows = lines.iter().map(|row| {
+        let mut line = String::new();
+        for (cell, width) in row.iter().zip(width) {
+            line.push_str(&format!("{cell:<width$}  "));
+        }
+        line.truncate(line.trim_end().len());
+        line
+    });
+    rows.collect::<Vec<_>>().join("\n")
+}

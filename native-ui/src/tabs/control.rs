@@ -1,5 +1,33 @@
 //! One local endpoint per workspace window. The UI thread owns pane identity
 //! and focus. Clients wait for a new pane or a guarded paste to complete.
+mod agent;
+mod call;
+mod changes;
+mod dock;
+mod editor;
+mod events;
+mod file;
+mod git;
+mod host;
+mod icons;
+mod layout;
+mod notification;
+mod pane;
+mod permission;
+mod plugin;
+mod screenshot;
+mod search;
+mod settings;
+mod shortcut;
+mod skill;
+mod tab;
+mod terminal;
+mod theme;
+mod update;
+mod window;
+
+pub(super) use changes::Changes;
+
 use super::{Axis, Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
 use async_io::{Async, Timer};
@@ -7,7 +35,7 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
-use gladterm_control::{Action, Direction, PaneInfo, Request, WindowInfo};
+use gladterm_control::{Action, Direction, PaneInfo, Request, WindowInfo, commands::Failure};
 use gpui::{App, AppContext, Context, Task, Window};
 use serde_json::{Value, json};
 use std::{io, path::PathBuf, process, time::Duration};
@@ -47,6 +75,80 @@ fn custom_title(title: &str) -> Result<Option<String>> {
     Ok((!name.is_empty()).then(|| name.to_owned()))
 }
 
+/// What a handler of a command knows besides its arguments.
+#[derive(Clone)]
+pub(super) struct Order {
+    pub window: u64,
+    /// The pane to work on, for commands `on Pane`, `on Tab` or `on Terminal`.
+    /// The key stays valid while tabs move. The pane can close meanwhile.
+    target: Option<u64>,
+    /// The pane of the calling terminal, if this window has it.
+    #[allow(dead_code)]
+    pub caller: Option<u64>,
+    /// Without it, leave the focus, the visible tab and the window order alone.
+    #[allow(dead_code)]
+    pub focus: bool,
+    /// The process behind the command and its GLADTERM_SESSION.
+    pid: u32,
+    claim: Option<String>,
+}
+
+impl Order {
+    #[allow(dead_code)]
+    pub fn pane(&self) -> Result<u64> {
+        self.target
+            .ok_or_else(|| Failure::missing("Choose a pane with --pane N.").into())
+    }
+}
+
+/// The result of a handler.
+pub(super) enum Answer {
+    Now(Value),
+    /// The caller can cancel it by ending.
+    #[allow(dead_code)]
+    Later(Task<Result<Value>>),
+    /// One JSON line per item until the sender drops.
+    #[allow(dead_code)]
+    Stream(async_channel::Receiver<Value>),
+}
+
+impl Answer {
+    pub fn now(reply: impl serde::Serialize) -> Result<Self> {
+        Ok(Self::Now(serde_json::to_value(reply)?))
+    }
+
+    /// Answer after a job on the UI thread, such as `cx.spawn_in(...)`.
+    #[allow(dead_code)]
+    pub fn later<T: serde::Serialize + 'static>(
+        work: Task<Result<T>>,
+        cx: &mut Context<Tabs>,
+    ) -> Result<Self> {
+        Ok(Self::Later(cx.spawn(async move |_, _| {
+            Ok(serde_json::to_value(work.await?)?)
+        })))
+    }
+
+    /// Answer after work that must not block the UI thread, such as files.
+    #[allow(dead_code)]
+    pub fn background<T: serde::Serialize + 'static>(
+        work: impl Future<Output = Result<T>> + Send + 'static,
+        cx: &mut Context<Tabs>,
+    ) -> Result<Self> {
+        Ok(Self::Later(cx.background_spawn(async move {
+            Ok(serde_json::to_value(work.await?)?)
+        })))
+    }
+}
+
+/// Release a stalled peer. Dropping the connection never retries an action.
+async fn timed<T>(work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    future::or(work, async {
+        Timer::after(Duration::from_secs(4)).await;
+        Err(io::Error::from(io::ErrorKind::TimedOut))
+    })
+    .await
+}
+
 async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result<Request> {
     let mut line = Vec::new();
     BufReader::new(stream.take(gladterm_control::MAX_REQUEST as u64))
@@ -74,6 +176,7 @@ impl Tabs {
                 let exchange = async {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
+                        Ok(Request::Command(call)) => return Ok(Some(call)),
                         Ok(req) => {
                             match this
                                 .update_in(cx, |tabs, w, cx| tabs.handle(window_id, req, w, cx))
@@ -89,14 +192,19 @@ impl Tabs {
                     };
                     let mut line = serde_json::to_vec(&response)?;
                     line.push(b'\n');
-                    client.write_all(&line).await
+                    client.write_all(&line).await?;
+                    Ok(None)
                 };
-                // Release a stalled peer. Dropping the connection never retries an action.
-                let _ = future::or(exchange, async {
-                    Timer::after(Duration::from_secs(4)).await;
-                    Err(io::Error::from(io::ErrorKind::TimedOut))
-                })
-                .await;
+                if let Ok(Some(call)) = timed(exchange).await {
+                    // It can wait for the user, so take the next request.
+                    let _ = this.update_in(cx, |_, w, cx| {
+                        cx.spawn_in(w, async move |this, cx| {
+                            // The peer left. Nobody waits for an error.
+                            let _ = call::serve(this, client, window_id, call, cx).await;
+                        })
+                        .detach();
+                    });
+                }
             }
         });
         Ok(Listener {
@@ -141,6 +249,17 @@ impl Tabs {
         .detach()
     }
 
+    fn is_local(&self, index: usize, cx: &App) -> bool {
+        self.pages[index].1.read(cx).route.host().is_none()
+    }
+
+    fn local_panes(&self, cx: &App) -> Vec<PaneInfo> {
+        (0..self.pages.len())
+            .filter(|&i| self.is_local(i, cx))
+            .map(|i| self.pane_info(i, cx))
+            .collect()
+    }
+
     pub(super) fn pane_info(&self, index: usize, cx: &App) -> PaneInfo {
         let (pane, client) = &self.pages[index];
         let page = client.read(cx);
@@ -169,12 +288,9 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
-        let local = |i: usize| self.pages[i].1.read(cx).route.host().is_none();
+        let local = |i: usize| self.is_local(i, cx);
         if matches!(req, Request::List) {
-            let panes = (0..self.pages.len())
-                .filter(|&i| local(i))
-                .map(|i| self.pane_info(i, cx))
-                .collect();
+            let panes = self.local_panes(cx);
             return Ok(Task::ready(Ok(json!(WindowInfo {
                 window: window_id,
                 title: self.window_title.clone(),
@@ -229,7 +345,7 @@ impl Tabs {
             );
         }
         match req {
-            Request::List | Request::GetText { .. } => unreachable!(),
+            Request::List | Request::GetText { .. } | Request::Command(_) => unreachable!(),
             Request::ActivatePane { pane } => {
                 find(pane)?;
                 self.select_view(pane, w, cx);

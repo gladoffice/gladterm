@@ -1,0 +1,421 @@
+//! The catalog of `gladterm GROUP COMMAND`. Each command is defined once, in
+//! the file of its group. Parsing, help, completion, the reference, Lua and the
+//! permission check all read that definition.
+#[macro_use]
+mod define;
+#[cfg(test)]
+mod coverage;
+mod help;
+mod parse;
+mod values;
+
+pub use help::{group_help, overview, reference};
+pub use parse::{Parsed, parse};
+pub use values::{FilePath, Kind, Nothing, Reply, Shape, Value};
+
+use crate::permission::Level;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json};
+
+/// Which program answers a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A desktop window.
+    Window,
+    /// The service, also without a window.
+    Service,
+    /// The `gladterm` program itself.
+    Launcher,
+}
+
+/// What a command works on. It decides which target options exist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Object {
+    Nothing,
+    Window,
+    Tab,
+    Pane,
+    /// A terminal session of the service, with or without a window.
+    Terminal,
+}
+
+#[derive(Debug)]
+pub struct Arg {
+    pub key: &'static str,
+    /// `NAME`, `--name NAME`, `--flag` or `-- NAME ...`, as in the help.
+    pub syntax: &'static str,
+    pub help: &'static str,
+    pub kind: Kind,
+    pub shape: Shape,
+}
+
+#[derive(Debug)]
+pub struct Spec {
+    pub group: &'static str,
+    /// Empty if the group is itself the command.
+    pub command: &'static str,
+    /// The first line is the summary.
+    pub help: &'static str,
+    pub args: &'static [Arg],
+    pub place: Place,
+    pub level: Level,
+    pub object: Object,
+    /// Accepts `--focus`.
+    pub focus: bool,
+    /// Actions and menu commands that this command replaces.
+    pub covers: &'static [&'static str],
+    /// The fields of the JSON result.
+    pub fields: &'static [(&'static str, &'static str)],
+    pub show: fn(Json) -> Result<String, String>,
+}
+
+pub struct Group {
+    pub name: &'static str,
+    pub summary: &'static str,
+    parts: [&'static [Spec]; 3],
+    #[cfg(test)]
+    exceptions: &'static str,
+}
+
+impl Group {
+    pub fn commands(&self) -> impl Iterator<Item = &'static Spec> + use<> {
+        self.parts.into_iter().flatten()
+    }
+}
+
+impl Spec {
+    /// The name on the command line, in requests and in Lua.
+    pub fn name(&self) -> String {
+        format!("{} {}", self.group, self.command)
+            .trim_end()
+            .to_owned()
+    }
+
+    pub fn summary(&self) -> &'static str {
+        self.help.lines().next().unwrap_or_default().trim()
+    }
+
+    /// Add what the caller left out and reject what the command does not know.
+    pub fn complete(&self, args: &mut Map<String, Json>) -> Result<(), Failure> {
+        if let Some(key) = args
+            .keys()
+            .find(|key| self.args.iter().all(|arg| arg.key != **key))
+        {
+            return Err(Failure::usage(format!(
+                "Unknown argument {key:?} for {}.",
+                self.name()
+            )));
+        }
+        for arg in self.args {
+            if args.get(arg.key).is_some_and(|value| !value.is_null()) {
+                continue;
+            }
+            let value = match arg.shape {
+                Shape::Flag => Json::Bool(false),
+                Shape::Many => Json::Array(vec![]),
+                Shape::Optional => Json::Null,
+                Shape::Required => {
+                    return Err(Failure::usage(format!("Missing {}.", arg.syntax)));
+                }
+            };
+            args.insert(arg.key.into(), value);
+        }
+        Ok(())
+    }
+}
+
+/// The object of a command. Without any field: the caller's own terminal, or
+/// outside of GladTerm the active pane of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Target {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub current: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<u64>,
+    /// Position in the window, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<usize>,
+}
+
+/// One command on its way to a window or the service.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Call {
+    pub command: String,
+    #[serde(default)]
+    pub args: Map<String, Json>,
+    #[serde(default)]
+    pub target: Target,
+    #[serde(default)]
+    pub focus: bool,
+    /// GLADTERM_SESSION of the caller. It chooses the default target. For
+    /// permissions it can only add limits. The receiver checks the process.
+    #[serde(default)]
+    pub caller: Option<String>,
+}
+
+impl Call {
+    pub fn new(spec: &Spec) -> Self {
+        Self {
+            command: spec.name(),
+            args: Map::new(),
+            target: Target::default(),
+            focus: false,
+            caller: std::env::var("GLADTERM_SESSION").ok(),
+        }
+    }
+
+    pub fn spec(&self) -> Result<&'static Spec, Failure> {
+        find(&self.command).ok_or_else(|| {
+            Failure::usage(format!(
+                "Unknown command {:?}. Restart GladTerm after an update.",
+                self.command
+            ))
+        })
+    }
+
+    /// A program in a new pane runs with the user's rights, like typed input.
+    pub fn level(&self, spec: &Spec) -> Level {
+        let program = spec.args.iter().any(|arg| {
+            arg.syntax.starts_with("-- ")
+                && self
+                    .args
+                    .get(arg.key)
+                    .and_then(Json::as_array)
+                    .is_some_and(|argv| !argv.is_empty())
+        });
+        if program {
+            spec.level.max(Level::Input)
+        } else {
+            spec.level
+        }
+    }
+}
+
+/// The exit code of the command line, also `code` in JSON errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    Failed = 1,
+    /// The time limit passed.
+    Timeout = 2,
+    /// The target does not exist or was closed.
+    Missing = 3,
+    /// The result or the status is unknown. Check before trying again.
+    Unknown = 4,
+    /// Not permitted, or the terminal waits for a person.
+    Denied = 5,
+    Usage = 6,
+}
+
+impl Code {
+    pub const ALL: &'static [(Self, &'static str)] = &[
+        (Self::Failed, "The command failed"),
+        (Self::Timeout, "The time limit passed"),
+        (Self::Missing, "The target does not exist or was closed"),
+        (
+            Self::Unknown,
+            "The result or the status is unknown. Check before trying again",
+        ),
+        (
+            Self::Denied,
+            "Not permitted, or the terminal waits for a person",
+        ),
+        (Self::Usage, "Wrong arguments"),
+    ];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    #[serde(rename = "error")]
+    pub message: String,
+    pub code: Code,
+}
+
+impl Failure {
+    pub fn new(code: Code, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code,
+        }
+    }
+    pub fn usage(message: impl Into<String>) -> Self {
+        Self::new(Code::Usage, message)
+    }
+    pub fn missing(message: impl Into<String>) -> Self {
+        Self::new(Code::Missing, message)
+    }
+    pub fn denied(message: impl Into<String>) -> Self {
+        Self::new(Code::Denied, message)
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl From<std::io::Error> for Failure {
+    fn from(e: std::io::Error) -> Self {
+        let code = match e.kind() {
+            std::io::ErrorKind::NotFound => Code::Missing,
+            std::io::ErrorKind::TimedOut => Code::Timeout,
+            _ => Code::Failed,
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
+/// The groups in the order of the help. The module of a group holds its
+/// requests: `InWindow`, `InService` and `InLauncher`.
+macro_rules! groups {
+    ($($module:ident $variant:ident;)+) => {
+        $(pub mod $module;)+
+
+        pub const GROUPS: &[&Group] = &[$(&$module::GROUP,)+];
+
+        groups!(@request WindowRequest InWindow Window $($module $variant;)+);
+        groups!(@request ServiceRequest InService Service $($module $variant;)+);
+        groups!(@request LauncherRequest InLauncher Launcher $($module $variant;)+);
+    };
+    (@request $name:ident $part:ident $place:ident $($module:ident $variant:ident;)+) => {
+        /// The typed requests of every group for one place.
+        #[derive(Debug)]
+        pub enum $name { $($variant($module::$part),)+ }
+
+        impl $name {
+            pub fn new(call: &Call) -> Result<Self, Failure> {
+                let spec = call.spec()?;
+                let mut args = call.args.clone();
+                spec.complete(&mut args)?;
+                $(if spec.group == $module::GROUP.name
+                    && let Some(request) = $module::$part::parse(spec.command, &args)
+                {
+                    return request.map(Self::$variant);
+                })+
+                Err(Failure::usage(format!(
+                    "{} does not run in the {:?}.", call.command, Place::$place
+                ).to_lowercase()))
+            }
+        }
+    };
+}
+
+groups! {
+    window Window;
+    tab Tab;
+    pane Pane;
+    dock Dock;
+    layout Layout;
+    terminal Terminal;
+    agent Agent;
+    file File;
+    editor Editor;
+    git Git;
+    search Search;
+    screenshot Screenshot;
+    notification Notification;
+    events Events;
+    settings Settings;
+    theme Theme;
+    icons Icons;
+    shortcut Shortcut;
+    plugin Plugin;
+    host Host;
+    update Update;
+    permission Permission;
+    skill Skill;
+}
+
+pub fn group(name: &str) -> Option<&'static Group> {
+    GROUPS.iter().copied().find(|group| group.name == name)
+}
+
+/// Find a command by its full name, such as `pane list`.
+pub fn find(name: &str) -> Option<&'static Spec> {
+    let (first, command) = name.split_once(' ').unwrap_or((name, ""));
+    group(first)?
+        .commands()
+        .find(|spec| spec.command == command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn definitions_are_complete_and_unambiguous() {
+        let mut names = HashSet::new();
+        for spec in GROUPS.iter().flat_map(|group| group.commands()) {
+            let name = spec.name();
+            assert!(names.insert(name.clone()), "{name} exists twice");
+            assert!(std::ptr::eq(find(&name).unwrap(), spec), "{name}");
+            assert!(spec.summary().ends_with('.'), "{name}: summary");
+            let mut syntax = HashSet::from(["--json", "--help", "--window"]);
+            for (i, arg) in spec.args.iter().enumerate() {
+                assert!(!arg.help.trim().is_empty(), "{name} {}", arg.key);
+                let word = arg.syntax.split(' ').next().unwrap();
+                assert!(syntax.insert(word), "{name}: {word} exists twice");
+                // A flag has no value and anything else has one.
+                assert_eq!(
+                    arg.shape == Shape::Flag,
+                    word.len() > 2 && word.starts_with("--") && word == arg.syntax,
+                    "{name} {}",
+                    arg.syntax
+                );
+                if word == "--" || word.starts_with(|c| c != '-') && arg.shape == Shape::Many {
+                    assert!(
+                        spec.args[i + 1..]
+                            .iter()
+                            .all(|a| a.syntax.starts_with("--") && !a.syntax.starts_with("-- ")),
+                        "{name}: {} must be last",
+                        arg.syntax
+                    );
+                }
+            }
+            if spec.place == Place::Launcher {
+                assert_eq!(spec.object, Object::Nothing, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_in_a_new_pane_counts_as_input() {
+        let spec = Spec {
+            args: &[Arg {
+                key: "argv",
+                syntax: "-- COMMAND ...",
+                help: "",
+                kind: Kind::Text,
+                shape: Shape::Many,
+            }],
+            ..*find("pane list").unwrap()
+        };
+        let mut call = Call::new(&spec);
+        assert_eq!(call.level(&spec), Level::Layout);
+        call.args.insert("argv".into(), serde_json::json!([]));
+        assert_eq!(call.level(&spec), Level::Layout);
+        call.args.insert("argv".into(), serde_json::json!(["make"]));
+        assert_eq!(call.level(&spec), Level::Input);
+    }
+
+    #[test]
+    fn requests_reach_only_their_place() {
+        let call = Call::new(find("pane list").unwrap());
+        assert!(matches!(
+            WindowRequest::new(&call),
+            Ok(WindowRequest::Pane(pane::InWindow::List {}))
+        ));
+        assert_eq!(ServiceRequest::new(&call).unwrap_err().code, Code::Usage);
+        let mut wrong = call.clone();
+        wrong.args.insert("extra".into(), 1.into());
+        assert_eq!(WindowRequest::new(&wrong).unwrap_err().code, Code::Usage);
+    }
+}

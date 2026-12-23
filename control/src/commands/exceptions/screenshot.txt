@@ -1,0 +1,5 @@
+tools.open = pending
+screenshot.area = pending
+screenshot.all = pending
+screenshot.scroll = pending
+tools.color = pending

@@ -2,6 +2,7 @@
 
 use crate::{
     Action,
+    commands::{Call, Code, Failure},
     platform::{self, Listening, Node},
 };
 use rustix::{
@@ -244,6 +245,8 @@ pub enum Request {
         pane: u64,
         text: String,
     },
+    /// A command from the catalog. The reply is described at `exchange`.
+    Command(Call),
 }
 
 #[derive(Deserialize)]
@@ -400,6 +403,22 @@ impl Client {
         )
     }
 
+    fn open(&self) -> io::Result<UnixStream> {
+        let socket = stream(&self.path).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("Cannot reach the selected window ({e}). Check gladterm cli list-windows."),
+            )
+        })?;
+        // Check after connect and before sending anything to a possibly reused window ID.
+        if !self.is_current() {
+            return Err(io::Error::other(
+                "The selected window changed. Choose a new ID from gladterm cli list-windows.",
+            ));
+        }
+        Ok(socket)
+    }
+
     /// List every local desktop, independent of the caller's session.
     pub fn windows() -> io::Result<Vec<WindowInfo>> {
         Ok(discover(&window_dir()?)?
@@ -432,6 +451,16 @@ impl Client {
         })
     }
 
+    /// Run a command from the catalog. `item` gets the parts of a stream.
+    pub fn command(
+        &self,
+        call: &Call,
+        item: impl FnMut(Value) -> io::Result<()>,
+    ) -> Result<Value, Failure> {
+        let socket = self.open()?;
+        exchange(socket, call, item)
+    }
+
     /// Send one request. A lost reply leaves the result unknown, so never retry automatically.
     pub fn call(&self, request: Request) -> io::Result<Value> {
         let mut bytes = serde_json::to_vec(&request)?;
@@ -442,18 +471,7 @@ impl Client {
                 "Shorten the request to fit within 1 MiB.",
             ));
         }
-        let mut socket = stream(&self.path).map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                format!("Cannot reach the selected window ({e}). Check gladterm cli list-windows."),
-            )
-        })?;
-        // Check after connect and before sending anything to a possibly reused window ID.
-        if !self.is_current() {
-            return Err(io::Error::other(
-                "The selected window changed. Choose a new ID from gladterm cli list-windows.",
-            ));
-        }
+        let mut socket = self.open()?;
         let timeout = Some(Duration::from_secs(5));
         socket.set_read_timeout(timeout)?;
         socket.set_write_timeout(timeout)?;
@@ -477,6 +495,72 @@ impl Client {
         match serde_json::from_slice(&bytes)? {
             Reply::Ok(value) => Ok(value),
             Reply::Error(message) => Err(io::Error::other(message)),
+        }
+    }
+}
+
+/// Send a command from the catalog to a window or the service. The receiver
+/// answers `{"accepted":null}` at once, any number of `{"item":VALUE}` lines and
+/// then `{"ok":VALUE}` or `{"error":TEXT,"code":CODE}`. A lost reply leaves the
+/// result unknown, so never repeat the command.
+pub fn exchange(
+    mut socket: UnixStream,
+    call: &Call,
+    mut item: impl FnMut(Value) -> io::Result<()>,
+) -> Result<Value, Failure> {
+    #[derive(Serialize)]
+    struct Message<'a> {
+        op: &'static str,
+        #[serde(flatten)]
+        call: &'a Call,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Line {
+        Accepted(()),
+        Item(Value),
+        Ok(Value),
+    }
+    let mut bytes = serde_json::to_vec(&Message {
+        op: "command",
+        call,
+    })
+    .map_err(|e| Failure::usage(e.to_string()))?;
+    bytes.push(b'\n');
+    if bytes.len() > MAX_REQUEST {
+        return Err(Failure::usage("Shorten the request to fit within 1 MiB."));
+    }
+    let lost = |e: &dyn std::fmt::Display| {
+        Failure::new(
+            Code::Unknown,
+            format!("No reply ({e}). The result is unknown. Check it before you try again."),
+        )
+    };
+    let timeout = Some(Duration::from_secs(5));
+    socket.set_read_timeout(timeout)?;
+    socket.set_write_timeout(timeout)?;
+    socket.write_all(&bytes).map_err(|e| lost(&e))?;
+    let mut lines = BufReader::new(socket);
+    loop {
+        bytes.clear();
+        lines.read_until(b'\n', &mut bytes).map_err(|e| lost(&e))?;
+        if !bytes.ends_with(b"\n") {
+            return Err(lost(&"connection closed"));
+        }
+        if let Ok(failure) = serde_json::from_slice::<Failure>(&bytes) {
+            return Err(failure);
+        }
+        match serde_json::from_slice(&bytes) {
+            // Waiting and questions to the user take as long as they need.
+            Ok(Line::Accepted(_)) => lines.get_ref().set_read_timeout(None)?,
+            Ok(Line::Item(value)) => item(value)?,
+            Ok(Line::Ok(value)) => return Ok(value),
+            Err(_) => {
+                return Err(Failure::new(
+                    Code::Failed,
+                    "This GladTerm window or service is older than the command. Restart it after an update.",
+                ));
+            }
         }
     }
 }

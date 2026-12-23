@@ -135,6 +135,7 @@ pub struct Tabs {
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     control: Option<control::Listener>,
+    changes: control::Changes,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
@@ -223,6 +224,7 @@ impl Tabs {
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
+            changes: Default::default(),
             window_title: None,
             events: None,
             next_key: 0,

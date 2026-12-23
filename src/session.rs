@@ -510,6 +510,20 @@ impl Session {
         self.seq.get()
     }
 
+    /// Wait until the screen changes after revision `after` or the program ends.
+    pub async fn next_change(&self, after: u64) -> io::Result<u64> {
+        loop {
+            if self.closed.get() {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "Session closed."));
+            }
+            // Typed input alone raises only `seq`, so that nobody wakes up.
+            if self.published_seq.get() > after {
+                return Ok(self.published_seq.get());
+            }
+            self.changed.notified().await;
+        }
+    }
+
     pub fn look(&self) -> Option<crate::rules::Look> {
         let mut look = self.screen.borrow().look()?;
         look.seq = self.seq.get();

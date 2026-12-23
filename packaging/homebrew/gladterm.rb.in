@@ -13,8 +13,6 @@ cask "gladterm" do
     app "GladTerm.app"
     binary "#{appdir}/GladTerm.app/Contents/MacOS/gladterm"
 
-    uninstall quit: "dev.gladterm.desktop"
-
     zap trash: [
       "~/.config/gladterm",
       "~/.local/state/gladterm",

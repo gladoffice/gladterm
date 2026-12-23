@@ -16,7 +16,7 @@ The Cask adds GladTerm to your applications and the command `gladterm` to your s
 
 The application needs macOS 11 or later on Intel or Apple silicon. It is an early preview. **Apple has not notarized it**, so macOS blocks the first launch, also after each update. Homebrew has compared the download with the checksum of the release.
 
-1. Open GladTerm once and close the warning.
+1. Open GladTerm once. In the warning, choose **Done**, not **Move to Trash**.
 2. Open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to GladTerm.
 3. Confirm with your password.
 

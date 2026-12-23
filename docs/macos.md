@@ -41,7 +41,7 @@ Without Homebrew, use a disk image.
 
 There is no Apple Developer account for GladTerm yet. The application has an ad hoc signature, which protects against damage but does not name a developer. macOS therefore blocks the first launch of a download.
 
-1. Open GladTerm once and close the warning.
+1. Open GladTerm once. In the warning, choose **Done**, not **Move to Trash**.
 2. Open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to GladTerm.
 3. Confirm with your password.
 
@@ -136,7 +136,7 @@ gladterm list
 gladterm stop
 ```
 
-To update, replace the application in **Applications**. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
+To update, quit GladTerm and replace the application in **Applications**. Finder refuses while GladTerm is open. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm

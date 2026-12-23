@@ -1561,5 +1561,11 @@
   "Word count": "Số từ",
   "{} file": "Tệp {}",
   "{} free": "Còn trống {}",
-  "{} items": "{} mục"
+  "{} items": "{} mục",
+  "Cannot undo the move. {} exists again.": "Không thể hoàn tác việc di chuyển. {} đã tồn tại trở lại.",
+  "Cannot undo the move. {} was changed or moved again.": "Không thể hoàn tác việc di chuyển. {} đã thay đổi hoặc được di chuyển lần nữa.",
+  "Move {} from {} to {}?": "Di chuyển {} từ {} đến {}?",
+  "Moved {} from {} to {}.": "Đã di chuyển {} từ {} đến {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Các chương trình tìm tệp và cài đặt trong {}. Chúng có thể không tìm thấy sau thay đổi này.",
+  "Rename {} to {}?": "Đổi tên {} thành {}?"
 }

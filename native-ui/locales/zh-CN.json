@@ -1561,5 +1561,11 @@
   "Word count": "字数",
   "{} file": "{}文件",
   "{} free": "可用{}",
-  "{} items": "{}项"
+  "{} items": "{}项",
+  "Cannot undo the move. {} exists again.": "无法撤销移动。{}又已存在。",
+  "Cannot undo the move. {} was changed or moved again.": "无法撤销移动。{}已被更改或再次移动。",
+  "Move {} from {} to {}?": "要将{}从{}移到{}吗？",
+  "Moved {} from {} to {}.": "已将{}从{}移到{}。",
+  "Programs look for files and settings in {}. They may not find them after this change.": "程序会在{}中查找文件和设置。更改后可能找不到。",
+  "Rename {} to {}?": "要将{}重命名为{}吗？"
 }

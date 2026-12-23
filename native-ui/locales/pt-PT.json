@@ -1561,5 +1561,11 @@
   "Word count": "Número de palavras",
   "{} file": "Ficheiro {}",
   "{} free": "{} livres",
-  "{} items": "{} itens"
+  "{} items": "{} itens",
+  "Cannot undo the move. {} exists again.": "Não é possível anular a movimentação. {} existe novamente.",
+  "Cannot undo the move. {} was changed or moved again.": "Não é possível anular a movimentação. {} foi alterado ou movido novamente.",
+  "Move {} from {} to {}?": "Mover {} de {} para {}?",
+  "Moved {} from {} to {}.": "{}: movido de {} para {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Os programas procuram ficheiros e definições em {}. Poderão não os encontrar após esta alteração.",
+  "Rename {} to {}?": "Mudar o nome de {} para {}?"
 }

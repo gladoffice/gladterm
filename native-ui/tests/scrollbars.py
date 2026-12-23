@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import classic
-from builtin_views import ProjectDesktop, file_row, src_folder
+from builtin_views import ProjectDesktop, open_row, src_folder
 from editor import clipboard, keys
 from flow import Desktop, click, count, screen, title, wait, x
 
@@ -193,7 +193,7 @@ class FileScrollbars(ProjectDesktop):
         original = "fn first() {}\n" + "// filler\n" * 280 + "fn last() {}\n"
         self.source.write_text(original)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             blue = classic.FUNCTION
             wait("first function", lambda: count(blue, (610, 135, 780, 165)))
             image = screen()

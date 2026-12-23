@@ -1561,5 +1561,11 @@
   "Word count": "Sõnade arv",
   "{} file": "{}-fail",
   "{} free": "{} vaba",
-  "{} items": "{} üksust"
+  "{} items": "{} üksust",
+  "Cannot undo the move. {} exists again.": "Teisaldamist ei saa tagasi võtta. {} on taas olemas.",
+  "Cannot undo the move. {} was changed or moved again.": "Teisaldamist ei saa tagasi võtta. {} on muutunud või uuesti teisaldatud.",
+  "Move {} from {} to {}?": "Kas teisaldada {} kaustast {} kausta {}?",
+  "Moved {} from {} to {}.": "Teisaldatud: {}, kaustast {} kausta {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programmid otsivad faile ja sätteid kaustast {}. Pärast seda muudatust ei pruugi nad neid leida.",
+  "Rename {} to {}?": "Kas nimetada {} ümber nimeks {}?"
 }

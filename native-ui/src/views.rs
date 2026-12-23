@@ -6,6 +6,7 @@ mod capture;
 mod columns;
 pub(crate) mod data;
 mod directory;
+mod drop;
 mod dropdown;
 mod edit;
 mod explorer;
@@ -119,11 +120,23 @@ impl Follow {
     }
 }
 
+/// How Files hands a file to Editor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Open {
+    /// Show it. Files keeps the keyboard, so that Delete, F2 or typed text
+    /// never reach the document.
+    Preview,
+    /// Go to Editor.
+    Go,
+    /// Go to Editor and keep the document's tab.
+    Keep,
+}
+
 #[derive(Clone)]
 pub(crate) struct OpenFile {
     pub root: PathBuf,
     pub path: PathBuf,
-    pub pinned: bool,
+    pub how: Open,
     pub location: Option<(usize, usize)>,
 }
 impl EventEmitter<OpenFile> for Views {}
@@ -151,6 +164,8 @@ pub(crate) struct Views {
     nav: navigation::Navigation,
     pub(crate) editor_target: Option<u64>,
     changing: Option<transfer::Running>,
+    moved: Option<transfer::Moved>,
+    drag: Option<drop::Drag>,
     pub(crate) follow: Follow,
     pub(crate) local_service: Option<String>,
     menu: Option<browser::Menu>,
@@ -218,6 +233,8 @@ impl Views {
             dropdown: Default::default(),
             outline: None,
             notice: None,
+            moved: None,
+            drag: None,
             root,
             file: None,
             selection: None,
@@ -322,7 +339,7 @@ impl Views {
                 self.rebuild_tree();
             }
         } else {
-            self.open_file(item.path, cx);
+            self.request_file(item.path, Open::Preview, None, cx);
         }
         cx.notify();
     }
@@ -349,14 +366,14 @@ impl Views {
         if self.kind == Kind::Editor {
             self.open_location(self.root.clone(), path, None, 0, cx);
         } else {
-            self.request_file(path, false, None, cx);
+            self.request_file(path, Open::Go, None, cx);
         }
     }
 
     fn request_file(
         &mut self,
         path: PathBuf,
-        pinned: bool,
+        how: Open,
         location: Option<(usize, usize)>,
         cx: &mut Context<Self>,
     ) {
@@ -365,7 +382,7 @@ impl Views {
         cx.emit(OpenFile {
             root: self.root.clone(),
             path,
-            pinned,
+            how,
             location,
         });
         cx.notify();
@@ -373,7 +390,7 @@ impl Views {
 
     pub(crate) fn receive_file(&mut self, file: OpenFile, cx: &mut Context<Self>) {
         self.preview_document(file.root, file.path, file.location, cx);
-        if file.pinned {
+        if file.how == Open::Keep {
             self.keep_document(cx);
         }
     }

@@ -96,6 +96,54 @@ pub fn trash(source: &Path) -> io::Result<()> {
         .arg(Path::new(".").join(source.file_name().unwrap())))
 }
 
+/// Every mount and whether it can wait for a network or a program.
+pub fn mount_points() -> Vec<(PathBuf, bool)> {
+    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
+    parse_mounts(&String::from_utf8_lossy(&table))
+}
+
+fn parse_mounts(table: &str) -> Vec<(PathBuf, bool)> {
+    table
+        .lines()
+        .filter_map(|line| {
+            let (fields, filesystem) = line.split_once(" - ")?;
+            let point = fields.split(' ').nth(4)?;
+            let point = [
+                ("\\040", " "),
+                ("\\011", "\t"),
+                ("\\012", "\n"),
+                ("\\134", "\\"),
+            ]
+            .into_iter()
+            .fold(point.to_owned(), |text, (from, to)| text.replace(from, to));
+            Some((point.into(), slow_kind(filesystem.split(' ').next()?)))
+        })
+        .collect()
+}
+
+/// SSHFS and cloud folders use FUSE. NTFS on a local disk has its own kind.
+fn slow_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "ceph" | "afs" | "coda" | "9p" | "autofs"
+    ) || kind.starts_with("fuse") && kind != "fuseblk"
+}
+
+/// Cloud folders are mounts of their own here.
+pub fn downloads(_: &Path) -> bool {
+    false
+}
+
+/// The tags of a file and the address it came from.
+pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
+    let value = |name| String::from_utf8(super::attribute(path, name)?).ok();
+    let tags = value(c"user.xdg.tags").unwrap_or_default();
+    (
+        tags.split(',').map(str::to_owned).collect(),
+        value(c"user.xdg.origin.url"),
+    )
+}
+
 type Attributes = BTreeMap<CString, Vec<u8>>;
 
 /// Whether replacing a file keeps its ACLs, capabilities and user metadata.
@@ -151,6 +199,24 @@ fn read_attribute(read: impl FnOnce(&mut [u8]) -> isize) -> io::Result<Vec<u8>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mount_table_names_network_and_program_mounts() {
+        let table = "1 0 8:1 / / rw - ext4 /dev/a rw\n\
+            2 1 0:9 / /net\\040work rw shared:1 - nfs4 host:/ rw\n\
+            3 2 8:2 / /net\\040work/disk rw - fuseblk /dev/b rw\n\
+            4 1 0:8 / /auto rw - autofs auto rw\n";
+        let expected = [
+            ("/", false),
+            ("/net work", true),
+            ("/net work/disk", false),
+            ("/auto", true),
+        ];
+        assert_eq!(
+            parse_mounts(table),
+            expected.map(|(point, slow)| (point.into(), slow))
+        );
+    }
 
     #[test]
     fn replacement_requires_identical_extended_attributes() {

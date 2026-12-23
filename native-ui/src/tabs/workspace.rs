@@ -1,12 +1,16 @@
 //! Only the main window writes the layout, optionally including its siblings. Terminal state belongs to the
-//! running service. Never persist PTY text, drafts, arguments or plugin paths.
-use super::{Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
+//! running service. Never persist PTY text, drafts, arguments or plugin paths. An agent pane adds only the ID
+//! and directory of its conversation.
+use super::{
+    Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, resume::Sleeping, wire,
+};
 use crate::{
     i18n::{msg, tr},
     platform::window::Placement as WindowPlacement,
     theme::Preferences,
 };
 use futures_util::{StreamExt, TryStreamExt, stream};
+use gladterm_control::Conversation;
 use gpui::{App, AppContext, Context, TaskExt, Window};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -24,7 +28,13 @@ struct Tab {
     font: u8,
     #[serde(default)]
     chat: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<Conversation>,
 }
+
+// The service counts sessions from 1. Panes that wait to continue a
+// conversation have no session, so their IDs start above any real one.
+const SLEEPING: u64 = 1 << 32;
 
 #[derive(Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -51,6 +61,9 @@ pub(crate) struct Workspace {
     tools: Vec<(u64, docks::Item)>,
     groups: Vec<Group>,
     docks: docks::Snapshot,
+    /// Tabs without a session whose agents can continue.
+    #[serde(skip)]
+    sleeping: Vec<Tab>,
 }
 
 fn location() -> io::Result<PathBuf> {
@@ -75,12 +88,12 @@ impl SavedWindow {
         Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
     }
 
-    fn save(&self) -> io::Result<()> {
+    fn save(data: &[u8]) -> io::Result<()> {
         let path = location()?;
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir)?;
         let mut file = NamedTempFile::new_in(dir)?;
-        file.write_all(&serde_json::to_vec(self)?)?;
+        file.write_all(data)?;
         file.persist(path)?;
         Ok(())
     }
@@ -95,26 +108,33 @@ impl Workspace {
         }
     }
 
-    fn retain_sessions(&mut self, list: &wire::SessionList) -> bool {
+    fn retain_sessions(&mut self, instance: &str, live: &[wire::Entry], resume: bool) -> bool {
         // Built-in tools are local. A replacement daemon may reuse PTY numbers.
-        let same_service = self.instance == list.instance;
+        let same_service = self.instance == instance;
         let had_sessions = !self.tabs.is_empty();
+        // On the same service a missing session was ended on purpose.
+        self.sleeping = self
+            .tabs
+            .extract_if(.., |tab| {
+                resume && tab.agent.is_some() && (!same_service || tab.id >= SLEEPING)
+            })
+            .collect();
         if !same_service {
             self.tabs.clear();
-            self.instance.clone_from(&list.instance);
+            instance.clone_into(&mut self.instance);
         }
         let mut seen = HashSet::new();
         self.tabs.retain_mut(|tab| {
-            let Ok(i) = list.entries.binary_search_by_key(&tab.id, |s| s.id) else {
+            let Ok(i) = live.binary_search_by_key(&tab.id, |s| s.id) else {
                 return false;
             };
             // Never promote a saved observer, even if the owner went away.
-            if list.entries[i].controlled {
+            if live[i].controlled {
                 tab.access = Access::Watch;
             }
             seen.insert(tab.id)
         });
-        had_sessions && self.tabs.is_empty() && self.tools.is_empty()
+        had_sessions && self.tabs.is_empty() && self.tools.is_empty() && self.sleeping.is_empty()
     }
 
     async fn connect(&self, path: &str) -> io::Result<Vec<wire::Session>> {
@@ -142,7 +162,7 @@ fn saved_tools(
     let sessions: HashSet<_> = ids.values().copied().collect();
     tools
         .iter()
-        .filter(|(_, item)| !matches!(item, docks::Item::Plugin(_)))
+        .filter(|(_, item)| !matches!(item, docks::Item::Plugin(_) | docks::Item::Agent(..)))
         .zip((0..).filter(|id| !sessions.contains(id)))
         .map(|((&key, item), id)| {
             ids.insert(key, id);
@@ -188,11 +208,38 @@ impl Tabs {
                 (page.route == self.primary).then_some((*key, page))
             })
             .collect();
+        let resume = self.can_resume(cx);
+        let mut asleep = SLEEPING..;
         let mut ids = local
             .iter()
-            .map(|(key, page)| (*key, page.view.id))
+            .map(|(key, page)| {
+                // The number belongs to a service that has been replaced.
+                let lost =
+                    page.view.instance != instance && resume && page.agent.conversation().is_some();
+                let id = asleep.by_ref().take(lost.into()).next();
+                (*key, id.unwrap_or(page.view.id))
+            })
             .collect::<HashMap<_, _>>();
         let tools = saved_tools(&self.tools, &mut ids);
+        let sleeping: Vec<_> = self
+            .tools
+            .iter()
+            .filter_map(|(&key, item)| match item {
+                docks::Item::Agent(_, saved) if resume => Some((key, saved)),
+                _ => None,
+            })
+            .zip(asleep)
+            .map(|((key, saved), id)| {
+                ids.insert(key, id);
+                Tab {
+                    id,
+                    access: Access::Control,
+                    font: saved.font,
+                    chat: saved.chat,
+                    agent: Some(saved.conversation.clone()),
+                }
+            })
+            .collect();
         let (groups, active) = mapped_groups(
             self.groups.iter().cloned(),
             self.groups.get(self.group).map(|g| g.selected),
@@ -205,14 +252,17 @@ impl Tabs {
             groups,
             tools,
             docks: self.docks.snapshot(cx),
+            sleeping: Vec::new(),
             tabs: local
                 .into_iter()
-                .map(|(_, page)| Tab {
-                    id: page.view.id,
+                .map(|(key, page)| Tab {
+                    id: ids[&key],
                     access: page.view.access,
                     font: page.grid.metrics.font as u8,
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
+                    agent: page.agent.conversation().filter(|_| resume).cloned(),
                 })
+                .chain(sleeping)
                 .collect(),
         }
     }
@@ -277,8 +327,8 @@ impl Tabs {
         Ok(())
     }
 
-    fn save_workspace(&self, w: &Window, cx: &mut App) -> io::Result<()> {
-        let Some(instance) = self.primary_instance.as_deref().filter(|_| !self.temporary) else {
+    pub(super) fn save_workspace(&mut self, w: &Window, cx: &mut App) -> io::Result<()> {
+        let Some(instance) = self.primary_instance.clone().filter(|_| !self.temporary) else {
             return Ok(());
         };
         let preferences = cx.global::<Preferences>();
@@ -297,12 +347,12 @@ impl Tabs {
                                 || tabs
                                     .primary_instance
                                     .as_deref()
-                                    .is_some_and(|id| id != instance)
+                                    .is_some_and(|id| *id != *instance)
                             {
                                 return None;
                             }
                             let bounds = geometry.then(|| WindowPlacement::capture(window, cx));
-                            let layout = tabs.layout(instance, bounds, cx);
+                            let layout = tabs.layout(&instance, bounds, cx);
                             (!layout.groups.is_empty() || layout.docks.has_tools())
                                 .then_some(layout)
                         })
@@ -310,13 +360,14 @@ impl Tabs {
                     windows.extend(snapshot);
                 }
             }
-            SavedWindow::Layout {
-                layout: Box::new(self.layout(instance, window, cx)),
+            let saved = SavedWindow::Layout {
+                layout: Box::new(self.layout(&instance, window, cx)),
                 windows,
-            }
-            .save()
+            };
+            self.resume
+                .write(serde_json::to_vec(&saved)?, SavedWindow::save)
         } else if let Some(window) = window {
-            SavedWindow::Geometry { window }.save()
+            SavedWindow::save(&serde_json::to_vec(&SavedWindow::Geometry { window })?)
         } else {
             match fs::remove_file(location()?) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -330,6 +381,12 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A replacement can start while a question about closing is open.
+        if self.search_saving(cx) {
+            self.show(window, cx);
+            return false;
+        }
+        self.read_agents_now(cx);
         if let Err(e) = self.save_workspace(window, cx) {
             self.present(Panel::SaveFailed(e.to_string()), window, cx);
             return false;
@@ -396,6 +453,7 @@ impl Tabs {
             layout.reserve_ids();
             windows.iter().for_each(Workspace::reserve_ids);
         }
+        let resume = self.can_resume(cx);
         let job = cx.background_spawn(async move {
             let list = wire::SessionList::load(&path).await?;
             let layout = saved.map_err(|error| {
@@ -405,10 +463,13 @@ impl Tabs {
                 ))
             })?;
             let saved = if let Some(SavedWindow::Layout { mut layout, mut windows }) = layout {
-                let needs_shell = layout.retain_sessions(&list);
+                let needs_shell = layout.retain_sessions(&list.instance, &list.entries, resume);
                 let sessions = layout.connect(&path).await?;
                 // Do not open an empty window for a shell the user has ended.
-                windows.retain_mut(|extra| !extra.retain_sessions(&list) || extra.docks.has_tools());
+                windows.retain_mut(|extra| {
+                    !extra.retain_sessions(&list.instance, &list.entries, resume)
+                        || extra.docks.has_tools()
+                });
                 Some((layout, sessions, needs_shell, windows))
             } else {
                 None
@@ -448,6 +509,7 @@ impl Tabs {
                 for (tab, session) in layout.tabs.into_iter().zip(sessions) {
                     this.next_key += 1;
                     keys.insert(tab.id, this.next_key);
+                    let agent = tab.agent;
                     this.push(
                         this.next_key,
                         this.primary.clone(),
@@ -459,6 +521,18 @@ impl Tabs {
                         window,
                         cx,
                     );
+                    if let Some((_, page)) = this.pages.last() {
+                        page.update(cx, |page, _| page.agent.restore(agent));
+                    }
+                }
+                for tab in layout.sleeping {
+                    let Some(conversation) = tab.agent else {
+                        continue;
+                    };
+                    this.next_key += 1;
+                    keys.insert(tab.id, this.next_key);
+                    let saved = Sleeping::new(conversation, tab.chat, tab.font);
+                    this.tools.insert(this.next_key, docks::Item::agent(saved));
                 }
                 for (id, item) in layout.tools {
                     if keys.contains_key(&id)
@@ -507,6 +581,37 @@ mod tests {
         assert_eq!(w.tools[0].1, docks::Item::Builtin(Kind::Files, 1));
         assert_eq!(w.tools[1].1, docks::Item::Sessions(0));
         assert_eq!(w.tools[2].1, docks::Item::Builtin(Kind::Files, 18));
+    }
+
+    #[test]
+    fn only_agents_of_a_lost_service_wait_to_continue() {
+        let agent = serde_json::json!({"agent":"claude","directory":"/tmp","launcher":true,
+            "id":"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01"});
+        let tab = |id: u64| serde_json::json!({"id":id,"access":"control","font":14});
+        let resumable = |id: u64| {
+            let mut tab = tab(id);
+            tab["agent"] = agent.clone();
+            tab
+        };
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let saved = serde_json::json!({
+            "instance":"old","tabs":[tab(1),resumable(2),resumable(3),resumable(SLEEPING)],
+            "groups":[],"active":null,"tools":[],
+            "docks":{"root":"/","slots":[slot, slot, slot]}
+        });
+        let restore = |instance: &str, resume| {
+            let live = serde_json::json!([{"id":2,"command":"bash","pid":9,"controlled":false}]);
+            let live: Vec<wire::Entry> = serde_json::from_value(live).unwrap();
+            let mut saved: Workspace = serde_json::from_value(saved.clone()).unwrap();
+            let shell = saved.retain_sessions(instance, &live, resume);
+            let ids = |tabs: Vec<Tab>| tabs.iter().map(|tab| tab.id).collect::<Vec<_>>();
+            (ids(saved.tabs), ids(saved.sleeping), shell)
+        };
+        assert_eq!(restore("new", true), (vec![], vec![2, 3, SLEEPING], false));
+        assert_eq!(restore("new", false), (vec![], vec![], true));
+        // Session 2 still runs. The user ended session 3.
+        assert_eq!(restore("old", true), (vec![2], vec![SLEEPING], false));
+        assert_eq!(restore("old", false), (vec![2], vec![], false));
     }
 
     #[test]

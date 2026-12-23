@@ -10,7 +10,6 @@ use gpui::{App, Context, Div, Stateful, Task, div, prelude::*, rgb};
 use std::{
     collections::HashSet,
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -78,6 +77,8 @@ pub(super) type Relocation<'a> = (&'a Path, Option<&'a Path>);
 pub(super) enum Change {
     Transfer(Transfer, PathBuf),
     Rename(PathBuf),
+    /// Copy each entry beside itself under a free name.
+    Duplicate,
     Trash,
 }
 
@@ -104,7 +105,30 @@ struct Progress {
     error: Option<String>,
 }
 
+/// "name copy.ext", then "name copy 2.ext". A folder has no extension.
+fn copy_name(path: &Path, is_dir: bool, n: usize) -> PathBuf {
+    let (stem, extension) = if is_dir {
+        (path.file_name(), None)
+    } else {
+        (path.file_stem(), path.extension())
+    };
+    let mut name = stem.unwrap_or_default().to_owned();
+    name.push(" copy");
+    if n > 1 {
+        name.push(format!(" {n}"));
+    }
+    if let Some(extension) = extension {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
+}
+
 impl Change {
+    fn copies(&self) -> bool {
+        matches!(self, Self::Transfer(Transfer::Copy, _) | Self::Duplicate)
+    }
+
     // Refuse the whole selection before writing if a name is taken, two
     // sources would collide, or a destination lies inside any selected tree.
     // run() rechecks identity and publishes without overwriting on each step.
@@ -204,6 +228,10 @@ impl Change {
         let dest = match self {
             Self::Trash => None,
             Self::Rename(path) => Some(path.clone()),
+            // The copy below still refuses a name that is taken in between.
+            Self::Duplicate => (1..)
+                .map(|n| copy_name(path, item.is_dir, n))
+                .find(|path| path.symlink_metadata().is_err()),
             Self::Transfer(_, folder) => {
                 let folder = folder.canonicalize().map_err(error)?;
                 if item.is_dir && folder.starts_with(path) {
@@ -221,20 +249,14 @@ impl Change {
         let root = Path::new("/");
         let written = files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
             let meta = source.symlink_metadata()?;
-            if meta.ino() != item.inode
-                || !(if item.is_dir {
-                    meta.is_dir()
-                } else {
-                    meta.is_file()
-                })
-            {
+            if !item.identifies(&meta) {
                 return Err(io::Error::other(tr(
                     "This item changed. Refresh Files and select it again.",
                 )));
             }
             if let Some(target) = &dest {
                 files::with_project_file(root, target.strip_prefix(root).unwrap(), |new| {
-                    if matches!(self, Self::Transfer(Transfer::Copy, _)) {
+                    if self.copies() {
                         files::copy_into(source, new, canceled)
                     } else {
                         files::rename_new(source, new).map(|()| None)
@@ -334,7 +356,7 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let rename = matches!(change, Change::Rename(_));
-        let remove = !matches!(change, Change::Transfer(Transfer::Copy, _));
+        let remove = !change.copies();
         if self.changing.is_some() || remove && !self.can_change(&entries, rename, cx) {
             return;
         }
@@ -522,7 +544,10 @@ impl Views {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
 
     fn entry(path: &Path) -> Entry {
         let metadata = path.symlink_metadata().unwrap();
@@ -531,6 +556,7 @@ mod tests {
             inode: metadata.ino(),
             path: path.into(),
             is_dir: metadata.is_dir(),
+            link: false,
         }
     }
 
@@ -599,6 +625,7 @@ mod tests {
             inode: path.metadata().unwrap().ino(),
             path: path.clone(),
             is_dir: false,
+            link: false,
         };
         let folder = dir.path().join("to");
         fs::create_dir(&folder).unwrap();

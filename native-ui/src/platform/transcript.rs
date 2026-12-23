@@ -261,12 +261,43 @@ impl Calls {
 /// New events, what the calls in them do and queued prompts.
 type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 
+fn claude_home() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|h| h.join(".claude")))
+}
+
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
-        let home = env::var_os("CLAUDE_CONFIG_DIR")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| env::home_dir().map(|h| h.join(".claude")))?;
+        Self::advertised(group).map(|(claude, _)| claude)
+    }
+
+    /// The conversation of this process and the directory it belongs to.
+    /// There is nothing to continue before its first message.
+    pub fn conversation(group: u32) -> Option<(String, String)> {
+        let (claude, directory) = Self::advertised(group)?;
+        claude.revision?;
+        Some((claude.id().to_owned(), directory))
+    }
+
+    /// Whether a live process on this computer shows the conversation.
+    pub fn running(id: &str) -> bool {
+        let Some(sessions) = claude_home().and_then(|h| std::fs::read_dir(h.join("sessions")).ok())
+        else {
+            return false;
+        };
+        sessions.flatten().any(|entry| {
+            let path = entry.path();
+            path.file_stem()
+                .and_then(|name| name.to_str()?.parse().ok())
+                .and_then(Self::locate)
+                .is_some_and(|claude| claude.id() == id)
+        })
+    }
+
+    fn advertised(group: u32) -> Option<(Self, String)> {
+        let home = claude_home()?;
         let session = home.join("sessions").join(format!("{group}.json"));
         let file = open_no_follow(&session).ok()?;
         let meta = file.metadata().ok()?;
@@ -291,13 +322,14 @@ impl Claude {
             .join(project)
             .join(format!("{}.jsonl", info.session_id));
         let revision = log.symlink_metadata().ok().map(|m| Revision::new(&m));
-        Some(Self {
+        let claude = Self {
             session,
             stamp: Revision::new(&meta),
             log,
             revision,
             status: info.status,
-        })
+        };
+        Some((claude, info.cwd))
     }
 
     pub fn current(&self) -> bool {
@@ -352,7 +384,9 @@ impl Claude {
                     break;
                 }
                 *offset += buf.len() as u64;
-                let row: serde_json::Value = serde_json::from_slice(&buf)?;
+                // A process that was killed can leave half a row, to which the
+                // next one appends. Claude Code skips such a row too.
+                let row = serde_json::from_slice(&buf).unwrap_or(serde_json::Value::Null);
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
                     queued.extend(row["content"].as_str().map(str::to_owned));
                 } else if let Some(text) = summary::text(&row) {
@@ -560,6 +594,32 @@ mod tests {
             Event::Message { id, .. },
             Event::Idle,
         ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));
+    }
+
+    #[test]
+    fn a_damaged_row_hides_only_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let row = |text: &str| serde_json::json!({"type":"user","message":{"content":text}});
+        writeln!(file, "{}", row("before")).unwrap();
+        writeln!(file, "{{\"type\":\"assis{}", row("lost")).unwrap();
+        file.write_all(b"\xff\n").unwrap();
+        writeln!(file, "{}", row("after")).unwrap();
+        let stamp = Revision::new(&file.metadata().unwrap());
+        let claude = Claude {
+            session: log.clone(),
+            stamp,
+            log,
+            revision: Some(stamp),
+            status: "idle".into(),
+        };
+        let (events, ..) = claude.events(&mut 0).unwrap();
+        assert!(matches!(&events[..], [
+            Event::Submitted { text: Some(before) },
+            Event::Submitted { text: Some(after) },
+            Event::Idle,
+        ] if before == "before" && after == "after"));
     }
 
     #[test]

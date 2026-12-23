@@ -76,6 +76,7 @@ pub(super) enum Control {
     CloseWindow,
     ConfirmRunning,
     RestoreLayout,
+    ResumeAgents,
     RestoreWindows,
     RememberWindow,
     DefaultSidebar,
@@ -270,7 +271,8 @@ fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<
     })
 }
 
-// Close choices and line wrapping can be remembered while Settings is open.
+// Close choices, line wrapping and the look of Files can be remembered while
+// Settings is open.
 // Any other change on disk belongs to someone else and must not be overwritten.
 fn merge_saved(
     options: &Preferences,
@@ -283,14 +285,14 @@ fn merge_saved(
     macro_rules! remembered {
         ($($field:ident)+) => {$(
             if options.$field == opened.$field {
-                merged.$field = disk.$field;
-                expected.$field = disk.$field;
+                merged.$field = disk.$field.clone();
+                expected.$field = disk.$field.clone();
             } else if disk.$field == current.$field {
-                expected.$field = disk.$field;
+                expected.$field = disk.$field.clone();
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window);
+    remembered!(editor_wrap close_tab close_window files);
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;
@@ -438,6 +440,7 @@ impl Editor {
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
             Control::ConfirmRunning => (p.confirm_running.into(), 2),
             Control::RestoreLayout => (p.restore_layout.into(), 2),
+            Control::ResumeAgents => (p.resume_agents.into(), 2),
             Control::RestoreWindows => (p.restore_windows.into(), 2),
             Control::RememberWindow => (p.remember_window.into(), 2),
             Control::DefaultSidebar => (p.default_sidebar.into(), 2),
@@ -485,6 +488,7 @@ impl Editor {
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
             Control::ConfirmRunning => self.options.confirm_running = i == 1,
             Control::RestoreLayout => self.options.restore_layout = i == 1,
+            Control::ResumeAgents => self.options.resume_agents = i == 1,
             Control::RestoreWindows => self.options.restore_windows = i == 1,
             Control::RememberWindow => self.options.remember_window = i == 1,
             Control::DefaultSidebar => self.options.default_sidebar = i == 1,

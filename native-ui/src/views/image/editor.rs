@@ -96,7 +96,8 @@ enum Drag {
     Draw(Spot),
     Move(Spot, Object),
     Fit(Grip, Area, Object),
-    NewCrop(Spot),
+    /// The last area is the one before the drag.
+    NewCrop(Spot, Area),
     MoveCrop(Spot, Area),
     FitCrop(Grip, Area),
 }
@@ -632,8 +633,13 @@ impl ImageEditor {
 
     /// Leave the innermost thing in progress.
     fn cancel(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.picker.take().is_some() || self.drag.take().is_some() {
+        if self.picker.take().is_some() {
+        } else if let Some(drag) = self.drag.take() {
             self.live = None;
+            if let Drag::NewCrop(_, area) | Drag::MoveCrop(_, area) | Drag::FitCrop(_, area) = drag
+            {
+                self.panel = Some(Panel::Crop(area));
+            }
         } else if self.font_menu.take().is_some() {
             w.focus(&self.focus, cx);
         } else if self.typing.is_some() {
@@ -734,7 +740,7 @@ impl ImageEditor {
             } else if area != self.whole() && area.contains(&at) {
                 Drag::MoveCrop(at, area)
             } else {
-                Drag::NewCrop(at)
+                Drag::NewCrop(at, area)
             });
             return;
         }
@@ -819,7 +825,7 @@ impl ImageEditor {
                 let object = object.fit(*area, pull(*area, *grip, to), *grip);
                 self.live = Some((index, object));
             }
-            Some(Drag::NewCrop(from)) => self.panel = crop(*from, to),
+            Some(Drag::NewCrop(from, _)) => self.panel = crop(*from, to),
             Some(Drag::MoveCrop(from, area)) => {
                 let room = whole.bottom_right() - area.bottom_right();
                 let by = (to - *from).clamp(&(whole.origin - area.origin), &room);

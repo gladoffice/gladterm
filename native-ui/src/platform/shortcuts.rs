@@ -25,6 +25,10 @@ const CHANGED: &[(&str, &str)] = &[
     ("F6", "Cmd+L"),             // Notebooks need Fn for F6.
 ];
 
+/// Show or hide names with a dot, as in Finder.
+pub const HIDDEN: &str = if MAC { FINDER_HIDDEN } else { "Ctrl+H" };
+const FINDER_HIDDEN: &str = "Cmd+Shift+.";
+
 /// Keys that the system or every application uses.
 pub const SYSTEM: &[&str] = &[
     "cmd-h",
@@ -155,6 +159,10 @@ fn types(after: &str) -> bool {
 
 /// Compare a key with its label.
 pub fn matches(k: &Keystroke, label: &str) -> bool {
+    if label == FINDER_HIDDEN {
+        // macOS reports the upper symbol, which depends on the layout.
+        return k.modifiers == Modifiers::command() && matches!(k.key.as_str(), ">" | ":");
+    }
     let mut modifiers = Modifiers::default();
     let mut key = label;
     while let Some((prefix, rest)) = key.split_once('+') {
@@ -234,7 +242,7 @@ mod tests {
         (
             "Files",
             "Ctrl+Enter Ctrl+N Ctrl+Shift+N Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+L Ctrl+M \
-             Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Delete Alt+Left Alt+Right \
+             Ctrl+D Ctrl+F Alt+Enter Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Delete Alt+Left Alt+Right \
              Alt+Up",
         ),
         (
@@ -271,6 +279,7 @@ mod tests {
             for text in defaults(row, true) {
                 let k = key(&text);
                 assert!(!reserved(&k), "{text}");
+                assert!(k != key("cmd-n"), "Cmd+N is kept for a new window");
                 let typed = k.key.chars().count() == 1;
                 assert!(!typed || k.modifiers.platform, "{text} types a character");
             }
@@ -294,6 +303,15 @@ mod tests {
                 assert!(!typed || k.modifiers.platform || !k.modifiers.alt && !shift);
             }
         }
+    }
+
+    #[test]
+    fn hidden_files_use_the_key_of_finder() {
+        for text in ["cmd->", "cmd-:"] {
+            assert!(matches(&key(text), FINDER_HIDDEN) && !reserved(&key(text)));
+        }
+        assert!(!matches(&key("cmd-."), FINDER_HIDDEN));
+        assert_eq!(sentence(FINDER_HIDDEN), FINDER_HIDDEN);
     }
 
     /// A view wins over the window where it has the focus. Only these may meet.

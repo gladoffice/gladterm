@@ -3,6 +3,8 @@ mod protocol;
 mod reports;
 use crate::{
     overview::State,
+    resume::Programs,
+    rules::Look,
     terminal::{Link, Terminal, underline},
 };
 use alacritty_terminal::{
@@ -59,6 +61,8 @@ impl Dimensions for Size {
 
 #[derive(Clone)]
 pub struct Replies {
+    /// The window title, which agents use to show what they do.
+    pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
     pub overflow: Rc<Cell<bool>>,
@@ -69,6 +73,11 @@ impl EventListener for Replies {
         let Size(num_cols, num_lines) = self.size.get();
         let data = match event {
             Event::PtyWrite(s) => s,
+            Event::Title(title) => {
+                self.title.replace(title);
+                return;
+            }
+            Event::ResetTitle => return self.title.borrow_mut().clear(),
             Event::TextAreaSizeRequest(f) => f(WindowSize {
                 num_cols,
                 num_lines,
@@ -106,6 +115,7 @@ impl Engine {
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
+            title: Default::default(),
             queue: Default::default(),
             overflow: Default::default(),
         };
@@ -134,12 +144,26 @@ pub struct Copied {
     pub text: String,
 }
 
+#[derive(Default)]
+pub struct Reported {
+    /// The status a program reported about itself.
+    pub program: Option<State>,
+    /// Whether a shell with OSC 133 runs a command.
+    pub shell: Option<State>,
+    pub notice: Option<(u64, State)>,
+}
+
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
-    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
-        (None, None)
+    fn activity(&self) -> Reported {
+        Reported::default()
     }
+    /// Text for the rules that recognize what an agent does.
+    fn look(&self) -> Option<Look> {
+        None
+    }
+    fn forget_title(&mut self) {}
     fn compact_if_idle(&mut self, _seq: u64) -> bool {
         false
     }
@@ -150,6 +174,10 @@ pub trait Screen {
     fn clear_scrollback(&mut self) -> io::Result<()>;
     /// The latest copy request nobody has taken yet.
     fn take_copy(&mut self) -> Option<Copied> {
+        None
+    }
+    /// Where programs report how to resume them.
+    fn programs(&mut self) -> Option<&mut Programs> {
         None
     }
     fn offset(&self) -> usize;
@@ -230,7 +258,12 @@ struct Alacritty {
     copy: Option<Copied>,
     replies: Replies,
     reports: reports::Reports,
+    programs: Programs,
     graphics: graphics::Graphics,
+    /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
+    progress: String,
+    /// How many keyboard modes the primary and the alternate screen keep.
+    keyboards: [usize; 2],
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
@@ -260,7 +293,10 @@ impl Alacritty {
             info: Default::default(),
             copy: None,
             reports: Default::default(),
+            programs: Default::default(),
             graphics: Default::default(),
+            progress: String::new(),
+            keyboards: Default::default(),
             primary: Default::default(),
             evicted: 0,
             parser: Processor::new(),
@@ -324,6 +360,15 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
     Some((ch, marks, if wide { 2 } else { 1 }))
 }
 
+fn push_row(text: &mut String, row: &Row<Glyph>, cols: usize) {
+    for x in 0..cols {
+        if let Some((ch, marks, _)) = glyph(row, x, cols) {
+            text.push(ch);
+            text.extend(marks);
+        }
+    }
+}
+
 // Alacritty grows an empty ring by 1,000 rows on the first scroll. Shrink
 // a blank grid to leave room for a shorter history, then move whole rows.
 // Never resize or scroll the live terminal or its alternate screen.
@@ -347,6 +392,10 @@ fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
 }
 
 impl Screen for Alacritty {
+    fn programs(&mut self) -> Option<&mut Programs> {
+        Some(&mut self.programs)
+    }
+
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
         let grid = self.vt.grid();
@@ -389,12 +438,7 @@ impl Screen for Alacritty {
         let mut bytes = 0;
         for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
             let row = &grid[Line(y)];
-            for x in 0..cols {
-                if let Some((ch, marks, _)) = glyph(row, x, cols) {
-                    text.push(ch);
-                    text.extend(marks);
-                }
-            }
+            push_row(&mut text, row, cols);
             if bytes + text.len() > 4 * 1024 * 1024 {
                 return Err(io::Error::other(
                     "History exceeds 4 MiB. Clear scrollback before searching.",
@@ -484,17 +528,41 @@ impl Screen for Alacritty {
         }
         self.parse(data);
     }
-    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
-        let state = self.info.report.as_ref().map(|r| r.state).or_else(|| {
-            if self.info.phase == Some('C') {
-                Some(State::Working)
-            } else if self.info.phase.is_some() {
-                Some(State::Ready)
-            } else {
-                None
-            }
-        });
-        (state, self.reports.notice)
+    fn activity(&self) -> Reported {
+        Reported {
+            program: self.info.report.as_ref().map(|r| r.state),
+            shell: self.info.phase.map(|phase| {
+                if phase == 'C' {
+                    State::Working
+                } else {
+                    State::Ready
+                }
+            }),
+            notice: self.reports.notice,
+        }
+    }
+
+    fn look(&self) -> Option<Look> {
+        // The live screen, even while the view shows earlier output.
+        let grid = self.vt.grid();
+        let mut text = String::new();
+        for y in 0..grid.screen_lines() as i32 {
+            push_row(&mut text, &grid[Line(y)], grid.columns());
+            text.truncate(text.trim_end_matches(' ').len());
+            text.push('\n');
+        }
+        text.truncate(text.trim_end_matches('\n').len());
+        Some(Look {
+            seq: 0,
+            text,
+            title: self.replies.title.borrow().clone(),
+            progress: self.progress.clone(),
+        })
+    }
+
+    fn forget_title(&mut self) {
+        self.replies.title.borrow_mut().clear();
+        self.progress.clear();
     }
 
     fn sync_deadline(&self) -> Option<std::time::Instant> {
@@ -571,6 +639,7 @@ impl Alacritty {
         let mut lines = Vec::with_capacity(rows);
         let mut terminal = self.info.clone();
         terminal.keyboard = self.keyboard();
+        terminal.resumable = self.programs.reported();
         if m.contains(M::ALT_SCREEN) {
             terminal.prompts.clear();
         }

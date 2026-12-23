@@ -203,6 +203,8 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), CATALOG.fields.len());
+        // Files has its own menus for its look.
+        keys.insert("files");
         let prefs = serde_json::to_value(crate::theme::Preferences::default()).unwrap();
         assert_eq!(
             keys,

@@ -232,6 +232,7 @@ pub struct Preferences {
     pub close_window: ClosePolicy,
     pub confirm_running: bool,
     pub restore_layout: bool,
+    pub resume_agents: bool,
     pub restore_windows: bool,
     pub remember_window: bool,
     pub default_sidebar: bool,
@@ -250,6 +251,8 @@ pub struct Preferences {
     pub terminal_theme: String,
     pub editor_theme: String,
     pub file_icons: String,
+    /// How new Files panes show folders.
+    pub files: crate::views::Look,
     pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
@@ -310,6 +313,7 @@ impl Default for Preferences {
             close_window: ClosePolicy::Ask,
             confirm_running: true,
             restore_layout: true,
+            resume_agents: true,
             restore_windows: false,
             remember_window: true,
             default_sidebar: false,
@@ -328,6 +332,7 @@ impl Default for Preferences {
             terminal_theme: library::Layer::Terminal.default_id().into(),
             editor_theme: library::Layer::Editor.default_id().into(),
             file_icons: file_icons::DEFAULT.into(),
+            files: Default::default(),
             use_scheme_background: true,
             paint: library::defaults(),
         }

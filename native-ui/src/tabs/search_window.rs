@@ -421,7 +421,9 @@ impl SearchWindow {
             return;
         }
         if let Request::Section(mode) = request {
-            if self.section.mode() == Some(mode) {
+            // The conversations about one file are not the whole section.
+            let related = matches!(&self.section, Section::Project(p) if p.anchored());
+            if self.section.mode() == Some(mode) && !related {
                 return;
             }
             if let Section::Project(p) = &mut self.section

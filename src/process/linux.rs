@@ -1,5 +1,6 @@
 //! Process details from procfs.
-use std::{fs, path::PathBuf};
+use super::Identity;
+use std::{fs, os::unix::fs::MetadataExt, path::PathBuf};
 
 /// N_TTY discards the rest of a longer line even if the application sees an
 /// apparently complete line echoed.
@@ -18,6 +19,26 @@ pub fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
     let line = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     let line = line.strip_suffix(&[0]).unwrap_or(&line);
     Some(line.split(|b| *b == 0).map(<[u8]>::to_vec).collect())
+}
+
+/// Only for a running process of this user.
+pub fn identity(pid: u32) -> Option<Identity> {
+    let path = format!("/proc/{pid}/stat");
+    let own = rustix_openpty::rustix::process::geteuid().as_raw();
+    if fs::metadata(&path).ok()?.uid() != own {
+        return None;
+    }
+    let stat = fs::read_to_string(path).ok()?;
+    // The program name can contain spaces and parentheses.
+    let fields: Vec<_> = stat.rsplit_once(") ")?.1.split(' ').collect();
+    if matches!(*fields.first()?, "Z" | "X") {
+        return None;
+    }
+    Some(Identity {
+        pid,
+        parent: fields.get(1)?.parse().ok()?,
+        start: fields.get(19)?.parse().ok()?,
+    })
 }
 
 /// Whether the process sleeps and has no children.

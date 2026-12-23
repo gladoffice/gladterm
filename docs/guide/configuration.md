@@ -16,7 +16,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and ACP, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
 
-The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. GladTerm Daily uses `gladterm-daily` in place of `gladterm` in both directories.
+The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
 
 ## Startup
 
@@ -25,11 +25,14 @@ Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save yo
 | Option | Default | Key in `settings.json` |
 | --- | --- | --- |
 | Restore previous layout | On | `restore_layout` |
+| Continue agent conversations | On | `resume_agents` |
 | Restore additional windows | Off | `restore_windows` |
 | Remember window size and position | On | `remember_window` |
 | Show Sessions and Files by default | Off | `default_sidebar` |
 
 By default, the first launch opens one terminal. Enable the sidebar to add Files and Sessions on the left when starting fresh, with Files selected. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
+
+**Continue agent conversations** works with **Restore previous layout** on. After the service or computer restarts, saved agent panes [resume their conversations](../agents.md#continuing-after-a-restart) when you show them.
 
 Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. With **Restore previous layout** and **Restore additional windows** on, the main window also saves the other local windows still open in this process. Close an extra window first to leave it out. A separate process started with `gladterm open` or **New terminal window** keeps its own windows out of the saved layout.
 
@@ -106,7 +109,7 @@ In a terminal or Chat, pressing a shortcut that is unavailable shows the reason 
 
 To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. The dialog selects **Cancel** first. Press **Tab** then **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 
-In the search panel, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. Use **Ctrl+Shift+Tab** to go back.
+In the search window, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. Use **Ctrl+Shift+Tab** to go back.
 
 To change the shortcuts for these searches, look up `terminal.search_window` for the whole window, `terminal.find` for the current terminal or Chat, `file.search` for files and `history.search` for saved AI conversations. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
 

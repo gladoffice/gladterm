@@ -1,0 +1,291 @@
+"""Status of agents without events, with harmless programs named like agents."""
+
+import json
+import os
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from tests.processes import PATH
+from ui.wire import Connection
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKING = "\\033]0;◐ demo\\007thinking"
+QUESTION = "Apply this change? 1. Yes, allow once"
+READY = "> Type your message or @path/to/file"
+
+# Draws what each line of input asks for. The terminal does not echo.
+QWEN = f"""#!{sys.executable}
+import sys, termios
+mode = termios.tcgetattr(0)
+mode[3] &= ~termios.ECHO
+termios.tcsetattr(0, termios.TCSANOW, mode)
+print("drawing", flush=True)
+for line in sys.stdin:
+    if line.strip() == "exit":
+        break
+    text = line.strip().encode().decode("unicode_escape").encode("latin-1").decode()
+    print("\\033]0;\\007\\033[H\\033[2J" + text, flush=True)
+"""
+
+
+@unittest.skipIf(
+    os.getenv("GLADTERM_ENGINE") == "ghostty",
+    "Only the default engine reads the screen.",
+)
+class AgentStatusTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = {
+            "HOME": str(self.home),
+            "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": str(self.home),
+            "PATH": PATH,
+        }
+        daemon = sp.Popen([ROOT / "gladterm", "serve"], cwd=self.home, env=self.env)
+        self.addCleanup(daemon.wait, timeout=5)
+        self.addCleanup(daemon.terminate)
+        path = self.home / f"gladterm-{os.getuid()}/control"
+        self.wait_until("the service", path.is_socket)
+        self.control = Connection(str(path))
+        self.addCleanup(self.control.close)
+        self.qwen = self.home / "qwen"
+        self.qwen.write_text(QWEN)
+        self.qwen.chmod(0o700)
+
+    def wait_until(self, what, ready, seconds=5):
+        deadline = time.monotonic() + seconds
+        while not (result := ready()):
+            self.assertLess(time.monotonic(), deadline, f"No sign of {what}")
+            time.sleep(0.05)
+        return result
+
+    def cli(self, *args, code=0, timeout=12):
+        result = sp.run(
+            [ROOT / "gladterm", *map(str, args)],
+            env=self.env,
+            cwd=self.home,
+            timeout=timeout,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout
+
+    def start_cli(self, *args):
+        process = sp.Popen(
+            [ROOT / "gladterm", *map(str, args)],
+            env=self.env,
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+            text=True,
+        )
+        self.addCleanup(process.communicate)
+        self.addCleanup(process.kill)
+        return process
+
+    def spawn(self, *argv, **fields):
+        reply = self.control.call(
+            "spawn", argv=[str(arg) for arg in argv], cols=80, rows=12, **fields
+        )
+        return reply["id"]
+
+    def spawn_qwen(self):
+        sid = self.spawn(self.qwen)
+        self.wait_until("the fake agent", lambda: "drawing" in self.text(sid))
+        return sid
+
+    def text(self, sid):
+        frame = self.control.call("poll", id=sid, after=0, wait=0)
+        return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+    def show(self, sid, text):
+        # Send other characters as escapes, so the terminal line stays ASCII.
+        data = "".join(
+            c if c.isascii() else "".join(f"\\x{b:02x}" for b in c.encode())
+            for c in text
+        )
+        self.control.call("input", id=sid, data=list(data.encode() + b"\n"))
+
+    def session(self, sid):
+        rows = self.control.call("overview")["sessions"]
+        return next(row for row in rows if row["id"] == sid)
+
+    def reaches(self, sid, state):
+        self.wait_until(state, lambda: self.session(sid)["state"] == state)
+        return self.session(sid)
+
+    def test_a_wrapped_agent_is_followed_and_explained(self):
+        sid = self.spawn_qwen()
+        row = self.session(sid)
+        self.assertEqual(
+            (row["agent"], row["state"], row["notice"]), ("qwen", "unknown", None)
+        )
+        self.assertTrue(row["program"].startswith("python"), row)
+
+        self.show(sid, WORKING)
+        self.assertIsNone(self.reaches(sid, "working")["notice"])
+        self.show(sid, QUESTION)
+        self.assertEqual(self.reaches(sid, "blocked")["notice"][1], "blocked")
+        self.show(sid, WORKING)
+        self.assertIsNone(self.reaches(sid, "working")["notice"])
+        self.show(sid, READY)
+        self.assertEqual(self.reaches(sid, "ready")["notice"][1], "ready")
+
+        reply = json.loads(self.cli("explain", sid))
+        self.assertEqual((reply["agent"], reply["source"]), ("qwen", "screen"))
+        self.assertEqual(reply["rule"]["id"], "composer_idle")
+        self.assertEqual(reply["rule"]["file"], "vendor/herdr/qwen.toml")
+        self.assertIsNone(reply["warning"])
+        self.assertNotIn("screen", reply)
+        self.assertNotIn("Type your message", json.dumps(reply))
+        reply = json.loads(self.cli("explain", sid, "--screen"))
+        self.assertIn("Type your message", reply["screen"]["text"])
+
+        self.show(sid, "nothing known")
+        self.reaches(sid, "unknown")
+        self.assertIsNone(json.loads(self.cli("explain", sid))["rule"])
+
+    def test_a_native_program_is_read_from_the_live_screen(self):
+        # A shell under another name. The terminal echoes what it reads.
+        droid = self.home / "droid"
+        shutil.copy("/bin/dash", droid)
+        sid = self.spawn(droid, "-c", "while read -r line; do :; done")
+        self.control.call("input", id=sid, data=list("⠋ press esc to stop\n".encode()))
+        self.assertEqual(self.reaches(sid, "working")["agent"], "droid")
+        # Rows that left the screen no longer count. Scrolling back to them
+        # changes the view, not the state.
+        for i in range(12):
+            self.show(sid, f"line {i}")
+        self.reaches(sid, "unknown")
+        self.control.call("scroll", id=sid, delta=100)
+        self.assertIn("press esc to stop", self.text(sid))
+        reply = json.loads(self.cli("explain", sid, "--screen"))
+        self.assertEqual(reply["state"], "unknown")
+        self.assertNotIn("esc to stop", reply["screen"]["text"])
+
+    def test_an_agent_without_rules_has_a_name_and_no_guessed_status(self):
+        junie = self.home / "junie"
+        shutil.copy("/bin/dash", junie)
+        report = "printf '\\033]7501;state=working\\007'"
+        sid = self.spawn(
+            junie,
+            "-c",
+            f"echo 'esc to interrupt'; read -r line; {report}; read -r line",
+        )
+        self.wait_until("the screen", lambda: "esc to" in self.text(sid))
+        row = self.session(sid)
+        self.assertEqual((row["agent"], row["state"]), ("junie", "unknown"))
+        reply = json.loads(self.cli("explain", sid, "--screen"))
+        self.assertEqual(reply["source"], "none")
+        self.assertEqual(reply["note"], "There are no screen rules for junie.")
+        # Neither rules nor the screen were read.
+        self.assertFalse({"rule", "versions", "screen"} & reply.keys())
+        self.control.call("input", id=sid, data=[10])
+        self.reaches(sid, "working")
+        self.assertEqual(json.loads(self.cli("explain", sid))["source"], "program")
+
+        # Another program can have the name of an agent.
+        goose = self.home / "goose"
+        shutil.copy("/bin/dash", goose)
+        sid = self.spawn(goose, "-c", "read -r line")
+        self.wait_until("goose", lambda: self.session(sid)["program"] == "goose")
+        self.assertIsNone(self.session(sid)["agent"])
+
+    def test_events_and_reports_come_before_the_screen(self):
+        # A log of our own decides, even while it has nothing to say.
+        sid = self.spawn(self.qwen, events="acp:qwen")
+        events = next(self.home.glob("gladterm-*/events-*/events.jsonl"))
+        self.show(sid, QUESTION)
+        self.wait_until("the question", lambda: "Apply" in self.text(sid))
+        self.assertEqual(self.session(sid)["state"], "unknown")
+        events.write_text('{"event":"ready"}\n')
+        self.assertEqual(self.session(sid)["state"], "ready")
+        self.assertEqual(json.loads(self.cli("explain", sid))["source"], "events")
+
+        # A program's own report wins over the rules until it is cleared.
+        sid = self.spawn_qwen()
+        self.show(sid, "\\033]7501;state=working\\007" + QUESTION)
+        self.reaches(sid, "working")
+        reply = json.loads(self.cli("explain", sid))
+        self.assertEqual((reply["state"], reply["source"]), ("working", "program"))
+        self.show(sid, "\\033]7501;state=clear\\007" + QUESTION)
+        self.reaches(sid, "blocked")
+
+        # A shell only knows that some command runs.
+        self.show(sid, "\\033]133;C\\007" + READY)
+        self.reaches(sid, "ready")
+
+    def test_user_rules_replace_add_and_reload(self):
+        sid = self.spawn_qwen()
+        self.show(sid, READY)
+        self.reaches(sid, "ready")
+        rules = Path(json.loads(self.cli("explain", sid))["user_file"])
+        self.assertTrue(rules.is_relative_to(self.home / ".config"))
+        rules.parent.mkdir(parents=True)
+        rules.write_text(
+            'id = "qwen"\n[[rules]]\nid = "composer_idle"\nstate = "working"\n'
+            'contains = ["type your message"]\n'
+            '[[rules]]\nid = "mine"\nstate = "blocked"\npriority = 5000\ncontains = ["pick one"]\n'
+        )
+        reply = json.loads(self.cli("explain", sid))
+        self.assertEqual(
+            (reply["state"], reply["rule"]["file"]), ("working", str(rules))
+        )
+        self.show(sid, "pick one")
+        self.reaches(sid, "blocked")
+        rules.write_text('id = "qwen"\n[[rules]]\nid = "mine"\nregex = ["["]\n')
+        self.show(sid, READY)
+        self.reaches(sid, "ready")
+        reply = json.loads(self.cli("explain", sid))
+        self.assertIn(str(rules), reply["warning"])
+        self.assertIn("mine", reply["warning"])
+        self.assertEqual(reply["rule"]["file"], "vendor/herdr/qwen.toml")
+
+    def test_wait_returns_the_status_or_a_reason(self):
+        sid = self.spawn_qwen()
+        self.show(sid, READY)
+        start = time.monotonic()
+        self.assertEqual(self.cli("wait", sid, "--until", "ready"), "ready\n")
+        self.assertLess(time.monotonic() - start, 2)
+        self.cli("wait", sid, "--until", "working,exited", "--timeout", 1, code=2)
+
+        waiting = self.start_cli("wait", sid, "--until", "approval,exited")
+        self.show(sid, WORKING)
+        self.reaches(sid, "working")
+        self.assertIsNone(waiting.poll())
+        self.show(sid, QUESTION)
+        self.assertEqual(waiting.communicate(timeout=5)[0], "blocked\n")
+        self.assertEqual(waiting.returncode, 0)
+        self.assertIn("Apply this change", self.text(sid))
+
+        exits = self.start_cli("wait", sid, "--until", "exited")
+        misses = self.start_cli("wait", sid, "--until", "working")
+        self.show(sid, "exit")
+        self.assertEqual(exits.communicate(timeout=5)[0], "exited\n")
+        misses.communicate(timeout=5)
+        self.assertEqual((exits.returncode, misses.returncode), (0, 3))
+
+        sid = self.spawn_qwen()
+        self.show(sid, READY)
+        self.reaches(sid, "ready")
+        closing = self.start_cli("wait", sid, "--until", "working")
+        time.sleep(0.7)
+        self.assertIsNone(closing.poll())
+        self.control.call("close", id=sid)
+        self.assertEqual(closing.communicate(timeout=5)[0], "")
+        self.assertEqual(closing.returncode, 3)
+        self.cli("wait", sid, "--until", "ready", code=3)
+
+        plain = self.spawn("/bin/cat")
+        self.cli("wait", plain, "--until", "ready", code=4)
+        self.cli("wait", plain, "--until", "done", code=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

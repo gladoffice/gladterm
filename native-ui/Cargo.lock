@@ -1885,6 +1885,7 @@ dependencies = [
  "jiff",
  "json5",
  "libc",
+ "md-5",
  "merman",
  "mlua",
  "objc2 0.6.5",

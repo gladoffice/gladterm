@@ -5,6 +5,7 @@ mod journal;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
+use gladterm_control::Note;
 use journal::{Journal, Kind};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -49,7 +50,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
-fn launch(project: &Path, program: &Path) -> Result<()> {
+fn launch(project: &Path, program: &Path, resume: Option<&str>) -> Result<()> {
     let dir = PathBuf::from(
         env::var_os("GLADTERM_EVENT_DIR")
             .ok_or("Use gladterm claude with an up-to-date GladTerm daemon.")?,
@@ -63,10 +64,16 @@ fn launch(project: &Path, program: &Path) -> Result<()> {
         .mode(0o600)
         .open(&path)?;
     serde_json::to_writer(file, &config)?;
+    let note = Note {
+        id: resume.map(str::to_owned),
+        directory: env::current_dir()?,
+    };
+    note.write(&dir)?;
     let error = gladterm_control::agent_command(program)
         .env_remove("GLADTERM_EVENT_DIR")
         .arg("--settings")
         .arg(path)
+        .args(resume.map(|id| ["--resume", id]).into_iter().flatten())
         .exec();
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
@@ -205,9 +212,33 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     Ok(found)
 }
 
+// The conversation a restored window continues. A new one has nothing to
+// continue before its first prompt.
+fn remember(log: &Path, hook: &Hook) {
+    let id = match (hook.hook_event_name.as_str(), hook.source.as_deref()) {
+        ("SessionStart", Some("compact")) => return,
+        ("SessionStart", Some("resume")) | ("UserPromptSubmit", _) => Some(hook.session_id.clone()),
+        ("SessionStart", _) => None,
+        _ => return,
+    };
+    let Some(dir) = log.parent() else { return };
+    if let Some(mut note) = Note::read(dir)
+        && note.id != id
+    {
+        note.id = id;
+        // Losing the note only means that this pane cannot be continued.
+        let _ = note.write(dir);
+    }
+}
+
 fn record(path: &Path, input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
     let hook = serde_json::from_reader::<_, Hook>(input);
+    if let Ok(hook) = &hook
+        && hook.agent_id.as_deref().is_none_or(str::is_empty)
+    {
+        remember(path, hook);
+    }
     // Later batches of one message cannot follow a new progress update.
     let transcript = hook.as_ref().ok().and_then(|h| {
         let parent = h.agent_id.as_deref().is_none_or(str::is_empty);
@@ -264,9 +295,15 @@ fn record(path: &Path, input: impl Read) -> Result<()> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
-        [project] => launch(project.as_ref(), Path::new("claude")),
+        [project] => launch(project.as_ref(), Path::new("claude"), None),
         [project, program] if Path::new(program).is_absolute() && project != "--hook" => {
-            launch(project.as_ref(), program.as_ref())
+            launch(project.as_ref(), program.as_ref(), None)
+        }
+        [project, program, flag, id] if Path::new(program).is_absolute() && flag == "--resume" => {
+            match id.to_str() {
+                Some(id) => launch(project.as_ref(), program.as_ref(), Some(id)),
+                None => Err("Use a plain conversation ID.".into()),
+            }
         }
         [flag, path] if flag == "--hook" => {
             record(path.as_ref(), BufReader::new(io::stdin().lock()))
@@ -372,6 +409,33 @@ mod tests {
         assert_eq!(hook(a, "PermissionRequest"), 4);
         assert_eq!(hook(a, "SubagentStop"), 5);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn the_note_follows_the_conversation_on_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        File::create(&log).unwrap();
+        let start = Note {
+            id: None,
+            directory: "/work".into(),
+        };
+        start.write(dir.path()).unwrap();
+        let hook = |id: &str, name: &str, source: Option<&str>, agent: &str| {
+            let event = json!({"session_id":id,"hook_event_name":name,"source":source,
+                "agent_id":agent,"prompt":"private"});
+            record(&log, event.to_string().as_bytes()).unwrap();
+            let note = Note::read(dir.path()).unwrap();
+            assert_eq!(note.directory, Path::new("/work"));
+            note.id
+        };
+        assert_eq!(hook("one", "SessionStart", Some("startup"), ""), None);
+        let one = Some("one".to_owned());
+        assert_eq!(hook("one", "UserPromptSubmit", None, ""), one);
+        assert_eq!(hook("one", "SessionStart", Some("compact"), ""), one);
+        assert_eq!(hook("child", "UserPromptSubmit", None, "child"), one);
+        assert_eq!(hook("two", "SessionStart", Some("clear"), ""), None);
+        assert_eq!(hook("one", "SessionStart", Some("resume"), ""), one);
     }
 
     #[test]

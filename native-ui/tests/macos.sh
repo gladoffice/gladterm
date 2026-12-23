@@ -20,8 +20,17 @@ chmod +x "$work/home/bin/claude"
 gt=(env -i HOME="$work/home" XDG_RUNTIME_DIR="$work/run" PATH=/usr/bin:/bin:/usr/sbin:/sbin
     SHELL=/bin/zsh LANG=en_US.UTF-8 GLADTERM_GPU=1 "$launcher")
 
+# One run on a Mac takes long, so go on after a failure to find others too.
+failures=0
+fail() {
+    echo "::error::$*"
+    "${gt[@]}" cli get-text || true
+    screencapture -x "$out/failure-$((failures + 1)).png" || true
+    if ((++failures == 5)); then exit 1; fi
+}
 finish() {
     status=$?
+    if ((failures)); then status=1; fi
     screencapture -x "$out/last.png" || true
     cp "$work/desktop.log" "$out/" || true
     for id in $("${gt[@]}" list 2>/dev/null | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
@@ -36,9 +45,8 @@ wait_for() {
         if "$@"; then return; fi
         sleep 0.05
     done
-    echo "::error::Timed out: $*"
     cat "$work/desktop.log"
-    return 1
+    fail "Timed out: $*"
 }
 shows() { grep -qF -- "$1" < <("${gt[@]}" cli get-text 2>/dev/null); }
 hides() { ! shows "$1"; }
@@ -183,16 +191,15 @@ keys 'key code 36'
 wait_for shows after130
 picture terminal
 if grep -q 'Cannot load' "$work/desktop.log"; then
-    echo '::error::The desktop could not load a resource'
-    exit 1
+    fail 'The desktop could not load a resource'
 fi
 # Command never reaches the program, neither as a key nor as its plain form.
 keys 'keystroke "echo x$((20+3))yz"'
-press 123 command
+press 126 command
 keys 'keystroke "w"'
 press 36 command
 sleep 1
-if shows x23yz; then echo '::error::Cmd+Enter ran the line'; exit 1; fi
+if shows x23yz; then fail 'Cmd+Enter ran the line'; fi
 press 36
 wait_for shows x23yzw
 printf 'echo pasted$((40+2))' | pbcopy
@@ -202,7 +209,7 @@ wait_for shows pasted42
 keys 'keystroke "t" using command down'
 wait_for panes "$((rows + 1))"
 wait_for shows 'project %'
-if shows pasted42; then echo '::error::The new tab is not active'; exit 1; fi
+if shows pasted42; then fail 'The new tab is not active'; fi
 press 48 control
 wait_for shows pasted42
 press 48 control
@@ -231,7 +238,7 @@ press 51 command
 keys 'keystroke "echo clear$((60+1))"'
 press 36
 wait_for shows clear61
-if shows never; then echo '::error::Cmd+Backspace kept the line'; exit 1; fi
+if shows never; then fail 'Cmd+Backspace kept the line'; fi
 # Command and L switches an agent between its terminal and Chat.
 keys 'keystroke "claude"'
 press 36
@@ -242,7 +249,7 @@ sleep 1
 keys 'keystroke "words for Chat"'
 sleep 1
 picture chat
-if shows 'words for Chat'; then echo '::error::Cmd+L did not open Chat'; exit 1; fi
+if shows 'words for Chat'; then fail 'Cmd+L did not open Chat'; fi
 press 51 command
 keys 'keystroke "l" using command down'
 sleep 1
@@ -303,18 +310,18 @@ copy_all
 wait_for copied 'three x two '
 keys 'keystroke "d" using command down'
 sleep 1
-if ! panes "$count"; then echo '::error::Cmd+D in Editor split a terminal'; exit 1; fi
+if ! panes "$count"; then fail 'Cmd+D in Editor split a terminal'; fi
 keys 'keystroke "unsaved words"'
 quit "$desktop"
 sleep 2
 picture unsaved
-if gone "$desktop"; then echo '::error::Quitting lost an unsaved document'; exit 1; fi
+if gone "$desktop"; then fail 'Quitting lost an unsaved document'; fi
 press 53
 sleep 1
 quit "$desktop" logo
 sleep 2
 picture logout
-if gone "$desktop"; then echo '::error::A logout lost an unsaved document'; exit 1; fi
+if gone "$desktop"; then fail 'A logout lost an unsaved document'; fi
 press 53
 sleep 1
 quit "$desktop"
@@ -349,7 +356,7 @@ sleep 1
 keys 'keystroke "w" using command down'
 sleep 2
 picture start
-if ! windows 1; then echo '::error::The last window closed with its tab'; exit 1; fi
+if ! windows 1; then fail 'The last window closed with its tab'; fi
 keys 'keystroke "t" using command down'
 wait_for shows '~ %'
 "${gt[@]}" cli perform view.files
@@ -373,6 +380,14 @@ start 'Fourth start' pictures
 "${gt[@]}" cli perform view.files
 sleep 2
 mouse point 580 255 # The only file
+sleep 2
+# Duplicate has the key that splits a terminal elsewhere.
+keys 'keystroke "d" using command down'
+copy_made() { [[ -e "$work/pictures/a copy.bmp" ]]; }
+wait_for copy_made
+rm -f "$work/pictures/a copy.bmp"
+sleep 2
+mouse point 580 255
 sleep 2
 read -r right bottom < <(mouse find 'Fit to pane')
 picture image

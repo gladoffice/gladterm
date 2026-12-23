@@ -13,21 +13,28 @@ const TABLES: [(&str, &str); 4] = [
     ("folderNamesExpanded", "folderExpanded"),
 ];
 
+/// Icon names repeat for every file of a language, so a huge one would fill the memory.
+fn icon_name(value: &Value) -> Option<&str> {
+    value.as_str().filter(|name| name.len() <= 256)
+}
+
 fn rules(theme: &Value) -> [BTreeMap<String, String>; 4] {
     let mut tables = TABLES.map(|(section, default)| {
         let mut table: BTreeMap<_, _> = theme[section]
             .as_object()
             .into_iter()
             .flatten()
-            .filter_map(|(k, v)| Some((k.to_lowercase(), v.as_str()?.to_owned())))
+            .filter_map(|(k, v)| Some((k.to_lowercase(), icon_name(v)?.to_owned())))
             .collect();
-        if let Some(icon) = theme[default].as_str() {
+        if let Some(icon) = icon_name(&theme[default]) {
             table.insert(String::new(), icon.to_owned());
         }
         table
     });
     for (language, icon) in theme["languageIds"].as_object().into_iter().flatten() {
-        let Some(icon) = icon.as_str() else { continue };
+        let Some(icon) = icon_name(icon) else {
+            continue;
+        };
         for name in language_files(language) {
             // Names and extensions in the theme win over its languages.
             let (table, key) = match name.strip_prefix('.') {
@@ -75,6 +82,11 @@ pub fn read(package: &Package, path: &str, name: String) -> Result<Set> {
             .collect()
     });
     let set = Set::build(name, tables, &icons);
+    // Set::read refuses a larger file at the next start.
+    ensure!(
+        set.text().len() as u64 <= LIMIT,
+        tr("This icon theme is too large.")
+    );
     ensure!(
         set.icons().next().is_some(),
         tr(

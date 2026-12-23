@@ -1,7 +1,7 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{Follow, Kind, Load, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
+use super::{Follow, Kind, Load, Mode, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::context_menu::matches_shortcut;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
@@ -92,7 +92,7 @@ pub(super) struct Navigation {
     pub(super) file_error: Option<String>,
     _typing: Subscription,
     history: History,
-    pending: Option<Task<()>>,
+    pub(super) pending: Option<Task<()>>,
 }
 
 impl Navigation {
@@ -177,7 +177,7 @@ fn locate(root: &Path, file: &Path) -> Result<(Option<PathBuf>, PathBuf), String
 
 impl Views {
     pub(crate) fn address_composing(&self, cx: &App) -> bool {
-        self.nav.address.read(cx).canceling_composition()
+        self.nav.address.read(cx).canceling_composition() || self.filter_composing(cx)
     }
 
     pub(crate) fn address_focused(&self, w: &Window, cx: &App) -> bool {
@@ -492,10 +492,15 @@ impl Views {
                 v.cancel_navigation();
                 match result {
                     Ok((root, path)) => {
-                        if let Some(root) = root {
+                        // Icons show one folder at a time.
+                        let folder = path.parent().filter(|_| v.look.mode == Mode::Icons);
+                        let root = folder.map(Path::to_owned).or(root);
+                        if let Some(root) = root.filter(|root| *root != v.root) {
                             v.set_folder(root, Visit::Manual, cx);
                         }
                         v.multi.clear();
+                        // The filter could hide the file.
+                        v.filter = None;
                         for dir in path.ancestors().skip(1) {
                             if !dir.starts_with(&v.root) {
                                 break;
@@ -597,8 +602,7 @@ impl Views {
             if let Some(path) = &folder.file
                 && let Some(index) = self.tree.iter().position(|(_, row)| row.path == *path)
             {
-                self.tree_scroll
-                    .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                self.scroll_to(index, gpui::ScrollStrategy::Nearest);
                 self.request_file(path.clone(), false, Some((line, column)), cx);
                 return;
             }
@@ -627,6 +631,7 @@ impl Views {
         if self.root != root {
             self.root = root;
             self.selection = None;
+            self.filter = None;
             self.restore_file_address(cx);
         }
         self.restore_address(cx);
@@ -671,7 +676,7 @@ impl Views {
         cx.stop_propagation();
     }
 
-    fn step(&mut self, direction: &str, cx: &mut Context<Self>) {
+    pub(super) fn step(&mut self, direction: &str, cx: &mut Context<Self>) {
         let history = &self.nav.history;
         if direction == "up" {
             if let Some(parent) = self.root.parent() {

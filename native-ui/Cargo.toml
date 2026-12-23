@@ -51,6 +51,7 @@ merman = { version = "0.13", default-features = false, features = [
     "parity-svg",
     "svg",
 ] }
+md-5 = { version = "0.11", default-features = false }
 mlua = { version = "=0.12.3", features = ["lua54", "vendored", "serde"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -111,7 +112,7 @@ core-text = "21"
 block2 = "0.6"
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2", "objc2"] }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSFileManager", "NSLocale", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSError", "NSFileManager", "NSLocale", "NSPropertyList", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSColor", "NSColorSampler", "NSColorSpace"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

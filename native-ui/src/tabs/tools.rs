@@ -2,7 +2,7 @@
 //! alone. A click or shortcut opens the same menu with the keyboard in it.
 use super::{Action, Tabs, launcher::Launcher, toolbar::Content};
 use crate::{
-    context_menu::{MENU_MARGIN, Panel, menu_row, popup},
+    context_menu::{Flyout, MENU_MARGIN, Panel, heading_to, menu_row, popup},
     i18n::tr,
     platform::portal,
     theme::{Preferences, Theme, ui_width},
@@ -17,7 +17,6 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 const LEVELS: usize = 3;
 const BUSY: &str = "Another screenshot is in progress. Finish or cancel it first.";
-const GAP: Pixels = px(6.);
 
 #[derive(Default)]
 pub(super) struct Button {
@@ -85,23 +84,6 @@ impl Row {
             RowKind::Command(_) => None,
         }
     }
-}
-
-/// Is the pointer on its way to a submenu? It may cross other rows diagonally.
-fn heading_to(menu: Bounds<Pixels>, from: Point<Pixels>, to: Point<Pixels>) -> bool {
-    let edge = if from.x < menu.left() {
-        menu.left()
-    } else if from.x > menu.right() {
-        menu.right()
-    } else {
-        return false;
-    };
-    let progress = (to.x - from.x) / (edge - from.x);
-    if progress < 0.02 {
-        return false;
-    }
-    let arrival = from.y + (to.y - from.y) / progress;
-    arrival >= menu.top() - px(24.) && arrival <= menu.bottom() + px(24.)
 }
 
 impl Menu {
@@ -189,37 +171,6 @@ impl Menu {
             _ => {}
         }
         Key::Stay
-    }
-}
-
-/// Place a submenu beside its row. Without room on either side it goes below,
-/// so the row and its chevron stay visible.
-#[derive(IntoElement)]
-struct Flyout {
-    panel: Panel,
-    parent: ScrollHandle,
-    row: usize,
-}
-
-impl RenderOnce for Flyout {
-    fn render(self, w: &mut Window, _: &mut App) -> impl IntoElement {
-        let menu = self.parent.bounds();
-        let row = self.parent.bounds_for_item(self.row).unwrap_or(menu);
-        let row = row + point(px(0.), self.parent.offset().y);
-        let width = self.panel.width;
-        let right = menu.right() + GAP;
-        let left = menu.left() - GAP - width;
-        let at = if right + width + MENU_MARGIN <= w.viewport_size().width {
-            point(right, row.top() - px(4.))
-        } else if left >= MENU_MARGIN {
-            point(left, row.top() - px(4.))
-        } else {
-            point(menu.left() + px(24.), row.bottom() + px(2.))
-        };
-        anchored()
-            .position(at)
-            .snap_to_window_with_margin(MENU_MARGIN)
-            .child(self.panel)
     }
 }
 

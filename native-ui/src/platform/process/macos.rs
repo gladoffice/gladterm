@@ -97,12 +97,193 @@ unsafe fn info<T>(pid: u32, flavor: c_int) -> io::Result<T> {
 pub fn working_directory(pid: u32) -> io::Result<PathBuf> {
     // SAFETY: this flavor fills in proc_vnodepathinfo.
     let paths: libc::proc_vnodepathinfo = unsafe { info(pid, libc::PROC_PIDVNODEPATHINFO)? };
-    let path = paths.pvi_cdir.vip_path.as_flattened().iter();
-    let path: Vec<u8> = path.take_while(|c| **c != 0).map(|c| *c as u8).collect();
+    let path = text(paths.pvi_cdir.vip_path.as_flattened());
     if path.is_empty() {
         return Err(io::ErrorKind::NotFound.into());
     }
     Ok(OsStr::from_bytes(&path).into())
+}
+
+/// The running programs of this user, for a search that must not miss one. The
+/// system does not tell the arguments of others.
+pub struct Processes;
+
+/// Processes with this effective user. The libc crate does not define it.
+const PROC_UID_ONLY: u32 = 4;
+/// The path of an open file, from sys/proc_info.h.
+const PROC_PIDFDVNODEPATHINFO: c_int = 2;
+
+/// The C struct vnode_fdinfowithpath.
+#[repr(C)]
+struct OpenFile {
+    flags: u32,
+    status: u32,
+    offset: i64,
+    kind: i32,
+    guard: u32,
+    info: libc::vnode_info_path,
+}
+
+/// Read a list that can grow between two calls. The kernel fills in at most
+/// the given number of bytes and returns how many it wrote.
+///
+/// # Safety
+/// T must be the plain C struct that the call writes.
+unsafe fn list<T>(call: impl Fn(*mut c_void, c_int) -> c_int) -> io::Result<Vec<T>> {
+    let mut entries = Vec::<T>::with_capacity(256);
+    loop {
+        let bytes = entries.capacity() * size_of::<T>();
+        let size = c_int::try_from(bytes).map_err(io::Error::other)?;
+        let written = call(entries.as_mut_ptr().cast(), size);
+        if written <= 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // A full buffer can miss some.
+        if (written as usize) + size_of::<T>() <= bytes {
+            // SAFETY: the kernel initialized this many entries.
+            unsafe { entries.set_len(written as usize / size_of::<T>()) };
+            return Ok(entries);
+        }
+        entries.reserve(entries.capacity() * 2);
+    }
+}
+
+fn text(field: &[libc::c_char]) -> Vec<u8> {
+    let bytes = field.iter().map(|c| *c as u8);
+    bytes.take_while(|c| *c != 0).collect()
+}
+
+impl Processes {
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Those that can be listed, and whether that is all.
+    pub fn list(&self) -> io::Result<(Vec<u32>, bool)> {
+        let own = rustix::process::geteuid().as_raw();
+        // SAFETY: this call writes process IDs.
+        let found: Vec<libc::pid_t> =
+            unsafe { list(|buffer, size| libc::proc_listpids(PROC_UID_ONLY, own, buffer, size))? };
+        let found = found.into_iter().filter(|pid| *pid > 0);
+        Ok((found.map(|pid| pid as u32).collect(), true))
+    }
+
+    fn details(&self, pid: u32) -> io::Result<libc::proc_bsdinfo> {
+        // SAFETY: this flavor fills in proc_bsdinfo.
+        unsafe { info(pid, libc::PROC_PIDTBSDINFO) }
+    }
+
+    /// The list has only those of this user.
+    pub fn own(&self, _: u32) -> bool {
+        true
+    }
+
+    /// One that has ended and waits for its parent does not count.
+    pub fn exists(&self, pid: u32) -> bool {
+        !self
+            .details(pid)
+            .is_err_and(|e| e.raw_os_error() == Some(libc::ESRCH))
+    }
+
+    /// The file name of the program behind links.
+    pub fn name(&self, pid: u32) -> io::Result<String> {
+        let info = self.details(pid)?;
+        let name = match text(&info.pbi_name) {
+            name if name.is_empty() => text(&info.pbi_comm),
+            name => name,
+        };
+        Ok(String::from_utf8_lossy(&name).into_owned())
+    }
+
+    /// Claude Code installs its program under the name of the version. It can
+    /// also run behind an interpreter.
+    pub fn is_claude(&self, pid: u32) -> io::Result<bool> {
+        let command = self.command(pid)?;
+        let mut words = command.split(|b| *b == 0).take(2);
+        if words.any(|word| word.rsplit(|b| *b == b'/').next() == Some(b"claude")) {
+            return Ok(true);
+        }
+        let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: the kernel writes at most the given size and returns the length.
+        let len = unsafe {
+            libc::proc_pidpath(pid as c_int, path.as_mut_ptr().cast(), path.len() as u32)
+        };
+        if len <= 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let path = &path[..len as usize];
+        Ok(path.windows(17).any(|part| part == b"/claude/versions/"))
+    }
+
+    /// Each argument with a zero byte.
+    pub fn command(&self, pid: u32) -> io::Result<Vec<u8>> {
+        Ok(joined(self.started_with(pid)?.0))
+    }
+
+    /// Empty for a program whose environment the system hides.
+    pub fn environment(&self, pid: u32) -> io::Result<Vec<u8>> {
+        Ok(joined(self.started_with(pid)?.1))
+    }
+
+    fn started_with(&self, pid: u32) -> io::Result<Started> {
+        started_with(pid).ok_or(io::ErrorKind::InvalidData.into())
+    }
+
+    pub fn folder(&self, pid: u32) -> io::Result<PathBuf> {
+        working_directory(pid)
+    }
+
+    pub fn parent(&self, pid: u32) -> io::Result<u32> {
+        Ok(self.details(pid)?.pbi_ppid)
+    }
+
+    /// The paths of its open files. Some open and close during the search.
+    pub fn files(&self, pid: u32) -> io::Result<Vec<PathBuf>> {
+        // SAFETY: this flavor writes proc_fdinfo records.
+        let open: Vec<libc::proc_fdinfo> = unsafe {
+            list(|buffer, size| {
+                libc::proc_pidinfo(pid as c_int, libc::PROC_PIDLISTFDS, 0, buffer, size)
+            })?
+        };
+        let mut files = Vec::new();
+        for file in open {
+            if file.proc_fdtype != libc::PROX_FDTYPE_VNODE as u32 {
+                continue;
+            }
+            let mut record = MaybeUninit::<OpenFile>::uninit();
+            let size = size_of::<OpenFile>() as c_int;
+            // SAFETY: the kernel writes at most size bytes and returns their number.
+            let info = unsafe {
+                let written = libc::proc_pidfdinfo(
+                    pid as c_int,
+                    file.proc_fd,
+                    PROC_PIDFDVNODEPATHINFO,
+                    record.as_mut_ptr().cast(),
+                    size,
+                );
+                if written != size {
+                    match io::Error::last_os_error() {
+                        e if matches!(e.raw_os_error(), Some(libc::EBADF | libc::ENOENT)) => {
+                            continue;
+                        }
+                        e => return Err(e),
+                    }
+                }
+                record.assume_init()
+            };
+            files.push(OsStr::from_bytes(&text(info.info.vip_path.as_flattened())).into());
+        }
+        Ok(files)
+    }
+}
+
+fn joined(words: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut all = Vec::new();
+    for word in words {
+        all.extend(word);
+        all.push(0);
+    }
+    all
 }
 
 type Started = (Vec<Vec<u8>>, Vec<Vec<u8>>);

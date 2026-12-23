@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64 · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64, macOS preview · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -19,6 +19,8 @@ curl -fsSL https://gladterm.com/install.sh | sh
 ```
 
 With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
+
+**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 15 on Intel was tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 
@@ -42,7 +44,7 @@ cargo build --release --locked
 
 Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
-See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily`. It keeps its own binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing Daily](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
+See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu. It keeps its own command, binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing GladTerm](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
 Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish launcher flags and window action names with **Tab**.
 
@@ -64,7 +66,7 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
-| Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. |
+| Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. Without a file, Editor starts with an empty document. |
 | Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file, or [stage individual hunks, commit, switch branches and inspect line history](docs/guide/git.md). |
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
@@ -96,6 +98,7 @@ Open the [theme comparison](docs/color-study.html) in a browser to preview light
 | Change the terminal cursor | In **Settings → Terminal**, choose **Solid block** (default), **Hollow block** or **Vertical bar**. **Always blink** is off by default. |
 | Copy or paste by right-clicking | In **Settings → Terminal**, enable **Right-click to copy or paste**. Right-click copies selected text or pastes when nothing is selected. **Shift+right-click** opens the menu. |
 | Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |
+| Edit a picture | Click the pencil below a PNG, JPEG, WebP or BMP picture in Editor to [crop, rotate, resize or draw on it](docs/guide/workspace.md#edit-a-picture). |
 
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
@@ -117,7 +120,7 @@ Drag the scrollbar at the right edge to move through long output. Hide it in **S
 
 Open an [SSHFS or SFTP mount](docs/guide/remote.md#open-a-mounted-remote-folder) from the location menu in Files. **Ctrl+Alt+F** searches the selected tree. To edit repeated text in a file, use [**Ctrl+D** or **Alt+click**](docs/guide/editing.md#multiple-selections-in-the-file-editor).
 
-Select an entry in **Files** to see its permissions and, for files, its size. Right-click a file or folder and choose **Rename…** to change its name. In **Fixed folder** mode, right-click a folder and choose **Set as root folder** to browse it without changing the shell directory. Right-click blank space in the tree to create or paste entries in its root. In PDF previews, click the page number to jump to a page. In **Files**, drag an entry onto a highlighted folder to move it. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. Click once to preview a file. Double-click or edit it to keep its tab open. Each document keeps its own selection and undo history. Press **Ctrl+F4** to close the current document and **Ctrl+Shift+F4** to reopen the last closed file. Click an arrow beside a line number to [fold an indented block](docs/guide/editing.md#fold-code-in-the-file-editor). UTF-8 files over 64 MiB open in [editable pages](docs/guide/large-files.md). Press **Alt+End** to load the last page and **Ctrl+End** to move to the end of the current text. In **Text**, double-click a word or click a line number to select a whole line. Press **Ctrl+/** to toggle comments on the current line or selected lines in supported languages. Right-click and choose **Copy path & line #** to copy a reference such as `/project/main.rs#L2-L18`. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits. If you close an edited file or the window, choose **Save**, **Don’t save** or **Cancel**.
+Select an entry in **Files** to see its permissions and, for files, its size. The view button above the address switches between [icons, a list and details](docs/guide/workspace.md#icons-list-and-details) with sortable columns. Right-click a file or folder and choose **Rename…** to change its name. In **Fixed folder** mode, right-click a folder and choose **Set as root folder** to browse it without changing the shell directory. Right-click blank space in the tree to create or paste entries in its root. In PDF previews, click the page number to jump to a page. In **Files**, drag an entry onto a highlighted folder to move it. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. Click once to preview a file. Double-click or edit it to keep its tab open. Each document keeps its own selection and undo history. Press **Ctrl+F4** to close the current document and **Ctrl+Shift+F4** to reopen the last closed file. Click an arrow beside a line number to [fold an indented block](docs/guide/editing.md#fold-code-in-the-file-editor). UTF-8 files over 64 MiB open in [editable pages](docs/guide/large-files.md). Press **Alt+End** to load the last page and **Ctrl+End** to move to the end of the current text. In **Text**, double-click a word or click a line number to select a whole line. Press **Ctrl+/** to toggle comments on the current line or selected lines in supported languages. Right-click and choose **Copy path & line #** to copy a reference such as `/project/main.rs#L2-L18`. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits. If you close an edited file or the window, choose **Save**, **Don’t save** or **Cancel**.
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
@@ -126,7 +129,7 @@ In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
 
-The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
+The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. OSC 7577 lets an agent report [how to resume it](docs/agents.md#programs-that-report-how-to-resume-them). OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
 
 ## Control a local window
 
@@ -156,6 +159,8 @@ In a local tab, hover over **+** or use a shortcut to open Chat in the terminal�
 
 The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. The launcher shows only installed agents, including the other [ACP agents](docs/acp-agents.md) in the rows below. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
+[Sessions](docs/guide/workspace.md#sessions-and-inbox) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
+
 In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 
 When the CLI needs input, use [**Original prompt**](docs/agents.md#use-the-original-prompt-inside-chat) inside Claude Code or Codex Chat. Choose **Show composer** to return to your draft. Press **F6** for the full terminal at any time.
@@ -177,8 +182,10 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 - **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or use the copy icon for code, URLs and paths. [Click links](docs/agents.md#open-links-and-files) to open the browser or reveal local files in Files and Editor. Tables wider than eight columns or containing images or HTML keep their text layout.
 - Claude Code and Codex Chat show [what the agent is doing](docs/agents.md#follow-what-the-agent-is-doing) in one line, then what it did, such as *Ran 3 commands, read 2 files*. Click the line to list the calls.
+- After a restart of the service or computer, Claude Code, Codex and supported ACP agents [continue their conversations](docs/agents.md#continuing-after-a-restart) when you open their tabs.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
+- Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-claude-code-and-codex-messages) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
 
 For the original CLI without managed observers, use `./gladterm open -- codex` or `./gladterm open -- claude`. You can start other installed programs the same way, such as `./gladterm open -- vim`. Applications keep their own sign-in and permission flows.
 
@@ -218,7 +225,7 @@ In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set
 
 Choose **Show sessions** in a close prompt to cancel closing and inspect the list. The last local window also lists running sessions without tabs. Clear **Also end sessions without tabs** to keep those sessions running when you end the others.
 
-To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
+To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. After a restart, Claude Code, Codex and supported ACP agents [continue their conversations](docs/agents.md#continuing-after-a-restart) when you show their tabs. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 
@@ -264,7 +271,7 @@ Leave the service running and use `./gladterm` in another terminal. The GPUI gri
 ### Trust and lifetime
 
 - Anyone with access to the Unix socket can launch programs as you. Keep it private and off the network. For a separate instance, use `./gladterm --socket /absolute/path/control serve` in a directory you own with mode `0700`. Use the same socket for clients. [SSH access and recovery](docs/remote.md) were tested over isolated loopback connections.
-- Pressing **Ctrl+C** in a foreground service ends all its sessions. A crash, logout or reboot can also end them. A restart can clear a stale default socket that refuses connections. It cannot recover lost sessions.
+- Pressing **Ctrl+C** in a foreground service ends all its sessions. A crash, logout or reboot can also end them. A restart can clear a stale default socket that refuses connections. It cannot recover lost sessions, but supported agents can [continue their conversations](docs/agents.md#continuing-after-a-restart).
 - Install only trusted [plugins](docs/worker.md). Keep sign-in and sensitive confirmations in Terminal. Check the draft before sending. Switching views keeps the draft in the tab.
 
 ## Development and research

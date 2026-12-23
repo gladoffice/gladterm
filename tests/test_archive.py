@@ -1,5 +1,6 @@
 """Refuse unintended material before a Linux archive is shared."""
 
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -8,6 +9,36 @@ from io import BytesIO
 from pathlib import Path
 
 from scripts.check_archive import ROOT, check
+
+
+class SourceInstall(unittest.TestCase):
+    def test_install_and_update_from_a_checkout(self):
+        # Two notices with one name stop the installer or hide the license.
+        with tempfile.TemporaryDirectory() as temp:
+            root, home = Path(temp) / "source", Path(temp) / "home"
+            home.mkdir()
+            (root / "scripts").mkdir(parents=True)
+            script = shutil.copy(ROOT / "scripts/install.sh", root / "scripts")
+            files = ("LICENSE", "NOTICE.md", "Cargo.toml")
+            for name in (*files, "assets", "licenses", "shell", "ui", "vendor"):
+                (root / name).symlink_to(ROOT / name)
+            payload = subprocess.check_output([script, "--payload"], text=True)
+            for name in payload.splitlines():
+                if "target/release/" in name:
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).touch()
+            env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+            installed = home / ".local/lib/gladterm"
+            for _ in range(2):
+                subprocess.run([script], env=env, check=True, stdout=subprocess.DEVNULL)
+                self.assertEqual(
+                    (installed / "LICENSE").read_bytes(),
+                    (ROOT / "LICENSE").read_bytes(),
+                )
+            subprocess.run(
+                [script, "--uninstall"], env=env, check=True, stdout=subprocess.DEVNULL
+            )
+            self.assertFalse(installed.exists())
 
 
 class PreviewArchive(unittest.TestCase):

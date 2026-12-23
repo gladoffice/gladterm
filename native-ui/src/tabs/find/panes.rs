@@ -104,7 +104,7 @@ impl Find {
         self.titles = self.matching_panes();
         // A late list reply must not steal an output match the user chose.
         if self.navigated {
-            self.selected = if let Some(key) = selected {
+            let at = if let Some(key) = selected {
                 self.titles
                     .iter()
                     .position(|&k| k == key)
@@ -112,8 +112,14 @@ impl Find {
             } else {
                 self.selected - old_len + self.titles.len()
             };
-            self.scroll
-                .scroll_to_item(self.selected, ScrollStrategy::Center);
+            // A title can change many times a second. Leave the list alone
+            // unless the chosen row moved.
+            if at != self.selected {
+                self.selected = at;
+                self.scroll.scroll_to_item(at, ScrollStrategy::Center);
+            }
+            // The only row can go away with its pane.
+            self.navigated = self.len() > 0;
         }
     }
 
@@ -173,6 +179,7 @@ impl Find {
             .on_click(cx.listener(move |search, _, _, cx| {
                 if let Section::Find(f) = &mut search.section {
                     f.selected = index;
+                    f.occurrence = 0;
                     f.navigated = true;
                 }
                 search.jump(cx);

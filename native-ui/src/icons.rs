@@ -7,11 +7,16 @@ use gpui::{Div, div, prelude::*, px, rgb};
 #[macro_export]
 macro_rules! icon {
     ("circle-fill", $size:expr) => {
+        $crate::icon!(own "circle-fill", $size)
+    };
+    (own $name:literal, $size:expr) => {
         $crate::icons::symbol(
-            "circle-fill",
+            $name,
             include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../assets/circle-fill.svg"
+                "/../assets/",
+                $name,
+                ".svg"
             )),
             $size,
         )
@@ -142,7 +147,7 @@ mod brands {
             }};
         }
         Some(match program {
-            "amp-acp" => icon!("amp-acp"),
+            "amp-acp" | "amp" => icon!("amp-acp"),
             "agy" => icon!("antigravity-acp"),
             "auggie" => icon!("auggie"),
             "autohand" => icon!("autohand"),
@@ -168,17 +173,20 @@ mod brands {
             "goose" => icon!("goose"),
             "grok" => icon!("grok-build"),
             "harn" => icon!("harn"),
+            "hermes" => icon!("hermes"),
             "junie" => icon!("junie"),
             "kilo" => icon!("kilo"),
             "kimchi" => icon!("kimchi"),
             "kimi" => icon!("kimi-code"),
             "kiro-cli" => icon!("kiro"),
+            "letta" => icon!("letta"),
+            "maki" => icon!("maki"),
             "code-acp" => icon!("minimax-code"),
             "minion-code" => icon!("minion-code"),
             "vibe-acp" => icon!("mistral-vibe"),
             "muse" => icon!("muse-code"),
             "nova" => icon!("nova"),
-            "pi-acp" => icon!("pi-acp"),
+            "pi" | "pi-acp" => icon!("pi-acp"),
             "pool-linux-amd64" => icon!("poolside"),
             "qodercli" => icon!("qoder"),
             "qwen" => icon!("qwen-code"),

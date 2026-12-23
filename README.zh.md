@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x64 / ARM64·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64，macOS预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -19,6 +19,8 @@ curl -fsSL https://gladterm.com/install.sh | sh
 ```
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
+
+**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
@@ -42,7 +44,7 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**文件**、**会话**和**Git**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
-要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily`。它有独立的程序、设置、插件、窗口布局和会话。跟着[Daily自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
+要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**。它有独立的命令、程序、设置、插件、窗口布局和会话。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
 
@@ -64,7 +66,7 @@ cargo build --release --locked
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或搜索标签页标题、窗格和终端输出。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
-| Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
+| Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。没有打开文件时，编辑器会显示一份可直接输入的空文档。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
@@ -96,6 +98,7 @@ cargo build --release --locked
 | 更改终端光标 | 在**设置→终端**中选择**实心方块**（默认）、**空心方块**或**竖线**。**总是闪烁**默认关闭。 |
 | 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
+| 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
 
 在**设置→语言**（**Ctrl+2**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
@@ -117,7 +120,7 @@ cargo build --release --locked
 
 可在文件的位置菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
+在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
@@ -126,7 +129,7 @@ cargo build --release --locked
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
-默认终端支持Kitty直接传输的静态RGB、RGBA和PNG图片以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
+默认终端支持Kitty直接传输的静态RGB、RGBA和PNG图片以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
 
 ## 控制本地窗口
 
@@ -156,6 +159,8 @@ cargo build --release --locked
 
 启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode。其他[ACP智能体](docs/acp-agents.md)排在下方。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
+[会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
+
 在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
 Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。
@@ -176,9 +181,11 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - **在对话中查找**（**Ctrl+Shift+F**）可搜索当前对话中[你的消息和回复](docs/agents.md#long-conversations-and-search)。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
-- Claude Code和Codex的Chat用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- Claude Code和Codex的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- 服务或电脑重启后，打开Claude Code、Codex和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
+- 按**Ctrl+Alt+A**查找[已保存的对话](docs/agents.md#search-saved-claude-code-and-codex-messages)，按**Enter**从该消息处打开整个会话。复制多条消息中的文字时，会标明每条的发言者。
 
 用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 
@@ -218,7 +225,7 @@ print("Starting " .. argv[1])
 
 在关闭提示里点**显示会话**可以取消关闭并查看列表。关闭最后一个本地窗口时，还会列出没有标签页的运行中会话。取消勾选**同时结束没有标签页的会话**，就能只结束窗口中的会话。
 
-要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+要继续上次的工作，请保留标签页，关闭整个窗口时选择**保持运行**。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。服务或电脑重启后，Claude Code、Codex和受支持的ACP智能体会在显示其标签页时[继续原来的对话](docs/agents.md#continuing-after-a-restart)。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
 
 在脚本中可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 
@@ -264,7 +271,7 @@ cargo build --release --locked --features ghostty
 ### 权限与生命周期
 
 - **服务权限**　能访问Unix套接字的人能以你的身份启动任意程序。请将套接字放在私有目录中，切勿暴露到网络。另开实例时，用`./gladterm --socket /absolute/path/control serve`，目录须归当前用户且权限为`0700`。客户端指定同一个套接字。[SSH连接与断线恢复](docs/remote.md)已在隔离的环回连接上测试。
-- **会话保留范围**　在前台运行服务时按**Ctrl+C**会结束它的所有会话。服务崩溃、退出登录或系统重启也可能结束会话。重启服务可以清理默认私有目录中拒绝连接的旧套接字，无法恢复已丢失的会话。
+- **会话保留范围**　在前台运行服务时按**Ctrl+C**会结束它的所有会话。服务崩溃、退出登录或系统重启也可能结束会话。重启服务可以清理默认私有目录中拒绝连接的旧套接字，无法恢复已丢失的会话，但受支持的智能体可以[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 仅安装可信的[插件](docs/worker.md)。登录和敏感确认请在终端中完成。发送前检查草稿，切换视图时草稿保留在原标签页。
 
 ## 开发与研究

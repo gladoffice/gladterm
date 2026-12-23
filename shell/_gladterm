@@ -3,7 +3,7 @@
 local state line
 local -A opt_args
 local -a launcher view launch modes
-launcher=(serve mobile list open attach close run claude codex)
+launcher=(serve mobile list open attach close explain wait run claude codex)
 launch=('--workspace:workspace name:' '--detach')
 modes=('(--acp)--native')
 if [[ $words[2] == --socket ]]; then
@@ -25,6 +25,11 @@ case $words[1] in
   serve) _arguments '--engine:engine:(alacritty ghostty)' ;;
   mobile) _arguments '--control' ;;
   list) _arguments '(-)'{--details,--json} ;;
+  explain) _arguments '--screen' '1:session ID:' ;;
+  wait)
+    _arguments '*--until:status:_values -s , status approval ready working failed exited' \
+      '--timeout:seconds:' '1:session ID:'
+    ;;
   actions) _arguments '(-)'{--json,--markdown,--help} ;;
   open) _arguments -S -A '-*' $launch $view '--help' ;;
   attach) _arguments $view '--watch' '--help' '1:session ID:' ;;

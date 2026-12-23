@@ -81,14 +81,19 @@ impl Tabs {
                     }
                 }
                 for &key in &ended {
-                    let page = tabs.pages[tabs.index(key)].1.read(cx);
+                    let client = tabs.pages[tabs.index(key)].1.clone();
+                    client.update(cx, |page, _| page.agent.forget());
+                    let page = client.read(cx);
                     tabs.forget_draft(&page.view.instance, page.view.id);
                 }
-                if !failed.is_empty() {
+                // The search window must finish its replacement and show the result.
+                let blocked = window && tabs.search_saving(cx);
+                if blocked || !failed.is_empty() {
                     if !ended.is_empty() {
                         tabs.remove_pages(&ended, w, cx);
                     }
-                    tabs.finish_pending(Some(Panel::ViewError(failed.join("\n"))), w, cx);
+                    let error = (!failed.is_empty()).then(|| Panel::ViewError(failed.join("\n")));
+                    tabs.finish_pending(error, w, cx);
                 } else if window {
                     // Preserve the saved split tree until the normal restoration pass
                     // prunes sessions that were explicitly ended.

@@ -1,8 +1,8 @@
 //! Child ownership and process details from procfs.
 use std::{
     fs, io,
-    os::unix::process::CommandExt,
-    path::PathBuf,
+    os::unix::{fs::MetadataExt, process::CommandExt},
+    path::{Path, PathBuf},
     process::{self, Command},
 };
 
@@ -76,4 +76,89 @@ pub fn started_at(pid: u32, recorded: &str) -> bool {
         Some(stat.rsplit_once(')')?.1.split_whitespace().nth(19)? == recorded)
     };
     start().unwrap_or(false)
+}
+
+/// The running programs, for a search that must not miss one. Tests use a
+/// folder of their own.
+pub struct Processes(PathBuf);
+
+impl Processes {
+    pub fn new() -> Self {
+        Self("/proc".into())
+    }
+
+    #[cfg(test)]
+    pub fn in_folder(proc: &Path) -> Self {
+        Self(proc.into())
+    }
+
+    fn file(&self, pid: u32, name: &str) -> PathBuf {
+        self.0.join(pid.to_string()).join(name)
+    }
+
+    /// Those that can be listed, and whether that is all.
+    pub fn list(&self) -> io::Result<(Vec<u32>, bool)> {
+        let mut complete = true;
+        let mut processes = Vec::new();
+        for entry in fs::read_dir(&self.0)? {
+            match entry {
+                Ok(entry) => {
+                    let name = entry.file_name();
+                    processes.extend(name.to_str().and_then(|name| name.parse::<u32>().ok()));
+                }
+                Err(_) => complete = false,
+            }
+        }
+        Ok((processes, complete))
+    }
+
+    /// Whether the process belongs to this user.
+    pub fn own(&self, pid: u32) -> bool {
+        let own = rustix::process::geteuid().as_raw();
+        fs::metadata(self.file(pid, "")).is_ok_and(|meta| meta.uid() == own)
+    }
+
+    pub fn exists(&self, pid: u32) -> bool {
+        self.file(pid, "").exists()
+    }
+
+    pub fn name(&self, pid: u32) -> io::Result<String> {
+        let name = fs::read_to_string(self.file(pid, "comm"))?;
+        Ok(name.trim_end().to_owned())
+    }
+
+    /// Claude Code sets this name itself, also behind an interpreter.
+    pub fn is_claude(&self, pid: u32) -> io::Result<bool> {
+        Ok(self.name(pid)? == "claude")
+    }
+
+    /// Each argument with a zero byte. Nothing if the process has ended and
+    /// waits for its parent, or belongs to the kernel.
+    pub fn command(&self, pid: u32) -> io::Result<Vec<u8>> {
+        fs::read(self.file(pid, "cmdline"))
+    }
+
+    pub fn environment(&self, pid: u32) -> io::Result<Vec<u8>> {
+        fs::read(self.file(pid, "environ"))
+    }
+
+    pub fn folder(&self, pid: u32) -> io::Result<PathBuf> {
+        fs::read_link(self.file(pid, "cwd"))
+    }
+
+    pub fn parent(&self, pid: u32) -> io::Result<u32> {
+        fs::read_to_string(self.file(pid, "stat"))?
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok())
+            .ok_or(io::ErrorKind::InvalidData.into())
+    }
+
+    /// The paths of its open files. Some open and close during the search.
+    pub fn files(&self, pid: u32) -> io::Result<Vec<PathBuf>> {
+        let mut files = Vec::new();
+        for file in fs::read_dir(self.file(pid, "fd"))? {
+            files.extend(fs::read_link(file?.path()));
+        }
+        Ok(files)
+    }
 }

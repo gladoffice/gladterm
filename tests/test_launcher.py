@@ -316,6 +316,14 @@ class LauncherTests(unittest.TestCase):
         version = re.escape(package["version"])
         self.assertRegex(result.stdout, rf"\AGladTerm {version}( \([0-9a-f]+\))?\n\Z")
 
+    def test_a_program_that_ends_at_once_keeps_its_output(self):
+        with closing(Connection(str(self.socket))) as control:
+            for i in range(40):
+                text = f"short {i} \u4f60\u597d"
+                sid = self.cli("open", "--detach", "--", "/bin/echo", text).stdout.strip()
+                self.wait_for_screen(control, sid, text)
+                self.cli("close", sid)
+
     def test_project_paths_are_local_to_each_invocation(self):
         project = self.home / "另一个项目 $HOME"
         project.mkdir()
@@ -417,7 +425,10 @@ class LauncherTests(unittest.TestCase):
                 last = visible(frame)
                 if text in last:
                     return
-        self.fail(f"Missing terminal output {text!r} in {last!r}")
+        # An ended program without output differs from one that never started.
+        sessions = control.call("list")["sessions"]
+        state = next((s for s in sessions if s["id"] == int(sid)), None)
+        self.fail(f"Missing terminal output {text!r} in {last!r}, session {state}")
 
     def test_private_log_cleanup_and_project_error(self):
         private = self.socket.parent

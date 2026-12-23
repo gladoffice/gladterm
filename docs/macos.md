@@ -73,17 +73,19 @@ Command belongs to GladTerm and Control to the program in the terminal. Option t
 | Select the next, all occurrences | Cmd+D, Cmd+Shift+L |
 | Add a cursor | Option+click |
 | **Files** | |
+| Show or hide names with a dot | Cmd+Shift+. |
+| Duplicate, properties | Cmd+D, Option+Enter |
 | Move to the Trash | Cmd+Backspace or Delete |
-| Back, forward, parent folder in the address | Cmd+[, Cmd+], Cmd+Up |
+| Back, forward, parent folder | Cmd+[, Cmd+], Cmd+Up |
 | Copy path, relative path, name | Cmd+Shift+C, Cmd+Option+Shift+C, Cmd+Option+C |
 | **Panels, search and Settings** | |
 | An option of the view | Cmd+Option and the letter or digit. The other guides name Alt |
-| Hidden files, related conversations | Cmd+Option+Y |
+| Hidden files in a search, related conversations | Cmd+Option+Y |
 | Delete an index | Cmd+Option+Backspace |
 | Menu of Files or Editor | Cmd+Option+O |
 | Settings page | Cmd+digit |
 
-**Move to…** in Files has no key here, because Cmd+M minimizes the window. The view with the keyboard focus decides, so Cmd+D selects the next occurrence in Editor.
+**Move to…** in Files has no key here, because Cmd+M minimizes the window. The view with the keyboard focus decides, so Cmd+D selects the next occurrence in Editor and duplicates in Files. Cmd+N is a new file in Files and has no other use yet.
 
 In text fields and Editor:
 
@@ -97,7 +99,7 @@ In text fields and Editor:
 
 Add Shift to select while moving. In the terminal, Option+Left and Option+Right send Esc b and Esc f, Cmd+Left and Cmd+Right send Ctrl+A and Ctrl+E, and Cmd+Backspace sends Ctrl+U. A program that turns on the Kitty keyboard protocol gets Option with an arrow as such and none of the Command keys.
 
-With the mouse, Cmd+click opens a link or adds to a selection, Shift+click extends it, and Cmd with the wheel zooms a picture. Ctrl+click is a right click. Shift+drag selects text while a program uses the mouse.
+With the mouse, Cmd+click opens a link or adds to a selection, Shift+click extends it, and Cmd with the wheel zooms pictures and the icons of Files. Ctrl+click is a right click. Shift+drag selects text while a program uses the mouse.
 
 - Option acts as Alt in the terminal with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`.
 - With the US layout Option+E, I, N, U and the backquote key start an accent.

@@ -1,6 +1,9 @@
 //! File system calls and desktop handlers on macOS.
 use super::{DirectoryInfo, run};
-use objc2_foundation::{NSFileManager, NSString, NSURL};
+use objc2_foundation::{
+    NSArray, NSData, NSFileManager, NSPropertyListMutabilityOptions, NSPropertyListSerialization,
+    NSString, NSURL,
+};
 use rustix::fs::{Mode, OFlags, getpath, openat};
 use std::{
     collections::BTreeMap,
@@ -213,6 +216,57 @@ pub struct Mounted {
     pub path: PathBuf,
     /// Finder shows it and it is not a network volume.
     pub local: bool,
+    pub network: bool,
+}
+
+/// Every mount and whether it can wait for a network or a program.
+pub fn mount_points() -> Vec<(PathBuf, bool)> {
+    let mounts = mounts().unwrap_or_default().into_iter();
+    mounts
+        .map(|mount| {
+            let program = mount.kind.contains("fuse") || mount.kind == "autofs";
+            (mount.path, mount.network || program)
+        })
+        .collect()
+}
+
+/// Whether iCloud or another provider has the contents and would fetch them.
+pub fn downloads(path: &Path) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const SF_DATALESS: u32 = 0x4000_0000;
+    path.metadata()
+        .is_ok_and(|info| info.st_flags() & SF_DATALESS != 0)
+}
+
+/// The tags of a file and the address it came from, as Finder shows them.
+pub fn labels(path: &Path) -> (Vec<String>, Option<String>) {
+    let list = |name| property_list(&super::attribute(path, name)?);
+    let tags = list(c"com.apple.metadata:_kMDItemUserTags").unwrap_or_default();
+    let sources = list(c"com.apple.metadata:kMDItemWhereFroms").unwrap_or_default();
+    // A line break and the number of a color can follow the name.
+    let name = |tag: String| tag.split('\n').next().unwrap_or_default().to_owned();
+    (
+        tags.into_iter().map(name).collect(),
+        sources.into_iter().next(),
+    )
+}
+
+/// The texts of a list. Other values are left out.
+fn property_list(bytes: &[u8]) -> Option<Vec<String>> {
+    // SAFETY: a null format is allowed.
+    let list = unsafe {
+        NSPropertyListSerialization::propertyListWithData_options_format_error(
+            &NSData::with_bytes(bytes),
+            NSPropertyListMutabilityOptions::empty(),
+            std::ptr::null_mut(),
+        )
+    };
+    let list = list.ok()?.downcast::<NSArray>().ok()?;
+    let texts = list.iter().filter_map(|text| {
+        let text = text.downcast::<NSString>().ok()?;
+        Some(text.to_string())
+    });
+    Some(texts.collect())
 }
 
 /// Every mounted file system, without waiting for a network server.
@@ -249,6 +303,7 @@ pub fn mounts() -> io::Result<Vec<Mounted>> {
             path: OsStr::from_bytes(&text(&entry.f_mntonname)).into(),
             local: entry.f_flags & libc::MNT_LOCAL as u32 != 0
                 && entry.f_flags & libc::MNT_DONTBROWSE as u32 == 0,
+            network: entry.f_flags & libc::MNT_LOCAL as u32 == 0,
         })
         .collect())
 }
@@ -307,8 +362,39 @@ mod tests {
     }
 
     #[test]
+    fn tags_and_the_download_address_come_from_property_lists() -> io::Result<()> {
+        let file = tempfile::NamedTempFile::new()?;
+        let set = |name: &str, texts: &[&str]| {
+            let texts: String = texts
+                .iter()
+                .map(|t| format!("<string>{t}</string>"))
+                .collect();
+            let status = Command::new("/usr/bin/xattr")
+                .args(["-w", name])
+                .arg(format!(
+                    "<plist version=\"1.0\"><array>{texts}</array></plist>"
+                ))
+                .arg(file.path())
+                .status()?;
+            assert!(status.success());
+            io::Result::Ok(())
+        };
+        assert_eq!(labels(file.path()), (vec![], None));
+        set(
+            "com.apple.metadata:_kMDItemUserTags",
+            &["work", "blue sky\n4"],
+        )?;
+        let address = "https://example.com/file.zip";
+        set("com.apple.metadata:kMDItemWhereFroms", &[address, "page"])?;
+        let tags = vec!["work".to_owned(), "blue sky".to_owned()];
+        assert_eq!(labels(file.path()), (tags, Some(address.to_owned())));
+        Ok(())
+    }
+
+    #[test]
     fn the_system_volume_is_mounted() -> io::Result<()> {
         assert!(mounts()?.iter().any(|m| m.path == Path::new("/")));
+        assert!(!super::super::slow(&std::env::current_exe()?));
         Ok(())
     }
 }

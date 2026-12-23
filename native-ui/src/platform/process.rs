@@ -19,8 +19,17 @@ use std::{
     },
 };
 
+pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 pub use system::{STDIN, working_directory};
-pub(super) use system::{kill_with_parent, limit_memory, started_at};
+
+/// Return freed memory to the system. Each thread keeps its largest buffers.
+pub fn trim_heap() {
+    // SAFETY: glibc owns the heap and accepts any padding.
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
 
 pub const NULL_DEVICE: &str = "/dev/null";
 

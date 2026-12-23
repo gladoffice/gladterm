@@ -70,15 +70,25 @@ impl Views {
         // popup can leave both for a moment.
         let delay = Duration::from_millis(if over { 180 } else { 250 });
         self.dropdown.transition = Some(cx.spawn_in(w, async move |this, cx| {
-            async_io::Timer::after(delay).await;
-            let _ = this.update_in(cx, |v, w, cx| {
-                if !over {
-                    v.menu = None;
-                } else if v.menu.is_none() && w.is_window_hovered() && !cx.has_active_drag() {
-                    v.open_dropdown(Place::Hover);
+            loop {
+                async_io::Timer::after(delay).await;
+                let wait = this.update_in(cx, |v, w, cx| {
+                    let at = w.mouse_position();
+                    if !over && v.menu.as_ref().is_some_and(|m| m.actions.in_submenu(at)) {
+                        return true;
+                    }
+                    if !over {
+                        v.menu = None;
+                    } else if v.menu.is_none() && w.is_window_hovered() && !cx.has_active_drag() {
+                        v.open_dropdown(Place::Hover);
+                    }
+                    cx.notify();
+                    false
+                });
+                if !wait.unwrap_or(false) {
+                    return;
                 }
-                cx.notify();
-            });
+            }
         }));
     }
 
@@ -107,6 +117,9 @@ impl Views {
         let mut actions = Actions::new(Default::default(), vec![]);
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
+        }
+        if self.kind == Kind::Files {
+            self.look_rows(&mut actions);
         }
         self.dropdown.over_popup = false;
         self.menu = Some(Menu {
@@ -185,9 +198,10 @@ impl Views {
                 v.dropdown.over_popup = *over;
                 v.hover_dropdown(w, cx);
             }))
-            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+            .on_mouse_down_out(cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
                 // The button closes its own menu on click.
-                if !v.dropdown.over_button {
+                let inside = |menu: &Menu| menu.actions.in_submenu(e.position);
+                if !v.dropdown.over_button && !v.menu.as_ref().is_some_and(inside) {
                     v.menu_command(None, w, cx);
                 }
             }));

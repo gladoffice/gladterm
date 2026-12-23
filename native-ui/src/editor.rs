@@ -402,6 +402,9 @@ impl Draft {
     }
 
     pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(text) = self.admit(None, text) else {
+            return;
+        };
         self.buffer.replace(None, text);
         self.changed(cx);
     }
@@ -744,7 +747,10 @@ impl EntityInputHandler for Draft {
             return;
         }
         let bytes = range.map(|r| self.buffer.text.bytes_for_utf16(r));
-        self.buffer.input(bytes, text);
+        match self.admit(bytes.as_ref(), text) {
+            Some(text) => self.buffer.input(bytes, text),
+            None => self.buffer.cancel_composition(),
+        }
         window.notify_text_input_changed(&self.focus);
         self.changed(cx);
     }

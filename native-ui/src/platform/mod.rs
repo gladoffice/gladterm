@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 pub mod archive;
+pub mod conversation;
 #[cfg_attr(target_os = "macos", path = "disks/macos.rs")]
 pub mod disks;
 pub mod files;

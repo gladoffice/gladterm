@@ -3,7 +3,7 @@ use super::{
     Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
     search_window::Request,
 };
-use crate::views::Kind;
+use crate::views::{Kind, Mode as LookMode};
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
 
@@ -150,18 +150,19 @@ impl Tabs {
         {
             return false;
         }
-        // Keep the editor's own keys even when it occupies a split.
+        // Editor and Files keep their own keys even when they occupy a split.
         let redo = k.key == "z" && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift();
-        let occurrence =
+        let own_d =
             cfg!(target_os = "macos") && k.key == "d" && k.modifiers == Modifiers::command();
-        if (redo || occurrence)
-            && matches!(
-                self.groups
-                    .get(self.group)
-                    .and_then(|g| self.tools.get(&g.selected)),
-                Some(Item::Builtin(Kind::Editor, _))
-            )
-        {
+        let shown = self
+            .groups
+            .get(self.group)
+            .and_then(|g| self.tools.get(&g.selected));
+        if match shown {
+            Some(Item::Builtin(Kind::Editor, _)) => redo || own_d,
+            Some(Item::Builtin(Kind::Files, _)) => own_d,
+            _ => false,
+        } {
             return false;
         }
         if self.command_unavailable(cmd, cx).is_some() {
@@ -211,9 +212,11 @@ impl Tabs {
         }
         match cmd {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
-            | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize
-            | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
-            | PickColor | CheckUpdates => return None,
+            | FilesIcons | FilesList | FilesDetails | FilesHidden | Editor | Git | Palette
+            | Keys | Help | Settings | Minimize | Maximize | Fullscreen | Tools
+            | ScreenshotArea | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates => {
+                return None;
+            }
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -394,6 +397,16 @@ impl Tabs {
                 self.connect(None, Placement::chat(cmd).unwrap(), w, cx);
             }
             Reconnect => self.reconnect(w, cx),
+            FilesIcons | FilesList | FilesDetails | FilesHidden => {
+                self.open_tool(self.builtin(Kind::Files), w, cx);
+                let files = self.ensure_views(Kind::Files, w, cx);
+                files.update(cx, |v, cx| match cmd {
+                    FilesIcons => v.set_mode(LookMode::Icons, cx),
+                    FilesList => v.set_mode(LookMode::List, cx),
+                    FilesDetails => v.set_mode(LookMode::Details, cx),
+                    _ => v.toggle_hidden(cx),
+                });
+            }
             Files | Editor | Git => {
                 let kind = match cmd {
                     Files => Kind::Files,

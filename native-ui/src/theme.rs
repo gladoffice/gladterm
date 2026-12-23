@@ -6,6 +6,7 @@ pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
+use gladterm_control::permission::{Policy, Rule, Saved};
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf};
@@ -243,6 +244,12 @@ pub struct Preferences {
     pub wheel_lines: u8,
     pub screenshot_folder: String,
     pub check_updates: bool,
+    // The service reads these too, see `gladterm_control::permission::Policy`.
+    pub agent_layout: Rule,
+    pub agent_read: Rule,
+    pub agent_input: Rule,
+    pub agent_manage: Rule,
+    pub agent_permissions: Vec<Saved>,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
@@ -264,6 +271,7 @@ pub const DEFAULT_FONT_SIZE: u8 = 14;
 
 impl Default for Preferences {
     fn default() -> Self {
+        let policy = Policy::default();
         Self {
             language: Language::default(),
             cjk: Default::default(),
@@ -322,6 +330,11 @@ impl Default for Preferences {
             wheel_lines: 3,
             screenshot_folder: String::new(),
             check_updates: true,
+            agent_layout: policy.layout,
+            agent_read: policy.read,
+            agent_input: policy.input,
+            agent_manage: policy.manage,
+            agent_permissions: policy.saved,
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,

@@ -11,7 +11,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) · [Agent status](../agents.md#status-of-agents-without-events) · [Continue agents after a restart](../agents.md#continuing-after-a-restart) |
 | Change colors, fonts, shortcuts or startup | [Customize GladTerm](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
-| Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
+| Control windows, terminals and agents from a shell, a script or an agent | [Command line and Lua](../cli.md) · [All commands](../commands.md) · [Permissions of agents](../cli.md#permissions-of-agents) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
 | Connect over SSH or check a task from a phone | [Desktop and mobile access](remote.md) |
 | Resolve an error | [Troubleshooting](troubleshooting.md) |
 

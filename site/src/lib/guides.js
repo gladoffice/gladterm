@@ -145,7 +145,7 @@ export const sections = [
       [
         'cli',
         'CLI and Lua',
-        'Use the GladTerm CLI and Lua API to select a window, split panes, run trusted scripts and manage sessions on the host.',
+        'Control windows, terminals, files and agents from a shell, a script or an AI agent. Set what agents may do and run trusted Lua scripts.',
       ],
       [
         'automation',

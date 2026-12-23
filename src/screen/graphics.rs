@@ -6,7 +6,7 @@ pub(super) mod cells;
 
 use super::{Alacritty, Column, Dimensions, Glyph, Handler, Line, M, Size};
 use crate::{
-    sixel::{self, MAX_PIXELS, MAX_SIDE},
+    sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{Placement, SIXEL, Terminal, View},
 };
 use animation::Motion;
@@ -36,6 +36,10 @@ pub(super) struct Graphics {
     beside: bool,
     /// The screen that was last searched for SIXEL pictures.
     swept: u64,
+    /// This output already caused a search to make room.
+    searched: bool,
+    #[cfg(test)]
+    searches: usize,
 }
 
 struct Picture {
@@ -137,6 +141,10 @@ impl Picture {
     fn bytes(&self) -> usize {
         let steps = self.motion.iter().flat_map(|m| &m.steps);
         self.data.len() + steps.map(|(_, data)| data.len()).sum::<usize>()
+    }
+
+    fn work(&self) -> usize {
+        self.motion.as_ref().map_or(0, |m| m.work)
     }
 
     fn cells(&self) -> (usize, usize) {
@@ -284,10 +292,6 @@ impl Graphics {
             p.view.y + p.view.rows as i32 > -(history as i32)
         });
         self.collect();
-    }
-
-    fn placed(&self, key: u64) -> bool {
-        self.shown.iter().any(|p| p.view.key == key) || self.patterns.iter().any(|p| p.key == key)
     }
 
     fn collect(&mut self) {
@@ -563,23 +567,23 @@ impl Graphics {
                 .map(|p| p.width as usize * p.height as usize * p.frames())
                 .sum::<usize>()
                 > MAX_PIXELS
+            || self.files.iter().map(Picture::work).sum::<usize>() > WORK
     }
 
-    /// Make room for a picture that fits by itself. Those that nothing shows go
-    /// first, then the oldest.
+    /// Make room for a picture that fits by itself. The oldest go first. A
+    /// program can send pictures now and show them later.
     fn fit(&mut self, key: u64) {
         while self.full() {
-            let idle = |f: &Picture| f.key != key && f.format != SIXEL && !self.placed(f.key);
-            let oldest = self
-                .files
-                .iter()
-                .position(idle)
-                .or_else(|| self.files.iter().position(|f| f.key != key));
-            let Some(oldest) = oldest else {
+            let Some(oldest) = self.files.iter().map(|f| f.key).find(|k| *k != key) else {
                 return;
             };
-            self.forget(self.files[oldest].key);
+            self.forget(oldest);
         }
+    }
+
+    /// New output may search the history once more to make room.
+    pub(super) fn begin(&mut self) {
+        self.searched = false;
     }
 }
 
@@ -589,6 +593,10 @@ impl Alacritty {
     pub(super) fn sweep(&mut self) -> bool {
         if !self.graphics.has_sixel() {
             return false;
+        }
+        #[cfg(test)]
+        {
+            self.graphics.searches += 1;
         }
         let alt = self.vt.mode().contains(M::ALT_SCREEN);
         let grid = self.vt.grid();
@@ -726,12 +734,15 @@ impl Alacritty {
         }
     }
 
-    /// Make room for a new picture, whose cells may not exist yet.
+    /// Make room for a new picture, whose cells may not exist yet. Search for
+    /// unused ones only once for each piece of output.
     fn sweep_for(&mut self, key: u64) {
-        let new = self.graphics.files.iter().position(|f| f.key == key);
-        let new = new.and_then(|index| self.graphics.files.remove(index));
-        self.sweep();
-        self.graphics.files.extend(new);
+        if !std::mem::replace(&mut self.graphics.searched, true) {
+            let new = self.graphics.files.iter().position(|f| f.key == key);
+            let new = new.and_then(|index| self.graphics.files.remove(index));
+            self.sweep();
+            self.graphics.files.extend(new);
+        }
         self.graphics.fit(key);
     }
 

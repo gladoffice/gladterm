@@ -184,6 +184,38 @@ class Pictures(Desktop):
             self.assertEqual(seen(0.8), {"point"})
             self.assertIsNone(ImageChops.difference(before, screen()).getbbox())
 
+    def test_a_hidden_tab_has_no_animation_timer(self):
+        send = self.begin()
+        send(kitty("a=T,i=1,c=4,r=2,C=1", [[RED] * 36] * 38))
+        send(kitty("a=f,i=1,z=20", [[BLUE] * 36] * 38))
+        send("\x1b_Ga=a,i=1,r=1,z=20,s=3\x1b\\")
+
+        def wakeups(app):
+            """How often the main thread of the window woke up in two seconds."""
+            def count():
+                status = Path(f"/proc/{app.pid}/status").read_text()
+                return int(status.partition("\nvoluntary_ctxt_switches:")[2].split()[0])
+
+            before = count()
+            sleep(2)
+            return count() - before
+
+        with self.window() as app:
+            wait("animation", lambda: solid(BLUE, 0, 0, 4, 2))
+            visible = wakeups(app)
+            x("key", "ctrl+shift+t")
+            wait(
+                "other tab",
+                lambda: not any(solid(c, 0, 0, 4, 2) for c in (RED, BLUE)),
+            )
+            sleep(1)
+            hidden = wakeups(app)
+            send("\x1b_Ga=a,i=1,s=1\x1b\\")
+            sleep(1)
+            stopped = wakeups(app)
+            # The window also wakes for other reasons, equally often in both.
+            self.assertLess((hidden - stopped) * 2, visible - stopped)
+
 
 if __name__ == "__main__":
     unittest.main()

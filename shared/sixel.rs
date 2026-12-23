@@ -7,8 +7,9 @@ pub const MAX_SIDE: u32 = 8192;
 /// Pixels of all pictures of one terminal together.
 pub const MAX_PIXELS: usize = 8 * 1024 * 1024;
 pub const COLORS: usize = 1024;
-/// How often a pixel can be painted over, on average for the largest picture.
-const LAYERS: usize = 4;
+/// Pixels that one SIXEL picture, or the animations of one terminal, can paint.
+/// The largest picture can be painted over four times.
+pub const WORK: usize = 4 * MAX_PIXELS;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
@@ -100,7 +101,7 @@ fn walk(data: &[u8], mut paint: impl FnMut(Paint)) -> Option<Shape> {
                         return None;
                     }
                     work += (count * aspect * bits.count_ones()) as usize;
-                    if work > LAYERS * MAX_PIXELS {
+                    if work > WORK {
                         return None;
                     }
                     width = right.max(width);

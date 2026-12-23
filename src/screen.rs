@@ -532,6 +532,7 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn advance(&mut self, data: &[u8]) {
+        self.graphics.begin();
         // This is only an allocation hint. Wraps, cursor motion and partial
         // escape sequences still go through the terminal's own scroll logic.
         if self.history_reserve < 1000 && !self.vt.mode().contains(M::ALT_SCREEN) {
@@ -601,6 +602,7 @@ impl Screen for Alacritty {
     }
 
     fn flush(&mut self) {
+        self.graphics.begin();
         self.release()
     }
 

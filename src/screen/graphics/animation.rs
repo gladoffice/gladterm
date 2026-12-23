@@ -1,6 +1,6 @@
 //! Frames of Kitty pictures. The service keeps what a program sent and the time.
 //! The window puts the pixels together. No timer runs here.
-use super::{Args, Graphics, MAX_DATA};
+use super::{Args, Graphics, MAX_DATA, WORK};
 use crate::terminal::{Animation, Moment, Play, Step};
 use base64::prelude::*;
 use std::{rc::Rc, time::Instant};
@@ -11,6 +11,8 @@ const GAP: u32 = 40;
 
 pub(super) struct Motion {
     pub steps: Vec<(u64, Rc<String>)>,
+    /// What all steps cost the window.
+    pub work: usize,
     /// Everything but the steps.
     state: Animation,
     /// All rounds that a program asked for.
@@ -22,6 +24,7 @@ impl Motion {
     fn new(key: u64) -> Self {
         Self {
             steps: Vec::new(),
+            work: 0,
             state: Animation {
                 key,
                 // The first frame has no time of its own until a program sets it.
@@ -93,17 +96,21 @@ impl Graphics {
         let text = serde_json::to_string(&step).map_err(|_| "EINVAL:frame")? + "\n" + data;
         let adds = matches!(step, Step::Draw { frame, .. } if frame == picture.frames());
         let pixels = side * (picture.frames() + usize::from(adds));
+        let work = picture.work() + step.work(side, picture.frames());
         if steps == STEPS
             || picture.bytes() + text.len() > MAX_DATA
             || pixels > crate::sixel::MAX_PIXELS
+            || work > WORK
         {
             return Err("ENOSPC:frames");
         }
         self.serial += 1;
         let step = (self.serial, Rc::new(text));
-        self.motion(index).steps.push(step);
+        let motion = self.motion(index);
+        motion.steps.push(step);
+        motion.work = work;
         if adds {
-            self.motion(index).state.gaps.push(GAP);
+            motion.state.gaps.push(GAP);
         }
         self.fit(key);
         self.files

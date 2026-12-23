@@ -125,7 +125,7 @@ Programs can show pictures between the text of a terminal. This works with the d
 
 Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. Copying text next to a picture leaves the picture out.
 
-Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. Kitty pictures that nothing shows go first, then the oldest. A larger picture is not shown. Programs cannot make GladTerm read a picture from a file or shared memory.
+Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.
 
 ## Input methods
 

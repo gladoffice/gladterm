@@ -1063,11 +1063,12 @@ impl Session {
         let (pacing, intervals) = async_channel::bounded(1);
         let (events, updates) = async_channel::bounded(1);
         let base = (frame.lines.clone(), frame.pictures.clone());
+        let decoder = executor.clone();
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
             let result = future::or(write_commands(&mut control, &queue, &events), async {
-                poll(frames, id, 0, base, intervals, &events)
+                poll(frames, id, 0, base, intervals, &events, &decoder)
                     .await
                     .map(|()| None)
             })
@@ -1431,6 +1432,7 @@ async fn poll(
     mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
+    executor: &gpui::BackgroundExecutor,
 ) -> io::Result<()> {
     let mut interval = Duration::ZERO;
     loop {
@@ -1449,7 +1451,14 @@ async fn poll(
             .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"row_refs":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
-            Ok(delta) => delta.apply(&base.0, &base.1)?,
+            Ok(delta) if delta.pictures.is_empty() => delta.apply(&base.0, &base.1)?,
+            // Decoding pictures can take a while. Input shares this task, so
+            // it must not wait for them.
+            Ok(delta) => {
+                let (lines, pictures) = std::mem::take(&mut base);
+                let frame = executor.spawn(async move { delta.apply(&lines, &pictures) });
+                frame.await?
+            }
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
                 if status == json!({"seq":seq}) {

@@ -1,6 +1,6 @@
 use super::{Bounds, Frame, Grid, Pixels, Window, point, px, size};
 use crate::{
-    sixel::{self, MAX_PIXELS, MAX_SIDE},
+    sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{Animation, Placement, SIXEL, Step, Terminal},
 };
 use base64::prelude::*;
@@ -119,35 +119,68 @@ fn over(bottom: &mut [u8], top: &[u8], replace: bool) {
     bottom[3] = ((sum + 127) / 255) as u8;
 }
 
-/// Put a rectangle of one picture on another. The caller checks the bounds.
-fn blend(
-    canvas: &mut RgbaImage,
-    at: (u32, u32),
-    image: &RgbaImage,
-    source: (u32, u32),
-    (w, h): (u32, u32),
-    replace: bool,
-) {
-    for y in 0..h {
-        for x in 0..w {
-            let top = image.get_pixel(source.0 + x, source.1 + y).0;
-            let bottom = canvas.get_pixel_mut(at.0 + x, at.1 + y);
-            over(&mut bottom.0, &top, replace);
+/// Put a picture on another one. The caller checks the bounds.
+fn blend(canvas: &mut RgbaImage, at: (u32, u32), image: &RgbaImage, replace: bool) {
+    for (x, y, top) in image.enumerate_pixels() {
+        let bottom = canvas.get_pixel_mut(at.0 + x, at.1 + y);
+        over(&mut bottom.0, &top.0, replace);
+    }
+}
+
+/// A frame while steps change it, with its pixels in the order of the graphics
+/// card. The first change copies the pixels and all later ones use that copy.
+enum Canvas {
+    Ready(Arc<RenderImage>),
+    Open(RgbaImage),
+}
+
+impl Canvas {
+    fn bytes(&self) -> Option<&[u8]> {
+        match self {
+            Self::Ready(image) => image.as_bytes(0),
+            Self::Open(image) => Some(image.as_raw()),
+        }
+    }
+
+    fn copy(&self, (w, h): (u32, u32)) -> Option<RgbaImage> {
+        RgbaImage::from_raw(w, h, self.bytes()?.to_vec())
+    }
+
+    /// The caller checks the bounds.
+    fn part(&self, width: u32, at: (u32, u32), (w, h): (u32, u32)) -> Option<RgbaImage> {
+        let bytes = self.bytes()?;
+        let mut part = Vec::with_capacity(w as usize * h as usize * 4);
+        for y in at.1..at.1 + h {
+            let start = (y as usize * width as usize + at.0 as usize) * 4;
+            part.extend_from_slice(bytes.get(start..start + w as usize * 4)?);
+        }
+        RgbaImage::from_raw(w, h, part)
+    }
+
+    fn open(&mut self, size: (u32, u32)) -> Option<&mut RgbaImage> {
+        if let Self::Ready(_) = self {
+            *self = Self::Open(self.copy(size)?);
+        }
+        match self {
+            Self::Ready(_) => None,
+            Self::Open(image) => Some(image),
+        }
+    }
+
+    fn finish(self) -> Arc<RenderImage> {
+        match self {
+            Self::Ready(image) => image,
+            Self::Open(image) => Arc::new(RenderImage::new(vec![image::Frame::new(image)])),
         }
     }
 }
 
 /// Apply one step. The service checked it, but it may be faulty.
-fn apply(frames: &mut Vec<Arc<RenderImage>>, step: Step, data: &str, size: (u32, u32)) {
-    // These pixels are already in the order of the graphics card.
-    let pixels = |frame: Option<&Arc<RenderImage>>| {
-        RgbaImage::from_raw(size.0, size.1, frame?.as_bytes(0)?.to_vec())
-    };
+fn apply(frames: &mut Vec<Canvas>, step: Step, data: &str, size: (u32, u32)) {
     let inside = |at: (u32, u32), part: (u32, u32)| {
         u64::from(at.0) + u64::from(part.0) <= size.0.into()
             && u64::from(at.1) + u64::from(part.1) <= size.1.into()
     };
-    let image = |canvas| Arc::new(RenderImage::new(vec![image::Frame::new(canvas)]));
     match step {
         Step::Draw {
             frame,
@@ -158,31 +191,27 @@ fn apply(frames: &mut Vec<Arc<RenderImage>>, step: Step, data: &str, size: (u32,
             size: part,
             replace,
         } => {
-            let canvas = if frame < frames.len() {
-                pixels(frames.get(frame))
-            } else if let Some(base) = base {
-                pixels(frames.get(base))
-            } else {
-                let [r, g, b, a] = color.to_be_bytes();
-                Some(RgbaImage::from_pixel(
-                    size.0,
-                    size.1,
-                    image::Rgba([b, g, r, a]),
-                ))
-            };
-            let Some(mut canvas) = canvas else { return };
+            // Keep a frame that cannot be decoded, or later numbers are wrong.
+            if frame >= frames.len() {
+                let new = if let Some(base) = base {
+                    frames.get(base).and_then(|frame| frame.copy(size))
+                } else {
+                    let [r, g, b, a] = color.to_be_bytes();
+                    let color = image::Rgba([b, g, r, a]);
+                    Some(RgbaImage::from_pixel(size.0, size.1, color))
+                };
+                let Some(new) = new else { return };
+                frames.push(Canvas::Open(new));
+            }
+            let last = frames.len() - 1;
             if inside(at, part)
                 && let Some(mut top) = decode(format, part, data)
+                && let Some(canvas) = frames[frame.min(last)].open(size)
             {
                 for pixel in top.pixels_mut() {
                     pixel.0.swap(0, 2)
                 }
-                blend(&mut canvas, at, &top, (0, 0), part, replace);
-            }
-            // Keep a frame that cannot be decoded, or later numbers are wrong.
-            match frames.get_mut(frame) {
-                Some(old) => *old = image(canvas),
-                None => frames.push(image(canvas)),
+                blend(canvas, at, &top, replace);
             }
         }
         Step::Copy {
@@ -195,11 +224,10 @@ fn apply(frames: &mut Vec<Arc<RenderImage>>, step: Step, data: &str, size: (u32,
         } => {
             if inside(source, part)
                 && inside(at, part)
-                && let Some(top) = pixels(frames.get(from))
-                && let Some(mut canvas) = pixels(frames.get(to))
+                && let Some(top) = frames.get(from).and_then(|f| f.part(size.0, source, part))
+                && let Some(canvas) = frames.get_mut(to).and_then(|f| f.open(size))
             {
-                blend(&mut canvas, at, &top, source, part, replace);
-                frames[to] = image(canvas);
+                blend(canvas, at, &top, replace);
             }
         }
         Step::Remove { frame } => {
@@ -219,6 +247,7 @@ pub(crate) fn resolve(
 ) -> Pictures {
     let mut out = Pictures::new();
     let mut remaining = MAX_PIXELS;
+    let mut work = 0usize;
     let mut animations = std::mem::take(&mut terminal.animations);
     if terminal.images.is_empty() {
         return out;
@@ -261,15 +290,22 @@ pub(crate) fn resolve(
         };
         let motion = state.map(|mut state| {
             let done = known.as_ref().map_or(0, done);
+            let mut canvases: Vec<_> = frames.drain(..).map(Canvas::Ready).collect();
             for key in state.steps.iter().skip(done) {
                 if let Some((step, data)) = data.get(key).and_then(|text| text.split_once('\n'))
-                    && let Ok(step) = serde_json::from_str(step)
-                    && (frames.len() < most
-                        || !matches!(step, Step::Draw { frame, .. } if frame >= frames.len()))
+                    && let Ok(step) = serde_json::from_str::<Step>(step)
+                    && (canvases.len() < most
+                        || !matches!(step, Step::Draw { frame, .. } if frame >= canvases.len()))
                 {
-                    apply(&mut frames, step, data, size);
+                    // The service has the same limit for all steps together.
+                    work = work.saturating_add(step.work(side, canvases.len()));
+                    if work > WORK {
+                        break;
+                    }
+                    apply(&mut canvases, step, data, size);
                 }
             }
+            frames.extend(canvases.into_iter().map(Canvas::finish));
             let elapsed = Duration::from_millis(std::mem::take(&mut state.elapsed));
             let old = known.and_then(|known| known.motion.as_ref());
             // Keep the clock while the program changes nothing.
@@ -481,7 +517,7 @@ mod tests {
             };
             assert!(resolve(&mut terminal, &[(1, data.into())], &Vec::new()).is_empty());
         }
-        let mut frames = vec![render(RgbaImage::new(2, 2))];
+        let mut frames = vec![Canvas::Ready(render(RgbaImage::new(2, 2)))];
         for step in [
             Step::Remove { frame: 0 },
             Step::Remove { frame: 9 },
@@ -505,6 +541,55 @@ mod tests {
             apply(&mut frames, step, "", (2, 2));
             assert_eq!(frames.len(), 1);
         }
+    }
+
+    #[test]
+    fn steps_on_one_frame_share_a_copy_and_stay_in_order() {
+        let copy = |from, to, source, at, size| Step::Copy {
+            from,
+            to,
+            source: (source, 0),
+            at: (at, 0),
+            size: (size, 1),
+            replace: true,
+        };
+        let start = render(RgbaImage::from_raw(3, 1, (1..13).collect()).unwrap());
+        let mut frames = vec![Canvas::Ready(start.clone()), Canvas::Ready(start.clone())];
+        apply(&mut frames, copy(0, 0, 0, 1, 1), "", (3, 1));
+        let first = frames[0].bytes().unwrap().as_ptr();
+        // The second step reads what the first one wrote.
+        apply(&mut frames, copy(0, 0, 1, 2, 1), "", (3, 1));
+        apply(&mut frames, copy(1, 1, 0, 2, 1), "", (3, 1));
+        apply(&mut frames, copy(1, 0, 1, 0, 1), "", (3, 1));
+        assert_eq!(frames[0].bytes().unwrap().as_ptr(), first);
+        let frames: Vec<_> = frames.into_iter().map(Canvas::finish).collect();
+        let row = |image: &RenderImage| image.as_bytes(0).unwrap().to_vec();
+        assert_eq!(row(&frames[0]), [7, 6, 5, 8, 3, 2, 1, 4, 3, 2, 1, 4]);
+        assert_eq!(row(&frames[1]), [3, 2, 1, 4, 7, 6, 5, 8, 3, 2, 1, 4]);
+        assert_eq!(row(&start), [3, 2, 1, 4, 7, 6, 5, 8, 11, 10, 9, 12]);
+
+        // A faulty service cannot send more work than the limit.
+        let resolved = |size| {
+            let mut terminal = Terminal {
+                images: vec![placement(24, 3, 1)],
+                animations: vec![Animation {
+                    key: 1,
+                    steps: vec![2, 3],
+                    gaps: vec![0],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let data = [
+                (1, BASE64_STANDARD.encode([255, 0, 0, 0, 0, 255, 0, 0, 255])),
+                (2, text(copy(0, 0, 0, 0, size), &[])),
+                (3, text(copy(0, 0, 1, 0, 1), &[])),
+            ];
+            let out = resolve(&mut terminal, &data, &Vec::new());
+            pixels(&out[0].1, 0)[0]
+        };
+        assert_eq!(resolved(4), BLUE);
+        assert_eq!(resolved(u32::MAX), RED);
     }
 
     #[test]

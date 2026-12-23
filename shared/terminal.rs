@@ -116,6 +116,18 @@ pub enum Step {
     },
 }
 
+impl Step {
+    /// How many pixels this paints in a picture of `side` pixels per frame.
+    pub fn work(&self, side: usize, frames: usize) -> usize {
+        let area = |(w, h): (u32, u32)| w as usize * h as usize;
+        match self {
+            Self::Draw { frame, size, .. } if *frame >= frames => side + area(*size),
+            Self::Draw { size, .. } | Self::Copy { size, .. } => area(*size),
+            Self::Remove { .. } => 0,
+        }
+    }
+}
+
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Play {
     #[default]

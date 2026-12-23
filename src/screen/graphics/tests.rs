@@ -125,6 +125,45 @@ fn unused_sixel_pictures_are_freed_with_the_scrollback() {
         vt.advance((sixel(9, 1) + "\r\n").as_bytes());
     }
     assert_eq!(vt.graphics.files.len(), FILES);
+
+    // One piece of output searches the history only once.
+    let many = (sixel(9, 1) + "\r\n").repeat(200);
+    let held = format!("\x1b[?2026h{many}");
+    for (output, searches) in [(&many, 1), (&many, 1), (&held, 0)] {
+        let before = vt.graphics.searches;
+        vt.advance(output.as_bytes());
+        assert_eq!(vt.graphics.searches - before, searches);
+        assert_eq!(vt.graphics.files.len(), FILES);
+    }
+    let before = vt.graphics.searches;
+    vt.flush();
+    assert_eq!(vt.graphics.searches - before, 1);
+    // The newest pictures are the ones that stay.
+    let shown = vt.frame(1, None).unwrap().terminal.images.len();
+    assert_eq!(shown, 3);
+}
+
+#[test]
+fn pictures_sent_ahead_replace_the_oldest_ones() {
+    let (mut screen, replies) = open(20, 6);
+    for id in 1..=FILES {
+        screen.advance((kitty(&format!("a=T,q=2,i={id}"), 1, 1) + "\r\n").as_bytes());
+    }
+    // Nothing shows these two before both have arrived.
+    screen.advance(b"\x1b[?1049h");
+    for id in [101, 102] {
+        screen.advance(kitty(&format!("a=t,q=1,i={id}"), 1, 1).as_bytes());
+    }
+    for (id, answer) in [
+        (101, "OK"),
+        (102, "OK"),
+        (1, "ENOENT:image"),
+        (2, "ENOENT:image"),
+        (3, "OK"),
+    ] {
+        screen.advance(format!("\x1b_Ga=p,i={id}\x1b\\").as_bytes());
+        assert_eq!(answers(&replies), format!("\x1b_Gi={id};{answer}\x1b\\"));
+    }
 }
 
 #[test]
@@ -528,21 +567,57 @@ fn impossible_frames_are_refused() {
         screen.advance(command.as_bytes());
         assert_eq!(answers(&replies), answer);
     }
-    // 2048 by 1024 pixels fit four times.
+    // The bytes of 1024 by 512 pixels fit twice.
     let (mut screen, replies) = open(20, 6);
-    let mut large = Vec::new();
-    let mut zip = flate2::write::ZlibEncoder::new(&mut large, flate2::Compression::fast());
-    std::io::Write::write_all(&mut zip, &vec![0; 1024 * 512 * 3]).unwrap();
-    zip.finish().unwrap();
-    let data = BASE64_STANDARD.encode(large);
-    let send = |action: &str| format!("\x1b_G{action},i=1,o=z,f=24,s=1024,v=512;{data}\x1b\\");
-    screen.advance(send("a=t").as_bytes());
-    screen.advance(send("a=f").as_bytes());
-    screen.advance(send("a=f").as_bytes());
+    let (first, next) = (black("a=t,i=1"), black("a=f,i=1"));
+    screen.advance(first.as_bytes());
+    screen.advance(next.as_bytes());
+    screen.advance(next.as_bytes());
     assert_eq!(
         answers(&replies),
         "\x1b_Gi=1;OK\x1b\\\x1b_Gi=1,r=2;OK\x1b\\\x1b_Gi=1;ENOSPC:frames\x1b\\"
     );
+}
+
+/// Compressed, 1024 by 512 pixels.
+fn black(keys: &str) -> String {
+    let mut data = Vec::new();
+    let mut zip = flate2::write::ZlibEncoder::new(&mut data, flate2::Compression::fast());
+    std::io::Write::write_all(&mut zip, &vec![0; 1024 * 512 * 3]).unwrap();
+    zip.finish().unwrap();
+    let data = BASE64_STANDARD.encode(data);
+    format!("\x1b_G{keys},o=z,f=24,s=1024,v=512;{data}\x1b\\")
+}
+
+#[test]
+fn steps_have_a_limit_for_the_pixels_they_paint() {
+    let (mut screen, replies) = open(20, 6);
+    screen.advance(black("a=t,q=1,i=1").as_bytes());
+    let mut run = |command: &str| {
+        screen.advance(command.as_bytes());
+        answers(&replies)
+    };
+    // A new frame counts as its own pixels and those put on it.
+    assert_eq!(run("\x1b_Ga=f,q=1,i=1,f=24,s=1,v=1;AAAA\x1b\\"), "");
+    let copy = "\x1b_Ga=c,q=1,i=1,r=1,c=2\x1b\\";
+    let side = 1024 * 512;
+    for _ in 0..(WORK - side - 1) / side {
+        assert_eq!(run(copy), "");
+    }
+    assert_eq!(run(copy), "\x1b_Gi=1;ENOSPC:frames\x1b\\");
+    // A smaller step still fits, and removing a frame always does.
+    assert_eq!(run("\x1b_Ga=c,q=1,i=1,r=1,c=2,w=9,h=9\x1b\\"), "");
+    assert_eq!(run("\x1b_Ga=d,d=f,i=1,r=2\x1b\\"), "");
+    // All pictures share the limit, so another animation needs the room.
+    assert_eq!(run(&kitty("a=t,q=1,i=2", 1, 1)), "");
+    assert_eq!(run("\x1b_Ga=p,q=1,i=1\x1b\\"), "");
+    assert_eq!(run(&black("a=t,q=1,i=3")), "");
+    assert_eq!(run("\x1b_Ga=f,q=1,i=3,f=24,s=1,v=1;AAAA\x1b\\"), "");
+    assert_eq!(
+        run("\x1b_Ga=p,q=1,i=1\x1b\\"),
+        "\x1b_Gi=1;ENOENT:image\x1b\\"
+    );
+    assert_eq!(run("\x1b_Ga=p,q=1,i=2\x1b\\"), "");
 }
 
 #[test]

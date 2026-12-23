@@ -34,6 +34,18 @@ use tokio::{
     time::{sleep_until, timeout},
 };
 
+/// Run what can wait for a dead network folder away from the thread that serves
+/// every PTY. The desktop gives up after four seconds, so answer before that.
+pub async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
+    match timeout(Duration::from_secs(3), task::spawn_blocking(work)).await {
+        Ok(result) => Ok(result?),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "The folder or program does not respond. Check its disk or network connection.",
+        )),
+    }
+}
+
 fn terminal(size: Size) -> io::Result<(AsyncFd<File>, File)> {
     let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
@@ -42,7 +54,7 @@ fn terminal(size: Size) -> io::Result<(AsyncFd<File>, File)> {
     Ok((master, user.into()))
 }
 
-fn open(
+async fn open(
     size: Size,
     argv: &[String],
     cwd: Option<&Path>,
@@ -87,7 +99,10 @@ fn open(
             Ok(())
         });
     }
-    let child = cmd.spawn().map_err(|e| {
+    // Starting waits until the child entered its folder and ran the program.
+    // After a timeout nobody takes the child, which ends it.
+    let (child, cmd) = aside(move || (cmd.spawn(), cmd)).await?;
+    let child = child.map_err(|e| {
         let program = cmd.as_std().get_program();
         io::Error::new(
             e.kind(),
@@ -227,7 +242,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(
+    pub async fn start(
         size: Size,
         argv: Vec<String>,
         cwd: Option<PathBuf>,
@@ -253,7 +268,8 @@ impl Session {
             events.as_ref(),
             launch,
             token.as_deref(),
-        )?;
+        )
+        .await?;
         let pty = Rc::new(pty);
         if let (Some(programs), Some(token)) = (screen.programs(), token) {
             programs.open(token, child.id().unwrap());
@@ -613,17 +629,16 @@ impl Session {
         self.screen.borrow_mut().forget_title();
     }
 
-    pub fn inherited_directory(&self) -> Option<PathBuf> {
+    pub async fn inherited_directory(&self) -> io::Result<Option<PathBuf>> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
-        if self.exit.borrow().is_none()
-            && let Some(dir) = crate::process::directory(self.pid)
-            && dir.is_absolute()
-            && dir.is_dir()
-        {
-            return Some(dir);
-        }
-        self.cwd.as_ref().filter(|dir| dir.is_dir()).cloned()
+        let live = if self.exit.borrow().is_none() {
+            crate::process::directory(self.pid).filter(|dir| dir.is_absolute())
+        } else {
+            None
+        };
+        let mut folders = [live, self.cwd.clone()].into_iter().flatten();
+        aside(move || folders.find(|dir| dir.is_dir())).await
     }
     pub fn controlled(&self) -> bool {
         self.controller.borrow().strong_count() != 0

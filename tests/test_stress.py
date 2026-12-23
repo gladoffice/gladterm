@@ -1,0 +1,345 @@
+"""One session in trouble must not disturb the others or leave anything behind."""
+
+import contextlib
+import fcntl
+import json
+import os
+import resource
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from tests.dead_mount import dead_mount
+from tests.processes import LINUX, PATH, descriptors
+from ui.wire import Connection
+
+DAEMON = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
+
+
+def visible(frame):
+    return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.path = home.name + "/gladterm.sock"
+        env = {"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"}
+        self.server = subprocess.Popen(
+            # Only the test for a full disk needs the trap. ENOSPC kills nobody.
+            ["/bin/sh", "-c", "trap '' XFSZ; exec \"$@\"", "sh", DAEMON, self.path],
+            cwd=home.name,
+            env=env,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(self.stop)
+        self.until("the service", lambda: Path(self.path).is_socket())
+
+    def stop(self):
+        if self.server.poll() is None:
+            self.server.kill()
+            self.server.wait()
+
+    def until(self, what, ready, seconds=5):
+        deadline = time.monotonic() + seconds
+        while not (result := ready()):
+            self.assertLess(time.monotonic(), deadline, f"No sign of {what}")
+            time.sleep(0.02)
+        return result
+
+    def connect(self):
+        connection = Connection(self.path)
+        self.addCleanup(connection.close)
+        return connection
+
+    def call(self, op, **fields):
+        with contextlib.closing(Connection(self.path)) as connection:
+            return connection.call(op, **fields)
+
+    def spawn(self, *argv, **fields):
+        fields = {"cols": 80, "rows": 8, **fields}
+        return self.call("spawn", argv=list(argv), **fields)["id"]
+
+    def screen(self, session):
+        return visible(self.call("poll", id=session, after=0, wait=0))
+
+    def later(self, op, **fields):
+        """Send a request that can take long. Returns a function for its result."""
+        result = []
+
+        def run():
+            connection = Connection(self.path)
+            connection.socket.settimeout(30)
+            try:
+                result.append(connection.call(op, **fields))
+            except (OSError, RuntimeError, ValueError) as error:
+                result.append(error)
+            finally:
+                connection.close()
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+
+        def answer(seconds):
+            thread.join(seconds)
+            self.assertTrue(result, f"No answer to {op}")
+            return result[0]
+
+        return answer
+
+
+@unittest.skipUnless(LINUX, "FUSE")
+class DeadMounts(Service):
+    def setUp(self):
+        super().setUp()
+        self.typist = self.connect()
+        self.other = self.spawn("/bin/cat")
+        self.typed = 0
+
+    def check_other(self):
+        """A key in an unrelated session still comes back at once."""
+        self.typed += 1
+        word = f"key{self.typed}"
+        self.typist.call("input", id=self.other, data=list(f"{word}\r".encode()))
+        self.until(word, lambda: word in self.screen(self.other), 1.5)
+
+    def test_new_session_in_a_dead_folder(self):
+        with dead_mount(self.home / "share") as share:
+            share.dead = True
+            answer = self.later(
+                "spawn",
+                argv=["/bin/cat"],
+                cwd=str(share.path) + "/project",
+                cols=80,
+                rows=8,
+            )
+            self.assertTrue(share.waiting.wait(3))
+            self.check_other()
+            # The window gives up after four seconds. No session may appear later.
+            self.assertIn("does not respond", str(answer(4)))
+            self.check_other()
+        time.sleep(0.3)
+        rows = self.call("list")["sessions"]
+        self.assertEqual([row["id"] for row in rows], [self.other])
+
+    def test_new_session_beside_a_shell_in_a_dead_folder(self):
+        with dead_mount(self.home / "share") as share:
+            shell = self.spawn("/bin/cat", cwd=str(share.path) + "/project")
+            share.dead = True
+            answer = self.later(
+                "spawn", argv=["/bin/cat"], cwd_from=shell, cols=80, rows=8
+            )
+            self.assertTrue(share.waiting.wait(3))
+            self.check_other()
+            self.assertIn("does not respond", str(answer(4)))
+            self.call("close", id=shell)
+
+    def test_agent_command_with_a_path_in_a_dead_folder(self):
+        script = self.home / "claude"
+        script.write_text(f"{sys.executable} '{self.home}/ask.py'\nread wait\n")
+        call = {
+            "command": "file open",
+            "args": {"path": str(self.home / "share/project/file")},
+        }
+        (self.home / "ask.py").write_text(f"""
+import json, os, socket
+s = socket.socket(socket.AF_UNIX)
+s.connect({self.path!r})
+query = dict(op="authorize", pid=0, level="manage", call={call!r})
+s.sendall(json.dumps(query).encode() + b"\\n")
+print("ANSWER", s.makefile().readline())
+""")
+        with dead_mount(self.home / "share") as share:
+            share.dead = True
+            agent = self.spawn("/bin/bash", str(script))
+            self.until(
+                "a look at the path",
+                lambda: share.waiting.is_set() or "ANSWER" in self.screen(agent),
+            )
+            self.assertTrue(share.waiting.is_set(), "The service never looked")
+            self.check_other()
+            self.until("an answer", lambda: "ANSWER" in self.screen(agent))
+            self.assertIn("does not respond", self.screen(agent).replace("\n", ""))
+
+    def test_the_service_ends_while_a_folder_is_dead(self):
+        with dead_mount(self.home / "share") as share:
+            share.dead = True
+            self.later(
+                "spawn",
+                argv=["/bin/cat"],
+                cwd=str(share.path) + "/project",
+                cols=80,
+                rows=8,
+            )
+            self.assertTrue(share.waiting.wait(3))
+            self.server.terminate()
+            self.server.wait(3)
+
+
+class Journals(Service):
+    def test_a_stopped_writer_of_one_chat_holds_up_nobody_else(self):
+        chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        key = {name: chat[name] for name in ("instance", "id")}
+        log = self.home / self.call("claim", **key)["events"] / "events.jsonl"
+        log.write_bytes(b'{"event":"submitted"}\n')
+        with log.open("ab") as writer:
+            # A hook that was suspended in the middle of a rotation.
+            fcntl.flock(writer, fcntl.LOCK_EX)
+            # A phone on a bad line asks again and again. Every request once
+            # took one of the 512 threads for slow work and kept it.
+            for _ in range(600):
+                connection = Connection(self.path)
+                line = {"op": "chat_events", "after": 0, **key}
+                connection.socket.sendall(json.dumps(line).encode() + b"\n")
+                connection.close()
+            time.sleep(0.5)
+            overview = self.later("overview")(12)
+            self.assertIn("sessions", overview)
+        self.until(
+            "the released log",
+            lambda: "submitted" in self.call("chat_events", after=0, **key)["text"],
+        )
+
+
+class Suspended(Service):
+    """SIGSTOP freezes a process like a sleeping computer does."""
+
+    def test_the_service_wakes_with_the_same_sessions_and_owner(self):
+        owner = self.connect()
+        session = owner.call("spawn", argv=["/bin/cat"], cols=80, rows=8)["id"]
+        owner.call("claim", id=session)
+        waiting = self.later("poll", id=session, after=10**6, wait=1000)
+        self.server.send_signal(signal.SIGSTOP)
+        time.sleep(6)
+        self.server.send_signal(signal.SIGCONT)
+        waiting(10)
+        row = self.call("list")["sessions"][0]
+        self.assertTrue(row["controlled"])
+        owner.call("input", id=session, data=list(b"awake\r"))
+        self.until("the answer", lambda: "awake" in self.screen(session))
+
+    def test_a_frozen_observer_holds_up_nobody(self):
+        noisy = self.spawn("/bin/sh", "-c", "while :; do seq 1000; done")
+        quiet = self.spawn("/bin/cat")
+        # An observer that asks for frames and never reads the answers.
+        frozen = self.connect()
+        line = (
+            json.dumps({"op": "poll", "id": noisy, "after": 0, "wait": 0}).encode()
+            + b"\n"
+        )
+        frozen.socket.setblocking(False)
+        with contextlib.suppress(BlockingIOError):
+            for _ in range(20000):
+                frozen.socket.send(line)
+        for number in range(20):
+            self.call("input", id=quiet, data=list(f"key{number}\r".encode()))
+            self.until("a key", lambda n=number: f"key{n}" in self.screen(quiet), 2)
+        before = self.memory()
+        time.sleep(2)
+        self.assertLess(self.memory(), before + 16 * 1024)
+        self.call("close", id=noisy)
+
+    def test_heavy_redraws_and_long_histories_leave_other_keys_alone(self):
+        redraw = "while :; do printf '\\033[H'; seq -s ' ' 2000; done"
+        for number in range(6):
+            source = redraw if number % 2 else "seq 200000; exec cat"
+            noisy = self.spawn("/bin/sh", "-c", source, cols=200, rows=60)
+            self.later("poll", id=noisy, after=0, wait=1000)
+        quiet = self.spawn("/bin/cat")
+        for number in range(30):
+            self.call("input", id=quiet, data=list(f"key{number}\r".encode()))
+            self.until("a key", lambda n=number: f"key{n}" in self.screen(quiet), 2)
+
+    def memory(self):
+        if not LINUX:
+            return 0
+        status = Path(f"/proc/{self.server.pid}/status").read_text()
+        return int(status.split("VmRSS:")[1].split()[0])
+
+
+@unittest.skipUnless(LINUX, "prlimit")
+class FullDisk(Service):
+    """A limit of zero bytes for files refuses every write, like a full disk."""
+
+    def limit(self, size):
+        resource.prlimit(
+            self.server.pid, resource.RLIMIT_FSIZE, (size, resource.RLIM_INFINITY)
+        )
+
+    def test_terminals_go_on_without_a_byte_of_space(self):
+        chat = self.call("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        shell = self.spawn("/bin/cat")
+        self.limit(0)
+        self.call("input", id=shell, data=list(b"full\r"))
+        self.until("a key", lambda: "full" in self.screen(shell))
+        plain = self.spawn("/bin/cat")
+        with contextlib.suppress(Exception):
+            self.spawn("/bin/cat", events="claude")
+        self.call("input", id=plain, data=list(b"new\r"))
+        self.until("a key in the new session", lambda: "new" in self.screen(plain))
+        self.call("close", id=chat["id"])
+        self.limit(resource.RLIM_INFINITY)
+        self.spawn("/bin/cat", events="claude")
+        self.assertIsNone(self.server.poll())
+
+
+class LongLife(Service):
+    def usage(self):
+        pid = self.server.pid
+        status = Path(f"/proc/{pid}/status").read_text() if LINUX else ""
+        fields = dict(line.split(":", 1) for line in status.splitlines())
+        children = subprocess.run(
+            ["pgrep", "-P", str(pid)], check=False, capture_output=True, text=True
+        )
+        return {
+            "files": descriptors(pid),
+            "threads": int(fields.get("Threads", 0)),
+            "children": len(children.stdout.split()),
+            "folders": len(list(self.home.iterdir())),
+        }, int(fields.get("VmRSS", "0 kB").split()[0])
+
+    def round(self):
+        sessions = []
+        for number in range(100):
+            events = "claude" if number % 4 == 0 else None
+            source = "seq 3000; exec cat"
+            sessions.append(self.spawn("/bin/sh", "-c", source, events=events))
+        for number, session in enumerate(sessions):
+            if number % 2:
+                self.until(
+                    "output", lambda session=session: "3000" in self.screen(session), 20
+                )
+        self.call("overview")
+        for number, session in enumerate(sessions):
+            if number % 3 == 0:
+                # Some programs ignore the end of their terminal.
+                os.kill(self.pids()[session], signal.SIGSTOP)
+            self.call("close", id=session)
+
+    def pids(self):
+        return {row["id"]: row["pid"] for row in self.call("list")["sessions"]}
+
+    def test_hundreds_of_sessions_leave_nothing_behind(self):
+        self.round()
+        self.until("closed sessions", lambda: self.usage()[0]["children"] == 0, 15)
+        time.sleep(12)  # Idle threads end, and free memory goes back.
+        before, memory = self.usage()
+        for _ in range(4):
+            self.round()
+        self.until("closed sessions", lambda: self.usage()[0]["children"] == 0, 15)
+        self.until("the first numbers", lambda: self.usage()[0] == before, 20)
+        time.sleep(5)
+        _, after = self.usage()
+        print(f"resident memory {memory} -> {after} KiB after 400 more sessions")
+        self.assertLess(after, memory + 4096)
+
+
+if __name__ == "__main__":
+    unittest.main()

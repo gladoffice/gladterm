@@ -7,6 +7,8 @@ use std::{
     fs::File,
     io,
     sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
 };
 
 #[path = "../shared/approvals.rs"]
@@ -57,8 +59,23 @@ impl Activity {
     }
 
     // Read only from the file opened at spawn. The client never supplies a path.
+    // A writer can be stopped while it holds the lock. The client gives up after
+    // four seconds, so do not keep a thread for it any longer.
     pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
-        Batch::read(&self.reader.lock().unwrap().file, after)
+        let start = Instant::now();
+        loop {
+            if let Ok(reader) = self.reader.try_lock()
+                && reader.file.try_lock_shared().is_ok()
+            {
+                return Batch::read_locked(&reader.file, after);
+            }
+            if start.elapsed() > Duration::from_secs(4) {
+                return Err(io::Error::other(
+                    "The Chat log is busy. Check the original program.",
+                ));
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 

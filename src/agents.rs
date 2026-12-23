@@ -10,7 +10,8 @@ use crate::{
 use std::{
     fs, io,
     path::PathBuf,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex, Weak, mpsc},
+    thread,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -208,9 +209,17 @@ fn script(path: &str) -> Option<&'static Agent> {
         // for a command in the table.
         find(path).or_else(|| {
             let linked = path.starts_with('/') && SCRIPTS.iter().any(|(name, ..)| *name == command);
-            find(linked.then(|| fs::canonicalize(path).ok())??.to_str()?)
+            find(linked.then(|| resolve(path))??.to_str()?)
         })
     })
+}
+
+/// This runs on the thread of every PTY. Do not wait there for a dead folder.
+fn resolve(path: &str) -> Option<PathBuf> {
+    let path = path.to_owned();
+    let (done, result) = mpsc::channel();
+    thread::spawn(move || done.send(fs::canonicalize(path).ok()));
+    result.recv_timeout(Duration::from_millis(250)).ok()?
 }
 
 fn basename(path: &str) -> &str {

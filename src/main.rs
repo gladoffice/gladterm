@@ -196,6 +196,8 @@ struct Server {
     next: Cell<u64>,
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
+    /// Shared by every session that starts now and has no entry yet.
+    starting: Rc<()>,
     questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
@@ -266,7 +268,7 @@ impl Server {
     }
 
     /// Start a session. Returns its number and process.
-    fn spawn(
+    async fn spawn(
         &self,
         mut argv: Vec<String>,
         cwd: Option<PathBuf>,
@@ -285,7 +287,10 @@ impl Server {
         if argv.is_empty() {
             argv = startup::default_shell();
         }
+        // Another client can start a session while this one waits.
+        let _starting = self.starting.clone();
         let id = self.next.get() + 1;
+        self.next.set(id);
         let agent = self.questions.starter(&argv);
         let s = Session::start(
             size,
@@ -295,8 +300,8 @@ impl Server {
             self.engine,
             events.map(|reader| (self.socket.parent().unwrap(), reader)),
             (&self.socket, &format!("{}:{id}", self.instance)),
-        )?;
-        self.next.set(id);
+        )
+        .await?;
         let pid = s.pid;
         let _ = s.changes.set((id, self.changes.clone()));
         s.report("session.opened", || json!({"directory":s.cwd}));
@@ -310,6 +315,7 @@ impl Server {
         let session = self.session(id)?;
         session.close();
         self.sessions.borrow_mut().remove(&id);
+        self.questions.forget(id);
         session.report("session.closed", || json!({}));
         self.schedule_trim();
         Ok(())
@@ -359,13 +365,12 @@ impl Server {
             }
             Request::StopIdle => {
                 writer()?;
-                if !self.sessions.borrow().is_empty() {
+                if !self.sessions.borrow().is_empty() || Rc::strong_count(&self.starting) > 1 {
                     return Err(io::Error::other(
                         "Sessions remain. Check gladterm list and use gladterm close ID only for sessions you no longer need.",
                     ));
                 }
-                // A spawn is synchronous up to insertion into sessions. Close
-                // admission before yielding to send the shutdown reply.
+                // Close admission before yielding to send the shutdown reply.
                 self.stopping.set(true);
             }
             Request::Watch { id } => {
@@ -421,14 +426,16 @@ impl Server {
                     (None, Some(id)) => {
                         let parent = self.session(id)?;
                         (
-                            parent.inherited_directory(),
+                            parent.inherited_directory().await?,
                             workspace.or_else(|| parent.workspace.clone()),
                         )
                     }
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
-                let (id, pid) = self.spawn(argv, cwd, workspace, Size(cols, rows), events)?;
+                let (id, pid) = self
+                    .spawn(argv, cwd, workspace, Size(cols, rows), events)
+                    .await?;
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
                     .into_bytes());
@@ -819,7 +826,13 @@ fn main() -> io::Result<()> {
             ));
         }
     };
-    serve(engine, PathBuf::from(path))
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = runtime.block_on(serve(engine, PathBuf::from(path)));
+    // A thread can still wait for a dead network folder.
+    runtime.shutdown_background();
+    result
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -828,7 +841,6 @@ fn trim_heap() {
     unsafe { libc::malloc_trim(0) };
 }
 
-#[tokio::main(flavor = "current_thread")]
 async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let dir = std::fs::metadata(path.parent().unwrap())?;
     if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {

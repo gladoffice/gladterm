@@ -962,7 +962,7 @@ impl Server {
                     .map(|path| PathBuf::from(path.0))
                     .or_else(|| process::directory(order.pid));
                 let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
-                let (id, pid) = self.spawn(argv, cwd, workspace, size, None)?;
+                let (id, pid) = self.spawn(argv, cwd, workspace, size, None).await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
                 }
@@ -1197,10 +1197,15 @@ impl Server {
         let place = text.as_ref().map(|text| text.0);
         let shell = text.as_ref().and_then(|text| text.2);
         let title = session.title();
-        let current = text.as_ref().and_then(|text| text.4.clone()).or_else(|| {
-            let directory = session.inherited_directory()?;
-            Some(directory.to_string_lossy().into_owned())
-        });
+        let current = match text.as_ref().and_then(|text| text.4.clone()) {
+            Some(directory) => Some(directory),
+            // The other facts matter too if this folder does not respond.
+            None => session
+                .inherited_directory()
+                .await
+                .unwrap_or_default()
+                .map(|directory| directory.to_string_lossy().into_owned()),
+        };
         Ok(TerminalDetails {
             session: id,
             instance: self.instance.clone(),

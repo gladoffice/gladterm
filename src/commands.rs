@@ -27,7 +27,13 @@ mod window;
 
 pub use ask::{Questions, from_window};
 
-use crate::{Server, activity, agents, overview::State, process, session::Session, startup};
+use crate::{
+    Server, activity, agents,
+    overview::State,
+    process,
+    session::{Session, aside},
+    startup,
+};
 use gladterm_control::{
     commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec},
     permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict, protects},
@@ -236,7 +242,8 @@ impl Server {
         let granted = self.questions.granted(&caller);
         let mut decision = policy.decide(&caller, query.level, object, &granted);
         let mut number = None;
-        if caller.agent.is_some() && writes_own_files(&query.call, query.level) {
+        let (call, level) = (query.call.clone(), query.level);
+        if caller.agent.is_some() && aside(move || writes_own_files(&call, level)).await? {
             decision = Decision::Deny(
                 "Only the user changes the files of GladTerm itself. Ask the user to do it.".into(),
             );

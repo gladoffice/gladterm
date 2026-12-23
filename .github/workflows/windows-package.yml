@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Branches package these stand-ins. Empty the text for the real programs.
-  BRANCH: all
+  BRANCH: desktop
 
 jobs:
   package:

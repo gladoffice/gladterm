@@ -1,6 +1,6 @@
 # GladTerm on Windows
 
-No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Until the service and the desktop run on Windows, it packages small stand-ins with `placeholder` in the filename. They test the installer only. Files with `without-desktop` contain the real service and commands.
+No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. The desktop does not run on Windows yet. The packages therefore have `without-desktop` in the filename and contain a stand-in for the desktop beside the real service and commands. Files with `placeholder` contain only stand-ins and test the installer.
 
 GladTerm needs Windows 10 version 1809 or later, or Windows 11, on x64 or ARM64. Automated tests of the service and the packages run on GitHub's Windows Server for x64 and Windows 11 for ARM64. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents. Windows 10 has not been tested.
 

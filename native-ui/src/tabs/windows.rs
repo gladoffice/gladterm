@@ -15,9 +15,9 @@ pub(super) enum Open {
 }
 
 /// A new window. `pane` is the selected pane of what moved there.
-#[allow(dead_code)]
 pub(super) struct Desktop {
     pub window: WindowHandle<Tabs>,
+    #[allow(dead_code)]
     pub pane: Option<u64>,
 }
 
@@ -225,6 +225,7 @@ impl Tabs {
         }
         let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
         self.arriving = true;
+        self.report_tab("tab.opened", self.groups.len() - 1, cx);
         cx.notify();
         Self::release_source(owner, w, cx);
         Some(self.groups.last().unwrap().selected)

@@ -164,7 +164,8 @@ impl Tabs {
         self.settings(Page::command(cmd), None, true, w, cx)
     }
 
-    /// `activate` gives the keyboard to a window that is already open.
+    /// Without a page, the settings window keeps the last one. `activate` gives
+    /// the keyboard to a window that is already open.
     pub(super) fn settings(
         &mut self,
         page: Option<Page>,

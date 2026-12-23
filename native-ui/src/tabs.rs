@@ -321,7 +321,12 @@ impl Tabs {
         .detach();
         cx.observe_window_activation(window, |tabs, w, cx| {
             tabs.update_window_events(w, cx);
-            if w.is_window_active() {
+            let focused = w.is_window_active();
+            tabs.changed(
+                "window.focused",
+                || serde_json::json!({ "focused": focused }),
+            );
+            if focused {
                 tabs.run_choice(w, cx);
             } else {
                 tabs.title_drag = Default::default();
@@ -352,14 +357,18 @@ impl Tabs {
         let id = self.next_key;
         match placement {
             Placement::First(_) | Placement::Tab | Placement::FromSessions | Placement::Chat(_) => {
-                self.groups.push(Group::new(id))
+                self.groups.push(Group::new(id));
             }
             Placement::Split(axis, before) | Placement::ChatSplit(_, axis, before) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis, before);
             }
         }
+        let opened = self.groups.last().is_some_and(|group| group.selected == id);
         self.push(id, route, session, settings, window, cx);
+        if opened {
+            self.report_tab("tab.opened", self.groups.len() - 1, cx);
+        }
         self.current = Some(self.pages.len() - 1);
         let launch =
             matches!(placement, Placement::First(_)) && !matches!(self.panel, Some(Panel::Closing));
@@ -402,7 +411,6 @@ impl Tabs {
     /// selects nothing, so several can run at once and beside an open dialog. The
     /// caller checks the permission first. Then add it with `insert_quietly`. Run
     /// both in one task and `settle` it, or a caller that leaves loses the session.
-    #[allow(dead_code)]
     fn start_quietly(
         &self,
         quiet: Quiet,
@@ -437,7 +445,6 @@ impl Tabs {
 
     /// Add a started session without selecting it. The caller puts the returned
     /// key in a tab or split and then calls `refresh_layout`.
-    #[allow(dead_code)]
     fn insert_quietly(
         &mut self,
         route: Route,
@@ -455,7 +462,6 @@ impl Tabs {
     }
 
     /// Finish a change even if the caller of the command leaves meanwhile.
-    #[allow(dead_code)]
     fn settle<T: 'static>(
         work: gpui::Task<anyhow::Result<T>>,
         cx: &mut Context<Self>,
@@ -469,7 +475,6 @@ impl Tabs {
     }
 
     /// The host, folder and service of the terminal in a pane.
-    #[allow(dead_code)]
     fn origin_of(&self, pane: u64, cx: &App) -> Option<LaunchOrigin> {
         let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
         let page = page.read(cx);

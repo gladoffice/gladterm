@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Chạy lệnh này trong terminal.",
   "Download the {} package from the release page, then run this command in the same folder.": "Tải gói {} từ trang phát hành, sau đó chạy lệnh này trong cùng thư mục.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Tải AppImage mới từ trang phát hành và dùng thay cho tệp cũ.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Tải ứng dụng mới từ trang phát hành và thay thế GladTerm trong thư mục Ứng dụng.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Tải ứng dụng mới từ trang phát hành, thoát GladTerm rồi thay thế ứng dụng trong thư mục Ứng dụng.",
   "Update your checkout to this release and build it again.": "Cập nhật bản sao mã nguồn của bạn lên bản phát hành này rồi biên dịch lại.",
   "Follow the update instructions for your installation.": "Làm theo hướng dẫn cập nhật dành cho cách cài đặt của bạn.",
   "Apply or cancel the crop or resize first.": "Hãy áp dụng hoặc hủy việc cắt hoặc đổi kích thước trước.",

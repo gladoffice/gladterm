@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Kjør denne kommandoen i en terminal.",
   "Download the {} package from the release page, then run this command in the same folder.": "Last ned {}-pakken fra utgivelsessiden, og kjør deretter denne kommandoen i samme mappe.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Last ned den nye AppImage-filen fra utgivelsessiden, og bruk den i stedet for den gamle.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Last ned den nye appen fra utgivelsessiden, og erstatt GladTerm i Programmer.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Last ned den nye appen fra utgivelsessiden, avslutt GladTerm, og erstatt den i Programmer.",
   "Update your checkout to this release and build it again.": "Oppdater kopien din av kildekoden til denne utgivelsen, og bygg den på nytt.",
   "Follow the update instructions for your installation.": "Følg oppdateringsveiledningen for installasjonen din.",
   "Apply or cancel the crop or resize first.": "Bruk eller avbryt beskjæringen eller størrelsesendringen først.",

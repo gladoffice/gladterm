@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Jalankan perintah ini di terminal.",
   "Download the {} package from the release page, then run this command in the same folder.": "Unduh paket {} dari halaman rilis, lalu jalankan perintah ini di folder yang sama.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Unduh AppImage baru dari halaman rilis dan gunakan sebagai pengganti yang lama.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Unduh aplikasi baru dari halaman rilis dan ganti GladTerm di Aplikasi.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Unduh aplikasi baru dari halaman rilis, keluar dari GladTerm, lalu ganti aplikasinya di Aplikasi.",
   "Update your checkout to this release and build it again.": "Perbarui salinan kode sumber Anda ke rilis ini dan bangun ulang.",
   "Follow the update instructions for your installation.": "Ikuti petunjuk pembaruan untuk instalasi Anda.",
   "Apply or cancel the crop or resize first.": "Terapkan atau batalkan pemangkasan atau perubahan ukuran dahulu.",

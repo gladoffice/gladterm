@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Futtassa ezt a parancsot egy terminálban.",
   "Download the {} package from the release page, then run this command in the same folder.": "Töltse le a(z) {} csomagot a kiadás oldaláról, majd futtassa ezt a parancsot ugyanabban a mappában.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Töltse le az új AppImage fájlt a kiadás oldaláról, és használja a régi helyett.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Töltse le az új alkalmazást a kiadás oldaláról, és cserélje le a GladTermet az Alkalmazások mappában.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Töltse le az új alkalmazást a kiadás oldaláról, lépjen ki a GladTermből, és cserélje le az Alkalmazások mappában.",
   "Update your checkout to this release and build it again.": "Frissítse a forráskód másolatát erre a kiadásra, és fordítsa le újra.",
   "Follow the update instructions for your installation.": "Kövesse a telepítési módjához tartozó frissítési útmutatót.",
   "Apply or cancel the crop or resize first.": "Előbb alkalmazza vagy vonja vissza a körülvágást vagy az átméretezést.",

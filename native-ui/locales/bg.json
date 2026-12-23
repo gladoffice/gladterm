@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Изпълнете тази команда в терминал.",
   "Download the {} package from the release page, then run this command in the same folder.": "Изтеглете пакета {} от страницата на изданието и изпълнете тази команда в същата папка.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Изтеглете новия AppImage от страницата на изданието и го използвайте вместо стария.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Изтеглете новото приложение от страницата на изданието и заменете GladTerm в „Приложения“.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Изтеглете новото приложение от страницата на изданието, излезте от GladTerm и го заменете в „Приложения“.",
   "Update your checkout to this release and build it again.": "Обновете копието на изходния код до това издание и го компилирайте отново.",
   "Follow the update instructions for your installation.": "Следвайте указанията за обновяване за вашия начин на инсталиране.",
   "Apply or cancel the crop or resize first.": "Първо приложете или отменете изрязването или преоразмеряването.",

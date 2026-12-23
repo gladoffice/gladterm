@@ -57,7 +57,7 @@ start() {
     exit 1
 }
 stop() {
-    kill "$desktop"
+    kill "$desktop" 2> /dev/null || true
     wait "$desktop" || true
     for id in $("${gt[@]}" list | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
     "${gt[@]}" stop || true
@@ -86,7 +86,7 @@ APPLESCRIPT
 }
 drag
 start
-notice 'replace GladTerm in Applications' dmg
+notice 'quit GladTerm and replace it in Applications' dmg
 inode=$(stat -f %i "$app/Contents/MacOS/gladtermd")
 if drag; then
     echo 'Finder replaces the application while it is open.'
@@ -95,6 +95,14 @@ else
 fi
 screencapture -x "$out/finder-replace.png"
 "${gt[@]}" list # The service goes on.
+kill "$desktop"
+wait "$desktop" || true
+if drag; then
+    echo 'Finder replaces the application while only its service runs.'
+else
+    echo '::error::Finder does not replace the application while its service runs.'
+    failed=1
+fi
 stop
 drag
 [[ $(stat -f %i "$app/Contents/MacOS/gladtermd") != "$inode" ]]
@@ -166,7 +174,12 @@ else
     screencapture -x "$out/first-launch.png"
     osascript -e 'tell application "System Events" to get value of static texts of windows of process "CoreServicesUIAgent"' || true
     osascript -e 'tell application "System Events" to get name of buttons of windows of process "CoreServicesUIAgent"' || true
-    osascript -e 'tell application "System Events" to key code 53' || true
+    osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent"
+        repeat with panel in windows
+            if exists button "Done" of panel then click button "Done" of panel
+        end repeat
+    end tell' || true
+    sleep 2
     open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
     sleep 8
     screencapture -x "$out/open-anyway.png"
@@ -177,9 +190,16 @@ fi
 command='brew update && brew upgrade --cask gladterm'
 start
 notice "$command" homebrew
-stop
+session=$("${gt[@]}" list | cut -d' ' -f1)
 local_cask "$next"
 bash -euc "$command"
+# The open window and its session go on in the previous version.
+if ! kill -0 "$desktop" || [[ -z $session || $("${gt[@]}" list | cut -d' ' -f1) != "$session" ]]; then
+    echo '::error::The upgrade closed the window or its session.'
+    failed=1
+fi
+screencapture -x "$out/upgraded.png"
+stop
 brew list --cask --versions gladterm | grep -F "$next"
 gladterm --version
 # An uninstallation keeps settings.
@@ -187,6 +207,7 @@ mkdir -p ~/.config/gladterm
 touch ~/.config/gladterm/kept
 brew uninstall --cask gladterm
 [[ ! -e /Applications/GladTerm.app && -e ~/.config/gladterm/kept ]]
+hash -r
 if command -v gladterm; then exit 1; fi
 brew untap gladterm-test/tap
 if ((failed)); then exit 1; fi

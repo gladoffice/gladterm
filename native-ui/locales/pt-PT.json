@@ -1551,7 +1551,7 @@
   "Run this command in a terminal.": "Execute este comando num terminal.",
   "Download the {} package from the release page, then run this command in the same folder.": "Transfira o pacote {} da página da versão e execute este comando na mesma pasta.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Transfira a nova AppImage da página da versão e use-a em vez da antiga.",
-  "Download the new app from the release page and replace GladTerm in Applications.": "Transfira a nova aplicação da página da versão e substitua o GladTerm em Aplicações.",
+  "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Transfira a nova aplicação da página da versão, termine o GladTerm e substitua-o em Aplicações.",
   "Update your checkout to this release and build it again.": "Atualize a sua cópia do código para esta versão e compile-a novamente.",
   "Follow the update instructions for your installation.": "Siga as instruções de atualização para a sua instalação.",
   "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o recorte ou o redimensionamento.",

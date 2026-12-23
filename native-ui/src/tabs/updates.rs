@@ -127,7 +127,7 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
         ),
         Install::Homebrew => run("brew update && brew upgrade --cask gladterm"),
         Install::MacApp => (
-            tr("Download the new app from the release page and replace GladTerm in Applications.")
+            tr("Download the new app from the release page, quit GladTerm and replace it in Applications.")
                 .into(),
             None,
         ),

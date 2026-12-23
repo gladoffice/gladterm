@@ -420,7 +420,7 @@ impl Tabs {
 }
 
 impl Tile {
-    fn balance(&mut self) {
+    pub(super) fn balance(&mut self) {
         if let Self::Split {
             fraction, panes, ..
         } = self
@@ -450,7 +450,7 @@ impl Tile {
         *fraction = (*fraction + if second { -delta } else { delta }).clamp(0.05, 0.95);
         true
     }
-    fn rotate(&mut self) {
+    pub(super) fn rotate(&mut self) {
         fn shift(tile: &mut Tile, previous: &mut Tile) {
             match tile {
                 Tile::Pane(_) | Tile::Stack { .. } => std::mem::swap(previous, tile),

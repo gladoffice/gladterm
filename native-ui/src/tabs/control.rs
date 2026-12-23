@@ -27,8 +27,9 @@ mod update;
 mod window;
 
 pub(super) use changes::Changes;
+pub(super) use pane::Queue;
 
-use super::{Axis, Mode, Placement, Tabs};
+use super::{Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
 use async_io::{Async, Timer};
 use futures_lite::{
@@ -45,6 +46,7 @@ type Reply = Result<Value, String>;
 // Unlink the socket when its workspace drops. The last window can quit GPUI
 // before its canceled async listener gets another turn.
 pub(super) struct Listener {
+    pub(super) window: u64,
     _guard: gladterm_control::WindowGuard,
     _task: Task<()>,
 }
@@ -58,12 +60,8 @@ pub(super) struct Launch {
 }
 
 fn split(direction: Direction) -> Placement {
-    match direction {
-        Direction::Left => Placement::Split(Axis::Across, true),
-        Direction::Right => Placement::Split(Axis::Across, false),
-        Direction::Up => Placement::Split(Axis::Down, true),
-        Direction::Down => Placement::Split(Axis::Down, false),
-    }
+    let (axis, before) = pane::split(direction);
+    Placement::Split(axis, before)
 }
 
 fn custom_title(title: &str) -> Result<Option<String>> {
@@ -208,6 +206,7 @@ impl Tabs {
             }
         });
         Ok(Listener {
+            window: window_id,
             _guard: guard,
             _task: task,
         })

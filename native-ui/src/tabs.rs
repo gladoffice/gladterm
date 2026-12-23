@@ -177,6 +177,7 @@ pub struct Tabs {
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     control: Option<control::Listener>,
     changes: control::Changes,
+    layout_queue: control::Queue,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
@@ -266,6 +267,7 @@ impl Tabs {
             kept_drafts: Default::default(),
             control: None,
             changes: Default::default(),
+            layout_queue: Default::default(),
             window_title: None,
             events: None,
             next_key: 0,
@@ -505,7 +507,12 @@ impl Tabs {
             }
         });
         client.update(cx, |p, _| p.owner_observers = Some([actions, toolbar]));
+        let session = client.read(cx).view.id;
         self.pages.push((id, client));
+        self.changed(
+            "pane.opened",
+            || serde_json::json!({"pane": id, "session": session}),
+        );
     }
 
     fn title(&mut self, window: &mut Window, cx: &App) {

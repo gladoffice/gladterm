@@ -31,7 +31,7 @@ fn exclusions_refresh_and_deletion() {
     // Pin state in a child before starting any threads. Other unit tests can
     // use their own paths concurrently without mutating process environment.
     let Ok(home) = std::env::var("GLADTERM_MANAGER_TEST_HOME") else {
-        let home = tempfile::tempdir().unwrap();
+        let home = crate::platform::files::tempdir().unwrap();
         let status = Command::new(std::env::current_exe().unwrap())
             .env_clear()
             .env("HOME", home.path())

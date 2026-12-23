@@ -62,8 +62,27 @@ impl Platform for Desktop {
         write_to_find_pasteboard(item: ClipboardItem);
     }
 
+    // GPUI calls these without a check, but they are new in macOS 12.
+    #[cfg(target_os = "macos")]
+    fn power_mode(&self) -> PowerMode {
+        if objc2::available!(macos = 12.0) {
+            self.0.power_mode()
+        } else {
+            PowerMode::Unknown
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
+        if objc2::available!(macos = 12.0) {
+            self.0.on_power_mode_change(callback);
+        }
+    }
+
     #[cfg(not(target_os = "macos"))]
     forward! { 0;
+        power_mode() -> PowerMode;
+        on_power_mode_change(callback: Box<dyn FnMut()>);
         read_from_primary() -> Option<ClipboardItem>;
         write_to_primary(item: ClipboardItem);
     }
@@ -122,8 +141,6 @@ impl Platform for Desktop {
         thermal_state() -> ThermalState;
         on_thermal_state_change(callback: Box<dyn FnMut()>);
         prevent_idle_sleep(reason: &str) -> Task<Result<ActivityGuard>>;
-        power_mode() -> PowerMode;
-        on_power_mode_change(callback: Box<dyn FnMut()>);
         set_app_identity(identifier: &str, name: &str);
         show_system_notification(notification: SystemNotification);
         dismiss_system_notification(tag: &str) -> Task<()>;

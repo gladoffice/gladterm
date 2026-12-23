@@ -524,11 +524,6 @@ mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
 
-    // Transfers refuse paths through links, such as /var on macOS.
-    fn tempdir() -> tempfile::TempDir {
-        tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
-    }
-
     fn entry(path: &Path) -> Entry {
         let metadata = path.symlink_metadata().unwrap();
         Entry {
@@ -541,7 +536,7 @@ mod tests {
 
     #[test]
     fn preflight_checks_all_names_before_the_first_move() {
-        let dir = tempdir();
+        let dir = files::tempdir().unwrap();
         let other = dir.path().join("elsewhere");
         let target = dir.path().join("target");
         fs::create_dir(&other).unwrap();
@@ -569,7 +564,7 @@ mod tests {
 
     #[test]
     fn batch_copy_recurses_once_and_rejects_a_selected_descendant_as_target() {
-        let dir = tempdir();
+        let dir = files::tempdir().unwrap();
         let source = dir.path().join("parent");
         let child = source.join("child");
         let sibling = dir.path().join("sibling");
@@ -596,7 +591,7 @@ mod tests {
 
     #[test]
     fn move_rejects_replaced_sources_and_destination_links() {
-        let dir = tempdir();
+        let dir = files::tempdir().unwrap();
         let path = dir.path().join("source");
         fs::write(&path, "original").unwrap();
         let item = Entry {

@@ -119,8 +119,6 @@ jobs:
           retention-days: 7
 
   desktop:
-    # Developed on feature/macos. Drop this condition after merging both.
-    if: github.ref != 'refs/heads/feature/macos-service'
     runs-on: macos-15-intel
     timeout-minutes: 90
     env:
@@ -147,8 +145,7 @@ jobs:
         working-directory: native-ui
         run: |
           cargo build --release --locked
-          mkdir -p "$RUNNER_TEMP/pictures"
-          nm -gum target/release/gladterm-ui > "$RUNNER_TEMP/pictures/imports.txt"
+          tests/macos_sdk.py target/release/gladterm-ui "${MACOSX_DEPLOYMENT_TARGET%.*}"
       - name: Lint the desktop
         if: ${{ !cancelled() }}
         working-directory: native-ui

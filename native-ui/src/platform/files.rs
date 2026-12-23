@@ -238,6 +238,12 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
     }
 }
 
+/// A temporary directory whose path has no links. On macOS /var is one.
+#[cfg(test)]
+pub fn tempdir() -> io::Result<tempfile::TempDir> {
+    tempfile::tempdir_in(env::temp_dir().canonicalize()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -29,7 +29,7 @@ fn results(index: &Snapshot) -> Option<Vec<(String, bool)>> {
 
 #[test]
 fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let root = &index.root;
     for dir in ["src", ".ssh", "credentials", "ignored"] {
@@ -72,7 +72,7 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
 
 #[test]
 fn abort_refresh_keeps_the_old_snapshot_and_damaged_snapshots_produce_no_hits() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     fs::write(index.root.join("name"), "").unwrap();
     index.build(&[], &AtomicBool::new(false)).unwrap();
@@ -95,7 +95,7 @@ fn abort_refresh_keeps_the_old_snapshot_and_damaged_snapshots_produce_no_hits() 
 
 #[test]
 fn sensitive_or_linked_roots_create_no_artifact() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let mut index = snapshot(temp.path());
     let dir = index.root.join(".ssh");
     fs::create_dir(&dir).unwrap();
@@ -110,7 +110,7 @@ fn sensitive_or_linked_roots_create_no_artifact() {
 
 #[test]
 fn cancel_during_delivery_and_recheck_nested_ignore_rules() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let src = index.root.join("src");
     fs::create_dir(&src).unwrap();
@@ -139,7 +139,7 @@ fn cancel_during_delivery_and_recheck_nested_ignore_rules() {
 
 #[test]
 fn refresh_two_branches_and_leave_no_removed_or_duplicate_hits() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     for name in ["one", "one-other", "two"] {
         fs::create_dir_all(index.root.join(name).join("nested")).unwrap();
@@ -173,7 +173,7 @@ fn refresh_two_branches_and_leave_no_removed_or_duplicate_hits() {
 
 #[test]
 fn deleted_or_busy_index_is_never_recreated_by_an_inflight_query() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     index.build(&[], &cancel).unwrap();
@@ -194,7 +194,7 @@ fn deleted_or_busy_index_is_never_recreated_by_an_inflight_query() {
 
 #[test]
 fn replacing_the_root_does_not_store_new_names_without_consent() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     index.build(&[], &cancel).unwrap();
@@ -216,7 +216,7 @@ fn benchmark_project_search() {
     use crate::project_search::{Options, search};
     use std::time::Instant;
 
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let root = temp.path();
     let index = Snapshot::new(root, storage::NAMES).unwrap();
     assert!(
@@ -292,7 +292,7 @@ fn benchmark_project_search() {
 
 #[test]
 fn excluded_subtrees_stay_private_across_search_refreshes() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     let src = index.root.join("src");
@@ -345,7 +345,7 @@ fn excluded_subtrees_stay_private_across_search_refreshes() {
 
 #[test]
 fn inventory_lists_deleted_roots_without_recreating_them() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let mut index = snapshot(temp.path());
     index.dir = temp.path().join(storage::NAMES.dir);
     let cancel = AtomicBool::new(false);
@@ -383,7 +383,7 @@ fn inventory_lists_deleted_roots_without_recreating_them() {
 
 #[test]
 fn exclusion_of_root_or_parent_rejects_build_before_writing() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let cancel = AtomicBool::new(false);
     for excluded in [index.root.clone(), temp.path().to_owned()] {
@@ -401,7 +401,7 @@ fn an_unreadable_folder_is_skipped_until_access_is_granted() {
     if rustix::process::geteuid().is_root() {
         return;
     }
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::platform::files::tempdir().unwrap();
     let index = snapshot(temp.path());
     let locked = index.root.join("locked");
     fs::create_dir(&locked).unwrap();

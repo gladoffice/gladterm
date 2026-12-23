@@ -1,5 +1,42 @@
 # Desktop benchmarks
 
+## dev.8 and an alpha.1 test build, December 23, 2026
+
+We compared the published dev.8 package with a CI build of commit `bf504571`, which has almost all changes of alpha.1. **The results show no speedup and no clear slowdown. Memory grew.** Five rounds ran each benchmark once per build and swapped the order every round. The host was shared with other work. The one-minute load average at the start of a run was between 1.04 and 10.81 on 20 logical CPUs. Both builds used the same benchmark scripts and software rendering.
+
+Each value is the median of the five runs, with the lowest and highest run in parentheses. A startup run reports the median of five launches after one warm-up. The typing rows show the p50 or p95 of the keys in a run.
+
+| Measurement | dev.8 | Test build |
+|---|---:|---:|
+| Service start to first visible prompt | 332 ms (255–414) | 257 ms (250–337) |
+| Key to pixel, 50 idle tabs, p50 | 17.7 ms (16.1–19.5) | 19.1 ms (17.5–19.5) |
+| Key to pixel, 50 idle tabs, p95 | 26.5 ms (23.7–28.5) | 26.7 ms (24.2–27.0) |
+| Key to pixel, 12 hidden tabs redrawing, p50 | 18.3 ms (16.0–19.1) | 17.4 ms (15.9–18.8) |
+| Key to pixel, 12 hidden tabs redrawing, p95 | 26.1 ms (23.5–31.4) | 25.3 ms (23.4–27.2) |
+| Window CPU, 50 idle tabs | 0.39% (0.36–0.42) | 0.43% (0.38–0.53) |
+| Window memory, 50 tabs | 156 MiB (156–158) | 167 MiB (166–167) |
+| Service memory, 50 tabs | 14.6 MiB (14.6–14.6) | 16.7 MiB (16.6–16.7) |
+
+All time and CPU ranges overlap, so the differences in the medians do not show a change. In three later rounds with the packaged test build, both builds took about 250 ms to the first visible prompt.
+
+Memory is proportional set size (PSS). CPU is a percentage of one logical CPU over two seconds. The memory ranges do not overlap. We read `/proc/PID/smaps` for one window with one Bash session, three times per build, to see where the growth is:
+
+| PSS in MiB | dev.8 | Test build |
+|---|---:|---:|
+| Window: own program file | 34.2–34.8 | 43.0–43.2 |
+| Window: heap and other anonymous memory | 52.5–53.0 | 52.8–53.4 |
+| Service: own program file | 1.7 | 3.4–3.5 |
+| Service: heap and other anonymous memory | 0.7 | 0.7 |
+
+The heap is about the same. Most of the growth is the larger program file, which the system maps from disk. The desktop program grew from 154 to 182 MB and the service from 3.2 to 9.5 MB.
+
+The machine was a Core i7-12700H with Ubuntu 26.04.1. The test wrapper used temporary home directories, a 1600×1100 Xvfb desktop and Mesa software Vulkan. Real displays, graphics cards and macOS were not measured. To repeat a round, run these commands in a checkout of each build:
+
+```sh
+native-ui/tests/run.sh bench/launch.py
+native-ui/tests/run.sh bench/tabs.py --tabs 50
+```
+
 ## Finding a single file in 800 projects, December 21, 2026
 
 The [project search benchmark](../native-ui/src/file_index/tests.rs) creates 102,400 real files in 1,600 directories on a temporary filesystem. It searches for one path and one line in roughly 94 MiB of synthetic source. Every query must return exactly one result without skipping a file. The times below cover the search workers, including validation of the saved list. They exclude the search panel and rendering.

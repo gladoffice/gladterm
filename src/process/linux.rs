@@ -21,6 +21,12 @@ pub fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
     Some(line.split(|b| *b == 0).map(<[u8]>::to_vec).collect())
 }
 
+/// A variable that the process started with. It can hide or change it later.
+pub fn variable(pid: u32, name: &str) -> Option<String> {
+    let environment = fs::read(format!("/proc/{pid}/environ")).ok()?;
+    super::find_variable(environment.split(|b| *b == 0), name)
+}
+
 /// Only for a running process of this user.
 pub fn identity(pid: u32) -> Option<Identity> {
     let path = format!("/proc/{pid}/stat");

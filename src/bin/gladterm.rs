@@ -15,6 +15,8 @@ mod mobile;
 mod plugin_paths;
 #[path = "gladterm/share.rs"]
 mod share;
+#[path = "gladterm/skill.rs"]
+mod skill;
 #[path = "gladterm/status.rs"]
 mod status;
 
@@ -70,6 +72,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
 Local desktop commands (omit --socket):
   cli [--window ID] COMMAND            See gladterm cli --help
   actions [--json|--markdown]           List actions and default shortcuts
+  commands [--markdown]                 List the commands of all groups
   lua [--window ID] FILE [ARG ...]     Run a trusted Lua script
   mcp [--window ID] [--layout]         Start a stdio MCP server, read-only by default
 
@@ -498,7 +501,13 @@ fn run(args: &[String]) -> Result<()> {
     if commands::known(args) {
         return commands::run(&socket, args);
     }
+    // Naming the same socket is no way around the question.
+    if local || socket.canonicalize().ok() == runtime.join("control").canonicalize().ok() {
+        commands::permit_older(&socket, action, rest)?;
+    }
     match (action.as_str(), rest) {
+        ("commands", _) => commands::list(rest),
+        ("complete", _) => commands::complete(rest),
         ("cli" | "actions" | "lua", _) if local => automation::run(&socket, args),
         ("mcp", _) if local => mcp::run(rest),
         ("cli" | "actions" | "lua" | "mcp", _) => {

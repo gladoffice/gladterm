@@ -48,6 +48,17 @@ pub fn executable(pid: u32) -> Option<PathBuf> {
 
 /// Every argument including the program name.
 pub fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
+    parse_arguments(&start_data(pid)?)
+}
+
+/// A variable that the process started with. It can hide or change it later.
+pub fn variable(pid: u32, name: &str) -> Option<String> {
+    let data = start_data(pid)?;
+    let (count, fields) = split_fields(&data)?;
+    super::find_variable(fields.skip(count), name)
+}
+
+fn start_data(pid: u32) -> Option<Vec<u8>> {
     let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as c_int];
     let mut query = |buffer: *mut c_void, size: &mut usize| {
         // SAFETY: the name has three parts and the kernel writes at most size bytes.
@@ -58,17 +69,21 @@ pub fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
     let mut data = vec![0u8; size];
     query(data.as_mut_ptr().cast(), &mut size).then_some(())?;
     data.truncate(size);
-    parse_arguments(&data)
+    Some(data)
 }
 
 /// The argument count, the executable path, padding, then each argument.
 /// The environment follows the arguments.
-fn parse_arguments(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+fn split_fields(data: &[u8]) -> Option<(usize, impl Iterator<Item = &[u8]>)> {
     let (count, rest) = data.split_first_chunk()?;
     let count = usize::try_from(c_int::from_ne_bytes(*count)).ok()?;
     let path = rest.iter().position(|b| *b == 0)?;
     let padding = rest[path..].iter().position(|b| *b != 0)?;
-    let mut fields = rest[path + padding..].split(|b| *b == 0);
+    Some((count, rest[path + padding..].split(|b| *b == 0)))
+}
+
+fn parse_arguments(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let (count, mut fields) = split_fields(data)?;
     (0..count)
         .map(|_| fields.next().map(<[u8]>::to_vec))
         .collect()

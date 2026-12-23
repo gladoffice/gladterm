@@ -168,7 +168,7 @@ impl Tabs {
                     return change!(move |tabs, w, cx| {
                         tabs.tab_with(pane).ok_or_else(closed)?;
                         let before = tabs.before(w, cx);
-                        tabs.put(pane, place, w, cx)?;
+                        tabs.put_pane(pane, place, w, cx)?;
                         tabs.restore(before, pane, focus, w, cx);
                         tabs.placed(pane, window, cx)
                     });
@@ -465,7 +465,7 @@ impl Tabs {
     }
 
     /// Move a pane inside this window. Nothing changes if it returns an error.
-    fn put(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
+    fn put_pane(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
         let saved = (self.groups.clone(), self.group, self.zoomed);
         let result = self.try_put(pane, place, w, cx);
         if result.is_err() {
@@ -682,7 +682,7 @@ async fn move_to_window(
         let placed = if matches!(place, Place::NewTab) {
             Ok(())
         } else {
-            tabs.put(key, place, w, cx)
+            tabs.put_pane(key, place, w, cx)
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;

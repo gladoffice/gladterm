@@ -380,6 +380,9 @@ fn bind(path: PathBuf) -> io::Result<(UnixListener, WindowGuard)> {
     Ok((listener, guard))
 }
 
+/// A window sends this line before a reply that takes longer.
+const ACCEPTED: &[u8] = b"{\"accepted\":null}\n";
+
 /// A single local window, pinned for the duration of a script or MCP session.
 #[derive(Debug)]
 pub struct Client {
@@ -486,6 +489,7 @@ impl Client {
         let timeout = Some(Duration::from_secs(5));
         socket.set_read_timeout(timeout)?;
         socket.set_write_timeout(timeout)?;
+        let waiting = socket.try_clone()?;
         let lost_reply = |e: io::Error| {
             io::Error::new(
                 e.kind(),
@@ -493,10 +497,17 @@ impl Client {
             )
         };
         socket.write_all(&bytes).map_err(lost_reply)?;
-        bytes.clear();
-        BufReader::new(socket)
-            .read_until(b'\n', &mut bytes)
-            .map_err(lost_reply)?;
+        let mut lines = BufReader::new(socket);
+        let mut next = |bytes: &mut Vec<u8>| {
+            bytes.clear();
+            lines.read_until(b'\n', bytes).map_err(lost_reply)
+        };
+        next(&mut bytes)?;
+        if bytes == ACCEPTED {
+            // The user has to allow it in the window first.
+            waiting.set_read_timeout(None)?;
+            next(&mut bytes)?;
+        }
         if !bytes.ends_with(b"\n") {
             return Err(io::Error::new(
                 ErrorKind::UnexpectedEof,

@@ -187,6 +187,34 @@ async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result
     Ok(serde_json::from_slice(&line)?)
 }
 
+/// The permission that an agent needs for a request from before the catalog, as
+/// used by `gladterm cli`, Lua and MCP.
+fn older_level(req: &Request) -> Option<Level> {
+    match req {
+        Request::GetText { .. } => Some(Level::Read),
+        Request::SendText { .. } | Request::Chat { .. } => Some(Level::Input),
+        Request::Perform { action } if super::Placement::chat(*action).is_some() => {
+            Some(Level::Input)
+        }
+        Request::Perform {
+            action: Action::Paste | Action::Primary,
+        } => Some(Level::Input),
+        // Closing can end sessions, depending on the settings.
+        Request::Perform {
+            action:
+                Action::CloseTab
+                | Action::CloseOthers
+                | Action::CloseRight
+                | Action::ClosePane
+                | Action::ClearScrollback,
+        } => Some(Level::Manage),
+        Request::Spawn { argv, .. } | Request::SplitPane { argv, .. } if !argv.is_empty() => {
+            Some(Level::Input)
+        }
+        _ => None,
+    }
+}
+
 impl Tabs {
     pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Listener> {
         let (window_id, socket, guard) = gladterm_control::bind_window()?;
@@ -203,6 +231,8 @@ impl Tabs {
                 let exchange = async {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),
+                        // They read or write a terminal or start a program.
+                        Ok(req) if older_level(&req).is_some() => return Ok(Some(req)),
                         Ok(req @ (Request::Command(_) | Request::Ask { .. })) => {
                             return Ok(Some(req));
                         }
@@ -229,7 +259,11 @@ impl Tabs {
                     let _ = this.update_in(cx, |_, w, cx| {
                         cx.spawn_in(w, async move |this, cx| {
                             // The peer left. Nobody waits for an error.
-                            let _ = call::serve(this, client, window_id, req, cx).await;
+                            let _ = if older_level(&req).is_some() {
+                                call::serve_older(this, client, window_id, req, cx).await
+                            } else {
+                                call::serve(this, client, window_id, req, cx).await
+                            };
                         })
                         .detach();
                     });

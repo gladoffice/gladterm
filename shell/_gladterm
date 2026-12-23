@@ -14,6 +14,16 @@ else
   modes+=('(--native)--acp')
 fi
 
+# Groups such as pane and terminal. Only read the offline catalog from PATH.
+_gladterm_catalog() {
+  local -a found
+  found=("${(@f)$(command gladterm complete "$@" 2>/dev/null)}")
+  if [[ $found[1] == :files ]]; then _files; shift found; fi
+  compadd -- ${found:#}
+}
+launcher+=("${(@f)$(command gladterm complete '' 2>/dev/null)}")
+launcher=(${(u)launcher:#})
+
 _arguments -A '-*' \
   '(- 1 *)--help' '--socket:service socket:_files' \
   '1:command:($launcher)' '*::argument:->command' && return
@@ -44,6 +54,10 @@ case $words[1] in
   lua) _arguments -A '-*' '--window:window PID:' '--help' '1:Lua script:_files' ;;
   mcp) _arguments '--window:window PID:' '--layout' '(-)--help' ;;
   plugin)
+    if (( CURRENT > 2 )) && [[ $words[2] != (install|list|remove|replay) ]]; then
+      _gladterm_catalog "${(@)words[1,CURRENT]}"
+      return
+    fi
     _arguments '1:plugin command:(install list remove replay)' '*::argument:->plugin' && return
     case $words[1] in
       install) _arguments '1:plugin:_files' ;;
@@ -84,4 +98,5 @@ case $words[1] in
         ;;
     esac
     ;;
+  *) _gladterm_catalog "${(@)words[1,CURRENT]}" ;;
 esac

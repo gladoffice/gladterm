@@ -332,7 +332,8 @@ fn pages_through_a_whole_conversation_from_a_result() {
     let never = AtomicBool::new(false);
     let hit = find(home.path(), "MESSAGE 100.", None).remove(0);
     let (reader, page) = Reader::open(&hit, "MESSAGE 100.", &never).unwrap();
-    assert_eq!(page.entries[0].matches, [0..12]);
+    assert_eq!(page.entries[0].matches.len(), 1);
+    assert_eq!(page.entries[0].matches[0], 0..12);
     assert_eq!(page.entries.len(), 40);
 
     let mut texts: Vec<_> = page.entries.iter().map(|e| e.text.to_string()).collect();

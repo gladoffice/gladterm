@@ -49,10 +49,17 @@ impl Layout {
         sections: Vec<Section>,
         lines: Vec<Line>,
     ) -> Self {
-        let mut views = vec![View::default(); sections.len()];
+        let notice = |s: &Section| s.id.starts_with(crate::worker::notice::ID);
+        let mut views: Vec<_> = sections
+            .iter()
+            .map(|s| View {
+                folded: notice(s),
+                ..View::default()
+            })
+            .collect();
         // A plugin can reuse an id after a redraw. Never silently hide new output.
         for (i, section) in self.sections.iter().enumerate() {
-            if (self.views[i].folded || self.views[i].alternate)
+            if (self.views[i].folded || self.views[i].alternate || notice(section))
                 && let Some(n) = sections.iter().position(|s| s.id == section.id)
             {
                 let next = &sections[n];

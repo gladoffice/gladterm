@@ -214,7 +214,7 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = self.conversation.selection_text();
+        let text = self.selected_chat_text();
         if !text.is_empty() {
             let mut items = vec![("Copy", "Ctrl+C", Some(Command::Copy))];
             if self.conversation.editable_text(cx).is_ok() {

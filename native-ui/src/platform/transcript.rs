@@ -1,7 +1,7 @@
 //! Claude Code advertises one interactive session per process. Never choose a
 //! transcript by recency or directory alone, even if only one file is present.
 use super::{files::open_no_follow, log::Revision};
-use crate::worker::summary;
+use crate::worker::{notice, summary};
 use anyhow::{Result, ensure};
 use gladterm_plugin::harness::Event;
 use serde::Deserialize;
@@ -142,14 +142,9 @@ impl Queue {
 
     // Agents and background tasks report through the same queue.
     fn visible(&self) -> Vec<String> {
-        const INTERNAL: [&str; 3] = [
-            "<task-notification",
-            "<agent-message",
-            "<cross-session-message",
-        ];
         self.items
             .iter()
-            .filter(|s| !s.trim().is_empty() && !INTERNAL.iter().any(|tag| s.starts_with(tag)))
+            .filter(|s| !s.trim().is_empty() && !notice::internal(s))
             .cloned()
             .collect()
     }
@@ -312,8 +307,13 @@ impl Claude {
 }
 
 fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
-    let (role, text) = claude_message(row)?;
-    Some(if role == "user" {
+    let (role, text) = visible_message(row)?;
+    Some(if role == "user" && notice::automatic(row, &text) {
+        Event::Message {
+            id: format!("{}{offset}", notice::ID),
+            text: notice::shorten(&text),
+        }
+    } else if role == "user" {
         Event::Submitted { text: Some(text) }
     } else {
         Event::Message {
@@ -323,7 +323,12 @@ fn message(row: &serde_json::Value, offset: u64) -> Option<Event> {
     })
 }
 
+/// A message the user or Claude wrote.
 pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> {
+    visible_message(row).filter(|(role, text)| *role != "user" || !notice::automatic(row, text))
+}
+
+fn visible_message(row: &serde_json::Value) -> Option<(&str, String)> {
     if row["isMeta"] == true || row["isSidechain"] == true {
         return None;
     }
@@ -389,6 +394,48 @@ mod tests {
         assert_eq!(step("remove", Some("two")), ["two"]);
         assert_eq!(step("remove", Some("unknown")), ["two"]);
         assert!(step("popAll", Some("two")).is_empty());
+    }
+
+    #[test]
+    fn only_prompts_the_user_wrote_count_as_theirs() {
+        let task =
+            "<task-notification> <summary>Agent \"A\"\n finished</summary> <result>ok</result>";
+        let row = |text: &str, extra: serde_json::Value| {
+            let mut row = serde_json::json!({"type":"user","message":{"content":text}});
+            for (key, value) in extra.as_object().unwrap() {
+                row[key] = value.clone();
+            }
+            row
+        };
+        let human = serde_json::json!({"origin":{"kind":"human"}});
+        for own in [
+            row("hi", serde_json::json!({})),
+            row("hi", human.clone()),
+            row(task, human),
+            row("<svg> is blurry", serde_json::json!({})),
+        ] {
+            assert!(claude_message(&own).is_some());
+            assert!(matches!(message(&own, 1), Some(Event::Submitted { .. })));
+        }
+        let long = "Earlier work.\n".repeat(9000);
+        for (text, extra) in [
+            (
+                task,
+                serde_json::json!({"origin":{"kind":"task-notification"}}),
+            ),
+            (task, serde_json::json!({})),
+            (&long, serde_json::json!({"isCompactSummary":true})),
+        ] {
+            let row = row(text, extra);
+            assert!(claude_message(&row).is_none());
+            let Some(Event::Message { id, text }) = message(&row, 7) else {
+                panic!("not a notice")
+            };
+            assert_eq!(id, "notice-7");
+            assert!(text.lines().count() <= 40 && text.len() < 4200);
+        }
+        assert_eq!(notice::title(task).unwrap(), "Agent \"A\" finished");
+        assert_eq!(notice::title("Earlier work"), None);
     }
 
     #[test]

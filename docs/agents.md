@@ -34,7 +34,9 @@ If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-t
 
 ### Read and write in Chat
 
-Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. **Copy code** copies only the contents of a fenced block.
+Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
+
+Claude Code also records background task results and the summary of a compacted conversation as if you had sent them. Chat folds each of these to one line, such as *Agent "Review" finished*. Click the line to read the start of it. Folded lines are not copied.
 
 Click the status next to the agent name to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
 

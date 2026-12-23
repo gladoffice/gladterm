@@ -166,6 +166,32 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Whether reading this file may wait for a network or a program. The kernel
+/// knows without asking the server.
+pub fn slow(path: &Path) -> bool {
+    let Ok(info) = rustix::fs::statfs(path) else {
+        return true;
+    };
+    match info.f_type as u32 {
+        // NFS, SMB (three versions), Ceph, AFS (two clients), Coda and 9P.
+        0x6969 | 0x517b | 0xff53_4d42 | 0xfe53_4d42 | 0x00c3_6400 | 0x5346_414f | 0x6b41_4653
+        | 0x7375_7245 | 0x0102_1997 => true,
+        // SSHFS and cloud folders use FUSE, but so does NTFS on a local disk.
+        0x6573_5546 => path
+            .symlink_metadata()
+            .is_ok_and(|info| rustix::fs::major(info.dev()) == 0),
+        _ => false,
+    }
+}
+
+/// An extended attribute that a user program stored with a file.
+pub fn attribute(path: &Path, name: &CStr) -> Option<Vec<u8>> {
+    let mut buf = vec![0; 64 * 1024];
+    let size = rustix::fs::lgetxattr(path, name, &mut buf[..]).ok()?;
+    buf.truncate(size);
+    Some(buf)
+}
+
 type Attributes = BTreeMap<CString, Vec<u8>>;
 
 /// Whether replacing a file keeps its ACLs, capabilities and user metadata.

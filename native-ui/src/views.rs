@@ -6,6 +6,9 @@ pub(crate) mod data;
 mod directory;
 mod dropdown;
 mod edit;
+// Remove this once the views of the Files pane show facts and thumbnails.
+#[allow(dead_code)]
+mod facts;
 mod git;
 mod hex;
 pub(crate) mod icons;
@@ -13,12 +16,16 @@ mod image;
 pub(crate) use image::{fits, swap_channels};
 mod inspection;
 pub(crate) mod instances;
+#[allow(dead_code)]
+mod loader;
 mod markdown;
 pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
 mod navigation;
 mod outline;
+#[allow(dead_code)]
+mod thumbnails;
 mod transfer;
 
 use crate::{

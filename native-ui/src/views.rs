@@ -31,6 +31,7 @@ mod navigation;
 mod order;
 mod outline;
 mod place;
+pub(crate) mod project;
 mod properties;
 mod stats;
 mod thumbnails;
@@ -203,6 +204,7 @@ pub(crate) struct Views {
     typed: find::Typed,
     space: Option<explorer::Space>,
     place: Option<place::Place>,
+    line: project::Line,
     /// Has the keyboard while the tree is in use.
     pub(crate) pane_focus: Option<gpui::FocusHandle>,
     kind: Kind,
@@ -265,6 +267,7 @@ impl Views {
             typed: Default::default(),
             space: None,
             place: None,
+            line: Default::default(),
             pane_focus: None,
             kind,
             visible: false,
@@ -488,6 +491,8 @@ impl Views {
                 views.page = Some(state);
                 if kind == Kind::Editor {
                     views.jump_to_location(cx);
+                } else {
+                    views.head_from_history();
                 }
                 cx.notify();
             });
@@ -683,10 +688,7 @@ impl Views {
                             .child(self.diff_toggle(ui, cx))
                             .child(self.changed_files_button(patch, ui, cx))
                     })
-                    .child(div().flex_1().truncate().child(status))
-                    .when(kind == Kind::Git, |footer| {
-                        footer.child(self.place_mark(ui))
-                    }),
+                    .child(div().truncate().child(status)),
             )
     }
 
@@ -717,6 +719,7 @@ impl Views {
             .when(kind == Kind::Editor, |s| {
                 s.capture_key_down(cx.listener(Self::file_address_key))
             })
+            .when(kind != Kind::Editor, |s| s.child(self.project_line(ui, cx)))
             .child(self.toolbar(ui, cx))
             .children(self.popup(cx))
             .when(kind == Kind::Editor, |s| {

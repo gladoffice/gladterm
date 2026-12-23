@@ -2,7 +2,7 @@
 use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
 use crate::{
     tabs::search_window::Request,
-    views::{Follow, Open, OpenFile, ShowInFiles, instances},
+    views::{Follow, Open, OpenFile, ShowInFiles, instances, project::Choice},
 };
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
@@ -305,6 +305,7 @@ impl Tabs {
                 }
                 if kind != Kind::Editor {
                     t.sync_follow(&source, &v, cx);
+                    t.link_projects(cx);
                 }
                 cx.notify();
             }),
@@ -321,6 +322,12 @@ impl Tabs {
                 tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
             }),
         ];
+        if kind != Kind::Editor {
+            let source = item.clone();
+            subscriptions.push(cx.subscribe(&view, move |tabs, view, choice: &Choice, cx| {
+                tabs.choose_project(&source, &view, choice.clone(), cx);
+            }));
+        }
         if kind == Kind::Files {
             subscriptions.push(cx.subscribe_in(&view, w, |tabs, _, cd: &Cd, w, cx| {
                 tabs.change_terminal_directory(&cd.0, w, cx)

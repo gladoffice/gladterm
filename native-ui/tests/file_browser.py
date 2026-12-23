@@ -94,7 +94,7 @@ def copy_path(row, path):
 
 
 def address(path):
-    click(138, 143)
+    click(138, 175)
     paste(path)
     keys("Return")
 
@@ -146,18 +146,18 @@ class FileBrowser(ProjectDesktop):
 
     def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
         def tooltip():
-            return count((31, 42, 47), (123, 145, 370, 176)) > 1200
+            return count((31, 42, 47), (123, 177, 370, 208)) > 1200
 
         with self.project_window():
             click(58, file_row(1))
             wait("editor code", lambda: text_at((630, 145, 741, 160)))
             click(380, 380)
-            x("mousemove", 118, 143)
+            x("mousemove", 118, 175)
             wait("clipped path tooltip", tooltip)
             x("mousemove", 480, 395)
             wait("tooltip dismissed", lambda: not tooltip())
             for y, area, path in [
-                (143, (112, 132, 215, 151), Path.cwd()),
+                (175, (112, 164, 215, 183), Path.cwd()),
                 (108, (615, 101, 818, 119), self.source.resolve()),
             ]:
                 end = screen().crop(area)
@@ -178,30 +178,30 @@ class FileBrowser(ProjectDesktop):
             address("/")
             wait(
                 "short address",
-                lambda: not src_folder() and not text_at((143, 131, 222, 152)),
+                lambda: not src_folder() and not text_at((143, 163, 222, 184)),
             )
             click(380, 380)
-            x("mousemove", 118, 143, "sleep", 1)
+            x("mousemove", 118, 175, "sleep", 1)
             self.assertFalse(tooltip())
 
     def test_address_menu_clipboard_and_rename_preserve_the_field(self):
         def menu():
-            x("mousemove", 140, 143, "click", 3, "mousemove", 540, 230)
+            x("mousemove", 140, 175, "click", 3, "mousemove", 540, 230)
             wait(
-                "address menu", lambda: screen().getpixel((152, 153)) == classic.TOOLBAR
+                "address menu", lambda: screen().getpixel((152, 185)) == classic.TOOLBAR
             )
 
         with self.project_window():
-            click(140, 143)
+            click(140, 175)
             paste("one二")
             keys("ctrl+a")
             put("clipboard", "old")
             menu()
-            click(172, 196)
+            click(172, 228)
             wait("copy selected text", lambda: clipboard() == "one二")
             put("clipboard", "new")
             menu()
-            click(172, 228)
+            click(172, 260)
             check_draft("new")
             menu()
             keys("Home", "Return")
@@ -237,7 +237,7 @@ class FileBrowser(ProjectDesktop):
             wait("file name", lambda: clipboard() == "main.rs")
             x("mousemove", 152, file_row(0), "click", 3, "mousemove", 530, 180)
             wait(
-                "folder menu", lambda: screen().getpixel((160, 186)) == classic.TOOLBAR
+                "folder menu", lambda: screen().getpixel((160, 218)) == classic.TOOLBAR
             )
             keys("alt+c")
             wait("right-clicked folder name", lambda: clipboard() == "src")
@@ -474,7 +474,7 @@ class FileBrowser(ProjectDesktop):
             wait("deleted count on parent", lambda: badge(0, (255, 178, 181)))
             git("add", "--all")
             git("commit", "-qm", "new state")
-            wait("clean tree after commit", lambda: not text_at((180, 170, 250, 231)))
+            wait("clean tree after commit", lambda: not text_at((180, 202, 250, 263)))
             click(370, 340)
 
     def test_external_changes_preserve_selection_and_expansion(self):
@@ -513,8 +513,8 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             new = Path.cwd() / "extra.rs"
             new.write_text("fn main() {}")
-            self.assertTrue(text_at((196, 94, 212, 110)), "visible refresh icon")
-            click(204, 103)
+            self.assertTrue(text_at((196, 126, 212, 142)), "visible refresh icon")
+            click(204, 135)
             wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
             copy_path(1, new)
             click(370, 340)
@@ -541,13 +541,13 @@ class FileBrowser(ProjectDesktop):
             address(f"~/{sibling.relative_to(Path.home())}")
             wait("single sibling file", lambda: not file_visible(1))
             copy_path(0, target)
-            click(20, 143)  # Back
+            click(20, 175)  # Back
             wait("src folder", lambda: file_visible(0))
             copy_path(0, Path.cwd() / "src")
-            click(48, 143)  # Forward
+            click(48, 175)  # Forward
             wait("sibling file", lambda: file_visible(0))
             copy_path(0, target)
-            click(76, 143)  # Up
+            click(76, 175)  # Up
             wait("two project folders", lambda: file_visible(1))
             copy_path(0, Path.cwd())
             click(370, 340)
@@ -612,7 +612,7 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
-            click(177, 103)  # Create
+            click(177, 135)  # Create
             keys("Down", "Down", "Return")  # New folder
             paste("../outside")
             keys("Return")
@@ -692,13 +692,13 @@ class FileBrowser(ProjectDesktop):
             )
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
-            click(37, 103)
-            follow(182)  # Session 1
+            click(37, 135)
+            follow(214)  # Session 1
             wait("show background tab files", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             title(wid, "Session 2")
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            click(37, 135)
+            click(62, 184)  # Active terminal in this window
             wait(
                 "switch to current folder", lambda: src_folder() and not file_visible(1)
             )
@@ -725,8 +725,8 @@ class FileBrowser(ProjectDesktop):
             with window(cli=[CLI[0], "open", "--cd", root / "src", *bash]) as other:
                 title(other, "Session 2")
                 focus(files)
-                click(37, 103)
-                follow(218)  # Session 2 has a controller in a separate process.
+                click(37, 135)
+                follow(250)  # Session 2 has a controller in a separate process.
                 wait("follow the other window", lambda: at(root / "src"))
                 focus(other)
                 x("type", "cd ..")
@@ -749,12 +749,12 @@ class FileBrowser(ProjectDesktop):
             )
             self.assertEqual(int(sid), 3)
             focus(files)
-            click(37, 103)
-            follow(250)  # A session started after the first menu opened.
+            click(37, 135)
+            follow(282)  # A session started after the first menu opened.
             wait("follow a shell without a tab", lambda: at(background))
             self.assertEqual(controllers(), {1: True, 2: False, 3: False})
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            click(37, 135)
+            click(62, 184)  # Active terminal in this window
             wait("restore this window's folder", lambda: at(root))
 
     def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):
@@ -840,8 +840,8 @@ class FileBrowser(ProjectDesktop):
             keys("Return")
             wait("shell changed directory", lambda: f"\n{Path.cwd()}/src\n" in output())
             copy_path(0, Path.cwd() / "src")  # Fixed until the user enables follow.
-            click(37, 103)
-            click(62, 152)  # Active terminal in this window
+            click(37, 135)
+            click(62, 184)  # Active terminal in this window
             wait("follow Bash into src", lambda: file_visible(1))
             copy_path(0, self.source.resolve())
             click(370, 340)

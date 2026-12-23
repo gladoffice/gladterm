@@ -151,7 +151,7 @@ class FileEdit(ProjectDesktop):
 
         def has_strokes(on_left):
             image = screen()
-            for x0, y0 in [(61, 234), (277, 122), (640, 147)]:
+            for x0, y0 in [(61, 266), (277, 122), (640, 147)]:
                 glyph = image.crop((x0, y0, x0 + 17, y0 + 19)).getchannel("G")
                 ink = glyph.point(lambda g: 255 if g > 110 else 0)
                 if not (bounds := ink.getbbox()):

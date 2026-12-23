@@ -489,9 +489,7 @@ impl Views {
         let mut bar = status_bar(ui, cx).id("file-details").justify_between();
         if self.selection.is_none() {
             let free = self.free_space(cx).map(data::byte_size);
-            bar = bar
-                .children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))))
-                .child(self.place_mark(ui));
+            bar = bar.children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))));
         } else if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
         {

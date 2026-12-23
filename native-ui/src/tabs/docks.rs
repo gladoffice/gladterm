@@ -55,7 +55,7 @@ impl Side {
             (Self::Left, Some(Item::Inbox)) => 304.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
-            (Self::Bottom, _) => 260.,
+            (Self::Bottom, _) => 292.,
         }
     }
 }
@@ -224,6 +224,8 @@ pub(super) struct Docks {
     pub slots: [Dock; 3],
     pub(super) panes: HashMap<Item, Pane>,
     recent: Vec<Item>,
+    /// The folder that the user chose while no Files pane was there to lead.
+    chosen: Option<PathBuf>,
     closed_tree: Option<(PathBuf, Vec<PathBuf>)>,
     reopen: HashMap<u64, SavedPane>,
     pub(super) initial_folder: Option<crate::views::Follow>,
@@ -238,6 +240,7 @@ impl Docks {
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             panes: HashMap::new(),
             recent: Vec::new(),
+            chosen: None,
             closed_tree: None,
             initial_folder: None,
             plugins: HashMap::new(),
@@ -284,6 +287,10 @@ pub(super) struct Snapshot {
     root: PathBuf,
     #[serde(default)]
     panes: Vec<(u64, SavedPane)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chosen: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<PathBuf>,
     #[serde(skip_serializing)]
     file: Option<PathBuf>,
 }
@@ -344,6 +351,11 @@ impl Snapshot {
         });
     }
 
+    /// A layout that the user can pass on names no other projects.
+    pub(super) fn forget_recent(&mut self) {
+        self.recent.clear();
+    }
+
     /// The sizes come from a file that anybody can edit.
     pub(super) fn check(&mut self) {
         for slot in &mut self.slots {
@@ -374,6 +386,8 @@ impl Docks {
                 }
             }),
             root: self.project.clone(),
+            chosen: self.chosen.clone(),
+            recent: crate::views::project::recent(cx),
             file: None,
             panes: self
                 .panes
@@ -410,7 +424,9 @@ impl Tabs {
         self.docks.reopen.extend(snapshot.panes);
     }
 
-    pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
+    pub(super) fn restore_docks(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+        crate::views::project::restore_recent(snapshot.recent, cx);
+        self.docks.chosen = snapshot.chosen;
         self.docks.project = snapshot.root.canonicalize().unwrap_or(snapshot.root);
         self.docks.reopen = snapshot.panes.into_iter().collect();
         if let Some(file) = snapshot.file {

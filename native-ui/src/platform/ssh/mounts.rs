@@ -6,6 +6,17 @@ pub(crate) struct Mount {
     pub path: PathBuf,
     pub protocol: &'static str,
     pub label: String,
+    pub host: String,
+}
+
+/// The host in a source like user@host:/folder. IPv6 addresses have brackets.
+fn source_host(source: &str) -> String {
+    let source = source.split_once('@').map_or(source, |(_, rest)| rest);
+    let end = match source.find(']') {
+        Some(end) if source.starts_with('[') => end + 1,
+        _ => source.find(':').unwrap_or(source.len()),
+    };
+    source[..end].to_owned()
 }
 
 #[cfg(target_os = "macos")]
@@ -23,7 +34,8 @@ pub(crate) fn folders() -> Vec<Mount> {
         })
         .filter_map(|mount| {
             let label = mount.path.to_str()?.to_owned();
-            (!label.chars().any(char::is_control)).then_some(Mount {
+            (!label.chars().any(char::is_control)).then(|| Mount {
+                host: source_host(&mount.source),
                 path: mount.path,
                 protocol: "SSHFS",
                 label,
@@ -41,7 +53,7 @@ pub(crate) fn folders() -> Vec<Mount> {
 
 #[cfg(not(target_os = "macos"))]
 mod linux {
-    use super::Mount;
+    use super::{Mount, source_host};
     use std::{
         env, fs,
         path::{Path, PathBuf},
@@ -67,8 +79,9 @@ mod linux {
             let Some((fields, filesystem)) = line.split_once(" - ") else {
                 continue;
             };
+            let mut filesystem = filesystem.split(' ');
             if !matches!(
-                filesystem.split(' ').next(),
+                filesystem.next(),
                 Some("fuse.sshfs" | "fuse3.sshfs" | "sshfs")
             ) {
                 continue;
@@ -84,6 +97,7 @@ mod linux {
                     path: PathBuf::from(&label),
                     protocol: "SSHFS",
                     label,
+                    host: source_host(filesystem.next().unwrap_or_default()),
                 });
             }
         }
@@ -101,16 +115,14 @@ mod linux {
             .filter_map(|entry| {
                 let name = entry.file_name();
                 let name = name.to_str()?.strip_prefix("sftp:")?;
-                if name.chars().any(char::is_control)
-                    || !name
-                        .split(',')
-                        .any(|kv| kv.starts_with("host=") && kv.len() > 5)
-                    || !entry.file_type().ok()?.is_dir()
-                {
+                let host = name.split(',').find_map(|kv| kv.strip_prefix("host="));
+                let host = host.filter(|host| !host.is_empty())?;
+                if name.chars().any(char::is_control) || !entry.file_type().ok()?.is_dir() {
                     return None;
                 }
                 Some(Mount {
                     path: entry.path(),
+                    host: host.to_owned(),
                     protocol: "SFTP",
                     label: name.to_owned(),
                 })
@@ -136,6 +148,9 @@ mod linux {
             assert_eq!(mounts.len(), 2);
             assert_eq!(mounts[0].path, Path::new(r"/mnt/back\040slash"));
             assert_eq!(mounts[1].path, Path::new("/mnt/team files"));
+            assert_eq!(mounts[0].host, "other");
+            assert_eq!(source_host("me@[::1]:/src"), "[::1]");
+            assert_eq!(source_host("box:"), "box");
         }
 
         #[test]
@@ -150,6 +165,7 @@ mod linux {
             let entries = sftp(path);
             assert_eq!(entries.len(), 1);
             assert_eq!(entries[0].path, target);
+            assert_eq!(entries[0].host, "workstation");
             fs::remove_dir(target).unwrap();
             assert!(sftp(path).is_empty());
         }

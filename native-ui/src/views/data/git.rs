@@ -118,6 +118,15 @@ pub(in crate::views) struct Node {
     pub refs: String,
 }
 
+/// The branch at HEAD, if these references of a commit have it.
+pub(in crate::views) fn checked_out(refs: &str) -> Option<&str> {
+    let first = refs.split(", ").next()?;
+    if first == "HEAD" {
+        return Some("(detached)");
+    }
+    first.strip_prefix("HEAD -> refs/heads/")
+}
+
 #[derive(Debug, Clone, Default)]
 pub(in crate::views) struct Cursor {
     // At a page break we only need destinations of unfinished edges.

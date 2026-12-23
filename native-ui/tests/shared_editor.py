@@ -74,11 +74,11 @@ class SharedEditor(ProjectDesktop):
             click(380, 164)
             click(260, 73)
             files = child_window(wid, "Files")
-            wait("Files in the second window", lambda: text_at((26, 170, 85, 186)))
+            wait("Files in the second window", lambda: text_at((26, 202, 85, 218)))
             keys("ctrl+l")
             paste(str(self.source.parent.resolve()))
             keys("Return")
-            wait("source folder", lambda: text_at((26, 212, 85, 228)))
+            wait("source folder", lambda: text_at((26, 244, 85, 260)))
 
             def focus(window):
                 x("windowraise", window, "windowfocus", window, "sleep", 0.2)

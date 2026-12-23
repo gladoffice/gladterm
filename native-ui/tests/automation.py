@@ -374,7 +374,7 @@ def dialog_keeps_the_keyboard(api):
         columns = frame()["cols"]
         x("key", "ctrl+shift+b")
         wait("Files beside the shell", lambda: frame()["cols"] < columns)
-        click(175, 103)  # Create
+        click(175, 135)  # Create
         x("key", "Down", "Return", "sleep", 0.3)  # New file
         x("type", "ab")
         target = ("cli", "--window", pid)

@@ -151,7 +151,7 @@ class SourceControl(ProjectDesktop):
             click(260, 73)
             enter_path(other)
             wait("second Files pane", lambda: repository_path() == str(other))
-            click(135, 141)
+            click(135, 173)
             wait("back to the first tree", lambda: repository_path() == str(Path.cwd()))
             click(810, 141)
             wait("back to the second tree", lambda: repository_path() == str(other))
@@ -165,7 +165,7 @@ class SourceControl(ProjectDesktop):
             wait("project commit", lambda: text_at((49, 677, 95, 708)))
 
             def folder(path):
-                click(136, 146)
+                click(136, 178)
                 enter_path(path)
 
             folder(other)
@@ -198,7 +198,7 @@ class SourceControl(ProjectDesktop):
             self.open_list()
             click(75, 698)
             x("type", "Keep this draft")
-            click(136, 146)
+            click(136, 178)
             enter_path(other)
             wait(
                 "repository switch paused above the draft",

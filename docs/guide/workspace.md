@@ -124,7 +124,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The footers of Files and Git say **This computer**, or name the [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The [first line of Files and Git](#change-the-project-of-files-and-git) names the computer, or the host of a [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -361,9 +361,26 @@ For large documents, the editor lays out only the area near the viewport. Very l
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 
+### Change the project of Files and Git
+
+The first line of Files and Git reads *computer / project / branch*. The project is the repository, or the folder itself outside Git. In a narrow pane an icon stands for **This computer** and long names of projects and branches get shorter. The name of a remote host always stays whole.
+
+Click the line, or press **Alt+P** inside the pane, to change the project of both panes. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+
+- **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
+- **Choose folder…** opens the folder dialog of your desktop.
+- **Recent projects** lists the last eight projects. GladTerm keeps them with the window layout, but a [saved layout](../cli.md) leaves them out.
+- **Open terminals** lists the current folders of the sessions on this computer, read when you open the list.
+
+The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
+
+A Git pane with any other [source](#inspect-git-changes) stays where it is and shows a pin or terminal icon in the line, with **Own folder** beside it if there is room. Open its line and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the ones that do not lead show the same mark. Click one to make its folder the project.
+
+Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
+
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git follows the active local terminal.
+Press **Ctrl+Shift+G** to open **Git**. Each Git pane has its own folder field. By default, **Auto** follows the Files pane you used most recently in this window. If this window has no Files pane, Git shows the [project you chose](#change-the-project-of-files-and-git) or follows the active local terminal.
 
 - Click the icon beside the path to follow a specific Files pane, the active terminal in this window, or a running local session. Files panes in other windows of this process are marked **Another window**.
 - Press **Ctrl+L** in Git, enter a folder and press **Enter** to pin the repository. You can also choose **Fixed folder** to stay here. Choose **Auto** to resume following.

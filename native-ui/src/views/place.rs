@@ -1,23 +1,23 @@
 //! Which computer the folder of Files or Git is on. A terminal of another host
 //! can be in front, so the panes name their own place.
-use super::{Kind, UiColors, Views, tr};
+use super::{Kind, Views, tr};
 use crate::platform::ssh::mounts::{self, Mount};
-use gpui::{Context, Div, Task, div, prelude::*, px, rgb};
+use gpui::{AppContext, Context, Task};
 use std::path::{Path, PathBuf};
 
 pub(super) struct Place {
     root: PathBuf,
-    /// The mounted remote folder that contains the root.
+    /// The host of the mounted remote folder that contains the root.
     mount: Option<String>,
     _find: Option<Task<()>>,
 }
 
-fn name(mounts: Vec<Mount>, root: &Path) -> Option<String> {
+fn host(mounts: Vec<Mount>, root: &Path) -> Option<String> {
     mounts
         .into_iter()
         .filter(|mount| root.starts_with(&mount.path))
         .max_by_key(|mount| mount.path.as_os_str().len())
-        .map(|mount| format!("{}  {}", mount.protocol, mount.label))
+        .map(|mount| mount.host)
 }
 
 impl Views {
@@ -27,7 +27,7 @@ impl Views {
             return;
         }
         let root = self.root.clone();
-        let job = cx.background_spawn(async move { name(mounts::folders(), &root) });
+        let job = cx.background_spawn(async move { host(mounts::folders(), &root) });
         self.place = Some(Place {
             root: self.root.clone(),
             mount: None,
@@ -44,21 +44,16 @@ impl Views {
         });
     }
 
-    pub(super) fn place(&self) -> &str {
-        self.place
-            .as_ref()
-            .and_then(|place| place.mount.as_deref())
-            .unwrap_or(tr("This computer"))
+    pub(super) fn remote(&self) -> bool {
+        self.mount().is_some()
     }
 
-    /// At the end of a footer.
-    pub(super) fn place_mark(&self, ui: UiColors) -> Div {
-        div()
-            .ml_auto()
-            .max_w(px(220.))
-            .truncate()
-            .text_color(rgb(ui.link))
-            .child(self.place().to_owned())
+    pub(super) fn place(&self) -> &str {
+        self.mount().unwrap_or(tr("This computer"))
+    }
+
+    fn mount(&self) -> Option<&str> {
+        self.place.as_ref()?.mount.as_deref()
     }
 }
 
@@ -70,11 +65,12 @@ fn a_folder_belongs_to_the_closest_mount() {
                 path: path.into(),
                 protocol: "SSHFS",
                 label: path.into(),
+                host: path[5..].into(),
             })
             .into()
     };
-    let find = |root: &str| name(mounts(), Path::new(root));
-    assert_eq!(find("/mnt/a/inner/src").unwrap(), "SSHFS  /mnt/a/inner");
-    assert_eq!(find("/mnt/a").unwrap(), "SSHFS  /mnt/a");
+    let find = |root: &str| host(mounts(), Path::new(root));
+    assert_eq!(find("/mnt/a/inner/src").unwrap(), "a/inner");
+    assert_eq!(find("/mnt/a").unwrap(), "a");
     assert_eq!(find("/mnt/ab"), None);
 }

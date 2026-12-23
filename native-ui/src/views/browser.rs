@@ -11,6 +11,8 @@ use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 #[derive(Clone)]
 pub(super) enum Action {
     Follow(Follow),
+    Project(super::project::Choice),
+    PickProject,
     Mount(PathBuf),
     Editor(Option<u64>),
     Open,
@@ -104,6 +106,17 @@ pub(super) struct Menu {
     pub(super) actions: Actions<Action>,
     pub(super) place: Place,
     pub(super) _loading: Option<Task<()>>,
+}
+
+impl Menu {
+    pub(super) fn at_pointer(actions: Actions<Action>, loading: Option<Task<()>>) -> Self {
+        Self {
+            entries: Batch::default(),
+            actions,
+            place: Place::Pointer,
+            _loading: loading,
+        }
+    }
 }
 
 impl Views {
@@ -235,12 +248,7 @@ impl Views {
                 cx.notify();
             });
         });
-        self.menu = Some(Menu {
-            entries: Batch::default(),
-            actions,
-            place: Place::Pointer,
-            _loading: Some(loading),
-        });
+        self.menu = Some(Menu::at_pointer(actions, Some(loading)));
         cx.notify();
     }
 
@@ -259,12 +267,7 @@ impl Views {
                 .push(label, suffix, Some(Action::Editor(Some(id))))
                 .checked = selected == Some(id);
         }
-        self.menu = Some(Menu {
-            entries: Batch::default(),
-            actions,
-            place: Place::Pointer,
-            _loading: None,
-        });
+        self.menu = Some(Menu::at_pointer(actions, None));
         cx.notify();
     }
 
@@ -313,9 +316,7 @@ impl Views {
         }
         self.menu = Some(Menu {
             entries,
-            actions,
-            place: Place::Pointer,
-            _loading: None,
+            ..Menu::at_pointer(actions, None)
         });
         cx.notify();
     }
@@ -328,6 +329,9 @@ impl Views {
     ) -> bool {
         if let Some(handled) = self.dropdown_key(e, w, cx) {
             return handled;
+        }
+        if self.menu.is_none() {
+            return self.project_key(e, w, cx);
         }
         let Some(menu) = &mut self.menu else {
             return false;
@@ -348,7 +352,7 @@ impl Views {
     ) {
         let Some(menu) = self.menu.take() else { return };
         cx.notify();
-        if let Place::Focused(Some(previous)) = &menu.place {
+        if let Place::Focused(Some(previous)) | Place::Line(Some(previous)) = &menu.place {
             w.focus(previous, cx);
         }
         if let Some(action) = action {
@@ -466,6 +470,8 @@ impl Views {
                 self.pin_directory(cx);
                 self.navigate(path, cx);
             }
+            (Action::Project(choice), _) => self.choose_project(choice, cx),
+            (Action::PickProject, _) => self.pick_project(cx),
             (Action::Follow(mode), _) => {
                 self.cancel_navigation();
                 self.follow = mode;

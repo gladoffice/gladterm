@@ -15,6 +15,8 @@ const SHORTCUT: &str = "Alt+M";
 /// Where a menu came from. A focused one returns focus when it closes.
 pub(super) enum Place {
     Pointer,
+    /// Below the project line. It also returns focus.
+    Line(Option<FocusHandle>),
     Hover,
     Focused(Option<FocusHandle>),
 }
@@ -35,7 +37,7 @@ impl Views {
         let open = self
             .menu
             .as_ref()
-            .is_some_and(|menu| !matches!(menu.place, Place::Pointer));
+            .is_some_and(|menu| !matches!(menu.place, Place::Pointer | Place::Line(_)));
         bar.child(
             tool_icon("Menu", crate::icon!("menu", 16.), ui)
                 .aria_expanded(open)
@@ -155,7 +157,7 @@ impl Views {
             Kind::Editor => self.file.is_some() && !self.editor_composing(cx),
             Kind::Git => false,
         };
-        let context = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Pointer));
+        let context = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Pointer | Place::Line(_)));
         if available
             && !context
             && !crate::platform::input::types_character(e, cx)
@@ -178,7 +180,7 @@ impl Views {
     /// The open menu, at the pointer or attached to its toolbar.
     pub(super) fn popup(&self, cx: &Context<Self>) -> Option<gpui::AnyElement> {
         let menu = self.menu.as_ref()?;
-        if matches!(menu.place, Place::Pointer) {
+        if matches!(menu.place, Place::Pointer | Place::Line(_)) {
             return Some(
                 menu.actions
                     .render(cx, Self::menu_command)

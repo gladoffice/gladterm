@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [Inspect history and compare patches](workspace.md#inspect-git-changes)
 
-Open **Git** with **Ctrl+Shift+G** and choose **Source Control**. Check the branch and repository path in the toolbar. Git normally follows the last Files pane used in this window or, if there is none, its active local terminal. To [pin a repository](workspace.md#inspect-git-changes), click the icon next to the path and choose **Fixed folder**. Even if you opened a subfolder, this list covers the whole working tree, including files staged by another Git client.
+Open **Git** with **Ctrl+Shift+G** and choose **Source Control**. Check the repository and branch in the [first line](workspace.md#change-the-project-of-files-and-git) and the path in the toolbar. Git normally follows the last Files pane used in this window or, if there is none, its active local terminal. To [pin a repository](workspace.md#inspect-git-changes), click the icon next to the path and choose **Fixed folder**. Even if you opened a subfolder, this list covers the whole working tree, including files staged by another Git client.
 
 | Section | Select a file to compare | Action |
 |---|---|---|

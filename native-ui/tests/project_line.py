@@ -1,0 +1,109 @@
+"""The first line of Files and Git changes the project of both together."""
+
+import subprocess as sp
+
+from cli import HOME, main
+from editor import clipboard, keys
+from flow import capture, click, wait, x
+from navigation_scope import repository, staged
+from workspace import send
+
+WORK = HOME.resolve() / "work"
+FILES, GIT = (120, 102), (400, 624)
+
+
+def exercise(cli):
+    def view(kind):
+        return cli.json(kind, "views")["views"][0]
+
+    def shows(kind, folder, follow):
+        def ready():
+            info = view(kind)
+            return (info["folder"], info["follow"]) == (str(folder), follow)
+
+        wait(f"{kind} {follow} in {folder.name}", ready)
+
+    def choose(line, *names):
+        click(*line)
+        x("sleep", 0.4)
+        keys(*names)
+
+    def draft():
+        click(200, 740)  # Below the note that the repository is held.
+        # An empty clipboard would end the wait for a copy.
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        keys("ctrl+a", "ctrl+c")
+        return clipboard()
+
+    shop, lib, plain = WORK / "shop", WORK / "lib", WORK / "plain"
+    for folder in (shop, lib):
+        repository(folder)
+        (folder / "a.txt").write_text("changed\n")
+    plain.mkdir()
+
+    cli.text("dock", "show", "files")
+    cli.text("dock", "show", "git")
+    for folder in (lib, shop):
+        cli.text("file", "folder", folder)
+        shows("git", folder, "auto")
+    capture("project-line")
+
+    # Follow, Choose folder, then the recent projects: shop and lib.
+    choose(GIT, "Home", "Down", "Down", "Down")
+    capture("project-list")
+    keys("Return")
+    shows("files", lib, "fixed")
+    shows("git", lib, "auto")
+
+    # An unfinished message holds its repository, and so does the stage button.
+    cli.text("git", "status")
+    click(200, 698)
+    x("type", "Not done")
+    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    shows("files", shop, "fixed")
+    shows("git", lib, "fixed")
+    capture("project-own")
+    assert draft() == "Not done"
+    wait("list of lib", lambda: view("git")["files"])
+    click(920, 802)
+    wait("staged in lib", lambda: staged(lib) == "a.txt")
+    assert staged(shop) == ""
+
+    # Without a message the pane rejoins. Esc in the list changes nothing.
+    assert draft() == "Not done"
+    keys("BackSpace")
+    choose(GIT, "Escape")
+    assert view("git")["follow"] == "fixed"
+    choose(GIT, "Home", "Return")
+    shows("git", shop, "auto")
+
+    # A pinned pane stays, and so do sessions that a pane follows.
+    cli.text("git", "follow", "fixed")
+    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    shows("files", lib, "fixed")
+    assert view("git")["folder"] == str(shop)
+    cli.text("git", "follow", "auto")
+    shows("git", lib, "auto")
+
+    # Files leads from behind another tab of the same dock.
+    cli.text("dock", "move", "git", "left")
+    choose(FILES, "Home", "Return")
+    shows("files", HOME.resolve(), "active")
+    click(600, 400)
+    send(f"cd {shop}")
+    shows("git", shop, "auto")
+    capture("project-stacked")
+
+    # Outside Git both panes say so, and a deleted folder changes neither.
+    cli.text("file", "folder", plain)
+    shows("git", plain, "auto")
+    cli.text("dock", "hide", "files")
+    shows("git", shop, "auto")
+    lib.rename(WORK / "gone")
+    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
+    assert view("git")["folder"] == str(shop)
+
+
+if __name__ == "__main__":
+    main(exercise)

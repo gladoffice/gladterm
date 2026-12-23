@@ -193,6 +193,7 @@ impl Views {
                 }
                 if let Ok(repo) = &result {
                     v.show_repository(&repo.root, cx);
+                    v.set_head(repo.branch.clone());
                 }
                 let source = v.git_panel.source.as_mut().unwrap();
                 match result {
@@ -380,10 +381,10 @@ impl Views {
 
     pub(super) fn source_bar(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source.as_ref().unwrap();
-        let label = source.repo.as_ref().map(|r| match source.patch {
-            Some(index) => format!("{} · {}", r.branch, r.items[index].path),
-            None => r.branch.clone(),
-        });
+        let label = source
+            .repo
+            .as_ref()
+            .and_then(|r| Some(r.items[source.patch?].path.clone()));
         bar.when(
             source.patch.is_none() && source.branches.is_none() && source.repo.is_some(),
             |bar| {
@@ -401,7 +402,7 @@ impl Views {
         .when_some(label, |bar, label| {
             bar.child(
                 div()
-                    .id("git-repository")
+                    .id("git-patch")
                     .max_w(px(150.))
                     .truncate()
                     .text_color(rgb(ui.muted))
@@ -569,7 +570,6 @@ impl Views {
         } else {
             footer = footer.child(format!("{} ({})", tr("File changes"), repo.items.len()));
         }
-        let footer = footer.child(self.place_mark(ui));
         content
             .child(list)
             .children(crate::scrollbar::vertical(&source.scroll, cx))

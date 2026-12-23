@@ -1,12 +1,24 @@
 //! Follow a local PTY by service instance and session number, independently of its tabs.
 use super::{Item, Kind, Panel, Tabs, Views, tr};
 use crate::{
-    Client, Foreground, Mode, context_menu::matches_shortcut, grid, platform, views::Follow,
+    Client, Foreground, Mode,
+    context_menu::matches_shortcut,
+    grid, platform,
+    views::{
+        Follow,
+        project::{Choice, Link},
+    },
 };
 use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
-use std::{io::Write, path::Path, time::Duration};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 pub(super) enum Subscription {
+    /// A folder that does not change by itself.
+    Folder(PathBuf),
     Terminal {
         source: Follow,
         _task: Task<()>,
@@ -34,12 +46,98 @@ impl Tabs {
             .docks
             .panes
             .iter()
-            .filter(|(_, p)| matches!(p.view.read(cx).follow, Follow::Auto | Follow::Active))
+            .filter(|(item, p)| {
+                // Files may have to follow for a visible Git pane.
+                matches!(item, Item::Builtin(Kind::Files, _))
+                    || matches!(p.view.read(cx).follow, Follow::Auto | Follow::Active)
+            })
             .map(|(item, p)| (item.clone(), p.view.clone()))
             .collect();
         for (item, view) in linked {
             self.sync_follow(&item, &view, cx);
         }
+        self.link_projects(cx);
+    }
+
+    /// Tell each pane whether it shows the project of the window.
+    pub(super) fn link_projects(&self, cx: &mut Context<Self>) {
+        let lead = self.existing(Kind::Files);
+        let follows = |item: &Item, cx: &gpui::App| {
+            let pane = self.docks.panes.get(item);
+            pane.is_some_and(|p| p.view.read(cx).follow == Follow::Active)
+        };
+        for (item, pane) in &self.docks.panes {
+            let link = match item {
+                Item::Builtin(Kind::Files, _) => Link {
+                    own: lead.as_ref().is_some_and(|lead| lead != item),
+                    active: follows(item, cx),
+                },
+                Item::Builtin(Kind::Git, _) => Link {
+                    own: pane.view.read(cx).follow != Follow::Auto,
+                    active: match &lead {
+                        Some(lead) => follows(lead, cx),
+                        None => self.docks.chosen.is_none(),
+                    },
+                },
+                _ => continue,
+            };
+            pane.view.update(cx, |v, cx| v.set_link(link, cx));
+        }
+    }
+
+    /// Files leads and Git follows it. Other panes with a folder of their own
+    /// stay there.
+    pub(super) fn choose_project(
+        &mut self,
+        item: &Item,
+        view: &Entity<Views>,
+        choice: Choice,
+        cx: &mut Context<Self>,
+    ) {
+        let git = matches!(item, Item::Builtin(Kind::Git, _));
+        let files = if git {
+            self.existing(Kind::Files)
+                .and_then(|item| self.docks.panes.get(&item))
+                .map(|pane| pane.view.clone())
+        } else {
+            Some(view.clone())
+        };
+        match (files, choice) {
+            (_, Choice::Rejoin) => {}
+            (Some(files), Choice::Folder(path)) => {
+                self.docks.chosen = None;
+                files.update(cx, |v, cx| v.navigate(path, cx));
+            }
+            (Some(files), Choice::Active) => {
+                self.docks.chosen = None;
+                files.update(cx, |v, cx| v.follow_source(Follow::Active, cx));
+            }
+            (None, Choice::Folder(path)) => {
+                self.docks.project.clone_from(&path);
+                self.docks.chosen = Some(path);
+            }
+            (None, Choice::Active) => self.docks.chosen = None,
+        }
+        if git {
+            view.update(cx, |v, cx| v.follow_source(Follow::Auto, cx));
+            self.sync_follow(item, view, cx);
+        }
+        self.link_projects(cx);
+        cx.notify();
+    }
+
+    /// A hidden Files pane still leads the Git panes that show its project.
+    fn leads_git(&self, item: &Item, cx: &gpui::App) -> bool {
+        matches!(item, Item::Builtin(Kind::Files, _))
+            && self.docks.panes.iter().any(|(other, pane)| {
+                matches!(other, Item::Builtin(Kind::Git, _))
+                    && match pane.view.read(cx).follow {
+                        Follow::Auto => self.existing(Kind::Files).as_ref() == Some(item),
+                        Follow::Files(id) => id == item.id(),
+                        _ => false,
+                    }
+                    && self.tool_visible(other)
+            })
     }
 
     pub(super) fn sync_follow(
@@ -49,9 +147,23 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mode = &views.read(cx).follow;
-        if !self.tool_visible(item) || matches!(mode, Follow::Fixed | Follow::Closed) {
+        let used = self.tool_visible(item) || self.leads_git(item, cx);
+        if !used || matches!(mode, Follow::Fixed | Follow::Closed) {
             if let Some(pane) = self.docks.panes.get_mut(item) {
                 pane.following = None;
+            }
+            return;
+        }
+        if *mode == Follow::Auto
+            && let Some(path) = self.docks.chosen.clone()
+            && self.existing(Kind::Files).is_none()
+        {
+            let Some(pane) = self.docks.panes.get_mut(item) else {
+                return;
+            };
+            if !matches!(&pane.following, Some(Subscription::Folder(shown)) if *shown == path) {
+                pane.following = Some(Subscription::Folder(path.clone()));
+                views.update(cx, |v, cx| v.follow_directory(Ok(path), cx));
             }
             return;
         }

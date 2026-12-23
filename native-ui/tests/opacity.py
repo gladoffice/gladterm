@@ -134,8 +134,8 @@ def panes(backdrop):
         title(wid, "Session 1")
         click(480, 400)
         x("key", "ctrl+shift+b")
-        wait("Files address", lambda: count((56, 16, 40), (15, 126, 332, 156)) > 4500)
-        click(65, 178)
+        wait("Files address", lambda: count((56, 16, 40), (15, 158, 332, 188)) > 4500)
+        click(65, 210)
         check(
             wid,
             {

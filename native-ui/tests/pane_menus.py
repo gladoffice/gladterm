@@ -20,9 +20,9 @@ from file_browser import address, choose
 from flow import click, count, screen, wait, x
 from PIL import Image
 
-FILES, EDITOR = (231, 103), (920, 110)
+FILES, EDITOR = (231, 135), (920, 110)
 # The padding at the right edge of each popup, beside its rows.
-FILES_POPUP, EDITOR_POPUP = (241, 150), (929, 180)
+FILES_POPUP, EDITOR_POPUP = (241, 182), (929, 180)
 
 
 def hover(button):
@@ -48,11 +48,11 @@ class PaneMenus(ProjectDesktop):
             hover(FILES)
             wait("Files menu", lambda: shown(FILES_POPUP))
             # Leave the button diagonally and stay in the popup.
-            x("mousemove", 215, 119, "mousemove", 150, 140, "sleep", 0.5)
+            x("mousemove", 215, 151, "mousemove", 150, 172, "sleep", 0.5)
             self.assertTrue(shown(FILES_POPUP))
             x("click", 1, "mousemove", 1200, 980)
             wait("copied tree", lambda: clipboard() == expected)
-            wait("notice above the tree", lambda: text_at((12, 170, 200, 190)))
+            wait("notice above the tree", lambda: text_at((12, 202, 200, 222)))
             hover(FILES)
             wait("Files menu again", lambda: shown(FILES_POPUP))
             x("mousemove", 480, 395)

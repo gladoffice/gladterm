@@ -69,6 +69,7 @@ impl Workspace {
     fn clean(&mut self) {
         self.window = self.window.filter(|window| window.plausible());
         self.docks.check();
+        self.docks.forget_recent();
         let mut seen = HashSet::new();
         self.tabs.retain(|tab| seen.insert(tab.id));
         for group in &mut self.groups {

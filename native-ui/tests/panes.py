@@ -213,6 +213,9 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             child = self.two_windows(wid)
             send("n=14")
+            # A second tab keeps this window open without the first one.
+            keys("ctrl+shift+t")
+            title(child, "Session 3")
             drag(913, 26, 370, 340)
             x("windowfocus", wid)
             title(wid, "Session 2")
@@ -227,7 +230,7 @@ class Panes(unittest.TestCase):
             title(child, "Session 2")
             send("echo $((n*9))")
             wait("restored shell variables", lambda: "\n126\n" in self.output(2))
-            self.assertEqual(len(self.api.call("list")["sessions"]), 2)
+            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
 
     def test_drag_dirty_editor_into_another_windows_dock(self):
         with window(1) as wid:

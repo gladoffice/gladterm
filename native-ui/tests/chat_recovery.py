@@ -25,7 +25,6 @@ from flow import (
     x,
 )
 from long_chat import PTY, chat_window
-from sessions import close_window
 from workspace import title
 
 DRAFT = "keep this message"
@@ -135,10 +134,10 @@ def exercise(daemon, api):
         wait("request settled", ready)
 
         # A detached Chat must keep its draft and process approvals in the new
-        # window even after the original window and its listeners are gone.
+        # window. The original window has no tab left and closes by itself.
+        pid = x("getwindowpid", parent)
         drag_to_new_window(105, 26)
-        wid = child_window(parent, "Session 1")
-        close_window(parent)
+        wid = child_window(parent, "Session 1", pid)
         wait("only the moved Chat remains", lambda: visible_windows(wid) == [wid])
         x("windowfocus", wid)
         wait("Chat ready in the new window", ready)

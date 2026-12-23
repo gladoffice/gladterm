@@ -2,9 +2,10 @@
 //! leaves the source layout and all live connections untouched.
 use super::{
     Client, Group, Panel, Placement, Tabs, control::Launch, docks::Item, pane_drag::Source,
+    settings_window::centered,
 };
 use crate::views::Kind;
-use gpui::{Bounds, Context, Window, WindowBounds, prelude::*};
+use gpui::{Context, Window, WindowBounds, prelude::*};
 use std::collections::{HashMap, HashSet};
 
 enum Open {
@@ -47,18 +48,7 @@ impl Tabs {
             return;
         }
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
-        let mut bounds = Bounds::centered_at(w.bounds().center(), crate::grid::initial_size());
-        if let Some(display) = w.display(cx) {
-            let area = display.visible_bounds();
-            bounds.size = bounds.size.min(&area.size);
-            bounds.origin = bounds.origin.clamp(
-                &area.origin,
-                &gpui::point(
-                    area.right() - bounds.size.width,
-                    area.bottom() - bounds.size.height,
-                ),
-            );
-        }
+        let bounds = centered(crate::grid::initial_size(), w, cx);
         let app_id = match gladterm_control::app_id() {
             Ok(id) => id,
             Err(e) => return self.present(Panel::ViewError(e.to_string()), w, cx),
@@ -134,6 +124,7 @@ impl Tabs {
             let tabs = cx.weak_entity();
             page.update(cx, |p, cx| {
                 p.tabs = tabs;
+                p.highlight(None, cx); // The old window's search ends with the move.
                 p._window_observers = Client::observe_window(w, cx);
                 p.listener = Client::listen(p.updates.clone(), w, cx);
             });

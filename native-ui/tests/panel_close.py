@@ -1,11 +1,20 @@
-"""Dismiss GPUI panels with the pointer and continue typing in the same shell."""
+"""Dismiss panels and windows with the pointer and continue typing in the same shell."""
 
 import json
 import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import SETTINGS_TITLES, click, count, screen, terminal_active, wait, x
+from flow import (
+    SEARCH_TITLES,
+    SETTINGS_TITLES,
+    click,
+    count,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -27,10 +36,13 @@ def corner():
 def exercise(api, wid):
     def close(name, destination="Session 1"):
         title(wid, name)
-        x_pos, y_pos = (
-            (918, 132) if name in SETTINGS_TITLES else wait(name + " panel", corner)
-        )
-        click(x_pos, y_pos)
+        if name in SETTINGS_TITLES:
+            button = 918, 132
+        elif name in SEARCH_TITLES:
+            button = 890, 139
+        else:
+            button = wait(name + " panel", corner)
+        click(*button)
         title(wid, destination)
 
     title(wid, "Session 1")

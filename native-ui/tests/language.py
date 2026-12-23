@@ -89,16 +89,12 @@ def choose(api, language, query, next_id, region_label, region):
         session(wid, 1)
         assert json.loads(config.read_text())["cjk"] == region
         x("key", "ctrl+shift+p")
-        wait(
-            "translated palette",
-            lambda: x("getwindowname", wid) == words["GladTerm · Command palette"],
-        )
+        settings_window(wid, words["GladTerm · Command palette"])
         paste(words["New tab"])
-        wait(
-            "localized query", lambda: count(classic.ACCENT, (205, 223, 400, 265)) > 20
-        )
+        wait("localized query", lambda: count(classic.ACCENT, (60, 235, 400, 275)) > 20)
         screen().save(ROOT / f"native-ui/target/commands-{language}.png")
         x("key", "Return")
+        return_to_main(wid)
         session(wid, next_id)
         send("echo $((11*12))")
 

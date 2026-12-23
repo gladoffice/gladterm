@@ -15,7 +15,7 @@ from time import monotonic
 
 from builtin_views import ProjectDesktop
 from editor import clipboard, keys
-from flow import click, paste, title, wait, x
+from flow import click, paste, return_to_main, title, wait, x
 from remote_files import exercise
 
 from tests.ssh_tunnel import isolated_server
@@ -86,6 +86,7 @@ class MountedSearch(ProjectDesktop):
                     f"16 MiB SSHFS paste to selected path: {monotonic() - start:.3f}s"
                 )
                 keys("Escape")
+                return_to_main(wid)
                 click(380, 380)
 
 

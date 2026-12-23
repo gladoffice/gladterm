@@ -1,9 +1,13 @@
 //! Read-only search of visible messages in local CLI histories. Called only
 //! from the history scope on a worker. Results hold snippets and byte offsets.
-use crate::platform::{files, transcript::claude_message};
-use regex::{Regex, RegexBuilder};
+use crate::{
+    platform::{files, transcript::claude_message},
+    project_search,
+};
+use regex::Regex;
 use serde_json::Value;
 use std::{
+    borrow::Cow,
     env, fs,
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
@@ -17,7 +21,9 @@ use std::{
 };
 mod edits;
 mod session;
+mod transcript;
 pub use session::{Entry, Info, Page, Reader, local_time};
+pub use transcript::{Held, Message, Transcript};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -25,17 +31,34 @@ pub enum Role {
     Assistant,
 }
 
+#[derive(Clone, Default)]
+pub struct Query {
+    pub text: String,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+}
+
+/// The part of a message shown in the results.
+#[derive(Clone, Debug)]
+pub struct Excerpt {
+    pub text: String,
+    pub matched: Option<Range<usize>>,
+    /// The whole line, if the results list lines.
+    pub line: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Hit {
-    pub agent: &'static str,
+    pub agent: Cow<'static, str>,
     pub role: Role,
     pub session: String,
     pub timestamp: String,
     pub cwd: Option<PathBuf>,
-    pub preview: String,
-    pub matched: Option<Range<usize>>,
-    source: Source,
-    offset: u64,
+    pub excerpt: Excerpt,
+    transcript: Transcript,
+    /// An offset in a saved transcript or the number of a held message.
+    at: u64,
     length: usize,
     fingerprint: u64,
 }
@@ -53,16 +76,15 @@ enum Agent {
 }
 
 #[derive(Clone, Debug)]
-struct Source {
+pub struct Source {
     agent: Agent,
     root: PathBuf,
     file: PathBuf,
 }
 
-impl Hit {
-    /// Where the record starts in its file.
-    pub fn offset(&self) -> u64 {
-        self.offset
+impl Query {
+    pub fn pattern(&self) -> Result<Regex, regex::Error> {
+        project_search::pattern(&self.text, self.case_sensitive, self.whole_word, self.regex)
     }
 }
 
@@ -85,16 +107,23 @@ fn configured(name: &str, fallback: &str) -> Option<PathBuf> {
         .or_else(|| env::home_dir().map(|dir| dir.join(fallback)))
 }
 
+fn homes() -> (Option<PathBuf>, Option<PathBuf>) {
+    (
+        configured("CLAUDE_CONFIG_DIR", ".claude"),
+        configured("CODEX_HOME", ".codex"),
+    )
+}
+
 pub fn search(
-    query: &str,
+    query: &Query,
     root: Option<&Path>,
     cancelled: &AtomicBool,
     emit: impl FnMut(Hit) -> bool,
-) -> Report {
-    let Some(target) = Target::text(query, root) else {
-        return Report::default();
-    };
-    target.search(cancelled, emit)
+) -> Result<Report, regex::Error> {
+    if query.text.trim().is_empty() {
+        return Ok(Report::default());
+    }
+    Ok(Target::text(query, root, false)?.search(cancelled, emit))
 }
 
 /// Find the user turns that requested an edit of this path. Tool requests
@@ -109,38 +138,35 @@ enum Target<'a> {
         // The query as JSON may write it. None parses every record.
         raw: Option<Regex>,
         root: Option<&'a Path>,
+        /// Search one known session, whoever started it.
+        session: bool,
+        lines: bool,
     },
     Related(&'a Path),
 }
 
 impl<'a> Target<'a> {
-    fn text(query: &str, root: Option<&'a Path>) -> Option<Self> {
-        if query.trim().is_empty() {
-            return None;
-        }
-        let build = |pattern: &str| {
-            RegexBuilder::new(pattern)
-                .case_insensitive(true)
-                .build()
-                .ok()
-        };
+    fn text(query: &Query, root: Option<&'a Path>, session: bool) -> Result<Self, regex::Error> {
         // A line break in a message can also join two JSON strings.
-        let raw = if query.contains(|c| c < ' ') {
+        let raw = if query.regex || query.text.contains(|c| c < ' ') {
             None
         } else {
-            let json = query.replace('\\', r"\\").replace('"', r#"\""#);
-            build(&regex::escape(&json).replace('/', r"\\?/"))
+            let json = query.text.replace('\\', r"\\").replace('"', r#"\""#);
+            let json = regex::escape(&json).replace('/', r"\\?/");
+            Some(project_search::pattern(&json, false, false, true)?)
         };
-        Some(Self::Text {
-            regex: build(&regex::escape(query))?,
+        Ok(Self::Text {
+            regex: query.pattern()?,
             raw,
             root,
+            session,
+            // Only a whole message can contain a query with a line break.
+            lines: session && !query.text.contains('\n'),
         })
     }
 
     fn search(&self, cancelled: &AtomicBool, emit: impl FnMut(Hit) -> bool) -> Report {
-        let claude = configured("CLAUDE_CONFIG_DIR", ".claude");
-        let codex = configured("CODEX_HOME", ".codex");
+        let (claude, codex) = homes();
         self.search_roots(cancelled, emit, claude.as_deref(), codex.as_deref())
     }
 
@@ -152,33 +178,12 @@ impl<'a> Target<'a> {
         codex: Option<&Path>,
     ) -> Report {
         let mut report = Report::default();
-        let mut sources = Vec::new();
-        if let Some(dir) = claude {
-            collect(
-                Agent::Claude,
-                &dir.join("projects"),
-                cancelled,
-                &mut sources,
-                &mut report,
-            );
-        }
-        if let Some(dir) = codex {
-            for folder in ["sessions", "archived_sessions"] {
-                collect(
-                    Agent::Codex,
-                    &dir.join(folder),
-                    cancelled,
-                    &mut sources,
-                    &mut report,
-                );
-            }
-        }
+        let sources = sources(claude, codex, cancelled, &mut report);
         if cancelled.load(Ordering::Relaxed) {
             return report;
         }
-        sources.sort_unstable_by_key(|(modified, _)| std::cmp::Reverse(*modified));
         let mut buffer = vec![0; 64 * 1024];
-        for (_, source) in sources {
+        for source in sources {
             if cancelled.load(Ordering::Relaxed) {
                 break;
             }
@@ -225,6 +230,68 @@ impl<'a> Target<'a> {
             _ => true,
         }
     }
+
+    /// What to list for a message. Lines come in the order of the messages,
+    /// so the last line is first.
+    fn excerpts(&self, text: &str) -> Vec<Excerpt> {
+        let Self::Text { regex, lines, .. } = self else {
+            return vec![Excerpt {
+                text: excerpt(text, 0),
+                matched: None,
+                line: None,
+            }];
+        };
+        let show = |part: &str| {
+            let at = regex.find(part)?.start();
+            let text = excerpt(part, at);
+            Some(Excerpt {
+                matched: regex.find(&text).map(|found| found.range()),
+                line: lines.then(|| part.to_owned()),
+                text,
+            })
+        };
+        if *lines {
+            text.lines()
+                .rev()
+                .filter(|line| !line.trim().is_empty())
+                .filter_map(show)
+                .collect()
+        } else {
+            show(text).into_iter().collect()
+        }
+    }
+}
+
+/// Every transcript, the most recently changed one first.
+fn sources(
+    claude: Option<&Path>,
+    codex: Option<&Path>,
+    cancelled: &AtomicBool,
+    report: &mut Report,
+) -> Vec<Source> {
+    let mut sources = Vec::new();
+    if let Some(dir) = claude {
+        collect(
+            Agent::Claude,
+            &dir.join("projects"),
+            cancelled,
+            &mut sources,
+            report,
+        );
+    }
+    if let Some(dir) = codex {
+        for folder in ["sessions", "archived_sessions"] {
+            collect(
+                Agent::Codex,
+                &dir.join(folder),
+                cancelled,
+                &mut sources,
+                report,
+            );
+        }
+    }
+    sources.sort_unstable_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    sources.into_iter().map(|(_, source)| source).collect()
 }
 
 // Claude keeps project transcripts directly under the project and unrelated
@@ -289,6 +356,18 @@ fn collect(
     }
 }
 
+/// The payload of the first record, or null.
+fn codex_header(file: &mut fs::File) -> io::Result<Value> {
+    let mut line = Vec::new();
+    BufReader::new(file.take(RECORD_LIMIT as u64)).read_until(b'\n', &mut line)?;
+    let mut header = serde_json::from_slice::<Value>(&line).unwrap_or_default();
+    Ok(if header["type"] == "session_meta" {
+        header["payload"].take()
+    } else {
+        Value::Null
+    })
+}
+
 fn scan(
     source: &Source,
     buffer: &mut [u8],
@@ -306,22 +385,17 @@ fn scan(
         .into_owned();
     let mut cwd = None;
     if matches!(source.agent, Agent::Codex) {
-        let mut line = Vec::new();
-        BufReader::new((&mut file).take(RECORD_LIMIT as u64)).read_until(b'\n', &mut line)?;
-        if let Ok(header) = serde_json::from_slice::<Value>(&line)
-            && header["type"] == "session_meta"
+        let header = codex_header(&mut file)?;
+        if let Some(id) = header["id"].as_str() {
+            session = id.to_owned();
+        }
+        cwd = header["cwd"].as_str().map(PathBuf::from);
+        // Subagents are not conversations of the user and can start with a
+        // copy of their parent's. Their edits still lead to a prompt.
+        if matches!(target, Target::Text { session: false, .. })
+            && header["source"]["subagent"] != Value::Null
         {
-            if let Some(id) = header["payload"]["id"].as_str() {
-                session = id.to_owned();
-            }
-            cwd = header["payload"]["cwd"].as_str().map(PathBuf::from);
-            // Subagents are not conversations of the user and can start with a
-            // copy of their parent's. Their edits still lead to a prompt.
-            if matches!(target, Target::Text { .. })
-                && header["payload"]["source"]["subagent"] != Value::Null
-            {
-                return Ok(true);
-            }
+            return Ok(true);
         }
         if !target.includes(cwd.as_deref()) {
             return Ok(true);
@@ -359,17 +433,16 @@ fn scan(
         let Some((role, text)) = message(source.agent, &row) else {
             return true;
         };
-        let at = match target {
-            Target::Text { regex, .. } => match regex.find(&text) {
-                Some(found) => found.start(),
-                None => return true,
-            },
-            Target::Related(_) if role == Role::User => {
-                pending = false;
-                0
+        if matches!(target, Target::Related(_)) {
+            if role != Role::User {
+                return true;
             }
-            Target::Related(_) => return true,
-        };
+            pending = false;
+        }
+        let excerpts = target.excerpts(&text);
+        if excerpts.is_empty() {
+            return true;
+        }
         let (agent, session, cwd) = match source.agent {
             Agent::Claude => (
                 "Claude Code",
@@ -381,23 +454,20 @@ fn scan(
         if !target.includes(cwd.as_deref()) {
             return true;
         }
-        let preview = excerpt(&text, at);
-        let matched = match target {
-            Target::Text { regex, .. } => regex.find(&preview).map(|m| m.range()),
-            Target::Related(_) => None,
-        };
-        emit(Hit {
-            agent,
-            role,
-            session: session.to_owned(),
-            cwd,
-            timestamp: row["timestamp"].as_str().unwrap_or_default().to_owned(),
-            preview,
-            matched,
-            source: source.clone(),
-            offset,
-            length: bytes.len(),
-            fingerprint: fingerprint(bytes),
+        let hash = fingerprint(bytes);
+        excerpts.into_iter().all(|excerpt| {
+            emit(Hit {
+                agent: agent.into(),
+                role,
+                session: session.to_owned(),
+                cwd: cwd.clone(),
+                timestamp: row["timestamp"].as_str().unwrap_or_default().to_owned(),
+                excerpt,
+                transcript: Transcript::Saved(source.clone()),
+                at: offset,
+                length: bytes.len(),
+                fingerprint: hash,
+            })
         })
     })
 }
@@ -481,14 +551,14 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 
 // A new turn may have been appended. Only require the selected record itself
 // to still match, including its role and all text outside the preview.
-fn read_message(hit: &Hit) -> io::Result<String> {
-    let mut file = hit.source.open()?;
-    file.seek(SeekFrom::Start(hit.offset))?;
+fn read_message(source: &Source, hit: &Hit) -> io::Result<String> {
+    let mut file = source.open()?;
+    file.seek(SeekFrom::Start(hit.at))?;
     let mut bytes = vec![0; hit.length];
     file.read_exact(&mut bytes)?;
     if fingerprint(&bytes) == hit.fingerprint
         && let Ok(row) = serde_json::from_slice(&bytes)
-        && let Some((_, text)) = message(hit.source.agent, &row)
+        && let Some((_, text)) = message(source.agent, &row)
     {
         return Ok(text);
     }

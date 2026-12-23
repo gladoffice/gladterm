@@ -7,6 +7,8 @@ pub(crate) use hints::web_url;
 mod keyboard;
 mod layout;
 mod mouse;
+mod search;
+pub(crate) use search::Search;
 mod selection;
 use selection::Destination;
 pub(crate) mod pictures;
@@ -153,6 +155,7 @@ pub struct Grid {
     cursor_off: bool,
     pub(super) copied_at: Option<std::time::Instant>,
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
+    search: Option<Search>,
 }
 
 impl Frame {
@@ -325,6 +328,7 @@ impl Grid {
     pub fn reset(&mut self) {
         *self = Self {
             metrics: self.metrics,
+            search: self.search.take(),
             ..Self::default()
         };
     }
@@ -348,7 +352,7 @@ impl Grid {
 
     fn paint(
         &self,
-        frame: &Frame,
+        frame: &std::rc::Rc<Frame>,
         bounds: Bounds<Pixels>,
         active: bool,
         window: &mut Window,
@@ -398,6 +402,8 @@ impl Grid {
                 Ok(())
             };
         self.paint_pictures(frame, bounds, true, window)?;
+        let marks = self.search.as_ref().map(|search| search.marks(frame));
+        let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
         for row in visible.clone() {
             let runs = &frame.lines[row];
             for (Run(x, _, fg, bg, flags, width, slots), line) in runs.iter().zip(layouts.row(runs))
@@ -413,6 +419,12 @@ impl Grid {
                 line.paint(area.origin, area, fg, window)?;
                 if flags & 12 != 0 {
                     decoration::paint(area, area.left() - bounds.left(), *flags, fg, window);
+                }
+            }
+            while let Some(mark) = marks.next_if(|mark| mark.row <= row) {
+                if mark.row == row {
+                    let (bg, fg) = theme.background.search_match(mark.selected);
+                    overlay(row, mark.columns.clone(), bg, fg, window)?;
                 }
             }
             let range = self.range(frame, row);
@@ -1120,9 +1132,9 @@ impl EntityInputHandler for Client {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    pub(super) fn frame() -> Frame {
+    pub(crate) fn frame() -> Frame {
         let run =
             |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {

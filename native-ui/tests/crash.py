@@ -14,6 +14,7 @@ from flow import (
     Connection,
     capture,
     keep_sessions,
+    pick,
     terminal_active,
     title,
     wait,
@@ -167,8 +168,8 @@ def exercise():
             title(tab, "Session 1")
             x("key", "ctrl+alt+p")
             title(tab, "Find")
-            x("key", "2", "Return")
-            title(tab, "Session 2")
+            x("key", "alt+a", "2")
+            pick(tab, "Session 2")
             x("key", "ctrl+shift+p")
             title(tab, "Command palette")
             x("type", "tab.last")

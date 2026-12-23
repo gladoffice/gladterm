@@ -113,5 +113,6 @@ strip = "debuginfo"
 zed-xim = { path = "../vendor/zed-xim" }
 # Route process-local pane drags between Linux surfaces without exporting files.
 gpui_platform_linux = { path = "../vendor/gpui_platform_linux" }
-# Let color emoji fonts take their place in the font order.
+# Let color emoji fonts take their place in the font order. Windows share GPU
+# pipelines, since compiling them took most of the time to open one.
 gpui_renderer_wgpu = { path = "../vendor/gpui_renderer_wgpu" }

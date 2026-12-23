@@ -11,7 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 from time import sleep
 
-from flow import ROOT, Desktop, keep_sessions, visible_windows, wait, x
+from flow import ROOT, Desktop, keep_sessions, search_window, visible_windows, wait, x
 from PIL import Image, ImageDraw, ImageGrab
 from tools import root_open
 
@@ -147,6 +147,7 @@ class ScrollSelect(Desktop):
         x("windowfocus", "--sync", self.main, "key", "ctrl+shift+p", "sleep", 0.4)
         x("type", "screenshot.scroll")
         x("sleep", 0.3, "key", "Return")
+        wait("command chosen", lambda: not search_window(self.main))
 
     def choose(self):
         """Start and return the window that asks for the area."""

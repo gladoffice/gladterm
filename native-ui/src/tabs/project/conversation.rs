@@ -3,7 +3,11 @@ use super::{Job, Search};
 use crate::{
     history::{Entry, Hit, Info, Page, Reader, Role as Author},
     i18n::tr,
-    tabs::{Panel, Tabs, picker, tip},
+    tabs::{
+        picker,
+        search_window::{SearchWindow, Section},
+        tip,
+    },
     theme::{Theme, ui_text},
 };
 use gpui::{
@@ -46,7 +50,7 @@ impl Conversation {
         reader: Reader,
         page: Page,
         w: &mut Window,
-        cx: &mut Context<Tabs>,
+        cx: &mut Context<SearchWindow>,
     ) -> Self {
         let reader = Arc::new(reader);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -57,8 +61,8 @@ impl Conversation {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let info = read.await;
-                let _ = this.update(cx, |tabs, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Project(p) = &mut search.section
                         && let Some(page) = &mut p.detail
                     {
                         page.info = info.unwrap_or_default();
@@ -67,12 +71,17 @@ impl Conversation {
                 });
             }),
         };
+        let list = ListState::new(page.entries.len(), ListAlignment::Top, px(400.));
+        list.scroll_to(ListOffset {
+            item_ix: page.selected,
+            offset_in_item: px(0.),
+        });
         Self {
-            older: Some(hit.offset()),
+            older: page.before,
             newer: page.next,
-            list: ListState::new(page.entries.len(), ListAlignment::Top, px(400.)),
+            list,
             entries: page.entries,
-            selected: 0,
+            selected: page.selected,
             loading: None,
             info: Info::default(),
             hit,
@@ -89,7 +98,7 @@ impl Conversation {
     }
 
     /// Returns false for a key this view does not use.
-    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Tabs>) -> bool {
+    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<SearchWindow>) -> bool {
         let page = self.list.viewport_bounds().size.height * 0.9;
         match key {
             "up" | "down" => {
@@ -110,7 +119,7 @@ impl Conversation {
         true
     }
 
-    fn load(&mut self, load: Load, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn load(&mut self, load: Load, w: &mut Window, cx: &mut Context<SearchWindow>) {
         let at = match load {
             Load::Older => self.older,
             Load::Newer => self.newer,
@@ -133,8 +142,8 @@ impl Conversation {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let page = read.await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                let _ = this.update_in(cx, |search, w, cx| {
+                    if let Section::Project(p) = &mut search.section {
                         if let Some(conversation) = &mut p.detail
                             && conversation.loaded(load, page).is_err()
                         {
@@ -187,7 +196,7 @@ impl Conversation {
         Ok(())
     }
 
-    fn row(&mut self, index: usize, w: &mut Window, cx: &mut Context<Tabs>) -> AnyElement {
+    fn row(&mut self, index: usize, w: &mut Window, cx: &mut Context<SearchWindow>) -> AnyElement {
         if index < AHEAD {
             self.load(Load::Older, w, cx);
         }
@@ -225,15 +234,15 @@ impl Conversation {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ui.link))
                             .child(match entry.role {
-                                Author::User => tr("User"),
-                                Author::Assistant => self.hit.agent,
+                                Author::User => tr("User").to_owned(),
+                                Author::Assistant => self.hit.agent.to_string(),
                             }),
                     )
                     .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
             )
             .child(text.with_highlights(highlights))
-            .on_click(cx.listener(move |tabs, _, _, cx| {
-                if let Some(Panel::Project(p)) = &mut tabs.panel
+            .on_click(cx.listener(move |search, _, _, cx| {
+                if let Section::Project(p) = &mut search.section
                     && let Some(page) = &mut p.detail
                 {
                     page.selected = index;
@@ -243,14 +252,18 @@ impl Conversation {
             .into_any_element()
     }
 
-    pub fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+    pub fn render(&self, card: Div, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let info = &self.info;
         let project = self.hit.cwd.as_deref();
-        let title = info.title.clone().or_else(|| {
-            let name = project?.file_name()?;
-            Some(name.to_string_lossy().into_owned())
-        });
+        let title = info
+            .title
+            .clone()
+            .or_else(|| {
+                let name = project?.file_name()?;
+                Some(name.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| self.hit.agent.to_string());
         let fact = |icon: Div, text: String| {
             div()
                 .flex()
@@ -284,20 +297,26 @@ impl Conversation {
             .child(
                 fact(
                     crate::icon!("bot", 15.),
-                    format!("{} · {} {session}", self.hit.agent, tr("Session ID")),
+                    if session.is_empty() {
+                        self.hit.agent.to_string()
+                    } else {
+                        format!("{} · {} {session}", self.hit.agent, tr("Session ID"))
+                    },
                 )
-                .child(
-                    crate::button::button("copy-session-id", tr("Session ID"))
-                        .p_1()
-                        .rounded_md()
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .tooltip(tip(tr("Copy")))
-                        .child(crate::icon!("copy", 14.))
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
-                        }),
-                ),
+                .when(!session.is_empty(), |s| {
+                    s.child(
+                        crate::button::button("copy-session-id", tr("Session ID"))
+                            .p_1()
+                            .rounded_md()
+                            .hover(|s| s.bg(rgb(ui.hover)))
+                            .tooltip(tip(tr("Copy")))
+                            .child(crate::icon!("copy", 14.))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
+                            }),
+                    )
+                }),
             )
             .when(!times.is_empty(), |s| {
                 s.child(fact(crate::icon!("clock", 15.), times))
@@ -315,8 +334,8 @@ impl Conversation {
                 .items_center()
                 .gap_2()
                 .child(
-                    picker::button(ui, "Back").on_click(cx.listener(|tabs, _, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel {
+                    picker::button(ui, "Back").on_click(cx.listener(|search, _, w, cx| {
+                        if let Section::Project(p) = &mut search.section {
                             p.back(w, cx);
                         }
                     })),
@@ -327,11 +346,11 @@ impl Conversation {
                         .flex_1()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title.unwrap_or_default()),
+                        .child(title),
                 )
                 .child(
-                    picker::button(ui, "Copy").on_click(cx.listener(|tabs, _, _, cx| {
-                        if let Some(Panel::Project(p)) = &tabs.panel {
+                    picker::button(ui, "Copy").on_click(cx.listener(|search, _, _, cx| {
+                        if let Section::Project(p) = &mut search.section {
                             p.copy(cx);
                         }
                     })),
@@ -342,8 +361,8 @@ impl Conversation {
             div().flex().flex_1().min_h_0().child(
                 list(
                     self.list.clone(),
-                    cx.processor(|tabs, index, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel
+                    cx.processor(|search, index, w, cx| {
+                        if let Section::Project(p) = &mut search.section
                             && let Some(page) = &mut p.detail
                             && index < page.entries.len()
                         {
@@ -362,27 +381,31 @@ impl Conversation {
 }
 
 impl Search {
-    pub(super) fn open_conversation(&mut self, hit: Hit, w: &mut Window, cx: &mut Context<Tabs>) {
-        let query = if self.related.is_none() {
-            self.terms[0].clone()
-        } else {
-            String::new()
-        };
+    pub(super) fn open_conversation(
+        &mut self,
+        hit: Hit,
+        w: &mut Window,
+        cx: &mut Context<SearchWindow>,
+    ) {
+        let query = self.query();
+        let needle = (self.related.is_none() && !query.text.is_empty())
+            .then(|| query.pattern().ok())
+            .flatten();
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
         let opened = hit.clone();
-        let read = cx.background_spawn(async move { Reader::open(&opened, &query, &stopped) });
+        let read = cx.background_spawn(async move { Reader::open(&opened, needle, &stopped) });
         self.reading = Some(Job {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let opened = read.await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                let _ = this.update_in(cx, |search, w, cx| {
+                    if let Section::Project(p) = &mut search.section {
                         p.reading = None;
                         match opened {
                             Ok((reader, page)) => {
                                 p.detail = Some(Conversation::new(hit, reader, page, w, cx));
-                                w.focus(&tabs.panel_focus, cx);
+                                w.focus(&search.focus, cx);
                             }
                             Err(_) => p.changed(w, cx),
                         }
@@ -394,14 +417,14 @@ impl Search {
         cx.notify();
     }
 
-    fn changed(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn changed(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         self.back(w, cx);
         self.status = tr("Conversation changed. Search again to read the latest message.").into();
     }
 }
 
 /// Name the project of a result. The end of a long path matters most.
-pub(super) fn project(path: Option<&Path>, cx: &Context<Tabs>) -> Option<Div> {
+pub(super) fn project(path: Option<&Path>, cx: &Context<SearchWindow>) -> Option<Div> {
     Some(
         div()
             .min_w_0()

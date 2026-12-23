@@ -30,6 +30,9 @@ import {
   FolderCode,
   Zap,
   GitBranch,
+  Inbox,
+  PanelLeft,
+  Wrench,
 } from 'lucide';
 import Claude from './Claude.astro';
 import Button from './DemoButton.astro';
@@ -77,6 +80,12 @@ const messages = {
   search: t('Search files and commands'),
   showSplitPanes: t('Show split panes'),
   showSessions: t('Show sessions'),
+  tools: t('Tools'),
+  screenshot: t('Screenshot'),
+  pickColor: t('Pick a color'),
+  inbox: t('Inbox'),
+  unread: t('Unread alerts'),
+  clean: t('Working tree clean'),
   openBash: t('Open Bash'),
   chatWithClaude: t('Chat with Claude Code'),
   chooseFolder: t('Choose project folder'),
@@ -101,6 +110,12 @@ const messages = {
   ),
   filePreview: t('{number} lines. The file starts with:'),
 };
+const commits = [
+  ['Print the coordinates of each city', '7c41e09', '2026-12-21'],
+  ['Add Oslo', 'b83f5d2', '2026-12-20'],
+  ['Store each location in City', '1e96ac4', '2026-12-18'],
+  ['Create the project', '402bd7f', '2026-12-18'],
+];
 const demos = [
   {
     mode: 'chat',
@@ -183,8 +198,22 @@ const previews = [
           <Button icon={X} size={14} label={t('Detach Bash')} data-detach="bash" />
         </div>
         <Button label={t('Open Bash session')} icon={Plus} size={21} id="demo-new" />
-        <Button label={t('Show or hide split panes')} icon={Columns2} size={19} id="demo-split" />
+        <Button label={t('Show or hide split panes')} icon={PanelLeft} size={19} id="demo-split" />
         <Button label={messages.search} icon={Search} size={19} id="demo-search" />
+        <Button
+          label={messages.tools}
+          icon={Wrench}
+          size={19}
+          id="demo-tools"
+          data-guide={url('docs/guide/terminal/')}
+        />
+        <Button
+          label={messages.unread}
+          icon={Inbox}
+          size={19}
+          id="demo-inbox"
+          data-unread
+        />
         <span class="space"></span>
         <button id="demo-zoom">{messages.zoom}</button>
         <Button label={messages.useLightColors} id="demo-colors">
@@ -224,13 +253,17 @@ const previews = [
       <div class="panes">
         <div class="files pane">
           <div class="pane-head">
-            <button data-side="files" aria-pressed="true">
-              {t('Files')}
-            </button>
-            <button data-side="sessions" aria-pressed="false">
-              {t('Sessions')}
-            </button>
-            <span class="space"></span>
+            <div class="sides">
+              {['Files', 'Sessions', 'Git', 'Inbox'].map((name) => (
+                <button
+                  data-side={name.toLowerCase()}
+                  aria-pressed={String(name === 'Files')}
+                  title={t(name)}
+                >
+                  {t(name)}
+                </button>
+              ))}
+            </div>
             <Button
               label={t('Pin Files across sessions')}
               icon={Pin}
@@ -247,6 +280,40 @@ const previews = [
             <button data-session="bash">
               <Icon icon={Terminal} />2 <span>Bash</span>
               <small>{t('Open')}</small>
+            </button>
+          </div>
+          <div class="git" hidden>
+            <div class="tools">
+              <button data-git="history" aria-pressed="true">
+                {t('History')}
+              </button>
+              <button data-git="worktree" aria-pressed="false">
+                {t('Worktree')}
+              </button>
+            </div>
+            <ol class="commits">
+              {commits.map(([subject, hash, date], i) => (
+                <li>
+                  <div>
+                    {i === 0 && <b>HEAD · main</b>} {subject}
+                  </div>
+                  <small>
+                    <span>{hash}</span> {date} Tom
+                  </small>
+                </li>
+              ))}
+            </ol>
+            <div class="worktree" hidden></div>
+          </div>
+          <div class="inbox" hidden>
+            <div class="tools">
+              <span>{t('This host')}</span>
+              <span class="space"></span>
+              <button id="clear-inbox">{t('Clear')}</button>
+            </div>
+            <button data-session="agent">
+              <span>Claude Code · {t('Session')} 1</span>
+              <small>{t('Completed')}</small>
             </button>
           </div>
           <div class="explorer">

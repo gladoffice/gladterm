@@ -15,11 +15,14 @@ mod plugin_paths;
 mod share;
 
 use gladterm_control::private_dir;
-use rustix_openpty::rustix::process::setsid;
+use rustix_openpty::rustix::{
+    fs::{StatVfsMountFlags, statvfs},
+    process::setsid,
+};
 use serde_json::{Value, json};
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, IsTerminal, Write},
     os::unix::{
         fs::{FileTypeExt, MetadataExt},
         net::UnixStream,
@@ -124,6 +127,25 @@ fn lock_runtime(path: &Path) -> io::Result<fs::File> {
     Ok(dir)
 }
 
+/// macOS runs an application in a disk image, or a download that was never
+/// moved, from a read-only volume. A service there would block ejecting the
+/// image or lose its programs.
+fn check_volume(bin: &Path) -> Result<()> {
+    if cfg!(target_os = "macos") && statvfs(bin)?.f_flag.contains(StatVfsMountFlags::RDONLY) {
+        return Err("Move GladTerm to Applications first, then open it there.".into());
+    }
+    Ok(())
+}
+
+/// Finder shows nothing that an application prints.
+fn alert(message: &str) {
+    let _ = Command::new("/usr/bin/osascript")
+        .args(["-e", "on run argv"])
+        .args(["-e", "display alert \"GladTerm\" message (item 1 of argv)"])
+        .args(["-e", "end run", message])
+        .status();
+}
+
 fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let dir = lock_runtime(socket.parent().unwrap())?;
     match connect(socket) {
@@ -137,6 +159,7 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
         }
         Err(e) => return Err(format!("Check the local socket {}: {e}", socket.display()).into()),
     }
+    check_volume(bin)?;
     let mut command = Command::new(bin.join("gladtermd"));
     command
         .arg(socket)
@@ -146,6 +169,11 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     if cfg!(target_os = "macos") {
         // Finder gives the application only the system directories.
         command.env("PATH", gladterm_control::AgentPath::detect().joined()?);
+        // It sets no locale either, and login shells add one only since macOS 26.
+        let unset = |name| env::var_os(name).is_none_or(|value| value.is_empty());
+        if ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().all(unset) {
+            command.env("LC_CTYPE", "UTF-8");
+        }
     }
     // SAFETY: setsid is async-signal-safe. Keep the service independent of
     // the invoking shell's controlling terminal and foreground process group.
@@ -211,8 +239,8 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
                 .env("GLADTERM_FOLDER_WIDGET", "1")
                 .env("ZDOTDIR", zsh)
                 .arg("-i");
-            // macOS sets PATH and the locale only in login shells. Bash
-            // ignores --rcfile in one, so gladterm-bashrc reads those files.
+            // macOS sets PATH only in login shells. Bash ignores --rcfile in
+            // one, so gladterm-bashrc reads those files.
             if cfg!(target_os = "macos") {
                 cmd.arg("-l");
             }
@@ -444,17 +472,20 @@ fn run(args: &[String]) -> Result<()> {
         args
     };
     let Some((action, rest)) = args.split_first() else {
-        if cfg!(target_os = "macos")
-            && env::current_dir().is_ok_and(|dir| dir == Path::new("/"))
-            && let Some(home) = env::home_dir()
-        {
-            // Finder starts applications in the root directory.
+        // Finder starts applications in the root directory.
+        let finder =
+            cfg!(target_os = "macos") && env::current_dir().is_ok_and(|dir| dir == Path::new("/"));
+        if finder && let Some(home) = env::home_dir() {
             let _ = env::set_current_dir(home);
         }
         let mut window = client(bin, "gpui")?;
         if local {
             local_window(&mut window, bin, true);
-            start_local(bin, &socket)?;
+            start_local(bin, &socket).inspect_err(|e| {
+                if finder && !io::stderr().is_terminal() {
+                    alert(&e.to_string());
+                }
+            })?;
         }
         let err = window.arg(socket).exec();
         return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
@@ -483,6 +514,7 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 _ => return Err("Use serve --engine alacritty or serve --engine ghostty".into()),
             };
+            check_volume(bin)?;
             if local {
                 private_dir(&runtime)?;
             }

@@ -39,7 +39,7 @@ pub fn default_shell() -> Vec<String> {
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "/bin/sh".into());
-    // macOS sets PATH and the locale only in login shells.
+    // macOS sets PATH only in login shells.
     let login = cfg!(target_os = "macos")
         && matches!(
             Path::new(&shell).file_name().and_then(|s| s.to_str()),

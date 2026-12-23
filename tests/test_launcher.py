@@ -10,6 +10,7 @@ import resource
 import select
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
 import unittest
@@ -17,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from tests.processes import LINUX, PATH, descriptors, directory
+from tests.processes import LINUX, PATH, alive, descriptors, directory
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -26,6 +27,78 @@ needs_desktop = unittest.skipUnless(
     LINUX or (ROOT / "native-ui/target/release/gladterm-ui").exists(),
     "the desktop manages plugins, so build native-ui",
 )
+
+
+# Codex with one app-server connection and a terminal program that reads a line.
+CODEX = r"""
+import base64, hashlib, json, os, socket, sys
+
+if sys.argv[1] == "app-server":
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(sys.argv[3].removeprefix("unix://"))
+    listener.listen()
+    with open("server", "w") as file:
+        file.write(str(os.getpid()))
+    connection, _ = listener.accept()
+    wire = connection.makefile("rwb")
+
+    headers = {}
+    while line := wire.readline().strip():
+        name, _, value = line.decode().partition(": ")
+        headers[name.lower()] = value
+    key = headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    accept = base64.b64encode(hashlib.sha1(key.encode()).digest()).decode()
+    wire.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {accept}\r\n\r\n".encode()
+    )
+    wire.flush()
+
+    def read():
+        size = wire.read(2)[1] & 127
+        if size == 126:
+            size = int.from_bytes(wire.read(2), "big")
+        mask = wire.read(4)
+        data = wire.read(size)
+        return json.loads(bytes(byte ^ mask[i % 4] for i, byte in enumerate(data)))
+
+    def send(**message):
+        data = json.dumps(message).encode()
+        size = bytes([len(data)]) if len(data) < 126 else b"\x7e" + len(data).to_bytes(2, "big")
+        wire.write(b"\x81" + size + data)
+        wire.flush()
+
+    assert read()["method"] == "initialize"
+    send(id=1, result={})
+    assert read()["method"] == "initialized"
+    send(method="thread/status/changed", params={"threadId": "t", "status": {"type": "active"}})
+    request = read()
+    assert request["method"] == "thread/read"
+    send(id=request["id"], result={"thread": {"id": "t", "ephemeral": False}})
+    request = read()
+    assert request["method"] == "thread/resume"
+    send(id=request["id"], result={"thread": {"id": "t", "status": {"type": "active"}}})
+    item = {"id": "a", "type": "agentMessage", "text": "Reply from the server"}
+    send(method="item/completed", params={"threadId": "t", "turnId": "1", "item": item})
+    wire.read()
+    listener.accept()
+
+assert sys.argv[1] == "--remote"
+assert os.tcgetpgrp(0) == os.getpgrp()
+print("Read", input("Text>"), flush=True)
+"""
+# Claude Code that calls its first hook and reads a line.
+CLAUDE = r"""
+import json, subprocess, sys
+
+assert sys.argv[1] == "--settings"
+with open(sys.argv[2]) as file:
+    hooks = json.load(file)["hooks"]
+command = hooks["SessionStart"][0]["hooks"][0]["command"]
+event = {"hook_event_name": "SessionStart", "session_id": "test", "source": "startup"}
+subprocess.run(command, shell=True, check=True, text=True, input=json.dumps(event))
+print("Read", input("Text>"), flush=True)
+"""
 
 
 @unittest.skipUnless(LINUX, "the Bash 3.2 of macOS cannot rebuild a prompt from a key")
@@ -109,7 +182,7 @@ class LauncherTests(unittest.TestCase):
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
             "XDG_RUNTIME_DIR": str(self.home),
-            "PATH": PATH,
+            "PATH": f"{self.home}/.local/bin:{PATH}",
         }
         self.socket = self.home / f"gladterm-{os.getuid()}/control"
         self.daemon = self.start_server()
@@ -375,6 +448,45 @@ class LauncherTests(unittest.TestCase):
             self.assertNotIn("events", control.call("claim", id=int(shell)))
         self.assertEqual(list(private.glob("events-*")), [])
         self.cli("close", shell)
+
+    def fake_agent(self, name, code):
+        agent = self.home / ".local/bin" / name
+        agent.parent.mkdir(parents=True, exist_ok=True)
+        agent.write_text(f"#!{sys.executable}\n{code}")
+        agent.chmod(0o700)
+
+    def check_agent_terminal(self, name, *events):
+        """Type into the agent and wait for its events."""
+        sid = self.cli(name, "--cd", self.home, "--detach").stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            directory = self.socket.parent / control.call("claim", id=int(sid))["events"]
+            self.wait_for_screen(control, sid, "Text>")
+            deadline = time.monotonic() + 5
+            while True:
+                log = (directory / "events.jsonl").read_text()
+                if all(event in log for event in events):
+                    break
+                self.assertLess(time.monotonic(), deadline, log)
+                time.sleep(0.01)
+            control.call("input", id=int(sid), data=list("你好\r".encode()))
+            self.wait_for_screen(control, sid, "Read 你好")
+        self.cli("close", sid)
+
+    def test_codex_shares_its_server_and_reads_the_terminal(self):
+        self.fake_agent("codex", CODEX)
+        self.check_agent_terminal(
+            "codex", "observer/listening", "observer/ready", "Reply from the server"
+        )
+        # The server ends with the terminal program.
+        server = int((self.home / "server").read_text())
+        deadline = time.monotonic() + 5
+        while alive(server):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+
+    def test_claude_reports_hooks_and_reads_the_terminal(self):
+        self.fake_agent("claude", CLAUDE)
+        self.check_agent_terminal("claude", '"event":"ready"', '"session_id":"test"')
 
     @needs_desktop
     def test_chat_replay_never_starts_a_program_and_reports_bad_input(self):

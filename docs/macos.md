@@ -1,8 +1,8 @@
 # GladTerm on macOS
 
-The daemon, the command line and the Chat helpers run on macOS. The desktop is still being ported, so there is no download yet. The [macOS workflow](../.github/workflows/macos.yml) builds test images without the desktop. They contain everything on this page except the window.
+GladTerm for macOS is an early preview without an Apple signature. [Releases](https://github.com/gladoffice/gladterm/releases) after 1.0.0-alpha.0.dev.8 include a disk image for each CPU.
 
-GladTerm needs macOS 12 or later on Intel or Apple silicon. Automated tests run on macOS 15 with Intel. The Apple silicon version is built and checked for its architecture only.
+GladTerm needs macOS 11 or later on Intel or Apple silicon. Automated tests run only on macOS 15 with Intel. macOS 11 to 14 are untested. They use stand-ins for Codex, Claude Code and ACP agents, not the real programs. The Apple silicon version is built and checked for its architecture only.
 
 ## Install
 
@@ -13,7 +13,14 @@ GladTerm needs macOS 12 or later on Intel or Apple silicon. Automated tests run 
    shasum -a 256 -c gladterm-*-macos-*.dmg.sha256
    ```
 
-3. Open the image and drag **GladTerm** to **Applications**.
+   With [GitHub CLI](https://cli.github.com/) you can also check that GladTerm's release workflow built the image.
+
+   ```bash
+   gh attestation verify gladterm-*-macos-*.dmg --repo gladoffice/gladterm \
+     --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
+   ```
+
+3. Open the image and drag **GladTerm** to **Applications**. The service does not start from the image or from a download that was never moved.
 4. For the command line, link the program inside the application. `/usr/local/bin` may not exist yet on Apple silicon.
 
    ```bash
@@ -43,7 +50,7 @@ An ad hoc signature changes with every build. After an update, macOS can ask aga
 
 An absolute `XDG_RUNTIME_DIR` replaces the second directory. Keep it short because macOS limits socket paths to 103 bytes. The `.lock` file beside a socket shows that its owner is still running.
 
-New shells are login shells, as in Terminal. Zsh also reads `~/.zprofile`. Bash reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, not `~/.bashrc`. GladTerm looks for agents in `PATH`, your home directory, `/opt/homebrew/bin` and `/usr/local/bin`.
+New shells are login shells, as in Terminal. Zsh also reads `~/.zprofile`. Bash reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, not `~/.bashrc`. If no locale is set, as in Finder, the service uses `LC_CTYPE=UTF-8`. GladTerm looks for agents in `PATH`, your home directory, `/opt/homebrew/bin` and `/usr/local/bin`.
 
 ## Update or uninstall
 
@@ -78,6 +85,6 @@ scripts/package-macos.sh x86_64
 tests/macos-app.sh target/dist/gladterm-*-macos-x86_64.dmg
 ```
 
-Either CPU can build for both after `rustup target add`. Until the desktop builds, pass `--without-desktop` before the CPU. The tests run only an image for the current CPU.
+Either CPU can build for both after `rustup target add`. To test the service and command line alone, pass `--without-desktop` before the CPU. The tests run only an image for the current CPU.
 
 `GLADTERM_SIGN_IDENTITY` selects a Developer ID in the keychain and turns on the hardened runtime. `GLADTERM_NOTARY_PROFILE` names a `notarytool` profile and also notarizes the image. The workflow sets both from repository secrets. No such secrets exist, and this path has never run.

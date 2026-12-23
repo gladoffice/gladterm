@@ -94,6 +94,11 @@ for file in "$bin"/*; do
         echo "Check the CPU architecture of $file." >&2
         exit 1
     fi
+    # Every program must start on the oldest macOS that Info.plist allows.
+    if [[ $(vtool -show-build "$file" | awk '$1 == "minos" { print $2 }') != "$MACOSX_DEPLOYMENT_TARGET" ]]; then
+        echo "Check the minimum macOS version of $file." >&2
+        exit 1
+    fi
 done
 if grep -rlF -e "$HOME/" -e "$PWD/" "$app"; then
     echo 'Remove local build paths from these files.' >&2

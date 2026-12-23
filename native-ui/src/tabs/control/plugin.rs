@@ -17,7 +17,7 @@ use gladterm_control::{
     },
     permission::Level,
 };
-use gpui::{App, Context, Entity, Task, Window};
+use gpui::{App, AppContext, Context, Entity, Task, Window};
 use std::{
     collections::{HashMap, HashSet},
     fs, io,

@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Transfira a nova aplicação da página da versão e substitua o GladTerm em Aplicações.",
   "Update your checkout to this release and build it again.": "Atualize a sua cópia do código para esta versão e compile-a novamente.",
   "Follow the update instructions for your installation.": "Siga as instruções de atualização para a sua instalação.",
-  "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o recorte ou o redimensionamento."
+  "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o recorte ou o redimensionamento.",
+  "Continue agent conversations": "Continuar as conversas dos agentes",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Com «Repor a disposição anterior» ativado, as conversas guardadas continuam depois de reiniciar o GladTerm ou o computador. Cada uma começa quando abre o respetivo separador.",
+  "Resume {}": "Retomar {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Esta conversa já está em curso. Procure-a noutro separador, em «Sessões» ou noutro terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "O ID da conversa guardada não é válido, pelo que o GladTerm não o utilizou.",
+  "The folder {} no longer exists.": "A pasta {} já não existe.",
+  "Reinstall GladTerm to restore {}.": "Reinstale o GladTerm para repor {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} não conseguiu continuar esta conversa. Pode ter sido eliminada.",
+  "Continuing the conversation…": "A continuar a conversa…",
+  "Try again": "Tentar novamente",
+  "Open a shell": "Abrir uma shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "O GladTerm não consegue verificar se esta conversa está aberta noutro programa. Continue apenas se estiver fechada em todos os outros locais.",
+  "Continue here": "Continuar aqui"
 }

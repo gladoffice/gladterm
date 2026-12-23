@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Lejupielādējiet jauno lietotni no laidiena lapas un aizstājiet GladTerm mapē Lietotnes.",
   "Update your checkout to this release and build it again.": "Atjauniniet savu pirmkoda kopiju uz šo laidienu un būvējiet to vēlreiz.",
   "Follow the update instructions for your installation.": "Izpildiet savam instalēšanas veidam atbilstošos atjaunināšanas norādījumus.",
-  "Apply or cancel the crop or resize first.": "Vispirms lietojiet vai atceliet apgriešanu vai izmēra maiņu."
+  "Apply or cancel the crop or resize first.": "Vispirms lietojiet vai atceliet apgriešanu vai izmēra maiņu.",
+  "Continue agent conversations": "Turpināt aģentu sarunas",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Ja ir ieslēgts “Atjaunot iepriekšējo izkārtojumu”, saglabātās sarunas turpinās pēc GladTerm vai datora restartēšanas. Katra sākas, kad atverat tās cilni.",
+  "Resume {}": "Atsākt {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Šī saruna jau notiek. Meklējiet to citā cilnē, skatā “Sesijas” vai citā terminālī.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Saglabātais sarunas ID nav derīgs, tāpēc GladTerm to neizmantoja.",
+  "The folder {} no longer exists.": "Mape {} vairs nepastāv.",
+  "Reinstall GladTerm to restore {}.": "Lai atjaunotu {}, pārinstalējiet GladTerm.",
+  "{} could not continue this conversation. It may have been deleted.": "{} nevarēja turpināt šo sarunu. Iespējams, tā ir izdzēsta.",
+  "Continuing the conversation…": "Saruna tiek turpināta…",
+  "Try again": "Mēģināt vēlreiz",
+  "Open a shell": "Atvērt čaulu",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nevar pārbaudīt, vai šī saruna ir atvērta citā programmā. Turpiniet tikai tad, ja tā visur citur ir aizvērta.",
+  "Continue here": "Turpināt šeit"
 }

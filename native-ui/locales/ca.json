@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Baixeu la nova aplicació de la pàgina de la versió i substituïu el GladTerm a Aplicacions.",
   "Update your checkout to this release and build it again.": "Actualitzeu la vostra còpia del codi a aquesta versió i torneu-la a compilar.",
   "Follow the update instructions for your installation.": "Seguiu les instruccions d’actualització de la vostra instal·lació.",
-  "Apply or cancel the crop or resize first.": "Aplica o cancel·la primer la retallada o el canvi de mida."
+  "Apply or cancel the crop or resize first.": "Aplica o cancel·la primer la retallada o el canvi de mida.",
+  "Continue agent conversations": "Continua les converses dels agents",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Amb «Restaura la disposició anterior» activat, continua les converses desades després de reiniciar GladTerm o l’ordinador. Cadascuna comença quan obriu la seva pestanya.",
+  "Resume {}": "Reprèn {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Aquesta conversa ja està en marxa. Cerqueu-la en una altra pestanya, a «Sessions» o en un altre terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "L’identificador de la conversa desada no és vàlid i GladTerm no l’ha fet servir.",
+  "The folder {} no longer exists.": "La carpeta {} ja no existeix.",
+  "Reinstall GladTerm to restore {}.": "Reinstal·leu GladTerm per restaurar {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} no ha pogut continuar aquesta conversa. Potser s’ha suprimit.",
+  "Continuing the conversation…": "S’està continuant la conversa…",
+  "Try again": "Torna-ho a provar",
+  "Open a shell": "Obre un intèrpret d’ordres",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm no pot comprovar si aquesta conversa és oberta en un altre programa. Continueu només si és tancada a tota la resta de llocs.",
+  "Continue here": "Continua aquí"
 }

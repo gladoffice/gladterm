@@ -16,6 +16,8 @@ The desktop uses [gpui_platform_linux 0.3.0](https://crates.io/crates/gpui_platf
 
 The service recognizes the status of agents on screen with the [rule files](vendor/herdr) of [herdr](https://github.com/herdrdev/herdr), copyright its contributors, under the [Apache License 2.0](vendor/herdr/LICENSE). The files are unmodified and come from the [recorded commit](vendor/herdr/COMMIT). GladTerm's own [additions](src/rules) stay separate. The [rule engine](src/rules.rs) is adapted from herdr's `src/detect/manifest.rs` and `src/detect/manifest` and rewritten for GladTerm. herdr does not endorse GladTerm.
 
+The [OSC 7577 support](src/resume.rs) adapts the record rules and test cases of [herdr-core](https://github.com/herdrdev/herdr-core/blob/b7a5ad18f4c96ed49d1242d7aa43dc07abfde70e/crates/herdr-core/src/resume.rs) (Apache-2.0).
+
 The [license collector](scripts/license_texts.py) reads downloaded Cargo sources and uses [supplementary texts](licenses/rust) for crates without a top-level license file. The [SeaHash supplement](licenses/rust/seahash-4.1.0.txt) credits ticki and Tom Almeida as listed in the [4.1.0 manifest](https://docs.rs/crate/seahash/4.1.0/source/Cargo.toml) and reproduces the MIT license [added by upstream immediately after that release](https://gitlab.redox-os.org/redox-os/seahash/-/commit/3088c5c912b70b586d27bf553fbe964e025a2c89).
 
 [All locked Rust packages](docs/rust-dependencies.md) lists the exact version, source, declared license and consuming lockfiles for each external crate. It includes the service, control library, desktop, plugin API, mobile core and research workspaces. A lockfile also includes packages specific to other platforms or build options. Review the actual linked and bundled components for each release.

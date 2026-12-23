@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Hent den nye app fra udgivelsessiden, og erstat GladTerm i Programmer.",
   "Update your checkout to this release and build it again.": "Opdater din kopi af kildekoden til denne udgivelse, og byg den igen.",
   "Follow the update instructions for your installation.": "Følg opdateringsvejledningen til din installation.",
-  "Apply or cancel the crop or resize first.": "Anvend eller annuller først beskæringen eller størrelsesændringen."
+  "Apply or cancel the crop or resize first.": "Anvend eller annuller først beskæringen eller størrelsesændringen.",
+  "Continue agent conversations": "Fortsæt agentsamtaler",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Når “Gendan forrige layout” er slået til, fortsættes gemte samtaler, efter at GladTerm eller computeren er genstartet. Hver samtale starter, når du åbner dens fane.",
+  "Resume {}": "Genoptag {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Denne samtale kører allerede. Find den i en anden fane, i “Sessioner” eller i en anden terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Det gemte samtale-id er ugyldigt, så GladTerm brugte det ikke.",
+  "The folder {} no longer exists.": "Mappen {} findes ikke længere.",
+  "Reinstall GladTerm to restore {}.": "Geninstaller GladTerm for at gendanne {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} kunne ikke fortsætte denne samtale. Den er muligvis slettet.",
+  "Continuing the conversation…": "Fortsætter samtalen…",
+  "Try again": "Prøv igen",
+  "Open a shell": "Åbn en shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kan ikke kontrollere, om denne samtale er åben i et andet program. Fortsæt kun, hvis den er lukket alle andre steder.",
+  "Continue here": "Fortsæt her"
 }

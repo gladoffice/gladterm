@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Stiahnite novú aplikáciu zo stránky vydania a nahraďte GladTerm v priečinku Aplikácie.",
   "Update your checkout to this release and build it again.": "Aktualizujte svoju kópiu zdrojového kódu na toto vydanie a znova ju zostavte.",
   "Follow the update instructions for your installation.": "Postupujte podľa pokynov na aktualizáciu pre svoj spôsob inštalácie.",
-  "Apply or cancel the crop or resize first.": "Najprv použite alebo zrušte orezanie či zmenu veľkosti."
+  "Apply or cancel the crop or resize first.": "Najprv použite alebo zrušte orezanie či zmenu veľkosti.",
+  "Continue agent conversations": "Pokračovať v konverzáciách agentov",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Ak je zapnuté „Obnoviť predchádzajúce rozloženie“, uložené konverzácie budú po reštarte GladTermu alebo počítača pokračovať. Každá sa spustí, keď otvoríte jej kartu.",
+  "Resume {}": "Obnoviť {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Táto konverzácia už beží. Nájdete ju na inej karte, v zobrazení „Relácie“ alebo v inom termináli.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Uložené ID konverzácie nie je platné, preto ho GladTerm nepoužil.",
+  "The folder {} no longer exists.": "Priečinok {} už neexistuje.",
+  "Reinstall GladTerm to restore {}.": "Preinštalujte GladTerm, aby ste obnovili {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} nemôže v tejto konverzácii pokračovať. Možno bola odstránená.",
+  "Continuing the conversation…": "Pokračovanie v konverzácii…",
+  "Try again": "Skúsiť znova",
+  "Open a shell": "Otvoriť shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nemôže zistiť, či je táto konverzácia otvorená v inom programe. Pokračujte len vtedy, ak je všade inde zatvorená.",
+  "Continue here": "Pokračovať tu"
 }

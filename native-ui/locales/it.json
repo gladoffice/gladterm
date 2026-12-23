@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Scarica la nuova app dalla pagina della versione e sostituisci GladTerm in Applicazioni.",
   "Update your checkout to this release and build it again.": "Aggiorna la tua copia dei sorgenti a questa versione e ricompilala.",
   "Follow the update instructions for your installation.": "Segui le istruzioni di aggiornamento per la tua installazione.",
-  "Apply or cancel the crop or resize first.": "Prima applica o annulla il ritaglio o il ridimensionamento."
+  "Apply or cancel the crop or resize first.": "Prima applica o annulla il ritaglio o il ridimensionamento.",
+  "Continue agent conversations": "Continua le conversazioni degli agenti",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Con «Ripristina la disposizione precedente» attivo, le conversazioni salvate continuano dopo il riavvio di GladTerm o del computer. Ognuna parte quando apri la sua scheda.",
+  "Resume {}": "Riprendi {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Questa conversazione è già in corso. Cercala in un’altra scheda, in «Sessioni» o in un altro terminale.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "L’ID della conversazione salvata non è valido, quindi GladTerm non lo ha usato.",
+  "The folder {} no longer exists.": "La cartella {} non esiste più.",
+  "Reinstall GladTerm to restore {}.": "Reinstalla GladTerm per ripristinare {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} non è riuscito a continuare questa conversazione. Potrebbe essere stata eliminata.",
+  "Continuing the conversation…": "Ripresa della conversazione…",
+  "Try again": "Riprova",
+  "Open a shell": "Apri una shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm non può verificare se questa conversazione è aperta in un altro programma. Continua solo se è chiusa ovunque altrove.",
+  "Continue here": "Continua qui"
 }

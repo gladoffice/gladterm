@@ -11,6 +11,7 @@ mod ghostty;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod resume;
 mod rules;
 mod screen;
 mod session;
@@ -75,6 +76,7 @@ enum Request {
         #[serde(default)]
         screen: bool,
     },
+    Programs,
     StopIdle,
     Watch {
         id: Option<u64>,
@@ -395,6 +397,16 @@ impl Server {
                 let job = activity::job(id, &*self.session(id)?, Some(true));
                 let reply = tokio::task::spawn_blocking(move || job.explain(screen)).await?;
                 return Ok(serde_json::to_vec(&reply)?);
+            }
+            Request::Programs => {
+                let sessions = self.sessions.borrow();
+                let programs: std::collections::BTreeMap<_, _> = sessions
+                    .iter()
+                    .filter_map(|(id, session)| Some((id, session.program()?)))
+                    .collect();
+                return Ok(serde_json::to_vec(
+                    &json!({"instance":self.instance,"programs":programs}),
+                )?);
             }
             Request::List { agents } => {
                 let items: Vec<_> = self

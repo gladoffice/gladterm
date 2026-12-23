@@ -37,6 +37,7 @@ mod find;
 mod panel;
 mod picker;
 mod remote;
+mod resume;
 #[path = "window_events.rs"]
 mod window_events;
 mod windows;
@@ -45,6 +46,7 @@ use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(super) use remote::Route;
+pub(crate) use resume::Memory;
 pub(crate) use workspace::SavedWindow;
 
 #[derive(Clone)]
@@ -166,6 +168,7 @@ pub struct Tabs {
     panel_focus: gpui::FocusHandle,
     scroll_shot: Option<scroll_shot::ScrollShot>,
     search: search_window::Link,
+    resume: resume::Resume,
 }
 
 impl Tabs {
@@ -250,7 +253,9 @@ impl Tabs {
             panel_focus: cx.focus_handle(),
             scroll_shot: None,
             search: Default::default(),
+            resume: Default::default(),
         };
+        tabs.resume.keep_saving(window, cx);
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
                 Ok(listener) => tabs.control = Some(listener),
@@ -1103,6 +1108,7 @@ impl Client {
             unconfirmed: false,
             grid: Grid::new(settings.metrics),
             conversation: ChatView::new(cx),
+            agent: Default::default(),
         };
         if let Some(inline) = client.frame.clone().inline.as_deref() {
             client.bind_inline(inline);

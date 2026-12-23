@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "יש להוריד את היישום החדש מדף הגרסה ולהחליף את GladTerm בתיקיית היישומים.",
   "Update your checkout to this release and build it again.": "יש לעדכן את עותק קוד המקור לגרסה זו ולבנות אותו מחדש.",
   "Follow the update instructions for your installation.": "יש לפעול לפי הוראות העדכון המתאימות להתקנה שלך.",
-  "Apply or cancel the crop or resize first.": "תחילה יש להחיל או לבטל את החיתוך או את שינוי הגודל."
+  "Apply or cancel the crop or resize first.": "תחילה יש להחיל או לבטל את החיתוך או את שינוי הגודל.",
+  "Continue agent conversations": "המשך שיחות עם סוכנים",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "כאשר „שחזור הפריסה הקודמת” פעיל, שיחות שמורות ממשיכות לאחר הפעלה מחדש של GladTerm או של המחשב. כל שיחה מתחילה כשפותחים את הלשונית שלה.",
+  "Resume {}": "המשך {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "השיחה הזאת כבר פועלת. חפשו אותה בלשונית אחרת, תחת „הפעלות” או במסוף אחר.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "מזהה השיחה השמור אינו תקין, ולכן GladTerm לא השתמש בו.",
+  "The folder {} no longer exists.": "התיקייה {} כבר לא קיימת.",
+  "Reinstall GladTerm to restore {}.": "התקינו מחדש את GladTerm כדי לשחזר את {}.",
+  "{} could not continue this conversation. It may have been deleted.": "‏{} לא הצליח להמשיך את השיחה הזאת. ייתכן שהיא נמחקה.",
+  "Continuing the conversation…": "השיחה ממשיכה…",
+  "Try again": "ניסיון נוסף",
+  "Open a shell": "פתיחת מעטפת",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm לא יכול לבדוק אם השיחה הזאת פתוחה בתוכנה אחרת. המשיכו רק אם היא סגורה בכל מקום אחר.",
+  "Continue here": "המשך כאן"
 }

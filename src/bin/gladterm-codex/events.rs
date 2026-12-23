@@ -6,9 +6,14 @@ mod activity;
 mod journal;
 
 use futures_util::{SinkExt, StreamExt};
+use gladterm_control::Note;
 use journal::{Journal, Kind};
 use serde_json::{Value, json};
-use std::{env, io, path::Path, time::Duration};
+use std::{
+    env, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tokio::{net::UnixStream, time::sleep};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
@@ -34,6 +39,34 @@ impl Log {
         };
         self.0.append(record, kind)?;
         Ok(())
+    }
+}
+
+/// The thread a restored window continues.
+pub struct Notes {
+    events: PathBuf,
+    note: Note,
+}
+
+impl Notes {
+    pub fn new(events: &Path, id: Option<String>) -> Result<Self> {
+        let notes = Self {
+            events: events.to_owned(),
+            note: Note {
+                id,
+                directory: env::current_dir()?,
+            },
+        };
+        notes.note.write(events)?;
+        Ok(notes)
+    }
+
+    fn show(&mut self, id: &str) {
+        if self.note.id.as_deref() != Some(id) {
+            self.note.id = Some(id.to_owned());
+            // Losing the note only means that this pane cannot be continued.
+            let _ = self.note.write(&self.events);
+        }
     }
 }
 
@@ -261,12 +294,17 @@ fn conversation(id: &str, info: &Value) -> Result<bool> {
     Ok(info["ephemeral"] == false && info["parentThreadId"].is_null())
 }
 
-async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
+async fn follow(mut ws: Socket, log: &mut Log, mut notes: Notes) -> Result<()> {
     // The TUI creates the thread. A fresh thread may not have a persisted
     // rollout yet, so only join when its first turn becomes active.
     let mut thread: Option<String> = None;
+    // Chat follows one thread. After a switch only the note goes on.
+    let mut changed = false;
     loop {
-        let msg = read(&mut ws).await?;
+        let msg = match read(&mut ws).await {
+            Err(_) if changed => return Ok(()),
+            result => result?,
+        };
         let p = &msg["params"];
         if msg["method"] == "thread/status/changed" && p["status"]["type"] == "active" {
             let id = p["threadId"]
@@ -287,10 +325,14 @@ async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
             if !conversation(id, info)? {
                 continue;
             }
+            notes.show(id);
             if let Some(first) = &thread {
                 if first != id {
-                    log.send(&json!({"event":"observer/changed"}))?;
-                    return Ok(());
+                    if !changed {
+                        log.send(&json!({"event":"observer/changed"}))?;
+                    }
+                    changed = true;
+                    thread = Some(id.to_owned());
                 }
             } else {
                 thread = Some(id.to_owned());
@@ -298,7 +340,7 @@ async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
             }
             continue;
         }
-        let Some(id) = thread.as_deref() else {
+        let Some(id) = thread.as_deref().filter(|_| !changed) else {
             continue;
         };
         if msg["id"] == 2 && msg.get("method").is_none() {
@@ -315,11 +357,11 @@ async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
     }
 }
 
-pub async fn observe(ws: Option<Socket>, log: &mut Log) {
+pub async fn observe(ws: Option<Socket>, log: &mut Log, notes: Notes) {
     // An adapter fault must not tear down the original TUI. End the feed
     // explicitly so Chat cannot keep showing a stale ready state.
     if let Some(ws) = ws {
-        match follow(ws, log).await {
+        match follow(ws, log, notes).await {
             Ok(()) => return,
             Err(e) => eprintln!("Codex observer stopped. {e} Use F6 for Terminal."),
         }
@@ -438,7 +480,9 @@ mod tests {
         let exact = "a".repeat(journal::LINE - journal::RESERVE - 3);
         log.send(&json!(exact)).unwrap();
         assert!(log.send(&json!({})).is_err());
-        observe(None, &mut log).await;
+        let notes = tempfile::tempdir().unwrap();
+        let notes = Notes::new(notes.path(), None).unwrap();
+        observe(None, &mut log, notes).await;
         let data = std::fs::read(file.path()).unwrap();
         assert_eq!(
             data.len(),

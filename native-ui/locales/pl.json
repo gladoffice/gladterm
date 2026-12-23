@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Pobierz nową aplikację ze strony wydania i zastąp GladTerm w folderze Aplikacje.",
   "Update your checkout to this release and build it again.": "Zaktualizuj swoją kopię źródeł do tego wydania i zbuduj ją ponownie.",
   "Follow the update instructions for your installation.": "Postępuj zgodnie z instrukcją aktualizacji dla swojej instalacji.",
-  "Apply or cancel the crop or resize first.": "Najpierw zastosuj lub anuluj przycięcie albo zmianę rozmiaru."
+  "Apply or cancel the crop or resize first.": "Najpierw zastosuj lub anuluj przycięcie albo zmianę rozmiaru.",
+  "Continue agent conversations": "Kontynuuj rozmowy agentów",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Gdy włączono „Przywracaj poprzedni układ”, zapisane rozmowy są kontynuowane po ponownym uruchomieniu GladTerm lub komputera. Każda rusza po otwarciu jej karty.",
+  "Resume {}": "Wznów {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Ta rozmowa już trwa. Poszukaj jej na innej karcie, w widoku „Sesje” lub w innym terminalu.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Zapisany identyfikator rozmowy jest nieprawidłowy, więc GladTerm go nie użył.",
+  "The folder {} no longer exists.": "Folder {} już nie istnieje.",
+  "Reinstall GladTerm to restore {}.": "Zainstaluj ponownie GladTerm, aby przywrócić {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} nie może kontynuować tej rozmowy. Być może została usunięta.",
+  "Continuing the conversation…": "Wznawianie rozmowy…",
+  "Try again": "Spróbuj ponownie",
+  "Open a shell": "Otwórz powłokę",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nie może sprawdzić, czy ta rozmowa jest otwarta w innym programie. Kontynuuj tylko wtedy, gdy jest zamknięta wszędzie indziej.",
+  "Continue here": "Kontynuuj tutaj"
 }

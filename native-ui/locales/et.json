@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Laadi väljalaske lehelt alla uus rakendus ja asenda GladTerm kaustas Rakendused.",
   "Update your checkout to this release and build it again.": "Uuenda oma lähtekoodi koopia sellele väljalaskele ja ehita see uuesti.",
   "Follow the update instructions for your installation.": "Järgi oma paigaldusviisi uuendamise juhiseid.",
-  "Apply or cancel the crop or resize first.": "Esmalt rakenda kärpimine või suuruse muutmine või loobu sellest."
+  "Apply or cancel the crop or resize first.": "Esmalt rakenda kärpimine või suuruse muutmine või loobu sellest.",
+  "Continue agent conversations": "Jätka agentide vestlusi",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Kui „Taasta eelmine paigutus“ on sees, jätkuvad salvestatud vestlused pärast GladTermi või arvuti taaskäivitamist. Iga vestlus algab siis, kui avad selle kaardi.",
+  "Resume {}": "Jätka: {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "See vestlus juba käib. Otsi seda teiselt kaardilt, vaatest „Seansid“ või teisest terminalist.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Salvestatud vestluse ID ei kehti ja GladTerm ei kasutanud seda.",
+  "The folder {} no longer exists.": "Kausta {} pole enam olemas.",
+  "Reinstall GladTerm to restore {}.": "Faili {} taastamiseks installi GladTerm uuesti.",
+  "{} could not continue this conversation. It may have been deleted.": "{} ei saanud seda vestlust jätkata. See võib olla kustutatud.",
+  "Continuing the conversation…": "Vestluse jätkamine…",
+  "Try again": "Proovi uuesti",
+  "Open a shell": "Ava käsukest",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ei saa kontrollida, kas see vestlus on mõnes teises programmis avatud. Jätka ainult siis, kui see on kõikjal mujal suletud.",
+  "Continue here": "Jätka siin"
 }

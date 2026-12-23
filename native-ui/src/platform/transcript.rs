@@ -261,12 +261,43 @@ impl Calls {
 /// New events, what the calls in them do and queued prompts.
 type Batch = (Vec<Event>, Vec<(String, calls::Detail)>, Vec<String>);
 
+fn claude_home() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|h| h.join(".claude")))
+}
+
 impl Claude {
     pub fn locate(group: u32) -> Option<Self> {
-        let home = env::var_os("CLAUDE_CONFIG_DIR")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| env::home_dir().map(|h| h.join(".claude")))?;
+        Self::advertised(group).map(|(claude, _)| claude)
+    }
+
+    /// The conversation of this process and the directory it belongs to.
+    /// There is nothing to continue before its first message.
+    pub fn conversation(group: u32) -> Option<(String, String)> {
+        let (claude, directory) = Self::advertised(group)?;
+        claude.revision?;
+        Some((claude.id().to_owned(), directory))
+    }
+
+    /// Whether a live process on this computer shows the conversation.
+    pub fn running(id: &str) -> bool {
+        let Some(sessions) = claude_home().and_then(|h| fs::read_dir(h.join("sessions")).ok())
+        else {
+            return false;
+        };
+        sessions.flatten().any(|entry| {
+            let path = entry.path();
+            path.file_stem()
+                .and_then(|name| name.to_str()?.parse().ok())
+                .and_then(Self::locate)
+                .is_some_and(|claude| claude.id() == id)
+        })
+    }
+
+    fn advertised(group: u32) -> Option<(Self, String)> {
+        let home = claude_home()?;
         let session = home.join("sessions").join(format!("{group}.json"));
         let file = open_no_follow(&session).ok()?;
         let meta = file.metadata().ok()?;
@@ -293,13 +324,14 @@ impl Claude {
             .join(project)
             .join(format!("{}.jsonl", info.session_id));
         let revision = log.symlink_metadata().ok().map(|m| Revision::new(&m));
-        Some(Self {
+        let claude = Self {
             session,
             stamp: Revision::new(&meta),
             log,
             revision,
             status: info.status,
-        })
+        };
+        Some((claude, info.cwd))
     }
 
     pub fn current(&self) -> bool {

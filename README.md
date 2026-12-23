@@ -126,7 +126,7 @@ In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Each PTY keeps up to 4,000 rows of scrollback in memory. GladTerm creates no scrollback file. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
 
-The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
+The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. OSC 7577 lets an agent report [how to resume it](docs/agents.md#programs-that-report-how-to-resume-them). OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
 
 ## Control a local window
 
@@ -220,7 +220,7 @@ In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set
 
 Choose **Show sessions** in a close prompt to cancel closing and inspect the list. The last local window also lists running sessions without tabs. Clear **Also end sessions without tabs** to keep those sessions running when you end the others.
 
-To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
+To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. After a restart, Claude Code, Codex and supported ACP agents [continue their conversations](docs/agents.md#continuing-after-a-restart) when you show their tabs. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 
@@ -266,7 +266,7 @@ Leave the service running and use `./gladterm` in another terminal. The GPUI gri
 ### Trust and lifetime
 
 - Anyone with access to the Unix socket can launch programs as you. Keep it private and off the network. For a separate instance, use `./gladterm --socket /absolute/path/control serve` in a directory you own with mode `0700`. Use the same socket for clients. [SSH access and recovery](docs/remote.md) were tested over isolated loopback connections.
-- Pressing **Ctrl+C** in a foreground service ends all its sessions. A crash, logout or reboot can also end them. A restart can clear a stale default socket that refuses connections. It cannot recover lost sessions.
+- Pressing **Ctrl+C** in a foreground service ends all its sessions. A crash, logout or reboot can also end them. A restart can clear a stale default socket that refuses connections. It cannot recover lost sessions, but supported agents can [continue their conversations](docs/agents.md#continuing-after-a-restart).
 - Install only trusted [plugins](docs/worker.md). Keep sign-in and sensitive confirmations in Terminal. Check the draft before sending. Switching views keeps the draft in the tab.
 
 ## Development and research

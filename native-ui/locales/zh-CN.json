@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "从发布页面下载新的应用，替换“应用程序”中的GladTerm。",
   "Update your checkout to this release and build it again.": "将源码检出更新到此版本，然后重新构建。",
   "Follow the update instructions for your installation.": "请按照你的安装方式对应的方法更新。",
-  "Apply or cancel the crop or resize first.": "请先应用或取消当前的裁剪或大小调整。"
+  "Apply or cancel the crop or resize first.": "请先应用或取消当前的裁剪或大小调整。",
+  "Continue agent conversations": "继续智能体对话",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "开启“恢复上次布局”后，GladTerm或电脑重启后会继续已保存的对话。打开对应标签页时才会启动。",
+  "Resume {}": "恢复{}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "此对话已在运行。请在其他标签页、“会话”或其他终端中查找。",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "保存的对话ID无效，GladTerm未使用它。",
+  "The folder {} no longer exists.": "文件夹{}已不存在。",
+  "Reinstall GladTerm to restore {}.": "请重新安装GladTerm以恢复{}。",
+  "{} could not continue this conversation. It may have been deleted.": "{}无法继续此对话。对话可能已被删除。",
+  "Continuing the conversation…": "正在继续对话…",
+  "Try again": "重试",
+  "Open a shell": "打开终端",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm无法确认此对话是否已在其他程序中打开。请确保已在其他所有位置关闭后再继续。",
+  "Continue here": "在此继续"
 }

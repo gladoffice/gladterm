@@ -1,5 +1,6 @@
 //! Commands shared by desktop, keymaps and external clients. No GPUI dependency.
 mod client;
+mod conversation;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "platform/linux.rs")]
 mod platform;
@@ -7,6 +8,7 @@ pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
+pub use conversation::{Conversation, Note, plain_program};
 pub use platform::{Listening, executable};
 
 use serde::{Deserialize, Serialize};

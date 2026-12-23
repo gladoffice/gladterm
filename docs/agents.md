@@ -153,6 +153,33 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 
 You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
 
+## Continuing after a restart
+
+A terminal session ends when its service stops or the computer restarts. GladTerm can continue the agent conversation that ran in it. Reopen the main window. Each agent pane returns to its place in the [saved layout](guide/workspace.md#restore-a-window). When you first show its tab, GladTerm starts the agent's own resume command in the saved folder. Hidden tabs start nothing. Their titles say what they will resume, such as **Resume Codex · project**.
+
+| Agent | Continues with | GladTerm learns the ID from |
+|---|---|---|
+| Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
+| Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
+| [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
+| Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
+
+A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or the options you typed. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
+
+While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
+
+If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot check the other programs on this computer, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
+
+The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+
+To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
+
+### Programs that report how to resume them
+
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved.
+
+The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
+
 ## Launching Codex in one step
 
 On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.179.0. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.

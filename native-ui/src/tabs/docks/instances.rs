@@ -7,7 +7,10 @@ use crate::{
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(4);
@@ -22,9 +25,13 @@ impl Item {
         }
     }
 
+    pub(in crate::tabs) fn agent(saved: crate::tabs::resume::Sleeping) -> Self {
+        Self::Agent(NEXT.fetch_add(1, Ordering::Relaxed), Arc::new(saved))
+    }
+
     pub(super) fn id(&self) -> u64 {
         match self {
-            Self::Sessions(id) | Self::Builtin(_, id) => *id,
+            Self::Sessions(id) | Self::Builtin(_, id) | Self::Agent(id, _) => *id,
             _ => 0,
         }
     }
@@ -34,6 +41,9 @@ impl Item {
     }
 
     pub(in crate::tabs) fn caption(&self, cx: &App) -> String {
+        if let Self::Agent(_, saved) = self {
+            return saved.caption();
+        }
         let mut label = self.title().to_owned();
         if let Self::Builtin(kind, id) = self
             && let Some(n) = instances::number(*kind, *id, cx)

@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Изтеглете новото приложение от страницата на изданието и заменете GladTerm в „Приложения“.",
   "Update your checkout to this release and build it again.": "Обновете копието на изходния код до това издание и го компилирайте отново.",
   "Follow the update instructions for your installation.": "Следвайте указанията за обновяване за вашия начин на инсталиране.",
-  "Apply or cancel the crop or resize first.": "Първо приложете или отменете изрязването или преоразмеряването."
+  "Apply or cancel the crop or resize first.": "Първо приложете или отменете изрязването или преоразмеряването.",
+  "Continue agent conversations": "Продължаване на разговорите с агенти",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Когато „Възстановяване на предишната подредба“ е включено, запазените разговори продължават след рестартиране на GladTerm или компютъра. Всеки започва, когато отворите раздела му.",
+  "Resume {}": "Възобновяване на {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Този разговор вече е активен. Потърсете го в друг раздел, в „Сесии“ или в друг терминал.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Запазеният идентификатор на разговора е невалиден и GladTerm не го използва.",
+  "The folder {} no longer exists.": "Папката {} вече не съществува.",
+  "Reinstall GladTerm to restore {}.": "Преинсталирайте GladTerm, за да възстановите {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} не успя да продължи този разговор. Възможно е да е изтрит.",
+  "Continuing the conversation…": "Разговорът се продължава…",
+  "Try again": "Нов опит",
+  "Open a shell": "Отваряне на обвивка",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm не може да провери дали този разговор е отворен в друга програма. Продължете само ако е затворен навсякъде другаде.",
+  "Continue here": "Продължаване тук"
 }

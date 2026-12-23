@@ -430,6 +430,7 @@ impl Alacritty {
             }
             "7501" if value=="?"=>self.replies.push(b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"),
             "7501"=>{self.reports.update(value,&mut self.info);}
+            "7577"=>self.programs.report(value),
             "9" if value.starts_with("4;")=>{
                 self.progress.clear();
                 self.progress.extend(value.chars().take(32));

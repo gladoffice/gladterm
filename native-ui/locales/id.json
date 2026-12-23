@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Unduh aplikasi baru dari halaman rilis dan ganti GladTerm di Aplikasi.",
   "Update your checkout to this release and build it again.": "Perbarui salinan kode sumber Anda ke rilis ini dan bangun ulang.",
   "Follow the update instructions for your installation.": "Ikuti petunjuk pembaruan untuk instalasi Anda.",
-  "Apply or cancel the crop or resize first.": "Terapkan atau batalkan pemangkasan atau perubahan ukuran dahulu."
+  "Apply or cancel the crop or resize first.": "Terapkan atau batalkan pemangkasan atau perubahan ukuran dahulu.",
+  "Continue agent conversations": "Lanjutkan percakapan agen",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Jika “Pulihkan tata letak sebelumnya” aktif, percakapan tersimpan dilanjutkan setelah GladTerm atau komputer dimulai ulang. Masing-masing dimulai saat Anda membuka tabnya.",
+  "Resume {}": "Lanjutkan {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Percakapan ini sudah berjalan. Cari di tab lain, di “Sesi”, atau di terminal lain.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "ID percakapan yang tersimpan tidak valid, jadi GladTerm tidak menggunakannya.",
+  "The folder {} no longer exists.": "Folder {} sudah tidak ada.",
+  "Reinstall GladTerm to restore {}.": "Instal ulang GladTerm untuk memulihkan {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} tidak dapat melanjutkan percakapan ini. Mungkin sudah dihapus.",
+  "Continuing the conversation…": "Melanjutkan percakapan…",
+  "Try again": "Coba lagi",
+  "Open a shell": "Buka shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm tidak dapat memeriksa apakah percakapan ini terbuka di program lain. Lanjutkan hanya jika sudah ditutup di semua tempat lain.",
+  "Continue here": "Lanjutkan di sini"
 }

@@ -3,6 +3,7 @@ mod protocol;
 mod reports;
 use crate::{
     overview::State,
+    resume::Programs,
     rules::Look,
     terminal::{Link, Terminal, underline},
 };
@@ -180,6 +181,10 @@ pub trait Screen {
     fn take_copy(&mut self) -> Option<Copied> {
         None
     }
+    /// Where programs report how to resume them.
+    fn programs(&mut self) -> Option<&mut Programs> {
+        None
+    }
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<History> {
@@ -258,6 +263,7 @@ struct Alacritty {
     copy: Option<Copied>,
     replies: Replies,
     reports: reports::Reports,
+    programs: Programs,
     graphics: graphics::Graphics,
     /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
     progress: String,
@@ -290,6 +296,7 @@ impl Alacritty {
             info: Default::default(),
             copy: None,
             reports: Default::default(),
+            programs: Default::default(),
             graphics: Default::default(),
             progress: String::new(),
             primary: Default::default(),
@@ -387,6 +394,10 @@ fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
 }
 
 impl Screen for Alacritty {
+    fn programs(&mut self) -> Option<&mut Programs> {
+        Some(&mut self.programs)
+    }
+
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
         let grid = self.vt.grid();
@@ -630,6 +641,7 @@ impl Alacritty {
         let mut lines = Vec::with_capacity(rows);
         let mut terminal = self.info.clone();
         terminal.keyboard = self.keyboard();
+        terminal.resumable = self.programs.reported();
         if m.contains(M::ALT_SCREEN) {
             terminal.prompts.clear();
         }

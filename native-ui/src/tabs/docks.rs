@@ -66,6 +66,9 @@ pub(super) enum Item {
     Builtin(Kind, u64),
     #[serde(skip)]
     Plugin(String),
+    /// A saved agent pane before its program starts again.
+    #[serde(skip)]
+    Agent(u64, std::sync::Arc<super::resume::Sleeping>),
 }
 // The published dev.6 layout identifies the same tool in the tab list and
 // the selected slot by name. Give both references the same instance ID.
@@ -99,6 +102,7 @@ impl Item {
             Self::Sessions(_) => tr("Sessions"),
             Self::Inbox => tr("Inbox"),
             Self::Plugin(name) => name,
+            Self::Agent(_, saved) => &saved.title,
         }
     }
     fn edge(&self) -> Side {
@@ -449,7 +453,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.launcher = Default::default();
-        if !self.can_move_view(cx) {
+        if !self.can_move_view(cx) || matches!(item, Item::Agent(..)) {
             return;
         }
         if let Some(key) = self.tool_id(&item) {
@@ -467,6 +471,10 @@ impl Tabs {
         item: &Item,
         split: Option<(Axis, bool)>,
     ) -> Option<Item> {
+        // It becomes a terminal, which docks never hold.
+        if matches!(item, Item::Agent(..)) {
+            return None;
+        }
         let slot = &self.docks.slots[side as usize];
         let members = slot.members(key);
         if members.contains(&item) {
@@ -518,7 +526,12 @@ impl Tabs {
             return;
         };
         let keys = group.tree.members(key);
-        if !keys.iter().all(|id| self.tools.contains_key(id)) {
+        let dockable = |id| {
+            self.tools
+                .get(id)
+                .is_some_and(|item| !matches!(item, Item::Agent(..)))
+        };
+        if !keys.iter().all(dockable) {
             if let Some(item) = self.tools.get(&key).cloned() {
                 self.place_fixed(item, side, w, cx);
             }
@@ -599,7 +612,7 @@ impl Tabs {
             || self.local_visible().any(|v| v == item)
     }
 
-    fn local_visible(&self) -> impl Iterator<Item = &Item> {
+    pub(super) fn local_visible(&self) -> impl Iterator<Item = &Item> {
         self.tools.iter().filter_map(|(&key, item)| {
             self.groups
                 .get(self.group)
@@ -911,17 +924,19 @@ impl Tabs {
             Action::Pin(id, side)
         };
         header
-            .child(
-                button(crate::icon!("pin", 15.), pin)
-                    .aria_toggled(side.is_some().into())
-                    .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
-                    .on_click(cx.listener(move |t, _, w, cx| {
-                        if let Some(s) = side {
-                            t.docks.slots[s as usize].activate(active as u64);
-                        }
-                        t.choose_action(action.clone(), w, cx);
-                    })),
-            )
+            .when(!matches!(item, Item::Agent(..)), |header| {
+                header.child(
+                    button(crate::icon!("pin", 15.), pin)
+                        .aria_toggled(side.is_some().into())
+                        .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
+                        .on_click(cx.listener(move |t, _, w, cx| {
+                            if let Some(s) = side {
+                                t.docks.slots[s as usize].activate(active as u64);
+                            }
+                            t.choose_action(action.clone(), w, cx);
+                        })),
+                )
+            })
             .child(
                 button(crate::icon!("x", 16.), "Close view").on_click(
                     cx.listener(move |t, _, w, cx| t.close_tool(side, key, active, w, cx)),
@@ -940,7 +955,7 @@ impl Tabs {
         let background = match item {
             Item::Sessions(_) => Some(theme.status),
             Item::Builtin(..) => None,
-            Item::Inbox | Item::Plugin(_) => Some(theme.background),
+            Item::Inbox | Item::Plugin(_) | Item::Agent(..) => Some(theme.background),
         };
         let root = div()
             .id(("tool-body", item.id()))
@@ -959,6 +974,7 @@ impl Tabs {
             Item::Inbox => body.child(self.render_inbox(cx)),
             Item::Sessions(id) => body.child(self.render_sessions(*id, rect, cx)),
             Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
+            Item::Agent(id, saved) => body.child(self.render_sleeping(*id, saved, cx)),
             Item::Builtin(..) => body.child(
                 self.docks.panes[item]
                     .view

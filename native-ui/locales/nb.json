@@ -1454,5 +1454,18 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Last ned den nye appen fra utgivelsessiden, og erstatt GladTerm i Programmer.",
   "Update your checkout to this release and build it again.": "Oppdater kopien din av kildekoden til denne utgivelsen, og bygg den på nytt.",
   "Follow the update instructions for your installation.": "Følg oppdateringsveiledningen for installasjonen din.",
-  "Apply or cancel the crop or resize first.": "Bruk eller avbryt beskjæringen eller størrelsesendringen først."
+  "Apply or cancel the crop or resize first.": "Bruk eller avbryt beskjæringen eller størrelsesendringen først.",
+  "Continue agent conversations": "Fortsett agentsamtaler",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Når «Gjenopprett forrige oppsett» er på, fortsetter lagrede samtaler etter at GladTerm eller datamaskinen er startet på nytt. Hver samtale starter når du åpner fanen.",
+  "Resume {}": "Gjenoppta {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Denne samtalen kjører allerede. Se etter den i en annen fane, i «Økter» eller i en annen terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Den lagrede samtale-ID-en er ugyldig, så GladTerm brukte den ikke.",
+  "The folder {} no longer exists.": "Mappen {} finnes ikke lenger.",
+  "Reinstall GladTerm to restore {}.": "Installer GladTerm på nytt for å gjenopprette {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} kunne ikke fortsette denne samtalen. Den kan være slettet.",
+  "Continuing the conversation…": "Fortsetter samtalen…",
+  "Try again": "Prøv igjen",
+  "Open a shell": "Åpne et skall",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kan ikke kontrollere om denne samtalen er åpen i et annet program. Fortsett bare hvis den er lukket alle andre steder.",
+  "Continue here": "Fortsett her"
 }

@@ -133,6 +133,7 @@ struct Client {
     grid: Grid,
     conversation: ChatView,
     notice: String,
+    agent: tabs::Memory,
 }
 
 // GPUI uses one XIM context for this window. A saved Fcitx configuration

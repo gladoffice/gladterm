@@ -516,7 +516,7 @@ impl Client {
         next(&mut bytes)?;
         if bytes == ACCEPTED {
             // The user has to allow it in the window first.
-            waiting.set_read_timeout(None)?;
+            wait_forever(&waiting)?;
             next(&mut bytes)?;
         }
         if !bytes.ends_with(b"\n") {
@@ -529,6 +529,15 @@ impl Client {
             Reply::Ok(value) => Ok(value),
             Reply::Error(message) => Err(io::Error::other(message)),
         }
+    }
+}
+
+/// macOS refuses the option once the peer has closed the connection. The rest of
+/// its reply is still readable then, and a read cannot block.
+fn wait_forever(socket: &UnixStream) -> io::Result<()> {
+    match socket.set_read_timeout(None) {
+        Err(e) if cfg!(target_os = "macos") && e.kind() == ErrorKind::InvalidInput => Ok(()),
+        result => result,
     }
 }
 
@@ -590,7 +599,7 @@ fn converse(
         }
         match serde_json::from_slice(&bytes) {
             // Waiting and questions to the user take as long as they need.
-            Ok(Line::Accepted(_)) => lines.get_ref().set_read_timeout(None)?,
+            Ok(Line::Accepted(_)) => wait_forever(lines.get_ref())?,
             Ok(Line::Item(value)) => item(value)?,
             Ok(Line::Ok(value)) => return Ok(value),
             Err(_) => {

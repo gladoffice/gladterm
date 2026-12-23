@@ -348,6 +348,7 @@ mod tests {
         for (text, expected) in [
             ("  a\n\tb  ", "a b"),
             ("a\0\u{202e}b", "ab"),
+            ("“a”…", "“a”…"),
             ("abcde", "abcde"),
             ("abcdef", "abcd…"),
             ("abcd ef", "abcd…"),

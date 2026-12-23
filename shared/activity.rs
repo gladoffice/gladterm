@@ -10,7 +10,9 @@ pub fn clip(text: &str, max: usize) -> String {
             gap = count > 0;
             continue;
         }
-        if ch.is_control() || matches!(ch, '\u{200e}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
+        if ch.is_control()
+            || matches!(ch, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        {
             continue;
         }
         if count + usize::from(gap) >= max {

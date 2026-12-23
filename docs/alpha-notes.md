@@ -18,6 +18,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
 - **Open a window with Ctrl+Shift+N** (Command+N on macOS). It starts a shell in the folder of the last active terminal. In Files, Ctrl+Shift+N creates a folder instead.
 - **Safer with hostile output and files.** A flood of terminal queries no longer ends a session, and scrolled-back output stays in place while a program scrolls part of the screen. Large icons in Files follow the same checks as small ones when you import an icon theme. Invisible characters that change the text direction show as small marks in Files, Editor and Git. Copying and saving keep the original text.
+- **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
 ### Agents and sessions

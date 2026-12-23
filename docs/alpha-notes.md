@@ -24,7 +24,15 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **See the status of agents started in a plain shell.** Sessions and Inbox now show whether 22 agents work, wait for you or are ready, even without GladTerm's launchers. GladTerm reads this from the screen, so it can be wrong or stay **Unknown**. It never uses it to send or approve anything. `gladterm explain ID` shows the reason, and you can add [your own rules](agents.md#status-of-agents-without-events). [`gladterm wait`](cli.md#wait-for-a-status) waits for a status in a script.
 - **Sort and group by agent.** [Sessions](guide/workspace.md#filter-and-sort) can sort or group by **Category & Agent**, with terminals first.
 
-After an upgrade, the new status and reported commands need a [restarted service](linux-release.md#switch-the-daemon).
+### Command line for people and agents
+
+- **Control everything from a shell.** `gladterm GROUP COMMAND` works with windows, tabs, panes, docks, layouts, terminals, agents, files, search, screenshots, notifications, settings, themes and hosts. Start with `gladterm window list` or `gladterm --help`. Every command has `--json`, clear exit codes and leaves your keyboard focus alone unless you add `--focus`. See the [guide](cli.md) and [all commands](commands.md). The older `gladterm cli` commands still work.
+- **Run, read and wait.** [`gladterm terminal`](cli.md#terminals) types into any session, reads its history and waits for text or the end of a command. The exit code of a command in your shell needs OSC 133 marks, which GladTerm does not add. `gladterm terminal new --wait` always knows it.
+- **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
+- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes settings or ends sessions. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
+- **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
+
+A service that is already running keeps its old version after an upgrade. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
 
 ### Chat and saved conversations
 
@@ -36,6 +44,9 @@ After an upgrade, the new status and reported commands need a [restarted service
 
 ### Files and Editor
 
+- **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.
+- **Moving by drag asks first.** The question shows the names, the old folder and the new one. Afterwards, a note offers **Undo**. Drop on the address bar or an empty place to move to the root folder. Standard folders such as Documents have [extra protection](guide/workspace.md#browse-local-folders).
+- **A click previews a file and the keyboard stays in Files.** So **Delete**, **F2** and **Ctrl+C** act on the file, and typed text does not reach the document. Double-click or press **Enter** to go to Editor.
 - **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
 - **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
 - **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. Type on the picture itself and choose any installed font. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
@@ -90,7 +101,7 @@ To start fresh, hover over **+** for a program or **New pane** for a tool. Choos
 
 By default, only the main window saves its layout for the next launch. To reopen the others too, turn on **Settings → Terminal → Startup → Restore additional windows** and close the main window first. Save your edits before closing a window. To reconnect to a shell left running in another window, choose **Keep running** when closing it, then use **Ctrl+Shift+O** in the remaining window.
 
-For automation, run `gladterm cli list-windows` and use the listed window ID with `--window ID`. The first window in a process uses its process ID. Additional windows have their own IDs. The list includes workspaces with only tools or no tabs.
+For automation, run `gladterm window list` and use the listed number with `--window N`. The first window in a process uses its process ID. Additional windows have their own IDs. The list includes workspaces with only tools or no tabs.
 
 ### Split a pinned dock
 
@@ -160,6 +171,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 - LAN pairing, disconnecting and revoking a device were tested only between isolated network namespaces on one Linux computer. They have not been tested between two real devices, and neither has a Cloudflare Tunnel.
 - **Scroll select** screenshots are experimental. Check the joined picture before you rely on it.
 - The status of agents without events was tested with recorded Claude Code and Codex prompts and written screens for the others. No agent was tested live.
+- The [command line](cli.md) is new and its options can still change before a stable release. Names in `--json` can also change.
 - The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on macOS 15 with Intel and used stand-ins for the agent programs. macOS 11 to 14 are untested. The Apple silicon version was built but has never been run. The window test covers typing, pasting, tabs, Files, Search, Settings, picture editing and quitting. It does not cover Chat, input methods, SSH hosts, pairing, screenshots or several windows. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
 - Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.

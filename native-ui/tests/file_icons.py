@@ -8,7 +8,7 @@ from pathlib import Path
 from builtin_views import ProjectDesktop, file_row, src_folder
 from crash import title
 from editor import keys
-from flow import capture, count, wait
+from flow import capture, click, count, wait
 from preferences import settings
 from tab_titles import paste
 
@@ -96,6 +96,7 @@ class FileIcons(ProjectDesktop):
             self.assertEqual(save(wid), "material")
             self.assertFalse(installed.exists())
             wait("default icons in Files", src_folder)
+            click(380, 380)
 
 
 if __name__ == "__main__":

@@ -176,7 +176,7 @@ commands! {
         Folder "folder" Layout on Nothing -> Folder, covers [] {
             /// Kind of script. Default: adapter.
             kind: Option<ScriptKind> = "KIND",
-            /// Also create it and show it in the file manager.
+            /// Also create it and show it in the file manager. Needs the permission input.
             open: bool = "--open",
         }
     }

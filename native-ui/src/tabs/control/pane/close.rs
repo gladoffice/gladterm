@@ -56,7 +56,11 @@ impl How {
 /// What has to happen before the pane can close.
 enum Step {
     Save(Entity<Views>),
-    Detach { keep_draft: bool },
+    Detach {
+        keep_draft: bool,
+        /// Unsaved work gets lost, as the caller wants.
+        loses: bool,
+    },
     End,
 }
 
@@ -77,22 +81,22 @@ impl Tabs {
                 turn.wait().await;
                 let mut step =
                     when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
+                if matches!(step, Step::Save(_)) {
+                    turn = permitted(&this, &order, Level::Input, None, turn, cx).await?;
+                    step =
+                        when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
+                }
                 if let Step::Save(view) = step {
                     save(&this, &view, cx).await?;
                     step =
                         when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
                 }
                 let ends = matches!(step, Step::End);
-                if ends {
-                    // The user can take a minute to answer. Others go first.
-                    drop(turn);
-                    this.update_in(cx, |tabs, w, cx| {
-                        tabs.permit(&order, Level::Manage, Some(pane), w, cx)
-                    })??
-                    .await?;
-                    turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
-                    turn.wait().await;
-                    if !how.force {
+                let loses = matches!(step, Step::Detach { loses: true, .. });
+                if ends || loses {
+                    let object = ends.then_some(pane);
+                    turn = permitted(&this, &order, Level::Manage, object, turn, cx).await?;
+                    if ends && !how.force {
                         // Typed at the prompt of this pane, the command itself is
                         // the program in the foreground.
                         let own = (order.caller == Some(pane)).then_some(order.pid);
@@ -105,6 +109,10 @@ impl Tabs {
                     ensure!(
                         ends || !matches!(step, Step::End),
                         "The setting for closing changed. Use --keep or --end."
+                    );
+                    ensure!(
+                        loses || !matches!(step, Step::Detach { loses: true, .. }),
+                        "This pane has new unsaved work. Try again."
                     );
                     tabs.close_now(pane, step, turn, w, cx)
                 })
@@ -119,17 +127,23 @@ impl Tabs {
         self.movable(pane, cx)?;
         let Some(client) = self.terminal_in(pane) else {
             let editor = self.tools.get(&pane).and_then(|item| self.editor(item));
+            let mut loses = false;
             if let Some(view) = editor
-                && !how.discard
                 && self.needs_save(std::slice::from_ref(&view), cx)
             {
+                if how.save {
+                    return Ok(Step::Save(view));
+                }
                 ensure!(
-                    how.save,
+                    how.discard,
                     "A file in this pane has unsaved changes. Use --save or --discard."
                 );
-                return Ok(Step::Save(view));
+                loses = true;
             }
-            return Ok(Step::Detach { keep_draft: false });
+            return Ok(Step::Detach {
+                keep_draft: false,
+                loses,
+            });
         };
         let page = client.read(cx);
         ensure!(
@@ -173,6 +187,7 @@ impl Tabs {
         } else {
             Step::Detach {
                 keep_draft: draft && !how.discard,
+                loses: lost && how.discard,
             }
         })
     }
@@ -189,7 +204,7 @@ impl Tabs {
         let keys = HashSet::from([pane]);
         let requests = match step {
             Step::Save(_) => bail!("The file changed again. Try again."),
-            Step::Detach { keep_draft } => {
+            Step::Detach { keep_draft, .. } => {
                 if keep_draft {
                     self.keep_drafts(&keys, cx);
                 }
@@ -217,6 +232,24 @@ impl Tabs {
         // The pane is gone, so there is none to select in its place.
         self.restore(before, 0, false, w, cx);
     }
+}
+
+/// Ask for a permission. The user can take a minute to answer, so others go
+/// first meanwhile.
+async fn permitted(
+    this: &WeakEntity<Tabs>,
+    order: &Order,
+    level: Level,
+    object: Option<u64>,
+    turn: Turn,
+    cx: &mut AsyncWindowContext,
+) -> Result<Turn> {
+    drop(turn);
+    this.update_in(cx, |tabs, w, cx| tabs.permit(order, level, object, w, cx))??
+        .await?;
+    let turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
+    turn.wait().await;
+    Ok(turn)
 }
 
 /// Save every changed file in an editor pane, as Save in its question does.

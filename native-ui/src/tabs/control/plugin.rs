@@ -7,9 +7,14 @@ use crate::{
     tabs::{Quiet, Tabs, layout::Group},
 };
 use anyhow::{Context as _, Result, anyhow};
-use gladterm_control::commands::{
-    Failure, FilePath, Nothing,
-    plugin::{Folder, InWindow, ScriptInfo, ScriptKind, ScriptList, ScriptPane, ViewPage, ViewRow},
+use gladterm_control::{
+    commands::{
+        Failure, FilePath, Nothing,
+        plugin::{
+            Folder, InWindow, ScriptInfo, ScriptKind, ScriptList, ScriptPane, ViewPage, ViewRow,
+        },
+    },
+    permission::Level,
 };
 use gpui::{App, Context, Entity, Task, Window};
 use std::{
@@ -243,13 +248,23 @@ impl Tabs {
             InWindow::Update { file, yes } => update(file, yes, cx),
             InWindow::Folder { kind, open } => {
                 let path = folder(kind.unwrap_or(ScriptKind::Adapter))?;
-                if open {
-                    fs::create_dir_all(&path)?;
-                    cx.open_with_system(&path);
-                }
-                Answer::now(Folder {
+                let reply = Folder {
                     folder: path.to_string_lossy().into_owned(),
-                })
+                };
+                if !open {
+                    return Answer::now(reply);
+                }
+                // It starts a program, like file launch.
+                let permit = self.permit(order, Level::Input, None, w, cx)?;
+                let work = cx.spawn(async move |_, cx| {
+                    permit.await?;
+                    cx.update(|cx| {
+                        fs::create_dir_all(&path)?;
+                        cx.open_with_system(&path);
+                        Ok(reply)
+                    })
+                });
+                Answer::later(work, cx)
             }
         }
     }

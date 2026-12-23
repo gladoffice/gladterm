@@ -660,8 +660,17 @@ impl Tabs {
     ) -> Result<Answer> {
         let keys = self.doomed_panes(doomed)?;
         let loses = self.check_close(doomed, &keys, terms, cx)?;
+        // The question names the terminal of a single tab.
+        let local = |pane: &u64| {
+            self.terminal_in(*pane)
+                .is_some_and(|page| page.read(cx).route.host().is_none())
+        };
+        let named = match doomed {
+            Doomed::Tab(pane) => Some(pane).filter(local),
+            _ => None,
+        };
         let allowed = loses
-            .then(|| self.permit(order, Level::Manage, None, w, cx))
+            .then(|| self.permit(order, Level::Manage, named, w, cx))
             .transpose()?;
         let work = cx.spawn_in(w, async move |tabs, cx| {
             if let Some(allowed) = allowed {

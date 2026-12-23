@@ -34,7 +34,7 @@ git diff 02d5c68 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6 at medium effort: seven reviewers, one for each area below. Claude Opus 5.6 coordinated. |
 | Read in full | See the list below. |
 | Not reviewed | Translation quality, artwork, lock files, upstream crates and usvg. The new CLI and the macOS desktop, which were not finished. Desktop tests were mostly read as a diff. |
-| Findings | No P0, 11 P1 and about 48 P2. Five were reproduced: the two crashes of the service and of a theme import, the failed installation from source, and two theme problems. All others come from reading the code. |
+| Findings | No P0, 12 P1 and 52 P2. Reproduced: the crash by the keyboard sequence, the pile-up of combining marks and long titles, the crash by a theme file, three other theme faults and the failed installation from source. All others come from reading the code. |
 | Outcome | All P1 and most P2 findings were fixed. Clippy passed for the desktop and the service. Unit tests of the terminal screen, agents, rules, resume and themes passed. The desktop tests had not run when this entry was written. |
 
 Areas and what was read in full:

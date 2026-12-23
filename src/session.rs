@@ -549,9 +549,6 @@ impl Session {
                     if ended {
                         break;
                     }
-                    if self.replies.overflow.get() {
-                        return Err(io::Error::other("terminal reply queue full"));
-                    }
                     self.bump();
                 }
             }

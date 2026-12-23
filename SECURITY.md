@@ -8,6 +8,8 @@ Sign in to GitHub and [report a vulnerability privately](https://github.com/glad
 
 Describe the affected component, expected behavior, observed impact and a minimal example using disposable data. Omit credentials, session logs, private prompts, socket paths, machine names and pairing codes. Use only systems and test accounts you control.
 
+The [guide for an outside security review](docs/security-review.md) lists entry points, tests and a private test setup.
+
 ## Trust boundaries
 
 ### Who can see and control a session?

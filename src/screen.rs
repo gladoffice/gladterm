@@ -68,7 +68,6 @@ pub struct Replies {
     pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
-    pub overflow: Rc<Cell<bool>>,
 }
 
 impl EventListener for Replies {
@@ -95,11 +94,11 @@ impl EventListener for Replies {
 }
 
 impl Replies {
+    /// Leave out a whole reply that does not fit. Printed data can ask for more
+    /// than its program reads.
     pub fn push(&self, data: &[u8]) {
         let mut queue = self.queue.borrow_mut();
-        if queue.len() + data.len() > MAX_PENDING {
-            self.overflow.set(true);
-        } else {
+        if queue.len() + data.len() <= MAX_PENDING {
             queue.extend(data);
         }
     }
@@ -120,7 +119,6 @@ impl Engine {
             size: Rc::new(Cell::new(size)),
             title: Default::default(),
             queue: Default::default(),
-            overflow: Default::default(),
         };
         let screen: Box<dyn Screen> = match self {
             Self::Alacritty => Box::new(Alacritty::new(size, replies.clone())),

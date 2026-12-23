@@ -1,16 +1,20 @@
 //! Commands from the catalog: find the target, check the permission, run the
 //! handler of the group and send the result.
-use super::{Answer, Order};
+use super::{Answer, Order, ask::Choice};
 use crate::{Client, platform::local::Stream, tabs::Tabs, wire};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncReadExt, AsyncWriteExt},
 };
 use gladterm_control::{
+    Request,
     commands::{Call, Code, Failure, Object, Spec, Target, WindowRequest},
-    permission::{Decision, Level, Query},
+    permission::{self, Caller, Decision, Level, Query},
 };
-use gpui::{App, AsyncWindowContext, Context, Entity, Task, WeakEntity, Window};
+use gpui::{
+    App, AppContext, AsyncWindowContext, Context, Entity, Task, WeakEntity, Window, WindowHandle,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io;
@@ -34,8 +38,7 @@ fn failure(error: anyhow::Error) -> Failure {
 async fn send(mut client: &Stream, line: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(line)?;
     line.push(b'\n');
-    // A caller that stops reading gets no more than this.
-    super::timed(client.write_all(&line)).await
+    client.write_all(&line).await
 }
 
 /// Answer one connection. The caller can wait as long as it wants. Its end
@@ -44,26 +47,37 @@ pub(super) async fn serve(
     tabs: WeakEntity<Tabs>,
     client: Stream,
     window: u64,
-    call: Call,
+    request: Request,
     cx: &mut AsyncWindowContext,
 ) -> io::Result<()> {
-    send(&client, &json!({"accepted":null})).await?;
+    super::timed(send(&client, &json!({"accepted":null}))).await?;
     let pid = gladterm_control::peer_pid(client.get_ref())?;
     let work = async {
-        match run(tabs, &client, window, pid, call, cx).await {
-            Ok(value) => send(&client, &json!({"ok":value})).await,
-            Err(failure) => send(&client, &failure).await,
-        }
+        let result = match request {
+            Request::Command(call) => run(&tabs, &client, window, pid, call, cx).await,
+            Request::Ask { question } => forward(&tabs, question, cx).await,
+            _ => unreachable!("see listen"),
+        };
+        // A caller that stops reading gets no more than this.
+        super::timed(async {
+            match result {
+                Ok(value) => send(&client, &json!({"ok":value})).await,
+                Err(failure) => send(&client, &failure).await,
+            }
+        })
+        .await
     };
     let gone = async {
         let _ = (&client).read(&mut [0]).await;
         Err(io::ErrorKind::ConnectionAborted.into())
     };
-    future::or(work, gone).await
+    let result = future::or(work, gone).await;
+    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    result
 }
 
 async fn run(
-    tabs: WeakEntity<Tabs>,
+    tabs: &WeakEntity<Tabs>,
     client: &Stream,
     window: u64,
     pid: u32,
@@ -71,9 +85,9 @@ async fn run(
     cx: &mut AsyncWindowContext,
 ) -> Result<Value, Failure> {
     let ready = tabs
-        .update(cx, |tabs, cx| tabs.prepare(&call, window, pid, cx))
+        .update(cx, |tabs, cx| tabs.prepare(call, window, pid, cx))
         .map_err(failure)??;
-    permit(&tabs, &ready.service, &ready.query, cx).await?;
+    permit(tabs, &ready.service, &ready.query, cx).await?;
     let answer = tabs
         .update_in(cx, |tabs, w, cx| {
             tabs.dispatch(ready.request, &ready.order, w, cx)
@@ -85,7 +99,8 @@ async fn run(
         Answer::Later(task) => task.await.map_err(failure),
         Answer::Stream(items) => {
             while let Ok(item) = items.recv().await {
-                send(client, &json!({"item":item})).await?;
+                // A paused reader can continue later.
+                send(client, &json!({"item":item?})).await?;
             }
             Ok(Value::Null)
         }
@@ -95,13 +110,13 @@ async fn run(
 /// The only way to a permission in a window. The service decides. If it says
 /// ask, the question appears in this window and this waits for the answer.
 async fn permit(
-    _tabs: &WeakEntity<Tabs>,
+    tabs: &WeakEntity<Tabs>,
     service: &str,
     query: &Query,
-    _cx: &mut AsyncWindowContext,
+    cx: &mut AsyncWindowContext,
 ) -> Result<(), Failure> {
-    let decision = match wire::authorize(service, query).await {
-        Ok(verdict) => verdict.decision,
+    let verdict = match wire::authorize(service, query).await {
+        Ok(verdict) => verdict,
         // Sessions keep an older service running after an update.
         Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
             if query.level > Level::Layout {
@@ -109,16 +124,83 @@ async fn permit(
                     "The running GladTerm service is older than this command and cannot check the permission. End its sessions and restart it.",
                 ));
             }
-            Decision::Allow
+            return Ok(());
         }
         Err(e) => return Err(e.into()),
     };
-    if decision == Decision::Ask {
-        return Err(Failure::denied(
-            "This needs the user's permission. Allow it in Settings.",
-        ));
+    match (verdict.decision, verdict.question) {
+        (Decision::Allow, _) => return Ok(()),
+        (Decision::Deny(reason), _) => return Err(Failure::denied(reason)),
+        (Decision::Ask, None) => {
+            return Err(Failure::denied("This needs the user's permission."));
+        }
+        (Decision::Ask, Some(number)) => {
+            let choice = ask(tabs, service, number, cx).await?;
+            if choice != Choice::Once {
+                wire::answer(service, number, permission::Reply::Session).await?;
+            }
+        }
     }
-    decision.check()
+    // The agent in the terminal can need approval by now, so check again.
+    let again = Query {
+        approved: true,
+        ..query.clone()
+    };
+    match wire::authorize(service, &again).await?.decision {
+        Decision::Allow => Ok(()),
+        Decision::Deny(reason) => Err(Failure::denied(reason)),
+        Decision::Ask => Err(Failure::denied("This needs the user's permission.")),
+    }
+}
+
+/// The service refused a command until the user allows it here.
+async fn forward(
+    tabs: &WeakEntity<Tabs>,
+    number: u64,
+    cx: &mut AsyncWindowContext,
+) -> Result<Value, Failure> {
+    let service = tabs
+        .update(cx, |tabs, _| tabs.command_service())
+        .map_err(failure)??;
+    let reply = match ask(tabs, &service, number, cx).await? {
+        Choice::Once => permission::Reply::Once,
+        _ => permission::Reply::Session,
+    };
+    wire::answer(&service, number, reply).await?;
+    Ok(Value::Null)
+}
+
+/// Wait for the user. No answer means no.
+async fn ask(
+    tabs: &WeakEntity<Tabs>,
+    service: &str,
+    number: u64,
+    cx: &mut AsyncWindowContext,
+) -> Result<Choice, Failure> {
+    let question = wire::question(service, number).await?;
+    let turn = tabs
+        .update(cx, |tabs, _| tabs.questions.turn())
+        .map_err(failure)?;
+    let _turn = turn.await;
+    let answer = tabs
+        .update_in(cx, |tabs, w, cx| tabs.show_question(question, w, cx))
+        .map_err(failure)?;
+    let choice = future::or(async { answer.recv().await.ok() }, async {
+        Timer::after(permission::ANSWER_LIMIT).await;
+        None
+    })
+    .await;
+    drop(answer);
+    let _ = tabs.update(cx, |tabs, cx| tabs.drop_question(cx));
+    match choice {
+        Some(Choice::Deny) => Err(Failure::denied(
+            "The user denied this. Do not try another way.",
+        )),
+        Some(choice) => Ok(choice),
+        None => Err(Failure::denied(
+            "The user did not answer the question in the window.",
+        )),
+    }
 }
 
 #[allow(dead_code)]
@@ -134,19 +216,89 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Task<Result<(), Failure>>> {
-        let query = Query {
-            pid: order.pid,
-            caller: order.claim.clone(),
-            level,
-            object: pane
-                .map(|pane| self.terminal_token(pane, cx))
-                .transpose()?
-                .flatten(),
-        };
+        let object = pane
+            .map(|pane| self.terminal_token(pane, cx))
+            .transpose()?
+            .flatten();
+        self.check(order, level, object, w, cx)
+    }
+
+    /// The same for a session that needs no pane in this window.
+    pub(super) fn permit_session(
+        &self,
+        order: &Order,
+        level: Level,
+        session: u64,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Task<Result<(), Failure>>> {
+        let instance = self
+            .local_instance()
+            .ok_or_else(|| Failure::missing("This window has no local sessions."))?;
+        self.check(order, level, Some(format!("{instance}:{session}")), w, cx)
+    }
+
+    fn check(
+        &self,
+        order: &Order,
+        level: Level,
+        object: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Task<Result<(), Failure>>> {
+        let query = order.query(level, object);
         let service = self.command_service()?;
         Ok(cx.spawn_in(w, async move |tabs, cx| {
             permit(&tabs, &service, &query, cx).await
         }))
+    }
+
+    /// Who runs the command. The service follows the process, so a wrong
+    /// GLADTERM_SESSION cannot pretend to be another agent.
+    pub(super) fn caller(
+        &self,
+        order: &Order,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Task<Result<Caller, Failure>>> {
+        let query = order.query(Level::Layout, None);
+        let service = self.command_service()?;
+        Ok(cx.background_spawn(async move { Ok(wire::authorize(&service, &query).await?.caller) }))
+    }
+
+    /// The number of this window for --window. None without its listener.
+    pub(super) fn window_number(&self) -> Option<u64> {
+        self.control.as_ref().map(|listener| listener.window)
+    }
+
+    /// A window of this process by its number. Two windows of one application
+    /// can be separate processes, see `window list`.
+    pub(super) fn find_window(
+        &self,
+        number: u64,
+        w: &Window,
+        cx: &App,
+    ) -> Option<WindowHandle<Self>> {
+        let own = w.window_handle();
+        // GPUI cannot read a window while it updates.
+        if self.window_number() == Some(number) {
+            return own.downcast();
+        }
+        cx.windows()
+            .into_iter()
+            .filter(|handle| handle.window_id() != own.window_id())
+            .filter_map(|handle| handle.downcast::<Self>())
+            .find(|handle| {
+                handle
+                    .read(cx)
+                    .is_ok_and(|tabs| tabs.window_number() == Some(number))
+            })
+    }
+
+    /// The instance of the local service, if this window belongs to it.
+    fn local_instance(&self) -> Option<&str> {
+        self.primary_instance
+            .as_deref()
+            .filter(|_| self.primary.host().is_none())
     }
 
     /// The terminal in a pane. Files, Editor and other tools have none.
@@ -206,39 +358,59 @@ impl Tabs {
         Ok(path.to_string_lossy().into_owned())
     }
 
-    fn prepare(&self, call: &Call, window: u64, pid: u32, cx: &App) -> Result<Prepared, Failure> {
+    fn prepare(&self, call: Call, window: u64, pid: u32, cx: &App) -> Result<Prepared, Failure> {
         let spec = call.spec()?;
-        let request = WindowRequest::new(call)?;
+        let request = WindowRequest::new(&call)?;
         let caller = call
             .caller
             .as_deref()
             .and_then(|token| self.pane_of(token, cx));
-        let target = self.target(spec, call.target, caller, cx)?;
+        let (target, terminal) = if let Some(token) = self.elsewhere(spec, &call, caller, cx) {
+            (None, Some(token))
+        } else {
+            let target = self.target(spec, call.target, caller, cx)?;
+            // Only the text of a terminal has an owner. Layout has none.
+            let used =
+                spec.object == Object::Terminal || matches!(spec.level, Level::Read | Level::Input);
+            let terminal = target
+                .filter(|_| used)
+                .map(|pane| self.terminal_token(pane, cx))
+                .transpose()?
+                .flatten();
+            (target, terminal)
+        };
         let level = call.level(spec);
-        // Only the text of a terminal has an owner. Layout has none.
-        let object = target
-            .filter(|_| matches!(spec.level, Level::Read | Level::Input))
-            .map(|pane| self.terminal_token(pane, cx))
-            .transpose()?
-            .flatten();
+        let order = Order {
+            window,
+            target,
+            terminal,
+            caller,
+            focus: call.focus,
+            pid,
+            call,
+        };
         Ok(Prepared {
             request,
-            order: Order {
-                window,
-                target,
-                caller,
-                focus: call.focus,
-                pid,
-                claim: call.caller.clone(),
-            },
             service: self.command_service()?,
-            query: Query {
-                pid,
-                caller: call.caller.clone(),
-                level,
-                object,
-            },
+            query: order.query(level, order.terminal.clone()),
+            order,
         })
+    }
+
+    /// The chosen terminal, INSTANCE:SESSION, if this window has no pane with it.
+    fn elsewhere(&self, spec: &Spec, call: &Call, caller: Option<u64>, cx: &App) -> Option<String> {
+        let target = call.target;
+        if spec.object != Object::Terminal || target.pane.is_some() || target.tab.is_some() {
+            return None;
+        }
+        let token = if let Some(session) = target.session {
+            format!("{}:{session}", self.local_instance()?)
+        } else if caller.is_none() {
+            call.caller.clone()?
+        } else {
+            return None;
+        };
+        self.pane_of(&token, cx).is_none().then_some(token)
     }
 
     /// The pane with the terminal INSTANCE:SESSION that this window controls.
@@ -322,6 +494,7 @@ impl Tabs {
             Update(request) => self.update_command(request, order, w, cx),
             Permission(request) => self.permission_command(request, order, w, cx),
             Skill(request) => self.skill_command(request, order, w, cx),
+            Status(request) => self.status_command(request, order, w, cx),
         }
     }
 }

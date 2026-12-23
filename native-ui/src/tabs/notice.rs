@@ -77,6 +77,10 @@ impl Tabs {
         self.set_notice(None, cx);
     }
 
+    pub(super) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
+        self.set_notice(Some(Notice::message(message)), cx);
+    }
+
     pub(super) fn show_progress(&mut self, message: &'static str, cx: &mut Context<Self>) {
         self.set_notice(Some(Notice::message(tr(message).into())), cx);
     }

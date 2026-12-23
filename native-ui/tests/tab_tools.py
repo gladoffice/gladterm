@@ -124,7 +124,7 @@ def exercise(cli):
     assert tool["session"] is None and tabs()[tool["tab"] - 1]["tool"] == "editor"
     wait("files are back", lambda: documents() == before)
     shown = cli.json("editor", "show", files[2], "--focus")
-    assert shown["path"] == files[2] and shown["lines"] == 1, shown
+    assert shown["path"] == files[2] and shown["shows"] == "text", shown
 
 
 if __name__ == "__main__":

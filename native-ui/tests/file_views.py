@@ -4,11 +4,12 @@ import json
 import os
 import unittest
 from pathlib import Path
-from time import sleep
+from time import sleep, time
 
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import clipboard, keys
-from flow import capture, click, wait, x
+from flow import capture, click, count, wait, x
+from PIL import Image
 
 VIEW = (106, 103)
 # The title row of the detail view moves its entries down.
@@ -198,6 +199,37 @@ class FileViews(ProjectDesktop):
             keys("alt+c")
             everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
             wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
+            click(370, 340)
+
+    def test_pictures_show_previews_and_sort_by_dimensions(self):
+        blue, red = (20, 60, 230), (230, 30, 20)
+        Image.new("RGB", (300, 200), blue).save("large.png")
+        Image.new("RGB", (40, 40), red).save("tiny.png")
+        old = time() - 60
+        for name in ["large.png", "tiny.png"]:
+            os.utime(name, (old, old))
+        icons = (0, 165, 250, 830)
+        with self.project_window():
+            view(1)
+            wait("preview", lambda: count(blue, icons) > 1000)
+            wait("small picture", lambda: count(red, icons) > 200)
+            capture("files-previews")
+            view(3)
+            # Show Dimensions, the second column of the third group.
+            x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)
+            wait("column menu", lambda: text_at((130, 185, 200, 205)))
+            keys("Down", "Down", "Down", "Right", "Down", "Return")
+            columns = [["size", 84], ["modified", 150], ["dimensions", 110]]
+            wait("column", lambda: saved().get("columns") == columns)
+            x("mousemove", 100, 500, "keydown", "shift")
+            x("click", "--repeat", 12, 5, "keyup", "shift")
+            sleep(0.4)
+            capture("files-dimensions")
+            click(200, TITLES)
+            wait("sorted", lambda: saved().get("sort") == "dimensions")
+            sleep(0.3)
+            pictures = [n for n in names() if n.endswith(".png")]
+            self.assertEqual(pictures, ["tiny.png", "large.png"])
             click(370, 340)
 
 

@@ -563,7 +563,7 @@ class FileBrowser(ProjectDesktop):
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
             click(177, 103)  # Create
-            keys("Up", "Return")  # New folder
+            keys("Down", "Down", "Return")  # New folder
             paste("../outside")
             keys("Return")
             wait("invalid name in modal", dialog_error)

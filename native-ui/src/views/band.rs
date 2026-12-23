@@ -56,6 +56,9 @@ impl Views {
     }
 
     pub(super) fn drag_band(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.band.is_none() {
+            return;
+        }
         let lanes = self.lanes();
         let lines = self.lines;
         let (view, line) = {

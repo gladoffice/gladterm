@@ -442,8 +442,8 @@ impl Views {
                 .flex()
                 .flex_col()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::press_blank))
-                .children(self.draw_band(ui))
                 .child(list.track_scroll(&self.tree_scroll).flex_1().min_h_0())
+                .children(self.draw_band(ui))
                 .when(self.look.mode != Mode::List, |d| {
                     // The room for columns and icons is only known after a layout.
                     d.on_children_prepainted(move |children, w, _| {
@@ -525,31 +525,28 @@ impl Views {
     fn pointer(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let views = cx.weak_entity();
         let scroll = self.tree_scroll.0.borrow().base_handle.clone();
-        let band = self.band.is_some();
         gpui::canvas(
             |_, _, _| (),
             move |_, _, w, _| {
-                if band {
-                    let moved = views.clone();
-                    w.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
-                        if phase == gpui::DispatchPhase::Capture {
-                            let _ = moved.update(cx, |v, cx| {
-                                if e.pressed_button == Some(MouseButton::Left) {
-                                    v.drag_band(e.position, cx);
-                                }
-                            });
-                        }
-                    });
-                    let released = views.clone();
-                    w.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
-                        if phase == gpui::DispatchPhase::Capture {
-                            let _ = released.update(cx, |v, cx| {
-                                v.band = None;
+                // Always listen. The pointer can move before the next frame.
+                let moved = views.clone();
+                w.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture
+                        && e.pressed_button == Some(MouseButton::Left)
+                    {
+                        let _ = moved.update(cx, |v, cx| v.drag_band(e.position, cx));
+                    }
+                });
+                let released = views.clone();
+                w.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        let _ = released.update(cx, |v, cx| {
+                            if v.band.take().is_some() {
                                 cx.notify();
-                            });
-                        }
-                    });
-                }
+                            }
+                        });
+                    }
+                });
                 w.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
                     if phase != gpui::DispatchPhase::Capture
                         || !e.modifiers.control

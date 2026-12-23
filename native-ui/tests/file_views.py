@@ -141,8 +141,8 @@ class FileViews(ProjectDesktop):
             click(370, 340)
 
     def test_typing_jumps_to_names_and_a_filter_hides_the_rest(self):
-        Path("other").mkdir()
-        Path("other/deep.txt").touch()
+        Path("tools").mkdir()
+        Path("tools/deep.txt").touch()
         with self.project_window():
             x("type", "--delay", "40", "file1")
             keys("alt+c")
@@ -160,7 +160,7 @@ class FileViews(ProjectDesktop):
             listed("match in its folder", ["src", "main.rs"])
             keys("ctrl+f", "Escape")
             files = ["file0.txt", "file5.txt", "file10.txt"]
-            listed("all names", ["other", "src", "main.rs", "z.bin", *files])
+            listed("all names", ["src", "main.rs", "z.bin", "tools", *files])
             click(370, 340)
 
     def test_duplicate_and_properties(self):

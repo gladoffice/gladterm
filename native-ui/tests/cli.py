@@ -75,6 +75,12 @@ class Agent:
         return self.finish(self.start(*args))
 
 
+def json_args(args):
+    """Everything after -- belongs to the program."""
+    at = args.index("--") if "--" in args else len(args)
+    return (*args[:at], "--json", *args[at:])
+
+
 class Cli:
     """The command line as the user runs it, next to one window."""
 
@@ -98,11 +104,11 @@ class Cli:
         return p.stdout
 
     def json(self, *args):
-        return json.loads(self.text(*args, "--json"))
+        return json.loads(self.text(*json_args(args)))
 
     def fails(self, code, *args):
         """Expect an exit code. Returns the message."""
-        p = self.result(*args, "--json")
+        p = self.result(*json_args(args))
         assert p.returncode == code, (args, p.returncode, p.stdout, p.stderr)
         error = json.loads(p.stderr)
         assert error["error"], args

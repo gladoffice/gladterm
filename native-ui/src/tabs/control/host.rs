@@ -330,6 +330,14 @@ impl Tabs {
             .filter(|(_, page)| lost(page, &host, cx).is_some())
             .map(|(key, _)| *key)
             .collect();
+        let sending = |key: &u64| {
+            self.terminal_in(*key)
+                .is_some_and(|page| page.read(cx).sending())
+        };
+        anyhow::ensure!(
+            !keys.iter().any(sending),
+            "A terminal of {host} is sending something. Try again afterwards."
+        );
         let browsed = self.browsed_host().is_some_and(|h| h.target == host);
         if keys.is_empty() && !browsed {
             return Err(Failure::missing(format!(

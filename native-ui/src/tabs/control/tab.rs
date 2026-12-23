@@ -11,7 +11,7 @@ use crate::{
         windows::{Desktop, Open},
     },
     theme::{ClosePolicy, Preferences},
-    views::Kind,
+    views::{Kind, Views},
     wire,
 };
 use anyhow::{Result, ensure};
@@ -22,7 +22,7 @@ use gladterm_control::{
     },
     permission::Level,
 };
-use gpui::{App, Context, Task, Window};
+use gpui::{App, Context, Entity, Task, Window};
 use serde_json::json;
 use std::collections::HashSet;
 
@@ -189,6 +189,12 @@ impl Tabs {
                         let work = cx.spawn_in(w, async move |tabs, cx| {
                             let (route, session) = start.await?;
                             tabs.update_in(cx, |tabs, w, cx| {
+                                // Another command can have attached it meanwhile.
+                                if let Some(id) = attach
+                                    && let Some(tab) = tabs.tab_of_session(id, cx)
+                                {
+                                    anyhow::bail!("Session {id} is already in tab {tab}.");
+                                }
                                 let key = tabs.insert_quietly(route, session, w, cx);
                                 let mut group = Group::new(key);
                                 group.name = name;
@@ -380,11 +386,7 @@ impl Tabs {
     }
 
     fn tab_of_session(&self, id: u64, cx: &App) -> Option<usize> {
-        let (key, _) = self.pages.iter().find(|(_, page)| {
-            let page = page.read(cx);
-            page.route.host().is_none() && page.view.id == id
-        })?;
-        Some(self.tab_with(*key)? + 1)
+        Some(self.tab_with(self.pane_with(id, cx)?)? + 1)
     }
 
     fn new_tool_tab(
@@ -563,6 +565,15 @@ impl Tabs {
         Ok(keys)
     }
 
+    fn doomed_editors(&self, doomed: Doomed, keys: &HashSet<u64>) -> Vec<Entity<Views>> {
+        if matches!(doomed, Doomed::Window) {
+            return self.editors();
+        }
+        keys.iter()
+            .filter_map(|key| self.editor(self.tools.get(key)?))
+            .collect()
+    }
+
     /// Refuse what the interface would ask about. Returns whether sessions or
     /// unsaved work get lost, which needs a permission.
     fn check_close(
@@ -577,13 +588,7 @@ impl Tabs {
         }
         self.check_free(cx)?;
         let whole = matches!(doomed, Doomed::Window);
-        let editors: Vec<_> = if whole {
-            self.editors()
-        } else {
-            keys.iter()
-                .filter_map(|key| self.editor(self.tools.get(key)?))
-                .collect()
-        };
+        let editors = self.doomed_editors(doomed, keys);
         ensure!(
             !editors.iter().any(|editor| editor.read(cx).editor_saving()),
             "A file is being saved. Try again afterwards."
@@ -675,7 +680,7 @@ impl Tabs {
                     same && !more,
                     "The tabs changed meanwhile. Check tab list and try again."
                 );
-                let work = tabs.close_checked(doomed, keys, terms.end, w, cx);
+                let work = tabs.close_checked(doomed, keys, terms, w, cx);
                 Ok(Self::settle(work, cx))
             })??;
             work.await
@@ -687,25 +692,40 @@ impl Tabs {
         &mut self,
         doomed: Doomed,
         keys: HashSet<u64>,
-        end: bool,
+        terms: Terms,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Nothing>> {
-        let ending = end.then(|| self.end_panes(&keys, wire::End::Explicit, cx));
+        let ending = terms
+            .end
+            .then(|| self.end_panes(&keys, wire::End::Explicit, cx));
         cx.spawn_in(w, async move |tabs, cx| {
-            let (ended, failed) = match ending {
+            let (ended, mut failed) = match ending {
                 Some(ending) => ending.await,
                 None => Default::default(),
             };
             tabs.update_in(cx, |tabs, w, cx| {
                 tabs.forget_ended(&ended, cx);
+                // The user can go on working while the sessions end.
+                let editors = tabs.doomed_editors(doomed, &keys);
+                let whole = matches!(doomed, Doomed::Window);
+                if editors.iter().any(|editor| editor.read(cx).editor_saving())
+                    || !terms.discard && tabs.needs_save(&editors, cx)
+                    || whole
+                        && (tabs.search_saving(cx)
+                            || tabs.docks.panes.values().any(|p| p.view.read(cx).busy()))
+                {
+                    failed.push(
+                        "The user changed or is saving something there. It stays open.".into(),
+                    );
+                }
                 if !failed.is_empty() {
                     if !ended.is_empty() {
                         tabs.drop_panes(&ended, w, cx);
                     }
                     anyhow::bail!("{}", failed.join("\n"));
                 }
-                if matches!(doomed, Doomed::Window) {
+                if whole {
                     // Keep the split tree for the saved layout, like the interface.
                     tabs.read_agents_now(cx);
                     tabs.save_workspace(w, cx)?;

@@ -626,6 +626,32 @@ pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
     decode_reply(&control.call(&Message { op, query }).await?)
 }
 
+/// The changes of all sessions, for `gladterm events`.
+pub struct Changes(Connection);
+
+impl Changes {
+    pub async fn open(path: &str) -> io::Result<Self> {
+        #[derive(Deserialize)]
+        struct Hello {
+            #[serde(rename = "instance")]
+            _instance: String,
+        }
+        let mut control = Connection::open(path).await?;
+        decode_reply::<Hello>(&control.call(&json!({"op":"changes"})).await?)?;
+        Ok(Self(control))
+    }
+
+    /// The next change. The end of the service is an error.
+    pub async fn next(&mut self) -> io::Result<Value> {
+        let mut line = Vec::new();
+        self.0.0.read_until(b'\n', &mut line).await?;
+        if !line.ends_with(b"\n") {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(serde_json::from_slice(&line)?)
+    }
+}
+
 pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview::Overview> {
     let mut control = Connection::open(path).await?;
     let data = control.call(&json!({"op":"overview"})).await?;

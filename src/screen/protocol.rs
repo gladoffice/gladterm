@@ -1,5 +1,6 @@
 use super::{
-    Alacritty, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
+    Alacritty, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Mark, Screen, graphics,
+    reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -411,7 +412,13 @@ impl Alacritty {
         let (key, value) = body.split_once(';').unwrap_or((body, ""));
         match key{
             "4"|"10"|"11"|"12" if value.split(';').any(|p| p == "?") => self.query_colors(key, value, end),
-            "7"=>self.info.directory=reports::cwd(value),
+            "7"=>{
+                let directory=reports::cwd(value);
+                if let Some(dir)=&directory && directory!=self.info.directory{
+                    self.marks.push(Mark::Directory(dir.clone()));
+                }
+                self.info.directory=directory;
+            }
             "133"=>{
                 if self.vt.mode().contains(M::ALT_SCREEN){return}
                 let mut fields=value.split(';');
@@ -423,8 +430,18 @@ impl Alacritty {
                         self.info.phase=Some('A');
                     }
                     Some("B")=>self.info.phase=Some('B'),
-                    Some("C")=>{self.info.phase=Some('C');self.info.command_exit=None;}
-                    Some("D")=>{self.info.phase=Some('D');self.info.command_exit=fields.next().and_then(|v|v.parse().ok());}
+                    Some("C")=>{
+                        self.info.phase=Some('C');
+                        self.info.command_exit=None;
+                        self.marks.push(Mark::Started);
+                    }
+                    Some("D")=>{
+                        self.info.command_exit=fields.next().and_then(|v|v.parse().ok());
+                        // An empty line at the prompt also reports an end.
+                        if self.info.phase.replace('D')==Some('C'){
+                            self.marks.push(Mark::Finished(self.info.command_exit));
+                        }
+                    }
                     _=>{}
                 }
             }
@@ -445,6 +462,7 @@ impl Alacritty {
                     msg.replacen(';'," · ",1)
                 }else{value.to_owned()};
                 if !text.is_empty() && text.len()<=1024 && reports::clean(&text){
+                    self.marks.push(Mark::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
                 }
@@ -485,6 +503,25 @@ mod tests {
             }
             assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
         }
+    }
+
+    #[test]
+    fn marks_keep_every_command_of_one_read() {
+        use super::Mark::*;
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance(b"\x1b]133;D;1\x07\x1b]133;A\x07\x1b]133;C\x07a\r\n\x1b]133;D;0\x07");
+        screen.advance(b"\x1b]133;C\x07\x1b]133;D\x07\x1b]777;notify;build;ok\x07");
+        screen.advance(b"\x1b]7;file:///tmp\x07\x1b]7;file:///tmp\x07");
+        let marks = [
+            Started,
+            Finished(Some(0)),
+            Started,
+            Finished(None),
+            Notification("build · ok".into()),
+            Directory("/tmp".into()),
+        ];
+        assert_eq!(screen.take_marks(), marks);
+        assert_eq!(screen.take_marks(), []);
     }
 
     #[test]

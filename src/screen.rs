@@ -149,6 +149,16 @@ pub struct Copied {
     pub text: String,
 }
 
+/// What a program or shell reported, for `gladterm events`. A read can contain
+/// several of them, so the latest state is not enough.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Mark {
+    Started,
+    Finished(Option<i32>),
+    Directory(String),
+    Notification(String),
+}
+
 #[derive(Default)]
 pub struct Reported {
     /// The status a program reported about itself.
@@ -180,6 +190,10 @@ pub trait Screen {
     /// The latest copy request nobody has taken yet.
     fn take_copy(&mut self) -> Option<Copied> {
         None
+    }
+    /// The marks since the last call.
+    fn take_marks(&mut self) -> Vec<Mark> {
+        vec![]
     }
     /// Where programs report how to resume them.
     fn programs(&mut self) -> Option<&mut Programs> {
@@ -264,6 +278,7 @@ struct Alacritty {
     replies: Replies,
     reports: reports::Reports,
     programs: Programs,
+    marks: Vec<Mark>,
     graphics: graphics::Graphics,
     /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
     progress: String,
@@ -297,6 +312,7 @@ impl Alacritty {
             copy: None,
             reports: Default::default(),
             programs: Default::default(),
+            marks: vec![],
             graphics: Default::default(),
             progress: String::new(),
             primary: Default::default(),
@@ -394,6 +410,10 @@ fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
 }
 
 impl Screen for Alacritty {
+    fn take_marks(&mut self) -> Vec<Mark> {
+        std::mem::take(&mut self.marks)
+    }
+
     fn programs(&mut self) -> Option<&mut Programs> {
         Some(&mut self.programs)
     }

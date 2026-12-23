@@ -1,5 +1,6 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
 use crate::{
+    commands::events::Changes,
     exit_watch::exit_watch,
     process::CANONICAL_LINE,
     screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size},
@@ -181,6 +182,8 @@ pub struct Session {
     inline_pty: RefCell<Option<InlinePty>>,
     pub exit: RefCell<Option<String>>,
     pub watch: RefCell<Option<crate::agents::Watch>>,
+    /// The number of this session and the listeners of `gladterm events`.
+    pub changes: std::cell::OnceCell<(u64, Rc<Changes>)>,
 }
 
 impl Session {
@@ -236,6 +239,7 @@ impl Session {
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
             watch: RefCell::default(),
+            changes: Default::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -275,6 +279,12 @@ impl Session {
                 .exit
                 .replace(Some(result.err().map_or(status, |e| e.to_string())));
             owner.bump();
+            if !owner.closed.get() {
+                owner.report(
+                    "session.exited",
+                    || serde_json::json!({"status":*owner.exit.borrow()}),
+                );
+            }
         });
         Ok(s)
     }
@@ -284,6 +294,13 @@ impl Session {
             return None;
         }
         self.screen.borrow_mut().programs()?.current()
+    }
+
+    /// Tell the listeners of `gladterm events`. `data` runs only if there are any.
+    pub fn report(&self, name: &str, data: impl FnOnce() -> serde_json::Value) {
+        if let Some((id, changes)) = self.changes.get() {
+            changes.report(name, *id, data);
+        }
     }
 
     fn bump(&self) {
@@ -411,7 +428,14 @@ impl Session {
         let mut buf = [MaybeUninit::<u8>::uninit(); N];
         let (data, _) = read(file, &mut buf)?;
         if !data.is_empty() {
-            self.screen.borrow_mut().advance(data);
+            let marks = {
+                let mut screen = self.screen.borrow_mut();
+                screen.advance(data);
+                screen.take_marks()
+            };
+            for mark in marks {
+                self.report(mark.name(), || mark.data());
+            }
         }
         Ok(data.len())
     }

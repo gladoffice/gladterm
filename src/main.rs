@@ -162,6 +162,8 @@ enum Request {
     CloseRunning {
         id: u64,
     },
+    /// Every change of the sessions as JSON lines until the client leaves.
+    Changes,
     /// Whether the process behind a window command has the permission.
     Authorize(gladterm_control::permission::Query),
     /// A command from the catalog. `serve` answers it.
@@ -181,6 +183,7 @@ struct Server {
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
     stop: tokio::sync::Notify,
+    changes: Rc<commands::events::Changes>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -383,6 +386,8 @@ impl Server {
                 )?;
                 self.next.set(id);
                 let pid = s.pid;
+                let _ = s.changes.set((id, self.changes.clone()));
+                s.report("session.opened", || json!({"directory":s.cwd}));
                 self.sessions.borrow_mut().insert(id, s);
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
@@ -410,7 +415,7 @@ impl Server {
             Request::Authorize(query) => {
                 return Ok(serde_json::to_vec(&self.authorize(query).await?)?);
             }
-            Request::Command(_) => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -458,7 +463,12 @@ impl Server {
                         "Use a session name of 1–128 bytes without control characters, or clear the name.",
                     ));
                 }
-                self.session(id)?.rename(client, name)?;
+                let session = self.session(id)?;
+                session.rename(client, name)?;
+                session.report(
+                    "session.renamed",
+                    || json!({"title":*session.name.borrow()}),
+                );
             }
 
             Request::Poll {
@@ -632,6 +642,7 @@ impl Server {
                 }
                 session.close();
                 self.sessions.borrow_mut().remove(&id);
+                session.report("session.closed", || json!({}));
                 self.schedule_trim();
             }
         }
@@ -666,6 +677,7 @@ impl Server {
                 return Ok(());
             }
             let request = match serde_json::from_slice(&line) {
+                Ok(Request::Changes) => return self.follow_changes(r, w).await,
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = r.get_ref().as_ref().peer_cred()?.pid();

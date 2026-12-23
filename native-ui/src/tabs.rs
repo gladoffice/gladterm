@@ -151,6 +151,7 @@ pub struct Tabs {
     keys: Rc<palette::Bindings>,
     docks: Docks,
     board: Option<board::Board>,
+    messages: board::Messages,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
     zoomed: Option<u64>,
@@ -238,6 +239,7 @@ impl Tabs {
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
             board: None,
+            messages: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
             drag: None,

@@ -197,7 +197,19 @@ print("ANSWER", s.makefile().readline())
             )
             self.assertTrue(share.waiting.wait(3))
             self.server.terminate()
-            self.server.wait(3)
+            # Linux keeps the ended process until the mount answers. The next
+            # service does not have to wait for that.
+            self.until("the end", lambda: not Path(self.path).exists(), 3)
+            following = subprocess.Popen(
+                [DAEMON, self.path],
+                cwd=self.home,
+                env={"HOME": str(self.home), "PATH": PATH},
+            )
+            self.addCleanup(following.wait)
+            self.addCleanup(following.kill)
+            self.until("the next service", lambda: Path(self.path).is_socket())
+            self.assertEqual(self.call("list")["sessions"], [])
+        self.server.wait(3)
 
 
 class NewSessions(Service):

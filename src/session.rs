@@ -845,18 +845,9 @@ impl Session {
             .as_raw_nonzero()
             .get() as u32;
         let exe = crate::process::executable(group)?;
-        let name = exe.file_name()?.to_str()?;
-        // Claude's standalone installer symlinks to claude/versions/<version>.
-        let program = if exe.parent()?.ends_with("claude/versions")
-            && name.starts_with(|c: char| c.is_ascii_digit())
-        {
-            "claude"
-        } else {
-            name
-        };
         Some(Foreground {
             group,
-            program: program.to_owned(),
+            program: crate::process::program(&exe)?.to_owned(),
         })
     }
 

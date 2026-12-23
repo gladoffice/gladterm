@@ -580,8 +580,8 @@ Close a pane.
 
 Without --keep or --end, the setting for closing tabs decides about the session. If it is
 "ask", choose one. A running program, a changed file or a message draft is never lost
-without the option for it. --end, and --discard if something gets lost, need the
-permission manage. --save needs input for a file.
+without the option for it. --end needs the permission manage, also --discard if
+something gets lost. --save needs input if a file has changed.
 
 Arguments
   --keep                   Leave the session and its program running in the background.
@@ -1354,7 +1354,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-Permission: input
+Permission: manage
 ```
 
 #### layout reset
@@ -5819,7 +5819,7 @@ Print the folder of a kind of script.
 
 Arguments
   KIND                     Kind of script. Default: adapter. One of view, adapter, hook, window-events, window, startup.
-  --open                   Also create it and show it in the file manager.
+  --open                   Also create it and show it in the file manager. Needs the permission input.
 
 Options
   --window N               A window number from window list

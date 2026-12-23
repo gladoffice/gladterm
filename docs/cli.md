@@ -40,11 +40,11 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 | Layout | List, focus, split, move, resize and rename. Open an empty shell or a tool. | Allow |
 | Read | Text of other terminals, contents found by searches, conversations and most screenshots | Ask |
 | Input | Text, keys and messages to a terminal. Start a program or an agent. Change files. | Ask |
-| Manage | End sessions, clear history, trash files, change settings and plugins, use SSH hosts | Ask |
+| Manage | End sessions, clear history, lose unsaved work, trash files, change settings and plugins, use SSH hosts | Ask |
 
 `--help` shows the level of each command. Some options need more, such as `--end` or a program after `--`. An agent can always read its own terminal.
 
-**Ask** shows a question in the window with the agent, the terminal and the whole command. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. The question does not take the keyboard, so typing cannot answer it. After a minute without an answer, the command fails. Without an open window it fails at once. Both give exit code 5.
+**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. The question does not take the keyboard, so typing cannot answer it. After a minute without an answer, the command fails. Questions appear one at a time, and a window refuses more than 16 at once. Without an open window it fails at once. Both give exit code 5.
 
 Change the rules or remove an **Always allow** in [Settings → Agent permissions](guide/configuration.md#agent-permissions). For the answers that last for a session, use the command line:
 
@@ -62,7 +62,7 @@ These rules have no exception for agents:
 
 The rules also cover `gladterm cli`, `gladterm lua`, [`gladterm mcp`](mcp.md) and older commands such as `gladterm open` and `gladterm close`.
 
-**This is no security boundary.** The rules prevent mistakes and simple prompt injection. A hostile program that runs as your user can edit `settings.json`, press buttons through the desktop or reach the terminals without these commands. GladTerm also cannot ask about a program that it does not recognize as an agent. To confine an agent, run it in a sandbox of its own.
+**This is no security boundary.** The rules prevent mistakes and simple prompt injection. A hostile program that runs as your user can edit `settings.json`, press buttons through the desktop or reach the terminals without these commands. GladTerm also cannot ask about a program that it does not recognize as an agent. An agent outside the terminals of the service that it controls counts as you, for example in another terminal application or in another GladTerm service. The older launcher commands ask only for the default service, not for another one chosen with `--socket`. To confine an agent, run it in a sandbox of its own.
 
 ### Teach an agent
 

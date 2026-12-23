@@ -3,7 +3,7 @@
 import json
 from time import sleep
 
-from accessibility import Atspi, GLib, accessibility_bus, children, descendants
+from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, HOME, Agent, main, rules
 from flow import wait, x
 
@@ -65,7 +65,11 @@ def older_commands(cli, agent, pane):
     code, _, err = older(None, *read)
     assert code == 1 and "does not allow" in err, err
     assert "echo typed" in cli.text("cli", *map(str, read))
-    rules(read="ask")
+    rules(read="ask", layout="deny")
+    code, _, err = older(None, "set-tab-title", "agent")
+    assert code == 1 and "does not allow" in err, err
+    assert older(None, "list")[0] == 0
+    rules(layout="ask")
     code, _, err = older("Deny", "perform", "terminal.paste")
     assert code == 1 and "denied" in err, err
 
@@ -159,6 +163,14 @@ def exercise(cli):
         wait("question", asked)
         assert new.finish(base)[0] == 124
         wait("no question", lambda: not asked())
+
+    # One answer for the session serves the questions behind it too.
+    many = Agent(cli.api, "gemini")
+    command = " ".join([str(APP), "pane", "list", "--json"])
+    script = f"{command} & {command} & wait"
+    base = many.start(script, app=("bash", "-c"))
+    answer("Allow for this session")
+    assert many.finish(base)[0] == 0
 
     # Nobody answers.
     code, _, err = new.finish(new.start(*window, "--json"), timeout=90)

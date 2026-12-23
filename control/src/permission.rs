@@ -2,7 +2,8 @@
 //! This prevents mistakes and naive prompt injection. A program that runs as
 //! the same user can bypass it.
 use crate::commands::Call;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -139,20 +140,35 @@ pub struct Saved {
     pub level: Level,
 }
 
+/// An invalid rule asks and leaves the others alone.
+fn rule<'de, D: Deserializer<'de>>(value: D) -> Result<Rule, D::Error> {
+    let value = Value::deserialize(value)?;
+    Ok(serde_json::from_value(value).unwrap_or(Rule::Ask))
+}
+
+/// An invalid answer permits nothing and leaves the others alone.
+fn saved<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Saved>, D::Error> {
+    let list = Vec::<Value>::deserialize(Value::deserialize(value)?).unwrap_or_default();
+    Ok(list
+        .into_iter()
+        .filter_map(|entry| serde_json::from_value(entry).ok())
+        .collect())
+}
+
 /// The permissions in settings.json. The desktop has the same fields in its
 /// `Preferences`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Policy {
-    #[serde(rename = "agent_layout")]
+    #[serde(rename = "agent_layout", deserialize_with = "rule")]
     pub layout: Rule,
-    #[serde(rename = "agent_read")]
+    #[serde(rename = "agent_read", deserialize_with = "rule")]
     pub read: Rule,
-    #[serde(rename = "agent_input")]
+    #[serde(rename = "agent_input", deserialize_with = "rule")]
     pub input: Rule,
-    #[serde(rename = "agent_manage")]
+    #[serde(rename = "agent_manage", deserialize_with = "rule")]
     pub manage: Rule,
-    #[serde(rename = "agent_permissions")]
+    #[serde(rename = "agent_permissions", deserialize_with = "saved")]
     pub saved: Vec<Saved>,
 }
 
@@ -354,5 +370,15 @@ mod tests {
         assert_eq!(Policy::load(dir.path()).input, Rule::Ask);
         std::fs::write(&file, r#"{"agent_read":"yes"}"#).unwrap();
         assert_eq!(Policy::load(dir.path()), Policy::default());
+        // One wrong value does not touch the others.
+        let text = r#"{"agent_layout":1,"agent_input":"no","agent_manage":"deny",
+            "agent_permissions":[{"agent":"a","level":"all"},{"agent":"b","level":"read"}]}"#;
+        std::fs::write(&file, text).unwrap();
+        let policy = Policy::load(dir.path());
+        assert_eq!((policy.layout, policy.input), (Rule::Ask, Rule::Ask));
+        assert_eq!((policy.read, policy.manage), (Rule::Ask, Rule::Deny));
+        assert_eq!(policy.saved.len(), 1);
+        std::fs::write(&file, r#"{"agent_manage":"deny","agent_permissions":7}"#).unwrap();
+        assert_eq!(Policy::load(dir.path()).manage, Rule::Deny);
     }
 }

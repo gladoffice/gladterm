@@ -249,13 +249,23 @@ impl Tabs {
             InWindow::Update { file, yes } => update(file, yes, order, w, cx),
             InWindow::Folder { kind, open } => {
                 let path = folder(kind.unwrap_or(ScriptKind::Adapter))?;
-                if open {
-                    files::create_private_dir(&path)?;
-                    cx.open_with_system(&path);
-                }
-                Answer::now(Folder {
+                let reply = Folder {
                     folder: path.to_string_lossy().into_owned(),
-                })
+                };
+                if !open {
+                    return Answer::now(reply);
+                }
+                // It starts a program, like file launch.
+                let permit = self.permit(order, Level::Input, None, w, cx)?;
+                let work = cx.spawn(async move |_, cx| {
+                    permit.await?;
+                    cx.update(|cx| {
+                        files::create_private_dir(&path)?;
+                        cx.open_with_system(&path);
+                        Ok(reply)
+                    })
+                });
+                Answer::later(work, cx)
             }
         }
     }

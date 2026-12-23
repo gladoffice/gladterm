@@ -36,6 +36,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Allow several custom keys for one action.
 - [ ] Add tab colors, duplicate tab and reopen closed tab, each with a command.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
+- [ ] Answer the permission question of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
 
 ## Before beta
 

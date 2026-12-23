@@ -17,7 +17,7 @@ use gpui::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::io;
+use std::{io, time::Instant};
 
 /// A command that is ready for the permission check.
 struct Prepared {
@@ -112,6 +112,11 @@ pub(super) async fn serve_older(
     result
 }
 
+/// Sessions keep an older service running after an update.
+fn older_service(error: &io::Error) -> bool {
+    error.to_string().starts_with("unknown variant `authorize`")
+}
+
 async fn permit_older(
     tabs: &WeakEntity<Tabs>,
     client: &Stream,
@@ -122,12 +127,13 @@ async fn permit_older(
     let (service, query) = tabs
         .update(cx, |tabs, cx| tabs.older_query(pid, request, cx))
         .map_err(failure)??;
-    // An older service knows no permissions, and without a service no agent
-    // runs. These requests worked before.
     let verdict = match wire::authorize(&service, &query).await {
         Ok(verdict) => verdict,
+        // These requests worked before with a service that knows no permissions,
+        // and an agent in a terminal needs a service.
         Err(e)
-            if e.to_string().starts_with("unknown variant `authorize`")
+            if older_service(&e)
+                || query.level == Level::Layout
                 || matches!(
                     e.kind(),
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
@@ -191,8 +197,7 @@ async fn permit(
 ) -> Result<(), Failure> {
     let verdict = match wire::authorize(service, query).await {
         Ok(verdict) => verdict,
-        // Sessions keep an older service running after an update.
-        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
+        Err(e) if older_service(&e) => {
             if query.level > Level::Layout {
                 return Err(Failure::denied(
                     "The running GladTerm service is older than this command and cannot check the permission. End its sessions and restart it.",
@@ -252,10 +257,21 @@ async fn ask(
     cx: &mut AsyncWindowContext,
 ) -> Result<Choice, Failure> {
     let question = wire::question(service, number).await?;
+    let since = Instant::now();
     let turn = tabs
         .update(cx, |tabs, _| tabs.questions.turn())
-        .map_err(failure)?;
+        .map_err(failure)?
+        .ok_or_else(|| {
+            Failure::denied("Too many questions wait for the user already. Ask for less at once.")
+        })?;
     let _turn = turn.await;
+    // The answer to an earlier question can cover this one.
+    if let Some(choice) = tabs
+        .update(cx, |tabs, _| tabs.questions.settled(&question, since))
+        .map_err(failure)?
+    {
+        return Ok(choice);
+    }
     let answer = tabs
         .update_in(cx, |tabs, w, cx| tabs.show_question(question, w, cx))
         .map_err(failure)?;
@@ -475,7 +491,7 @@ impl Tabs {
         let query = Query {
             pid,
             call,
-            level: super::older_level(request).unwrap_or(Level::Manage),
+            level: super::older_level(request),
             // A pane can still show a terminal of a service that ended.
             object: pane
                 .and_then(|pane| self.terminal_token(pane, cx).ok()?)
@@ -501,8 +517,7 @@ impl Tabs {
         } else {
             let target = self.target(spec, call.target, caller, cx)?;
             // Only the text of a terminal has an owner. Layout has none.
-            let used =
-                spec.object == Object::Terminal || matches!(spec.level, Level::Read | Level::Input);
+            let used = spec.object == Object::Terminal || spec.level > Level::Layout;
             let terminal = target
                 .filter(|_| used)
                 .map(|pane| self.terminal_token(pane, cx))

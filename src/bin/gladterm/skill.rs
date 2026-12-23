@@ -1,5 +1,5 @@
 //! `gladterm skill`: what an agent has to know before it uses the commands.
-use super::commands::{self, program};
+use super::commands::{Authorized, authorize, older_agent, own_service, program};
 use gladterm_control::{
     commands::{
         Call, Code, Failure,
@@ -34,7 +34,7 @@ pub fn run(
         };
         return serde_json::to_value(skill).map_err(|e| Failure::new(Code::Failed, e.to_string()));
     };
-    if started_by_agent(socket, call) {
+    if started_by_agent(socket, call).map_err(|e| Failure::new(Code::Failed, e.to_string()))? {
         return Err(Failure::denied(format!(
             "Only the user installs a skill. Ask the user to run {} skill --install {}.",
             program(),
@@ -51,7 +51,7 @@ pub fn run(
 
 /// The service knows which processes belong to an agent. Without it no terminal
 /// of GladTerm runs.
-fn started_by_agent(socket: &std::path::Path, call: &Call) -> bool {
+fn started_by_agent(socket: &std::path::Path, call: &Call) -> crate::Result<bool> {
     let query = Query {
         pid: std::process::id(),
         call: call.clone(),
@@ -59,8 +59,14 @@ fn started_by_agent(socket: &std::path::Path, call: &Call) -> bool {
         object: None,
         approved: false,
     };
-    commands::authorize(&commands::own_service(socket), &query)
-        .is_ok_and(|verdict| verdict.caller.agent.is_some())
+    let socket = &own_service(socket);
+    Ok(match authorize(socket, &query)? {
+        Authorized::NoService => false,
+        Authorized::OlderService => {
+            older_agent(&crate::overview(socket)?, call.caller.as_deref()).is_some()
+        }
+        Authorized::Verdict(verdict) => verdict.caller.agent.is_some(),
+    })
 }
 
 fn install_at(harness: Harness) -> Result<PathBuf, Failure> {

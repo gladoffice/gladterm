@@ -262,21 +262,14 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         ("stop" | "mobile" | "share", _) => (Level::Manage, None),
         _ => return Ok(()),
     };
-    if unreachable(socket) {
-        return Ok(());
-    }
     // The service finds the caller by its processes, not by the environment.
+    // The command itself would fail in the same way without the service.
     let object = match session {
-        Some(id) => match crate::overview(socket) {
-            Ok(reply) => reply["instance"]
-                .as_str()
-                .map(|instance| format!("{instance}:{id}")),
-            // The command itself reports this.
-            Err(_) => return Ok(()),
-        },
+        Some(id) => crate::overview(socket)?["instance"]
+            .as_str()
+            .map(|instance| format!("{instance}:{id}")),
         None => None,
     };
-    let caller = std::env::var("GLADTERM_SESSION").ok();
     let query = Query {
         pid: std::process::id(),
         call: Call {
@@ -286,46 +279,20 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
                 .collect(),
             target: Default::default(),
             focus: false,
-            caller: caller.clone(),
+            caller: std::env::var("GLADTERM_SESSION").ok(),
         },
         level,
         object,
         approved: false,
     };
-    let verdict = match authorize(socket, &query) {
-        Ok(verdict) => verdict,
-        // With an older service these commands stay as they were.
-        Err(e) if outdated(&*e) => return Ok(()),
-        // Outside of GladTerm nobody needs a permission.
-        Err(_) if caller.is_none() => return Ok(()),
-        Err(e) => return Err(e),
+    // Without a service or with an older one these commands stay as they were.
+    let Authorized::Verdict(verdict) = authorize(socket, &query)? else {
+        return Ok(());
     };
     if verdict.caller.agent.is_none() {
         return Ok(());
     }
     decide(socket, &query, verdict)
-}
-
-/// Whether no service runs. Without one there is no agent in a terminal of
-/// GladTerm.
-fn unreachable(socket: &Path) -> bool {
-    crate::connect(socket).is_err_and(|e| {
-        matches!(
-            e.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-        )
-    })
-}
-
-/// Whether the service is older than the permissions.
-fn outdated(error: &dyn std::error::Error) -> bool {
-    error.to_string().starts_with("unknown variant `authorize`")
-}
-
-pub fn authorize(socket: &Path, query: &Query) -> Result<Verdict> {
-    let mut request = serde_json::to_value(query)?;
-    request["op"] = "authorize".into();
-    Ok(serde_json::from_value(crate::call(socket, request)?)?)
 }
 
 /// Follow the decision. A question gets one answer.
@@ -336,18 +303,49 @@ fn decide(socket: &Path, query: &Query, mut verdict: Verdict) -> Result<()> {
         ask(&Selected::default(), question)?;
         // This also takes back a permission for once, so that the next command
         // asks again.
-        verdict = authorize(socket, query)?;
-        if verdict.decision == Decision::Ask {
-            return Err(Failure::denied(
-                "No window of this GladTerm service is open to ask for the user's permission.",
-            )
-            .into());
+        verdict = match authorize(socket, query)? {
+            Authorized::Verdict(verdict) if verdict.decision != Decision::Ask => verdict,
+            _ => {
+                return Err(Failure::denied(
+                    "No window of this GladTerm service is open to ask for the user's permission.",
+                )
+                .into());
+            }
         }
     }
     match verdict.decision {
         Decision::Allow => Ok(()),
         Decision::Deny(reason) => Err(Failure::denied(reason).into()),
         Decision::Ask => Err(Failure::denied("This needs the user's permission.").into()),
+    }
+}
+
+pub enum Authorized {
+    /// Then there is no agent in a terminal of GladTerm either.
+    NoService,
+    /// It cannot decide.
+    OlderService,
+    Verdict(Verdict),
+}
+
+/// Any other error must not count as a permission.
+pub fn authorize(socket: &Path, query: &Query) -> Result<Authorized> {
+    if let Err(e) = crate::connect(socket)
+        && matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        )
+    {
+        return Ok(Authorized::NoService);
+    }
+    let mut request = serde_json::to_value(query)?;
+    request["op"] = "authorize".into();
+    match crate::call(socket, request) {
+        Ok(reply) => Ok(Authorized::Verdict(serde_json::from_value(reply)?)),
+        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
+            Ok(Authorized::OlderService)
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -378,9 +376,6 @@ fn ask(window: &Selected, question: u64) -> std::result::Result<(), Failure> {
 /// without the service. Ask it whether an agent calls, as for other commands.
 pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
     let socket = &own_service(socket);
-    if unreachable(socket) {
-        return Ok(());
-    }
     let caller = std::env::var("GLADTERM_SESSION").ok();
     let file = if op == "install" {
         json!(absolute(file)?)
@@ -400,10 +395,11 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
         object: None,
         approved: false,
     };
-    match authorize(socket, &query) {
-        Ok(verdict) => decide(socket, &query, verdict),
+    match authorize(socket, &query)? {
+        Authorized::NoService => Ok(()),
+        Authorized::Verdict(verdict) => decide(socket, &query, verdict),
         // An older service cannot decide, but it knows the agents.
-        Err(e) if outdated(&*e) => {
+        Authorized::OlderService => {
             match older_agent(&crate::overview(socket)?, caller.as_deref()) {
                 None => Ok(()),
                 Some(agent) => Err(Failure::denied(format!(
@@ -412,7 +408,6 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
                 .into()),
             }
         }
-        Err(e) => Err(e),
     }
 }
 
@@ -434,7 +429,7 @@ pub fn snapshot(file: &str) -> io::Result<File> {
 }
 
 /// The agent in the terminal INSTANCE:SESSION.
-fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str> {
+pub fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str> {
     let (instance, session) = caller?.split_once(':')?;
     let session: u64 = session.parse().ok()?;
     if overview["instance"] != instance {

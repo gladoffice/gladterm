@@ -8,10 +8,10 @@ Take the commit from the newest full review below.
 
 ```sh
 # Files changed since that review, most changed first
-git diff --numstat 02d5c68 -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
+git diff --numstat 37fa3245 -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
 
 # The new lines in one file
-git diff 02d5c68 -- native-ui/src/chat.rs
+git diff 37fa3245 -- native-ui/src/chat.rs
 ```
 
 `git blame` shows the commit behind each line. A line from an unreviewed commit has not been reviewed.

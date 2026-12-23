@@ -1,30 +1,53 @@
-"""Search real scrollback across tabs and splits, then jump to a background pane."""
+"""Check sessions to search, follow matches in their terminals and keep Search open."""
 
 import os
 
+import classic
 from crash import serve, shell, window
 from daily import copied
-from flow import count, highlighted, paste, screen, wait, x
-from workspace import send, title
+from flow import (
+    MATCH,
+    RESULTS,
+    SELECTED_MATCH,
+    count,
+    highlighted,
+    matches,
+    paste,
+    pick,
+    screen,
+    wait,
+    x,
+)
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
+
+# Rows of the terminal that stay visible above the search window.
+GRID = (20, 58, 920, 110)
 
 
 def exercise(api):
     def frame(sid):
         return api.call("poll", id=sid, after=0, wait=0)
 
-    def highlights():
-        return count((101, 80, 43), (40, 100, 905, 740))
+    def showing(sid):
+        return x("getwindowname", wid) == f"GladTerm · Session {sid}"
+
+    def all_button():
+        """The All button is filled only while every session is checked."""
+        return count(classic.ACCENT, (46, 270, 480, 330)) > 6000
+
+    def search(query):
+        x("key", "ctrl+shift+f")
+        title(wid, "Find")
+        paste(query)
 
     shell(api)
     with window(1) as wid:
         for sid in (1, 2, 3, 4):
             if sid == 3:
                 # The second tab now has 3 on the left and 2 on the right.
-                x("key", "ctrl+shift+p")
-                title(wid, "Command palette")
-                send("pane.split_left")
+                palette(wid, "pane.split_left", "Session 3")
             elif sid > 1:
                 x("key", "ctrl+shift+t")
             title(wid, f"Session {sid}")
@@ -34,28 +57,42 @@ def exercise(api):
 
         x("key", "ctrl+Page_Down")
         title(wid, "Session 1")
-        x("key", "ctrl+shift+f")
-        title(wid, "Find")
-        paste("buildscope")
-        wait("current session highlighted", highlighted)
+        search("buildscope")
+        wait("only the current session at first", highlighted)
         copied("buildscope 1")
         # Compare identical highlighted words, independent of the installed font.
-        single = highlights()
-        x("key", "alt+2")
-        title(wid, "Find")
-        wait("all four sessions", lambda: highlights() > 3.5 * single)
+        single = matches()
+        x("key", "alt+a")
+        wait("all four sessions", lambda: matches() > 3.5 * single)
         copied("buildscope 1")
         x("key", "Down")
         copied("buildscope 3")
         x("key", "Down")
         copied("buildscope 2")
-        screen().save("native-ui/target/search-scope.png")
-        x("key", "alt+1")
-        wait("current session only", lambda: 0.5 * single < highlights() < 1.5 * single)
-        copied("buildscope 1")
+        x("key", "alt+a")
+        wait("nothing checked, nothing found", lambda: matches() == 0)
+        x("sleep", 0.3)
+        screen().save("native-ui/target/search-none.png")
 
-        x("key", "alt+3", "Down", "Down", "space", "Return")
-        wait("two sessions", lambda: 1.5 * single < highlights() < 2.5 * single)
+        # Every check applies at once. All follows the last box in both ways.
+        x("key", "alt+Down")
+        assert not all_button()
+        x("key", "Down", "space", "Down", "space", "Down", "space")
+        wait("three sessions", lambda: 2.5 * single < matches() < 3.5 * single)
+        assert not all_button()
+        x("key", "Down", "space")
+        wait("All after the last box", all_button)
+        x("sleep", 0.3)
+        screen().save("native-ui/target/search-sessions.png")
+        x("key", "space")
+        wait("All cleared by one box", lambda: not all_button())
+        x("key", "Home", "space")
+        wait("All checks everything", all_button)
+        x("key", "space")
+        wait("All again unchecks everything", lambda: not all_button())
+        x("key", "Down", "space", "Down", "Down", "space", "Escape")
+        title(wid, "Find")
+        wait("sessions 1 and 2", lambda: 1.5 * single < matches() < 2.5 * single)
         x("key", "ctrl+a")
         paste("buildscope 3")
         wait("left pane excluded", lambda: not highlighted())
@@ -65,11 +102,30 @@ def exercise(api):
         copied("buildscope 2")
         assert all(frame(i)["offset"] == 0 for i in (1, 2, 3, 4))
 
+        # Enter moves the terminal and leaves the search window in place.
         x("key", "Return")
-        title(wid, "Session 2")
+        wait("terminal in front", lambda: showing(2))
         wait("visible result", lambda: visible(frame(2)).startswith("buildscope 2"))
         assert frame(2)["offset"] > 0
         assert frame(1)["offset"] == frame(3)["offset"] == frame(4)["offset"] == 0
+        wait("match in the terminal", lambda: count(SELECTED_MATCH, GRID) > 300)
+        title(wid, "Find")
+        x("key", "ctrl+a")
+        paste("buildscope")
+        wait("both sessions again", lambda: matches() > 1.5 * single)
+        copied("buildscope 2")
+        x("key", 69)  # Physical F3 on Xvfb.
+        wait("next result", lambda: showing(1) and frame(1)["offset"] > 0)
+        wait("match in session 1", lambda: count(SELECTED_MATCH, GRID) > 300)
+        x("key", "shift+69")
+        wait("previous result", lambda: showing(2))
+        screen().save("native-ui/target/search-scope.png")
+        x("key", "Escape")
+        title(wid, "Session 2")
+        wait(
+            "highlights gone",
+            lambda: count(SELECTED_MATCH, GRID) + count(MATCH, GRID) == 0,
+        )
 
         # Title hits and transcript hits share one list. F3 must go to
         # the output, while Enter on the title returns to the active split.
@@ -77,26 +133,22 @@ def exercise(api):
         title(wid, "Rename tab")
         send("BuildScope")
         title(wid, "Session 2 · BuildScope")
-        x("key", "ctrl+alt+p")
-        title(wid, "Find")
-        paste("buildscope")
-        wait(
-            "matching lines under both split titles",
-            lambda: highlights() > 3.5 * single,
-        )
+        search("buildscope")
+        x("key", "alt+a")
+        wait("lines under both split titles", lambda: matches() > 3.5 * single)
         copied("BuildScope")
-        x("key", 69)
+        x("key", 69)  # Physical F3 on Xvfb.
         copied("buildscope 2")
         x("key", "Up")
         copied("BuildScope")
-        x("key", "Up", "Return")
-        title(wid, "Session 2 · BuildScope")
+        x("key", "Up")
+        pick(wid, "Session 2 · BuildScope")
         x("key", "ctrl+shift+r")
         title(wid, "Rename tab")
         x("key", "ctrl+a", "BackSpace", "Return")
         title(wid, "Session 2")
 
-        # A session no tab owns is available only in the Sessions scope.
+        # A session without a tab can be searched but not moved.
         extra = api.call(
             "spawn",
             argv=["sh", "-c", "echo detachedscope; seq 101; exec cat"],
@@ -104,10 +156,8 @@ def exercise(api):
             rows=40,
         )["id"]
         wait("detached scrollback", lambda: frame(extra)["history"] > 40)
-        x("key", "ctrl+shift+f")
-        title(wid, "Find")
-        paste("detachedscope")
-        x("key", "alt+4")
+        search("detachedscope")
+        x("key", "alt+a")
         wait("detached result", highlighted)
         copied("detachedscope")
         x("key", "Return")
@@ -126,20 +176,19 @@ def exercise(api):
         # POSIX printf accepts octal bytes for 中 even in a non-UTF-8 shell.
         send(rf"printf 'rep''eat%0*d\344\270\255rep''eat\n' {width - 7} 0; seq 101")
         wait("wrapped line", lambda: frame(2)["history"] > history + 95)
-        x("key", "ctrl+shift+f")
-        title(wid, "Find")
-        paste("repeat")
-        wait(
-            "active occurrence",
-            lambda: count((255, 223, 140), (40, 100, 905, 740)) > 250,
-        )
+        search("repeat")
+        wait("active occurrence", lambda: count(SELECTED_MATCH, RESULTS) > 250)
         copied("repeat" + "0" * (width - 7) + "中repeat")
-        x("key", 69, "Return")  # Physical F3 on Xvfb.
-        title(wid, "Session 2")
+        x("key", 69, "Return")
         wait(
             "matching continuation row",
             lambda: visible(frame(2)).startswith("中repeat"),
         )
+        wait("second match in the terminal", lambda: count(SELECTED_MATCH, GRID) > 300)
+        x("key", "Escape")
+        title(wid, "Session 2")
+        send("echo $((6*7))")
+        wait("keyboard back in the terminal", lambda: "\n42\n" in visible(frame(2)))
 
 
 if __name__ == "__main__":

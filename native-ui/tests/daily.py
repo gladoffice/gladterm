@@ -9,16 +9,27 @@ from pathlib import Path
 from time import sleep
 
 import classic
+import flow
 from editor import clipboard
-from flow import CLI, Desktop, capture, count, paste, wait, x
+from flow import (
+    CLI,
+    RESULTS,
+    Desktop,
+    capture,
+    count,
+    highlighted,
+    matches,
+    paste,
+    pick,
+    wait,
+    x,
+)
 
 HOME = Path.home()
 
 
 def title(label):
-    wait(
-        label, lambda: x("getwindowname", x("getwindowfocus")) == f"GladTerm · {label}"
-    )
+    return flow.title(Desktop.wid, label)
 
 
 def copied(text):
@@ -64,10 +75,9 @@ class Daily(Desktop):
             wait("focus out", lambda: events.read_bytes().endswith(b"\x1b[O"))
             self.assertEqual(self.frame()["offset"], original)
             paste("37")
-            wait("matching row", lambda: count((101, 80, 43), (40, 100, 905, 740)) > 60)
+            wait("matching row", lambda: matches() > 60)
             copied("37")
-            x("key", "Return")
-            title(f"Session {self.sid}")
+            pick(self.wid, f"Session {self.sid}")
             wait("focus in", lambda: events.read_bytes().endswith(b"\x1b[O\x1b[I"))
             self.assertEqual(self.raw().splitlines()[0], "37")
             x("key", "q")
@@ -104,10 +114,7 @@ class Daily(Desktop):
         title("Find")
         paste(query)
         # Wait until GPUI consumed the paste before replacing the clipboard.
-        wait(
-            "highlighted search text",
-            lambda: count((101, 80, 43), (40, 100, 905, 740)) > 250,
-        )
+        wait("highlighted search text", highlighted)
         copied("build中文 passed on retry")
 
     def test_find_and_copy_wrapped_unicode_then_jump_to_result(self):
@@ -121,8 +128,7 @@ class Daily(Desktop):
             x("key", "Down")
             copied(self.line)
             self.assertEqual(self.frame(), before)
-            x("key", "Return")
-            title(f"Session {self.sid}")
+            pick(self.wid, f"Session {self.sid}")
             wait("jump", lambda: self.frame()["offset"] > 0)
             self.assertTrue(self.raw().startswith("a" * 95 + "build"))
             x("key", "shift+End")
@@ -133,7 +139,7 @@ class Daily(Desktop):
 
     def test_find_case_regex_refresh_and_recover_from_invalid_pattern(self):
         def selected():
-            return count(classic.SELECTED, (40, 100, 905, 740)) > 10000
+            return count(classic.SELECTED, RESULTS) > 10000
 
         self.log()
         with self.window():
@@ -142,6 +148,8 @@ class Daily(Desktop):
             title("Find")
             wait("initial results", selected)
             paste("BUILD中文")
+            wait("matches either case", highlighted)
+            x("key", "alt+c")
             wait("case-sensitive search excludes lowercase", lambda: not selected())
             x("key", "alt+c")
             wait("case-insensitive match", selected)
@@ -156,7 +164,7 @@ class Daily(Desktop):
             paste("[")
             wait(
                 "visible pattern error",
-                lambda: count((72, 45, 52), (40, 450, 905, 865)) > 1500,
+                lambda: count((72, 45, 52), (40, 450, 905, 750)) > 1500,
             )
             x("key", "ctrl+shift+c", "Return")
             title("Find")
@@ -167,14 +175,10 @@ class Daily(Desktop):
             x("key", 71)  # Physical F5 on Xvfb.
             wait("refresh retains query and both options", selected)
             copied("build中文 passed on retry")
-            x("key", "Return")
-            title(f"Session {self.sid}")
+            pick(self.wid, f"Session {self.sid}")
             self.assertTrue(self.raw().startswith("build中文 passed on retry"))
 
     def test_stale_search_cannot_jump_or_execute_input(self):
-        def highlights():
-            return count((101, 80, 43), (40, 100, 905, 740))
-
         fd = self.output_trigger()
         self.log(True)
         with self.window():
@@ -184,10 +188,10 @@ class Daily(Desktop):
             # Search only the first shell while the second one has focus.
             x("key", "ctrl+shift+f")
             title("Find")
-            x("key", "alt+3", "space", "Up", "space", "Return")
+            x("key", "alt+a", "alt+Down", "Down", "Down", "space", "Escape")
             paste("build中文")
-            wait("matches in the first shell", lambda: highlights() > 250)
-            original = highlights()
+            wait("matches in the first shell", highlighted)
+            original = matches()
             copied("build中文 passed on retry")
             os.write(fd, b"change\n")
             wait("new output", lambda: "update" in self.raw())
@@ -195,14 +199,14 @@ class Daily(Desktop):
             x("key", "Return")
             wait(
                 "stale result warning",
-                lambda: count((72, 45, 52), (40, 450, 905, 865)) > 1500,
+                lambda: count((72, 45, 52), (40, 450, 905, 750)) > 1500,
             )
             title("Find")
             x("key", "ctrl+a", "ctrl+c")
             wait("focus returned to the query", lambda: clipboard() == "build中文")
             self.assertEqual(self.frame(), latest)
             x("key", 71)  # Physical F5 on Xvfb.
-            wait("new match after refresh", lambda: highlights() > original * 1.15)
+            wait("new match after refresh", lambda: matches() > original * 1.15)
             copied("build中文 update")
             x("key", "Escape")
             title(f"Session {self.sid + 1}")

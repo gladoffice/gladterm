@@ -197,7 +197,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 ## Long conversations and search
 
-In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-terminals). That view can include text hidden by Chat display hooks.
+In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can include text hidden by Chat display hooks.
 
 Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool cards and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 entries and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 

@@ -12,7 +12,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
-| Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
+| Find tabs and panes by label, session number or SSH destination, or search their output | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **Alt+A** for all sessions, **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Give a pane its own tab | Drag its header or terminal grip to **New tab** in the title bar |
@@ -209,7 +209,7 @@ Use **Open folder** to pick a folder or **Ctrl+L** to enter an absolute path or 
 - Each matching line appears once. Search includes unsaved text from editors in this app process. For files open in segments, it uses the saved copy.
 - To [replace matching text](replace.md) in one folder, turn off **Search filenames only** and **All indexed folders**, then choose **Replace**. The preview includes only matches inside files.
 
-Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
+Use **Up** and **Down** to select a result. Press **Enter** to open a folder in Files or jump to a match in Editor. Both open in the main window and [the search window](terminal.md#scroll-and-find) stays. **Ctrl+Shift+C** copies the full path of a file or folder. Press **F5** to refresh and **Esc** to go back. If you reach 2,000 results, narrow the folder or query.
 
 To search [saved Claude Code and Codex messages](../agents.md#search-saved-claude-code-and-codex-messages), press **Ctrl+Alt+A** for **AI conversations**. In that section, **Alt+A** includes all local projects.
 

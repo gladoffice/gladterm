@@ -23,6 +23,7 @@ from flow import (
     count,
     drag,
     drag_to_new_window,
+    pick,
     screen,
     visible_windows,
     wait,
@@ -1042,8 +1043,8 @@ class Panes(unittest.TestCase):
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
             x("key", "ctrl+alt+p")
             title(wid, "Find")
-            send("files")
-            title(wid, "Files")
+            x("type", "files")
+            pick(wid, "Files")
             palette(wid, "pane.split_right", "Session 2")
             wait("Files left of Bash", lambda: src_folder() and self.size(2)[0] == 42)
             x("key", "ctrl+shift+space")
@@ -1102,8 +1103,8 @@ class Panes(unittest.TestCase):
             wait("no dock left behind", lambda: self.size(1) == (90, 38))
             x("key", "ctrl+alt+p")
             title(wid, "Find")
-            send("Files")
-            title(wid, "Project")
+            x("type", "Files")
+            pick(wid, "Project")
             x("key", "ctrl+shift+w")
             title(wid, "Session 1")
 

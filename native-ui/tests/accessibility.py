@@ -61,7 +61,7 @@ def exercise(api):
     desktop = Atspi.get_desktop(0)
     main = x("getwindowfocus")
 
-    def focus_settings(name):
+    def focus_child(name):
         wait(name, lambda: find(Atspi.Role.FRAME, name))
         if "--wayland" not in sys.argv:
             settings_window(main, name)
@@ -102,7 +102,7 @@ def exercise(api):
     def choose_language(language, before, after):
         x("key", "ctrl+comma")
         window = before["GladTerm · Settings"]
-        focus_settings(window)
+        focus_child(window)
         current = "English" if language == "Français" else "Français · French"
         activate(before["Language"], Atspi.Role.PAGE_TAB)
         activate(f"{before['Language']} · {current}")
@@ -141,18 +141,22 @@ def exercise(api):
     activate("PTY 1", Atspi.Role.PAGE_TAB)
     selected(1)
     activate("Search")
-    title("Find")
-    x("key", "2", "Return")
+    focus_child("GladTerm · Find")
+    x("key", "alt+a", "2", "Return")
+    title("Session 2")
+    x("key", "Escape")
+    focus_main()
     selected(2)
 
     activate("Search")
-    title("Find")
+    focus_child("GladTerm · Find")
     activate("Commands", Atspi.Role.PAGE_TAB)
-    title("Command palette")
+    focus_child("GladTerm · Command palette")
     x("key", "Escape")
+    focus_main()
     selected(2)
     activate("GladTerm settings")
-    focus_settings("GladTerm · Settings")
+    focus_child("GladTerm · Settings")
     x("key", "ctrl+9")
     wait(
         "Search selected",
@@ -188,7 +192,7 @@ def exercise(api):
     x("key", "ctrl+Tab")
     selected(1)
     x("key", "ctrl+comma")
-    focus_settings("GladTerm · Settings")
+    focus_child("GladTerm · Settings")
     x("key", "Escape")
     focus_main()
     selected(1)

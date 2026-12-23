@@ -200,9 +200,10 @@ impl Tabs {
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(880. + 30. * extra), px(640. + 14. * extra));
+        let bounds = centered(desired, w, cx);
         let window = cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(centered(desired, w, cx))),
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
                 app_id: gladterm_control::app_id().ok().map(Into::into),
                 window_decorations: Some(WindowDecorations::Client),
                 window_min_size: Some(size(px(560.), px(360.))),

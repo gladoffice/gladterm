@@ -48,7 +48,7 @@ cargo build --release --locked
 
 ## 日常操作
 
-点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框或搜索面板的顶部，可以查看后面仍在刷新的窗格。
+点左上角的Logo打开独立的**设置**窗口，可自由移动和调整大小。将鼠标悬停在放大镜上，选择**命令**，或按**Ctrl+Shift+P**打开命令面板。选择**切换全屏**即可进入或退出全屏。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。拖动对话框的顶部，可以查看后面仍在刷新的窗格。搜索和命令面板在独立窗口中打开，可以移到一旁。
 
 - 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**和**Git**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
@@ -62,7 +62,7 @@ cargo build --release --locked
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
-| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或在本窗口搜索标签页标题、窗格和终端输出。 |
+| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或搜索标签页标题、窗格和终端输出。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
@@ -70,12 +70,12 @@ cargo build --release --locked
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-claude-code-and-codex-messages)。按**Alt+A**可搜索本机所有项目。 |
-| Ctrl+Shift+F | 在当前终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。 |
+| Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认范围为**全部**。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
+点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认只搜索当前终端。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。
 
-可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）、指定终端（**Alt+3**）或同一守护进程的所有会话（**Alt+4**）中[搜索终端输出](docs/guide/terminal.md#choose-terminals)。本窗口以外的结果只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
+在同一个列表（**Alt+Down**）中[勾选要搜索的会话](docs/guide/terminal.md#choose-sessions)，或按**Alt+A**全选。本窗口以外的会话只读。按**F3**和**Shift+F3**在匹配项间前后跳转，按**F5**刷新。
 
 把窗格标题、终端拖柄或固定栏页签拖到顶栏的**新建标签页**，可让该视图独占一个标签页。拖到**新建窗口**可[移到独立窗口](docs/guide/workspace.md#move-work-to-another-window)。拖动顶栏标签页时，其中的分屏会一起移动，拖到**新建标签页**会把整组移到末尾。Shell会继续运行，编辑器会保留未保存的内容。也可以直接拖到同一进程的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
 
@@ -176,7 +176,7 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。从**+**启动时，识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
 - 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
-- **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。按**Ctrl+Alt+P**可搜索本窗口各终端的原始屏幕和保留的回滚内容。
+- **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
 - Codex、Claude Code和ACP的[工具卡片](docs/agents.md#tool-call-cards)可展开查看参数和结果。

@@ -75,7 +75,9 @@ def exercise():
         keys("ctrl+Tab")
         title(wid, "AI conversations")
         wait("folder carried across search tabs", lambda: at(moved))
-        keys("Escape", "ctrl+shift+w")
+        keys("Escape")
+        title(wid, "Session 1")
+        keys("ctrl+shift+w")
         wait("no terminal tabs", lambda: x("getwindowname", wid) == "GladTerm")
 
         keys("ctrl+alt+a")

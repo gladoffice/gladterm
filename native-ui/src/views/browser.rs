@@ -25,6 +25,7 @@ pub(super) enum Action {
     Default(PathBuf),
     Show(PathBuf),
     Containing(PathBuf),
+    SaveAs,
     Move,
     Rename,
     Trash,
@@ -442,6 +443,7 @@ impl Views {
             (Action::Default(path), _) => self.open_external(path, cx),
             (Action::Show(path), _) => cx.emit(ShowInFiles(path)),
             (Action::Containing(path), _) => self.open_containing(path, cx),
+            (Action::SaveAs, _) => self.save_as(w, cx),
             (_, None) => unreachable!("other commands need an entry"),
             (action @ (Action::CopyPath | Action::CopyRelative | Action::CopyName), Some(_)) => {
                 let paths: Option<Vec<_>> = entries

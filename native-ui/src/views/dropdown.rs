@@ -91,11 +91,17 @@ impl Views {
                 }
                 rows
             }
-            (Kind::Editor, Some(file)) => vec![
-                (OPEN_EXTERNAL, Action::Default(file.clone())),
-                ("Show in Files pane", Action::Show(file.clone())),
-                (CONTAINING, Action::Containing(file.clone())),
-            ],
+            (Kind::Editor, Some(file)) => {
+                let mut rows = vec![
+                    (OPEN_EXTERNAL, Action::Default(file.clone())),
+                    ("Show in Files pane", Action::Show(file.clone())),
+                    (CONTAINING, Action::Containing(file.clone())),
+                ];
+                if self.editing_picture() {
+                    rows.insert(0, ("Save as…", Action::SaveAs));
+                }
+                rows
+            }
             _ => return,
         };
         let mut actions = Actions::new(Default::default(), vec![]);

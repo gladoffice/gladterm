@@ -335,6 +335,30 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
     }
 }
 
+/// Read a whole picture to edit it. A preview keeps only the start of its file.
+pub(super) fn load_picture(root: &Path, path: &Path) -> Result<(Source, image::Picture), String> {
+    let relative = relative_file(root, path)?;
+    files::with_project_file(root, relative, |target| {
+        let file = files::open_no_follow(target)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::other(tr("Choose a regular file.")));
+        }
+        let bytes = image::read(file)?;
+        let picture = image::from_bytes(&bytes);
+        let source = Source {
+            page: None,
+            bytes,
+            text: None,
+            encoding: Encoding::UTF8,
+            chosen: false,
+            metadata: Some(metadata),
+        };
+        Ok((source, picture))
+    })
+    .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
+}
+
 fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let mut f = files::open_no_follow(path)?;
     let metadata = f.metadata()?;

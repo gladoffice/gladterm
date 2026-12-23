@@ -4,6 +4,7 @@ mod acp;
 pub(super) mod catalog;
 use catalog::Widget;
 mod colors;
+pub(crate) use colors::{Spectrum, Track};
 mod fonts;
 mod language;
 mod source;

@@ -27,7 +27,7 @@ pub(in crate::views) struct Documents {
     preview: Option<PathBuf>,
     scroll: ScrollHandle,
     location: Option<(usize, usize)>,
-    check: Option<gpui::Task<()>>,
+    pub(super) check: Option<gpui::Task<()>>,
     // The file changed again while `check` was running.
     recheck: bool,
     closed: Vec<(PathBuf, PathBuf)>,
@@ -265,7 +265,7 @@ impl Views {
         }));
     }
 
-    fn finish_check(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn finish_check(&mut self, cx: &mut Context<Self>) {
         self.documents.check = None;
         if self.documents.recheck {
             self.check_document_change(cx);

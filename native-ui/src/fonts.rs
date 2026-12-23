@@ -17,50 +17,57 @@ pub(crate) static DRAWING: [&[u8]; 3] = [
     include_bytes!("../../assets/fonts/SourceHanSans-Regular.ttc"),
 ];
 
+macro_rules! face {
+    ($name:literal) => {
+        include_bytes!(concat!("../../assets/fonts/", $name))
+    };
+}
+
+/// Every typeface that comes with GladTerm.
+pub(crate) static BUNDLED: &[&[u8]] = &[
+    face!("JetBrainsMono-Regular.ttf"),
+    face!("JetBrainsMono-Italic.ttf"),
+    face!("JetBrainsMono-Bold.ttf"),
+    face!("JetBrainsMono-BoldItalic.ttf"),
+    face!("GeistMono-Regular.ttf"),
+    face!("GeistMono-Italic.ttf"),
+    face!("GeistMono-Bold.ttf"),
+    face!("GeistMono-BoldItalic.ttf"),
+    face!("CascadiaCode-Regular.ttf"),
+    face!("CascadiaCode-Italic.ttf"),
+    face!("CascadiaCode-Bold.ttf"),
+    face!("CascadiaCode-BoldItalic.ttf"),
+    DRAWING[0],
+    face!("Inter-Italic.ttf"),
+    DRAWING[1],
+    face!("Inter-Bold.ttf"),
+    face!("Inter-BoldItalic.ttf"),
+    face!("IBMPlexSans-Regular.ttf"),
+    face!("IBMPlexSans-Italic.ttf"),
+    face!("IBMPlexSans-Medium.ttf"),
+    face!("IBMPlexSans-SemiBold.ttf"),
+    face!("IBMPlexSans-Bold.ttf"),
+    face!("IBMPlexSans-BoldItalic.ttf"),
+    face!("Geist-Regular.ttf"),
+    face!("Geist-Italic.ttf"),
+    face!("Geist-SemiBold.ttf"),
+    face!("Geist-Bold.ttf"),
+    face!("Geist-BoldItalic.ttf"),
+    face!("JuliaMono-Regular.ttf"),
+    DRAWING[2],
+    face!("SymbolsNerdFontMono-Regular.ttf"),
+    // CoreText reads no color bitmaps from an ordinary font. macOS has its own.
+    #[cfg(not(target_os = "macos"))]
+    face!("NotoColorEmoji.ttf"),
+];
+
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
-    macro_rules! face {
-        ($name:literal) => {
-            Cow::Borrowed(&include_bytes!(concat!("../../assets/fonts/", $name))[..])
-        };
-    }
-    let mut fonts = vec![
-        face!("JetBrainsMono-Regular.ttf"),
-        face!("JetBrainsMono-Italic.ttf"),
-        face!("JetBrainsMono-Bold.ttf"),
-        face!("JetBrainsMono-BoldItalic.ttf"),
-        face!("GeistMono-Regular.ttf"),
-        face!("GeistMono-Italic.ttf"),
-        face!("GeistMono-Bold.ttf"),
-        face!("GeistMono-BoldItalic.ttf"),
-        face!("CascadiaCode-Regular.ttf"),
-        face!("CascadiaCode-Italic.ttf"),
-        face!("CascadiaCode-Bold.ttf"),
-        face!("CascadiaCode-BoldItalic.ttf"),
-        Cow::Borrowed(DRAWING[0]),
-        face!("Inter-Italic.ttf"),
-        Cow::Borrowed(DRAWING[1]),
-        face!("Inter-Bold.ttf"),
-        face!("Inter-BoldItalic.ttf"),
-        face!("IBMPlexSans-Regular.ttf"),
-        face!("IBMPlexSans-Italic.ttf"),
-        face!("IBMPlexSans-Medium.ttf"),
-        face!("IBMPlexSans-SemiBold.ttf"),
-        face!("IBMPlexSans-Bold.ttf"),
-        face!("IBMPlexSans-BoldItalic.ttf"),
-        face!("Geist-Regular.ttf"),
-        face!("Geist-Italic.ttf"),
-        face!("Geist-SemiBold.ttf"),
-        face!("Geist-Bold.ttf"),
-        face!("Geist-BoldItalic.ttf"),
-        face!("JuliaMono-Regular.ttf"),
-    ];
-    // macOS has its own emoji and regional fonts. CoreText reads neither color
-    // bitmaps from an ordinary font nor more than one face of a collection.
-    #[cfg(not(target_os = "macos"))]
-    fonts.push(Cow::Borrowed(DRAWING[2]));
-    fonts.push(face!("SymbolsNerdFontMono-Regular.ttf"));
-    #[cfg(not(target_os = "macos"))]
-    fonts.push(face!("NotoColorEmoji.ttf"));
+    let fonts = BUNDLED.iter().copied();
+    // CoreText reads only one face of a collection, and macOS has its own
+    // regional fonts.
+    #[cfg(target_os = "macos")]
+    let fonts = fonts.filter(|font| !std::ptr::eq(*font, DRAWING[2]));
+    let fonts: Vec<_> = fonts.map(Cow::Borrowed).collect();
     #[cfg(target_os = "macos")]
     crate::platform::fonts::share(&fonts)?;
     system.add_fonts(fonts)
@@ -99,12 +106,18 @@ impl Cjk {
 
     fn family(self) -> &'static str {
         match self {
-            Self::Auto => unreachable!(),
             Self::Cn if cfg!(target_os = "macos") => "PingFang SC",
             Self::Tw if cfg!(target_os = "macos") => "PingFang TC",
             Self::Hk if cfg!(target_os = "macos") => "PingFang HK",
             Self::Jp if cfg!(target_os = "macos") => "Hiragino Sans",
             Self::Kr if cfg!(target_os = "macos") => "Apple SD Gothic Neo",
+            _ => self.bundled(),
+        }
+    }
+
+    fn bundled(self) -> &'static str {
+        match self {
+            Self::Auto => unreachable!(),
             Self::Cn => "Source Han Sans SC",
             Self::Tw => "Source Han Sans TC",
             Self::Hk => "Source Han Sans HC",
@@ -257,10 +270,7 @@ impl Preferences {
         if marks.is_empty() {
             return StyledText::new(text).with_highlights(highlight);
         }
-        let form = match self
-            .cjk
-            .resolve(self.language, crate::i18n::system_locale())
-        {
+        let form = match self.region() {
             region @ (Cjk::Tw | Cjk::Hk) => region,
             _ => Cjk::Cn,
         };
@@ -278,12 +288,30 @@ impl Preferences {
             .with_font_family_overrides(marks.into_iter().map(|r| (r, form.family().into())))
     }
 
+    fn region(&self) -> Cjk {
+        self.cjk
+            .resolve(self.language, crate::i18n::system_locale())
+    }
+
+    /// The families for text on a picture, which is drawn from font files. New
+    /// versions of macOS keep the outlines of PingFang where only CoreText can
+    /// read them, so the bundled regional family takes its place.
+    pub(crate) fn picture_families(&self) -> Vec<String> {
+        let font = Face::Interface.font(self);
+        let region = self.region();
+        let mut families = vec![font.family.to_string()];
+        families.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
+        for family in &mut families {
+            if family == region.family() {
+                *family = region.bundled().to_owned();
+            }
+        }
+        families
+    }
+
     fn with_fallbacks(&self, family: SharedString, extra: &[SharedString]) -> Font {
         let mut face = gpui::font(family);
-        let regional = self
-            .cjk
-            .resolve(self.language, crate::i18n::system_locale())
-            .family();
+        let regional = self.region().family();
         let mut chain = Vec::with_capacity(5);
         for name in extra
             .iter()

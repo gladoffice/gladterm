@@ -362,7 +362,7 @@ impl Views {
         }
         if kind == Kind::Editor && self.file.is_none() {
             // Without a file, Editor is a new document.
-            let edit = self.new_editor(data::Source::blank(), None, cx);
+            let edit = self.new_editor(data::Source::blank(), None, None, cx);
             self.page = Some(Load::Ready(Page::Editor(Box::new(edit))));
             return;
         }
@@ -402,7 +402,7 @@ impl Views {
                                 || auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
                         }
                         if let Some(source) = doc.source.take() {
-                            let edit = views.new_editor(source, doc.inspection, cx);
+                            let edit = views.new_editor(source, doc.inspection, None, cx);
                             Load::Ready(Page::Editor(Box::new(edit)))
                         } else {
                             let scroll = UniformListScrollHandle::new();

@@ -11,6 +11,7 @@ from unittest.mock import patch
 import classic
 from builtin_views import (
     ProjectDesktop,
+    capture_view,
     check_hex,
     file_row,
     file_visible,
@@ -323,6 +324,42 @@ class FileBrowser(ProjectDesktop):
             copy_path(0, self.source.parent.resolve())
             wait("no recursive folder size", lambda: not text_at(size))
             self.assertTrue(text_at(permission))
+            click(370, 340)
+
+    def test_show_in_files_pane_keeps_the_last_row_above_the_details(self):
+        for i in range(60):
+            self.source.with_name(f"sample-{i:02}.txt").touch()
+        self.source.with_name("zz.txt").write_text("last\n")
+        # The selected row has this color beside its short name.
+        bottom = (170, 700, 180, 864)
+
+        def selected():
+            return count(classic.SELECTED, bottom)
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("details below the list", lambda: text_at((5, 837, 116, 862)))
+            x("mousemove", 100, 500, "click", "--repeat", 40, "5")
+            wait("end of the list", lambda: not src_folder())
+            sleep(0.3)
+            click(68, 829)
+            wait("last file selected", lambda: selected() >= 180)
+            capture_view("last-file")
+            x("mousemove", 100, 500, "click", "--repeat", 40, "4")
+            wait("top of the list", lambda: selected() == 0)
+            sleep(0.3)
+            # Selecting the folder makes the reveal load other details.
+            click(142, file_row(0))
+            wait("folder closed", lambda: not file_visible(2))
+            click(920, 110)
+            wait(
+                "Editor menu", lambda: screen().getpixel((929, 180)) == classic.TOOLBAR
+            )
+            keys("Down", "Down", "Return")
+            wait("last row revealed", lambda: selected() > 0)
+            sleep(0.5)
+            capture_view("show-in-files")
+            self.assertGreaterEqual(selected(), 180)
             click(370, 340)
 
     def test_large_folder_ends_at_last_file(self):

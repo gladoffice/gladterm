@@ -28,7 +28,7 @@ use gladterm_control::{
     },
     permission::Level,
 };
-use gpui::{Context, Window};
+use gpui::{AppContext as _, Context, Window};
 use std::{
     collections::HashMap,
     io::Read,
@@ -663,7 +663,7 @@ impl Tabs {
                 .tree
                 .for_each_pane(&mut |pane| wanted.extend(id_of(pane)));
         }
-        let caller = order.claim.as_deref().and_then(|claim| {
+        let caller = order.call.caller.as_deref().and_then(|claim| {
             let (instance, session) = claim.split_once(':')?;
             Some((instance.to_owned(), session.parse().ok()?))
         });
@@ -712,11 +712,16 @@ impl Tabs {
             known.retain(|place| wanted.contains(&place.id));
         }
         // One question for everything. The own terminal needs none.
-        let single = match &known[..] {
-            [place] if !ask.all && numbers.is_empty() && place.host.is_none() => place.pane,
-            _ => None,
+        let allowed = match (&known[..], &numbers[..]) {
+            ([place], []) if !ask.all && place.host.is_none() => match place.pane {
+                Some(pane) => self.permit(order, Level::Read, Some(pane), w, cx)?,
+                None => self.permit_session(order, Level::Read, place.id.1, w, cx)?,
+            },
+            ([], [session]) if !ask.all => {
+                self.permit_session(order, Level::Read, *session, w, cx)?
+            }
+            _ => self.permit(order, Level::Read, None, w, cx)?,
         };
-        let allowed = self.permit(order, Level::Read, single, w, cx)?;
         Answer::background(
             async move {
                 allowed.await?;

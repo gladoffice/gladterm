@@ -437,7 +437,7 @@ impl Code {
         let width = (left + f32::from(width)).ceil() as u32 + PADDING;
         let height = rows as u32 * f32::from(self.style.line) as u32;
         ensure!(fits(width, height, rows), too_large());
-        save(folder, width, height, self.colors.background.0, |out| {
+        save(place, width, height, self.colors.background.0, |out| {
             let mut glyphs = Glyphs::new(self.style.raster.clone());
             for block in ranges.iter().flat_map(|r| self.file.blocks(r.clone())) {
                 let numbers = WindowTextSystem::new(self.style.text.clone());
@@ -739,7 +739,7 @@ impl Diff {
             tr("This diff is too large for one picture. Open a single file instead.")
         );
         let field = self.ui.field;
-        save(folder, width, total, field, |out| {
+        save(place, width, total, field, |out| {
             let mut glyphs = Glyphs::new(self.style.raster.clone());
             let y = pad as f32 / 2.;
             for item in self.items() {
@@ -831,12 +831,12 @@ mod tests {
     fn selected_lines_match_the_same_rows_of_the_whole_file() {
         let prefs = Preferences::default();
         let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().to_str().unwrap();
+        let place = Place::Folder(dir.path().to_str().unwrap().into());
         let text = "/* 你好\n   comment 😀 */\nfn main() {\n\tlet x = 1; // é\n}\n";
-        let whole = open(&code(&prefs, text, None, &[]).save(folder).unwrap());
+        let whole = open(&code(&prefs, text, None, &[]).save(&place).unwrap());
         let part = open(
             &code(&prefs, text, None, &[1..2, 3..5])
-                .save(folder)
+                .save(&place)
                 .unwrap(),
         );
         // The whole file also shows the empty line after its last line break.
@@ -893,16 +893,16 @@ mod tests {
     fn a_picture_that_is_too_large_leaves_no_file() {
         let prefs = Preferences::default();
         let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().to_str().unwrap();
+        let place = Place::Folder(dir.path().to_str().unwrap().into());
         let text = "x\n".repeat(MAX_ROWS);
-        let error = code(&prefs, &text, None, &[]).save(folder).unwrap_err();
+        let error = code(&prefs, &text, None, &[]).save(&place).unwrap_err();
         assert!(error.to_string().contains("Select fewer lines"));
         code(&prefs, &text, None, &[9_000..9_010])
-            .save(folder)
+            .save(&place)
             .unwrap();
         // One long line makes every row wide.
         let wide = "y".repeat(400) + "\n" + &"x\n".repeat(9_000);
-        assert!(code(&prefs, &wide, None, &[]).save(folder).is_err());
+        assert!(code(&prefs, &wide, None, &[]).save(&place).is_err());
         assert_eq!(dir.path().read_dir().unwrap().count(), 1);
     }
 
@@ -940,7 +940,7 @@ mod tests {
     fn a_split_diff_puts_both_sides_in_one_row() {
         let prefs = Preferences::default();
         let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().to_str().unwrap();
+        let place = Place::Folder(dir.path().to_str().unwrap().into());
         let light = Color(prefs.colors().ui().field).is_light();
         let row = |text: &str| DiffRow {
             text: text.into(),
@@ -954,9 +954,9 @@ mod tests {
             note: None,
             ui: prefs.colors().ui(),
         };
-        let unified = open(&diff(None).save(folder).unwrap());
+        let unified = open(&diff(None).save(&place).unwrap());
         let sides = vec![SplitLine::Header(0), SplitLine::Sides([Some(1), Some(2)])];
-        let split = open(&diff(Some(sides)).save(folder).unwrap());
+        let split = open(&diff(Some(sides)).save(&place).unwrap());
         let height = git::row_height(prefs.editor_size.into()) as u32;
         assert_eq!(unified.height(), 3 * height + 2 * MARGIN);
         assert_eq!(split.height(), 2 * height + 2 * MARGIN);

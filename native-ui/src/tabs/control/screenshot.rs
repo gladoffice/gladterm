@@ -21,8 +21,8 @@ use gladterm_control::{
     permission::Level,
 };
 use gpui::{
-    AnyWindowHandle, App, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Image, ImageFormat,
-    Task, WeakEntity, Window,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, ClipboardItem, Context,
+    Image, ImageFormat, Task, WeakEntity, Window,
 };
 use image::RgbImage;
 use std::{path::PathBuf, time::Duration};

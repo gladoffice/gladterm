@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from crash import window
 from flow import focused, wait, x
 
@@ -168,16 +168,23 @@ def exercise(cli):
     assert cli.active() == pane
 
     # An agent needs the permission for everything but its own terminal.
+    rules(read="deny", manage="deny")
     agent = Agent(cli.api)
     for command in (
         ("search", "terminals", "hidden", "--session", hidden),
         ("search", "terminals", "hidden", "--all"),
         ("search", "conversations", "violet"),
         ("search", "files", "needle", "--directory", str(HOME)),
-        ("search", "index", str(HOME)),
+        ("search", "exclude", str(HOME)),
     ):
         code, out, _ = agent.run(*command, "--window", cli.window, "--json")
         assert code == DENIED and "hidden-42" not in out and "violet" not in out
+    code, _, error = agent.run("search", "terminals", "x", "--window", cli.window)
+    assert code == 0, error
+    rules(read="allow", manage="deny")
+    find = ("search", "terminals", "hidden-42", "--session", str(hidden))
+    code, out, error = agent.run(*find, "--window", cli.window)
+    assert code == 0 and "hidden-42" in out, error
 
     # Two windows: a pane number of one never means a pane of the other.
     second = says(cli.api, "second-42")

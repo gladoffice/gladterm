@@ -4,7 +4,7 @@ import os
 import subprocess as sp
 import sys
 
-from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import ROOT, focused, wait, x
 from PIL import Image
 from tools import BUS
@@ -138,6 +138,7 @@ def exercise(cli):
     pictures(cli)
     background(cli)
     desktop(cli, HOME / "portal")
+    rules(read="deny")
     agent = Agent(cli.api)
     before = set(SHOTS.iterdir())
     for command in (

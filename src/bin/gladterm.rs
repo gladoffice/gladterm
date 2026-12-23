@@ -92,16 +92,27 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 }
 
 fn call(socket: &Path, request: Value) -> Result<Value> {
-    let mut stream = connect(socket).map_err(|e| {
-        format!(
-            "Cannot connect to {} ({e}). Check the service and socket path.",
-            socket.display()
-        )
-    })?;
+    let stream = connect(socket).map_err(|e| no_connection(socket, &e))?;
+    let response = converse(stream, &request)?;
+    if let Some(reason) = response["error"].as_str() {
+        return Err(reason.into());
+    }
+    Ok(response)
+}
+
+fn no_connection(socket: &Path, e: &io::Error) -> String {
+    format!(
+        "Cannot connect to {} ({e}). Check the service and socket path.",
+        socket.display()
+    )
+}
+
+/// The reply can be an error of the service. This fails only without a reply.
+fn converse(mut stream: UnixStream, request: &Value) -> Result<Value> {
     let timeout = Some(Duration::from_secs(4));
     stream.set_read_timeout(timeout)?;
     stream.set_write_timeout(timeout)?;
-    let mut bytes = serde_json::to_vec(&request)?;
+    let mut bytes = serde_json::to_vec(request)?;
     bytes.push(b'\n');
     stream.write_all(&bytes)?;
     bytes.clear();
@@ -111,11 +122,7 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
     if !bytes.ends_with(b"\n") {
         return Err("Daemon disconnected. Check ./gladterm list before retrying.".into());
     }
-    let response: Value = serde_json::from_slice(&bytes)?;
-    if let Some(reason) = response["error"].as_str() {
-        return Err(reason.into());
-    }
-    Ok(response)
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 fn overview(socket: &Path) -> Result<Value> {

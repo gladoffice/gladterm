@@ -283,7 +283,9 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(sorted(s["id"] for s in sessions), [1, 2])
                 for sid in (1, 2):
                     api.call("claim", id=sid)
-                    api.call("input", id=sid, data=list(b"echo $((6*9))\r"))
+                    # The input can arrive before the prompt, which then stands
+                    # in front of the first output.
+                    api.call("input", id=sid, data=list(b"echo; echo $((6*9))\r"))
                     self.wait_for_screen(api, sid, "\n54\n")
             finally:
                 for session in sessions:

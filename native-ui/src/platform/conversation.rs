@@ -294,12 +294,17 @@ fn continues(command: &[u8], id: &str) -> bool {
 
 /// What the arguments call a conversation to continue. `gladterm agent resume`
 /// asks us for one, possibly through a program such as `timeout`, and shows none.
+/// Only `--socket PATH` can stand before `agent`.
 fn named(command: &[u8]) -> impl Iterator<Item = &[u8]> {
-    let mut previous: [&[u8]; 3] = [b""; 3];
+    let mut previous: [&[u8]; 5] = [b""; 5];
     command.split(|&c| c == 0).filter_map(move |argument| {
-        let [program, group, name] = previous;
-        previous = [group, name, argument];
-        let program = file_name(program);
+        let [first, option, program, group, name] = previous;
+        previous = [option, program, group, name, argument];
+        let program = file_name(if option == b"--socket" {
+            first
+        } else {
+            program
+        });
         let ours = group == b"agent"
             && name == b"resume"
             && program
@@ -336,6 +341,7 @@ fn only_a_program_that_continues_the_conversation_counts() {
         "claude\0--resume\0".to_owned(),
         // The command that asks to continue it.
         format!("gladterm\0agent\0resume\0{id}\0--json\0"),
+        format!("gladterm\0--socket\0/run/a\0agent\0resume\0{id}\0"),
         format!("timeout\09\0/opt/GladTerm.AppImage\0agent\0resume\0{id}\0"),
     ] {
         assert!(!continues(command.as_bytes(), id), "{command:?}");

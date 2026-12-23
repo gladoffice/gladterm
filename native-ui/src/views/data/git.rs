@@ -343,6 +343,44 @@ pub(super) fn diff(
         check_filters(&mut git(root))?;
         cmd.arg("diff");
     }
+    let commit = revision.is_some();
+    patch(cmd, root, file, &[revision.unwrap_or("HEAD")], commit)
+}
+
+pub(super) fn compare(
+    root: &Path,
+    file: Option<&Path>,
+    from: &str,
+    to: &str,
+) -> Result<Document, String> {
+    if !full_id(from) || !full_id(to) {
+        return Err(tr("Select a commit from Git history.").into());
+    }
+    let mut cmd = git(root);
+    cmd.arg("diff");
+    patch(cmd, root, file, &[from, to], false)
+}
+
+/// The full ID of a commit, branch or tag.
+pub(in crate::views) fn resolve(root: &Path, revision: &str) -> Result<String, String> {
+    let unknown = || format!("Git finds no commit {revision:?} in {}.", root.display());
+    if revision.is_empty() || revision.starts_with('-') || revision.contains(char::is_control) {
+        return Err(unknown());
+    }
+    let name = format!("{revision}^{{commit}}");
+    let (id, _) =
+        run(git(root).args(["rev-parse", "--verify", "--quiet", &name])).map_err(|_| unknown())?;
+    let id = id.trim();
+    full_id(id).then(|| id.to_owned()).ok_or_else(unknown)
+}
+
+fn patch(
+    mut cmd: Command,
+    root: &Path,
+    file: Option<&Path>,
+    revisions: &[&str],
+    commit: bool,
+) -> Result<Document, String> {
     cmd.args([
         "--no-ext-diff",
         "--no-textconv",
@@ -354,12 +392,12 @@ pub(super) fn diff(
         "--find-renames=50%",
         "-l200",
         "--ignore-submodules=all",
-        revision.unwrap_or("HEAD"),
-        "--",
     ])
+    .args(revisions)
+    .arg("--")
     .args(pathspec(root, file));
     let (text, truncated) = run(&mut cmd)?;
-    Ok(patch_document(root, &text, truncated, revision.is_some()))
+    Ok(patch_document(root, &text, truncated, commit))
 }
 
 fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {

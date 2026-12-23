@@ -8,18 +8,44 @@ impl Buffer {
     // Count displayed characters near the start of a line. Beyond that, take the
     // rope's UTF-16 offset instead of walking megabytes for each caret position.
     fn line_column(&self) -> (usize, usize) {
-        let row = self.text.line(self.head);
+        self.line_column_at(self.head)
+    }
+
+    fn line_column_at(&self, at: usize) -> (usize, usize) {
+        let row = self.text.line(at);
         let start = self.text.line_start(row).unwrap();
-        let size = self.head - start;
-        let units = self.text.utf16(self.head) - self.text.utf16(start);
+        let size = at - start;
+        let units = self.text.utf16(at) - self.text.utf16(start);
         let width = if units == size || size > super::storage::LONG {
             units
         } else if let super::Text::File(rope) = &self.text {
-            rope.byte_slice(start..self.head).graphemes().count()
+            rope.byte_slice(start..at).graphemes().count()
         } else {
-            self.text.input()[start..self.head].graphemes(true).count()
+            self.text.input()[start..at].graphemes(true).count()
         };
         (row + 1, width + 1)
+    }
+
+    /// The start of a line and of its line break, with the first line as 1.
+    fn line_span(&self, line: usize) -> Option<Range<usize>> {
+        let start = self.line_start(line)?;
+        let text = &self.text;
+        let end = text.line_start(line).unwrap_or(text.len());
+        let breaks = text.slice(text.floor_char_boundary(end.saturating_sub(2)).max(start)..end);
+        let size = if breaks.ends_with("\r\n") {
+            2
+        } else {
+            usize::from(breaks.ends_with('\n'))
+        };
+        Some(start..end - size)
+    }
+
+    /// The opposite of `line_column`. A column after the end means the end.
+    fn offset_of(&self, line: usize, column: usize) -> Option<usize> {
+        let span = self.line_span(line)?;
+        let text = self.text.slice(span.clone());
+        let place = text.grapheme_indices(true).nth(column.saturating_sub(1));
+        Some(place.map_or(span.end, |(i, _)| span.start + i))
     }
 
     fn line_start(&self, line: usize) -> Option<usize> {
@@ -136,6 +162,34 @@ impl Draft {
         let (line, column) = self.buffer.line_column();
         cache.set(Some((head, line, column)));
         (line, column)
+    }
+
+    pub(crate) fn line_column_at(&self, at: usize) -> (usize, usize) {
+        self.buffer.line_column_at(at)
+    }
+
+    /// The bytes of a line without its break.
+    pub(crate) fn line_span(&self, line: usize) -> Option<Range<usize>> {
+        self.buffer.line_span(line)
+    }
+
+    /// The byte at a line and column as the status bar counts them.
+    pub(crate) fn offset_of(&self, line: usize, column: usize) -> Option<usize> {
+        self.buffer.offset_of(line, column)
+    }
+
+    /// Fold or unfold the block that starts at a line. False if there is none.
+    pub(crate) fn set_fold(
+        &mut self,
+        line: usize,
+        folded: bool,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(at) = self.buffer.line_start(line) else {
+            return false;
+        };
+        self.buffer.fold_at(at).is_ok() == folded || self.toggle_fold(at, w, cx)
     }
 
     pub(crate) fn caret_line_reference(&self) -> (usize, usize) {
@@ -269,6 +323,21 @@ mod tests {
         file.set_selection(end..end);
         file.replace(None, "末");
         assert_eq!(file.text.input(), "你好\r\n中e\u{301}🙂\r\n末");
+    }
+
+    #[test]
+    fn a_line_and_column_lead_back_to_the_same_place() {
+        let mut file = Buffer::default();
+        file.replace(None, "你好\r\n\r\ne\u{301}🙂x\nlast");
+        for (line, column) in [(1, 1), (1, 3), (2, 1), (3, 1), (3, 2), (3, 4), (4, 5)] {
+            let at = file.offset_of(line, column).unwrap();
+            assert_eq!(file.line_column_at(at), (line, column));
+        }
+        assert_eq!(file.offset_of(1, 9), file.offset_of(1, 3));
+        assert_eq!(file.offset_of(5, 1), None);
+        assert_eq!(file.line_span(1), Some(0.."你好".len()));
+        assert_eq!(file.line_span(2).unwrap().len(), 0);
+        assert_eq!(file.line_span(4).unwrap().len(), 4);
     }
 
     #[test]

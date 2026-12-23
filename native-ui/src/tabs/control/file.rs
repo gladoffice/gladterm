@@ -1,12 +1,322 @@
-//! `gladterm file`
+//! `gladterm file`, and finding the views of `editor` and `git`.
 use super::{Answer, Order};
-use crate::tabs::Tabs;
-use anyhow::Result;
-use gladterm_control::commands::file::InWindow;
-use gpui::{Context, Window};
+use crate::{
+    platform,
+    tabs::{
+        Tabs,
+        docks::{Item, Side},
+    },
+    views::{
+        Follow, Kind, OpenFile, Views,
+        control::{self, FileChange, Guard, LookChange, Place, failed, settle},
+        instances,
+    },
+};
+use anyhow::{Result, ensure};
+use gladterm_control::commands::{
+    Failure, FilePath, Nothing,
+    file::{Columns, FilesFollow, FilesView, FilesViews, InWindow, Opened},
+};
+use gpui::{AsyncWindowContext, Context, Entity, Task, WeakEntity, Window, prelude::*};
+use serde_json::json;
+use std::path::PathBuf;
+
+/// Entries that one call prints at most.
+const MOST: usize = 5000;
+
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Files => "Files",
+        Kind::Editor => "Editor",
+        Kind::Git => "Git",
+    }
+}
+
+fn list_command(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Files => "file views",
+        Kind::Editor => "editor list",
+        Kind::Git => "git views",
+    }
+}
+
+pub(super) fn local(path: FilePath) -> PathBuf {
+    path.0.into()
+}
 
 impl Tabs {
-    #[allow(unused_variables)]
+    /// `--view N`, or the most recent view of this kind.
+    pub(super) fn find_view(&self, kind: Kind, view: Option<u64>) -> Result<Option<Item>> {
+        let mut views = self.views_of(kind).into_iter();
+        let Some(id) = view else {
+            return Ok(views.next());
+        };
+        let found = views.find(|item| item.id() == id).ok_or_else(|| {
+            Failure::missing(format!(
+                "No {} view {id} in this window. See {}.",
+                kind_name(kind),
+                list_command(kind)
+            ))
+        })?;
+        Ok(Some(found))
+    }
+
+    pub(super) fn open_view(&self, kind: Kind, view: Option<u64>) -> Result<(Item, Entity<Views>)> {
+        let found = self.find_view(kind, view)?;
+        let found = found.and_then(|item| {
+            let pane = self.docks.panes.get(&item)?.view.clone();
+            Some((item, pane))
+        });
+        found.ok_or_else(|| {
+            let show = match kind {
+                Kind::Files => "file show",
+                Kind::Editor => "editor show",
+                Kind::Git => "git show",
+            };
+            Failure::missing(format!(
+                "No {} view in this window. Use {show} to add one.",
+                kind_name(kind)
+            ))
+            .into()
+        })
+    }
+
+    /// Find the view or add one. With --focus, show it and give it the keyboard.
+    pub(super) fn reveal_view(
+        &mut self,
+        kind: Kind,
+        view: Option<u64>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(Item, Entity<Views>)> {
+        let found = self.find_view(kind, view)?;
+        let item = if order.focus {
+            self.check_free(cx)?;
+            let item = found.unwrap_or_else(|| self.builtin(kind));
+            self.open_tool(item.clone(), w, cx);
+            item
+        } else {
+            found.unwrap_or_else(|| self.add_behind(kind, w, cx))
+        };
+        let pane = self.docks.panes.get(&item);
+        let pane = pane.ok_or_else(|| failed("The view did not open."))?;
+        Ok((item, pane.view.clone()))
+    }
+
+    /// The keyboard can move. It must not leave a dialog or half a word.
+    pub(super) fn check_free(&self, cx: &Context<Self>) -> Result<()> {
+        let composing = self
+            .active_page()
+            .is_some_and(|(_, page)| page.read(cx).composing(cx));
+        ensure!(
+            self.panel.is_none()
+                && self.dialog.is_none()
+                && self.view_menu.is_none()
+                && self.drag.is_none(),
+            "Finish the open dialog or drag first."
+        );
+        ensure!(
+            !composing && !self.tool_composing(cx),
+            "Finish IME input first."
+        );
+        Ok(())
+    }
+
+    pub(super) fn place_of(&self, item: &Item) -> Place {
+        Place {
+            view: item.id(),
+            tab: self
+                .tool_id(item)
+                .and_then(|pane| self.tab_with(pane))
+                .map(|tab| tab + 1),
+            dock: self.docks.edge(item).map(|side| {
+                match side {
+                    Side::Left => "left",
+                    Side::Right => "right",
+                    Side::Bottom => "bottom",
+                }
+                .into()
+            }),
+            visible: self.tool_visible(item),
+        }
+    }
+
+    /// The limits of the caller for changes of files.
+    pub(super) fn guard(
+        &self,
+        order: &Order,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Result<Guard>>> {
+        let caller = self.caller(order, cx)?;
+        Ok(cx.background_spawn(async move { Guard::new(caller.await?.agent.is_some()) }))
+    }
+
+    /// Terminals of this window, for `follow`.
+    pub(super) fn follow_session(
+        &self,
+        session: Option<u64>,
+        cx: &Context<Self>,
+    ) -> Result<Follow> {
+        let session =
+            session.ok_or_else(|| Failure::usage("Choose the terminal with --session N."))?;
+        let mut pages = self.pages.iter().map(|(_, page)| page.read(cx));
+        pages
+            .find(|page| page.route.host().is_none() && page.view.id == session)
+            .map(|page| Follow::session(&page.view))
+            .ok_or_else(|| {
+                Failure::missing(format!(
+                    "No local terminal with session {session} in this window. See pane list."
+                ))
+                .into()
+            })
+    }
+
+    fn files_info(&self, item: &Item, cx: &Context<Self>) -> Result<FilesView> {
+        let pane = self.docks.panes.get(item);
+        let pane = pane.ok_or_else(|| Failure::missing("The Files view was closed."))?;
+        Ok(pane.view.read(cx).files_info(&self.place_of(item)))
+    }
+
+    /// Change a Files view and answer when its folders are read.
+    fn change_files(
+        &mut self,
+        view: Option<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Views, &mut Window, &mut Context<Views>) -> Result<()>,
+    ) -> Result<Answer> {
+        let (item, pane) = self.open_view(Kind::Files, view)?;
+        pane.update(cx, |v, cx| change(v, w, cx))?;
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            files_result(&tabs, &item, &pane, cx).await
+        });
+        Answer::later(task, cx)
+    }
+
+    /// As `change_files`, after looking up paths in the background.
+    fn change_paths(
+        &mut self,
+        view: Option<u64>,
+        paths: Vec<FilePath>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Views, &[PathBuf], &mut Context<Views>) -> Result<()> + 'static,
+    ) -> Result<Answer> {
+        let (item, pane) = self.open_view(Kind::Files, view)?;
+        let root = pane.read(cx).root().to_owned();
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            let folder = root.clone();
+            let paths = cx
+                .background_spawn(async move {
+                    let paths = paths.into_iter().map(local);
+                    paths
+                        .map(|path| control::in_view(&folder, &path))
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .await?;
+            // A folder that opened a moment ago can still be loading.
+            settle(&pane, |v, _| v.files_ready(), cx).await?;
+            pane.update(cx, |v, cx| {
+                ensure!(
+                    v.root() == root,
+                    failed("The view went to another folder. Try again.")
+                );
+                change(v, &paths, cx)
+            })?;
+            files_result(&tabs, &item, &pane, cx).await
+        });
+        Answer::later(task, cx)
+    }
+
+    /// Open a file in an Editor. Without --focus, a document that somebody
+    /// edits stays in front.
+    fn open_file(
+        &mut self,
+        file: OpenFile,
+        view: Option<u64>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(Item, Entity<Views>, gpui::FocusHandle)> {
+        let holder = || {
+            self.views_of(Kind::Editor).into_iter().find(|item| {
+                let pane = self.docks.panes.get(item);
+                pane.is_some_and(|pane| pane.view.read(cx).has_document(&file.path))
+            })
+        };
+        let view = view.or_else(|| holder().map(|item| item.id()));
+        if let Some((_, pane)) = self
+            .find_view(Kind::Editor, view)?
+            .and_then(|item| Some((item.clone(), self.docks.panes.get(&item)?)))
+        {
+            ensure!(
+                !pane.view.read(cx).editor_composing(cx),
+                "Finish IME input first."
+            );
+        }
+        let (item, pane) = self.reveal_view(Kind::Editor, view, order, w, cx)?;
+        let behind = !order.focus && self.focused_views(w, cx).as_ref() == Some(&pane);
+        let path = file.path.clone();
+        let jumps = file.location.is_some();
+        let focus = pane.update(cx, |v, cx| v.open_document(file, behind, cx))?;
+        if order.focus {
+            self.open_tool(item.clone(), w, cx);
+        }
+        if !behind && !jumps {
+            self.file_opened(&path, cx);
+        }
+        let id = item.id();
+        self.changed(
+            "file.opened",
+            || json!({"view": id, "path": path.to_string_lossy()}),
+        );
+        Ok((item, pane, focus))
+    }
+
+    /// Change files with a view that is free, or with one that nobody sees.
+    fn change_on_disk(
+        &mut self,
+        paths: Vec<FilePath>,
+        change: FileChange,
+        standard: bool,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let guard = self.guard(order, cx)?;
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            let guard = guard.await?;
+            let paths: Vec<PathBuf> = paths.into_iter().map(local).collect();
+            let planned = cx
+                .background_spawn(async move {
+                    let planned = control::plan(&paths, change, standard)?;
+                    planned.check(&guard)?;
+                    Ok::<_, Failure>(planned)
+                })
+                .await?;
+            let done = tabs.update_in(cx, |tabs, w, cx| {
+                let free = tabs.views_of(Kind::Files).into_iter().find_map(|item| {
+                    let pane = &tabs.docks.panes.get(&item)?.view;
+                    (!pane.read(cx).busy()).then(|| pane.clone())
+                });
+                let pane = free.unwrap_or_else(|| tabs.worker_view(w, cx));
+                pane.update(cx, |v, cx| {
+                    cx.notify();
+                    v.start_change(planned, cx)
+                })
+            })??;
+            let report = done.recv().await;
+            control::outcome(report.map_err(|_| {
+                Failure::new(
+                    gladterm_control::commands::Code::Unknown,
+                    "The window closed. Check the files.",
+                )
+            })?)
+        });
+        Answer::later(task, cx)
+    }
+
     pub(super) fn file_command(
         &mut self,
         request: InWindow,
@@ -14,6 +324,397 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        match request {}
+        match request {
+            InWindow::Open {
+                path,
+                line,
+                column,
+                keep,
+                view,
+            } => {
+                ensure!(
+                    column.is_none() || line.is_some(),
+                    Failure::usage("--column needs --line.")
+                );
+                ensure!(
+                    line != Some(0) && column != Some(0),
+                    Failure::usage("Lines and columns start at 1.")
+                );
+                let place = line.map(|line| (line, column.unwrap_or(1)));
+                let order = order.clone();
+                let task = cx.spawn_in(w, async move |tabs, cx| {
+                    let path = local(path);
+                    let (path, folder) = cx
+                        .background_spawn(async move {
+                            let path = control::existing(&path)?;
+                            let meta = path.metadata()?;
+                            if !meta.is_file() && !meta.is_dir() {
+                                let name = path.display();
+                                return Err(Failure::usage(format!(
+                                    "{name} is not a regular file."
+                                )));
+                            }
+                            Ok((path, meta.is_dir()))
+                        })
+                        .await?;
+                    if folder {
+                        ensure!(place.is_none(), Failure::usage("A folder has no lines."));
+                        let (item, _) =
+                            go_to_folder(&tabs, path.clone(), view, true, &order, cx).await?;
+                        return tabs.update(cx, |tabs, _| Opened {
+                            view: item.id(),
+                            kind: "files".into(),
+                            path: path.to_string_lossy().into(),
+                            current: true,
+                            visible: tabs.tool_visible(&item),
+                        });
+                    }
+                    open_and_wait(&tabs, path, place, keep, view, &order, cx).await
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Show { path, view } => {
+                let Some(path) = path else {
+                    let (item, pane) = self.reveal_view(Kind::Files, view, order, w, cx)?;
+                    let task = cx.spawn_in(w, async move |tabs, cx| {
+                        files_result(&tabs, &item, &pane, cx).await
+                    });
+                    return Answer::later(task, cx);
+                };
+                let order = order.clone();
+                let task = cx.spawn_in(w, async move |tabs, cx| {
+                    let path = local(path);
+                    let path = cx
+                        .background_spawn(async move { control::existing(&path) })
+                        .await?;
+                    let (item, pane) = tabs.update_in(cx, |tabs, w, cx| {
+                        if let Some(item) = tabs.find_view(Kind::Files, view)?
+                            && let Some(pane) = tabs.docks.panes.get(&item)
+                        {
+                            pane.view.read(cx).check_writing(w, cx)?;
+                        }
+                        let (item, pane) = tabs.reveal_view(Kind::Files, view, &order, w, cx)?;
+                        pane.update(cx, |v, cx| v.show_file(path, cx));
+                        anyhow::Ok((item, pane))
+                    })??;
+                    settle(&pane, |v, _| v.files_ready() && v.revealed(), cx).await?;
+                    let info = files_result(&tabs, &item, &pane, cx).await?;
+                    if let Some(notice) = info.notice {
+                        return Err(failed(notice));
+                    }
+                    Ok(info)
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Launch { path, containing } => {
+                let guard = self.guard(order, cx)?;
+                Answer::background(
+                    async move {
+                        let guard = guard.await?;
+                        let mut path = control::listed(&local(path))?;
+                        if containing {
+                            path.pop();
+                        }
+                        // Startup scripts and plugins are there.
+                        guard.check(&path)?;
+                        platform::files::open_default(&path)
+                            .map_err(|e| failed(format!("Check the default app and GIO. {e}")))?;
+                        Ok(Nothing)
+                    },
+                    cx,
+                )
+            }
+            InWindow::Views {} => {
+                let mut items = self.views_of(Kind::Files);
+                items.sort_by_key(Item::id);
+                let views = items.iter().map(|item| self.files_info(item, cx));
+                Answer::now(FilesViews {
+                    window: order.window,
+                    views: views.collect::<Result<_>>()?,
+                })
+            }
+            InWindow::Folder { path, go, view } => match (path, go) {
+                (Some(path), None) => {
+                    let order = Order {
+                        focus: false,
+                        ..order.clone()
+                    };
+                    let task = cx.spawn_in(w, async move |tabs, cx| {
+                        let path = local(path);
+                        let folder = cx
+                            .background_spawn(async move { control::existing_folder(&path) })
+                            .await?;
+                        let (item, pane) =
+                            go_to_folder(&tabs, folder, view, false, &order, cx).await?;
+                        files_result(&tabs, &item, &pane, cx).await
+                    });
+                    Answer::later(task, cx)
+                }
+                (None, Some(step)) => self.change_files(view, w, cx, |v, w, cx| {
+                    v.check_writing(w, cx)?;
+                    v.go(step, cx)
+                }),
+                _ => Err(Failure::usage("Use a folder or --go WHERE.").into()),
+            },
+            InWindow::Follow {
+                follow,
+                session,
+                view,
+            } => {
+                ensure!(
+                    session.is_none() || follow == FilesFollow::Session,
+                    Failure::usage("--session needs WHAT session.")
+                );
+                let follow = match follow {
+                    FilesFollow::Fixed => Follow::Fixed,
+                    FilesFollow::Active => Follow::Active,
+                    FilesFollow::Session => self.follow_session(session, cx)?,
+                };
+                self.change_files(view, w, cx, |v, w, cx| {
+                    v.check_writing(w, cx)?;
+                    v.follow_source(follow, cx);
+                    Ok(())
+                })
+            }
+            InWindow::Set {
+                mode,
+                sort,
+                order: direction,
+                folders_first,
+                hidden,
+                icon_size,
+                columns,
+                filter,
+                editor,
+                view,
+            } => {
+                let look = LookChange::new(
+                    mode,
+                    sort.as_deref(),
+                    direction,
+                    folders_first.map(|value| value.on()),
+                    hidden.map(|value| value.on()),
+                    icon_size,
+                    columns.as_deref(),
+                )?;
+                let editor = match editor.as_deref() {
+                    None => None,
+                    Some("recent") => Some(None),
+                    Some(id) => {
+                        let id = id.parse().ok();
+                        let known = instances::target(id, cx).map(|(id, _)| id);
+                        ensure!(
+                            id.is_some() && id == known,
+                            Failure::missing("No such Editor view. See editor list.")
+                        );
+                        Some(id)
+                    }
+                };
+                self.change_files(view, w, cx, |v, w, cx| {
+                    if filter.is_some() {
+                        v.check_writing(w, cx)?;
+                    }
+                    v.set_look(look, cx);
+                    if let Some(filter) = filter {
+                        v.filter_names(&filter, w, cx);
+                    }
+                    if let Some(editor) = editor {
+                        v.editor_target = editor;
+                    }
+                    Ok(())
+                })
+            }
+            InWindow::Columns {} => Answer::now(Columns {
+                columns: control::columns(),
+            }),
+            InWindow::Entries { from, limit, view } => {
+                let limit = limit.unwrap_or(200);
+                ensure!(
+                    (1..=MOST).contains(&limit),
+                    Failure::usage(format!("Use --limit from 1 to {MOST}."))
+                );
+                let (item, pane) = self.open_view(Kind::Files, view)?;
+                let task = cx.spawn_in(w, async move |_, cx| {
+                    settle(&pane, |v, _| v.files_ready(), cx).await?;
+                    pane.read_with(cx, |v, _| {
+                        let info = v.entries_info(item.id(), from.unwrap_or(0), limit);
+                        ensure!(
+                            info.total > 0 || v.is_visible(),
+                            failed("This view is hidden. It lists files when it is shown. Use file show --focus.")
+                        );
+                        Ok(info)
+                    })
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Expand { path, view } => {
+                self.change_paths(view, vec![path], w, cx, |v, paths, cx| {
+                    v.expand_folder(&paths[0], cx)
+                })
+            }
+            InWindow::Collapse { path, view } => {
+                self.change_paths(view, path.into_iter().collect(), w, cx, |v, paths, cx| {
+                    v.collapse_folder(paths.first().map(PathBuf::as_path), cx);
+                    Ok(())
+                })
+            }
+            InWindow::Select { all, view, paths } => {
+                ensure!(
+                    !all || paths.is_empty(),
+                    Failure::usage("Use paths or --all.")
+                );
+                self.change_paths(view, paths, w, cx, move |v, paths, cx| {
+                    if all {
+                        v.select_all(cx);
+                        return Ok(());
+                    }
+                    v.select_paths(paths, cx)
+                })
+            }
+            InWindow::Refresh { view } => self.change_files(view, w, cx, |v, _, cx| {
+                v.refresh_view(cx);
+                Ok(())
+            }),
+            InWindow::Properties { path, total } => {
+                let path = local(path);
+                let cancel = platform::process::CancelOnDrop::default();
+                let flag = cancel.flag();
+                let job = cx.background_spawn(async move {
+                    platform::process::cancelable(flag, || control::describe(&path, total))
+                });
+                let task = cx.spawn(async move |_, _| {
+                    // The end of the caller also stops adding up.
+                    let _cancel = cancel;
+                    Ok(job.await?)
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Rename {
+                standard_folders,
+                path,
+                name,
+            } => {
+                let change = FileChange::Rename(name);
+                self.change_on_disk(vec![path], change, standard_folders, order, w, cx)
+            }
+            InWindow::Move {
+                standard_folders,
+                to,
+                paths,
+            } => {
+                let change = FileChange::Move(local(to));
+                self.change_on_disk(paths, change, standard_folders, order, w, cx)
+            }
+            InWindow::Copy { to, paths } => {
+                self.change_on_disk(paths, FileChange::Copy(local(to)), false, order, w, cx)
+            }
+            InWindow::Duplicate { paths } => {
+                self.change_on_disk(paths, FileChange::Duplicate, false, order, w, cx)
+            }
+            InWindow::Trash {
+                standard_folders,
+                paths,
+            } => self.change_on_disk(paths, FileChange::Trash, standard_folders, order, w, cx),
+        }
     }
+}
+
+async fn files_result(
+    tabs: &WeakEntity<Tabs>,
+    item: &Item,
+    pane: &Entity<Views>,
+    cx: &mut AsyncWindowContext,
+) -> Result<FilesView> {
+    settle(pane, |v, _| v.files_ready(), cx).await?;
+    tabs.update(cx, |tabs, cx| tabs.files_info(item, cx))?
+}
+
+/// Change the folder of a view and wait until it is there.
+async fn go_to_folder(
+    tabs: &WeakEntity<Tabs>,
+    folder: PathBuf,
+    view: Option<u64>,
+    add: bool,
+    order: &Order,
+    cx: &mut AsyncWindowContext,
+) -> Result<(Item, Entity<Views>)> {
+    let target = folder.clone();
+    let (item, pane) = tabs.update_in(cx, |tabs, w, cx| {
+        if let Some(item) = tabs.find_view(Kind::Files, view)?
+            && let Some(pane) = tabs.docks.panes.get(&item)
+        {
+            pane.view.read(cx).check_writing(w, cx)?;
+        }
+        let (item, pane) = if add {
+            tabs.reveal_view(Kind::Files, view, order, w, cx)?
+        } else {
+            tabs.open_view(Kind::Files, view)?
+        };
+        pane.update(cx, |v, cx| v.navigate(target, cx));
+        anyhow::Ok((item, pane))
+    })??;
+    settle(&pane, |v, _| v.arrived(), cx).await?;
+    pane.read_with(cx, |v, _| {
+        ensure!(
+            v.root() == folder,
+            failed(
+                v.notice
+                    .clone()
+                    .unwrap_or_else(|| { "The view did not go to this folder. Try again.".into() })
+            )
+        );
+        Ok(())
+    })?;
+    Ok((item, pane))
+}
+
+async fn open_and_wait(
+    tabs: &WeakEntity<Tabs>,
+    path: PathBuf,
+    place: Option<(usize, usize)>,
+    keep: bool,
+    view: Option<u64>,
+    order: &Order,
+    cx: &mut AsyncWindowContext,
+) -> Result<Opened> {
+    let (item, pane, focus) = tabs.update_in(cx, |tabs, w, cx| {
+        let project = tabs.project_root(cx);
+        let root = if path.starts_with(&project) {
+            project
+        } else {
+            path.parent().unwrap_or(&path).to_owned()
+        };
+        let file = OpenFile {
+            root,
+            path: path.clone(),
+            pinned: keep,
+            location: place.map(|(line, column)| (line, column - 1)),
+        };
+        tabs.open_file(file, view, order, w, cx)
+    })??;
+    settle(&pane, |v, _| v.document_ready(&focus), cx).await?;
+    tabs.update_in(cx, |tabs, w, cx| {
+        let place_of = tabs.place_of(&item);
+        pane.update(cx, |v, cx| {
+            if let Some((line, column)) = place
+                && column > 1
+            {
+                // The status bar counts characters. Links count bytes.
+                v.refine_column(&focus, line, column, w, cx);
+            }
+            let info = v
+                .document_info(&focus, &place_of, cx)
+                .ok_or_else(|| Failure::missing("The document was closed."))?;
+            if info.shows == "message" {
+                return Err(failed(info.error.unwrap_or_default()));
+            }
+            Ok(Opened {
+                view: item.id(),
+                kind: "editor".into(),
+                path: path.to_string_lossy().into(),
+                current: info.current,
+                visible: info.visible,
+            })
+        })
+    })?
 }

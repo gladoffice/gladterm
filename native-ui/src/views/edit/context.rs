@@ -7,7 +7,7 @@ use crate::{
     views::Related,
 };
 use gpui::{
-    Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
+    App, Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
 };
 
 const COPY_LOCATION: &str = "Ctrl+Shift+C";
@@ -24,6 +24,21 @@ pub(super) enum Command {
     Related,
     Save,
     Wrap,
+}
+
+/// Wrap long lines in all Editors.
+pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
+    let mut prefs = cx.global::<Preferences>().clone();
+    prefs.editor_wrap = wrap;
+    // Another window may have saved different settings since startup.
+    Preferences::load()
+        .and_then(|mut disk| {
+            disk.editor_wrap = wrap;
+            disk.save()
+        })
+        .map_err(|e| msg("Check write access to gladterm/settings.json. {}", &[&e]))?;
+    cx.set_global(prefs);
+    Ok(())
 }
 
 impl Edit {
@@ -217,21 +232,9 @@ impl Views {
             }
             Some(Command::Save) => self.save(w, cx),
             Some(Command::Wrap) => {
-                let mut prefs = cx.global::<Preferences>().clone();
-                prefs.editor_wrap = !prefs.editor_wrap;
-                // Another window may have saved different settings since startup.
-                let saved = Preferences::load().and_then(|mut disk| {
-                    disk.editor_wrap = prefs.editor_wrap;
-                    disk.save()
-                });
-                match saved {
-                    Ok(()) => cx.set_global(prefs),
-                    Err(e) => {
-                        edit.error = Some(msg(
-                            "Check write access to gladterm/settings.json. {}",
-                            &[&e],
-                        ));
-                    }
+                let wrap = !cx.global::<Preferences>().editor_wrap;
+                if let Err(e) = set_wrap(wrap, cx) {
+                    edit.error = Some(e);
                 }
             }
             None => {}

@@ -80,6 +80,8 @@ impl Views {
                         title.push(' ');
                         title.push_str(subject);
                     }
+                } else if let git::Mode::Compare(from, to) = &self.git {
+                    title.push_str(&format!("{}..{}", &from[..8], &to[..8]));
                 } else {
                     title.push_str(tr("Worktree"));
                 }

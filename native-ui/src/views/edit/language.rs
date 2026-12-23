@@ -27,6 +27,21 @@ fn label(name: Option<&'static str>) -> &'static str {
     }
 }
 
+/// `auto`, `text` or the name of a language, ignoring case.
+pub(super) fn named(input: &str) -> Option<Option<&'static str>> {
+    if input.eq_ignore_ascii_case("auto") {
+        return Some(None);
+    }
+    if input.eq_ignore_ascii_case("text") {
+        return Some(Some(syntax::PLAIN));
+    }
+    let named = |name: &&'static str| {
+        name.eq_ignore_ascii_case(input) || label(Some(name)).eq_ignore_ascii_case(input)
+    };
+    let mut names = syntax::languages().iter().copied();
+    names.find(named).map(Some)
+}
+
 fn choices(input: &str) -> Vec<Option<&'static str>> {
     let query = input.trim().to_ascii_lowercase();
     let mut result: Vec<_> = [None, Some(syntax::PLAIN)]

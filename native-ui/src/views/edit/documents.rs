@@ -1,5 +1,6 @@
 //! Keep the current document in Views for the existing editor and preview
 //! renderers. Only the inactive tabs park their GPUI buffers here.
+mod control;
 use super::{
     Buffer, Edit, Kind, Load, Page, Views,
     data::{self, Reread},
@@ -12,6 +13,7 @@ use crate::{
     theme::UiColors,
     views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
 };
+pub(crate) use control::{Matches, Query};
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
     collections::HashMap,
@@ -41,6 +43,8 @@ struct Parked {
     focus: FocusHandle,
     viewport: image::Viewport,
     show_preview: bool,
+    /// Where the cursor goes when this document loads.
+    location: Option<(usize, usize)>,
 }
 
 impl Parked {
@@ -311,6 +315,15 @@ impl Views {
         }
     }
 
+    /// The folder and path of the document with this focus.
+    pub(super) fn location_of(&self, focus: &FocusHandle) -> Option<(PathBuf, PathBuf)> {
+        if self.editor_focus == *focus {
+            return Some((self.documents.root.clone(), self.file.clone()?));
+        }
+        let parked = self.documents.others.iter().find(|p| p.focus == *focus)?;
+        Some((parked.root.clone(), parked.path.clone()?))
+    }
+
     pub(super) fn invalidate_parked(&mut self, focus: &FocusHandle) {
         if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
             tab.page = None;
@@ -347,6 +360,7 @@ impl Views {
                 focus: std::mem::replace(&mut self.editor_focus, cx.focus_handle()),
                 viewport: std::mem::take(&mut self.viewport),
                 show_preview: std::mem::take(&mut self.show_preview),
+                location: None,
             },
         );
     }
@@ -359,6 +373,7 @@ impl Views {
         self.editor_focus = tab.focus;
         self.show_preview = tab.show_preview;
         self.viewport = tab.viewport;
+        self.documents.location = tab.location;
         if let Some(page) = tab.page {
             self.page = Some(Load::Ready(page));
         }
@@ -443,6 +458,17 @@ impl Views {
         }
     }
 
+    /// Open the last closed document again.
+    fn reopen_document(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((root, path)) = self.documents.closed.pop() else {
+            return false;
+        };
+        self.keep_document(cx);
+        self.preview_document(root, path, None, cx);
+        self.keep_document(cx);
+        true
+    }
+
     pub(in crate::views) fn document_shortcut(
         &mut self,
         reopen: bool,
@@ -450,10 +476,7 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         if reopen {
-            if let Some((root, path)) = self.documents.closed.pop() {
-                self.keep_document(cx);
-                self.preview_document(root, path, None, cx);
-                self.keep_document(cx);
+            if self.reopen_document(cx) {
                 w.focus(&self.editor_focus, cx);
             }
         } else {
@@ -485,15 +508,7 @@ impl Views {
             .iter()
             .position(|p| p.path.as_deref() == path && !p.protected(cx))
         {
-            let removed = self.documents.others.remove(i);
-            if let Some(path) = removed.path {
-                self.remember_closed(removed.root, path);
-            }
-            self.documents.active -= usize::from(i < self.documents.active);
-            if self.documents.preview.as_deref() == path {
-                self.documents.preview = None;
-            }
-            cx.notify();
+            self.close_parked(i, cx);
         } else {
             self.select_document(path, cx);
             if self.current_protected(cx) && self.last_document_view() {
@@ -503,6 +518,18 @@ impl Views {
             self.close_document(cx);
         }
         w.focus(&self.editor_focus().unwrap(), cx);
+    }
+
+    fn close_parked(&mut self, i: usize, cx: &mut Context<Self>) {
+        let removed = self.documents.others.remove(i);
+        if self.documents.preview == removed.path {
+            self.documents.preview = None;
+        }
+        if let Some(path) = removed.path {
+            self.remember_closed(removed.root, path);
+        }
+        self.documents.active -= usize::from(i < self.documents.active);
+        cx.notify();
     }
 
     pub(crate) fn close_document(&mut self, cx: &mut Context<Self>) {

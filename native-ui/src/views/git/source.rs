@@ -1,10 +1,13 @@
 //! Single-file staging and index-only commits alongside the existing patch viewer.
+mod control;
 mod tools;
 use super::*;
 use crate::{
     chat_view::Draft,
     tabs::dialog::{Dialog, Outcome, Prompt},
 };
+pub(crate) use control::GitTarget;
+pub(in crate::views) use control::repository;
 use data::git::source::{Action, Branch, Group, Hunks, Repo};
 use gpui::{App, Window};
 pub(super) use tools::Attribution;

@@ -1,6 +1,7 @@
 //! Hover is a preview. Neither opening it nor choosing a target changes focus.
 pub(super) mod acp;
 mod icons;
+pub(super) mod terminal;
 use super::{
     Action, Tabs,
     docks::{EDGES, Item, Side},
@@ -9,13 +10,14 @@ use super::{
 };
 use crate::views::Kind;
 use crate::{
+    Handoff,
     chat::Harness,
     context_menu,
     i18n::{msg, tr},
     theme::Theme,
 };
 use gladterm_control::Action as Cmd;
-use gpui::{Context, Pixels, Task, Window, div, prelude::*, px, rgb};
+use gpui::{Context, MouseButton, MouseDownEvent, Pixels, Task, Window, div, prelude::*, px, rgb};
 use std::{io, path::Path, time::Duration};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,11 +54,33 @@ pub(super) struct Launcher {
     transition: Option<Task<()>>,
 }
 
-/// The command and the event reader that open a program in Chat.
-pub(super) fn chat_command(
+fn find(program: &str, title: &str) -> io::Result<String> {
+    gladterm_control::AgentPath::detect()
+        .find(program)
+        .and_then(|path| path.into_os_string().into_string().ok())
+        .ok_or_else(|| {
+            io::Error::other(msg(
+                "Install {} and add its directory to PATH, then reopen GladTerm.",
+                &[&title],
+            ))
+        })
+}
+
+/// The command that starts an entry, and the event reader of one with Chat.
+pub(super) fn command(
     plugin: &str,
     launchers: Option<&Path>,
-) -> io::Result<(Vec<String>, String)> {
+) -> io::Result<(Vec<String>, Option<String>)> {
+    if let Some((program, title)) = terminal::resolve(plugin) {
+        let program = find(program, title)?;
+        // The service can have another PATH than this window. An npm program
+        // needs the Node.js installation beside it, which the helper adds.
+        let helper = launchers
+            .and_then(|bin| bin.join("gladterm").into_os_string().into_string().ok())
+            .ok_or_else(|| io::Error::other("Requires a local launcher"))?;
+        let argv = vec![helper, "--internal-agent".into(), program];
+        return Ok((argv, None));
+    }
     let builtin = Harness::lookup(plugin);
     let acp = crate::worker::profile::acp_name(plugin).and_then(acp::resolve);
     let name = if acp.is_some() {
@@ -89,20 +113,11 @@ pub(super) fn chat_command(
             .and_then(|n| n.to_str())
             .ok_or_else(|| io::Error::other("Choose an installed Chat adapter."))?;
         argv.push(plugin.into());
-        return Ok((argv, file.to_owned()));
+        return Ok((argv, Some(file.to_owned())));
     };
-    let program = gladterm_control::AgentPath::detect()
-        .find(&program)
-        .and_then(|path| path.into_os_string().into_string().ok())
-        .ok_or_else(|| {
-            io::Error::other(msg(
-                "Install {} and add its directory to PATH, then reopen GladTerm.",
-                &[&title],
-            ))
-        })?;
-    argv.push(program);
+    argv.push(find(&program, &title)?);
     argv.extend(args);
-    Ok((argv, events))
+    Ok((argv, Some(events)))
 }
 
 impl Item {
@@ -268,44 +283,47 @@ impl Tabs {
         let row = || div().flex().items_center().justify_center().w_full();
         let installed = &self.launcher.installed;
         let mut programs = row().gap(px(8.));
-        for cmd in std::iter::once(Cmd::NewTab).chain(installed.programs.iter().copied()) {
-            if self.command_unavailable(cmd, cx).is_some() {
-                continue;
-            }
-            let label = tr(if cmd == Cmd::NewTab {
-                "Terminal"
-            } else {
-                cmd.spec().title
-            });
+        if self.command_unavailable(Cmd::NewTab, cx).is_none() {
+            let label = tr("Terminal");
             programs = programs.child(
-                tile(cmd.id().into())
+                tile(Cmd::NewTab.id().into())
                     .aria_label(label)
                     .tooltip(tip(label))
-                    .child(icons::program(cmd, ui.text))
+                    .child(icons::terminal(ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.choose_action(
-                            launch(super::Placement::reader(cmd).map(str::to_owned)),
-                            w,
-                            cx,
-                        );
+                        tabs.choose_action(launch(None), w, cx);
                     })),
             );
         }
-        let agent_tile = |agent: &crate::agents::Agent| {
-            let binding = format!("acp:{}", agent.id);
-            tile(binding.clone().into())
-                .aria_label(format!("{} · ACP", agent.name))
+        let agent_tile = |agent: &terminal::Tile| {
+            let choices = agent.choices();
+            let reader = choices[0].1.clone();
+            tile(reader.clone().into())
+                .aria_label(agent.label())
                 .tooltip(tip(agent.hint()))
                 .child(
-                    crate::icons::agent_mark(&agent.id, 22.)
+                    crate::icons::agent_mark(agent.id(), 22.)
                         .unwrap_or_else(|| crate::icon!("bot", 22.)),
                 )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |tabs, e: &MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        let mut menu = context_menu::Actions::new(e.position, vec![]);
+                        for (label, reader) in &choices {
+                            let action = launch(Some(reader.clone()));
+                            menu.push(tr(label), "", Some(Handoff::Tab(action)));
+                        }
+                        tabs.show_menu(menu, w, cx);
+                    }),
+                )
                 .on_click(cx.listener(move |tabs, _, w, cx| {
-                    tabs.choose_action(launch(Some(binding.clone())), w, cx);
+                    tabs.choose_action(launch(Some(reader.clone())), w, cx);
                 }))
         };
-        let acp_available = self.command_unavailable(Cmd::OpenCode, cx).is_none();
-        if acp_available {
+        let local = self.command_unavailable(Cmd::OpenCode, cx).is_none();
+        if local {
             programs = programs.children(installed.featured.iter().map(agent_tile));
         }
         let mut extras = div()
@@ -427,7 +445,7 @@ impl Tabs {
         } else {
             popup
                 .child(programs)
-                .when(!installed.agents.is_empty() && acp_available, |s| {
+                .when(!installed.agents.is_empty() && local, |s| {
                     s.child(crate::scrollbar::Panel(extras))
                 })
                 .children(

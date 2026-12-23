@@ -845,6 +845,8 @@
   "Open containing folder": "Übergeordneten Ordner öffnen",
   "Open folder": "Ordner öffnen",
   "Open in Editor": "Im Editor öffnen",
+  "Open in Terminal": "Im Terminal öffnen",
+  "Open in Chat (ACP)": "Im Chat öffnen (ACP)",
   "Open multiple tabs?": "Mehrere Tabs öffnen?",
   "Open tabs": "Tabs öffnen",
   "Open the Tools menu with screenshots and a color picker.": "Das Menü „Werkzeuge“ mit Bildschirmfotos und Farbwähler öffnen.",

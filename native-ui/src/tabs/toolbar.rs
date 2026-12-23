@@ -924,7 +924,12 @@ impl Tabs {
         self.show_menu(menu, w, cx);
     }
 
-    fn show_menu(&mut self, mut actions: Actions<Handoff>, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_menu(
+        &mut self,
+        mut actions: Actions<Handoff>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         actions.width = crate::theme::ui_width(cx, 318.).into();
         self.show_content(Content::Actions(actions), w, cx);
     }

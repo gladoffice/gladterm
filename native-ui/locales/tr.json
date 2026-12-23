@@ -845,6 +845,8 @@
   "Open containing folder": "Öğenin bulunduğu klasörü aç",
   "Open folder": "Klasörü aç",
   "Open in Editor": "Düzenleyicide aç",
+  "Open in Terminal": "Terminalde aç",
+  "Open in Chat (ACP)": "Sohbette aç (ACP)",
   "Open multiple tabs?": "Birden çok sekme açılsın mı?",
   "Open tabs": "Açık sekmeler",
   "Open the Tools menu with screenshots and a color picker.": "Ekran görüntüleri ve renk seçicinin bulunduğu Araçlar menüsünü açın.",

@@ -845,6 +845,8 @@
   "Open containing folder": "فتح المجلد الذي يحتوي على العنصر",
   "Open folder": "فتح المجلد",
   "Open in Editor": "فتح في المحرر",
+  "Open in Terminal": "فتح في الطرفية",
+  "Open in Chat (ACP)": "فتح في الدردشة (ACP)",
   "Open multiple tabs?": "فتح عدة علامات تبويب؟",
   "Open tabs": "علامات التبويب المفتوحة",
   "Open the Tools menu with screenshots and a color picker.": "افتح قائمة الأدوات التي تضم لقطات الشاشة وأداة التقاط الألوان.",

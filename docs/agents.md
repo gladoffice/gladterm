@@ -24,7 +24,19 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code** and **Codex** for native sessions, then **Google Antigravity** (`agy`) and **OpenCode** for ACP. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
+
+Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`.
+
+| Installed | Click | Right-click |
+|---|---|---|
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | **Open in Terminal** |
+| An [ACP command](acp-agents.md) of one of them as well | The same | **Open in Terminal** or **Open in Chat (ACP)** |
+| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | **Open in Chat (ACP)** |
+
+The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. When it exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
+
+Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
@@ -72,7 +84,7 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 - Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
 - The optional Ghostty engine has no screen rules.
 
-**Agents with a name only.** Other agents of the New menu get their name and logo in Sessions when you start their terminal program. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
+**Agents with a name only.** Other agents of the New menu open in Chat over ACP. They get their name and logo in Sessions when you start their terminal program yourself. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
 
 - By program name: Auggie (`auggie`), Autohand Code (`autohand`), CodeBuddy Code (`codebuddy`), crow-cli (`crow-cli`, `crow-agent`), DeepAgents (`deepagents-code`), DimCode (`dimcode`), fast-agent (`fast-agent`), Freehand (`freehand`), GitLab Duo (`duo-linux-x64`), Junie (`junie`), Kimchi (`kimchi`), Minion Code (`minion-code`), Poolside (`pool-linux-amd64`), siGit Code (`sigit`), Stakpak (`stakpak`) and VT Code (`vtcode`).
 - Only when the installation path proves it, because other programs share the name: Bob (`bob`), Dirac (`dirac`), DeepSeek Harness (`dsh`), GitLab Duo (`duo`), Nova (`nova`), MiniMax Code and Minion Code (`mcode`), Mistral Vibe (`vibe`), short names such as `ah`, `cbc`, `dcode` and `dim`, Cortex Code (`cortex`) from its own installer and goose (`goose`) from Homebrew.
@@ -185,7 +197,7 @@ An agent can switch to another conversation in its own list, so its command line
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 

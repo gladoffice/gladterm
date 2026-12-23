@@ -845,6 +845,8 @@
   "Open containing folder": "Öppna mappen som innehåller objektet",
   "Open folder": "Öppna mapp",
   "Open in Editor": "Öppna i redigeraren",
+  "Open in Terminal": "Öppna i terminalen",
+  "Open in Chat (ACP)": "Öppna i chatten (ACP)",
   "Open multiple tabs?": "Öppna flera flikar?",
   "Open tabs": "Öppna flikar",
   "Open the Tools menu with screenshots and a color picker.": "Öppna menyn Verktyg med skärmbilder och en färgväljare.",

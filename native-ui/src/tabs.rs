@@ -110,7 +110,7 @@ struct Start {
     parent: Option<u64>,
     /// Attach this session instead of starting a program.
     resume: Option<(u64, Access)>,
-    /// A launcher entry such as `claude` or `acp:opencode`.
+    /// A launcher entry such as `claude`, `acp:opencode` or `tui:opencode`.
     reader: Option<String>,
     /// Without it and without a reader, the user's shell. A reader passes it on
     /// to its program.
@@ -841,9 +841,9 @@ impl Tabs {
                     let (argv, events) = match &reader {
                         Some(plugin) => {
                             let (mut argv, events) =
-                                launcher::chat_command(plugin, launchers.as_deref())?;
+                                launcher::command(plugin, launchers.as_deref())?;
                             argv.append(&mut args);
-                            (argv, Some(events))
+                            (argv, events)
                         }
                         None => {
                             if args.is_empty()

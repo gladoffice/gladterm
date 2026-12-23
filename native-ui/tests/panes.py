@@ -210,6 +210,10 @@ class Panes(unittest.TestCase):
             drag(913, 26, 370, 340)
             x("windowfocus", wid)
             title(wid, "Session 2")
+            # The title changes before the tabs above the stack are painted.
+            wait(
+                "painted stack", lambda: count((17, 17, 17), (400, 56, 600, 82)) > 5000
+            )
             click(60, 68)
             title(wid, "Session 1")
             drag(205, 68, 1090, 340)

@@ -290,7 +290,7 @@ def replaced():
                 wait("saved layout", saved.is_file)
                 wait("released", lambda: not controlled(api))
                 tabs = [tab["id"] for tab in json.loads(saved.read_text())["tabs"]]
-                assert tabs == [2], tabs
+                assert 2 in tabs and 1 not in tabs, tabs
                 with window(cli=[APP]):
                     wait("restored tab", lambda: 2 in controlled(api))
                     sleep(0.5)

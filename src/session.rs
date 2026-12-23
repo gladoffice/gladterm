@@ -15,12 +15,16 @@ use rustix_openpty::{
 };
 use std::{
     cell::{Cell, RefCell},
+    ffi::OsStr,
     fs::File,
     io::{self, Write},
     mem::MaybeUninit,
     os::{
         fd::BorrowedFd,
-        unix::fs::{OpenOptionsExt, PermissionsExt},
+        unix::{
+            ffi::OsStrExt,
+            fs::{OpenOptionsExt, PermissionsExt},
+        },
     },
     path::{Path, PathBuf},
     rc::{Rc, Weak},
@@ -31,13 +35,21 @@ use tokio::{
     process::Child,
     sync::Notify,
     task,
-    time::{sleep_until, timeout},
+    time::{sleep_until, timeout, timeout_at},
 };
 
+/// The desktop gives up after four seconds. Answer a whole request before that.
+pub fn soon() -> Instant {
+    Instant::now() + Duration::from_secs(3)
+}
+
 /// Run what can wait for a dead network folder away from the thread that serves
-/// every PTY. The desktop gives up after four seconds, so answer before that.
-pub async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
-    match timeout(Duration::from_secs(3), task::spawn_blocking(work)).await {
+/// every PTY.
+pub async fn aside<T: Send + 'static>(
+    deadline: Instant,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    match timeout_at(deadline.into(), task::spawn_blocking(work)).await {
         Ok(result) => Ok(result?),
         Err(_) => Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -54,7 +66,27 @@ fn terminal(size: Size) -> io::Result<(AsyncFd<File>, File)> {
     Ok((master, user.into()))
 }
 
-async fn open(
+/// Touch what a new process enters and runs, so that starting it cannot wait
+/// for a dead mount. Starting itself reports a missing folder or program.
+pub fn touch(program: &OsStr, cwd: Option<&Path>) {
+    if let Some(dir) = cwd {
+        let _ = dir.metadata();
+    }
+    let open = |path: PathBuf| {
+        let found = path.is_file();
+        if found {
+            let _ = File::open(path);
+        }
+        found
+    };
+    if program.as_bytes().contains(&b'/') {
+        open(cwd.unwrap_or(Path::new("")).join(program));
+    } else if let Some(folders) = std::env::var_os("PATH") {
+        std::env::split_paths(&folders).any(|dir| open(dir.join(program)));
+    }
+}
+
+fn open(
     size: Size,
     argv: &[String],
     cwd: Option<&Path>,
@@ -99,10 +131,7 @@ async fn open(
             Ok(())
         });
     }
-    // Starting waits until the child entered its folder and ran the program.
-    // After a timeout nobody takes the child, which ends it.
-    let (child, cmd) = aside(move || (cmd.spawn(), cmd)).await?;
-    let child = child.map_err(|e| {
+    let child = cmd.spawn().map_err(|e| {
         let program = cmd.as_std().get_program();
         io::Error::new(
             e.kind(),
@@ -242,7 +271,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub async fn start(
+    pub fn start(
         size: Size,
         argv: Vec<String>,
         cwd: Option<PathBuf>,
@@ -268,8 +297,7 @@ impl Session {
             events.as_ref(),
             launch,
             token.as_deref(),
-        )
-        .await?;
+        )?;
         let pty = Rc::new(pty);
         if let (Some(programs), Some(token)) = (screen.programs(), token) {
             programs.open(token, child.id().unwrap());
@@ -626,7 +654,7 @@ impl Session {
         self.screen.borrow_mut().forget_title();
     }
 
-    pub async fn inherited_directory(&self) -> io::Result<Option<PathBuf>> {
+    pub async fn inherited_directory(&self, deadline: Instant) -> io::Result<Option<PathBuf>> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
         let live = if self.exit.borrow().is_none() {
@@ -635,7 +663,7 @@ impl Session {
             None
         };
         let mut folders = [live, self.cwd.clone()].into_iter().flatten();
-        aside(move || folders.find(|dir| dir.is_dir())).await
+        aside(deadline, move || folders.find(|dir| dir.is_dir())).await
     }
     pub fn controlled(&self) -> bool {
         self.controller.borrow().strong_count() != 0

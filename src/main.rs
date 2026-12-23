@@ -25,7 +25,7 @@ mod terminal;
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
-use session::Session;
+use session::{Session, aside, soon, touch};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -33,7 +33,7 @@ use std::{
     os::unix::fs::MetadataExt,
     path::PathBuf,
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
@@ -196,8 +196,6 @@ struct Server {
     next: Cell<u64>,
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
-    /// Shared by every session that starts now and has no entry yet.
-    starting: Rc<()>,
     questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
@@ -275,10 +273,8 @@ impl Server {
         workspace: Option<String>,
         size: Size,
         events: Option<String>,
+        deadline: Instant,
     ) -> io::Result<(u64, u32)> {
-        if self.stopping.get() {
-            return Err(io::Error::other("GladTerm is stopping. Try opening again."));
-        }
         if workspace.as_ref().is_some_and(|s| !valid_label(s)) {
             return Err(io::Error::other(
                 "Use a workspace name of 1–128 bytes without control characters.",
@@ -287,11 +283,16 @@ impl Server {
         if argv.is_empty() {
             argv = startup::default_shell();
         }
-        // Another client can start a session while this one waits.
-        let _starting = self.starting.clone();
-        let id = self.next.get() + 1;
-        self.next.set(id);
         let agent = self.questions.starter(&argv);
+        let program = startup::command(&argv)?.as_std().get_program().to_owned();
+        let folder = cwd.clone();
+        aside(deadline, move || touch(&program, folder.as_deref())).await?;
+        // Nothing may wait from here on. The program can ask about its session
+        // at once, and a service that stops takes no new one.
+        if self.stopping.get() {
+            return Err(io::Error::other("GladTerm is stopping. Try opening again."));
+        }
+        let id = self.next.get() + 1;
         let s = Session::start(
             size,
             argv,
@@ -300,8 +301,8 @@ impl Server {
             self.engine,
             events.map(|reader| (self.socket.parent().unwrap(), reader)),
             (&self.socket, &format!("{}:{id}", self.instance)),
-        )
-        .await?;
+        )?;
+        self.next.set(id);
         let pid = s.pid;
         let _ = s.changes.set((id, self.changes.clone()));
         s.report("session.opened", || json!({"directory":s.cwd}));
@@ -365,12 +366,13 @@ impl Server {
             }
             Request::StopIdle => {
                 writer()?;
-                if !self.sessions.borrow().is_empty() || Rc::strong_count(&self.starting) > 1 {
+                if !self.sessions.borrow().is_empty() {
                     return Err(io::Error::other(
                         "Sessions remain. Check gladterm list and use gladterm close ID only for sessions you no longer need.",
                     ));
                 }
-                // Close admission before yielding to send the shutdown reply.
+                // A spawn is synchronous up to insertion into sessions. Close
+                // admission before yielding to send the shutdown reply.
                 self.stopping.set(true);
             }
             Request::Watch { id } => {
@@ -421,12 +423,13 @@ impl Server {
             } => {
                 writer()?;
                 self.check_instance(instance)?;
+                let deadline = soon();
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
                         let parent = self.session(id)?;
                         (
-                            parent.inherited_directory().await?,
+                            parent.inherited_directory(deadline).await?,
                             workspace.or_else(|| parent.workspace.clone()),
                         )
                     }
@@ -434,13 +437,14 @@ impl Server {
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
                 let (id, pid) = self
-                    .spawn(argv, cwd, workspace, Size(cols, rows), events)
+                    .spawn(argv, cwd, workspace, Size(cols, rows), events, deadline)
                     .await?;
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
                     .into_bytes());
             }
             Request::Overview { id: only } => {
+                self.recognize(only).await;
                 let jobs = self
                     .sessions
                     .borrow()
@@ -455,6 +459,7 @@ impl Server {
                 })?);
             }
             Request::Explain { id, screen, log } => {
+                self.recognize(Some(id)).await;
                 let (job, place) = {
                     let session = self.session(id)?;
                     let place = log.then(|| session.log_place());
@@ -774,6 +779,7 @@ impl Server {
                 request => request,
             };
             let stop = matches!(request, Ok(Request::StopIdle));
+            let spawn = matches!(request, Ok(Request::Spawn { .. }));
             let result = match request {
                 Ok(req) => {
                     self.handle(req, r.get_ref().as_ref(), &mut client, &mut base)
@@ -786,6 +792,14 @@ impl Server {
                 result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
             reply.push(b'\n');
             let sent = send(&mut w, &reply).await;
+            // The client gave up while this one started. Nobody knows of it.
+            if spawn
+                && sent.is_err()
+                && let Ok(reply) = serde_json::from_slice::<serde_json::Value>(&reply)
+                && let Some(id) = reply["id"].as_u64()
+            {
+                let _ = self.end(id);
+            }
             if stopping {
                 self.stop.notify_one();
                 return sent;

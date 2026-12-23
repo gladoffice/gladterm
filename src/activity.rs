@@ -60,7 +60,7 @@ impl Activity {
 
     // Read only from the file opened at spawn. The client never supplies a path.
     // A writer can be stopped while it holds the lock. The client gives up after
-    // four seconds, so do not keep a thread for it any longer.
+    // four seconds, so answer before that.
     pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
         let start = Instant::now();
         loop {
@@ -69,7 +69,7 @@ impl Activity {
             {
                 return Batch::read_locked(&reader.file, after);
             }
-            if start.elapsed() > Duration::from_secs(4) {
+            if start.elapsed() > Duration::from_secs(3) {
                 return Err(io::Error::other(
                     "The Chat log is busy. Check the original program.",
                 ));

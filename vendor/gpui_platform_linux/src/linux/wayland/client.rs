@@ -3169,8 +3169,11 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
             }
             (
                 DataSourceKind::Drag,
-                wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled,
+                event @ (wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled),
             ) => {
+                if matches!(event, wl_data_source::Event::Cancelled) {
+                    state.activate_on_enter = None;
+                }
                 let Some(external_drag) = state.external_drag.take() else {
                     return;
                 };

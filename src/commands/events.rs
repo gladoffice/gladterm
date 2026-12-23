@@ -109,6 +109,7 @@ impl Server {
     }
 
     async fn statuses(&self) -> io::Result<Statuses> {
+        self.recognize(None).await;
         let jobs: Vec<_> = self
             .sessions
             .borrow()

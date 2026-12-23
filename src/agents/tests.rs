@@ -3,7 +3,7 @@ use State::*;
 
 fn identified(program: &str, arguments: &[&str]) -> Option<&'static str> {
     let arguments = arguments.iter().map(|s| s.as_bytes().to_vec()).collect();
-    identify(program, || Some(arguments), || None).map(|agent| agent.name)
+    identify(program, || Some(arguments), || None, follow).map(|agent| agent.name)
 }
 
 #[test]
@@ -129,6 +129,7 @@ fn wrappers_and_versioned_programs_are_recognized() {
             program,
             || panic!("Read the arguments of {program}"),
             || panic!("Read the path of {program}"),
+            follow,
         )
     };
     assert!(unread("vim").is_none());
@@ -186,7 +187,7 @@ fn agents_without_rules_need_a_clear_name_or_path() {
         );
     }
     let installed = |program, path: &str| {
-        identify(program, || None, || Some(path.into())).map(|agent| agent.name)
+        identify(program, || None, || Some(path.into()), follow).map(|agent| agent.name)
     };
     let own = "/home/a/.local/share/cortex/1.0.73/cortex";
     assert_eq!(installed("cortex", own), Some("cortex"));

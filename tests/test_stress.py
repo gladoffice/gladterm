@@ -168,6 +168,23 @@ print("ANSWER", s.makefile().readline())
             self.until("an answer", lambda: "ANSWER" in self.screen(agent))
             self.assertIn("does not respond", self.screen(agent).replace("\n", ""))
 
+    def test_a_script_that_links_into_a_dead_folder(self):
+        script = self.home / "mcode"  # An agent known only by its package.
+        script.write_text("echo started\nread wait\n")
+        with dead_mount(self.home / "share") as share:
+            session = self.spawn("/bin/bash", str(script))
+            self.until("the script", lambda: "started" in self.screen(session))
+            script.unlink()
+            script.symlink_to(self.home / "share/project/cli.js")
+            share.dead = True
+            start = time.monotonic()
+            for _ in range(10):
+                self.call("overview")
+            # Only the first one waits, and only for a moment.
+            self.assertLess(time.monotonic() - start, 1.5)
+            self.assertTrue(share.waiting.is_set(), "The service never looked")
+            self.check_other()
+
     def test_the_service_ends_while_a_folder_is_dead(self):
         with dead_mount(self.home / "share") as share:
             share.dead = True
@@ -181,6 +198,32 @@ print("ANSWER", s.makefile().readline())
             self.assertTrue(share.waiting.wait(3))
             self.server.terminate()
             self.server.wait(3)
+
+
+class NewSessions(Service):
+    def test_a_program_that_asks_at_once_belongs_to_its_session(self):
+        script = self.home / "ask.py"
+        script.write_text(f"""
+import json, os, socket
+s = socket.socket(socket.AF_UNIX)
+s.connect({self.path!r})
+query = dict(op="authorize", pid=0, level="read", call=dict(command="terminal list", args={{}}))
+s.sendall(json.dumps(query).encode() + b"\\n")
+print("ANSWER", s.makefile().readline())
+input()
+""")
+        for _ in range(20):
+            session = self.spawn(sys.executable, str(script), cols=200)
+            self.until("an answer", lambda s=session: "ANSWER" in self.screen(s))
+            self.assertIn(f'"session":{session}', self.screen(session))
+
+    def test_a_client_that_leaves_early_leaves_no_session(self):
+        connection = Connection(self.path)
+        line = {"op": "spawn", "argv": ["/bin/cat"], "cols": 80, "rows": 8}
+        connection.socket.sendall(json.dumps(line).encode() + b"\n")
+        connection.close()
+        time.sleep(1)
+        self.assertEqual(self.call("list")["sessions"], [])
 
 
 class Journals(Service):

@@ -90,12 +90,21 @@ impl Tabs {
         } else {
             self.primary.clone()
         };
+        // A window with only a tool can watch the service from the start.
+        let instance = self
+            .primary_instance
+            .clone()
+            .filter(|_| route == self.primary);
         let follow = matches!(action, Open::Tool(Item::Builtin(Kind::Files, _)))
             .then(|| self.files_folder(cx).unwrap_or_default());
         let mut options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
         options.focus = focus;
         let task = cx.open_window(options, move |w, cx| {
-            cx.new(|cx| Self::blank(route, project, true, w, cx))
+            cx.new(|cx| {
+                let mut tabs = Self::blank(route, project, true, w, cx);
+                tabs.primary_instance = instance;
+                tabs
+            })
         });
         cx.spawn(async move |_, cx| {
             let child = task.await?;

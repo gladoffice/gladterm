@@ -1037,7 +1037,7 @@ impl X11Client {
                             px(pos.win_y as f32 / state.scale_factor),
                         );
                     }
-                    if !state.xdnd_state.retrieved {
+                    if !state.xdnd_state.retrieved && state.xdnd_state.drag_type != 0 {
                         check_reply(
                             || "Failed to convert selection for drag and drop",
                             state.xcb_connection.convert_selection(
@@ -1077,7 +1077,7 @@ impl X11Client {
             }
             Event::SelectionNotify(event) => {
                 let window = self.get_window(event.requestor)?;
-                let state = self.0.borrow_mut();
+                let mut state = self.0.borrow_mut();
                 let reply = get_reply(
                     || "Failed to get XDND_DATA",
                     state.xcb_connection.get_property(
@@ -1086,7 +1086,8 @@ impl X11Client {
                         state.atoms.XDND_DATA,
                         AtomEnum::ANY,
                         0,
-                        1024,
+                        // GladTerm: many files need more than the 4 KiB of 1024 words.
+                        1 << 20,
                     ),
                 )
                 .log_err();
@@ -1105,13 +1106,21 @@ impl X11Client {
                             }
                         })
                         .collect();
+                    // GladTerm: no paths stand for a tab of our own window. Another
+                    // program must not look like that. Ignore a late answer, too.
+                    if paths.is_empty() || state.xdnd_state.other_window == 0 {
+                        state.xdnd_state.drag_type = 0;
+                        return Some(());
+                    }
+                    let position = state.xdnd_state.position;
+                    state.xdnd_state.retrieved = true;
                     let input = PlatformInput::FileDrop(FileDropEvent::Entered {
-                        position: state.xdnd_state.position,
+                        position,
                         paths: gpui::ExternalPaths(paths),
                     });
                     drop(state);
                     window.handle_input(input);
-                    self.0.borrow_mut().xdnd_state.retrieved = true;
+                    window.handle_input(crate::linux::workspace_pointer(position));
                 }
             }
             Event::ConfigureNotify(event) => {
@@ -2495,6 +2504,11 @@ fn xdnd_get_supported_atom(
     .log_with_level(Level::Warn)
         && let Some(atoms) = reply.value32()
     {
+        let atoms: Vec<_> = atoms.collect();
+        // GladTerm: a file manager can list plain names before the file URIs.
+        if atoms.contains(&supported_atoms.TextUriList) {
+            return supported_atoms.TextUriList;
+        }
         for atom in atoms {
             if xdnd_is_atom_supported(atom, supported_atoms) {
                 return atom;

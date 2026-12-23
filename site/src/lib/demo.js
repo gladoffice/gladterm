@@ -103,14 +103,52 @@ function showPane(name) {
   for (const button of all('button[data-pane]')) press(button, button.dataset.pane === name);
 }
 for (const button of all('button[data-pane]')) button.onclick = () => showPane(button.dataset.pane);
+const inbox = $('#demo-inbox');
+const sides = {
+  files: $('.explorer'),
+  sessions: $('.sessions'),
+  git: $('.git'),
+  inbox: $('.inbox'),
+};
+// The files with edits, as Git would list them.
+function showChanges() {
+  const rows = all('.tree [data-draft]').map((file) => {
+    const row = document.createElement('button');
+    row.textContent = 'M  ' + file.textContent.trim();
+    row.onclick = () => file.click();
+    return row;
+  });
+  $('.worktree').replaceChildren(...(rows.length ? rows : [messages.clean]));
+}
+for (const b of all('[data-git]'))
+  b.onclick = () => {
+    const history = b.dataset.git === 'history';
+    $('.commits').hidden = !history;
+    $('.worktree').hidden = history;
+    for (const other of all('[data-git]')) press(other, other === b);
+    showChanges();
+  };
 function sidebar(side) {
   showPane('files');
-  $('.explorer').hidden = side !== 'files';
-  $('.sessions').hidden = side !== 'sessions';
+  for (const [name, view] of Object.entries(sides)) view.hidden = name !== side;
+  if (side === 'git') showChanges();
+  if (side === 'inbox') {
+    delete inbox.dataset.unread;
+    label(inbox, messages.inbox);
+  }
   for (const b of all('[data-side]')) press(b, b.dataset.side === side);
 }
 for (const b of all('[data-side]')) b.onclick = () => sidebar(b.dataset.side);
 click('pty', () => sidebar('sessions'));
+click('demo-inbox', () => sidebar('inbox'));
+click('clear-inbox', () => $('.inbox > button')?.remove());
+const tools = $('#demo-tools');
+const openGuide = (part) => () => location.assign(tools.dataset.guide + part);
+tools.onclick = () =>
+  choose(messages.tools, [
+    [messages.screenshot, openGuide('#save-a-screenshot')],
+    [messages.pickColor, openGuide('#pick-a-color')],
+  ]);
 const initialLayouts = () => ({
   agent: { files: true, editor: true },
   bash: { files: false, editor: false },

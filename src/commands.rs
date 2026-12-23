@@ -27,7 +27,13 @@ mod window;
 
 pub use ask::{Questions, from_window};
 
-use crate::{Server, activity, agents, overview::State, process, session::Session, startup};
+use crate::{
+    Server, activity, agents,
+    overview::State,
+    process,
+    session::{Session, aside, soon},
+    startup,
+};
 use gladterm_control::{
     commands::{Call, Code, Failure, Kind, Object, ServiceRequest, Spec},
     permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict, protects},
@@ -82,26 +88,82 @@ pub async fn within<T>(
 
 /// Whether a command can write a file of this profile, also as an export. Its
 /// settings hold the permissions, and other files there run by themselves.
-fn writes_own_files(call: &Call, level: Level) -> bool {
+async fn writes_own_files(call: &Call, level: Level) -> io::Result<bool> {
     let Ok(spec) = call.spec() else {
-        return false;
+        return Ok(false);
     };
     // These groups show files at the lower levels.
     if level <= Level::Read && matches!(spec.group, "file" | "editor" | "git" | "search") {
-        return false;
+        return Ok(false);
     }
     let Some(config) = startup::config_dir() else {
-        return false;
+        return Ok(false);
     };
     let paths = spec.args.iter().filter(|arg| arg.kind == Kind::Path);
-    paths
+    let paths: Vec<_> = paths
         .filter_map(|arg| call.args.get(arg.key))
         .flat_map(|value| match value {
             Value::Array(list) => list.iter().collect(),
             value => vec![value],
         })
         .filter_map(Value::as_str)
-        .any(|path| protects(&config, path.as_ref()))
+        .map(str::to_owned)
+        .collect();
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    aside(soon(), move || {
+        paths.iter().any(|path| protects(&config, path.as_ref()))
+    })
+    .await
+}
+
+/// Where a calling process belongs.
+#[derive(Default)]
+struct Origin {
+    session: Option<u64>,
+    agent: Option<&'static str>,
+    /// Its GLADTERM_SESSION if no parent is the shell of a session.
+    token: Option<String>,
+}
+
+/// Follow the parents of a process to the shell of a session. A process that
+/// left its session still has the variable in its request, which can only add
+/// limits. `shells` has the process and number of each session.
+fn trace(pid: u32, claim: Option<String>, shells: &[(u32, u64)]) -> io::Result<Origin> {
+    let mut origin = Origin::default();
+    let mut next = process::identity(pid);
+    if next.is_none() {
+        return Err(io::Error::other("Cannot identify the calling process."));
+    }
+    // A cycle cannot exist, but the table can change while we read it.
+    for _ in 0..256 {
+        let Some(process) = next.filter(|process| process.pid > 1) else {
+            break;
+        };
+        let executable = process::executable(process.pid);
+        let name = executable
+            .as_deref()
+            .and_then(process::program)
+            .unwrap_or_default();
+        origin.agent = origin.agent.or_else(|| {
+            let agent = agents::identify(
+                name,
+                || process::arguments(process.pid),
+                || executable.clone(),
+                agents::follow,
+            );
+            Some(agent?.name)
+        });
+        let shell = shells.iter().find(|(shell, _)| *shell == process.pid);
+        if let Some((_, id)) = shell {
+            origin.session = Some(*id);
+            return Ok(origin);
+        }
+        next = process::identity(process.parent);
+    }
+    origin.token = claim.or_else(|| process::variable(pid, "GLADTERM_SESSION"));
+    Ok(origin)
 }
 
 /// Turn a reply of the catalog into JSON.
@@ -217,7 +279,8 @@ impl Server {
 
     /// The only place that decides about permissions, also for the windows.
     pub async fn authorize(&self, query: Query, approved: &[Question]) -> io::Result<Verdict> {
-        let caller = self.caller(query.pid, query.call.caller.as_deref())?;
+        let origin = self.origin(query.pid, query.call.caller.clone()).await?;
+        let own_files = writes_own_files(&query.call, query.level).await?;
         let object = match &query.object {
             Some(token) => {
                 let id = self
@@ -230,13 +293,15 @@ impl Server {
             }
             None => None,
         };
+        // Nothing may wait from here on. The caller writes right after this.
+        let caller = self.caller(origin)?;
         let policy = startup::config_dir()
             .map(|dir| Policy::load(&dir))
             .unwrap_or_default();
         let granted = self.questions.granted(&caller);
         let mut decision = policy.decide(&caller, query.level, object, &granted);
         let mut number = None;
-        if caller.agent.is_some() && writes_own_files(&query.call, query.level) {
+        if caller.agent.is_some() && own_files {
             decision = Decision::Deny(
                 "Only the user changes the files of GladTerm itself. Ask the user to do it.".into(),
             );
@@ -267,65 +332,53 @@ impl Server {
 
     /// Whether an agent in this terminal waits for a person.
     async fn waits(&self, id: u64) -> io::Result<bool> {
+        self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.session(id)?, Some(true));
         let state = tokio::task::spawn_blocking(move || job.finish().state).await?;
         Ok(matches!(state, State::Approval | State::Blocked))
     }
 
-    /// Follow the parents of a process to the shell of a session. A process
-    /// that left its session still has the variable in its request, which can
-    /// only add limits.
-    fn caller(&self, pid: u32, claim: Option<&str>) -> io::Result<Caller> {
-        let mut agent = None;
-        let mut found = None;
-        let mut next = process::identity(pid);
-        if next.is_none() {
-            return Err(io::Error::other("Cannot identify the calling process."));
+    /// Let the programs in this session, or in all of them, have a name.
+    pub async fn recognize(&self, only: Option<u64>) {
+        let sessions: Vec<_> = self
+            .sessions
+            .borrow()
+            .iter()
+            .filter(|(id, _)| only.is_none_or(|only| only == **id))
+            .map(|(_, session)| session.clone())
+            .collect();
+        for session in sessions {
+            session.recognize().await;
         }
-        // A cycle cannot exist, but the table can change while we read it.
-        for _ in 0..256 {
-            let Some(process) = next.filter(|process| process.pid > 1) else {
-                break;
-            };
-            let executable = process::executable(process.pid);
-            let name = executable
-                .as_deref()
-                .and_then(process::program)
-                .unwrap_or_default();
-            agent = agent.or_else(|| {
-                agents::identify(
-                    name,
-                    || process::arguments(process.pid),
-                    || executable.clone(),
-                )
-            });
-            found = self
-                .sessions
-                .borrow()
-                .iter()
-                .find(|(_, session)| session.pid == process.pid)
-                .map(|(id, _)| *id);
-            if found.is_some() {
-                break;
-            }
-            next = process::identity(process.parent);
-        }
-        let variable = || process::variable(pid, "GLADTERM_SESSION");
-        let Some(id) = found.or_else(|| {
-            claim
-                .map(str::to_owned)
-                .or_else(variable)
-                .as_deref()
-                .and_then(|token| self.own_session(token))
+    }
+
+    async fn origin(&self, pid: u32, claim: Option<String>) -> io::Result<Origin> {
+        let shells: Vec<_> = self
+            .sessions
+            .borrow()
+            .iter()
+            .map(|(id, session)| (session.pid, *id))
+            .collect();
+        let mut origin = aside(soon(), move || trace(pid, claim, &shells)).await??;
+        origin.session = origin.session.or_else(|| {
+            self.own_session(origin.token.as_deref()?)
                 .filter(|id| self.sessions.borrow().contains_key(id))
-        }) else {
+        });
+        if origin.session.is_some() {
+            self.recognize(origin.session).await;
+        }
+        Ok(origin)
+    }
+
+    fn caller(&self, origin: Origin) -> io::Result<Caller> {
+        let Some(id) = origin.session else {
             return Ok(Caller::default());
         };
         let foreground = activity::summary(id, &*self.session(id)?).agent;
         Ok(Caller {
             session: Some(id),
             agent: foreground
-                .or_else(|| Some(agent?.name.to_owned()))
+                .or_else(|| origin.agent.map(str::to_owned))
                 .or_else(|| self.questions.driver(id)),
         })
     }

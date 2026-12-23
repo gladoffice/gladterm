@@ -30,7 +30,7 @@ class SharedEditor(ProjectDesktop):
         # The first document is in the right dock. Stack another Editor with
         # Files in the left dock so both document bodies remain visible.
         hover_panes()
-        click(300, 73)
+        click(280, 73)
         keys("ctrl+l")
         paste(str(path.resolve()))
         keys("Return")
@@ -72,7 +72,7 @@ class SharedEditor(ProjectDesktop):
         with self.project_window() as wid:
             hover_panes()
             click(380, 164)
-            click(260, 73)
+            click(240, 73)
             files = child_window(wid, "Files")
             wait("Files in the second window", lambda: text_at((26, 170, 85, 186)))
             keys("ctrl+l")

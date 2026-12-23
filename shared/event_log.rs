@@ -29,6 +29,8 @@ impl Batch {
         self.base + self.offset
     }
 
+    // The service gives up on a writer that never ends, see `Activity`.
+    #[allow(dead_code)]
     pub fn read(file: &File, after: u64) -> io::Result<Self> {
         // Only managed writers take the matching exclusive lock. Never hold it
         // during JSON decoding, network delivery, rendering or hook execution.

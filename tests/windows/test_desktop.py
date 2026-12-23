@@ -396,10 +396,11 @@ class Desktop(unittest.TestCase):
         user.SetCursorPos(grip, y)
         button(True)
         for step in range(1, 11):
-            user.SetCursorPos(grip + 10 * step, y + 6 * step)
+            # To the left, since the edge of the screen would dock the window.
+            user.SetCursorPos(grip - 4 * step, y + 6 * step)
             time.sleep(0.04)
         button(False)
-        until(lambda: area(self.window)[:2] == (left + 100, top + 60), "moved window", 5)
+        until(lambda: area(self.window)[:2] == (left - 40, top + 60), "moved window", 5)
 
     def test_the_size_changes(self):
         user.SetWindowPos(self.window, 0, 20, 20, 760, 560, 0)

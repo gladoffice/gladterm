@@ -75,7 +75,7 @@ You can also drag directly between windows in the same process. The highlight sh
 | A pane header or the terminal grip | Only that view. The running shell keeps its PTY. Editor keeps unsaved text. |
 | A tool tab in a dock | Only that tool. It leaves the dock and opens in the main area. |
 
-Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out leaves the original window open. The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
+Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out [closes the original window](#close-panes-and-tabs). The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
 
 By default only the [main window’s layout](#restore-a-window) reopens automatically. Save edits before closing a secondary window. To return to a shell later, choose **Keep running** when closing its window and reconnect from **Sessions**. For automation, use `gladterm cli list-windows` to find the ID of each window, even when several share a process.
 
@@ -87,7 +87,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ## Docks and project tools
 
@@ -123,7 +123,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -137,11 +137,29 @@ Large folders show an initial batch while Files finishes sorting the full list i
 - Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits in any open Editor before moving a file or its parent to another folder or to Trash. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
+#### Icons, list and details
+
+Click the view button to the right of the terminal menu above the address. It shows the icon of the current view. The Files menu has the same choices, and the command palette finds them as **Files as icons**, **Files as a list** and **Files as a table**.
+
+- **List view** is the tree. It reads only names, unless you sort by something else.
+- **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
+- **Icon view** shows one folder at a time with large icons. Click to select, double-click to open. The arrow keys move in all four directions. Hold **Ctrl** and turn the wheel to change the size of the icons.
+
+The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot. Each pane keeps its own view. New panes start with the last choice.
+
+#### Find, duplicate and inspect entries
+
+- Type the start of a name to jump to it. Repeat a letter to go on to the next name with it. Input methods work here too.
+- Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too.
+- **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
+- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group and permissions of an entry. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
+- Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
+
 #### Copy a file tree
 
 Point at the menu button at the right end of the Files toolbar, click it or press **Alt+M** in Files. **Copy file tree** copies the root folder. **Collapse all folders** appears while a subfolder is expanded. To copy another folder, right-click it and choose **Copy file tree**.
 
-The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It shows hidden entries but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
+The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It includes hidden entries, even while Files hides them, but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
 
 The list stops at 20,000 entries or 64 levels of folders and says so in its last line. A message above the tree confirms the copy with the number of entries. Closing the pane cancels a copy in progress.
 
@@ -157,7 +175,7 @@ Right-click any selected row to act on the group. Copied names or paths appear o
 
 #### Files shortcuts
 
-Use **Up** and **Down** to select an entry without opening it. **Home** and **End** jump to the first and last entries. The shortcuts below work in the file tree and its context menu. When editing a name or path, clipboard shortcuts operate on text.
+Use **Up** and **Down** to select an entry without opening it. **Right** opens a folder in the tree. **Left** closes it or selects the parent. **Home** and **End** jump to the first and last entries. **Page Up** and **Page Down** move by one screen. The shortcuts below work in the file tree and its context menu. When editing a name or path, clipboard shortcuts operate on text.
 
 | Action | Shortcut |
 |---|---|
@@ -165,6 +183,11 @@ Use **Up** and **Down** to select an entry without opening it. **Home** and **En
 | Change the terminal directory to the selected folder | **Alt+T** |
 | Open with the default app | **Ctrl+Enter** |
 | Show the containing folder | **Alt+R** |
+| Go back, forward or to the parent folder | **Alt+Left**, **Alt+Right** or **Alt+Up** |
+| Show or hide hidden files | **Ctrl+H** |
+| Filter names | **Ctrl+F** |
+| Duplicate | **Ctrl+D** |
+| Show properties | **Alt+Enter** |
 | Find AI conversations related to one file | **Alt+H** |
 | Copy the full path, relative path or name | **Ctrl+Shift+C**, **Ctrl+Alt+C** or **Alt+C** |
 | New file or folder | **Ctrl+N** or **Ctrl+Shift+N** |
@@ -281,7 +304,7 @@ Preview never uses the network. A picture on the web appears as a link with its 
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
 - **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
-- Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
+- Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images. One text on an edited picture can have up to 100 lines and 2,000 characters, and anything typed or pasted beyond that is left out.
 
 #### Edit a picture
 
@@ -303,6 +326,7 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 - Text starts in the interface font. If the font you choose has no glyph for a character, such as Chinese in a Latin font, that character uses the interface font and its fallbacks from **Fonts & layout**.
 - Text on a rotated picture is edited in its rotated position. **Left**, **Right**, **Up** and **Down** follow the direction of the text.
 - While an input method is composing, its text is underlined and not part of the picture. **Ctrl+S** saves after you confirm or cancel it.
+- A picture can have up to 8,192 pixels on each side and about 33 million in total, also after resizing.
 - JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
 - A photo is saved the way it is shown. The color profile stays, except in BMP. Everything else in the file is removed, such as the camera, location, old orientation, thumbnail and HDR gain map.
 - If the same picture is open in two Editors, both show unsaved drawings. For a file over 256 KiB, the other Editor updates only after you save.
@@ -436,7 +460,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
+Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs. If the main window closes because it is empty, another open window of the same service takes over and saves its layout instead.
 
 To restore several windows, turn on **Settings → Terminal → Startup → Restore additional windows** and keep **Restore previous layout** on. Close the main window first. GladTerm captures the other nonempty windows for the same local service at that moment. Changes made to those windows afterward are not part of the snapshot. Windows launched separately with `gladterm open` or **New terminal window** stay independent.
 
@@ -447,7 +471,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
 - The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
-- If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
+- If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. For an agent that [reports how to resume it](../agents.md#programs-that-report-how-to-resume-them), it contains the reported command instead of the ID. It excludes drafts, terminal output, the arguments of other programs and plugin paths. Restoring a session never reruns its command.
 - If the service or computer restarted, panes with Claude Code, Codex and supported ACP agents [continue their conversations](../agents.md#continuing-after-a-restart). Each agent starts when you first show its tab. Other sessions cannot be restored.
 
-Each installation has its own saved layout. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.
+Each installation has its own saved layout. [GladTerm Daily](../daily.md#what-stays-separate) uses its own directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

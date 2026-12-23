@@ -233,9 +233,6 @@ def talk(cli, project):
     last = cli.json(*agent.on("read", "--last", 1))["messages"]
     assert [m["number"] for m in last] == [4]
 
-    cli.text(*agent.on("rename", "Helper"))
-    names = {s["id"]: s.get("name") for s in cli.api.call("list")["sessions"]}
-    assert names[agent.session] == "Helper"
     assert cli.active() == active, "the focus moved"
 
 

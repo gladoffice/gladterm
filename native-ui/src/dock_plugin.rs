@@ -44,7 +44,7 @@ pub(crate) fn discover() -> anyhow::Result<Vec<(String, PathBuf)>> {
 }
 
 #[derive(Debug)]
-enum Row {
+pub(crate) enum Row {
     Heading(SharedString),
     Text(SharedString),
     Button { text: SharedString, id: String },
@@ -187,6 +187,29 @@ impl PluginView {
             copied: None,
         }
     }
+
+    /// The rows or the error, `None` while Lua runs.
+    pub(crate) fn page(&self) -> Option<std::result::Result<&[Row], &str>> {
+        (!self.busy).then(|| match &self.page {
+            Ok(rows) => Ok(rows.as_slice()),
+            Err(error) => Err(error.as_str()),
+        })
+    }
+
+    pub(crate) fn press(&mut self, id: String, cx: &mut Context<Self>) {
+        self.copied = None;
+        if self.clicks.try_send(id).is_ok() {
+            self.busy = true;
+        } else {
+            self.page = Err("View stopped.".into());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        *self = Self::new(self.path.clone(), self.root.clone(), cx);
+        cx.notify();
+    }
 }
 
 impl Drop for PluginView {
@@ -249,13 +272,7 @@ impl Render for PluginView {
                                     .child(text.clone())
                                     .on_click(cx.listener(move |view, _, _, cx| {
                                         if active(view) {
-                                            view.copied = None;
-                                            if view.clicks.try_send(id.clone()).is_ok() {
-                                                view.busy = true;
-                                            } else {
-                                                view.page = Err("View stopped.".into());
-                                            }
-                                            cx.notify();
+                                            view.press(id.clone(), cx);
                                         }
                                     })),
                             )
@@ -341,10 +358,7 @@ impl Render for PluginView {
                             .hover(move |s| s.bg(rgb(ui.hover)))
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                *view = Self::new(view.path.clone(), view.root.clone(), cx);
-                                cx.notify();
-                            }))
+                            .on_click(cx.listener(|view, _, _, cx| view.reload(cx)))
                             .child("Reload"),
                     ),
             )

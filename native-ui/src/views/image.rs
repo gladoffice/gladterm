@@ -25,7 +25,7 @@ use image::{
 use resvg::{tiny_skia, usvg};
 use std::{
     fs::File,
-    io::{Cursor, Read},
+    io::{BufRead, BufReader, Cursor, Read, Seek},
     sync::{Arc, LazyLock},
 };
 
@@ -356,10 +356,18 @@ pub(super) fn load(file: File) -> Picture {
 }
 
 /// The bytes of a file, up to just past the size limit.
-pub(super) fn read(file: File) -> std::io::Result<Vec<u8>> {
+pub(super) fn read(file: impl Read) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// The bytes of a file, unless it is over the size limit.
+pub(super) fn read_small(file: &File) -> std::io::Result<Vec<u8>> {
+    if file.metadata()?.len() > MAX_FILE {
+        return Err(std::io::ErrorKind::FileTooLarge.into());
+    }
+    read(file)
 }
 
 pub(super) fn from_bytes(bytes: &[u8]) -> Picture {
@@ -387,7 +395,8 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
             ),
         )
     } else {
-        let (frame, label) = svg(bytes)?;
+        let (frame, size) = svg(bytes, 1536)?;
+        let label = format!("SVG  ·  {} × {}", size.width(), size.height());
         (vec![frame], label)
     };
     // The layout divides by the height, and an empty image has nothing to show.
@@ -409,6 +418,79 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         image: Arc::new(RenderImage::new(frames)),
         label,
     })
+}
+
+/// Decode a still picture or the first frame of an animation and shrink it to
+/// fit a square. A drawing fills the square.
+pub(super) fn small(bytes: &[u8], side: u32) -> Result<RgbaImage, Failure> {
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(Failure::TooLarge);
+    }
+    let image = if let Some(format) = raster_format(bytes) {
+        let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+        reader.limits(limits());
+        pixels(reader.into_decoder()?, Some(side))?.into_rgba8()
+    } else {
+        svg(bytes, side)?.0.into_buffer()
+    };
+    if matches!(image.dimensions(), (0, _) | (_, 0)) {
+        return Err(Failure::Invalid);
+    }
+    Ok(image)
+}
+
+/// What the header of a picture says about it.
+pub(super) struct Header {
+    /// The size after turning the picture as its camera was held.
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) exif: Option<Vec<u8>>,
+}
+
+pub(super) fn header(mut file: &File) -> Option<Header> {
+    // Few photos have more than this before their size.
+    for limit in [128 * 1024, 1024 * 1024] {
+        let mut start = Vec::new();
+        file.rewind().ok()?;
+        file.take(limit).read_to_end(&mut start).ok()?;
+        let format = raster_format(&start)?;
+        if format != ImageFormat::Jpeg {
+            file.rewind().ok()?;
+            return read_header(BufReader::new(file), format);
+        }
+        // This decoder keeps all of its input, but the header comes first.
+        if let Some(header) = read_header(Cursor::new(start), format) {
+            return Some(header);
+        }
+    }
+    None
+}
+
+fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header> {
+    let mut reader = ImageReader::with_format(input, format);
+    // Report the size of a picture that is too large to show as well.
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(MAX_DECODED);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().ok()?;
+    let (mut width, mut height) = decoder.dimensions();
+    // The EXIF values 5 to 8 lay a picture on its side.
+    if decoder.orientation().is_ok_and(|o| o.to_exif() > 4) {
+        (width, height) = (height, width);
+    }
+    let exif = decoder.exif_metadata().ok().flatten();
+    Some(Header {
+        width,
+        height,
+        exif,
+    })
+}
+
+/// The size that a drawing gives itself.
+pub(super) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let size = parse(text, None).ok()?.size();
+    Some((size.width().round() as u32, size.height().round() as u32))
 }
 
 /// Whether the viewer can show this picture, judged by its header.
@@ -435,22 +517,25 @@ pub(super) fn frames(bytes: &[u8]) -> Option<Result<Vec<Frame>, Failure>> {
     raster_format(bytes).map(|format| raster(bytes, format))
 }
 
-fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
+fn limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_DECODED);
+    limits
+}
 
+fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
     let input = Cursor::new(bytes);
     match format {
         ImageFormat::Gif => {
             let mut decoder = GifDecoder::new(input)?;
-            decoder.set_limits(limits)?;
+            decoder.set_limits(limits())?;
             animation(decoder)
         }
         ImageFormat::WebP => {
             let mut decoder = WebPDecoder::new(input)?;
-            decoder.set_limits(limits)?;
+            decoder.set_limits(limits())?;
             if decoder.has_animation() {
                 decoder.set_background_color(Rgba([0; 4]))?;
                 animation(decoder)
@@ -460,7 +545,7 @@ fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
         }
         _ => {
             let mut reader = ImageReader::with_format(input, format);
-            reader.limits(limits);
+            reader.limits(limits());
             still(reader.into_decoder()?)
         }
     }
@@ -499,33 +584,71 @@ fn multi_frame_jpeg(bytes: &[u8]) -> Option<bool> {
         }
         rest = next;
     };
-    let little = index.starts_with(b"II");
-    let short = |at: usize| {
-        let bytes = index.get(at..at + 2)?.try_into().ok()?;
-        Some(if little {
+    let index = Tiff::new(index);
+    let entry = index.entry(index.long(4)? as usize, 0xb002)?;
+    let (size, start) = (index.long(entry + 4)?, index.long(entry + 8)? as usize);
+    let mut kinds = (0..size as usize / 16).map_while(|i| index.long(start + 16 * i));
+    Some(kinds.any(|kind| (kind >> 16) & 0xff == 2))
+}
+
+/// The directories of the TIFF format, which EXIF and MPF share.
+struct Tiff<'a> {
+    bytes: &'a [u8],
+    little: bool,
+}
+
+impl<'a> Tiff<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        let little = bytes.starts_with(b"II");
+        Self { bytes, little }
+    }
+
+    fn short(&self, at: usize) -> Option<u16> {
+        let bytes = self.bytes.get(at..at + 2)?.try_into().ok()?;
+        Some(if self.little {
             u16::from_le_bytes(bytes)
         } else {
             u16::from_be_bytes(bytes)
         })
-    };
-    let long = |at: usize| {
-        let bytes = index.get(at..at + 4)?.try_into().ok()?;
-        Some(if little {
+    }
+
+    fn long(&self, at: usize) -> Option<u32> {
+        let bytes = self.bytes.get(at..at + 4)?.try_into().ok()?;
+        Some(if self.little {
             u32::from_le_bytes(bytes)
         } else {
             u32::from_be_bytes(bytes)
         })
-    };
-    let directory = long(4)? as usize;
-    let entry = (0..usize::from(short(directory)?))
-        .map(|i| directory + 2 + 12 * i)
-        .find(|entry| short(*entry) == Some(0xb002))?;
-    let (size, start) = (long(entry + 4)?, long(entry + 8)? as usize);
-    let mut kinds = (0..size as usize / 16).map_while(|i| long(start + 16 * i));
-    Some(kinds.any(|kind| (kind >> 16) & 0xff == 2))
+    }
+
+    /// Where the entry of a directory with this tag starts.
+    fn entry(&self, directory: usize, tag: u16) -> Option<usize> {
+        (0..usize::from(self.short(directory)?))
+            .map(|i| directory + 2 + 12 * i)
+            .find(|entry| self.short(*entry) == Some(tag))
+    }
 }
 
-fn still(mut decoder: impl ImageDecoder) -> Result<Vec<Frame>, Failure> {
+/// The time on the clock of the camera when it took the photo.
+pub(super) fn photographed(exif: &[u8]) -> Option<jiff::civil::DateTime> {
+    let exif = Tiff::new(exif.strip_prefix(b"Exif\0\0").unwrap_or(exif));
+    let details = exif.entry(exif.long(4)? as usize, 0x8769)?;
+    let details = exif.long(details + 8)? as usize;
+    // Taken, or digitized for a scan.
+    [0x9003, 0x9004].into_iter().find_map(|tag| {
+        let start = exif.long(exif.entry(details, tag)? + 8)? as usize;
+        let text = std::str::from_utf8(exif.bytes.get(start..start + 19)?).ok()?;
+        jiff::civil::DateTime::strptime("%Y:%m:%d %H:%M:%S", text).ok()
+    })
+}
+
+fn still(decoder: impl ImageDecoder) -> Result<Vec<Frame>, Failure> {
+    let image = pixels(decoder, None)?;
+    Ok(vec![Frame::new(image.into_rgba8())])
+}
+
+/// Decode one picture the right way up, no larger than a square if given.
+fn pixels(mut decoder: impl ImageDecoder, side: Option<u32>) -> Result<DynamicImage, Failure> {
     let (width, height) = decoder.dimensions();
     if decoder
         .total_bytes()
@@ -536,8 +659,13 @@ fn still(mut decoder: impl ImageDecoder) -> Result<Vec<Frame>, Failure> {
     }
     let orientation = decoder.orientation()?;
     let mut image = DynamicImage::from_decoder(decoder)?;
+    if let Some(side) = side
+        && width.max(height) > side
+    {
+        image = image.thumbnail(side, side);
+    }
     image.apply_orientation(orientation);
-    Ok(vec![Frame::new(image.into_rgba8())])
+    Ok(image)
 }
 
 fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Vec<Frame>, Failure> {
@@ -566,15 +694,15 @@ pub(super) fn from_svg(text: &crop::Rope) -> Picture {
     from_bytes(text.to_string().as_bytes())
 }
 
-fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
+fn svg(bytes: &[u8], side: u32) -> Result<(Frame, usvg::Size), Failure> {
     if bytes.len() > SVG_LIMIT {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
     let fonts = text.contains("<text").then(fonts);
-    let (frame, size) = draw(text, fonts, |size| 1536. / size.width().max(size.height()))?;
-    let label = format!("SVG  ·  {} × {}", size.width(), size.height());
-    Ok((frame, label))
+    draw(text, fonts, |size| {
+        side as f32 / size.width().max(size.height())
+    })
 }
 
 pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
@@ -586,12 +714,7 @@ pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
     FONTS.clone()
 }
 
-/// Draw an SVG at the scale chosen for its own size.
-pub(super) fn draw(
-    text: &str,
-    fonts: Option<Arc<usvg::fontdb::Database>>,
-    scale: impl FnOnce(usvg::Size) -> f32,
-) -> Result<(Frame, usvg::Size), Failure> {
+fn parse(text: &str, fonts: Option<Arc<usvg::fontdb::Database>>) -> Result<usvg::Tree, Failure> {
     let mut options = usvg::Options {
         // Never resolve paths supplied by a project or run a second, unbounded
         // decoder for images embedded in a data URI.
@@ -604,7 +727,16 @@ pub(super) fn draw(
     if let Some(fonts) = fonts {
         options.fontdb = fonts;
     }
-    let tree = usvg::Tree::from_str(text, &options).map_err(|_| Failure::Invalid)?;
+    usvg::Tree::from_str(text, &options).map_err(|_| Failure::Invalid)
+}
+
+/// Draw an SVG at the scale chosen for its own size.
+pub(super) fn draw(
+    text: &str,
+    fonts: Option<Arc<usvg::fontdb::Database>>,
+    scale: impl FnOnce(usvg::Size) -> f32,
+) -> Result<(Frame, usvg::Size), Failure> {
+    let tree = parse(text, fonts)?;
     let size = tree.size();
     let scale = scale(size);
     let output = size.scale_by(scale).ok_or(Failure::Invalid)?.to_int_size();

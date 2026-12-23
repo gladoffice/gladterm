@@ -470,14 +470,6 @@ commands! {
             /// Give up after this time.
             timeout: Option<f64> = "--timeout SECONDS",
         }
-
-        /// Name the session of an agent in Sessions.
-        ///
-        /// The title that the agent gives its conversation stays. Use "" to remove the name.
-        Rename "rename" Layout on Terminal -> super::Nothing, covers [] {
-            /// New name.
-            name: String = "NAME",
-        }
     }
     launcher {}
 }

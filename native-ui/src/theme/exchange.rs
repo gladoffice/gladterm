@@ -12,18 +12,101 @@ use super::{
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, bail, ensure};
 use palette::Half;
+use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
+use serde_json::Value;
 use std::{io::Read, path::Path};
 use terminals::App;
 
+/// Far more themes than an extension offers. Settings draws a row for each.
+const THEMES: usize = 1000;
+
 /// VS Code allows comments and trailing commas in its JSON files.
-fn json(bytes: &[u8]) -> Result<serde_json::Value> {
+fn json(bytes: &[u8]) -> Result<Value> {
     let text = std::str::from_utf8(bytes)?.trim_start_matches('\u{feff}');
-    Ok(serde_json::from_str(text).or_else(|_| json5::from_str(text))?)
+    if let Ok(value) = serde_json::from_str(text) {
+        return Ok(value);
+    }
+    Ok(Nested(128).deserialize(&mut json5::Deserializer::from_str(text))?)
+}
+
+/// Reads a value with a limited depth, as serde_json does. The json5 crate has
+/// no limit, so a file of open brackets would overflow the stack.
+#[derive(Clone, Copy)]
+struct Nested(u8);
+
+impl Nested {
+    fn inner<E: de::Error>(self) -> Result<Self, E> {
+        let depth = self.0.checked_sub(1);
+        depth
+            .map(Self)
+            .ok_or_else(|| E::custom("recursion limit exceeded"))
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for Nested {
+    type Value = Value;
+
+    fn deserialize<D: de::Deserializer<'de>>(self, input: D) -> Result<Value, D::Error> {
+        input.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Nested {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let inner = self.inner()?;
+        let mut list = Vec::new();
+        while let Some(value) = items.next_element_seed(inner)? {
+            list.push(value);
+        }
+        Ok(list.into())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let inner = self.inner()?;
+        let mut map = serde_json::Map::new();
+        while let Some(key) = items.next_key()? {
+            map.insert(key, items.next_value_seed(inner)?);
+        }
+        Ok(map.into())
+    }
 }
 
 /// An extension can offer several icon themes.
 pub fn read_icons(path: &Path) -> Result<Vec<Set>> {
-    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    ensure!(
+        readable(path)?,
+        tr("Choose a .vsix file or an extension folder with package.json.")
+    );
     if path.to_string_lossy().ends_with(SUFFIX) {
         return Ok(vec![Set::read(path)?]);
     }
@@ -72,9 +155,34 @@ pub struct Import {
     pub modes: [Option<Parts>; 2],
 }
 
+impl Import {
+    /// The only mode in the file, if it has just one.
+    pub fn only_light(&self) -> Option<bool> {
+        match self.modes {
+            [Some(_), None] => Some(false),
+            [None, Some(_)] => Some(true),
+            _ => None,
+        }
+    }
+}
+
+/// Whether this is a file or a folder. A device or a pipe can deliver data
+/// without end, or none at all.
+fn readable(path: &Path) -> Result<bool> {
+    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    let data = path
+        .metadata()
+        .with_context(|| path.display().to_string())?;
+    Ok(data.is_dir() || data.is_file())
+}
+
 /// Detect the format from the content. Many apps share a file extension.
 pub fn read_colors(path: &Path) -> Result<Vec<Import>> {
-    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    let pack = path.to_string_lossy().ends_with(THEME_SUFFIX);
+    ensure!(
+        readable(path)? && !(pack && path.metadata()?.len() > super::file_icons::LIMIT),
+        tr("GladTerm found no colors it can use in this file.")
+    );
     if path.to_string_lossy().ends_with(THEME_SUFFIX) {
         let family = Family::read(path)?;
         return Ok(vec![Import {
@@ -82,7 +190,8 @@ pub fn read_colors(path: &Path) -> Result<Vec<Import>> {
             modes: [Some(family.dark), Some(family.light)],
         }]);
     }
-    let halves = halves(path)?;
+    let mut halves = halves(path)?;
+    halves.truncate(THEMES);
     ensure!(
         !halves.is_empty(),
         tr("GladTerm found no colors it can use in this file.")
@@ -122,7 +231,10 @@ fn halves(path: &Path) -> Result<Vec<Half>> {
     }
     if text.starts_with(['{', '[', '/']) {
         let value = json(text.as_bytes())?;
-        return if value["themes"].is_array() {
+        // The settings of Windows Terminal also list themes for its window.
+        return if value["schemes"].is_array() {
+            Ok(terminals::windows(&value))
+        } else if value["themes"].is_array() {
             Ok(editors::zed(&value))
         } else if value["globals"].is_object() {
             Ok(editors::sublime(&value, &stem))
@@ -230,5 +342,61 @@ impl Format {
             }
         };
         super::write(path, &bytes, replace)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_with_comments_keeps_its_values_and_a_limited_depth() {
+        let text = r##"{ // Comment
+            "a": [1, -2, 0.5, true, null, "#fff",], 'b': {"c": "\u4e2d",},
+        }"##;
+        let expected = serde_json::json!({
+            "a": [1, -2, 0.5, true, null, "#fff"], "b": { "c": "\u{4e2d}" },
+        });
+        assert_eq!(json(text.as_bytes()).unwrap(), expected);
+        for open in ["[", "{\"a\":"] {
+            assert!(json(open.repeat(1_000_000).as_bytes()).is_err());
+        }
+    }
+
+    #[test]
+    fn windows_terminal_settings_offer_their_schemes() {
+        let mut scheme = serde_json::json!({
+            "name": "Mine", "background": "#000000", "foreground": "#ffffff",
+        });
+        for name in [
+            "black", "red", "green", "yellow", "blue", "purple", "cyan", "white",
+        ] {
+            scheme[name] = "#123456".into();
+        }
+        let settings = serde_json::json!({ "profiles": {}, "schemes": [scheme], "themes": [] });
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, settings.to_string()).unwrap();
+        let themes = read_colors(&path).unwrap();
+        assert_eq!(themes.len(), 1);
+        assert_eq!(themes[0].name, "Mine");
+    }
+
+    #[test]
+    fn exported_themes_come_back_as_one_pair_with_their_name() {
+        let dir = tempfile::tempdir().unwrap();
+        for (id, family) in super::super::library::BUILTINS.iter() {
+            if !family.has(Layer::Terminal) {
+                continue;
+            }
+            for format in [Format::VsCode, Format::Zed] {
+                let path = dir.path().join(format!("{id}{}", format.suffix(false)));
+                format.write(family, false, &path, false).unwrap();
+                let themes = read_colors(&path).unwrap();
+                assert_eq!(themes.len(), 1, "{id} {format:?}");
+                assert_eq!(themes[0].name, family.name);
+                assert!(themes[0].modes.iter().all(Option::is_some));
+            }
+        }
     }
 }

@@ -310,7 +310,7 @@ impl Tabs {
     }
 
     /// The tab with this pane, from 0. Not for panes in a dock.
-    pub(super) fn tab_with(&self, pane: u64) -> Option<usize> {
+    pub(in crate::tabs) fn tab_with(&self, pane: u64) -> Option<usize> {
         self.groups
             .iter()
             .position(|group| group.tree.contains(pane))

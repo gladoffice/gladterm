@@ -1,6 +1,6 @@
 //! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
 use crate::agents::{self, Agent};
-use gladterm_control::{Action, AgentPath};
+use gladterm_control::{Action, AgentPath, commands::Failure};
 
 pub(crate) struct Preset {
     pub program: &'static str,
@@ -34,6 +34,35 @@ pub fn entries() -> Vec<Agent> {
         }
     }
     list
+}
+
+/// The launcher entry with this name, as `Placement::Chat` wants it.
+pub fn reader(name: &str) -> anyhow::Result<String> {
+    if matches!(name, "claude" | "codex") {
+        return Ok(name.into());
+    }
+    if known(name) {
+        return Ok(format!("acp:{name}"));
+    }
+    let Installed {
+        programs,
+        featured,
+        agents,
+        ..
+    } = installed();
+    let programs = programs.into_iter().filter_map(|program| match program {
+        Action::Claude => Some("claude".to_owned()),
+        Action::Codex => Some("codex".to_owned()),
+        _ => None,
+    });
+    let others = featured.into_iter().chain(agents).map(|agent| agent.id);
+    let names: Vec<_> = programs.chain(others).collect();
+    let names = if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(", ")
+    };
+    Err(Failure::missing(format!("Unknown agent {name:?}. Installed: {names}.")).into())
 }
 
 /// An agent's name and its place in the New menu. A program and its ACP adapter

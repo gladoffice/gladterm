@@ -1,0 +1,239 @@
+"""Icon, list and detail views of the Files pane."""
+
+import json
+import os
+import unittest
+from pathlib import Path
+from time import sleep, time
+
+from builtin_views import ProjectDesktop, file_row, text_at
+from editor import clipboard, keys
+from flow import capture, click, count, wait, x
+from PIL import Image
+
+VIEW = (106, 103)
+# The title row of the detail view moves its entries down.
+TITLES = 180
+ROW = 203
+SETTINGS = Path.home() / ".config/gladterm/settings.json"
+
+
+def view(row):
+    click(*VIEW)
+    wait("view menu", lambda: text_at((120, 120, 220, 145)))
+    keys(*["Down"] * row, "Return")
+
+
+def names():
+    """All listed entries in the order of the screen."""
+    keys("ctrl+a", "alt+c")
+    sleep(0.1)
+    return clipboard().splitlines()
+
+
+def listed(what, expected):
+    def matches():
+        found = names()
+        return found == expected
+
+    try:
+        wait(what, matches)
+    except TimeoutError:
+        raise AssertionError(f"{what}: {names()}") from None
+    keys("Escape")
+
+
+def saved():
+    return json.loads(SETTINGS.read_text()).get("files", {})
+
+
+class FileViews(ProjectDesktop):
+    def setUp(self):
+        super().setUp()
+        SETTINGS.unlink(missing_ok=True)
+        for i, size in enumerate([500, 5, 70000]):
+            file = Path(f"file{i * 5}.txt")
+            file.write_bytes(b"a" * size)
+            os.utime(file, (1_700_000_000 - i * 10_000_000,) * 2)
+
+    def test_titles_sort_and_choose_columns(self):
+        self.source.with_name(".env").touch()
+        with self.project_window():
+            tree = ["src", ".env", "main.rs", "z.bin"]
+            listed("natural order", [*tree, "file0.txt", "file5.txt", "file10.txt"])
+            view(3)
+            wait("sizes", lambda: text_at((200, ROW + 13, 248, ROW + 29)))
+            capture("files-details")
+            click(220, TITLES)
+            by_size = ["src", ".env", "z.bin", "main.rs"]
+            listed("smallest first", [*by_size, "file5.txt", "file0.txt", "file10.txt"])
+            click(220, TITLES)
+            by_size = ["src", "main.rs", "z.bin", ".env"]
+            listed("largest first", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
+            keys("ctrl+h")
+            by_size.pop()
+            listed("no hidden", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
+            # Hide the Size column. The order stays.
+            x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)
+            wait("column menu", lambda: text_at((130, 185, 200, 205)))
+            keys("Down", "Right", "Return")
+            wait("saved look", lambda: len(saved().get("columns", [])) == 1)
+            self.assertEqual(saved()["mode"], "details")
+            self.assertEqual(saved()["sort"], "size")
+            self.assertTrue(saved()["descending"])
+            self.assertFalse(saved()["hidden"])
+            listed("same order", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
+            capture("files-columns")
+            click(370, 340)
+
+    def test_icons_open_folders_in_place(self):
+        with self.project_window():
+            view(1)
+            listed("no children", ["src", "file0.txt", "file5.txt", "file10.txt"])
+            capture("files-icons")
+            # Two icons share a line at this width.
+            keys("Home", "Down", "alt+c")
+            wait("next line", lambda: clipboard() == "file5.txt")
+            keys("Right", "Up", "alt+c")
+            wait("previous line", lambda: clipboard() == "file0.txt")
+            x("mousemove", 65, 210, "click", 1)
+            sleep(0.6)
+            keys("alt+c")
+            wait("one click selects", lambda: clipboard() == "src")
+            x("mousemove", 65, 210, "click", "--repeat", 2, "--delay", 60, 1)
+            listed("folder opened", ["main.rs", "z.bin"])
+            keys("alt+Left")
+            listed("back", ["src", "file0.txt", "file5.txt", "file10.txt"])
+            x("mousemove", 100, 600, "keydown", "ctrl", "click", 4, "keyup", "ctrl")
+            wait("larger icons", lambda: saved().get("icon_size") == 96)
+            click(370, 340)
+
+    def test_columns_resize_move_and_scroll_with_their_titles(self):
+        def drag(start, end):
+            y = TITLES
+            x("mousemove", start, y, "mousedown", 1, "mousemove", start + 12, y)
+            x("mousemove", end, y, "mousemove", end, y, "mouseup", 1)
+
+        with self.project_window():
+            view(3)
+            wait("sizes", lambda: text_at((200, ROW + 13, 248, ROW + 29)))
+            drag(168, 108)
+            wait("narrow name", lambda: 95 < saved().get("name_width", 170) < 115)
+            drag(150, 230)
+            wait("moved", lambda: saved().get("columns", [[""]])[0][0] == "modified")
+            # The Size title is out of view until the table scrolls sideways.
+            title = (205, TITLES - 8, 246, TITLES + 8)
+            self.assertFalse(text_at(title))
+            x("mousemove", 100, 500, "keydown", "shift")
+            x("click", "--repeat", 6, 5, "keyup", "shift")
+            wait("titles follow", lambda: text_at(title))
+            capture("files-scrolled")
+            click(370, 340)
+
+    def test_links_open_their_targets(self):
+        Path("folder-link").symlink_to("src")
+        with self.project_window():
+            tree = ["src", "main.rs", "z.bin"]
+            files = ["file0.txt", "file5.txt", "file10.txt", "folder-link"]
+            listed("link is listed", [*tree, *files])
+            click(90, file_row(6))
+            listed("target opened", ["main.rs", "z.bin"])
+            click(370, 340)
+
+    def test_typing_jumps_to_names_and_a_filter_hides_the_rest(self):
+        Path("tools").mkdir()
+        Path("tools/deep.txt").touch()
+        with self.project_window():
+            x("type", "--delay", "40", "file1")
+            keys("alt+c")
+            wait("typed name", lambda: clipboard() == "file10.txt")
+            sleep(1.1)
+            x("type", "f")
+            sleep(0.1)
+            keys("alt+c")
+            wait("next name with this letter", lambda: clipboard() == "file0.txt")
+            keys("ctrl+f")
+            x("type", "--delay", "40", "MAIN")
+            wait("field", lambda: text_at((40, 172, 90, 190)))
+            capture("files-filter")
+            keys("Return")
+            capture("files-match")
+            # Selecting everything leaves out the folder that leads to the match.
+            listed("only the match", ["main.rs"])
+            keys("ctrl+f", "Escape")
+            files = ["file0.txt", "file5.txt", "file10.txt"]
+            listed("all names", ["src", "main.rs", "z.bin", "tools", *files])
+            click(370, 340)
+
+    def test_duplicate_and_properties(self):
+        with self.project_window():
+            keys("End", "Up", "Up", "ctrl+d")
+            copy = Path("file0 copy.txt")
+            wait("copy", copy.exists)
+            self.assertEqual(copy.read_bytes(), Path("file0.txt").read_bytes())
+            sleep(0.4)
+            keys("ctrl+d")
+            wait("second copy", Path("file0 copy 2.txt").exists)
+            keys("Home", "alt+Return")
+            # The dialog has a light border and rows with titles.
+            wait("properties", lambda: text_at((240, 400, 300, 440)))
+            sleep(0.5)
+            capture("files-properties")
+            keys("Return")
+            x("mousemove", 100, 600, "click", 1)
+            wait("free space", lambda: text_at((5, 837, 116, 862)))
+            capture("files-free-space")
+            click(370, 340)
+
+    def test_a_rectangle_selects_icons(self):
+        with self.project_window():
+            view(1)
+            listed("icons", ["src", "file0.txt", "file5.txt", "file10.txt"])
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
+            x("mousemove", 90, 420, "mousemove", 60, 350)
+            sleep(0.3)
+            capture("files-band")
+            x("mouseup", 1)
+            keys("alt+c")
+            wait("one icon", lambda: clipboard() == "file5.txt")
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
+            x("mousemove", 200, 420, "mousemove", 60, 200, "mouseup", 1)
+            keys("alt+c")
+            everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
+            wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
+            click(370, 340)
+
+    def test_pictures_show_previews_and_sort_by_dimensions(self):
+        blue, red = (20, 60, 230), (230, 30, 20)
+        Image.new("RGB", (300, 200), blue).save("large.png")
+        Image.new("RGB", (40, 40), red).save("tiny.png")
+        old = time() - 60
+        for name in ["large.png", "tiny.png"]:
+            os.utime(name, (old, old))
+        icons = (0, 165, 250, 830)
+        with self.project_window():
+            view(1)
+            wait("preview", lambda: count(blue, icons) > 1000)
+            wait("small picture", lambda: count(red, icons) > 200)
+            capture("files-previews")
+            view(3)
+            # Show Dimensions, the second column of the third group.
+            x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)
+            wait("column menu", lambda: text_at((130, 185, 200, 205)))
+            keys("Down", "Down", "Down", "Right", "Down", "Return")
+            columns = [["size", 84], ["modified", 150], ["dimensions", 110]]
+            wait("column", lambda: saved().get("columns") == columns)
+            x("mousemove", 100, 500, "keydown", "shift")
+            x("click", "--repeat", 12, 5, "keyup", "shift")
+            sleep(0.4)
+            capture("files-dimensions")
+            click(200, TITLES)
+            wait("sorted", lambda: saved().get("sort") == "dimensions")
+            sleep(0.3)
+            pictures = [n for n in names() if n.endswith(".png")]
+            self.assertEqual(pictures, ["tiny.png", "large.png"])
+            click(370, 340)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -2,7 +2,7 @@
 use super::{Order, done, next_change, within};
 use crate::{Server, activity};
 use gladterm_control::commands::{
-    Code, Failure, Nothing,
+    Code, Failure,
     agent::{AgentState, InService, Until, certain},
 };
 use serde_json::Value;
@@ -28,15 +28,6 @@ impl Server {
                     until
                 };
                 done(within(timeout, self.wait_for_agent(id, &until)).await?)
-            }
-            InService::Rename { name } => {
-                if !name.is_empty() && !crate::valid_label(&name) {
-                    return Err(Failure::usage(
-                        "Use a name of 1–128 bytes without control characters, or \"\" to remove it.",
-                    ));
-                }
-                self.find_session(id)?.set_name(name);
-                done(Nothing)
             }
         }
     }

@@ -30,8 +30,9 @@ mod window;
 
 pub(super) use ask::Questions;
 pub(super) use changes::Changes;
+pub(super) use pane::Queue;
 
-use super::{Axis, Mode, Placement, Tabs};
+use super::{Mode, Placement, Tabs};
 use anyhow::{Result, bail, ensure};
 use async_io::{Async, Timer};
 use futures_lite::{
@@ -66,12 +67,8 @@ pub(super) struct Launch {
 }
 
 fn split(direction: Direction) -> Placement {
-    match direction {
-        Direction::Left => Placement::Split(Axis::Across, true),
-        Direction::Right => Placement::Split(Axis::Across, false),
-        Direction::Up => Placement::Split(Axis::Down, true),
-        Direction::Down => Placement::Split(Axis::Down, false),
-    }
+    let (axis, before) = pane::split(direction);
+    Placement::Split(axis, before)
 }
 
 fn custom_title(title: &str) -> Result<Option<String>> {

@@ -209,14 +209,17 @@ impl Tabs {
 
     // A group close can only offer Keep if every affected draft can be recovered.
     fn can_keep(&self, request: &Detach, cx: &Context<Self>) -> bool {
-        request.drafts > 0
-            && self.closing_sessions(&request.keys).all(|(_, client)| {
-                let page = client.read(cx);
-                !page.conversation.has_draft(cx)
-                    || (self.controlled_chat(page)
-                        && !page.composing(cx)
-                        && !self.kept_drafts.contains_key(&page.view.id))
-            })
+        request.drafts > 0 && self.can_keep_drafts(&request.keys, cx)
+    }
+
+    pub(super) fn can_keep_drafts(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
+        self.closing_sessions(keys).all(|(_, client)| {
+            let page = client.read(cx);
+            !page.conversation.has_draft(cx)
+                || (self.controlled_chat(page)
+                    && !page.composing(cx)
+                    && !self.kept_drafts.contains_key(&page.view.id))
+        })
     }
 
     pub(super) fn keep_and_detach(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -226,9 +229,15 @@ impl Tabs {
         if !self.can_keep(request, cx) {
             return;
         }
+        let keys = request.keys.clone();
+        self.keep_drafts(&keys, cx);
+        self.detach_pages(&keys, w, cx);
+    }
+
+    pub(super) fn keep_drafts(&mut self, keys: &HashSet<u64>, cx: &Context<Self>) {
         for (key, client) in &self.pages {
             let page = client.read(cx);
-            if request.keys.contains(key)
+            if keys.contains(key)
                 && page.conversation.has_draft(cx)
                 && let (Some(feed), Some(chat)) = (&page.feed, &page.chat)
             {
@@ -244,8 +253,6 @@ impl Tabs {
                 );
             }
         }
-        let keys = request.keys.clone();
-        self.detach_pages(&keys, w, cx);
     }
 
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
@@ -347,6 +354,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         for key in keys {
+            self.changed("pane.closed", || serde_json::json!({"pane": key}));
             if let Some(Item::Plugin(name)) = self.tools.remove(key) {
                 self.docks.plugins.remove(&name);
             }
@@ -370,18 +378,26 @@ impl Tabs {
             .chain(self.tools.keys().copied())
             .collect();
         let mut active = self.group;
+        let mut closed = Vec::new();
         self.groups = self
             .groups
             .drain(..)
             .enumerate()
             .filter_map(|(i, group)| {
+                let pane = group.selected;
                 let remaining = group.retain(&mut keep);
+                if remaining.is_none() {
+                    closed.push((i + 1, pane));
+                }
                 if remaining.is_none() && i < self.group {
                     active -= 1;
                 }
                 remaining
             })
             .collect();
+        for (tab, pane) in closed {
+            self.changed("tab.closed", || serde_json::json!({"tab":tab,"pane":pane}));
+        }
         if self.groups.is_empty() {
             self.current = None;
             self.group = 0;

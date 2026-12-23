@@ -18,7 +18,7 @@ Use **F6** to switch between the original program and Chat in a managed Claude C
 
 ## A new feature is missing after an update
 
-Check the launcher first. `gladterm --version` and `gladterm-daily --version` identify separate installations. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
+Check the launcher first. `gladterm --version` prints the installed version. [GladTerm Daily](../daily.md) is a separate installation with its own command. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
 
 Use the same profile to list sessions and check for work in detached shells. When all sessions have finished and the list is empty, follow the [service update steps](README.md#update-or-uninstall) or [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
 
@@ -37,6 +37,8 @@ To check a specific Bash build from a checkout, run `native-ui/tests/run.sh nati
 - **The window is read-only.** Ask the controller to release the session. A disconnected controller can retain ownership until the host sees the connection close. Receiving a final screen from an exited program also leaves nothing to type into. Start a new shell in that case.
 - **Connection lost.** Restore the tunnel or service connection, then click **Reconnect**. If the old SSH process is still exiting, wait for it to finish. If the service restarted, copy any remaining draft and open a fresh session list. A reused ID can refer to an entirely different program.
 - **The last window did not reopen.** Enable **Restore previous layout** in [Startup](configuration.md#startup) and run `gladterm` without `open`. Only the main window saves its layout. A window created with **New window** or `gladterm open` leaves the saved layout untouched, even if you close it last. If tools reopen but terminals are missing, check that the same service is running. If you closed every tab before closing the window, an empty workspace is expected. Use **Ctrl+Shift+O** to reconnect to a detached session. If the connection fails or [last-window.json](workspace.md#restore-a-window) is damaged, choose **Retry list** to attach manually. If saving fails, press **Esc** to keep working and check write access to the state directory.
+- **An agent conversation did not continue.** Read the reason in the pane, fix it and choose **Try again**. If the pane offers **Continue here**, close the conversation everywhere else first. Some programs and sessions [cannot come back](../agents.md#continuing-after-a-restart).
+- **The status of an agent is wrong or Unknown.** Run `gladterm explain ID` to see [which source or rule decided](../agents.md#status-of-agents-without-events). You can add your own rules.
 - **The wrong shell starts.** Check the service's launch environment and [startup script](configuration.md#what-runs-when-a-session-starts). To try a particular shell, run `gladterm open -- /bin/bash`. Changing an environment variable in an existing shell only affects its descendants.
 
 ## Input and display

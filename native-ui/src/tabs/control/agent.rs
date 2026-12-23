@@ -1,5 +1,8 @@
 //! `gladterm agent`
-use super::{Answer, Order, split};
+use super::{
+    Answer, Order,
+    pane::{NEW, New},
+};
 use crate::{
     Client,
     chat::{Harness, deliver::Recipient},
@@ -8,9 +11,9 @@ use crate::{
     history::{Entry, Reader, Role, Transcript, saved},
     overview::State,
     tabs::{
-        Placement, Settings, Tabs,
-        launcher::{self, acp},
-        layout::{Axis, Group},
+        Quiet, Tabs,
+        launcher::acp,
+        layout::Group,
         resume::{Check, Sleeping},
     },
     wire,
@@ -19,7 +22,7 @@ use anyhow::Result;
 use gladterm_control::{
     Direction,
     commands::{
-        Code, Failure,
+        Failure,
         agent::{
             AgentInfo, AgentList, AgentState, ChatMessage, ChatText, InWindow, InstalledAgent,
             InstalledList, Program, SavedConversation, SavedList, Sent, Started, certain,
@@ -212,7 +215,7 @@ fn state_of(session: u64, agent: &wire::Agent) -> AgentState {
 #[derive(Clone, Copy)]
 enum Spot {
     Tab,
-    Split(u64, Axis, bool),
+    Split(New),
     Detached,
 }
 
@@ -252,62 +255,53 @@ impl Tabs {
         beside: Option<u64>,
         detached: bool,
         w: &Window,
-    ) -> Result<Spot, Failure> {
+        cx: &App,
+    ) -> Result<Spot> {
         if detached && (side.is_some() || beside.is_some() || order.focus) {
             return Err(Failure::usage(
                 "--detached opens no pane. Leave out --split, --beside and --focus.",
-            ));
+            )
+            .into());
         }
         let Some(side) = side else {
             if beside.is_some() {
-                return Err(Failure::usage("Choose the side of --beside with --split."));
+                return Err(Failure::usage("Choose the side of --beside with --split.").into());
             }
             return Ok(if detached { Spot::Detached } else { Spot::Tab });
         };
-        let Placement::Split(axis, before) = split(side) else {
-            unreachable!()
-        };
         let selected = || self.groups.get(self.group).map(|group| group.selected);
-        let pane = beside
-            .or(order.caller)
-            .or_else(selected)
-            .ok_or_else(|| Failure::missing("There is no pane to split. Leave out --split."))?;
-        let tab = self
-            .tab_with(pane)
-            .ok_or_else(|| Failure::missing(format!("No pane {pane} in a tab. See pane list.")))?;
-        // Only the visible tab has a size.
-        if tab == self.group && !self.room_for_split(pane, axis, w) {
-            return Err(Failure::denied(
-                "The pane is too small to split. Enlarge it or leave out --split.",
-            ));
-        }
-        Ok(Spot::Split(pane, axis, before))
+        let new = New {
+            beside: beside
+                .or(order.caller)
+                .or_else(selected)
+                .ok_or_else(|| Failure::missing("There is no pane to split. Leave out --split."))?,
+            side,
+            size: None,
+            focus: order.focus,
+        };
+        self.divide_for(new, NEW, w, cx)?;
+        Ok(Spot::Split(new))
     }
 
-    /// Put a new pane into the layout. The pane to split may be gone by now.
-    fn reserve(&mut self, spot: Spot) -> Option<u64> {
-        if matches!(spot, Spot::Detached) {
-            return None;
-        }
-        self.next_key += 1;
-        let key = self.next_key;
-        match spot {
-            Spot::Split(pane, axis, before) if let Some(tab) = self.tab_with(pane) => {
-                self.groups[tab].tree.split(pane, key, axis, before);
+    /// Show a started agent. A pane to split that is gone by now stops it.
+    fn show_agent(
+        &mut self,
+        spot: Spot,
+        focus: bool,
+        session: wire::Session,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<u64>> {
+        let route = self.primary.clone();
+        Ok(match spot {
+            Spot::Detached => None,
+            Spot::Tab => {
+                let key = self.insert_quietly(route, session, w, cx);
+                self.add_tab_quietly(Group::new(key), None, focus, w, cx);
+                Some(key)
             }
-            _ => self.groups.push(Group::new(key)),
-        }
-        Some(key)
-    }
-
-    fn finish_place(&mut self, key: u64, focus: bool, w: &mut Window, cx: &mut Context<Self>) {
-        // The first tab of a window has nothing to keep visible.
-        if focus || self.groups.len() == 1 && self.groups[0].selected == key {
-            self.select_view(key, w, cx);
-        } else {
-            self.refresh_layout(w, cx);
-        }
-        cx.notify();
+            Spot::Split(new) => Some(self.insert_beside(new, route, session, true, w, cx)?),
+        })
     }
 
     pub(super) fn agent_command(
@@ -330,14 +324,10 @@ impl Tabs {
                 model,
                 timeout,
             } => {
-                let spot = self.spot(order, split, beside, detached, w)?;
+                let spot = self.spot(order, split, beside, detached, w, cx)?;
                 let patience = seconds(timeout)?.unwrap_or(Duration::from_secs_f64(START));
-                let start = Start {
-                    name,
-                    model,
-                    cwd: cwd.map(|dir| dir.0),
-                };
-                self.start_agent(start, message, patience, spot, order, w, cx)
+                let quiet = self.new_agent(name, model, cwd.map(|dir| dir.0), order, cx)?;
+                self.start_agent(quiet, message, patience, spot, order.focus, w, cx)
             }
             InWindow::Message {
                 text,
@@ -385,8 +375,8 @@ impl Tabs {
                 detached,
                 closed_elsewhere,
             } => {
-                let spot = self.spot(order, split, beside, detached, w)?;
-                self.resume_saved(conversation, closed_elsewhere, spot, order, w, cx)
+                let spot = self.spot(order, split, beside, detached, w, cx)?;
+                self.resume_saved(conversation, closed_elsewhere, spot, order.focus, w, cx)
             }
             InWindow::Conversations {
                 agent,
@@ -618,60 +608,28 @@ impl Tabs {
     #[allow(clippy::too_many_arguments)]
     fn start_agent(
         &mut self,
-        start: Start,
+        quiet: Quiet,
         message: Option<String>,
         patience: Duration,
         spot: Spot,
-        order: &Order,
+        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         let (socket, instance) = self.service()?;
-        let launchers = self.launchers.clone();
-        let focus = order.focus;
-        // The folder of the caller, else of the active local terminal.
-        let parent = order
-            .caller
-            .or_else(|| self.current.map(|i| self.pages[i].0))
-            .and_then(|pane| self.terminal_in(pane))
-            .map(|page| page.read(cx))
-            .filter(|page| page.route.host().is_none())
-            .map(|page| page.view.id);
-        let metrics = grid::Metrics::configured(cx, None);
-        let dims = metrics.dimensions(w.viewport_size(), cx);
-        let work = cx.spawn_in(w, async move |tabs, cx| {
-            let session = {
-                let (socket, instance) = (socket.clone(), instance.clone());
-                cx.background_spawn(async move {
-                    let (argv, events) = start.command(launchers.as_deref())?;
-                    let argv: Vec<_> = argv.iter().map(String::as_str).collect();
-                    let cwd = start.cwd.as_deref();
-                    let session = wire::Session::spawn(
-                        &socket,
-                        dims,
-                        Some(&instance),
-                        parent,
-                        &argv,
-                        Some(&events),
-                        cwd,
-                    );
-                    anyhow::Ok(session.await?)
-                })
-                .await?
-            };
+        let start = self.start_quietly(quiet, w, cx);
+        let show = cx.spawn_in(w, async move |tabs, cx| {
+            let (_, session) = start.await?;
             let id = session.id;
-            let place = tabs.update_in(cx, |tabs, w, cx| {
-                let key = tabs.reserve(spot)?;
-                let settings = Settings {
-                    metrics,
-                    ..Settings::default()
-                };
-                tabs.push(key, tabs.primary.clone(), session, settings, w, cx);
-                tabs.finish_place(key, focus, w, cx);
-                let page = tabs.pages.last()?.1.downgrade();
-                Some((key, page))
-            })?;
-            let (pane, page) = place.unzip();
+            tabs.update_in(cx, |tabs, w, cx| {
+                let pane = tabs.show_agent(spot, focus, session, w, cx)?;
+                let page = pane.and_then(|pane| Some(tabs.terminal_in(pane)?.downgrade()));
+                anyhow::Ok((id, pane, page))
+            })?
+        });
+        let show = Self::settle(show, cx);
+        let work = cx.spawn(async move |_, cx| {
+            let (id, pane, page) = show.await?;
             let mut started = Started {
                 session: id,
                 pane,
@@ -701,11 +659,10 @@ impl Tabs {
         id: String,
         confirmed: bool,
         spot: Spot,
-        order: &Order,
+        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        let focus = order.focus;
         let work = cx.spawn_in(w, async move |tabs, cx| {
             let saved = cx.background_spawn(async move { find_saved(&id) }).await?;
             let conversation = saved.conversation;
@@ -715,65 +672,71 @@ impl Tabs {
             let session = start.await?;
             let id = session.id;
             let pane = tabs.update_in(cx, |tabs, w, cx| {
-                let key = tabs.reserve(spot)?;
-                let font = grid::Metrics::configured(cx, None).font as u8;
-                let saved = Sleeping::new(conversation, true, font);
-                tabs.show_resumed(key, saved.into(), session, w, cx);
-                tabs.finish_place(key, focus, w, cx);
-                Some(key)
-            })?;
+                let pane = tabs.show_agent(spot, focus, session, w, cx)?;
+                if let Some(pane) = pane {
+                    let font = grid::Metrics::configured(cx, None).font as u8;
+                    let saved = Sleeping::new(conversation, true, font);
+                    tabs.watch_resumed(pane, saved.into(), w, cx);
+                }
+                anyhow::Ok(pane)
+            })??;
             Ok(Started {
                 session: id,
                 pane,
                 delivery: None,
             })
         });
-        Answer::later(work, cx)
+        Answer::later(Self::settle(work, cx), cx)
+    }
+
+    /// What starts an agent in the folder of the caller, else of the active
+    /// local terminal.
+    fn new_agent(
+        &self,
+        name: String,
+        model: Option<String>,
+        cwd: Option<String>,
+        order: &Order,
+        cx: &App,
+    ) -> Result<Quiet> {
+        if let Some(dir) = &cwd
+            && !std::path::Path::new(dir).is_dir()
+        {
+            return Err(Failure::missing(format!("There is no folder {dir}.")).into());
+        }
+        if let Some(model) = &model {
+            if Harness::lookup(&name).is_none() {
+                return Err(Failure::usage("Only claude and codex accept --model.").into());
+            }
+            // It becomes an argument of the original program.
+            if model.is_empty() || model.starts_with('-') || model.contains(char::is_control) {
+                return Err(Failure::usage("Use the name of a model.").into());
+            }
+        }
+        let origin = order
+            .caller
+            .and_then(|pane| self.origin_of(pane, cx))
+            .unwrap_or_else(|| self.launch_origin(cx));
+        if origin.route.host().is_some() {
+            return Err(Failure::denied(
+                "The active terminal belongs to another host. Use gladterm there.",
+            )
+            .into());
+        }
+        Ok(Quiet {
+            origin: Some(origin),
+            agent: Some(name),
+            argv: model
+                .map(|model| vec!["--model".into(), model])
+                .unwrap_or_default(),
+            cwd,
+            ..Default::default()
+        })
     }
 }
 
 fn delivery(confirmed: bool) -> &'static str {
     if confirmed { "confirmed" } else { "written" }
-}
-
-/// The program to start and its options.
-struct Start {
-    name: String,
-    model: Option<String>,
-    cwd: Option<String>,
-}
-
-impl Start {
-    fn command(&self, launchers: Option<&std::path::Path>) -> Result<(Vec<String>, String)> {
-        let name = &self.name;
-        let native = Harness::lookup(name);
-        if native.is_none() && acp::resolve(name).is_none() {
-            return Err(
-                Failure::missing(format!("Unknown agent {name:?}. See agent installed.")).into(),
-            );
-        }
-        if let Some(dir) = &self.cwd
-            && !std::path::Path::new(dir).is_dir()
-        {
-            return Err(Failure::missing(format!("There is no folder {dir}.")).into());
-        }
-        let plugin = match native {
-            Some(_) => name.clone(),
-            None => format!("acp:{name}"),
-        };
-        let (mut argv, events) = launcher::chat_command(&plugin, launchers)?;
-        if let Some(model) = &self.model {
-            // The model is an argument of the original program.
-            if model.is_empty() || model.starts_with('-') || model.contains(char::is_control) {
-                return Err(Failure::usage("Use the name of a model.").into());
-            }
-            if native.is_none() {
-                return Err(Failure::usage("Only claude and codex accept --model.").into());
-            }
-            argv.extend(["--model".into(), model.clone()]);
-        }
-        Ok((argv, events))
-    }
 }
 
 fn installed() -> InstalledList {

@@ -29,6 +29,44 @@ impl Tabs {
         self.place_view(source, dest, target, w, cx);
     }
 
+    /// Add a tab for a command. Only `focus` selects it and raises the window,
+    /// unless a person has a dialog open there by now. The first tab of a window
+    /// is always selected, but does not take the keyboard from another view.
+    pub(super) fn add_tab_quietly(
+        &mut self,
+        group: Group,
+        position: Option<usize>,
+        focus: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = group.selected;
+        let first = self.groups.is_empty();
+        let end = self.groups.len();
+        let at = position.map_or(end, |n| n.saturating_sub(1).min(end));
+        self.groups.insert(at, group);
+        if !first && at <= self.group {
+            self.group += 1;
+        }
+        self.report_tab("tab.opened", at, cx);
+        let focus = focus && self.panel.is_none() && self.dialog.is_none();
+        if focus || first {
+            let before = w
+                .focused(cx)
+                .filter(|before| !focus && (self.panel.is_some() || *before != self.panel_focus));
+            self.select_view(key, w, cx);
+            if let Some(before) = before {
+                w.focus(&before, cx);
+            }
+            if focus {
+                w.activate_window();
+            }
+        } else {
+            self.refresh_layout(w, cx);
+            self.update_window_events(w, cx);
+        }
+    }
+
     pub(super) fn can_move_view(&self, cx: &gpui::App) -> bool {
         self.panel.is_none()
             && !self.tool_composing(cx)
@@ -72,6 +110,18 @@ impl Tabs {
                 return;
             }
         }
+        if let Some(key) = self.relocate(source, dest, target) {
+            self.select_view(key, w, cx);
+        }
+    }
+
+    /// Change the tabs only. The caller selects a pane or refreshes the layout.
+    pub(super) fn relocate(
+        &mut self,
+        source: Source,
+        dest: Option<u64>,
+        target: Option<(Axis, bool)>,
+    ) -> Option<u64> {
         let key = match source {
             Source::Pinned(item) => {
                 if let Some(side) = self.docks.edge(&item) {
@@ -82,19 +132,18 @@ impl Tabs {
                 self.next_key
             }
             Source::View(key) => {
-                let Some(i) = self.groups.iter().position(|g| g.tree.contains(key)) else {
-                    return;
-                };
+                let i = self.tab_with(key)?;
                 let group = &mut self.groups[i];
                 if dest == Some(key)
                     || target.is_none()
                         && dest.is_some_and(|to| group.tree.members(to).contains(&key))
                     || (dest.is_none() && matches!(group.tree, super::layout::Tile::Pane(_)))
                 {
-                    return self.select_view(key, w, cx);
+                    return Some(key);
                 }
                 if !group.tree.remove(key) {
                     self.groups.remove(i);
+                    self.changed("tab.closed", || serde_json::json!({"tab":i + 1,"pane":key}));
                     match i.cmp(&self.group) {
                         Ordering::Less => self.group -= 1,
                         // The active tab is gone, so there is no last tab to
@@ -121,8 +170,10 @@ impl Tabs {
             }
         } else {
             self.groups.push(Group::new(key));
+            self.report_tab("tab.opened", self.groups.len() - 1, cx);
         }
         self.zoomed = None;
-        self.select_view(key, w, cx);
+        self.changed("pane.moved", || serde_json::json!({"pane": key}));
+        Some(key)
     }
 }

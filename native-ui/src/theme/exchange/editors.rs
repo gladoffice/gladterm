@@ -159,18 +159,30 @@ fn ansi_key(i: usize) -> String {
 }
 
 pub fn vscode_themes(package: &Package) -> Result<Vec<Half>> {
-    let mut halves = Vec::new();
-    for (name, path, style) in package.themes("themes")? {
+    let read = |name: &str, path: &str, style: &str| {
         if path.to_lowercase().ends_with(".tmtheme") {
-            let (_, bytes) = package.read("", &path)?;
-            halves.extend(textmate(&String::from_utf8(bytes)?, &name)?);
-            continue;
+            let (_, bytes) = package.read("", path)?;
+            return textmate(&String::from_utf8(bytes)?, name);
         }
-        let (base, theme) = package.json("", &path)?;
-        let light = matches!(style.as_str(), "vs" | "hc-light");
-        halves.push(vscode(Some(package), &base, &theme, &name, light)?);
+        let (base, theme) = package.json("", path)?;
+        let light = matches!(style, "vs" | "hc-light");
+        Ok(vec![vscode(Some(package), &base, &theme, name, light)?])
+    };
+    let mut halves = Vec::new();
+    let mut error = None;
+    for (name, path, style) in package.themes("themes")? {
+        // One damaged theme does not hide the others.
+        match read(&name, &path, &style) {
+            Ok(found) => halves.extend(found),
+            Err(e) => {
+                error.get_or_insert(e);
+            }
+        }
     }
-    Ok(halves)
+    match error {
+        Some(error) if halves.is_empty() => Err(error),
+        _ => Ok(halves),
+    }
 }
 
 fn vscode_theme(name: &str, light: bool, parts: &Parts) -> Value {
@@ -483,8 +495,9 @@ pub fn jetbrains(text: &str, name: &str) -> Result<Vec<Half>> {
             .children()
             .find(|node| node.attribute("name") == Some(name))
     };
-    // The files drop leading zeros.
-    let hex = |text: &str, under| color(&format!("{text:0>6}"), under);
+    // The files drop leading zeros. An empty value turns a color off.
+    let hex =
+        |text: &str, under| (!text.is_empty()).then(|| color(&format!("{text:0>6}"), under))?;
     let dark = scheme.attribute("parent_scheme") == Some("Darcula");
     let (default_bg, default_fg) = if dark {
         (Color(0x2b2b2b), Color(0xa9b7c6))
@@ -578,13 +591,15 @@ mod tests {
         assert_eq!(editor.syntax.string, Color(0xeeeeee));
 
         let text = r#"<scheme name="B" version="142" parent_scheme="Default"><colors>
-            <option name="CARET_COLOR" value="ff"/></colors><attributes>
+            <option name="CARET_COLOR" value="ff"/>
+            <option name="CARET_ROW_COLOR" value=""/></colors><attributes>
             <option name="DEFAULT_KEYWORD"><value><option name="FOREGROUND" value="8000"/></value></option>
             </attributes></scheme>"#;
         let half = jetbrains(text, "a").unwrap().remove(0);
         assert!(half.light && half.name == "B");
         let editor = half.parts.editor.unwrap();
         assert_eq!(editor.cursor, Color(0x0000ff));
+        assert!(editor.current_line.is_light());
         assert_eq!(editor.syntax.keyword, Color(0x008000));
     }
 }

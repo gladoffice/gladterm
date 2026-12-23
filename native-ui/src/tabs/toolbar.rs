@@ -213,7 +213,7 @@ impl Tabs {
                 .on_click(cx.listener(|this, _, w, cx| this.open_settings(Cmd::Settings, w, cx)))
                 .relative()
                 .child(mark)
-                .when(self.board.as_ref().is_some_and(|b| b.unread() > 0), |b| {
+                .when(self.unread_notifications(), |b| {
                     b.child(
                         div()
                             .absolute()
@@ -317,6 +317,7 @@ impl Tabs {
             .position(|g| g.selected == active)
             .unwrap();
         self.update_window_events(w, cx);
+        self.report_tab("tab.moved", to, cx);
         self.scroll.scroll_to_item(to);
         cx.notify();
     }

@@ -1,5 +1,6 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
 use crate::{
+    commands::events::Changes,
     exit_watch::exit_watch,
     process::CANONICAL_LINE,
     screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size},
@@ -110,6 +111,32 @@ pub struct Foreground {
     pub program: String,
 }
 
+/// A connection that can control sessions.
+pub struct Client {
+    pid: Option<u32>,
+}
+
+impl Client {
+    pub fn new(peer: &tokio::net::UnixStream) -> Rc<Self> {
+        let pid = peer.peer_cred().ok().and_then(|peer| peer.pid());
+        Rc::new(Self {
+            pid: pid.and_then(|pid| pid.try_into().ok()),
+        })
+    }
+
+    /// Whether this is a window on this computer. Other devices connect
+    /// through a program such as the SSH bridge.
+    fn window(&self) -> bool {
+        let Some(path) = self.pid.and_then(crate::process::executable) else {
+            return false;
+        };
+        // After an update Linux adds " (deleted)" to the name.
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("gladterm-ui"))
+    }
+}
+
 pub struct Events {
     pub inline_cwd: Option<String>,
     pub dir: tempfile::TempDir,
@@ -166,7 +193,7 @@ pub struct Session {
     pub workspace: Option<String>,
     pub name: RefCell<Option<String>>,
     pub events: RefCell<Option<Events>>,
-    controller: RefCell<Weak<()>>,
+    controller: RefCell<Weak<Client>>,
     master: Weak<AsyncFd<File>>,
     screen: RefCell<Box<dyn Screen>>,
     latest: RefCell<Weak<Frame>>,
@@ -181,6 +208,8 @@ pub struct Session {
     inline_pty: RefCell<Option<InlinePty>>,
     pub exit: RefCell<Option<String>>,
     pub watch: RefCell<Option<crate::agents::Watch>>,
+    /// The number of this session and the listeners of `gladterm events`.
+    pub changes: std::cell::OnceCell<(u64, Rc<Changes>)>,
 }
 
 impl Session {
@@ -236,6 +265,7 @@ impl Session {
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
             watch: RefCell::default(),
+            changes: Default::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -275,6 +305,12 @@ impl Session {
                 .exit
                 .replace(Some(result.err().map_or(status, |e| e.to_string())));
             owner.bump();
+            if !owner.closed.get() {
+                owner.report(
+                    "session.exited",
+                    || serde_json::json!({"status":*owner.exit.borrow()}),
+                );
+            }
         });
         Ok(s)
     }
@@ -284,6 +320,13 @@ impl Session {
             return None;
         }
         self.screen.borrow_mut().programs()?.current()
+    }
+
+    /// Tell the listeners of `gladterm events`. `data` runs only if there are any.
+    pub fn report(&self, name: &str, data: impl FnOnce() -> serde_json::Value) {
+        if let Some((id, changes)) = self.changes.get() {
+            changes.report(name, *id, data);
+        }
     }
 
     fn bump(&self) {
@@ -411,7 +454,14 @@ impl Session {
         let mut buf = [MaybeUninit::<u8>::uninit(); N];
         let (data, _) = read(file, &mut buf)?;
         if !data.is_empty() {
-            self.screen.borrow_mut().advance(data);
+            let changes = {
+                let mut screen = self.screen.borrow_mut();
+                screen.advance(data);
+                screen.take_changes()
+            };
+            for change in changes {
+                self.report(change.name(), || change.data());
+            }
         }
         Ok(data.len())
     }
@@ -560,8 +610,14 @@ impl Session {
         self.controller.borrow().strong_count() != 0
     }
 
+    /// Whether a client that is not a window on this computer has control.
+    pub fn controlled_elsewhere(&self) -> bool {
+        let owner = self.controller.borrow().upgrade();
+        owner.is_some_and(|client| !client.window())
+    }
+
     // A free session returns false. A conflicting controller is an error.
-    pub fn owns_control(&self, client: &Rc<()>) -> io::Result<bool> {
+    pub fn owns_control(&self, client: &Rc<Client>) -> io::Result<bool> {
         let Some(owner) = self.controller.borrow().upgrade() else {
             return Ok(false);
         };
@@ -574,21 +630,17 @@ impl Session {
     }
 
     // Editing a label neither claims a detached PTY nor changes its revision.
-    pub fn rename(&self, client: &Rc<()>, name: String) -> io::Result<()> {
+    pub fn rename(&self, client: &Rc<Client>, name: String) -> io::Result<()> {
         self.owns_control(client)?;
-        self.set_name(name);
+        self.set_name(&name);
         Ok(())
-    }
-
-    pub fn set_name(&self, name: String) {
-        self.name.replace((!name.is_empty()).then_some(name));
     }
 
     // The connection task owns the only strong reference. No await between
     // checking ownership and granting it after the first successful command.
     pub fn control(
         &self,
-        client: &Rc<()>,
+        client: &Rc<Client>,
         command: impl FnOnce(&Self) -> io::Result<()>,
     ) -> io::Result<()> {
         if self.owns_control(client)? {
@@ -649,6 +701,35 @@ impl Session {
             offset: screen.offset(),
             history: screen.transcript()?,
         })?)
+    }
+
+    /// Numbered rows and marked commands of the screen.
+    pub fn text<T>(&self, read: impl FnOnce(&mut crate::screen::Alacritty) -> T) -> io::Result<T> {
+        self.screen.borrow_mut().text().map(read).ok_or_else(|| {
+            io::Error::other("Reading text needs the Alacritty backend of the service.")
+        })
+    }
+
+    pub fn size(&self) -> Size {
+        self.replies.size.get()
+    }
+
+    pub fn title(&self) -> String {
+        self.replies.title.borrow().clone()
+    }
+
+    pub fn set_name(&self, name: &str) {
+        self.name
+            .replace((!name.is_empty()).then(|| name.to_owned()));
+    }
+
+    /// Put the terminal into its first state. The program does not notice.
+    pub fn reset(&self) {
+        let mut screen = self.screen.borrow_mut();
+        screen.flush();
+        screen.advance(b"\x1bc");
+        drop(screen);
+        self.bump();
     }
 
     pub fn clear_scrollback(&self) -> io::Result<()> {

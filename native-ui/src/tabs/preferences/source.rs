@@ -1,13 +1,20 @@
 //! Use the file editor for the same draft as the visual controls.
 use super::*;
 use crate::tabs::remote;
-use std::{io::ErrorKind, rc::Rc};
+use std::io::ErrorKind;
 
 pub(in crate::tabs) struct Source {
     pub(super) field: Entity<Draft>,
     // Independent files have no shared form draft to keep edits on navigation.
     original: Option<String>,
     read_failed: bool,
+}
+
+impl Source {
+    /// Whether this is the draft of the form and not a file of its own.
+    pub(super) fn is_draft(&self) -> bool {
+        self.original.is_none()
+    }
 }
 
 impl Page {
@@ -46,7 +53,7 @@ fn parse(text: &str) -> anyhow::Result<Preferences> {
 
 // A theme whose file is missing keeps its ID and the default colors, as at
 // startup. Refuse one only if this edit introduced it.
-fn select_themes(
+pub(super) fn select_themes(
     options: &mut Preferences,
     draft: &Preferences,
     library: &Library,
@@ -181,7 +188,10 @@ impl SettingsWindow {
                 String::new()
             })
         } else {
-            if let Err(e) = editor.sync(cx).and_then(|_| editor.stage_colors()) {
+            if let Err(e) = editor
+                .sync(cx)
+                .and_then(|_| editor.library.stage(&mut editor.options))
+            {
                 editor.error = Some(e.to_string());
                 cx.notify();
                 return;
@@ -228,9 +238,7 @@ impl SettingsWindow {
             Page::Keys => self
                 .main
                 .update(cx, |tabs, _, cx| {
-                    Rc::make_mut(&mut tabs.keys).save_source(&text)?;
-                    cx.notify();
-                    Ok(())
+                    tabs.change_keys(|keys| keys.save_source(&text), cx)
                 })
                 .and_then(|r| r),
             Page::Hosts => remote::save_source(&text).map_err(Into::into),

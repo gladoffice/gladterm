@@ -9,6 +9,8 @@ mod event_log;
 mod exit_watch;
 #[cfg(feature = "ghostty")]
 mod ghostty;
+#[path = "../shared/input.rs"]
+mod input;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
@@ -165,6 +167,8 @@ enum Request {
     CloseRunning {
         id: u64,
     },
+    /// Every change of the sessions as JSON lines until the client leaves.
+    Changes,
     /// Whether the process behind a window command has the permission.
     Authorize(gladterm_control::permission::Query),
     /// What the user has to decide. Only for windows.
@@ -194,6 +198,7 @@ struct Server {
     stopping: Cell<bool>,
     questions: commands::Questions,
     stop: tokio::sync::Notify,
+    changes: Rc<commands::events::Changes>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -260,11 +265,59 @@ impl Server {
             .ok_or_else(|| io::Error::other("unknown session; use list"))
     }
 
+    /// Start a session. Returns its number and process.
+    fn spawn(
+        &self,
+        mut argv: Vec<String>,
+        cwd: Option<PathBuf>,
+        workspace: Option<String>,
+        size: Size,
+        events: Option<String>,
+    ) -> io::Result<(u64, u32)> {
+        if self.stopping.get() {
+            return Err(io::Error::other("GladTerm is stopping. Try opening again."));
+        }
+        if workspace.as_ref().is_some_and(|s| !valid_label(s)) {
+            return Err(io::Error::other(
+                "Use a workspace name of 1–128 bytes without control characters.",
+            ));
+        }
+        if argv.is_empty() {
+            argv = startup::default_shell();
+        }
+        let id = self.next.get() + 1;
+        let s = Session::start(
+            size,
+            argv,
+            cwd,
+            workspace,
+            self.engine,
+            events.map(|reader| (self.socket.parent().unwrap(), reader)),
+            (&self.socket, &format!("{}:{id}", self.instance)),
+        )?;
+        self.next.set(id);
+        let pid = s.pid;
+        let _ = s.changes.set((id, self.changes.clone()));
+        s.report("session.opened", || json!({"directory":s.cwd}));
+        self.sessions.borrow_mut().insert(id, s);
+        Ok((id, pid))
+    }
+
+    /// End a session and forget it.
+    fn end(&self, id: u64) -> io::Result<()> {
+        let session = self.session(id)?;
+        session.close();
+        self.sessions.borrow_mut().remove(&id);
+        session.report("session.closed", || json!({}));
+        self.schedule_trim();
+        Ok(())
+    }
+
     async fn handle(
         &self,
         req: Request,
         peer: &UnixStream,
-        client: &mut Option<Rc<()>>,
+        client: &mut Option<Rc<session::Client>>,
         base: &mut Option<(u64, bool, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
         // Watch is connection-wide. Dropping the owner releases all claims on
@@ -326,7 +379,7 @@ impl Server {
             }
             Request::Claim { id, instance } => {
                 self.check_instance(instance)?;
-                let owner = client.clone().unwrap_or_default();
+                let owner = client.clone().unwrap_or_else(|| session::Client::new(peer));
                 let session = self.session(id)?;
                 session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
@@ -351,7 +404,7 @@ impl Server {
             }
             Request::Spawn {
                 instance,
-                mut argv,
+                argv,
                 cwd,
                 cwd_from,
                 workspace,
@@ -361,9 +414,6 @@ impl Server {
             } => {
                 writer()?;
                 self.check_instance(instance)?;
-                if self.stopping.get() {
-                    return Err(io::Error::other("GladTerm is stopping. Try opening again."));
-                }
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
@@ -376,27 +426,7 @@ impl Server {
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
-                if workspace.as_ref().is_some_and(|s| !valid_label(s)) {
-                    return Err(io::Error::other(
-                        "Use a workspace name of 1–128 bytes without control characters.",
-                    ));
-                }
-                if argv.is_empty() {
-                    argv = startup::default_shell();
-                }
-                let id = self.next.get() + 1;
-                let s = Session::start(
-                    Size(cols, rows),
-                    argv,
-                    cwd,
-                    workspace,
-                    self.engine,
-                    events.map(|reader| (self.socket.parent().unwrap(), reader)),
-                    (&self.socket, &format!("{}:{id}", self.instance)),
-                )?;
-                self.next.set(id);
-                let pid = s.pid;
-                self.sessions.borrow_mut().insert(id, s);
+                let (id, pid) = self.spawn(argv, cwd, workspace, Size(cols, rows), events)?;
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
                     .into_bytes());
@@ -444,7 +474,7 @@ impl Server {
                 }
                 self.questions.answer(question, reply)?;
             }
-            Request::Command(_) => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -492,7 +522,12 @@ impl Server {
                         "Use a session name of 1–128 bytes without control characters, or clear the name.",
                     ));
                 }
-                self.session(id)?.rename(client, name)?;
+                let session = self.session(id)?;
+                session.rename(client, name)?;
+                session.report(
+                    "session.renamed",
+                    || json!({"title":*session.name.borrow()}),
+                );
             }
 
             Request::Poll {
@@ -664,17 +699,15 @@ impl Server {
                 if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
                     *base = None;
                 }
-                session.close();
-                self.sessions.borrow_mut().remove(&id);
-                self.schedule_trim();
+                self.end(id)?;
             }
         }
         Ok(b"{\"ok\":true}".to_vec())
     }
     async fn serve(&self, stream: UnixStream) -> io::Result<()> {
+        let mut client = Some(session::Client::new(&stream));
         let (r, mut w) = stream.into_split();
         let mut r = BufReader::new(r);
-        let mut client = Some(Rc::new(()));
         let mut base = None;
         loop {
             let mut line = vec![];
@@ -700,6 +733,7 @@ impl Server {
                 return Ok(());
             }
             let request = match serde_json::from_slice(&line) {
+                Ok(Request::Changes) => return self.follow_changes(r, w).await,
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = r.get_ref().as_ref().peer_cred()?.pid();

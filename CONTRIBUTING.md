@@ -44,6 +44,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Terminal, file and conversation search | `tabs/find.rs`, `tabs/project.rs`, `project_search.rs`, `file_index/manager.rs`, `history.rs` | `search_scope.py`, `project_location.py`, `file_index.py`, `history_search.py` |
 | Files, Editor and Git | `views/{directory,edit,git}.rs`, `views/edit/segment.rs`, `editor/fold.rs` | `file_moves.py`, `file_segments.py`, `file_folds.py`, `git_source.py` |
 | Settings, keyboard actions and translations | [form layout](native-ui/settings.json), `theme.rs`, `tabs/preferences/catalog.rs`, [actions](control/src/lib.rs), [catalogs](native-ui/locales/) | `preferences.py`, `settings_search.py`, `language.py` |
+| Update notices | `update.rs`, `tabs/updates.rs`, `platform/install.rs` | `updates.py` |
 | Website and published guides | [site development](site/README.md), [guide sources](docs/guide/), [Chromium tests](site/tests/) | From `site/`, run `bun run build` then `bun run test` |
 
 ### Reproduce a report

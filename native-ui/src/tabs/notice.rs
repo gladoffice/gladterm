@@ -7,6 +7,7 @@ use crate::{
     i18n::{msg, tr},
     platform::files,
     theme::Theme,
+    update::Updates,
 };
 use gpui::{
     ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, div, prelude::*, px,
@@ -18,6 +19,7 @@ enum Subject {
     Message,
     Picture(PathBuf),
     Color(u32),
+    Update,
 }
 
 pub(super) struct Notice {
@@ -100,6 +102,20 @@ impl Tabs {
         self.set_notice(Some(notice), cx);
     }
 
+    pub(super) fn finish_update_check(&mut self, cx: &mut Context<Self>) {
+        let updates = cx.global::<Updates>();
+        let notice = updates.message().map(|message| {
+            if updates.failed() {
+                Notice::message(message)
+            } else if updates.newer().is_some() {
+                Notice::result(message, Subject::Update, cx)
+            } else {
+                Notice::result(message, Subject::Message, cx)
+            }
+        });
+        self.set_notice(notice, cx);
+    }
+
     /// The viewer in Editor limits the size of a picture. The system has no such limit.
     pub(super) fn open_tall_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let open = cx.background_spawn(async move { files::open_default(&path) });
@@ -163,13 +179,13 @@ impl Tabs {
                                 tabs.choose_action(Action::OpenPicture(open.clone()), w, cx);
                             },
                         )))
-                        .child(action("Copy image").child(tr("Copy image")).on_click(
-                            cx.listener(move |tabs, _, _, cx| tabs.copy_picture(image.clone(), cx)),
-                        ))
                         .child(action("Copy path").child(tr("Copy path")).on_click(
                             move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
                             },
+                        ))
+                        .child(action("Copy image").child(tr("Copy image")).on_click(
+                            cx.listener(move |tabs, _, _, cx| tabs.copy_picture(image.clone(), cx)),
                         ))
                         .child(
                             action("Open containing folder")
@@ -178,6 +194,16 @@ impl Tabs {
                         ),
                 )
             }
+            Subject::Update => Some(
+                div()
+                    .flex()
+                    .child(action("Details").child(tr("Details")).on_click(cx.listener(
+                        |tabs, _, w, cx| {
+                            tabs.clear_notice(cx);
+                            tabs.open_update(w, cx);
+                        },
+                    ))),
+            ),
             _ => None,
         };
         let swatch = match notice.subject {

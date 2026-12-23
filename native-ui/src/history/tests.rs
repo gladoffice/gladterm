@@ -363,3 +363,56 @@ fn pages_through_a_whole_conversation_from_a_result() {
     assert_eq!(info.updated, Some(local_time("2026-01-03T12:00:00Z")));
     assert_eq!(local_time("unknown"), "unknown");
 }
+
+#[test]
+fn codex_sessions_have_names_and_leave_subagents_out() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| {
+        json!({"type":"response_item","timestamp":"2026-01-03T11:00:00Z","payload":{"type":"message",
+            "role":"user","content":[{"type":"input_text","text":text}]}})
+    };
+    let meta = |id: &str, source: Value| {
+        json!({"type":"session_meta","payload":{"id":id,"cwd":"/work","source":source,
+            "git":{"branch":"topic"}}})
+    };
+    log(
+        home,
+        ".codex/sessions/2026/01/03/rollout-parent.jsonl",
+        &[
+            meta("parent", json!("cli")),
+            json!({"type":"turn_context","payload":{"model":"codex-test"}}),
+            said("find me"),
+        ],
+    );
+    log(
+        home,
+        ".codex/sessions/2026/01/03/rollout-child.jsonl",
+        &[
+            meta(
+                "child",
+                json!({"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}),
+            ),
+            said("find me"),
+        ],
+    );
+    log(
+        home,
+        ".codex/session_index.jsonl",
+        &[
+            json!({"id":"parent","thread_name":"Old name"}),
+            json!({"id":"child","thread_name":"Child"}),
+            json!({"id":"parent","thread_name":"New name"}),
+        ],
+    );
+    let hits = find(home, "find me", None);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].session, "parent");
+    let never = AtomicBool::new(false);
+    let (reader, page) = Reader::open(&hits[0], "find me", &never).unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let info = reader.info(&never).unwrap();
+    assert_eq!(info.title.as_deref(), Some("New name"));
+    assert_eq!(info.model.as_deref(), Some("codex-test"));
+    assert_eq!(info.branch.as_deref(), Some("topic"));
+}

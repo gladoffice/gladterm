@@ -414,7 +414,7 @@ impl Tabs {
     fn tools_menu(&mut self) -> Option<&mut Menu> {
         match self.view_menu.as_mut().map(|menu| &mut menu.content) {
             Some(Content::Tools(menu)) => Some(menu),
-            Some(Content::Actions(_)) => None,
+            Some(_) => None,
             None => self.launcher.tools.menu.as_mut(),
         }
     }

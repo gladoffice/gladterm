@@ -3,6 +3,8 @@
 use serde_json::Value;
 
 pub const ID: &str = "notice-";
+/// A notice that a turn was interrupted or failed.
+pub const STATUS: &str = "notice-status-";
 /// Older versions record no origin, so their text decides.
 const INTERNAL: [&str; 6] = [
     "<task-notification",
@@ -22,9 +24,15 @@ pub fn internal(text: &str) -> bool {
         .any(|tag| text.trim_start().starts_with(tag))
 }
 
+/// Claude Code records Esc as a user message.
+pub fn interrupted(text: &str) -> bool {
+    text.starts_with("[Request interrupted by user")
+}
+
 /// Whether a user row was written by Claude Code instead of the user.
 pub fn automatic(row: &Value, text: &str) -> bool {
     row["isCompactSummary"] == true
+        || interrupted(text)
         || match row["origin"]["kind"].as_str() {
             Some(kind) => kind != "human",
             None => internal(text),

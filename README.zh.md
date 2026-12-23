@@ -179,7 +179,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。按**Ctrl+Alt+P**可搜索本窗口各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
-- Codex、Claude Code和ACP的[工具卡片](docs/agents.md#tool-call-cards)可展开查看参数和结果。
+- Claude Code和Codex的Chat用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
 
@@ -243,6 +243,8 @@ print("Starting " .. argv[1])
 **连接出错时**　若服务忙，先在命令面板中选择**分离窗格**，再重试。若`open`已发出请求却没收到回复，先用`gladterm list`查看会话是否已创建，避免重复执行。查询时带上同样的`--socket`参数。指定套接字时必须使用对应的服务或隧道，不会自动启动或改用本机服务。`attach`、`list`、`close`和插件管理命令也不会启动服务。
 
 ### 更新与卸载
+
+GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧显示图标。点击图标可查看发布说明和适合你安装方式的更新步骤。GladTerm不会自行下载或安装更新，请求也不包含你的信息和当前版本。可在[设置→关于](docs/guide/README.md#update-notices)中关闭检查。
 
 请保留旧版安装器并备份设置。更换预览版本时，请按[升级与回滚说明](docs/linux-release.md#upgrade-without-interrupting-work)先移除旧版独有的辅助文件，再安装新版。
 

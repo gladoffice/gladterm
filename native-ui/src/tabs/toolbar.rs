@@ -286,6 +286,7 @@ impl Tabs {
                 None => bar,
             }
         };
+        let bar = bar.children(self.update_button(cx));
         window_buttons(
             bar,
             window,
@@ -823,6 +824,7 @@ impl Client {
 pub(super) enum Content {
     Actions(Actions<Handoff>),
     Tools(super::tools::Menu),
+    Update(super::updates::Details),
 }
 
 pub(super) struct ViewMenu {
@@ -987,6 +989,7 @@ impl Tabs {
         let actions = match &mut menu.content {
             Content::Actions(actions) => actions,
             Content::Tools(_) => return self.tools_key(event, w, cx),
+            Content::Update(_) => return self.update_key(event, w, cx),
         };
         match actions.key(event, cx) {
             Some(Some(target)) => self.menu_action(target, true, w, cx),
@@ -1010,6 +1013,7 @@ impl Tabs {
             }))
             .map(|s| match &menu.content {
                 Content::Tools(menu) => s.child(self.render_tools(menu, cx)),
+                Content::Update(details) => s.child(self.render_update(details, cx)),
                 Content::Actions(actions) => {
                     s.child(actions.render(cx, |tabs, target, w, cx| match target {
                         Some(target) => tabs.menu_action(target, false, w, cx),

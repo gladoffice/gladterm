@@ -1351,6 +1351,7 @@ mod tests {
             .enqueue(crate::worker::Request {
                 initial: true,
                 records: vec![serde_json::json!({"event":"submitted","session_id":"fixture"}); 3],
+                details: vec![],
             })
             .unwrap();
         let mut doc = results.recv_blocking().unwrap().unwrap().reply;

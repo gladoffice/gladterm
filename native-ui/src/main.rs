@@ -34,6 +34,7 @@ mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
 mod theme;
+mod update;
 mod views;
 mod wire;
 mod worker;
@@ -909,6 +910,7 @@ fn main() -> Result<()> {
         views::icons::Icons::install(cx);
         #[cfg(target_os = "macos")]
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit);
+        update::start(cx);
         let bounds = saved
             .as_ref()
             .ok()

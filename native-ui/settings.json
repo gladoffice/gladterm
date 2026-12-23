@@ -63,7 +63,12 @@
     },
     { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
     { "id": "tools", "title": "Tools", "icon": "wrench", "rows": [{ "items": ["screenshot_folder"] }] },
-    { "id": "about", "title": "About", "icon": "info", "rows": [{ "items": ["about"] }] }
+    { "id": "about", "title": "About", "icon": "info", "rows": [
+      { "items": ["about"] },
+      { "divider": true },
+      { "items": ["check_updates"], "top": 8 },
+      { "items": ["check_now"], "top": 8 }
+    ] }
   ],
   "fields": {
     "mode": {
@@ -299,6 +304,14 @@
     "about": {
       "title": "GladTerm", "description": "Visit the homepage, read the documentation or check for new releases.",
       "type": "about", "value": "", "keywords": "version releases homepage documentation github 版本 发行 主页 文档"
+    },
+    "check_updates": {
+      "title": "Check for updates", "description": "Ask GitHub once a day for the latest release. The request says nothing about you or your version.",
+      "type": "checkbox", "value": "check_updates", "keywords": "update upgrade release version automatic daily 更新 升级 新版本 自动"
+    },
+    "check_now": {
+      "title": "Check now", "description": "Ask GitHub for the latest release.",
+      "type": "button", "value": "", "keywords": "update upgrade release version 更新 升级 新版本 检查"
     },
     "bindings": {
       "title": "Keyboard shortcuts", "description": "Find a command and change its shortcut.",

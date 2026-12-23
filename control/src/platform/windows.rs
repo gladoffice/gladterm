@@ -34,9 +34,10 @@ use windows_sys::{
             },
             Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
             DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE,
-            IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-            SECURITY_ATTRIBUTES, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER,
-            TokenElevationType, TokenElevationTypeFull, TokenUser, WinBuiltinAdministratorsSid,
+            IsWellKnownSid, LABEL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+            PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SYSTEM_MANDATORY_LABEL_ACE,
+            TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenElevationType,
+            TokenElevationTypeFull, TokenUser, WinBuiltinAdministratorsSid, WinHighLabelSid,
             WinLocalSystemSid,
         },
         Storage::FileSystem::{
@@ -56,6 +57,7 @@ use windows_sys::{
             },
             SystemServices::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
+                SYSTEM_MANDATORY_LABEL_ACE_TYPE, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,
             },
             Threading::{
                 CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken,
@@ -255,13 +257,15 @@ pub fn private_dir(path: &Path) -> io::Result<fs::File> {
     {
         return Err(e);
     }
-    if !path.symlink_metadata()?.is_dir() || !only_ours(&name)? {
+    if !path.symlink_metadata()?.is_dir() || !is_private(path)? {
+        let advice = if elevated() {
+            "Delete this folder, which ordinary programs can change"
+        } else {
+            "Use a private runtime directory that only you can open"
+        };
         return Err(io::Error::new(
             ErrorKind::PermissionDenied,
-            format!(
-                "Use a private runtime directory that only you can open: {}",
-                path.display()
-            ),
+            format!("{advice}: {}", path.display()),
         ));
     }
     open_dir(path)
@@ -319,8 +323,49 @@ fn only_ours(name: &[u16]) -> io::Result<bool> {
     Ok(true)
 }
 
+/// Whether only administrators can change a file. The owner and the access list
+/// do not tell it, because all programs of a user have the same account.
+fn needs_elevation(name: &[u16]) -> io::Result<bool> {
+    let mut list: *mut ACL = null_mut();
+    let mut descriptor = null_mut();
+    // SAFETY: the name ends with a zero. The list points into the descriptor,
+    // which lives to the end of this function.
+    unsafe {
+        status(GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            LABEL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut list,
+            &mut descriptor,
+        ))?;
+        let _descriptor = Descriptor(descriptor);
+        if list.is_null() {
+            return Ok(false);
+        }
+        for index in 0..u32::from((*list).AceCount) {
+            let mut entry = null_mut();
+            check(GetAce(list, index, &mut entry))?;
+            let entry: *const SYSTEM_MANDATORY_LABEL_ACE = entry.cast();
+            let header = (*entry).Header;
+            if u32::from(header.AceType) == SYSTEM_MANDATORY_LABEL_ACE_TYPE
+                && u32::from(header.AceFlags) & INHERIT_ONLY_ACE == 0
+            {
+                let sid = (&raw const (*entry).SidStart).cast_mut().cast();
+                return Ok((*entry).Mask & SYSTEM_MANDATORY_LABEL_NO_WRITE_UP != 0
+                    && IsWellKnownSid(sid, WinHighLabelSid) != 0);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether programs of others, or with fewer rights than this one, stay out.
 pub fn is_private(path: &Path) -> io::Result<bool> {
-    only_ours(&wide(path)?)
+    let name = wide(path)?;
+    Ok(only_ours(&name)? && (!elevated() || needs_elevation(&name)?))
 }
 
 /// Whether this process has rights that the user's other programs lack.
@@ -986,8 +1031,9 @@ fn distributions() -> Vec<Shell> {
 /// The installed shells. The first one is the default.
 pub fn shells() -> Vec<Shell> {
     let own = env::var_os("SHELL")
+        // Git Bash and MSYS2 set it for their own programs, not as a choice.
+        .filter(|_| env::var_os("MSYSTEM").is_none())
         .map(PathBuf::from)
-        // Git Bash sets a path that only its own programs understand.
         .filter(|path| path.is_absolute() && path.is_file())
         .and_then(|path| shell(path.file_stem()?.to_str()?.to_owned(), path.clone(), &[]));
     let mut shells: Vec<_> = [
@@ -1135,6 +1181,22 @@ mod tests {
         let error = private_dir(&dir).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::PermissionDenied);
         run(&["/remove", "*S-1-1-0"]);
+        private_dir(&dir).unwrap();
+        // An administrator service also asks for a label.
+        let name = wide(&dir).unwrap();
+        assert_eq!(needs_elevation(&name).unwrap(), elevated());
+        run(&["/setintegritylevel", "(OI)(CI)M"]);
+        assert!(!needs_elevation(&name).unwrap());
+        assert_eq!(private_dir(&dir).is_err(), elevated());
+        // Only administrators can set this one.
+        let tool = system("icacls.exe").unwrap();
+        let high = Command::new(tool)
+            .arg(&dir)
+            .args(["/setintegritylevel", "(OI)(CI)H"])
+            .status();
+        if high.unwrap().success() {
+            assert!(needs_elevation(&name).unwrap());
+        }
         private_dir(&dir).unwrap();
         let link = temp.path().join("link");
         let junction = Command::new(system("cmd.exe").unwrap())

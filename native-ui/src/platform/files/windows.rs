@@ -32,7 +32,7 @@ use windows::{
         },
         UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL},
     },
-    core::{BOOL, HRESULT, PCWSTR, implement},
+    core::{HRESULT, PCWSTR, implement},
 };
 
 // Contents that the system would fetch from a server or another device.

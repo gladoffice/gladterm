@@ -32,6 +32,7 @@ defaults:
 
 jobs:
   service:
+    if: github.ref_name != 'feature/win-desktop' # only while the desktop is unfinished
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:

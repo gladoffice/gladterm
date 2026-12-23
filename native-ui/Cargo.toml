@@ -120,6 +120,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = { version = "=0.3.0", default-features = false }
 blocking = "1"
+# The attribute that implements a COM interface names this crate.
+windows-core = "0.62"
 raw-window-handle = "0.6"
 windows = { version = "0.62", features = [
     "Wdk_System_Threading",

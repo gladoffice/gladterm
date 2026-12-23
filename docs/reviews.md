@@ -33,7 +33,7 @@ git diff 02d5c68 -- native-ui/src/chat.rs
 | Code read | Changes from `76b17cd` to `01102a4d`. For the Files icon, list and detail views, changes from `8346e056` to `f74e4bce`. |
 | Models | Claude Opus 5.6 at medium effort: seven reviewers, one for each area below. Claude Opus 5.6 coordinated. |
 | Read in full | See the list below. |
-| Not reviewed | Translation quality, artwork, lock files, upstream crates and usvg. The new CLI and the macOS desktop, which were not finished. Desktop tests were mostly read as a diff. |
+| Not reviewed | Translation quality, artwork, lock files, upstream crates and usvg. The new CLI and the macOS desktop, which were not finished. |
 | Findings | No P0, 12 P1 and 52 P2. Reproduced: the crash by the keyboard sequence, the pile-up of combining marks and long titles, the crash by a theme file, three other theme faults and the failed installation from source. All others come from reading the code. |
 | Outcome | All P1 and most P2 findings were fixed. Clippy passed for the desktop and the service. Unit tests of the terminal screen, agents, rules, resume and themes passed. The desktop tests had not run when this entry was written. |
 
@@ -46,6 +46,8 @@ Areas and what was read in full:
 - **Themes, settings and updates:** themes, all import and export formats, file icons, fonts and the update check. Preferences and Settings were read as a diff.
 - **Windows, scripts and workflows:** window and dialog handling, installation and packaging scripts, workflows. The remaining desktop code was read as a diff.
 - **Files views:** all new files of the icon, list and detail views, previews and file operations.
+
+An eighth reviewer then read the remaining changed files, all changed desktop tests and the fixes from `01102a4d` to `35080d82`. It found one P2, a test that could write to the real home directory, and no fault in the fixes. Chinese documentation and translations remain unread.
 
 The P1 findings:
 

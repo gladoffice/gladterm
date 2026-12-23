@@ -2,7 +2,9 @@
 
 import base64
 import os
+import shutil
 import unittest
+from pathlib import Path
 from time import monotonic, sleep
 
 from flow import Desktop, click, drag, screen, wait, x
@@ -56,6 +58,8 @@ class Pictures(Desktop):
                 except BlockingIOError:
                     sleep(0.01)
 
+        # The cursor would cover the measured pixels.
+        send("\x1b[?25l")
         return send
 
     def test_sixel_scrolls_with_text_and_survives_a_closed_window(self):
@@ -107,16 +111,44 @@ class Pictures(Desktop):
             send("\x1b_Ga=d,d=I,i=42,q=2\x1b\\")
             wait("deleted", lambda: empty(2, 2, 4, 2))
 
+    @unittest.skipUnless(shutil.which("tmux"), "needs tmux")
+    def test_placeholders_scroll_inside_tmux(self):
+        picture = kitty("a=T,U=1,i=42,c=4,r=2", [[RED] * 36] * 38)
+        rows = "\r\n".join(
+            f"  \x1b[38;5;42m{PLACE}{mark}{PLACE}{PLACE}{PLACE}\x1b[39m"
+            for mark in ROWS[:2]
+        )
+        escaped = picture.replace("\x1b", "\x1b\x1b")
+        home = Path.home()
+        (home / "show").write_text(
+            f"\x1b[?25l\x1bPtmux;{escaped}\x1b\\\r\n\r\n{rows}\r\n"
+        )
+        (home / "tmux.conf").write_text(
+            "set -g allow-passthrough on\nset -g status off\n"
+            "set -g default-terminal tmux-256color\n"
+        )
+        fd = self.output_trigger()
+        inner = f"cat {home}/show; exec cat {home}/trigger"
+        tmux = ["tmux", "-S", f"{home}/tmux", "-f", f"{home}/tmux.conf"]
+        self.start(*tmux, "new-session", inner)
+        with self.window():
+            wait("picture in tmux", lambda: solid(RED, 2, 2, 4, 2))
+            self.assertTrue(empty(2, 1, 4) and empty(6, 2, 4, 2))
+            lines = self.frame()["rows"]
+            os.write(fd, f"\x1b[{lines}H\n".encode())
+            wait("scrolled by tmux", lambda: solid(RED, 2, 1, 4, 2))
+            self.assertTrue(empty(2, 3, 4))
+
     def test_animations_run_stop_and_follow_the_program(self):
         send = self.begin()
 
         def whole(color):
-            return [[color] * 9 for _ in range(19)]
+            return [[color] * 36 for _ in range(38)]
 
         send(kitty("a=T,i=1,c=4,r=2,C=1", whole(RED)))
         send(kitty("a=f,i=1,z=250", whole(BLUE)))
-        # Put a green point into a copy of the first frame.
-        send(kitty("a=f,i=1,c=1,x=4,y=4,z=250", [[GREEN]]))
+        # Put a green square into a copy of the first frame.
+        send(kitty("a=f,i=1,c=1,x=12,y=12,z=250", [[GREEN] * 8] * 8))
 
         def shown():
             image = cells(0, 0, 4, 2)

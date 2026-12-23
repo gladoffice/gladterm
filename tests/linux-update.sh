@@ -21,9 +21,9 @@ case $kind in
                 libwayland-client0 libxcb1 file > /dev/null
         fi ;;
     rpm) dnf install -yq sudo python3 xorg-x11-server-Xvfb xdotool ImageMagick mesa-vulkan-drivers \
-        dejavu-sans-mono-fonts jq which ;;
+        dejavu-sans-mono-fonts jq which procps-ng ;;
     zypper) zypper -nq install sudo python3 xorg-x11-server-Xvfb xdotool ImageMagick libvulkan_lvp \
-        dejavu-fonts jq which ;;
+        dejavu-fonts jq which procps util-linux ;;
     arch) pacman -Syu --noconfirm --needed sudo python xorg-server-xvfb xdotool imagemagick vulkan-swrast \
         ttf-dejavu jq > /dev/null ;;
 esac
@@ -144,7 +144,13 @@ session=$(user "$program" list | cut -d' ' -f1)
 
 # Answer the question of a package manager as a person would.
 echo "Running: $command"
-user bash -c "$command" < <(yes 2> /dev/null)
+answers() { while sleep 5; do echo y; done; }
+if [[ $kind == zypper ]]; then
+    # It takes an answer only from a terminal.
+    user script -qec "$command" /dev/null < <(answers 2> /dev/null)
+else
+    user bash -c "$command" < <(answers 2> /dev/null)
+fi
 if [[ $kind == appimage ]]; then mv "$home/downloads"/*.AppImage "$program"; fi
 
 check 'the installed version' "$(user "$program" --version | cut -d' ' -f2)" "$new"

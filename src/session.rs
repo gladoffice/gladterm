@@ -287,8 +287,8 @@ impl Session {
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
         let token = match screen.programs() {
-            Some(_) => crate::resume::token()?,
-            None => None,
+            Some(_) if crate::agents::may_report(&argv) => crate::resume::token()?,
+            _ => None,
         };
         let (pty, mut child) = open(
             size,

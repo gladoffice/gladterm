@@ -17,7 +17,6 @@ os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 from crash import window
 from flow import CLI, ROOT, Connection, capture, click, title, wait, x
 from sessions import close_window
-from workspace import send
 
 from tests.test_daemon import visible
 
@@ -338,31 +337,24 @@ def reported(project):
             assert all(report.pop("pid") for report in found.values())
             return found
 
-        def ready(count):
-            wait("Fake Pi", lambda: len(calls()) == count and programs())
+        def spawn(*argv):
+            api.call("spawn", argv=argv, cwd=str(project), cols=100, rows=40)
 
-        api.call(
-            "spawn",
-            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
-            cwd=str(project),
-            cols=100,
-            rows=40,
-        )
+        # The + menu starts it this way.
+        spawn(str(CLI[0]), "--internal-agent", str(BIN / "pi"))
         with window(cli=[CLI[0], "attach", "1"]) as wid:
             title(wid, "Session 1")
-            send("pi")
-            ready(1)
-            assert programs() == {"1": program}
-            x("key", "ctrl+d")
-            wait("Pi ended", lambda: not programs())
-            send(f"cat {HOME}/recorded; echo d''one")
+            wait("Fake Pi", lambda: calls() and programs())
+            # Codex hides itself if a shell hands on a token.
+            shell = f"cat {HOME}/recorded; echo token=${{OSC7577_TOKEN-none}}; sleep 99"
+            spawn("/bin/bash", "-c", shell)
             wait(
                 "report printed again",
-                lambda: "\ndone" in visible(api.call("poll", id=1, after=0, wait=0)),
+                lambda: (
+                    "token=none" in visible(api.call("poll", id=2, after=0, wait=0))
+                ),
             )
-            assert not programs()
-            send("pi")
-            ready(2)
+            assert programs() == {"1": program}
             expected = {
                 "agent": "program",
                 "argv": argv,
@@ -370,7 +362,7 @@ def reported(project):
                 "launcher": False,
             }
             wait("saved report", lambda: agents() == [expected], timeout=40)
-            token = calls()[1][3]
+            token = calls()[0][3]
             assert token not in SAVED.read_text()
             os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
         daemon.kill()

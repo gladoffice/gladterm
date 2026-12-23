@@ -199,13 +199,13 @@ An agent can switch to another conversation in its own list, so its command line
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed `claude` or `codex` in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 
 ### Programs that report how to resume them
 
-A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. Terminals of a service started before an upgrade have no token.
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in a terminal that starts such an agent directly, for example from the **+** menu, and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. An agent that you type in a shell gets no token and does not come back. Codex hides its program and folder from GladTerm if it finds a token, and Chat could not send to it.
 
 The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
 

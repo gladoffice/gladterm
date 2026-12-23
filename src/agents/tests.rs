@@ -7,6 +7,21 @@ fn identified(program: &str, arguments: &[&str]) -> Option<&'static str> {
 }
 
 #[test]
+fn neither_codex_nor_a_shell_gets_a_token() {
+    let may = |argv: &[&str]| may_report(&argv.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(may(&["pi", "--session", "1"]));
+    assert!(may(&["/lib/gladterm", "--internal-agent", "/usr/bin/pi"]));
+    for argv in [
+        &["codex", "resume"][..],
+        &["/lib/gladterm", "--internal-agent", "/usr/bin/codex"],
+        &["/bin/bash", "-c", "pi"],
+        &[],
+    ] {
+        assert!(!may(argv), "{argv:?}");
+    }
+}
+
+#[test]
 fn every_vendored_file_belongs_to_one_agent() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let files = |dir: &str| {

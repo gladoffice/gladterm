@@ -223,6 +223,19 @@ fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// Whether a new terminal gets a token for OSC 7577. Codex hides its program,
+/// folder and files from us as soon as it finds one, which breaks Chat. So no
+/// shell gets a token either, because somebody can start Codex in it.
+pub fn may_report(argv: &[String]) -> bool {
+    // The + menu starts agents through our own program.
+    let program = match argv {
+        [_, flag, program, ..] if flag == "--internal-agent" => program,
+        [program, ..] => program,
+        [] => return false,
+    };
+    named(basename(program)).is_some_and(|agent| agent.id != "codex")
+}
+
 /// Recognize an agent by its executable, or by the script that Node.js, Bun,
 /// Python or a shell runs. The arguments never leave this function, except the
 /// path of a script that `link` has to `follow`.

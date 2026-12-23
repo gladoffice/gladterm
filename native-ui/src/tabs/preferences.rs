@@ -98,6 +98,7 @@ pub(super) enum Control {
     CtrlVPaste,
     CtrlCCopy,
     ProgramCopy,
+    ShellMarks,
     Mode,
     FileIcons,
     IconActions,
@@ -490,6 +491,7 @@ impl Editor {
             Control::CtrlVPaste => (p.ctrl_v_paste.into(), 2),
             Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
             Control::ProgramCopy => (p.program_copy.into(), 2),
+            Control::ShellMarks => (p.shell_marks.into(), 2),
             Control::CheckUpdates => (p.check_updates.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
@@ -538,6 +540,7 @@ impl Editor {
             Control::CtrlVPaste => self.options.ctrl_v_paste = i == 1,
             Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
             Control::ProgramCopy => self.options.program_copy = i == 1,
+            Control::ShellMarks => self.options.shell_marks = i == 1,
             Control::CheckUpdates => self.options.check_updates = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {

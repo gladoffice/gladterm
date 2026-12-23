@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Kätke GladTerm",
   "Quit GladTerm": "Lopeta GladTerm",
   "Not available on macOS.": "Ei käytettävissä macOS:ssä.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä.",
+  "Mark prompts and commands in Bash and Zsh": "Merkitse kehotteet ja komennot Bashissa ja Zshissä",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tietää silloin, milloin komento päättyy ja epäonnistuiko se. Koskee uusia välilehtiä."
 }

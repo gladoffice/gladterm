@@ -200,6 +200,17 @@ def works_without_marks(cli):
     cli.text("terminal", "close", "--session", sleeper)
 
 
+def default_shell_marks(cli):
+    # GladTerm marks the commands of a shell that it starts itself.
+    tab = cli.json("tab", "new")
+    at = ("--session", tab["session"])
+    wait("prompt", lambda: cli.json("terminal", "get", *at)["shell"] == "prompt")
+    done = cli.json("terminal", "run", "echo mine; (exit 5)", *at, "--timeout", 10)
+    assert (done["exit_code"], done["source"]) == (5, "shell"), done
+    assert done["output"]["text"] == "mine", done
+    cli.text("terminal", "close", "--force", *at)
+
+
 def exercise(cli):
     (shell,) = cli.json("terminal", "list")["terminals"]
     assert shell["session"] == 1 and shell["agent"] is None and shell["controlled"]
@@ -207,6 +218,8 @@ def exercise(cli):
 
     reads_and_runs(cli)
     works_without_marks(cli)
+    default_shell_marks(cli)
+    wait("first pane", lambda: cli.active() == focus)
 
     # The window keeps control, and both can write.
     cli.text("terminal", "run", "echo from outside", "--session", 1, "--timeout", 10)

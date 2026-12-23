@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "GladTerm 가리기",
   "Quit GladTerm": "GladTerm 종료",
   "Not available on macOS.": "macOS에서는 사용할 수 없습니다.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다.",
+  "Mark prompts and commands in Bash and Zsh": "Bash와 Zsh에서 프롬프트와 명령 표시",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm이 명령이 끝난 시점과 실패 여부를 알 수 있습니다. 새 탭에 적용됩니다."
 }

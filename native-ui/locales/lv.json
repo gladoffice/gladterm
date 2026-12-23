@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Paslēpt GladTerm",
   "Quit GladTerm": "Iziet no GladTerm",
   "Not available on macOS.": "Nav pieejams operētājsistēmā macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu.",
+  "Mark prompts and commands in Bash and Zsh": "Atzīmēt uzvednes un komandas Bash un Zsh čaulās",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Tad GladTerm zina, kad komanda beidzas un vai tā neizdevās. Attiecas uz jaunām cilnēm."
 }

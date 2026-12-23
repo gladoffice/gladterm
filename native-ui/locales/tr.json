@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "GladTerm’i Gizle",
   "Quit GladTerm": "GladTerm’den Çık",
   "Not available on macOS.": "macOS’te kullanılamaz.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm penceresini açamıyor. macOS bir grafik hatası bildirdi.",
+  "Mark prompts and commands in Bash and Zsh": "Bash ve Zsh'de istemleri ve komutları işaretle",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Böylece GladTerm bir komutun ne zaman bittiğini ve başarısız olup olmadığını bilir. Yeni sekmelerde geçerlidir."
 }

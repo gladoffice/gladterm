@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Ascunde GladTerm",
   "Quit GladTerm": "Închide GladTerm",
   "Not available on macOS.": "Indisponibil pe macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică.",
+  "Mark prompts and commands in Bash and Zsh": "Marchează prompturile și comenzile în Bash și Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Astfel GladTerm știe când se încheie o comandă și dacă a eșuat. Se aplică filelor noi."
 }

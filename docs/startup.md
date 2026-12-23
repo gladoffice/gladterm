@@ -4,6 +4,18 @@ Use Lua or a compiled program to customize how the service starts a PTY. See [Ch
 
 For a new local desktop shell, GladTerm can load [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts) without modifying your startup files. A global startup program or script receives the actual shell as its argument and takes precedence over that helper. Explicit commands and detached launches also skip automatic shortcuts.
 
+## Marks of prompts and commands
+
+New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gladterm terminal run` and `gladterm events` then know when a command ends and its exit code, and **Ctrl+Shift+Up** jumps between prompts. Your shell files stay unchanged and load as before. To turn this off for new tabs, clear **Settings → Terminal → Mark prompts and commands in Bash and Zsh**.
+
+- **Hooks.** The marks come last, after `PROMPT_COMMAND`, `precmd`, bash-preexec, Starship and Oh My Zsh. These see the same exit code and `PIPESTATUS` as without marks.
+- **No double marks.** If your prompt or a hook already sends OSC 133, GladTerm adds nothing.
+- **Powerlevel10k** rebuilds its prompt last, so the mark at the end of the prompt is missing. Exit codes work. For all marks set `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` in `.p10k.zsh`.
+- **Fish 4** marks its commands itself. Zsh 5.10, still in development, does so without the exit code. GladTerm is prepared to add it, but this is untested.
+- **Without marks** are Bash before 4.4 (such as the 3.2 of macOS), a read-only `PS1`, shells over SSH, shells inside another shell and explicit commands such as `gladterm open -- bash`.
+
+On an i7-12700H under other load, 200 starts each to the first prompt with a one-line rc file had these medians: Bash 5.3.9 took 9.3 ms before this feature and 9.9 ms with marks, Zsh 5.9 took 6.8 and 7.2 ms. The difference of about 0.5 ms is far below the spread of 10 ms between single starts.
+
 ## Lua script
 
 On the **machine running `gladtermd`**, save trusted Lua 5.4 code as `~/.config/gladterm/startup.lua`. If the service has an absolute `XDG_CONFIG_HOME`, it looks only in `$XDG_CONFIG_HOME/gladterm/startup.lua`. The service uses its own environment, ignores relative XDG paths and skips project directories when looking for startup files. The daemon includes Lua, so no separate interpreter is needed.

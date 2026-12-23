@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Peida GladTerm",
   "Quit GladTerm": "Lõpeta GladTerm",
   "Not available on macOS.": "macOS-is pole saadaval.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast.",
+  "Mark prompts and commands in Bash and Zsh": "Märgi Bashis ja Zshis viibad ja käsud",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Siis teab GladTerm, millal käsk lõpeb ja kas see nurjus. Kehtib uutele kaartidele."
 }

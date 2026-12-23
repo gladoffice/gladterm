@@ -1,6 +1,6 @@
 # Bash already ran the system rc. Give the user's aliases and functions priority.
 # shellcheck disable=SC2034 # GLADTERM_CHAT_CLI is read by gladterm-chat.sh.
-typeset +x GLADTERM_CHAT_CLI GLADTERM_FOLDER_WIDGET
+typeset +x GLADTERM_CHAT_CLI GLADTERM_FOLDER_WIDGET GLADTERM_SHELL_MARKS
 if [[ $OSTYPE == darwin* ]]; then
     # Terminals on macOS open login shells, but Bash ignores --rcfile in one.
     # Read the same files. They usually source .bashrc themselves.
@@ -17,31 +17,81 @@ elif [[ -r $HOME/.bashrc ]]; then
 fi
 builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
 
+# Mark prompts and commands with OSC 133 for `gladterm terminal run` and
+# `gladterm events`. PS1 and PS0 carry the marks, because a command in front of
+# the user's PROMPT_COMMAND would hide PIPESTATUS from it.
+_gladterm_before='\[\e]133;D;$?\a\e]133;A\a\]'
+_gladterm_after='\[\e]133;B\a\]'
+_gladterm_start='\e]133;C\a'
+
+# Whether the prompt or one of its hooks has marks of its own.
+function _gladterm_marked {
+    [[ -z ${ITERM_SHELL_INTEGRATION_INSTALLED-} ]] || return 0
+    local IFS=' ' name names=()
+    local hooks="${PROMPT_COMMAND[*]-} ${precmd_functions[*]-} ${preexec_functions[*]-}"
+    [[ ${PS1-}${PS0-}$hooks != *']133;'* ]] || return 0
+    for name in ${hooks//[^[:alnum:]_:.-]/ }; do
+        if builtin declare -F -- "$name" >/dev/null; then names+=("$name"); fi
+    done
+    (( ${#names[@]} )) && [[ $(builtin declare -f -- "${names[@]}") == *']133;'* ]]
+}
+
+# The last command of PROMPT_COMMAND, after tools like Starship have set PS1.
+function _gladterm_at_prompt {
+    _gladterm_ready=1
+    [[ ${_gladterm_marks-} == 1 ]] || return 0
+    local prompt=${PS1-} start=${PS0-}
+    prompt=${prompt//"$_gladterm_before"}
+    prompt=${prompt//"$_gladterm_after"}
+    start=${start//"$_gladterm_start"}
+    if [[ $prompt$start == *']133;'* ]]; then
+        # The user has just loaded another integration.
+        _gladterm_marks=
+        PS1=$prompt PS0=$start
+    else
+        PS1=$_gladterm_before$prompt$_gladterm_after PS0=$start$_gladterm_start
+    fi
+    return 0
+}
+
+# The Bash 3.2 of macOS has no PS0 and cannot edit the line from bind -x.
+# These variables can be read-only. Then the prompt stays as it is.
+# shellcheck disable=SC2030,SC2031,SC2128,SC2178 # The subshell only probes.
+if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 || ${GLADTERM_SHELL_MARKS-} == 1 ]] &&
+    (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) &&
+    (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
+    if [[ ${GLADTERM_SHELL_MARKS-} == 1 && ${PS1@a} != *r* ]] && ! _gladterm_marked; then
+        _gladterm_marks=1
+    fi
+    if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
+        # shellcheck disable=SC2016 # Bash expands this with each prompt, to nothing.
+        _gladterm_leave='${_gladterm_leave:$((_gladterm_ready=0)):0}'
+        PS0=$_gladterm_leave${PS0-}
+        PS2=$_gladterm_leave${PS2-}
+    fi
+    # A nested shell can inherit PROMPT_COMMAND, but neither this variable nor
+    # the function.
+    _gladterm_prompt=_gladterm_at_prompt
+    # An array would not be exported to nested shells, so keep the user's type.
+    # shellcheck disable=SC2016 # Bash expands this with each prompt.
+    if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+        PROMPT_COMMAND+=('${_gladterm_prompt-:}')
+    else
+        PROMPT_COMMAND=${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_gladterm_prompt-:}'
+    fi
+fi
+unset GLADTERM_SHELL_MARKS
+unset -f _gladterm_marked
+
 # Files sends hex-escaped data after a private key. Readline caches PS1
 # during bind -x. Finish an empty line to let Bash rebuild the prompt, then
 # put the user's input and cursor back without sending any of it to Bash.
 # An empty line would run a command still waiting at PS2 or answer `read -e`,
 # so do this only at a new prompt: PROMPT_COMMAND marks one, and expanding
-# PS0 or PS2 clears the mark.
+# PS0 or PS2 clears the mark. Without these prompts the folder still changes,
+# but the prompt keeps the old name until the next Enter.
 if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
     unset GLADTERM_FOLDER_WIDGET
-    # Without these prompts, for example when one is read-only, the folder still
-    # changes but the prompt keeps the old name until the next Enter.
-    # shellcheck disable=SC2030,SC2031,SC2128,SC2178 # The subshell only probes.
-    # The Bash 3.2 of macOS has no PS0 and cannot edit the line from bind -x.
-    if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) &&
-        (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
-        # shellcheck disable=SC2016 # Bash expands this with each prompt, to nothing.
-        _gladterm_leave='${_gladterm_leave:$((_gladterm_ready=0)):0}'
-        PS0=$_gladterm_leave${PS0-}
-        PS2=$_gladterm_leave${PS2-}
-        # An array would not be exported to nested shells, so keep the user's type.
-        if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
-            PROMPT_COMMAND+=(_gladterm_ready=1)
-        else
-            PROMPT_COMMAND=${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}_gladterm_ready=1
-        fi
-    fi
     function _gladterm_cd {
         local encoded folder refresh=redraw-current-line
         if [[ ${_gladterm_ready-} == 1 && $PS0$PS2 == *"$_gladterm_leave"*"$_gladterm_leave"* ]] &&

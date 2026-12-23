@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Ẩn GladTerm",
   "Quit GladTerm": "Thoát GladTerm",
   "Not available on macOS.": "Không khả dụng trên macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm không thể mở cửa sổ. macOS đã báo lỗi đồ họa."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm không thể mở cửa sổ. macOS đã báo lỗi đồ họa.",
+  "Mark prompts and commands in Bash and Zsh": "Đánh dấu dấu nhắc và lệnh trong Bash và Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Nhờ đó GladTerm biết khi nào lệnh kết thúc và lệnh có thất bại hay không. Áp dụng cho tab mới."
 }

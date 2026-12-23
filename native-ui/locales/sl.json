@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Skrij GladTerm",
   "Quit GladTerm": "Zapri GladTerm",
   "Not available on macOS.": "Ni na voljo v sistemu macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne more odpreti svojega okna. macOS je sporočil napako grafike."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne more odpreti svojega okna. macOS je sporočil napako grafike.",
+  "Mark prompts and commands in Bash and Zsh": "Označi pozive in ukaze v lupinah Bash in Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "GladTerm tako ve, kdaj se ukaz konča in ali ni uspel. Velja za nove zavihke."
 }

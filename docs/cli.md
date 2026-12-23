@@ -150,7 +150,7 @@ position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq 
 gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --session 3
 ```
 
-- **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. GladTerm does not add these marks. Without them, `run` still waits for the end, but `exit_code` is null.
+- **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. New Bash and Zsh tabs [do this by themselves](startup.md#marks-of-prompts-and-commands). Without marks, `run` still waits for the end, but `exit_code` is null.
 - **Positions.** Row numbers stay with their text while it scrolls. If the history has already dropped a part, `gap` is true. A new width changes the numbers, but positions from recent answers stay valid. The screen of a full-screen program always counts as new.
 - **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
 - **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt. `close` needs `--force` while something runs.
@@ -245,6 +245,8 @@ A click selects the pane. The first line always names the sender and cannot be c
 
 A title has up to 80 characters and a text up to 500, each on one line. A session can send 10 a minute, all together 30. The Inbox keeps the last 64. A muted session still reaches the Inbox, marked as read, until you unmute it or close the window. An agent can mark or clear only what it sent itself without the Manage permission.
 
+Programs can also send notifications with OSC 9, OSC 777 and [OSC 99](guide/workspace.md#notifications-from-programs).
+
 ## Events
 
 `gladterm events` prints each change in a window and in the sessions of its service as one JSON line, no matter what caused it.
@@ -258,7 +260,7 @@ gladterm events agent.status | jq -r 'select(.status == "approval") | .session'
 - The first line is `events.started`. Wait for it before you do what the listener should report.
 - A slow reader never slows down a window. After about 1,000 waiting events, further ones are dropped and `events.dropped` says how many. The service sends at most 1,000 events a second.
 - `--all-windows` adds the other windows of the same GladTerm process. For another process, start a second listener with `--window`.
-- `command.started` and `command.finished` need a shell with OSC 133 marks.
+- `command.started` and `command.finished` need a shell with OSC 133 marks, such as a [new Bash or Zsh tab](startup.md#marks-of-prompts-and-commands).
 - The status of agents is checked once a second. If a turn ends and the next one starts in between, `notice` still says `completed`.
 - Text that a program put into a notification appears only with `--text`. The stream ends with the window or the service.
 

@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Amaga GladTerm",
   "Quit GladTerm": "Surt de GladTerm",
   "Not available on macOS.": "No disponible a macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm no pot obrir la finestra. macOS ha informat d’un error gràfic."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm no pot obrir la finestra. macOS ha informat d’un error gràfic.",
+  "Mark prompts and commands in Bash and Zsh": "Marca els indicadors i les ordres a Bash i Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Així GladTerm sap quan acaba una ordre i si ha fallat. S'aplica a les pestanyes noves."
 }

@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "Απόκρυψη GladTerm",
   "Quit GladTerm": "Τερματισμός GladTerm",
   "Not available on macOS.": "Δεν είναι διαθέσιμο στο macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών.",
+  "Mark prompts and commands in Bash and Zsh": "Σήμανση προτροπών και εντολών σε Bash και Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "Έτσι το GladTerm γνωρίζει πότε τελειώνει μια εντολή και αν απέτυχε. Ισχύει για νέες καρτέλες."
 }

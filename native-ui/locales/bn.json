@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "GladTerm লুকান",
   "Quit GladTerm": "GladTerm থেকে প্রস্থান করুন",
   "Not available on macOS.": "macOS-এ উপলভ্য নয়।",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।",
+  "Mark prompts and commands in Bash and Zsh": "Bash ও Zsh-এ প্রম্পট ও কমান্ড চিহ্নিত করুন",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "এতে GladTerm জানতে পারে কমান্ড কখন শেষ হলো এবং ব্যর্থ হলো কি না। নতুন ট্যাবে প্রযোজ্য।"
 }

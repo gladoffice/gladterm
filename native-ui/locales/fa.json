@@ -1571,5 +1571,7 @@
   "Hide GladTerm": "پنهان کردن GladTerm",
   "Quit GladTerm": "خروج از GladTerm",
   "Not available on macOS.": "در macOS در دسترس نیست.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد.",
+  "Mark prompts and commands in Bash and Zsh": "نشانه‌گذاری اعلان‌ها و فرمان‌ها در Bash و Zsh",
+  "GladTerm then knows when a command ends and whether it failed. Applies to new tabs.": "به این ترتیب GladTerm می‌داند فرمان چه زمانی پایان می‌یابد و آیا ناموفق بوده است. برای زبانه‌های جدید اعمال می‌شود."
 }

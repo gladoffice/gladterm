@@ -162,6 +162,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "ctrl_v_paste": false,
   "ctrl_c_copy": false,
   "program_copy": true,
+  "shell_marks": true,
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,

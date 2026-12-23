@@ -762,10 +762,10 @@ fn an_open_document_tracks_renames_and_detects_same_size_replacements() {
         .source
         .unwrap();
     fs::rename(&path, &renamed).unwrap();
-    assert!(!changed_on_disk(&source.metadata, root, &renamed));
+    assert!(!changed_on_disk(source.metadata(), root, &renamed));
     fs::write(&path, "external").unwrap();
     fs::rename(&path, &renamed).unwrap();
-    assert!(changed_on_disk(&source.metadata, root, &renamed));
+    assert!(changed_on_disk(source.metadata(), root, &renamed));
     assert!(
         save_text(
             root,
@@ -885,4 +885,18 @@ fn text_with_a_late_control_or_legacy_byte_opens_as_partial_hex() {
         let explicit = View::Encoded(Encoding::UTF8);
         assert!(load_view(dir.path(), Some(&path), explicit).is_err());
     }
+}
+
+#[test]
+fn a_new_document_never_replaces_a_file() {
+    let project = tempfile::tempdir().unwrap();
+    let (root, path) = (project.path(), project.path().join("new.txt"));
+    let blank = Source::blank();
+    let save = |text: &str| save_text(root, &path, &blank, Rope::from(text), Encoding::UTF8);
+    let saved = save("first").unwrap();
+    assert!(!saved.is_new());
+    assert!(save("second").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "first");
+    save_text(root, &path, &saved, Rope::from("edited"), Encoding::UTF8).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "edited");
 }

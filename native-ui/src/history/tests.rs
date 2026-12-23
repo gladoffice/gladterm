@@ -310,3 +310,55 @@ fn benchmark_history_search() {
         println!("{query:?}: {:?}", times[2]);
     }
 }
+
+#[test]
+fn pages_through_a_whole_conversation_from_a_result() {
+    let home = tempfile::tempdir().unwrap();
+    let mut rows = vec![];
+    for n in 0..200 {
+        rows.push(
+            json!({"type":"user","timestamp":format!("2026-01-03T11:{:02}:{:02}Z", n / 60, n % 60),
+            "gitBranch":"main","message":{"content":format!("message {n}.")}}),
+        );
+        rows.push(json!({"type":"user","message":{"content":[{"type":"tool_result","content":"hidden"}]}}));
+    }
+    rows.push(json!({"type":"ai-title","aiTitle":"Older title"}));
+    rows.push(json!({"type":"ai-title","aiTitle":"Latest title"}));
+    rows.push(
+        json!({"type":"assistant","timestamp":"2026-01-03T12:00:00Z",
+        "message":{"model":"claude-test","content":[{"type":"text","text":"Done"}]}}),
+    );
+    log(home.path(), ".claude/projects/demo/session.jsonl", &rows);
+    let never = AtomicBool::new(false);
+    let hit = find(home.path(), "MESSAGE 100.", None).remove(0);
+    let (reader, page) = Reader::open(&hit, "MESSAGE 100.", &never).unwrap();
+    assert_eq!(page.entries[0].matches, [0..12]);
+    assert_eq!(page.entries.len(), 40);
+
+    let mut texts: Vec<_> = page.entries.iter().map(|e| e.text.to_string()).collect();
+    let mut next = page.next;
+    while let Some(at) = next {
+        let page = reader.newer(at, &never).unwrap();
+        texts.extend(page.entries.iter().map(|e| e.text.to_string()));
+        next = page.next;
+    }
+    next = Some(hit.offset());
+    while let Some(at) = next {
+        let page = reader.older(Some(at), &never).unwrap();
+        texts.splice(0..0, page.entries.iter().map(|e| e.text.to_string()));
+        next = page.next;
+    }
+    let mut expected: Vec<_> = (0..200).map(|n| format!("message {n}.")).collect();
+    expected.push("Done".into());
+    assert_eq!(texts, expected);
+    let last = reader.older(None, &never).unwrap();
+    assert_eq!(&*last.entries.last().unwrap().text, "Done");
+
+    let info = reader.info(&never).unwrap();
+    assert_eq!(info.title.as_deref(), Some("Latest title"));
+    assert_eq!(info.model.as_deref(), Some("claude-test"));
+    assert_eq!(info.branch.as_deref(), Some("main"));
+    assert_eq!(info.started, Some(local_time("2026-01-03T11:00:00Z")));
+    assert_eq!(info.updated, Some(local_time("2026-01-03T12:00:00Z")));
+    assert_eq!(local_time("unknown"), "unknown");
+}

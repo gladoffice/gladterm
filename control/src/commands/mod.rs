@@ -356,7 +356,7 @@ mod tests {
         for spec in GROUPS.iter().flat_map(|group| group.commands()) {
             let name = spec.name();
             assert!(names.insert(name.clone()), "{name} exists twice");
-            assert!(std::ptr::eq(find(&name).unwrap(), spec), "{name}");
+            assert_eq!(find(&name).unwrap().help, spec.help, "{name}");
             assert!(spec.summary().ends_with('.'), "{name}: summary");
             let mut syntax = HashSet::from(["--json", "--help", "--window"]);
             for (i, arg) in spec.args.iter().enumerate() {

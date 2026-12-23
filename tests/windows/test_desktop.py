@@ -281,10 +281,7 @@ class Desktop(unittest.TestCase):
     def terminal(self):
         """A new tab with the default shell that is ready for keys."""
         self.focus()
-        self.cli("tab", "new")
-        pane = self.cli("window", "get")["pane"]
-        panes = self.cli("pane", "list")["panes"]
-        sid = next(p["session"] for p in panes if p["pane"] == pane)
+        sid = self.cli("tab", "new", "--focus", "--directory", self.work)["session"]
         until(
             lambda: self.cli("terminal", "get", "--session", sid).get("shell") == "prompt",
             "prompt",
@@ -321,6 +318,36 @@ class Desktop(unittest.TestCase):
         self.wait_text(sid, "echo pasted-声音")
         press(ENTER)
         self.wait_text(sid, "\npasted-声音")
+
+    def test_a_double_click_selects_a_word_to_copy(self):
+        sid = self.terminal()
+        type_text("cls; 1..80 | % { 'copyme ' * 12 }")
+        press(ENTER)
+        self.wait_text(sid, "copyme copyme")
+        time.sleep(1)
+        left, top, right, bottom = area(self.window)
+        click((left + right) // 2, (top + bottom) // 2, 2)
+        press(CTRL, SHIFT, ord("C"))
+        time.sleep(0.5)
+        text = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout
+        self.assertEqual(text.strip(), "copyme")
+
+    def test_keys_open_and_close_a_tab(self):
+        def sessions():
+            return {row["session"] for row in self.cli("terminal", "list")["terminals"]}
+
+        self.terminal()
+        before = sessions()
+        self.focus()
+        press(CTRL, SHIFT, ord("T"))
+        until(lambda: len(sessions()) == len(before) + 1, "new tab")
+        self.picture("tabs")
+        press(CTRL, SHIFT, ord("W"))
+        until(lambda: sessions() == before, "closed tab")
 
     def test_alt_gr_types_a_brace_of_the_german_layout(self):
         sid = self.terminal()

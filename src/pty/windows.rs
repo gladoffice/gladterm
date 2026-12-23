@@ -459,11 +459,9 @@ impl Drop for Attributes {
 /// Quote one argument as the C runtime of the program expects it.
 fn quote(line: &mut OsString, arg: &OsStr) {
     let bare = !arg.is_empty()
-        && !arg.encode_wide().any(|c| {
-            [b' ', b'\t', b'\n', b'\x0b', b'"']
-                .map(u16::from)
-                .contains(&c)
-        });
+        && !arg
+            .encode_wide()
+            .any(|c| u8::try_from(c).is_ok_and(|c| b" \t\n\x0b\"".contains(&c)));
     if bare {
         line.push(arg);
         return;

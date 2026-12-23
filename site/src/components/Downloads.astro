@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import { ArrowRight, ArrowUpRight, Check, Copy } from 'lucide';
+import { ArrowRight, ArrowUpRight, Check, Copy, Laptop } from 'lucide';
 import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
 import PackageTable from './PackageTable.astro';
@@ -31,6 +31,10 @@ const columns = [
     return base + version + '-linux-' + (type === '.deb' ? deb : arch) + type;
   },
 }));
+const macs = [
+  ['Apple Silicon', 'aarch64'],
+  ['Intel', 'x86_64'],
+].map(([name, arch]) => ({ name, href: (type: string) => base + version + '-macos-' + arch + type }));
 ---
 <section class="wrap downloads" id="download">
   <div>
@@ -59,11 +63,14 @@ const columns = [
     <PackageTable system="Linux" {locale} {columns} {packages}>
       <Image src={tux} width={30} height={36} alt="" />
     </PackageTable>
-    <slot />
+    <PackageTable system="macOS" {locale} columns={macs} packages={[['.dmg', t('Early preview, unsigned')]]}>
+      <Icon icon={Laptop} size={28} />
+    </PackageTable>
     <p class="muted">
-      {t('A first macOS preview for Intel and Apple silicon is on the release page. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{' '}
+      {t('GladTerm is made for Linux first. The macOS preview needs macOS 11 or later and was tested only on macOS 15 with Intel. The Apple silicon version has never been run. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{' '}
       <a href={url('docs/macos/')}>{t('macOS guide')}</a>
     </p>
+    <slot />
     <a href={url('docs/#build-and-install')}>
       {t('Build from source')} <Icon icon={ArrowUpRight} />
     </a>

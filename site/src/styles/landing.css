@@ -270,6 +270,17 @@ html[data-theme='dark'] .packages {
   border: 1px solid var(--line);
   border-radius: 16px;
 }
+.packages table + table {
+  margin-top: 24px;
+}
+.packages .muted {
+  max-width: none;
+}
+.packages .muted a {
+  color: var(--blue);
+  text-decoration: underline;
+  white-space: nowrap;
+}
 .packages :is(th, td) {
   text-align: center;
   padding: 0;

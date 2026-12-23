@@ -425,17 +425,21 @@ mod tests {
                 let mut image = RgbaImage::new(200, 200);
                 draw(&mut image, std::slice::from_ref(&text), &TYPEFACES).unwrap();
                 let tile = pixels(&tile, &[]);
-                let mut inked = 0;
+                let (mut inked, mut different) = (0, 0);
                 for (x, y, pixel) in tile.enumerate_pixels() {
                     let at = area.origin + point(x as f32, y as f32);
                     if at.x < 0. || at.y < 0. || at.x >= 200. || at.y >= 200. {
                         continue;
                     }
                     let saved = image.get_pixel(at.x as u32, at.y as u32);
-                    assert!(saved[3].abs_diff(pixel[3]) <= 2, "{content} {turns}");
+                    // Rounding can move an edge across one sample of a pixel.
+                    let difference = saved[3].abs_diff(pixel[3]);
+                    assert!(difference <= 32, "{content} {turns}: {difference}");
+                    different += u32::from(difference > 2);
                     inked += u32::from(saved[3] > 200);
                 }
                 assert!(inked > 20, "{content} {turns}: {inked}");
+                assert!(different * 50 <= inked, "{content} {turns}: {different}");
             }
         }
     }

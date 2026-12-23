@@ -334,10 +334,11 @@ pub(super) fn svg(objects: &[Object]) -> String {
     for object in objects {
         let (color, size) = (String::from(object.color), object.size);
         if let Shape::Text { text, at, turns } = &object.shape {
-            let turn = u32::from(*turns) * 90;
+            // Exact, unlike the sine and cosine of an angle.
+            let turn = ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"][usize::from(*turns)];
             write!(
                 out,
-                r#"<g transform="translate({} {}) rotate({turn})" font-size="{size}" fill="{color}">"#,
+                r#"<g transform="matrix({turn} {} {})" font-size="{size}" fill="{color}">"#,
                 at.x, at.y
             )
             .unwrap();

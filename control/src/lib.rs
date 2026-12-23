@@ -21,7 +21,7 @@ pub use platform::{
     spawn_service, without_console,
 };
 #[cfg(windows)]
-pub use platform::{batch, find_program, program_command, short_path};
+pub use platform::{batch, find_program, ignore_interrupts, program_command, short_path};
 
 /// A shell that the user can choose for a new terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]

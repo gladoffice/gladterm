@@ -36,7 +36,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
+        # ARM64 follows when x64 is green.
+        os: [windows-latest]
+        check: [clippy, tests, consoles]
+    name: service ${{ matrix.check }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -48,32 +51,33 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          key: ${{ matrix.check }}
           workspaces: |
             .
             control
             pair
           cache-on-failure: true
-      - name: Build and test the shared library
+      - name: Check the code
+        if: matrix.check == 'clippy'
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          cargo clippy --locked --manifest-path control/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked --manifest-path control/Cargo.toml --no-fail-fast
+          for package in . control pair; do
+            cargo clippy --locked --manifest-path "$package/Cargo.toml" --all-targets --keep-going -- -D warnings
+          done
           exit "${failed:-0}"
-      - name: Build and test the service and the commands
-        if: always()
+      - name: Test the parts
+        if: matrix.check == 'tests'
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
-          cargo build --release --locked --keep-going || exit 1
-          cargo test --release --locked --workspace --no-fail-fast
-          cargo clippy --locked --manifest-path pair/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked --manifest-path pair/Cargo.toml --no-fail-fast
+          for package in . control pair; do
+            cargo test --locked --manifest-path "$package/Cargo.toml" --no-fail-fast
+          done
           exit "${failed:-0}"
       - name: Use real consoles
-        if: always()
-        run: python tests/windows/test_service.py
+        if: matrix.check == 'consoles'
+        run: cargo build --release --locked && python tests/windows/test_service.py
 
   desktop:
     strategy:

@@ -842,7 +842,12 @@ pub fn hand_over(command: &mut Command) -> io::Error {
     }
 }
 
-/// Let the program that this process started handle Ctrl+C.
+/// Leave Ctrl+C to the program that this process started in the same console.
+pub fn ignore_interrupts() {
+    // SAFETY: the handler only looks at its argument.
+    unsafe { SetConsoleCtrlHandler(Some(leave_interrupts), 1) };
+}
+
 unsafe extern "system" fn leave_interrupts(event: u32) -> BOOL {
     BOOL::from(matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT))
 }
@@ -850,8 +855,7 @@ unsafe extern "system" fn leave_interrupts(event: u32) -> BOOL {
 /// Windows cannot replace a process. Wait for the program and end with its
 /// exit code. Returns only an error.
 pub fn exec(command: &mut Command) -> io::Error {
-    // SAFETY: the handler only looks at its argument.
-    unsafe { SetConsoleCtrlHandler(Some(leave_interrupts), 1) };
+    ignore_interrupts();
     match command.status() {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),
         Err(e) => e,

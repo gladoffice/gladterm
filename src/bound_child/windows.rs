@@ -70,7 +70,9 @@ pub fn guarded() -> bool {
 /// Let the user's Ctrl+C reach only the program in the foreground.
 #[allow(dead_code)]
 pub fn in_group(cmd: &mut Command, foreground: bool) {
-    if !foreground {
+    if foreground {
+        gladterm_control::ignore_interrupts();
+    } else {
         cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
     }
 }

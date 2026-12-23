@@ -173,9 +173,10 @@ impl Query {
         let text = relative.to_string_lossy();
         #[cfg(windows)]
         let slashes = text.replace('\\', "/");
+        #[cfg(windows)]
+        let compared = slashes.as_str();
         #[cfg(not(windows))]
-        let slashes = &*text;
-        let compared = &slashes[..];
+        let compared = &*text;
         let name = compared.rsplit('/').next()?;
         let matched = match self {
             Self::Name(regex, full, ascii) => {

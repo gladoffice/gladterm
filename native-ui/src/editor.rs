@@ -16,6 +16,8 @@ mod code;
 mod comment;
 #[path = "editor/fold.rs"]
 mod fold;
+#[path = "editor/motion.rs"]
+mod motion;
 #[path = "editor/multi.rs"]
 mod multi;
 #[path = "editor/navigation.rs"]
@@ -33,6 +35,7 @@ mod viewport;
 #[path = "editor/wrap.rs"]
 mod wrap;
 pub(crate) use code::Snapshot;
+use motion::Motion;
 pub(crate) use stage::Stage;
 use storage::Text;
 use suggestions::Suggestions;
@@ -104,10 +107,6 @@ impl Buffer {
 
     fn previous(&self) -> usize {
         self.text.previous(self.head)
-    }
-
-    fn next(&self) -> usize {
-        self.text.next(self.head)
     }
 
     fn utf16(&self, bytes: Range<usize>) -> Range<usize> {
@@ -566,6 +565,24 @@ impl Draft {
         }
     }
 
+    fn delete(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        if !self.buffer.extra.is_empty() {
+            self.buffer.batch(multi::Batch::Delete(motion), false);
+            return self.changed(cx);
+        }
+        let head = self.buffer.head;
+        let mut range = self.buffer.selection();
+        if range.is_empty() {
+            let to = self.buffer.target(head, motion);
+            range = head.min(to)..head.max(to);
+            if self.reveal_delete(&range, cx) {
+                return;
+            }
+        }
+        self.buffer.replace(Some(range), "");
+        self.changed(cx);
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer.mark.is_some() {
             return;
@@ -579,7 +596,20 @@ impl Draft {
         let selection = self.buffer.selection();
         let extend = k.modifiers.shift;
         let shortcut = gpui::Modifiers::secondary_key(cx);
+        let motion = motion::of(k, cfg!(target_os = "macos"));
         match (k.modifiers.secondary(cx), key) {
+            _ if let Some((motion, delete)) = motion => {
+                if delete {
+                    self.delete(motion, cx);
+                } else {
+                    let index = match motion {
+                        Motion::Left if !extend && !selection.is_empty() => selection.start,
+                        Motion::Right if !extend && !selection.is_empty() => selection.end,
+                        _ => self.buffer.target(self.buffer.head, motion),
+                    };
+                    self.move_to(index, extend, window, cx);
+                }
+            }
             (true, _)
                 if self.code.is_some()
                     && !event.prefer_character_input
@@ -623,48 +653,6 @@ impl Draft {
             (false, "escape") if !self.buffer.extra.is_empty() => {
                 self.buffer.extra.clear();
                 self.selection_changed(window, cx);
-            }
-            (false, "backspace" | "delete") if !self.buffer.extra.is_empty() => {
-                self.buffer.batch(
-                    multi::Batch::Delete {
-                        forward: key == "delete",
-                    },
-                    false,
-                );
-                self.changed(cx);
-            }
-            (false, "backspace" | "delete") => {
-                let target = if !selection.is_empty() {
-                    selection.clone()
-                } else if key == "delete" {
-                    self.buffer.head..self.buffer.next()
-                } else {
-                    self.buffer.previous()..self.buffer.head
-                };
-                if !selection.is_empty() || !self.reveal_delete(&target, cx) {
-                    self.buffer.replace(Some(target), "");
-                    self.changed(cx);
-                }
-            }
-            (false, "left" | "right" | "home" | "end") => {
-                let buf = &self.buffer;
-                let index = match key {
-                    "left" if !extend && !selection.is_empty() => selection.start,
-                    "right" if !extend && !selection.is_empty() => selection.end,
-                    "left" => buf.previous(),
-                    "right" => buf.next(),
-                    "home" => buf.whole_line(buf.head).start,
-                    _ => {
-                        let line = buf.whole_line(buf.head);
-                        let end = line.end;
-                        if !line.is_empty() && buf.text.byte(end - 1) == b'\n' {
-                            self.caret_boundary(end - 1)
-                        } else {
-                            end
-                        }
-                    }
-                };
-                self.move_to(index, extend, window, cx);
             }
             (false, "up" | "down") => {
                 if let Some(index) = self.vertical(key == "up", window) {

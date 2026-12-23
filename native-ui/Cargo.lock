@@ -1876,6 +1876,7 @@ dependencies = [
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
+ "icu_segmenter",
  "if-addrs",
  "ignore",
  "image",

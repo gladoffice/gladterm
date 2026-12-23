@@ -188,7 +188,9 @@ impl Tabs {
             self.choose_action(self.group_action(i), w, cx);
             return true;
         }
-        if e.keystroke.modifiers.shift
+        // macOS reports Shift and a bracket as one character.
+        let shift = e.keystroke.modifiers.shift || matches!(key.as_str(), "{" | "}");
+        if shift
             && e.keystroke.modifiers.secondary(cx)
             && !views.read(cx).address_composing(cx)
             && let Some(cmd) = self.keys.lookup(&e.keystroke)

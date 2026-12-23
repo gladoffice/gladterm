@@ -40,6 +40,18 @@ class MultiCursor(ProjectDesktop):
             wait("two carets, then one", lambda: self.source.read_text() == expected)
             click(380, 380)
 
+    def test_control_moves_selects_and_deletes_by_word(self):
+        self.source.write_text("fn demo() {}\ncat 我们使用 cat\n")
+        with self.project_window():
+            self.open_source()
+            keys("ctrl+Home", "Down", "End", *["ctrl+Left"] * 2, "ctrl+shift+Left")
+            keys("ctrl+c")
+            wait("one Chinese word", lambda: clipboard() == "我们")
+            keys("Left", "ctrl+Delete", "End", "ctrl+BackSpace", "ctrl+s")
+            expected = "fn demo() {}\ncat 使用 \n"
+            wait("two deleted words", lambda: self.source.read_text() == expected)
+            click(380, 380)
+
     def test_find_regex_to_editable_selections(self):
         source = "fn demo() {}\nleft1 left10\nleft2 猫\n"
         self.source.write_text(source)

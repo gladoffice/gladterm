@@ -4,6 +4,7 @@ use super::{Batch, Route, Sessions, Tabs, wire};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::{Draft, TextEdit},
+    context_menu::matches_shortcut,
     i18n::{msg, tr},
     tabs::{search_window::Request, tip},
     theme::Theme,
@@ -623,9 +624,13 @@ impl Tabs {
             picker.filter_rows(list);
             w.focus(&self.sessions.focus, cx);
             cx.notify();
-        } else if mods == Modifiers::alt() && !e.is_held && matches!(key, "a" | "delete") {
+        } else if !e.is_held
+            && let Some(keys) = ["Alt+A", "Alt+Delete"]
+                .into_iter()
+                .find(|keys| matches_shortcut(e, keys))
+        {
             self.request_batch(
-                if key == "a" {
+                if keys == "Alt+A" {
                     Batch::Attach
                 } else {
                     Batch::EndAll

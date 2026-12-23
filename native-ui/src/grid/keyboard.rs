@@ -189,6 +189,12 @@ impl Client {
             cx.stop_propagation();
             return;
         }
+        if self.frame.terminal.keyboard == 0
+            && let Some(data) = crate::platform::shortcuts::line_editing(k)
+        {
+            self.raw(data.to_vec(), window, cx);
+            return cx.stop_propagation();
+        }
         if crate::platform::input::system_key(k) {
             return;
         }

@@ -15,6 +15,7 @@ use super::{
     toolbar,
 };
 use crate::{
+    context_menu::matches_shortcut,
     i18n::{shortcut, tr},
     platform::window::TitleDrag,
     theme::{Preferences, Theme},
@@ -373,8 +374,7 @@ impl SettingsWindow {
             return;
         }
         let k = &e.keystroke;
-        if k.modifiers == (Modifiers::alt() | Modifiers::shift())
-            && k.key == "r"
+        if matches_shortcut(e, "Alt+Shift+R")
             && !crate::platform::input::types_character(e, cx)
             && self.shortcuts.can_navigate(cx)
         {

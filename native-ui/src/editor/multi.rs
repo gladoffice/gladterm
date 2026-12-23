@@ -1,13 +1,14 @@
 //! Extra selections are sorted, disjoint byte ranges in the committed rope.
 //! IME preedit stays private to the primary selection until commit.
-use super::{Buffer, Context, Draft, Range, TextLayout, Window};
+use super::{Buffer, Context, Draft, Range, TextLayout, Window, motion::Motion};
 use gpui::{Bounds, fill, px, rgb, size};
 
 #[derive(Clone, Copy)]
 pub(super) enum Batch<'a> {
     Insert(&'a str),
     Newline,
-    Delete { forward: bool },
+    /// Delete each selection, or up to where this motion leads.
+    Delete(Motion),
 }
 
 impl Buffer {
@@ -87,13 +88,10 @@ impl Buffer {
                     newline = self.line_break(range.start);
                     &newline
                 }
-                Batch::Delete { forward } => {
+                Batch::Delete(motion) => {
                     if range.is_empty() {
-                        if forward {
-                            range.end = self.text.next(range.end);
-                        } else {
-                            range.start = self.text.previous(range.start);
-                        }
+                        let to = self.target(range.start, motion);
+                        range = range.start.min(to)..range.end.max(to);
                     }
                     ""
                 }
@@ -219,7 +217,7 @@ mod tests {
         assert_eq!(b.text.file(), "  a\r\n  \r\n\tb\r\n\t");
         let mut b = file("e\u{301}猫");
         b.toggle_cursor(3);
-        b.batch(Batch::Delete { forward: false }, false);
+        b.batch(Batch::Delete(Motion::Left), false);
         assert_eq!(b.text.file(), "猫");
         assert!(b.extra.is_empty());
         assert_eq!(b.head, 0);
@@ -232,7 +230,7 @@ mod tests {
         b.set_selection(7..11);
         assert_eq!(&*b.text.slice(b.selection()), "👩");
         b.toggle_cursor(0);
-        b.batch(Batch::Delete { forward: true }, false);
+        b.batch(Batch::Delete(Motion::Right), false);
         assert_eq!(b.text.file(), "!");
         assert!(b.extra.is_empty());
         assert!(b.undo());

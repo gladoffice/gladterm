@@ -46,7 +46,10 @@ use gpui::{
     div, prelude::*, px, rgb, size,
 };
 use grid::Grid;
-use platform::input::{InputMethod, Switch};
+use platform::{
+    input::{InputMethod, Switch},
+    shortcuts::switches_chat,
+};
 use std::rc::Rc;
 use tabs::{Action, Tabs};
 use wire::{Access, Foreground, Frame, View};
@@ -614,7 +617,8 @@ impl Client {
             cx.stop_propagation();
             return;
         }
-        match k.key.as_str() {
+        let key = if switches_chat(k) { "f6" } else { &k.key };
+        match key {
             "e" if k.modifiers
                 == (gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift())
                 && self.event_draft().is_some() =>

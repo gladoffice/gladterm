@@ -3,6 +3,7 @@
 use super::transfer::{Change, Transfer};
 use super::{Follow, Kind, Load, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
+use crate::context_menu::matches_shortcut;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
     App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
@@ -642,10 +643,15 @@ impl Views {
         if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
             self.focus_address(w, cx);
         } else if self.kind == Kind::Files
-            && k.modifiers == Modifiers::alt()
-            && matches!(key, "left" | "right" | "up")
+            && let Some((_, direction)) = [
+                ("Alt+Left", "left"),
+                ("Alt+Right", "right"),
+                ("Alt+Up", "up"),
+            ]
+            .into_iter()
+            .find(|(keys, _)| matches_shortcut(e, keys))
         {
-            self.step(key, cx);
+            self.step(direction, cx);
         } else if k.modifiers == Modifiers::default() && key == "escape" {
             self.cancel_address(cx);
             cx.emit(ReturnFocus);

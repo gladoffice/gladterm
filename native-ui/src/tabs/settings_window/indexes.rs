@@ -3,7 +3,7 @@ use super::{SettingsWindow, scroll_gutter};
 use crate::{
     file_index::manager::{self, Action, Catalog},
     i18n::{msg, shortcut, tr},
-    platform::process::CancelOnDrop,
+    platform::{process::CancelOnDrop, shortcuts::alt_key},
     tabs::{
         dialog::{Dialog, Outcome, Prompt},
         preferences::button,
@@ -322,7 +322,7 @@ impl SettingsWindow {
             self.indexes.run(None, cx);
         } else if mods == Modifiers::secondary_key(cx) && key == "v" {
             self.index_action("paste", w, cx);
-        } else if mods == Modifiers::alt() {
+        } else if let Some(key) = alt_key(e) {
             self.index_action(key, w, cx);
         } else {
             return;

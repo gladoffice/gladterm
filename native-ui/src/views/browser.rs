@@ -391,10 +391,14 @@ impl Views {
         let entries = selected
             .map(|i| self.multi.batch(&self.tree[i].1))
             .unwrap_or_default();
-        let Some((_, _, action)) = groups(&entries)
-            .iter()
-            .flat_map(|group| group.iter())
-            .find(|(_, key, _)| matches_shortcut(e, key))
+        let Some((_, _, action)) =
+            groups(&entries)
+                .iter()
+                .flat_map(|group| group.iter())
+                .find(|(_, keys, _)| {
+                    // Full keyboards of a Mac have this key too.
+                    matches_shortcut(e, keys) || plain && key == "delete" && *keys == "Delete"
+                })
         else {
             return false;
         };

@@ -21,6 +21,7 @@ pub mod preview;
 pub mod process;
 #[cfg_attr(target_os = "macos", path = "screencast/macos.rs")]
 pub mod screencast;
+pub mod shortcuts;
 pub mod ssh;
 pub mod stitch;
 pub mod text;

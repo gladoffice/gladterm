@@ -1,5 +1,6 @@
 //! A desktop process owns one window. Load only the dictionaries it uses.
 //! English source text is the lookup key. Never look up PTY or user content.
+use crate::platform::shortcuts;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -191,7 +192,7 @@ fn names_keys(text: &str) -> bool {
 
 /// Name the keys of a shortcut written in the code the way this system does.
 pub fn shortcut(keys: &'static str) -> &'static str {
-    if !names_keys(keys) {
+    if !cfg!(target_os = "macos") {
         return keys;
     }
     // The code and the catalogs hold a few dozen of these, each kept once.
@@ -199,37 +200,7 @@ pub fn shortcut(keys: &'static str) -> &'static str {
     let mut names = NAMES.lock().unwrap();
     names
         .entry(keys)
-        .or_insert_with(|| command_key(keys).leak())
-}
-
-// Catalogs name Ctrl and Alt. On macOS the Command key has the role of Ctrl,
-// and Alt is called Option. Ctrl+Tab stays. So do sentences about Ctrl+C and
-// Ctrl+V, which describe the terminal.
-fn command_key(text: &str) -> String {
-    let mut parts = text.replace("Strg", "Ctrl");
-    let mut from = 0;
-    while let Some(at) = parts[from..].find("Ctrl").map(|at| from + at) {
-        let after = &parts[at + 4..];
-        let program = ["+C", "+V"]
-            .iter()
-            .any(|key| after.strip_prefix(key).is_some_and(|rest| !rest.is_empty()));
-        if !program && !after.starts_with("+Tab") {
-            parts.replace_range(at..at + 4, "Cmd");
-        }
-        from = at + 3;
-    }
-    let mut from = 0;
-    while let Some(at) = parts[from..].find("Alt").map(|at| from + at) {
-        from = at + 3;
-        // Other words can contain these letters.
-        if !parts[..at].ends_with(|ch: char| ch.is_ascii_alphanumeric())
-            && !parts[from..].starts_with(char::is_lowercase)
-        {
-            parts.replace_range(at..from, "Option");
-            from = at + 6;
-        }
-    }
-    parts
+        .or_insert_with(|| shortcuts::mac(keys).leak())
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -245,36 +216,15 @@ pub fn msg(key: &str, args: &[&dyn Display]) -> String {
 mod tests {
     use super::*;
 
+    use regex::Regex;
     #[test]
-    fn shortcuts_name_the_keys_of_macos_except_where_it_uses_control() {
-        for (text, expected) in [
-            ("Ctrl+C", "Cmd+C"),
-            ("Ctrl+Shift+C", "Cmd+Shift+C"),
-            (
-                "Use Ctrl or Alt with a key.",
-                "Use Cmd or Option with a key.",
-            ),
-            (
-                "请按住Ctrl或Alt，再按其他键。",
-                "请按住Cmd或Option，再按其他键。",
-            ),
-            ("Ctrl+Alt+1…9", "Cmd+Option+1…9"),
-            ("Alt+A   Alternative", "Option+A   Alternative"),
-            ("Mit Strg+Klick", "Mit Cmd+Klick"),
-            ("Ctrl+Tab   Switch", "Ctrl+Tab   Switch"),
-            ("Ctrl+Shift+V, Ctrl+V pastes", "Cmd+Shift+V, Ctrl+V pastes"),
-        ] {
-            assert_eq!(command_key(text), expected);
-        }
+    fn only_texts_of_the_interface_rename_keys() {
         for text in ["CtrlPanel.tsx", "Alt.tsx", "Ctrl+K"] {
             assert_eq!(english(text), text);
         }
-        assert_eq!(
-            english("Use Ctrl or Alt with a key."),
-            shortcut("Use Ctrl or Alt with a key.")
-        );
+        let known = "Use Ctrl or Alt with a key.";
+        assert_eq!(english(known), shortcut(known));
     }
-    use regex::Regex;
     #[test]
     fn locales_follow_system_scripts_and_regions() {
         for value in ["zh_TW.UTF-8", "zh-Hant", "zh_HK"] {

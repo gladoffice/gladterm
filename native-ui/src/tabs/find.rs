@@ -9,6 +9,7 @@ use super::{
 use crate::{
     chat_view::Draft,
     i18n::{msg, shortcut, tr},
+    platform::shortcuts::{alt_key, match_step},
 };
 use futures_util::{
     StreamExt,
@@ -1353,8 +1354,8 @@ impl SearchWindow {
             return;
         }
         let k = &event.keystroke;
-        if k.modifiers == Modifiers::alt() {
-            let toggle = match k.key.as_str() {
+        if let Some(key) = alt_key(event) {
+            let toggle = match key {
                 "c" => Toggle::Case,
                 "r" => Toggle::Regex,
                 _ => return,
@@ -1370,10 +1371,8 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        if k.key == "f3"
-            && (k.modifiers == Modifiers::default() || k.modifiers == Modifiers::shift())
-        {
-            f.step(k.modifiers.shift, true);
+        if let Some(back) = match_step(k) {
+            f.step(back, true);
             cx.notify();
             cx.stop_propagation();
             self.jump(cx);

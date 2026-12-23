@@ -77,7 +77,9 @@ impl Action {
 
 impl Tabs {
     pub(super) fn tab_shortcut(&self, k: &Keystroke, cx: &App) -> Option<usize> {
-        if k.modifiers == Modifiers::secondary_key(cx) | Modifiers::alt()
+        let main = Modifiers::secondary_key(cx);
+        if (k.modifiers == main | Modifiers::alt()
+            || cfg!(target_os = "macos") && k.modifiers == main)
             && let [digit @ b'1'..=b'9'] = k.key.as_bytes()
         {
             let i = usize::from(*digit - b'1');
@@ -148,9 +150,11 @@ impl Tabs {
         {
             return false;
         }
-        // Keep Redo in the editor even when the editor occupies a split.
-        if k.key == "z"
-            && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift()
+        // Keep the editor's own keys even when it occupies a split.
+        let redo = k.key == "z" && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift();
+        let occurrence =
+            cfg!(target_os = "macos") && k.key == "d" && k.modifiers == Modifiers::command();
+        if (redo || occurrence)
             && matches!(
                 self.groups
                     .get(self.group)

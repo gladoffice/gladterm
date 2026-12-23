@@ -12,7 +12,11 @@ work=$(mktemp -d /private/tmp/gt.XXXXXX)
 mkdir -p "$work/home" "$work/run" "$work/project/src"
 printf 'fn main() {\n    println!("Grüße, 你好, 🎉 \xee\x82\xb0 \xef\x84\x93 ✓ │├─┤█");\n}\n' > "$work/project/src/main.rs"
 printf '# Project\n\n- One\n- Two\n' > "$work/project/README.md"
-printf 'PROMPT="%%1~ %%# "\n' > "$work/home/.zshrc"
+printf 'PROMPT="%%1~ %%# "\nPATH="$HOME/bin:$PATH"\n' > "$work/home/.zshrc"
+# Stands in for an agent, so that its tab has a Chat view.
+mkdir "$work/home/bin"
+printf '#!/bin/sh\necho sample agent\nwhile read -r line; do echo "read $line"; done\n' > "$work/home/bin/claude"
+chmod +x "$work/home/bin/claude"
 gt=(env -i HOME="$work/home" XDG_RUNTIME_DIR="$work/run" PATH=/usr/bin:/bin:/usr/sbin:/sbin
     SHELL=/bin/zsh LANG=en_US.UTF-8 GLADTERM_GPU=1 "$launcher")
 
@@ -37,12 +41,19 @@ wait_for() {
     return 1
 }
 shows() { grep -qF -- "$1" < <("${gt[@]}" cli get-text 2>/dev/null); }
+hides() { ! shows "$1"; }
+copied() { [[ $(pbpaste) == "$1" ]]; }
 panes() { [[ $("${gt[@]}" cli list 2>/dev/null | wc -l) -eq $1 ]]; }
 keys() { osascript -e "tell application \"System Events\" to $1"; }
-press() { keys "key code $1${2:+ using $2 down}"; }
+# The second argument is one key to hold, or a list in braces.
+press() {
+    local held=${2:-}
+    [[ $held == *' '* ]] || held=${held:+$held down}
+    keys "key code $1${held:+ using $held}"
+}
 windows() {
-    [[ $(osascript -e 'tell application "System Events" to count windows of' \
-        -e "(first process whose unix id is $desktop)") -eq $1 ]]
+    [[ $(osascript -e "tell application \"System Events\" to count windows of \
+        (first process whose unix id is $desktop)") -eq $1 ]]
 }
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # Ask as the Dock does. A reason makes it the request of a logout.
@@ -195,6 +206,57 @@ if shows pasted42; then echo '::error::The new tab is not active'; exit 1; fi
 press 48 control
 wait_for shows pasted42
 press 48 control
+wait_for hides pasted42
+# The same by number and with brackets.
+keys 'keystroke "1" using command down'
+wait_for shows pasted42
+keys 'keystroke "[" using {command down, shift down}'
+wait_for hides pasted42
+keys 'keystroke "]" using {command down, shift down}'
+wait_for shows pasted42
+keys 'keystroke "2" using command down'
+wait_for hides pasted42
+# Option and Command move in the line of the shell.
+keys 'keystroke "one two"'
+press 123 option
+keys 'keystroke "$((50+1))"'
+press 123 command
+keys 'keystroke "echo "'
+press 124 command
+keys 'keystroke "end"'
+press 36
+wait_for shows 'one 51twoend'
+keys 'keystroke "echo never"'
+press 51 command
+keys 'keystroke "echo clear$((60+1))"'
+press 36
+wait_for shows clear61
+if shows never; then echo '::error::Cmd+Backspace kept the line'; exit 1; fi
+# Command and L switches an agent between its terminal and Chat.
+keys 'keystroke "claude"'
+press 36
+wait_for shows 'sample agent'
+sleep 2
+keys 'keystroke "l" using command down'
+sleep 1
+keys 'keystroke "words for Chat"'
+sleep 1
+picture chat
+if shows 'words for Chat'; then echo '::error::Cmd+L did not open Chat'; exit 1; fi
+press 51 command
+keys 'keystroke "l" using command down'
+sleep 1
+keys 'keystroke "for the agent"'
+press 36
+wait_for shows 'read for the agent'
+keys 'keystroke "c" using control down'
+sleep 1
+count=$("${gt[@]}" cli list | wc -l)
+keys 'keystroke "d" using command down'
+wait_for panes "$((count + 1))"
+picture split
+keys 'keystroke "[" using command down'
+sleep 1
 "${gt[@]}" cli perform view.files
 picture files
 "${gt[@]}" cli perform view.git
@@ -212,6 +274,36 @@ press 53
 # A quit from outside must ask about an unsaved document.
 keys 'keystroke "k" using {command down, shift down}'
 sleep 1
+count=$("${gt[@]}" cli list | wc -l)
+keys 'keystroke "one two one"'
+press 123 option
+press 123 option
+keys 'keystroke "x "'
+press 124 command
+press 51 option
+copy_all() {
+    keys 'keystroke "a" using command down'
+    keys 'keystroke "c" using command down'
+}
+copy_all
+wait_for copied 'one x two '
+press 126 command
+keys 'keystroke "f" using {command down, option down}'
+sleep 1
+keys 'keystroke "one"'
+press 48
+keys 'keystroke "three"'
+sleep 1
+picture replace
+press 36 '{command down, option down}'
+sleep 1
+press 53
+sleep 1
+copy_all
+wait_for copied 'three x two '
+keys 'keystroke "d" using command down'
+sleep 1
+if ! panes "$count"; then echo '::error::Cmd+D in Editor split a terminal'; exit 1; fi
 keys 'keystroke "unsaved words"'
 quit "$desktop"
 sleep 2

@@ -10,6 +10,7 @@ use crate::{
     chat_view::{Draft, TextEdit},
     file_index, history,
     i18n::{msg, shortcut, tr},
+    platform::shortcuts::{self as keys, alt_key, match_step},
     project_search::{
         self as files, Options,
         replace::{Batch, Replacement},
@@ -1029,7 +1030,7 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        if m == Modifiers::alt() {
+        if let Some(key) = alt_key(e) {
             if !e.is_held && self.project_option(key, w, cx) {
                 cx.stop_propagation();
             }
@@ -1037,12 +1038,11 @@ impl SearchWindow {
         }
         if m == Modifiers::secondary_key(cx) | Modifiers::shift() && key == "c" {
             p.copy(cx);
-        } else if key == "f3"
-            && (m == Modifiers::default() || m == Modifiers::shift())
+        } else if let Some(back) = match_step(k)
             && p.detail.is_none()
             && !p.rows.is_empty()
         {
-            p.step(m.shift);
+            p.step(back);
         } else if m == Modifiers::secondary_key(cx)
             && key == "l"
             && p.detail.is_none()
@@ -1129,9 +1129,8 @@ impl Search {
             .text_color(rgb(if selected { ui.link } else { ui.muted }))
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
             .tooltip(super::tip(format!(
-                "{text}    {}{}",
-                shortcut("Alt+"),
-                key.to_uppercase()
+                "{text}    {}",
+                keys::label(&format!("Alt+{}", key.to_uppercase()))
             )))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |search, _, w, cx| {

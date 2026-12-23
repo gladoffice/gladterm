@@ -20,6 +20,7 @@ use crate::{
     fonts::Cjk,
     grid::Metrics,
     i18n::{Language, msg, set_language, shortcut, tr},
+    platform::shortcuts::{self as keys, alt_key},
     theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
     update::Updates,
 };
@@ -1062,9 +1063,8 @@ impl SettingsWindow {
                 p.menu = Some((menu, next));
                 p.menu_scroll.scroll_to_item(next);
             });
-        } else if mods == Modifiers::alt()
-            && matches!(self.page, Page::Appearance | Page::Fonts)
-            && let [n @ b'1'..=b'8'] = key.as_bytes()
+        } else if matches!(self.page, Page::Appearance | Page::Fonts)
+            && let Some([n @ b'1'..=b'8']) = alt_key(e).map(str::as_bytes)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
@@ -1873,7 +1873,7 @@ impl Editor {
                     .enumerate()
                     .map(|(i, s)| {
                         s.px(px(6.))
-                            .tooltip(tip(format!("{}{}", shortcut("Alt+"), i + 1)))
+                            .tooltip(tip(keys::label(&format!("Alt+{}", i + 1)).into_owned()))
                     });
                 div()
                     .flex_1()

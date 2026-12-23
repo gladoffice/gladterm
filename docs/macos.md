@@ -43,18 +43,65 @@ An ad hoc signature changes with every build. After an update, macOS can ask aga
 
 ## Keyboard
 
-Command has the role of Ctrl in every shortcut, except **Ctrl+Tab** and **Ctrl+Shift+Tab**, which switch tabs. [Desktop actions](actions.md) lists the keys for Linux. These also work.
+Command belongs to GladTerm and Control to the program in the terminal. Option types characters or acts as Alt for the program. Shortcuts that this table does not list use Command where [Desktop actions](actions.md) and the other guides name Ctrl. Your own shortcuts replace these.
+
+| Purpose | Keys |
+| --- | --- |
+| New tab, close pane | Cmd+T, Cmd+W. Also Cmd+Shift+T, Cmd+Shift+W |
+| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab. Also Cmd+Shift+], Cmd+Shift+[ |
+| Go to tab 1 to 9 | Cmd+1…9. Also Cmd+Option+1…9 |
+| Split right, split below | Cmd+D, Cmd+Shift+D |
+| Next, previous pane | Cmd+Shift+Space or Cmd+], Cmd+[ |
+| Focus a pane by direction | Cmd+Option+arrow |
+| Zoom a pane | Cmd+Shift+Enter |
+| Copy, paste | Cmd+C, Cmd+V. Also Cmd+Shift+C, Cmd+Shift+V |
+| Find in the terminal, Chat or Editor | Cmd+F |
+| Next match | Cmd+G or F3. Shift+F3 goes back |
+| Clear scrollback | Cmd+K in a terminal |
+| Scroll to the start or end | Cmd+Home, Cmd+End |
+| Previous, next prompt | Cmd+Shift+Up, Cmd+Shift+Down |
+| Chat and terminal | Cmd+L or F6 |
+| Search files, AI conversations | Cmd+Shift+F, Cmd+Shift+Y |
+| New Codex | Cmd+Shift+I |
+| Command palette, Help | Cmd+Shift+P, Cmd+? |
+| Settings | Cmd+, |
+| Minimize, full screen | Cmd+M, Ctrl+Cmd+F |
+| Hide, quit | Cmd+H, Cmd+Q |
+| **Editor** | |
+| Replace, replace all | Cmd+Option+F, Cmd+Option+Enter |
+| Go to line | Ctrl+G |
+| Select the next, all occurrences | Cmd+D, Cmd+Shift+L |
+| Add a cursor | Option+click |
+| **Files** | |
+| Move to the Trash | Cmd+Backspace or Delete |
+| Back, forward, parent folder in the address | Cmd+[, Cmd+], Cmd+Up |
+| Copy path, relative path, name | Cmd+Shift+C, Cmd+Option+Shift+C, Cmd+Option+C |
+| **Panels, search and Settings** | |
+| An option of the view | Cmd+Option and the letter or digit. The other guides name Alt |
+| Hidden files, related conversations | Cmd+Option+Y |
+| Delete an index | Cmd+Option+Backspace |
+| Menu of Files or Editor | Cmd+Option+O |
+| Settings page | Cmd+digit |
+
+**Move to…** in Files has no key here, because Cmd+M minimizes the window. The view with the keyboard focus decides, so Cmd+D selects the next occurrence in Editor.
+
+In text fields and Editor:
 
 | Keys | Action |
 | --- | --- |
-| Cmd+T, Cmd+W | New tab, close pane |
-| Cmd+C, Cmd+V | Copy, paste |
-| Cmd+F | Find |
-| Cmd+Q, Cmd+H, Cmd+, | Quit, hide, Settings |
+| Option+Left, Option+Right | Move by word |
+| Cmd+Left, Cmd+Right | Go to the start or end of the line |
+| Cmd+Up, Cmd+Down | Go to the start or end of the text |
+| Option+Backspace, Option+Delete | Delete a word |
+| Cmd+Backspace | Delete to the start of the line |
 
-- Every plain Ctrl combination reaches the program in the terminal. Command never does.
-- Option is the Alt key of the other guides, and the menus call it Option. It acts as Alt in the terminal with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`, also in search fields. Use the mouse or a [shortcut of your own](actions.md) for a command with Option and a letter or digit there.
+Add Shift to select while moving. In the terminal, Option+Left and Option+Right send Esc b and Esc f, Cmd+Left and Cmd+Right send Ctrl+A and Ctrl+E, and Cmd+Backspace sends Ctrl+U. A program that turns on the Kitty keyboard protocol gets Option with an arrow as such and none of the Command keys.
+
+With the mouse, Cmd+click opens a link or adds to a selection, Shift+click extends it, and Cmd with the wheel zooms a picture. Ctrl+click is a right click. Shift+drag selects text while a program uses the mouse.
+
+- Option acts as Alt in the terminal with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`.
 - With the US layout Option+E, I, N, U and the backquote key start an accent.
+- Cmd+[ and Cmd+] need a layout that types brackets without Option. On a French keyboard, hold Shift for the digits.
 - Holding a letter repeats it.
 
 ## Where files are

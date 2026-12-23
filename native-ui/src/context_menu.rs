@@ -3,6 +3,7 @@
 use crate::{
     Client, Mode,
     i18n::{shortcut, tr},
+    platform::shortcuts::matches,
     theme::{Color, Theme},
 };
 use gpui::{
@@ -131,25 +132,7 @@ pub(crate) struct Item<C> {
 
 /// Compare with a shortcut written in the code.
 pub(crate) fn matches_shortcut(e: &KeyDownEvent, keys: &'static str) -> bool {
-    matches_label(e, shortcut(keys))
-}
-
-fn matches_label(e: &KeyDownEvent, shortcut: &str) -> bool {
-    let mut modifiers = gpui::Modifiers::default();
-    let mut key = shortcut;
-    while let Some((prefix, rest)) = key.split_once('+') {
-        modifiers |= match prefix {
-            "Ctrl" => gpui::Modifiers::control(),
-            "Cmd" => gpui::Modifiers::command(),
-            "Alt" | "Option" => gpui::Modifiers::alt(),
-            "Shift" => gpui::Modifiers::shift(),
-            _ => return false,
-        };
-        key = rest;
-    }
-    !key.is_empty()
-        && e.keystroke.modifiers == modifiers
-        && e.keystroke.key.eq_ignore_ascii_case(key)
+    matches(&e.keystroke, shortcut(keys))
 }
 
 pub(crate) const MENU_MARGIN: Pixels = px(6.);
@@ -329,7 +312,7 @@ impl<C: Clone + 'static> Actions<C> {
         if let Some(item) = self
             .items
             .iter()
-            .find(|item| item.command.is_some() && matches_label(e, &item.shortcut))
+            .find(|item| item.command.is_some() && matches(&e.keystroke, &item.shortcut))
         {
             return item.command.clone().map(Some);
         }

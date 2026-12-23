@@ -269,3 +269,38 @@ jobs:
           gh api --method PUT "$path" --silent -f branch=main -f sha="$base" \
             -f message="$message" \
             -f content="$(base64 -w0 "$RUNNER_TEMP/linux.json")"
+
+  # Last and on its own. The release is complete without it.
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Offer the release in the Homebrew tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [[ -z $TAP_KEY ]]; then
+            message="The Homebrew tap still has the previous version, because the secret HOMEBREW_TAP_KEY is not set. Run scripts/update-tap.sh $version git@github.com:gladoffice/homebrew-tap.git"
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A rerun of an older release must not replace a newer Cask.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $latest != "$GITHUB_REF_NAME" ]]; then
+            echo "The latest release is $latest. The tap stays as it is."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$TAP_KEY" > "$RUNNER_TEMP/tap-key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known-hosts"
+          scripts/update-tap.sh "$version" git@github.com:gladoffice/homebrew-tap.git

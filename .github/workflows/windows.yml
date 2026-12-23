@@ -63,10 +63,12 @@ jobs:
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          cargo clippy --locked --workspace --all-targets -- -D warnings || exit 1
+          cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
+          cargo build --release --locked --keep-going || exit 1
           cargo test --release --locked --workspace --no-fail-fast
           cargo clippy --locked --manifest-path pair/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path pair/Cargo.toml --no-fail-fast
           exit "${failed:-0}"
       - name: Use real consoles
-        run: cargo build --release --locked && python tests/windows/test_service.py
+        if: always()
+        run: python tests/windows/test_service.py

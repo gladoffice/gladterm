@@ -292,8 +292,9 @@ pub fn tempdir() -> io::Result<tempfile::TempDir> {
 /// The top of all folders, or of the drive with the system on Windows.
 pub fn root() -> PathBuf {
     #[cfg(windows)]
-    if let Some(drive) = std::env::var_os("SystemDrive") {
-        return Path::new(&drive).join("\\");
+    if let Some(mut drive) = std::env::var_os("SystemDrive") {
+        drive.push("\\");
+        return drive.into();
     }
     PathBuf::from("/")
 }

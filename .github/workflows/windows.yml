@@ -105,10 +105,11 @@ jobs:
           cargo clippy --locked --bin gladterm-ui --profile test -- -D warnings
           exit "${failed:-0}"
       - name: Test the desktop
+        if: always()
         run: cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast
       - name: Build the programs
         id: build
-        if: always() && steps.check.outcome == 'success'
+        if: always()
         run: |
           cargo build --release --locked
           cargo build --release --locked --manifest-path native-ui/Cargo.toml

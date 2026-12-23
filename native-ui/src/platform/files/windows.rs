@@ -548,7 +548,7 @@ impl<'a> SearchRoot<'a> {
         }
         let file = open_no_follow(&path)?;
         let real = real_path(&file)?;
-        if real.as_os_str().to_ascii_lowercase() != path.as_os_str().to_ascii_lowercase()
+        if !real.as_os_str().eq_ignore_ascii_case(&path)
             && real.to_string_lossy().to_lowercase() != path.to_string_lossy().to_lowercase()
         {
             return Err(io::ErrorKind::CrossesDevices.into());

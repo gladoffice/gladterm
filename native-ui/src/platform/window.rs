@@ -157,8 +157,10 @@ pub mod windows {
                 return None;
             }
             let rgb = pixels
-                .chunks_exact(4)
-                .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
+                .as_chunks()
+                .0
+                .iter()
+                .flat_map(|[blue, green, red, _]| [*red, *green, *blue])
                 .collect();
             image::RgbImage::from_raw(width as u32, height as u32, rgb)
         }

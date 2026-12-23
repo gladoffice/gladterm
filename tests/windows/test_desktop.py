@@ -365,10 +365,7 @@ class Desktop(unittest.TestCase):
         )
         kinds = [kind for _, _, kind in windows()]
         self.assertNotIn("ConsoleWindowClass", kinds)
-        self.picture_of(opened[-1]["window"])
-
-    def picture_of(self, number):
-        self.cli("window", "close", "--keep", "--window", number)
+        self.cli("window", "close", "--keep", "--window", opened[-1]["window"])
 
 
 if __name__ == "__main__":

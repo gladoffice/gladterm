@@ -180,8 +180,10 @@ fn number(data: &[u8], at: usize) -> io::Result<usize> {
 
 fn text(data: &[u8]) -> OsString {
     let units: Vec<_> = data
-        .chunks_exact(2)
-        .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|unit| u16::from_le_bytes(*unit))
         .collect();
     OsString::from_wide(&units)
 }

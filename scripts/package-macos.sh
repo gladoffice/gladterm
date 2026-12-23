@@ -121,8 +121,13 @@ sign "$app" # Signs the main executable and seals the resources.
 codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$work/GladTerm/Applications"
-hdiutil create -quiet -volname GladTerm -srcfolder "$work/GladTerm" -fs HFS+ -format UDZO \
-    "$work/$name.dmg"
+# Another program, such as a virus scan, can briefly keep the new volume busy.
+for try in 1 2 3; do
+    if hdiutil create -ov -volname GladTerm -srcfolder "$work/GladTerm" -fs HFS+ -format UDZO \
+        "$work/$name.dmg"; then break; fi
+    if [[ $try == 3 ]]; then exit 1; fi
+    sleep 10
+done
 if [[ -n ${GLADTERM_NOTARY_PROFILE:-} ]]; then
     xcrun notarytool submit "$work/$name.dmg" --keychain-profile "$GLADTERM_NOTARY_PROFILE" --wait
     xcrun stapler staple "$work/$name.dmg"

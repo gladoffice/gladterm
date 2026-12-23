@@ -281,7 +281,7 @@ class Desktop(unittest.TestCase):
     def terminal(self):
         """A new tab with the default shell that is ready for keys."""
         self.focus()
-        sid = self.cli("tab", "new", "--focus", "--directory", self.work)["session"]
+        sid = self.cli("tab", "new", "--focus")["session"]
         until(
             lambda: self.cli("terminal", "get", "--session", sid).get("shell") == "prompt",
             "prompt",

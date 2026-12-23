@@ -5,7 +5,9 @@ mod open;
 mod queue;
 mod size;
 
+pub(super) use open::New;
 pub(in crate::tabs) use queue::Queue;
+pub(super) use size::NEW;
 
 use super::{Answer, Order};
 use crate::tabs::{

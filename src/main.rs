@@ -78,6 +78,9 @@ enum Request {
         id: u64,
         #[serde(default)]
         screen: bool,
+        /// Also say where the desktop finds the event log and the process.
+        #[serde(default)]
+        log: bool,
     },
     Programs,
     StopIdle,
@@ -444,9 +447,16 @@ impl Server {
                     sessions,
                 })?);
             }
-            Request::Explain { id, screen } => {
-                let job = activity::job(id, &*self.session(id)?, Some(true));
-                let reply = tokio::task::spawn_blocking(move || job.explain(screen)).await?;
+            Request::Explain { id, screen, log } => {
+                let (job, place) = {
+                    let session = self.session(id)?;
+                    let place = log.then(|| session.log_place());
+                    (activity::job(id, &session, Some(true)), place)
+                };
+                let mut reply = tokio::task::spawn_blocking(move || job.explain(screen)).await?;
+                if let Some(place) = place {
+                    reply["place"] = place;
+                }
                 return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Authorize(query) => {

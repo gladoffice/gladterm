@@ -112,7 +112,8 @@ struct Start {
     resume: Option<(u64, Access)>,
     /// A launcher entry such as `claude` or `acp:opencode`.
     reader: Option<String>,
-    /// Without it and without a reader, the user's shell.
+    /// Without it and without a reader, the user's shell. A reader passes it on
+    /// to its program.
     argv: Vec<String>,
     cwd: Option<String>,
     dims: Option<(usize, usize)>,
@@ -837,69 +838,30 @@ impl Tabs {
                     wire::Session::connect(&path, id, access, instance.as_deref()).await
                 }
                 None => {
-                    let helper;
-                    let program;
-                    let mut agent_argv;
-                    let acp;
-                    let (argv, events): (&[&str], _) = match &reader {
+                    let (argv, events) = match &reader {
                         Some(plugin) => {
-                            let builtin = Harness::lookup(plugin);
-                            acp = crate::worker::profile::acp_name(plugin).and_then(launcher::acp::resolve);
-                            let name = if acp.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
-                            helper = launchers
-                                .ok_or_else(|| {
-                                    std::io::Error::other("Open a local tab to launch Chat.")
-                                })?
-                                .join(format!("gladterm-{name}"));
-                            if !helper.is_file() {
-                                return Err(std::io::Error::other(format!(
-                                    "Reinstall GladTerm to restore {}.",
-                                    helper.display()
-                                )));
-                            }
-                            let exe = helper.to_str().ok_or_else(|| {
-                                std::io::Error::other("Use a UTF-8 install directory.")
-                            })?;
-                            if acp.is_some() || builtin.is_some() {
-                                let paths = gladterm_control::AgentPath::detect();
-                                let (path, title, events) = match &acp {
-                                    Some(agent) => (paths.find(&agent.program), agent.name.as_str(), plugin.as_str()),
-                                    None => {
-                                        let h = builtin.unwrap();
-                                        (paths.find(h.program()), h.title(), h.program())
-                                    }
-                                };
-                                program = path.and_then(|path| path.into_os_string().into_string().ok())
-                                    .ok_or_else(|| std::io::Error::other(crate::i18n::msg(
-                                        "Install {} and add its directory to PATH, then reopen GladTerm.", &[&title]
-                                    )))?;
-                                agent_argv = vec![exe, ".", program.as_str()];
-                                if let Some(agent)=&acp{agent_argv.extend(agent.args.iter().map(String::as_str));}
-                                (&agent_argv, Some(events))
-                            } else {
-                                let file = std::path::Path::new(plugin)
-                                    .file_name()
-                                    .and_then(|n| n.to_str())
-                                    .ok_or_else(|| {
-                                        std::io::Error::other("Choose an installed Chat adapter.")
-                                    })?;
-                                (&[exe, ".", plugin.as_str()], Some(file))
-                            }
+                            let (mut argv, events) =
+                                launcher::chat_command(plugin, launchers.as_deref())?;
+                            argv.append(&mut args);
+                            (argv, Some(events))
                         }
                         None => {
-                            if args.is_empty() && let Some(bin) = launchers {
+                            if args.is_empty()
+                                && let Some(bin) = launchers
+                            {
                                 args = crate::desktop_shell::argv(&bin);
                             }
-                            (&args.iter().map(String::as_str).collect::<Vec<_>>(), None)
+                            (args, None)
                         }
                     };
+                    let argv: Vec<_> = argv.iter().map(String::as_str).collect();
                     wire::Session::spawn(
                         &path,
                         dims,
                         instance.as_deref(),
                         parent,
-                        argv,
-                        events,
+                        &argv,
+                        events.as_deref(),
                         cwd.as_deref(),
                     )
                     .await

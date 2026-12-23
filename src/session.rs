@@ -561,6 +561,16 @@ impl Session {
             .ok_or_else(|| io::Error::other("process ended"))
     }
 
+    /// Where the desktop finds the log of an agent, as for `Claim`.
+    pub fn log_place(&self) -> serde_json::Value {
+        let events = self.events.borrow();
+        serde_json::json!({
+            "target": self.foreground(),
+            "events": events.as_ref().map(|e| e.dir.path().file_name().unwrap().to_str().unwrap()),
+            "reader": events.as_ref().map(|e| &e.reader),
+        })
+    }
+
     pub fn reported_activity(&self) -> crate::screen::Reported {
         self.screen.borrow().activity()
     }

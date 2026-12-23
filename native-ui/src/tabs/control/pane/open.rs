@@ -18,7 +18,7 @@ use gladterm_control::{
 use gpui::{App, Context, Window};
 
 #[derive(Clone, Copy)]
-pub(super) struct New {
+pub(in crate::tabs::control) struct New {
     pub beside: u64,
     pub side: Direction,
     pub size: Option<Size>,
@@ -190,7 +190,13 @@ impl Tabs {
     }
 
     /// The division of the tab with the new pane, or why there is no room.
-    fn divide_for(&self, new: New, key: u64, w: &Window, cx: &App) -> Result<(usize, super::Tile)> {
+    pub(in crate::tabs::control) fn divide_for(
+        &self,
+        new: New,
+        key: u64,
+        w: &Window,
+        cx: &App,
+    ) -> Result<(usize, super::Tile)> {
         let index = self.tab_with(new.beside).ok_or_else(super::closed)?;
         let (axis, before) = split(new.side);
         ensure!(self.room_for_split(new.beside, axis, w), narrow());
@@ -246,7 +252,7 @@ impl Tabs {
         Ok(Self::settle(work, cx))
     }
 
-    fn insert_beside(
+    pub(in crate::tabs::control) fn insert_beside(
         &mut self,
         new: New,
         route: Route,

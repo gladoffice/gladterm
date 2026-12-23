@@ -1,3 +1,0 @@
-chat.claude = pending
-chat.opencode = pending
-chat.codex = pending

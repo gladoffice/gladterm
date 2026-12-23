@@ -20,6 +20,7 @@ use std::{
     time::SystemTime,
 };
 mod edits;
+pub mod saved;
 mod session;
 mod transcript;
 pub use session::{Entry, Info, Page, Reader, local_time};

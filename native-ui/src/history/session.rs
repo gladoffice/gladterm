@@ -141,6 +141,24 @@ impl Reader {
         Ok(page)
     }
 
+    // Codex appends a line to its index whenever it names a session.
+    fn codex_title(&self, id: &str) -> Option<String> {
+        let index = self.source.root.with_file_name("session_index.jsonl");
+        let mut bytes = Vec::new();
+        files::open_no_follow(&index)
+            .ok()?
+            .take(RECORD_LIMIT as u64)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        bytes
+            .split(|b| *b == b'\n')
+            .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+            .filter(|row| row["id"] == id)
+            .filter_map(|row| row["thread_name"].as_str().map(str::to_owned))
+            .next_back()
+            .filter(|name| !name.is_empty())
+    }
+
     pub fn info(&self, cancelled: &AtomicBool) -> io::Result<Info> {
         let mut file = self.source.open()?;
         let mut info = Info::default();
@@ -151,6 +169,9 @@ impl Reader {
             };
             if row["type"] == "session_meta" {
                 info.branch = text(&row["payload"]["git"]["branch"]);
+                info.title = row["payload"]["id"]
+                    .as_str()
+                    .and_then(|id| self.codex_title(id));
             }
             info.started = row["timestamp"].as_str().map(local_time);
             if info.started.is_some() || cancelled.load(Ordering::Relaxed) {

@@ -315,6 +315,13 @@ fn scan(
                 session = id.to_owned();
             }
             cwd = header["payload"]["cwd"].as_str().map(PathBuf::from);
+            // Subagents are not conversations of the user and can start with a
+            // copy of their parent's. Their edits still lead to a prompt.
+            if matches!(target, Target::Text { .. })
+                && header["payload"]["source"]["subagent"] != Value::Null
+            {
+                return Ok(true);
+            }
         }
         if !target.includes(cwd.as_deref()) {
             return Ok(true);

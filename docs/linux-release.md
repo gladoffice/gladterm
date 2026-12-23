@@ -94,6 +94,14 @@ sudo apt install ./gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb
 sudo dnf install ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
 ```
 
+### openSUSE
+
+```bash
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+```
+
+GitHub provides a build attestation instead of an RPM signature. Without the option, zypper stops and asks about the missing signature.
+
 ### Arch Linux and Arch Linux ARM
 
 ```bash
@@ -119,6 +127,14 @@ If FUSE is unavailable, run `"$image" --appimage-extract-and-run`. To list sessi
 To upgrade, download and verify the new file under its own name, make it executable and launch it. If you use a fixed filename, rename the new file over the old one in the same directory. Writing directly to a mounted image can fail with `Text file busy`. Keep the cache while any AppImage sessions are running.
 
 Each build adds its own folder to the cache, and GladTerm never deletes old ones. To free space, [stop the daemon](#switch-the-daemon) and close every AppImage window, then delete the `appimage` cache directory. The next launch copies its programs again.
+
+With [Homebrew](https://brew.sh) for Linux, this command puts the AppImage into `~/Applications` and adds a menu entry and the command `gladterm`. It is meant for systems where you cannot install deb, rpm or pacman packages. FUSE and the libraries above must be present. An installation from the website script uses the same menu entry, so remove it first.
+
+```bash
+brew install --cask gladoffice/tap/gladterm
+```
+
+To upgrade, [stop the daemon](#switch-the-daemon) and run `brew update && brew upgrade --cask gladterm`. To remove it, run `brew uninstall --cask gladterm`.
 
 To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
 

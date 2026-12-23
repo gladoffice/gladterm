@@ -6,6 +6,14 @@ GladTerm needs macOS 11 or later on Intel or Apple silicon. Automated tests run 
 
 ## Install
 
+With [Homebrew](https://brew.sh), one command installs the application for your CPU and the command `gladterm`. Then [allow the first launch](#open-an-application-that-is-not-notarized).
+
+```bash
+brew install --cask gladoffice/tap/gladterm
+```
+
+Without Homebrew, use a disk image.
+
 1. Run `uname -m`. Choose the `x86_64` image on Intel and `aarch64` if the command prints `arm64`.
 2. Compare the checksum. Both files must be in the current directory.
 
@@ -37,7 +45,7 @@ There is no Apple Developer account for GladTerm yet. The application has an ad 
 2. Open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to GladTerm.
 3. Confirm with your password.
 
-Do this only for a file whose checksum you compared with the one from GladTerm's own workflow. From a terminal, `xattr -d -r com.apple.quarantine /Applications/GladTerm.app` has the same effect.
+Do this only for a file whose checksum you compared with the one from GladTerm's own workflow. Homebrew compares it for you, and its installations need the same three steps. From a terminal, `xattr -d -r com.apple.quarantine /Applications/GladTerm.app` has the same effect.
 
 An ad hoc signature changes with every build. After an update, macOS can ask again for access to folders, the microphone or other applications.
 
@@ -128,12 +136,14 @@ gladterm list
 gladterm stop
 ```
 
-To update, replace the application in **Applications**. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
+To update, replace the application in **Applications**. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm
 rm -r ~/.config/gladterm
 ```
+
+With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to delete the settings too.
 
 ## Limitations
 

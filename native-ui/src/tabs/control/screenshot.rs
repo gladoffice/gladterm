@@ -79,29 +79,37 @@ fn save(picture: &RgbImage, place: &Place) -> Result<PathBuf> {
 /// What a window shows now, and the pixels per unit of its layout.
 #[cfg(target_os = "linux")]
 async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(RgbImage, f32)> {
-    let (sender, frame) = async_channel::bounded(1);
-    window
-        .update(cx, |_, w, _| {
-            w.on_next_frame(move |w, _| {
-                if sender.is_closed() {
-                    return;
-                }
-                let scale = w.scale_factor();
-                // Draw now, so that the next frame is the one of this window.
-                w.refresh();
-                gpui_renderer_wgpu::capture_next_frame(move |frame| {
-                    let _ = sender.try_send((frame, scale));
-                });
-            });
-            w.refresh();
-        })
-        .map_err(|_| Failure::missing("The window closed."))?;
-    let (frame, scale) = futures_lite::future::or(async { frame.recv().await.ok() }, async {
+    let picture = async {
+        loop {
+            let (sender, frame) = async_channel::bounded(1);
+            window
+                .update(cx, |_, w, _| {
+                    w.on_next_frame(move |w, _| {
+                        if sender.is_closed() {
+                            return;
+                        }
+                        let scale = w.scale_factor();
+                        // Draw now, so that the next frame is the one of this window.
+                        w.refresh();
+                        gpui_renderer_wgpu::capture_next_frame(move |frame| {
+                            let _ = sender.try_send((frame, scale));
+                        });
+                    });
+                    w.refresh();
+                })
+                .map_err(|_| Failure::missing("The window closed."))?;
+            // A resize or another command can take the frame. Ask for the next one.
+            if let Ok(frame) = frame.recv().await {
+                return Ok::<_, Failure>(Some(frame));
+            }
+        }
+    };
+    let (frame, scale) = futures_lite::future::or(picture, async {
         // A window that is minimized or on another workspace draws no frame.
         async_io::Timer::after(std::time::Duration::from_secs(5)).await;
-        None
+        Ok(None)
     })
-    .await
+    .await?
     .ok_or_else(|| {
         let error =
             "The window is not drawn now. Restore it if it is minimized or on another workspace.";

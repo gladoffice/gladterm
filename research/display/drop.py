@@ -1,0 +1,27 @@
+"""Drop a tab into another window. Its keys must follow. Run this with gnome.py."""
+# ruff: noqa: F821
+
+settings = Path(HOME, ".config/gladterm/settings.json")
+settings.parent.mkdir(parents=True, exist_ok=True)
+settings.write_text('{"close_tab":"keep","close_window":"keep"}')
+sp.Popen(["gladterm", "open", "--", "/bin/bash", "--norc"])
+wait("first window", lambda: len(windows()) == 1)
+sleep(3)
+write("n=1\n")
+key("ctrl+shift+n")
+wait("second window", lambda: len(windows()) == 2)
+sleep(2)
+write("n=2\n")
+key("ctrl+shift+t")
+sleep(2)
+write("n=3\n")
+sleep(0.5)
+drag(500, 214, 490, 160)  # The first tab of the second window.
+sleep(1.5)
+write("echo $n > who\n")
+who = Path(HOME, "who")
+wait("typed command", who.is_file)
+sleep(0.3)
+shot("dropped")
+got = who.read_text().strip()
+sys.exit(None if got == "2" else f"The keys went to shell {got} instead of 2")

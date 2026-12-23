@@ -73,10 +73,10 @@ class Service(unittest.TestCase):
     def later(self, op, **fields):
         """Send a request that can take long. Returns a function for its result."""
         result = []
+        connection = Connection(self.path)
+        connection.socket.settimeout(30)
 
         def run():
-            connection = Connection(self.path)
-            connection.socket.settimeout(30)
             try:
                 result.append(connection.call(op, **fields))
             except (OSError, RuntimeError, ValueError) as error:

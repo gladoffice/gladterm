@@ -3,7 +3,7 @@
 import unittest
 
 import classic
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import check_draft, clipboard, keys
 from flow import click, screen, wait, x
 
@@ -32,7 +32,7 @@ class FileFolds(ProjectDesktop):
         source = 'fn main() {\n    if ready {\n        print!("needle");\n    }\n}\nend'
         self.source.write_text(source)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             arrow = arrow_x()
             x("mousemove", arrow, 176)
             wait(
@@ -66,7 +66,7 @@ class FileFolds(ProjectDesktop):
         source = "fn main() {\n" + "    work();\n" * 25000 + "}\nend"
         self.source.write_text(source)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             arrow = arrow_x()
             click(arrow, 155)
             wait("large body hidden", lambda: not text_at((703, 165, 787, 185)))

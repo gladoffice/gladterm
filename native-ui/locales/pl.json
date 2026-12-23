@@ -1561,5 +1561,11 @@
   "Word count": "Liczba słów",
   "{} file": "Plik {}",
   "{} free": "Wolne: {}",
-  "{} items": "Elementy: {}"
+  "{} items": "Elementy: {}",
+  "Cannot undo the move. {} exists again.": "Nie można cofnąć przeniesienia. {} znowu istnieje.",
+  "Cannot undo the move. {} was changed or moved again.": "Nie można cofnąć przeniesienia. Element {} został zmieniony lub ponownie przeniesiony.",
+  "Move {} from {} to {}?": "Przenieść {} z {} do {}?",
+  "Moved {} from {} to {}.": "Przeniesiono {} z {} do {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programy szukają plików i ustawień w {}. Po tej zmianie mogą ich nie znaleźć.",
+  "Rename {} to {}?": "Zmienić nazwę {} na {}?"
 }

@@ -469,12 +469,9 @@ impl Views {
                 if let Action::Create(is_dir) = action {
                     self.start_create(parent, is_dir, w, cx);
                 } else if let Some(clip) = Clip::get(cx).cloned() {
-                    self.change_entries(
-                        clip.entries,
-                        Change::Transfer(clip.transfer, parent),
-                        None,
-                        cx,
-                    );
+                    let change = Change::Transfer(clip.transfer, parent);
+                    let folders = clip.entries.iter().any(|item| item.is_dir);
+                    self.review_change(clip.entries, change, folders, w, cx);
                 }
             }
             (Action::CopyTree, target) => self.copy_tree(
@@ -556,7 +553,7 @@ impl Views {
                 if item.is_dir {
                     self.navigate(item.path, cx)
                 } else if item.link {
-                    self.open_link(item.path, false, cx)
+                    self.open_link(item.path, Open::Go, cx)
                 } else {
                     self.open_file(item.path, cx)
                 }
@@ -572,7 +569,7 @@ impl Views {
     }
 
     /// Follow a link where it leads. Opening its target must not change the root.
-    pub(super) fn open_link(&mut self, link: PathBuf, pinned: bool, cx: &mut Context<Self>) {
+    pub(super) fn open_link(&mut self, link: PathBuf, how: Open, cx: &mut Context<Self>) {
         self.selection = Some(link.clone());
         self.multi.clear();
         let job = cx.background_spawn(async move {
@@ -595,7 +592,7 @@ impl Views {
                         cx.emit(OpenFile {
                             root: root.to_owned(),
                             path,
-                            pinned,
+                            how,
                             location: None,
                         });
                     }

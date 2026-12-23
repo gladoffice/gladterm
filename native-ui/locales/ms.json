@@ -1561,5 +1561,11 @@
   "Word count": "Bilangan perkataan",
   "{} file": "Fail {}",
   "{} free": "{} kosong",
-  "{} items": "{} item"
+  "{} items": "{} item",
+  "Cannot undo the move. {} exists again.": "Pengalihan tidak dapat dibuat asal. {} wujud semula.",
+  "Cannot undo the move. {} was changed or moved again.": "Pengalihan tidak dapat dibuat asal. {} telah diubah atau dialihkan lagi.",
+  "Move {} from {} to {}?": "Alihkan {} dari {} ke {}?",
+  "Moved {} from {} to {}.": "{} dialihkan dari {} ke {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Program mencari fail dan tetapan di {}. Program mungkin tidak menemuinya selepas perubahan ini.",
+  "Rename {} to {}?": "Namakan semula {} kepada {}?"
 }

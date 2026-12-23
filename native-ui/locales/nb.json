@@ -1561,5 +1561,11 @@
   "Word count": "Antall ord",
   "{} file": "{}-fil",
   "{} free": "{} ledig",
-  "{} items": "{} elementer"
+  "{} items": "{} elementer",
+  "Cannot undo the move. {} exists again.": "Kan ikke angre flyttingen. {} finnes igjen.",
+  "Cannot undo the move. {} was changed or moved again.": "Kan ikke angre flyttingen. {} er endret eller flyttet på nytt.",
+  "Move {} from {} to {}?": "Vil du flytte {} fra {} til {}?",
+  "Moved {} from {} to {}.": "Flyttet {} fra {} til {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programmer leter etter filer og innstillinger i {}. De finner dem kanskje ikke etter endringen.",
+  "Rename {} to {}?": "Vil du gi {} det nye navnet {}?"
 }

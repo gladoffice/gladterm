@@ -3,7 +3,7 @@
 import unittest
 
 import classic
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import clipboard, keys
 from file_edit import error_message, toolbar
 from flow import click, paste, screen, wait
@@ -33,7 +33,7 @@ class Segments(ProjectDesktop):
 
     def test_seek_bar_and_keyboard_navigation(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
 
             wait(
                 "position bar", lambda: screen().getpixel((592, 164)) == classic.ACCENT
@@ -52,7 +52,7 @@ class Segments(ProjectDesktop):
 
     def test_seek_edit_and_preserve_unloaded_pages(self):
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("page navigation", lambda: text_at((910, 136, 928, 160)))
             clean = toolbar()
             expect_line("// block 00")

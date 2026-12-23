@@ -65,8 +65,9 @@ impl Tabs {
         .detach();
     }
 
-    /// Open a window and fill it. The result is `None` if a view could not move,
-    /// and then the new window is gone. Dropping the task can leave it empty.
+    /// Open a window and fill it. The result is `None` if a view could not move
+    /// or the user closed the new window at once. The window is gone then.
+    /// Dropping the task can leave it empty.
     pub(super) fn new_desktop(
         &mut self,
         mut action: Open,
@@ -98,7 +99,7 @@ impl Tabs {
         });
         cx.spawn(async move |_, cx| {
             let child = task.await?;
-            child.update(cx, |dest, w, cx| {
+            let opened = child.update(cx, |dest, w, cx| {
                 let mut pane = None;
                 match action {
                     Open::Program(reader, launch) => dest.connect_with(
@@ -128,7 +129,9 @@ impl Tabs {
                     window: child,
                     pane,
                 })
-            })
+            });
+            // The user can close the new window at once.
+            Ok(opened.unwrap_or(None))
         })
     }
 

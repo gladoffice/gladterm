@@ -8,7 +8,7 @@ from pathlib import Path
 from time import sleep
 from zipfile import ZipFile
 
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import clipboard, keys
 from flow import click, count, screen, wait, x
 from PIL import Image
@@ -25,7 +25,7 @@ class FilePreviews(ProjectDesktop):
         text = json.dumps({"data": "x" * (4 * 1024 * 1024), "end": True})
         path.write_text(text)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("wrapped JSON value", lambda: text_at((766, 168, 890, 191)))
             keys("ctrl+End", "Left", *(["shift+Left"] * 4), "ctrl+c")
             wait("last property selected", lambda: clipboard() == "true")
@@ -50,7 +50,7 @@ class FilePreviews(ProjectDesktop):
         blue = Image.new("RGB", (200, 320), "blue")
         red.save(pdf, "PDF", save_all=True, append_images=[blue])
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("first page", lambda: dominant(0))
             click(822, 160)
             wait("second page", lambda: dominant(2))
@@ -84,7 +84,7 @@ class FilePreviews(ProjectDesktop):
         with ZipFile(self.source.with_name("a.zip"), "w") as archive:
             archive.writestr("docs/项目.md", "hello")
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("archive contents", lambda: text_at((701, 140, 931, 175)))
             click(781, 153)
             wait(
@@ -113,7 +113,7 @@ class FilePreviews(ProjectDesktop):
             check=True,
         )
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("video still", lambda: dominant(2))
             click(380, 380)
 
@@ -124,7 +124,7 @@ class FilePreviews(ProjectDesktop):
         font = subprocess.check_output(["fc-match", "-f", "%{file}", "sans"], text=True)
         shutil.copyfile(font, self.source.with_name("a.ttf"))
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "light font specimen",
                 lambda: count((246, 247, 251), (660, 458, 873, 504)) > 1000,

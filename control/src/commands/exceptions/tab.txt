@@ -5,6 +5,3 @@ menu.tab.ChatPath = A click on a folder link in Chat. The file commands show fol
 menu.tab.Capture = The button of a pane for the screenshot commands
 menu.tab.Access = pending
 menu.tab.Reconnect = pending
-menu.tab.Pin = pending
-menu.tab.Unpin = pending
-menu.tab.MoveDock = pending

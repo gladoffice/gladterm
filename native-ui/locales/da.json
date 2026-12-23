@@ -1561,5 +1561,11 @@
   "Word count": "Antal ord",
   "{} file": "{}-fil",
   "{} free": "{} ledig",
-  "{} items": "{} elementer"
+  "{} items": "{} elementer",
+  "Cannot undo the move. {} exists again.": "Flytningen kan ikke fortrydes. {} findes igen.",
+  "Cannot undo the move. {} was changed or moved again.": "Flytningen kan ikke fortrydes. {} er blevet ændret eller flyttet igen.",
+  "Move {} from {} to {}?": "Vil du flytte {} fra {} til {}?",
+  "Moved {} from {} to {}.": "Flyttede {} fra {} til {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Programmer leder efter filer og indstillinger i {}. De kan muligvis ikke finde dem efter ændringen.",
+  "Rename {} to {}?": "Vil du omdøbe {} til {}?"
 }

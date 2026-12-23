@@ -5,7 +5,7 @@ use super::{
     layout::{Axis, Group},
     pane_drag::Source,
 };
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 use std::cmp::Ordering;
 
 impl crate::Client {
@@ -110,7 +110,7 @@ impl Tabs {
                 return;
             }
         }
-        if let Some(key) = self.relocate(source, dest, target) {
+        if let Some(key) = self.relocate(source, dest, target, cx) {
             self.select_view(key, w, cx);
         }
     }
@@ -121,6 +121,7 @@ impl Tabs {
         source: Source,
         dest: Option<u64>,
         target: Option<(Axis, bool)>,
+        cx: &App,
     ) -> Option<u64> {
         let key = match source {
             Source::Pinned(item) => {

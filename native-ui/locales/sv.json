@@ -1561,5 +1561,11 @@
   "Word count": "Antal ord",
   "{} file": "{}-fil",
   "{} free": "{} ledigt",
-  "{} items": "{} objekt"
+  "{} items": "{} objekt",
+  "Cannot undo the move. {} exists again.": "Det går inte att ångra flytten. {} finns igen.",
+  "Cannot undo the move. {} was changed or moved again.": "Det går inte att ångra flytten. {} har ändrats eller flyttats igen.",
+  "Move {} from {} to {}?": "Vill du flytta {} från {} till {}?",
+  "Moved {} from {} to {}.": "Flyttade {} från {} till {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Program letar efter filer och inställningar i {}. De kanske inte hittar dem efter ändringen.",
+  "Rename {} to {}?": "Vill du byta namn på {} till {}?"
 }

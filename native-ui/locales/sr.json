@@ -1561,5 +1561,11 @@
   "Word count": "Број речи",
   "{} file": "{} датотека",
   "{} free": "Слободно: {}",
-  "{} items": "Ставке: {}"
+  "{} items": "Ставке: {}",
+  "Cannot undo the move. {} exists again.": "Премештање не може да се опозове. {} поново постоји.",
+  "Cannot undo the move. {} was changed or moved again.": "Премештање не може да се опозове. Ставка {} је измењена или поново премештена.",
+  "Move {} from {} to {}?": "Преместити {} из {} у {}?",
+  "Moved {} from {} to {}.": "Премештено: {}, из {} у {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Програми траже датотеке и подешавања у {}. Можда их неће наћи после ове измене.",
+  "Rename {} to {}?": "Преименовати {} у {}?"
 }

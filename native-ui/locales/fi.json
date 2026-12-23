@@ -1561,5 +1561,11 @@
   "Word count": "Sanamäärä",
   "{} file": "{}-tiedosto",
   "{} free": "{} vapaana",
-  "{} items": "{} kohdetta"
+  "{} items": "{} kohdetta",
+  "Cannot undo the move. {} exists again.": "Siirtoa ei voi kumota. {} on jälleen olemassa.",
+  "Cannot undo the move. {} was changed or moved again.": "Siirtoa ei voi kumota. {} on muuttunut tai siirretty uudelleen.",
+  "Move {} from {} to {}?": "Siirretäänkö {} kansiosta {} kansioon {}?",
+  "Moved {} from {} to {}.": "Siirretty: {}, kansiosta {} kansioon {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Ohjelmat etsivät tiedostoja ja asetuksia kansiosta {}. Ne eivät ehkä löydä niitä muutoksen jälkeen.",
+  "Rename {} to {}?": "Muutetaanko kohteen {} nimeksi {}?"
 }

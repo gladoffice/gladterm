@@ -4,7 +4,7 @@ use super::Order;
 use crate::{
     Server, activity,
     overview::{State, Summary},
-    screen::Mark,
+    screen::Change,
     send,
 };
 use gladterm_control::commands::{
@@ -52,7 +52,7 @@ fn line(name: &str, session: u64, mut data: Value) -> String {
     format!("{}\n", event(name, data))
 }
 
-impl Mark {
+impl Change {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Started => "command.started",

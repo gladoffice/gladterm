@@ -1561,5 +1561,11 @@
   "Word count": "Кількість слів",
   "{} file": "Файл {}",
   "{} free": "Вільно: {}",
-  "{} items": "Елементів: {}"
+  "{} items": "Елементів: {}",
+  "Cannot undo the move. {} exists again.": "Не вдалося скасувати переміщення. {} знову існує.",
+  "Cannot undo the move. {} was changed or moved again.": "Не вдалося скасувати переміщення. Об’єкт {} змінено або знову переміщено.",
+  "Move {} from {} to {}?": "Перемістити {} з {} до {}?",
+  "Moved {} from {} to {}.": "Переміщено: {}, з {} до {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "Програми шукають файли й налаштування в {}. Після цієї зміни вони можуть їх не знайти.",
+  "Rename {} to {}?": "Перейменувати {} на {}?"
 }

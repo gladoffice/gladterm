@@ -1561,5 +1561,11 @@
   "Word count": "מספר מילים",
   "{} file": "קובץ {}",
   "{} free": "{} פנויים",
-  "{} items": "{} פריטים"
+  "{} items": "{} פריטים",
+  "Cannot undo the move. {} exists again.": "לא ניתן לבטל את ההעברה. {} קיים שוב.",
+  "Cannot undo the move. {} was changed or moved again.": "לא ניתן לבטל את ההעברה. {} השתנה או הועבר שוב.",
+  "Move {} from {} to {}?": "להעביר את {} מ-{} אל {}?",
+  "Moved {} from {} to {}.": "{} הועבר מ-{} אל {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "תוכניות מחפשות קבצים והגדרות ב-{}. ייתכן שלא ימצאו אותם לאחר השינוי.",
+  "Rename {} to {}?": "לשנות את השם של {} ל-{}?"
 }

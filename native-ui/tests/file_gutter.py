@@ -4,7 +4,7 @@ import subprocess as sp
 import unittest
 
 import classic
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import check_draft, keys
 from file_edit import code_menu, paste
 from flow import click, count, screen, wait
@@ -39,7 +39,7 @@ class FileGutter(ProjectDesktop):
         self.source.write_text(staged)
         git("add", "src/main.rs")
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("indexed file opened", lambda: text_at((625, 140, 737, 164)))
             colors = [(82, 199, 123), (233, 185, 73), (243, 108, 112)]
 
@@ -63,7 +63,7 @@ class FileGutter(ProjectDesktop):
     def test_current_line_fills_blank_space_and_follows_clicks_and_wrapping(self):
         self.source.write_text("fn main() {}\n\n" + "// wrapped " * 10 + "\nend")
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "highlighted Rust function",
                 lambda: count(classic.FUNCTION, (624, 138, 816, 165)),
@@ -90,7 +90,7 @@ class FileGutter(ProjectDesktop):
     def test_current_line_tracks_scrolling_to_the_end_of_a_large_file(self):
         self.source.write_text("// short\n" * 16000 + "end")
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "first line highlighted",
                 lambda: screen().getpixel((930, 155)) == classic.CURRENT_LINE,
@@ -107,7 +107,7 @@ class FileGutter(ProjectDesktop):
         source = "fn main() {}\n\n" + "// wrapped " * 15 + "\n" * 97
         self.source.write_text(source)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("wrapped comment", lambda: text_at((644, 211, 800, 225)))
             # The line and column label before the tools varies in width.
             bar = screen()
@@ -141,7 +141,7 @@ class FileGutter(ProjectDesktop):
         source = "fn main() {}\n\n" + "// wrapped " * 15 + "\n" * 97
         self.source.write_text(source)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "Rust highlighting",
                 lambda: count(classic.FUNCTION, (640, 136, 818, 159)),

@@ -2,7 +2,7 @@
 
 import unittest
 
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import clipboard, keys
 from flow import click, count, screen, wait
 
@@ -11,7 +11,7 @@ PAIR = (30, 64, 94)  # GladTerm editor selection background.
 
 class FileStructure(ProjectDesktop):
     def open_source(self):
-        click(58, file_row(1))
+        open_row(58, 1)
         wait("first source line", lambda: text_at((625, 140, 815, 164)))
 
     def test_pair_ignores_strings_and_comments_and_follows_undo(self):

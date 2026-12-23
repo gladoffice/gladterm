@@ -318,6 +318,7 @@ impl Tabs {
                 Source::Pinned(item),
                 Some(new.beside),
                 Some(split(new.side)),
+                cx,
             )
             .ok_or_else(super::closed)?;
         if let Some(size) = new.size {

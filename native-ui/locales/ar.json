@@ -1561,5 +1561,11 @@
   "Word count": "عدد الكلمات",
   "{} file": "ملف {}",
   "{} free": "المتاح: {}",
-  "{} items": "عدد العناصر: {}"
+  "{} items": "عدد العناصر: {}",
+  "Cannot undo the move. {} exists again.": "تعذر التراجع عن النقل. {} موجود من جديد.",
+  "Cannot undo the move. {} was changed or moved again.": "تعذر التراجع عن النقل. تم تغيير {} أو نقله مرة أخرى.",
+  "Move {} from {} to {}?": "هل تريد نقل {} من {} إلى {}؟",
+  "Moved {} from {} to {}.": "تم نقل {} من {} إلى {}.",
+  "Programs look for files and settings in {}. They may not find them after this change.": "تبحث البرامج عن الملفات والإعدادات في {}. قد لا تعثر عليها بعد هذا التغيير.",
+  "Rename {} to {}?": "هل تريد إعادة تسمية {} إلى {}؟"
 }

@@ -298,7 +298,7 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+comma")
             settings_window(wid, "GladTerm · Settings")
             keys("ctrl+8")
-            click(278, 643)
+            click(278, 680)
             keys("Tab", "Return", "Escape", "Escape")
             return_to_main(wid)
             self.assertEqual(self.source.read_text(), original)

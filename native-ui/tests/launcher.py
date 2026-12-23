@@ -7,7 +7,7 @@ from pathlib import Path
 
 import classic
 from board import ROWS
-from builtin_views import file_row, file_visible, text_at
+from builtin_views import file_row, file_visible, open_row, text_at
 from crash import window
 from editor import check_draft
 from flow import CLI, Connection, click, count, drag, keep_sessions, screen, wait, x
@@ -174,7 +174,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         title("Session 3")
                         x("key", "ctrl+shift+b")
                         wait("project tree", lambda: file_visible(0))
-                        click(142, file_row(0))
+                        open_row(142, 0)
                         wait("project file", lambda: text_at((611, 137, 766, 165)))
                         check_draft("fn from_project() {}\n")
                         click(380, 380)

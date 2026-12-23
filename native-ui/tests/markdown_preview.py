@@ -6,7 +6,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from builtin_views import ProjectDesktop, capture_view, file_row
+from builtin_views import ProjectDesktop, capture_view, file_row, open_row
 from editor import clipboard
 from flow import click, count, drag, wait, x
 from PIL import Image
@@ -60,7 +60,7 @@ class MarkdownPreview(ProjectDesktop):
         self.document.write_text(SOURCE.format(filler=filler))
 
     def open_document(self):
-        click(58, file_row(1))
+        open_row(58, 1)
         wait("source", lambda: copied(680, 156, 3).strip() == "# Title")
         click(PREVIEW, 110)
         wait("title", lambda: copied(620, 172, 3) == "Title")
@@ -147,7 +147,7 @@ class MarkdownPreview(ProjectDesktop):
             out.write("</details>" * 2_000 + "\n\n")
             out.write("```\n" + "x" * 1_000_000 + "\n```\n\nLast words.\n")
         with self.project_window():
-            click(58, file_row(7))
+            open_row(58, 7)
             x("sleep", 0.6)
             click(PREVIEW, 110)
             wait("logo", lambda: count((0x25, 0x63, 0xEB), PAGE) > 4000)
@@ -186,7 +186,7 @@ class MarkdownPreview(ProjectDesktop):
         for mode in ("light", "dark"):
             (directory / "settings.json").write_text(json.dumps({"appearance": mode}))
             with self.project_window():
-                click(58, file_row(6))
+                open_row(58, 6)
                 x("sleep", 0.6)
                 click(PREVIEW, 110)
                 logo = {"light": (0x25, 0x63, 0xEB), "dark": (0xFB, 0xBF, 0x24)}[mode]

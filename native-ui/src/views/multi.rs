@@ -1,6 +1,6 @@
 //! Multi-selection follows displayed tree order. Only explicit commands expand
 //! a selection into operations, so changing a selection never opens its files.
-use super::{Entry, Mode, UiColors, Views, msg, status_bar, tip, tr};
+use super::{Entry, Mode, Open, UiColors, Views, msg, status_bar, tip, tr};
 use crate::platform::process::{self, CancelOnDrop};
 use gpui::{Context, Div, Task, div, prelude::*};
 use std::{
@@ -250,9 +250,10 @@ impl Views {
                     self.navigate(item.path.clone(), cx);
                 }
             } else if item.link {
-                self.open_link(item.path.clone(), twice, cx);
+                let how = if twice { Open::Keep } else { Open::Preview };
+                self.open_link(item.path.clone(), how, cx);
             } else if !item.is_dir && twice {
-                self.request_file(item.path.clone(), true, None, cx);
+                self.request_file(item.path.clone(), Open::Keep, None, cx);
             } else {
                 self.choose(item.clone(), cx);
             }

@@ -547,9 +547,8 @@ impl Views {
             }
             editor.update(cx, |v, cx| {
                 v.select_buffer(&target, cx);
-                if let Some(kind) = v.guard_edit(cx) {
-                    cx.emit(kind);
-                }
+                // Stay in Files. A second Delete must not reach the document.
+                v.guard_edit(cx);
             });
             self.notice = Some(tr("Save or discard your edits first.").into());
             cx.notify();

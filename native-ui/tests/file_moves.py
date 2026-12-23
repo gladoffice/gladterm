@@ -10,6 +10,7 @@ from builtin_views import (
     collapse_folders,
     file_row,
     file_visible,
+    open_row,
     src_folder,
     text_at,
 )
@@ -639,11 +640,14 @@ class FileMoves(ProjectDesktop):
 
     def test_unsaved_edit_blocks_trashing_parent_and_can_still_be_saved(self):
         with self.project_window():
-            click(92, file_row(1))
+            open_row(92, 1)
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             paste("fn kept() {}")
             choose(0, "trash", folder=True)
             wait("save or discard warning", error_message)
+            # The keyboard stays in Files. Another Delete changes no text.
+            keys("Delete")
+            click(670, 149)
             check_draft("fn kept() {}")
             keys("ctrl+s")
             wait(

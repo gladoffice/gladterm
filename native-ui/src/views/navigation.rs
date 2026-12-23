@@ -1,7 +1,7 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{Follow, Kind, Load, Mode, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
+use super::{Follow, Kind, Load, Mode, Open, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
 use crate::chat_view::{Draft, TextEdit};
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use gpui::{
@@ -610,7 +610,7 @@ impl Views {
                 && let Some(index) = self.tree.iter().position(|(_, row)| row.path == *path)
             {
                 self.scroll_to(index, gpui::ScrollStrategy::Nearest);
-                self.request_file(path.clone(), false, Some((line, column)), cx);
+                self.request_file(path.clone(), Open::Go, Some((line, column)), cx);
                 return;
             }
         }
@@ -620,7 +620,7 @@ impl Views {
         }
         if let Some(path) = folder.file {
             if let Visit::Chat(line, column) = visit {
-                self.request_file(path, false, Some((line, column)), cx);
+                self.request_file(path, Open::Go, Some((line, column)), cx);
             } else {
                 self.open_file(path, cx);
             }

@@ -6,7 +6,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import classic
-from builtin_views import ProjectDesktop, capture_view, check_hex, file_row, hex_address
+from builtin_views import (
+    ProjectDesktop,
+    capture_view,
+    check_hex,
+    hex_address,
+    open_row,
+)
 from editor import check_draft
 from flow import click, count, screen, wait, x
 from PIL import Image
@@ -32,7 +38,7 @@ class ImageView(ProjectDesktop):
         path = f"{tools}:{os.environ['PATH']}"
         with patch.dict(os.environ, PATH=path), self.project_window():
             for row, file in [(1, image), (2, self.source)]:
-                click(58, file_row(row))
+                open_row(58, row)
                 x("sleep", 0.6)
                 capture_view(f"open-default-{row}")
                 opened.unlink(missing_ok=True)
@@ -58,7 +64,7 @@ class ImageView(ProjectDesktop):
         image.save(self.source.with_name("a.png"))
         area = (675, 345, 825, 530)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("top of image", lambda: count((255, 0, 0), area) > 25000)
             x("mousemove", 760, 440, "click", "--repeat", 35, "--delay", 40, 5)
             wait("bottom of image", lambda: count((0, 0, 255), area) > 25000)
@@ -87,7 +93,7 @@ class ImageView(ProjectDesktop):
             return count((255, 0, 0), pane)
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("fit width", lambda: pixels() > 40000)
             x("mousemove", 760, 440, "keydown", "ctrl")
             x("click", "--repeat", 20, "--delay", 30, 5)
@@ -121,13 +127,13 @@ class ImageView(ProjectDesktop):
         )
         with self.project_window():
             area = (675, 345, 825, 530)
-            click(58, file_row(1))
+            open_row(58, 1)
             for color in (red, blue, red):
                 wait(f"GIF frame {color}", lambda color=color: count(color, area) > 500)
             click(838, 110)  # Hex
             wait("GIF header as bytes", hex_address)
             check_hex(clip.read_bytes()[:8].hex(" ").upper())
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("SVG in the same editor", lambda: count((0, 255, 0), area) > 500)
             click(838, 110)  # Text
             check_draft(vector.read_text())

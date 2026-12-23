@@ -126,6 +126,8 @@ pub struct Tabs {
     temporary: bool,
     /// Nothing is open here, not even a dock.
     vacant: bool,
+    /// Panes came from another window, and this one has not drawn them yet.
+    arriving: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -214,6 +216,7 @@ impl Tabs {
             primary,
             temporary,
             vacant: true,
+            arriving: false,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,

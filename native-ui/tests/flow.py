@@ -61,8 +61,9 @@ SETTINGS_TITLES = {"Settings", "Keyboard shortcuts", "Hosts", "Plugins"}
 SEARCH_TITLES = {"Find", "File", "AI conversations", "Command palette", "Help"}
 
 
-def visible_windows(wid):
-    pid = x("getwindowpid", wid)
+def visible_windows(wid, pid=None):
+    # Pass the process ID when this window can close before the call.
+    pid = pid or x("getwindowpid", wid)
     # A child can disappear between XQueryTree and XGetWindowAttributes.
     result = sp.run(
         ["xdotool", "search", "--onlyvisible", "--pid", pid],
@@ -172,10 +173,10 @@ def drag_to_new_window(x1, y1, tabs=1):
     drag(x1, y1, 335 + 153 * (tabs - 1), 26)
 
 
-def child_window(wid, name):
+def child_window(wid, name, pid=None):
     child = wait(
         "second desktop window",
-        lambda: next((v for v in visible_windows(wid) if v != wid), None),
+        lambda: next((v for v in visible_windows(wid, pid) if v != wid), None),
     )
     x("windowmove", child, 0, 0, "windowraise", child, "windowfocus", child)
     title(child, name)

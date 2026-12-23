@@ -113,6 +113,24 @@ def hosts(cli, remote):
     assert state("lab")["terminals"] == 2 and state("lab")["here"] == 2
     cli.fails(FAILED, "host", "set", "lab", "--socket", "/tmp/other")
 
+    # A second window has its own connection. Both count it, each closes its own.
+    made = cli.json("window", "new", "--window", cli.window)
+    first, second = ("--window", cli.window), ("--window", made["window"])
+
+    def lab(window):
+        entries = cli.json("host", "list", *window)["hosts"]
+        return next(h for h in entries if h["host"] == "lab")
+
+    cli.fails(MISSING, "host", "disconnect", "lab", *second)
+    cli.json("host", "open", "lab", *second, "--", *BASH)
+    for window, here in ((first, 2), (second, 1)):
+        assert (lab(window)["terminals"], lab(window)["here"]) == (3, here)
+    closed = cli.json("host", "disconnect", "lab", *second)
+    assert closed == {"host": "lab", "detached": 1, "remaining": 2}
+    assert (lab(first)["state"], lab(first)["here"]) == ("connected", 2)
+    cli.text("window", "close", "--end", *second)
+    wait("one window", lambda: cli.result("host", "list").returncode == 0)
+
     # Removing the entry keeps the terminals. Disconnecting keeps the programs.
     cli.text("host", "remove", "lab")
     assert saved() == ["broken"]
@@ -121,7 +139,7 @@ def hosts(cli, remote):
     assert closed == {"host": "lab", "detached": 2, "remaining": 0}
     assert state("lab") is None
     sessions = remote.call("list")["sessions"]
-    assert len(sessions) == 2 and all(s["exit"] is None for s in sessions)
+    assert len(sessions) == 3 and all(s["exit"] is None for s in sessions)
     wait(
         "released",
         lambda: not any(s["controlled"] for s in remote.call("list")["sessions"]),

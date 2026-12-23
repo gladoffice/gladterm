@@ -1,5 +1,5 @@
 ---
-import { Laptop, Monitor } from 'lucide';
+import { Monitor } from 'lucide';
 import Shell from '../../components/Shell.astro';
 import Downloads from '../../components/Downloads.astro';
 import Icon from '../../components/Icon.astro';
@@ -24,16 +24,9 @@ export function getStaticPaths() {
           <option>macOS · Intel</option>
           <option>Windows · x64</option>
         </select>
-        <small>Only the Linux packages are available to download.</small>
+        <small>The Windows packages are not available yet.</small>
       </div>
       <div class="other">
-        <PackageTable
-          system="macOS"
-          columns={[{ name: 'Apple Silicon' }, { name: 'Intel' }]}
-          packages={[['.dmg', 'Disk image']]}
-        >
-          <Icon icon={Laptop} size={28} />
-        </PackageTable>
         <PackageTable
           system="Windows"
           columns={[{ name: 'x64' }]}

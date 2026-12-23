@@ -539,7 +539,7 @@ test('choose the current Linux packages and open their verification guide', asyn
   const release = await page.locator('.pitch .version').getAttribute('href');
   const tag = release.split('/').pop();
   await page.getByRole('link', { name: 'All platforms' }).click();
-  await expect(page.locator('#download table')).toHaveCount(1);
+  await expect(page.locator('#download table')).toHaveCount(2);
   const phase = readFileSync('../Cargo.toml', 'utf8').match(/^release-phase = "([^"]+)"/m)[1];
   await expect(page.locator('.pitch .version')).toHaveText(tag + ' (' + phase + ')');
   await expect(page.locator('#download .version')).toHaveText(tag + ' (' + phase + ')');
@@ -560,6 +560,10 @@ test('choose the current Linux packages and open their verification guide', asyn
       await expect(links.nth(i)).toHaveAttribute('href', prefix + file);
       await expect(links.nth(i)).toHaveAccessibleName(new RegExp('Linux .* ' + name));
     }
+  }
+  for (const [name, arch] of [['Apple Silicon', 'aarch64'], ['Intel', 'x86_64']]) {
+    const image = page.getByRole('link', { name: 'Download (macOS .dmg ' + name + ')' });
+    await expect(image).toHaveAttribute('href', prefix + version + '-macos-' + arch + '.dmg');
   }
   await page.setViewportSize({ width: 320, height: 640 });
   for (const row of await page.locator('.package').all()) {

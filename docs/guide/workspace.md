@@ -75,7 +75,7 @@ You can also drag directly between windows in the same process. The highlight sh
 | A pane header or the terminal grip | Only that view. The running shell keeps its PTY. Editor keeps unsaved text. |
 | A tool tab in a dock | Only that tool. It leaves the dock and opens in the main area. |
 
-Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out leaves the original window open. The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
+Finish any active text composition or paste review before moving a view. If a file operation is in progress, let it finish and try again. Moving the last view out [closes the original window](#close-panes-and-tabs). The new window can hold tabs, splits and docks of its own. Closing one window leaves the others running.
 
 By default only the [main window’s layout](#restore-a-window) reopens automatically. Save edits before closing a secondary window. To return to a shell later, choose **Keep running** when closing its window and reconnect from **Sessions**. For automation, use `gladterm cli list-windows` to find the ID of each window, even when several share a process.
 
@@ -87,7 +87,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
+Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Sessions** and **Git** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ## Docks and project tools
 
@@ -303,6 +303,7 @@ The colors and the **−** and **+** buttons apply to the selected object and to
 - Text starts in the interface font. If the font you choose has no glyph for a character, such as Chinese in a Latin font, that character uses the interface font and its fallbacks from **Fonts & layout**.
 - Text on a rotated picture is edited in its rotated position. **Left**, **Right**, **Up** and **Down** follow the direction of the text.
 - While an input method is composing, its text is underlined and not part of the picture. **Ctrl+S** saves after you confirm or cancel it.
+- A picture can have up to 8,192 pixels on each side and about 33 million in total, also after resizing.
 - JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
 - A photo is saved the way it is shown. The color profile stays, except in BMP. Everything else in the file is removed, such as the camera, location, old orientation, thumbnail and HDR gain map.
 - If the same picture is open in two Editors, both show unsaved drawings. For a file over 256 KiB, the other Editor updates only after you save.
@@ -436,7 +437,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs.
+Close the main window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the saved layout, even if it had only one pane. By default, windows created with **New window** leave this layout and window size untouched. For example, close a three-tab main window and then a separate one-tab window. The next normal launch reopens the three tabs. If the main window closes because it is empty, another open window of the same service takes over and saves its layout instead.
 
 To restore several windows, turn on **Settings → Terminal → Startup → Restore additional windows** and keep **Restore previous layout** on. Close the main window first. GladTerm captures the other nonempty windows for the same local service at that moment. Changes made to those windows afterward are not part of the snapshot. Windows launched separately with `gladterm open` or **New terminal window** stay independent.
 
@@ -447,7 +448,7 @@ With the default [Startup settings](configuration.md#startup), the following rul
 - Built-in docks keep their positions, sizes, internal splits, tab order and selection. Files remembers its folder. If Editor was open, it reopens only the active document from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
 - The first launch opens one terminal with keyboard focus. Click **New pane** to add **Files**, **Sessions** and **Git** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
-- If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
+- If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. For an agent pane it also contains the conversation ID and folder. For an agent that [reports how to resume it](../agents.md#programs-that-report-how-to-resume-them), it contains the reported command instead of the ID. It excludes drafts, terminal output, the arguments of other programs and plugin paths. Restoring a session never reruns its command.
 - If the service or computer restarted, panes with Claude Code, Codex and supported ACP agents [continue their conversations](../agents.md#continuing-after-a-restart). Each agent starts when you first show its tab. Other sessions cannot be restored.
 
-Each installation has its own saved layout. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.
+Each installation has its own saved layout. [GladTerm Daily](../daily.md#what-stays-separate) uses its own directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

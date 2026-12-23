@@ -14,7 +14,6 @@ fi
 arch=${1:-$(uname -m)}
 arch=${arch/arm64/aarch64}
 [[ $# -le 1 && ( $arch == x86_64 || $arch == aarch64 ) ]] || { echo "$usage" >&2; exit 1; }
-command -v rsvg-convert > /dev/null || { echo 'Install librsvg, for example with Homebrew.' >&2; exit 1; }
 target=$arch-apple-darwin
 
 # Name the commit in --version. Sources without Git must supply it themselves.
@@ -76,23 +75,12 @@ if [[ $desktop ]]; then
         --example syntax_notices >> "$res/licenses/THIRD-PARTY-LICENSES.txt"
 fi
 
-# macOS keeps a margin around icons. Fill the open middle of the logo.
+# Fill the open middle of the logo.
 icon=$work/GladTerm.iconset
 mkdir "$icon"
 sed 's|</title>|&<rect x="1" y="1" width="14" height="14" fill="#0C1320"/>|' \
     assets/gladterm.svg > "$work/icon.svg"
-for size in 16 32 128 256 512; do
-    for scale in 1 2; do
-        px=$((size * scale))
-        inner=$((px * 13 / 16))
-        margin=$(((px - inner) / 2))
-        suffix=
-        if ((scale == 2)); then suffix=@2x; fi
-        rsvg-convert -w "$inner" -h "$inner" --page-width "$px" --page-height "$px" \
-            --left "$margin" --top "$margin" \
-            -o "$icon/icon_${size}x$size$suffix.png" "$work/icon.svg"
-    done
-done
+osascript -l JavaScript packaging/macos/icon.js "$work/icon.svg" "$icon"
 iconutil -c icns -o "$res/GladTerm.icns" "$icon"
 
 plist=$app/Contents/Info.plist

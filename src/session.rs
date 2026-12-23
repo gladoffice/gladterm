@@ -406,10 +406,16 @@ impl Session {
                     self.screen.borrow_mut().flush();
                     self.bump();
                 }
-                n = pty.async_io(Interest::WRITABLE, |mut file| {
+                result = pty.async_io(Interest::WRITABLE, |mut file| {
                     file.write(self.replies.queue.borrow().as_slices().0)
                 }), if writing => {
-                    self.replies.queue.borrow_mut().drain(..n?);
+                    let mut queue = self.replies.queue.borrow_mut();
+                    match result {
+                        Ok(n) => drop(queue.drain(..n)),
+                        // The Chat program has gone. See the end of input below.
+                        Err(_) if inline.is_some() => queue.clear(),
+                        Err(e) => return Err(e),
+                    }
                 }
                 // Keep full reads for a lone producer and isolated redraws.
                 // Competing streams take shorter turns until the backlog drains.

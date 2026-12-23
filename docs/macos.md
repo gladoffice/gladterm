@@ -71,7 +71,7 @@ rm -r ~/.config/gladterm
 
 ## Build an image
 
-Install Rust and the Xcode command line tools, and `librsvg` for the icon.
+Install Rust, Python 3.11 or later and the Xcode command line tools.
 
 ```bash
 scripts/package-macos.sh x86_64

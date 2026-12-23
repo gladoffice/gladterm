@@ -25,6 +25,17 @@ fn newer(cx: &App) -> Option<NewRelease> {
     })
 }
 
+/// The package scripts name the commit. A development build leaves it out,
+/// because it would compile the desktop again after every commit.
+fn window() -> Build {
+    Build {
+        version: update::installed().to_string(),
+        commit: option_env!("GLADTERM_BUILD_COMMIT")
+            .filter(|commit| !commit.is_empty())
+            .map(Into::into),
+    }
+}
+
 /// Ask the program next to this window. An update replaces it on disk.
 fn installed(bin: Option<PathBuf>) -> Option<Build> {
     let output = std::process::Command::new(bin?.join("gladterm"))
@@ -60,7 +71,7 @@ impl Tabs {
     ) -> Result<Answer> {
         match request {
             InWindow::Status {} => {
-                let window = Build::parse(&update::installed().to_string());
+                let window = window();
                 let automatic = cx.global::<Preferences>().check_updates;
                 let release = newer(cx);
                 let bin = self.launchers.clone();

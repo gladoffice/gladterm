@@ -509,6 +509,11 @@ fn run(args: &[String]) -> Result<()> {
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
+            if let [op, file] = rest
+                && matches!(op.as_str(), "install" | "remove")
+            {
+                commands::permit_plugin(&socket, op, file)?;
+            }
             let err = client(bin, "gpui")?.arg("--plugins").args(rest).exec();
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
         }

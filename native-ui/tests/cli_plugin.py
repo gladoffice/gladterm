@@ -3,7 +3,9 @@
 import json
 from shutil import copy
 
+from accessibility import Atspi, accessibility_bus
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
+from cli_permission import answer
 from flow import terminal_active, wait, x
 
 CONFIG = HOME / ".config/gladterm"
@@ -104,12 +106,27 @@ def exercise(cli):
         ["update", source, "--yes"],
     ):
         assert agent.run("plugin", *command, *window)[0] == DENIED, command
+    for command in (["install", source], ["remove", "length.chat.lua"]):
+        assert agent.run("plugin", *command)[0] == DENIED, command
+    assert agent.run("plugin", "list")[0] == 0
     assert installed.read_text() == before
     assert "Pressed 0" in cli.text("plugin", "show", "review")
 
     cli.text("plugin", "update", source, "--yes")
     assert installed.read_text() == before + "-- New\n"
     assert "up to date" in cli.fails(FAILED, "plugin", "update", source, "--yes")
+
+    # install and remove ask the same question for an agent, each time.
+    SETTINGS.write_text(json.dumps(settings))
+    base = agent.start("plugin", "remove", "length.chat.lua")
+    answer("Deny")
+    assert agent.finish(base)[0] == DENIED and installed.exists()
+    base = agent.start("plugin", "remove", "length.chat.lua")
+    answer("Allow once")
+    assert agent.finish(base)[0] == 0 and not installed.exists()
+    base = agent.start("plugin", "install", source)
+    answer("Allow once")
+    assert agent.finish(base)[0] == 0 and installed.exists()
 
     # An adapter starts in its own tab. The shell keeps the keyboard.
     opened = cli.json("plugin", "open", "length")
@@ -119,4 +136,10 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
-    main(exercise)
+    bus = accessibility_bus()
+    Atspi.init()
+    try:
+        main(exercise)
+    finally:
+        Atspi.exit()
+        bus.down()

@@ -49,7 +49,7 @@ In Claude Code and Codex, Chat shows a run of tool calls as one line, much like 
 - Click the line to list the calls. Each one has its name and its description, command or path. Long text is shortened. The output stays in the original program.
 - A failed or declined call is marked with a warning, counted in the title and shown in red in the list, with the first line of the error for Claude Code.
 
-An open list holds up to 40 calls and counts the earlier ones. Codex plans appear as a checklist. *Interrupted*, *Failed* or the error from Codex marks where a turn ended early.
+The list includes every call that Chat [still keeps](#long-conversations-and-search). A permission request from a subagent is listed under **Agent** and left out of the count. Codex plans appear as a checklist, and only the latest one of each turn stays. *Interrupted*, *Failed* or the error from Codex marks where a turn ended early.
 
 For a managed Claude Code session on another computer, Chat shows the names and counts of the calls, without their descriptions. Codex shows the same details there as on this computer. ACP sessions and Lua adapters keep a card for each call.
 
@@ -212,7 +212,7 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-terminals). That view can include text hidden by Chat display hooks.
 
-Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool calls and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool calls, plans and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
 
 The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
 

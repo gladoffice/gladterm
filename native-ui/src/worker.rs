@@ -100,7 +100,7 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
 fn validate(document: &Screen) -> Result<(), String> {
     let blocks = &document.blocks;
     validate_layout(document)?;
-    // Listed calls have their own limits. See EventLog::work.
+    // Listed calls have their own limit. See EventLog::trim.
     let mut calls = vec![false; blocks.len()];
     for section in &document.sections {
         if section.id.starts_with(calls::ID) {
@@ -108,7 +108,7 @@ fn validate(document: &Screen) -> Result<(), String> {
         }
     }
     let listed = calls.iter().filter(|call| **call).count();
-    if blocks.len() - listed > MAX_BLOCKS || listed > 2 * MAX_BLOCKS {
+    if blocks.len() - listed > MAX_BLOCKS || listed > agent::MAX_ENTRIES {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
     let mut size = 0;

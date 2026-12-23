@@ -131,6 +131,7 @@ fn exploration(item: &Value) -> Option<(&'static str, String, usize)> {
 // arguments of an MCP tool or the text of a change.
 fn describe(item: &Value, fields: &mut Value) {
     let text = |key: &str| item[key].as_str().unwrap_or_default();
+    let failed = matches!(text("status"), "failed" | "declined");
     let line = match text("type") {
         "commandExecution" => {
             if let Some((kind, line, files)) = exploration(item) {
@@ -165,8 +166,10 @@ fn describe(item: &Value, fields: &mut Value) {
                 }
             }
             fields["files"] = changes.len().into();
-            fields["added"] = added.into();
-            fields["removed"] = removed.into();
+            if !failed {
+                fields["added"] = added.into();
+                fields["removed"] = removed.into();
+            }
             changes
                 .iter()
                 .filter_map(|change| change["path"].as_str().map(short))
@@ -180,7 +183,7 @@ fn describe(item: &Value, fields: &mut Value) {
         _ => return,
     };
     fields["line"] = activity::clip(&line, LINE).into();
-    if matches!(text("status"), "failed" | "declined") {
+    if failed {
         fields["failed"] = true.into();
     }
 }
@@ -402,6 +405,9 @@ mod tests {
             (&edit["line"], &edit["added"], &edit["removed"]),
             (&json!("/x/a.rs, /x/b.rs"), &json!(3), &json!(1))
         );
+        let declined = call(json!({"type":"fileChange","status":"declined","changes":[
+            {"path":"/x/b.rs","kind":{"type":"add"},"diff":"private\n"}]}));
+        assert!(declined["failed"] == true && declined["added"].is_null());
         let tool = call(json!({"type":"mcpToolCall","server":"docs","tool":"search",
             "arguments":{"query":"private"},"status":"completed","result":"private"}));
         assert_eq!(tool["line"], "docs.search");

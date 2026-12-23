@@ -24,6 +24,8 @@ pub(crate) enum Kind {
 /// What the original program shows next to the name of a call.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Detail {
+    /// The transcript reports an error, even if no hook did.
+    pub failed: bool,
     line: String,
     error: String,
     kind: Option<Kind>,
@@ -35,6 +37,7 @@ pub struct Detail {
 impl Detail {
     /// A result adds to what the request said.
     pub fn merge(&mut self, next: Self) {
+        self.failed |= next.failed;
         if !next.line.is_empty() {
             self.line = next.line;
         }
@@ -51,6 +54,7 @@ impl Detail {
     pub fn codex(row: &Value) -> Self {
         let number = |key: &str| row[key].as_u64().unwrap_or(0) as usize;
         Self {
+            failed: row["failed"] == true,
             line: clip(row["line"].as_str().unwrap_or_default(), PART),
             error: String::new(),
             kind: match row["kind"].as_str() {
@@ -163,6 +167,7 @@ fn failure(content: &Value) -> Detail {
         .next()
         .unwrap_or_default();
     Detail {
+        failed: true,
         error: clip(first.trim_end_matches("</tool_use_error>"), PART),
         ..Detail::default()
     }
@@ -184,7 +189,7 @@ pub(crate) fn line(name: &str, detail: Option<&Detail>, failed: bool) -> String 
         if !detail.line.is_empty() {
             parts.push(detail.line.clone());
         }
-        if detail.added + detail.removed > 0 {
+        if !failed && detail.added + detail.removed > 0 {
             parts.push(format!("+{} −{}", detail.added, detail.removed));
         }
     }
@@ -229,7 +234,7 @@ impl Totals {
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));
         self.calls += 1;
         self.failed += usize::from(failed);
-        if let Some(detail) = detail {
+        if let Some(detail) = detail.filter(|_| !failed) {
             self.added += detail.added;
             self.removed += detail.removed;
         }
@@ -422,6 +427,8 @@ mod tests {
             Some(&Detail::codex(&json!({"files":2,"added":3,"removed":1}))),
             false,
         );
-        assert_eq!(edits.title(), "Edited 2 files, +3 −1");
+        let declined = Detail::codex(&json!({"added":9,"failed":true}));
+        edits.add("fileChange", Some(&declined), true);
+        assert_eq!(edits.title(), "Edited 3 files, +3 −1, 1 failed");
     }
 }

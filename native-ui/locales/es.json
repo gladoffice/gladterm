@@ -1411,7 +1411,6 @@
   "Used {} tool": "{} herramienta usada",
   "Used {} tools": "{} herramientas usadas",
   "{} failed": "Errores: {}",
-  "Earlier: {}": "Anteriores: {}",
   ", ": ", ",
   "Agent": "Agente"
 }

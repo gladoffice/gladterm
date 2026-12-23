@@ -494,7 +494,7 @@ impl Source {
                     )
                 }
             };
-            if !records.is_empty() {
+            if buffered || !records.is_empty() {
                 looks = 5;
             }
             let details = calls

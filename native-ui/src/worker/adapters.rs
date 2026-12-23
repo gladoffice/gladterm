@@ -2,6 +2,10 @@
 //! draft reconciliation and renderer. Preserve source-specific ordering.
 use super::*;
 
+/// Phases of a permission request from a subagent. The call is not the parent's.
+pub(super) const ASKED: &str = "SubagentRequest";
+pub(super) const SETTLED: &str = "SubagentSettled";
+
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     v[key]
         .as_str()
@@ -158,6 +162,19 @@ impl EventLog {
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
+                // Keep the entry, because later IDs depend on its position.
+                for entry in self.entries.iter_mut().rev() {
+                    match entry {
+                        Entry::User(..) => break,
+                        Entry::Message {
+                            id, body, display, ..
+                        } if id.starts_with(PLAN) => {
+                            *body = String::new();
+                            *display = Some(String::new());
+                        }
+                        _ => {}
+                    }
+                }
                 self.apply(Event::Message {
                     id: format!("{PLAN}{}", self.first_entry + self.entries.len()),
                     text,
@@ -205,10 +222,12 @@ impl EventLog {
         self.requests.apply(r);
         if asked && self.requests.is_empty() {
             for entry in &mut self.entries {
-                if let Entry::Tool { phase, .. } = entry
-                    && phase == "PermissionRequest"
-                {
-                    *phase = "PreToolUse".into();
+                if let Entry::Tool { phase, .. } = entry {
+                    match phase.as_str() {
+                        "PermissionRequest" => *phase = "PreToolUse".into(),
+                        ASKED => *phase = SETTLED.into(),
+                        _ => {}
+                    }
                 }
             }
         }
@@ -257,7 +276,7 @@ impl EventLog {
                     // A subagent can ask while its parent is idle. Show the
                     // request without changing the state of the conversation.
                     if phase == "PermissionRequest" {
-                        self.tool("", Some(name), Some(phase));
+                        self.tool("", Some(name), Some(ASKED));
                     }
                     return Ok(());
                 }
@@ -308,14 +327,16 @@ impl EventLog {
     }
 
     // A permission request carries no call ID, and neither did any event of an
-    // older launcher. Match those to the open call with the same name.
+    // older launcher, which can record the start of a call before an update.
+    // Match those to the open call with the same name.
     fn claude_call(&mut self, id: &str, name: &str, phase: &str) {
+        let known = self.entries.iter().any(|entry| entry.is_call(id));
         let open = |entry: &&mut Entry| {
-            matches!(entry, Entry::Tool { id, name: other, phase: now }
-            if other == name && match phase {
+            matches!(entry, Entry::Tool { id: other, name: called, phase: now }
+            if called == name && (id.is_empty() || other.is_empty()) && match phase {
                 "PermissionRequest" => now == "PreToolUse",
                 "PreToolUse" => false,
-                _ => id.is_empty() && matches!(now.as_str(), "PreToolUse" | "PermissionRequest"),
+                _ => other.is_empty() && matches!(now.as_str(), "PreToolUse" | "PermissionRequest"),
             })
         };
         let turn = self
@@ -323,11 +344,17 @@ impl EventLog {
             .iter()
             .rposition(|entry| matches!(entry, Entry::User(..)))
             .unwrap_or(0);
-        if id.is_empty()
-            && let Some(Entry::Tool { phase: now, .. }) =
-                self.entries[turn..].iter_mut().rfind(open)
+        if !known
+            && let Some(Entry::Tool {
+                id: other,
+                phase: now,
+                ..
+            }) = self.entries[turn..].iter_mut().rfind(open)
         {
             phase.clone_into(now);
+            if !id.is_empty() {
+                id.clone_into(other);
+            }
         } else {
             self.tool(id, Some(name), Some(phase));
         }
@@ -516,12 +543,12 @@ pub(super) fn activity<'a>(
     let state = match (source, phase) {
         (Some(Source::Codex), "Started") => Started,
         (Some(Source::Codex), "Finished")
-        | (Some(Source::Claude), "PostToolUse")
+        | (Some(Source::Claude), "PostToolUse" | SETTLED)
         | (Some(Source::Acp | Source::Adapter), "completed") => Finished,
         (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp | Source::Adapter), "pending") => {
             Pending
         }
-        (Some(Source::Claude), "PermissionRequest") => Attention,
+        (Some(Source::Claude), "PermissionRequest" | ASKED) => Attention,
         (Some(Source::Codex), "Failed")
         | (Some(Source::Claude), "PostToolUseFailure" | "PermissionDenied")
         | (Some(Source::Acp | Source::Adapter), "failed") => Failed,

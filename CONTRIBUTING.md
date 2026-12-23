@@ -21,7 +21,7 @@ For Android and iOS, see the [mobile build and test guide](mobile/README.md#buil
 
 Start with the [user guide](docs/guide/README.md) for the behavior in this checkout. Check [AGENTS.md](AGENTS.md) for engineering conventions and [TODO.md](TODO.md) for release decisions. A packaged release, a Daily installation and a checkout may all run different builds.
 
-For a first desktop check after building, install the [Linux CI prerequisites](.github/workflows/ci.yml) and run these commands from the repository root.
+For a first desktop check after building, install the [Linux CI prerequisites](.github/actions/linux-tools/action.yml) and run these commands from the repository root.
 
 ```bash
 ./gladterm --version
@@ -84,7 +84,7 @@ tests/run.sh tests.test_daemon
 
 For the desktop, follow the [GPUI test and Clippy instructions](native-ui/README.md#checks). For example, `native-ui/tests/run.sh native-ui/tests/grid.py` checks keyboard, mouse and clipboard behavior on a private display.
 
-The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
+The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. The end-to-end tests are listed in [tests/ci.txt](tests/ci.txt), one command per line after its usual seconds. To run a new test on every push, add a line there. [tests/ci.py](tests/ci.py) spreads them over four runners. Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
 
 Write commits in English. Use three to six lines in the body to explain the change, checks and numerical results. In the pull request, tell reviewers how to try the change and mention any checks you could not run.
 

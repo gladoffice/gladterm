@@ -214,8 +214,8 @@ mod tests {
              │   ├── main.rs\n\
              │   └── up -> ..\n\
              ├── .gitignore\n\
-             ├── README.md\n\
-             └── link -> missing"
+             ├── link -> missing\n\
+             └── README.md"
         );
         assert_eq!((outline.entries, outline.truncated), (9, false));
         // A subfolder uses the rules of the repository around it.

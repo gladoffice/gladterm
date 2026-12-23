@@ -355,8 +355,9 @@ mod tests {
     use std::io::Write;
 
     fn log() -> (Activity, File) {
-        let file = tempfile::tempfile().unwrap();
-        (Activity::new(file.try_clone().unwrap()), file)
+        // Like a real writer, do not share the position with the reader.
+        let file = tempfile::NamedTempFile::new().unwrap();
+        (Activity::new(file.reopen().unwrap()), file.into_file())
     }
 
     #[test]

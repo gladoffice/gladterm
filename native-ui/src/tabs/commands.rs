@@ -126,6 +126,7 @@ impl Tabs {
                     | Cmd::Editor
                     | Cmd::Git
                     | Cmd::Sessions
+                    | Cmd::Settings
                     | Cmd::Tools
                     | Cmd::ScreenshotArea
                     | Cmd::ScreenshotAll

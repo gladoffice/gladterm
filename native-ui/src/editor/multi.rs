@@ -78,9 +78,23 @@ impl Buffer {
         let mut next = Vec::with_capacity(self.extra.len() + 1);
         let mut head = 0;
         let mut touched = 0;
-        let mut consumed = 0;
+        let mut ranges: Vec<(Range<usize>, bool)> = Vec::with_capacity(self.extra.len() + 1);
         for mut range in self.sorted_selections() {
-            let active = range == primary;
+            let mut active = range == primary;
+            if let Batch::Delete(motion) = action
+                && range.is_empty()
+            {
+                let to = self.target(range.start, motion);
+                range = range.start.min(to)..range.end.max(to);
+            }
+            // Cursors may delete the same text, or text around a selection.
+            while let Some((last, was_active)) = ranges.pop_if(|(last, _)| last.end > range.start) {
+                range = last.start.min(range.start)..last.end.max(range.end);
+                active |= was_active;
+            }
+            ranges.push((range, active));
+        }
+        for (range, active) in ranges {
             let newline;
             let insert = match action {
                 Batch::Insert(text) => text,
@@ -88,19 +102,8 @@ impl Buffer {
                     newline = self.line_break(range.start);
                     &newline
                 }
-                Batch::Delete(motion) => {
-                    if range.is_empty() {
-                        let to = self.target(range.start, motion);
-                        range = range.start.min(to)..range.end.max(to);
-                    }
-                    ""
-                }
+                Batch::Delete(_) => "",
             };
-            // Cursors may delete the same grapheme, or one around a selection.
-            // Consume it once.
-            range.start = range.start.max(consumed);
-            range.end = range.end.max(range.start);
-            consumed = range.end;
             let start = tree.byte_len() - (self.text.len() - range.start);
             if range.len() != insert.len() || self.text.file().byte_slice(range.clone()) != insert {
                 tree.replace(start..start + range.len(), insert);

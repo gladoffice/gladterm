@@ -270,6 +270,13 @@ mod tests {
         let mut b = file(text, &[4, 15]);
         b.batch(Batch::Delete(Motion::LineStart), false);
         assert_eq!(b.text.file(), "two\n终端\nabc");
+        // The deleted text reaches around a selection.
+        let mut b = file("a wonderful day", &[11]);
+        b.toggle_cursor(5);
+        b.set_selection(5..7);
+        b.batch(Batch::Delete(Motion::WordLeft), false);
+        assert_eq!(b.text.file(), "a  day");
+        assert!(b.extra.is_empty());
     }
 
     #[test]

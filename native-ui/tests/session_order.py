@@ -28,7 +28,7 @@ def exercise(api):
         # Choose alpha and bravo. Exclude both the current shell and detached delta.
         x("key", "d", "Down", "space", "Down", "Return")
         x("key", "s", "Down", "Return")
-        x("key", "o", "Down", "Down", "Down", "Return", "i", "Home", "Return")
+        x("key", "o", *["Down"] * 4, "Return", "i", "Home", "Return")
         title(wid, "Session 2")
         send("printf 'chosen-%s\\n' \"${PWD##*/}\"")
         wait(

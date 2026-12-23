@@ -4,14 +4,12 @@ mod conversation;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "platform/linux.rs")]
 mod platform;
-mod structured;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, plain_program};
 pub use platform::{Listening, executable};
-pub use structured::Structured;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;

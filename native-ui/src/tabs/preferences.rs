@@ -6,6 +6,7 @@ use catalog::Widget;
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
+pub(crate) use fonts::Families;
 mod language;
 mod source;
 mod themes;

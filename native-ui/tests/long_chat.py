@@ -25,7 +25,7 @@ from flow import (
     wait,
     x,
 )
-from history_search import copied_result, transcript
+from history_search import copied_result, said, transcript
 from scrollbars import drag
 from sessions import close_window
 from workspace import title
@@ -224,7 +224,7 @@ end
         copied_result("archived reply 1234")
         capture("current-conversation")
         x("key", "Return")
-        copied_result("archived reply 1234")
+        copied_result(said("Claude Code", "archived reply 1234"))
         x("key", "Escape", "ctrl+a")
         x("type", "compact now")
         copied_result("Compact now")
@@ -260,7 +260,7 @@ end
         x("type", "redacted source")
         copied_result("redacted source")
         x("key", "Return")
-        copied_result(reply)
+        copied_result(said("Claude Code", reply, "2026-01-03T11:00:00Z"))
         capture("saved-conversation")
         x("key", "Escape", "alt+a")
         copied_result("redacted source elsewhere")

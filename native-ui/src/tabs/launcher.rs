@@ -258,33 +258,6 @@ impl Tabs {
             // Leave both fixed rows reachable even at the minimum window height.
             .max_h((w.viewport_size().height - px(215.)).clamp(px(36.), px(156.)))
             .overflow_y_scroll();
-        if !installed.structured.is_empty() {
-            let mut line = row()
-                .gap(px(4.))
-                .flex_none()
-                .text_size((crate::theme::ui_text(cx) - px(2.)).max(px(10.)));
-            for mode in &installed.structured {
-                let binding = format!("acp:{}", mode.id());
-                let label = match mode {
-                    gladterm_control::Structured::Claude => "JSON",
-                    gladterm_control::Structured::ClaudeSdk => "SDK",
-                    gladterm_control::Structured::Codex => "RPC",
-                };
-                line = line.child(
-                    tile(binding.clone().into())
-                        .w(px(74.))
-                        .gap_1()
-                        .aria_label(mode.title())
-                        .tooltip(tip(mode.title()))
-                        .child(crate::icons::agent_mark(mode.id(), 16.).unwrap())
-                        .child(div().truncate().text_color(rgb(ui.muted)).child(label))
-                        .on_click(cx.listener(move |tabs, _, w, cx| {
-                            tabs.choose_action(launch(Some(binding.clone())), w, cx);
-                        })),
-                );
-            }
-            extras = extras.child(line);
-        }
         for group in installed.agents.chunks(5) {
             extras = extras.child(
                 row()
@@ -396,11 +369,9 @@ impl Tabs {
         } else {
             popup
                 .child(programs)
-                .when(
-                    (!installed.agents.is_empty() || !installed.structured.is_empty())
-                        && acp_available,
-                    |s| s.child(crate::scrollbar::Panel(extras)),
-                )
+                .when(!installed.agents.is_empty() && acp_available, |s| {
+                    s.child(crate::scrollbar::Panel(extras))
+                })
                 .children(
                     installed
                         .error

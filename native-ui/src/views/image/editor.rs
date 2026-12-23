@@ -5,7 +5,9 @@ use super::{
         Area, Change, Grip, History, Object, Segment, Shape, Spot, Version, corners, grips, pixels,
         pull,
     },
+    fonts::FontMenu,
     frame,
+    glyphs::Written,
     render::{Snapshot, Tiles, Typefaces},
     within_limits,
 };
@@ -21,11 +23,12 @@ use crate::{
     },
 };
 use gpui::{
-    Anchor, AnyElement, App, BorderStyle, Bounds, ContentMask, Context, Corners, CursorStyle, Div,
-    Entity, FocusHandle, HitboxBehavior, KeyDownEvent, LineCap, LineJoin, Modifiers, MouseButton,
+    Anchor, App, BorderStyle, Bounds, ContentMask, Context, Corners, CursorStyle, Div, Entity,
+    FocusHandle, HitboxBehavior, KeyDownEvent, LineCap, LineJoin, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, PathStyle, Pixels, Point,
-    RenderImage, Size, Stateful, StrokeOptions, Subscription, Task, WeakEntity, Window, anchored,
-    canvas, deferred, div, fill, outline, point, prelude::*, px, quad, rgb, rgba, size,
+    RenderImage, SharedString, Size, Stateful, StrokeOptions, Subscription, Task, WeakEntity,
+    Window, anchored, canvas, deferred, div, fill, outline, point, prelude::*, px, quad, rgb, rgba,
+    size,
 };
 use image::Frame;
 use std::{cell::Cell, rc::Rc, sync::Arc};
@@ -100,14 +103,14 @@ enum Drag {
 
 /// Where the picture is in the window.
 #[derive(Clone, Copy, Default)]
-struct Placement {
+pub(super) struct Placement {
     bounds: Bounds<Pixels>,
     /// Window pixels for each picture pixel.
     scale: f32,
 }
 
 impl Placement {
-    fn new(room: Bounds<Pixels>, picture: Size<u32>) -> Self {
+    pub(super) fn new(room: Bounds<Pixels>, picture: Size<u32>) -> Self {
         let picture = picture.map(|side| side as f32);
         let scale = (f32::from(room.size.width) / picture.width)
             .min(f32::from(room.size.height) / picture.height);
@@ -118,7 +121,7 @@ impl Placement {
         }
     }
 
-    fn spot(&self, p: Point<Pixels>) -> Spot {
+    pub(super) fn spot(&self, p: Point<Pixels>) -> Spot {
         (p - self.bounds.origin).map(|v| f32::from(v) / self.scale)
     }
 
@@ -126,7 +129,7 @@ impl Placement {
         self.bounds.origin + p.map(|v| px(v * self.scale))
     }
 
-    fn area(&self, area: Area) -> Bounds<Pixels> {
+    pub(super) fn area(&self, area: Area) -> Bounds<Pixels> {
         Bounds::from_corners(self.window(area.origin), self.window(area.bottom_right()))
     }
 }
@@ -140,9 +143,9 @@ pub(in crate::views) struct Opened {
 
 pub(in crate::views) struct ImageEditor {
     views: WeakEntity<Views>,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     viewport: Viewport,
-    typefaces: Arc<Typefaces>,
+    pub(super) typefaces: Arc<Typefaces>,
     /// The picture in the file.
     base: Arc<RenderImage>,
     history: History,
@@ -157,6 +160,9 @@ pub(in crate::views) struct ImageEditor {
     color: Color,
     line: f32,
     text: f32,
+    pub(super) font: SharedString,
+    pub(super) font_menu: Option<FontMenu>,
+    pub(super) over_font_button: bool,
     panel: Option<Panel>,
     picker: Option<Picker>,
     typing: Option<Typing>,
@@ -190,6 +196,9 @@ impl ImageEditor {
             views,
             focus,
             viewport,
+            font: typefaces.family.clone(),
+            font_menu: None,
+            over_font_button: false,
             typefaces,
             base: image.clone(),
             shown: history.now().clone(),
@@ -240,7 +249,9 @@ impl ImageEditor {
     }
 
     pub(in crate::views) fn composing(&self, cx: &App) -> bool {
-        (self.typing.as_ref()).is_some_and(|t| t.field.read(cx).canceling_composition())
+        let typing = self.typing.as_ref().map(|typing| &typing.field);
+        let search = self.font_menu.as_ref().map(|menu| &menu.field);
+        (typing.into_iter().chain(search)).any(|field| field.read(cx).canceling_composition())
     }
 
     /// What to write. The file gets every edit made until now.
@@ -332,6 +343,7 @@ impl ImageEditor {
     fn stop(&mut self) {
         self.panel = None;
         self.picker = None;
+        self.font_menu = None;
         self.drag = None;
         self.live = None;
     }
@@ -354,15 +366,15 @@ impl ImageEditor {
         cx.notify();
     }
 
-    /// The object that the color, size and delete buttons act on.
-    fn chosen(&self) -> Option<&Object> {
+    /// The object that the color, font, size and delete buttons act on.
+    pub(super) fn chosen(&self) -> Option<&Object> {
         match &self.typing {
             Some(typing) => Some(&typing.object),
             None => self.history.now().objects.get(self.selection?),
         }
     }
 
-    fn restyle(
+    pub(super) fn restyle(
         &mut self,
         since: Option<Version>,
         style: impl FnOnce(&mut Object),
@@ -388,7 +400,7 @@ impl ImageEditor {
     }
 
     /// Whether the size buttons change text, and the size they show.
-    fn size(&self) -> (bool, f32) {
+    pub(super) fn size(&self) -> (bool, f32) {
         match self.chosen() {
             Some(object) => (object.is_text(), object.size),
             None if self.tool == Tool::Text => (true, self.text),
@@ -425,14 +437,15 @@ impl ImageEditor {
     }
 
     /// Edit the text at this index, or start a new one.
-    fn type_text(&mut self, index: Option<usize>, at: Spot, cx: &mut Context<Self>) {
+    fn type_text(&mut self, index: Option<usize>, p: Point<Pixels>, cx: &mut Context<Self>) {
         self.finish(cx);
         let since = self.history.now().clone();
         let existing = index.and_then(|i| Some((i, since.objects.get(i)?.clone())));
         let (index, object) = existing.unwrap_or_else(|| {
             let shape = Shape::Text {
                 text: "".into(),
-                at: at.map(f32::round),
+                font: self.font.clone(),
+                at: self.place.get().spot(p).map(f32::round),
                 turns: 0,
             };
             let object = Object {
@@ -445,29 +458,28 @@ impl ImageEditor {
         let Shape::Text { text, .. } = &object.shape else {
             return;
         };
+        let written = self.written(&object);
         let field = cx.new(|cx| {
-            let mut field = Draft::new(cx);
-            // The field takes the place of the picture in the focus order.
-            field.focus = self.focus.clone();
-            field.composer = Some(gladterm_plugin::Composer {
-                label: tr("Text").into(),
-                placeholder: tr("Enter text…").into(),
-                rows: 2,
-                monospace: false,
-                side: false,
-            });
+            // The text takes the place of the picture in the focus order.
+            let scroll = self.viewport.scroll.clone();
+            let mut field = Draft::on_stage(tr("Text"), self.focus.clone(), scroll, cx);
             field.set_text(text.to_string(), cx);
+            if let Some(written) = written {
+                field.staged(Rc::new(written), object.color.0);
+                field.point_at(p);
+            }
             field
         });
         let update = cx.observe(&field, |editor, field, cx| {
+            cx.notify();
             let Some(typing) = &mut editor.typing else {
                 return;
             };
-            let new = field.read(cx).text();
+            let new = field.read(cx).settled();
             if let Shape::Text { text, .. } = &mut typing.object.shape
                 && text[..] != *new
             {
-                *text = new.to_owned().into();
+                *text = new.into_owned().into();
                 editor.type_object(cx);
             }
         });
@@ -491,6 +503,20 @@ impl ImageEditor {
         objects.splice(typing.index..end, new);
         self.history.draw(&typing.since, objects);
         self.changed(cx);
+    }
+
+    /// Where the characters of a text are in the window, once it was shown.
+    fn written(&self, object: &Object) -> Option<Written> {
+        let Shape::Text { at, turns, .. } = object.shape else {
+            return None;
+        };
+        Some(Written {
+            rows: self.tiles.rows(object, &self.typefaces)?,
+            size: object.size,
+            at,
+            turns,
+            place: self.place.clone(),
+        })
     }
 
     fn open_crop(&mut self, cx: &mut Context<Self>) {
@@ -608,6 +634,8 @@ impl ImageEditor {
     fn cancel(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.picker.take().is_some() || self.drag.take().is_some() {
             self.live = None;
+        } else if self.font_menu.take().is_some() {
+            w.focus(&self.focus, cx);
         } else if self.typing.is_some() {
             self.finish(cx);
         } else if self.panel.take().is_some() {
@@ -721,7 +749,7 @@ impl ImageEditor {
             }
             let inside = self.tool == Tool::Select && area.contains(&at);
             if inside && object.is_text() && e.click_count == 2 {
-                return self.type_text(Some(i), at, cx);
+                return self.type_text(Some(i), e.position, cx);
             }
             if inside || self.tool != Tool::Text && self.on(&object, at, slop) {
                 self.drag = Some(Drag::Move(at, object));
@@ -738,7 +766,7 @@ impl ImageEditor {
             Tool::Text => {
                 let objects = &self.history.now().objects;
                 let text = self.hit(at, 0.).filter(|i| objects[*i].is_text());
-                self.type_text(text, at, cx);
+                self.type_text(text, e.position, cx);
             }
             Tool::Brush | Tool::Rectangle | Tool::Ellipse => {
                 self.selection = None;
@@ -849,6 +877,7 @@ impl ImageEditor {
     fn picture(
         &self,
         objects: Vec<Object>,
+        open: Option<Area>,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -856,19 +885,15 @@ impl ImageEditor {
             Some(Panel::Crop(area)) => Some(*area),
             _ => None,
         };
-        let held = match &self.typing {
-            Some(typing) if typing.blank() => None,
-            Some(typing) => objects.get(typing.index),
-            None => self.selection.and_then(|i| objects.get(i)),
-        }
-        .filter(|_| self.ready())
-        .map(|object| {
-            (
-                self.area(object),
-                if object.is_text() { 0. } else { object.size },
-            )
-        });
-        let grips_shown = self.typing.is_none();
+        let held = (self.selection.and_then(|i| objects.get(i)))
+            .filter(|_| self.ready())
+            .map(|object| {
+                (
+                    self.area(object),
+                    if object.is_text() { 0. } else { object.size },
+                )
+            });
+        let field = self.typing.as_ref().map(|typing| typing.field.clone());
         let (image, picture, place) = (self.image.clone(), self.shown.size, self.place.clone());
         let cursor = match (crop, self.tool) {
             (None, Tool::Select) => CursorStyle::Arrow,
@@ -877,10 +902,21 @@ impl ImageEditor {
         };
         let editor = cx.entity();
         canvas(
-            |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, w, cx| {
+            move |bounds, w, cx| {
                 let at = Placement::new(bounds, picture);
                 place.set(at);
+                let hitbox = w.insert_hitbox(bounds, HitboxBehavior::Normal);
+                let text = open.zip(field).map(|(area, field)| {
+                    // Leave room for the caret and a less exact press.
+                    let area = at.area(area).dilate(px(5.));
+                    let (width, height) = (area.size.width, area.size.height);
+                    let mut text = div().w(width).h(height).child(field).into_any_element();
+                    text.prepaint_as_root(area.origin, area.size.into(), w, cx);
+                    (text, area)
+                });
+                (at, hitbox, text)
+            },
+            move |_, (at, hitbox, text), w, cx| {
                 let none = Corners::default();
                 // The file has nothing outside of the picture.
                 w.with_content_mask(Some(ContentMask { bounds: at.bounds }), |w| {
@@ -907,16 +943,14 @@ impl ImageEditor {
                 if let Some((area, line)) = held {
                     let around = at.area(area).dilate(px(line * at.scale / 2. + 2.));
                     w.paint_quad(outline(around, rgb(ui.accent), BorderStyle::Dashed));
-                    if grips_shown {
-                        paint_grips(area, at, ui.accent, w);
-                    }
+                    paint_grips(area, at, ui.accent, w);
                 }
                 if let Some(area) = crop {
                     w.paint_quad(outline(at.area(area), gpui::white(), BorderStyle::Solid));
                     paint_grips(area, at, ui.accent, w);
                 }
                 let id = hitbox.id;
-                let gripped = crop.or_else(|| held.filter(|_| grips_shown).map(|(area, _)| area));
+                let gripped = crop.or_else(|| held.map(|(area, _)| area));
                 let under = move |mouse, w: &Window| {
                     let area = gripped.filter(|_| id.is_hovered(w))?;
                     Self::grip(area, at.spot(mouse), REACH / at.scale)
@@ -964,6 +998,11 @@ impl ImageEditor {
                         editor.update(cx, |editor, cx| editor.release(cx));
                     }
                 });
+                if let Some((mut text, area)) = text {
+                    let faint = rgba(ui.accent << 8 | 0x99);
+                    w.paint_quad(outline(area, faint, BorderStyle::Dashed));
+                    text.paint(w, cx);
+                }
             },
         )
         .absolute()
@@ -971,7 +1010,7 @@ impl ImageEditor {
     }
 
     /// A button that acts on this editor and keeps the keyboard here.
-    fn action(
+    pub(super) fn action(
         label: &'static str,
         icon: Div,
         ui: UiColors,
@@ -1220,6 +1259,7 @@ impl ImageEditor {
                 )
                 .children(self.picker.as_ref().map(|picker| picker.render(ui, cx))),
         )
+        .when(text, |row| row.child(self.font_button(ui, cx)))
         .child(
             div()
                 .ml_auto()
@@ -1260,45 +1300,6 @@ impl ImageEditor {
                     .when(!chosen, |button| button.opacity(0.35).cursor_default()),
                 ),
         )
-    }
-
-    /// The field for typed text, close to its place in the picture.
-    fn field(&self, typing: &Typing, ui: UiColors, cx: &Context<Self>) -> AnyElement {
-        let room = self.viewport.scroll.bounds();
-        let area = self.place.get().area(self.area(&typing.object));
-        let width = px(270.).min(room.size.width);
-        // Two rows with their padding, inside the border of this popup.
-        let height = (crate::theme::ui_text(cx) + px(6.)) * 2. + px(28.);
-        let gap = px(8.);
-        let y = if area.bottom() + gap + height <= room.bottom() {
-            area.bottom() + gap
-        } else {
-            (area.top() - gap - height).max(room.top())
-        };
-        let x = area.left().min(room.right() - width).max(room.left());
-        let popup = div()
-            .occlude()
-            .w(width)
-            .p_1()
-            .flex()
-            .items_center()
-            .gap_1()
-            .rounded_lg()
-            .shadow_lg()
-            .border_1()
-            .border_color(rgb(ui.border))
-            .bg(rgb(ui.popup))
-            .child(div().flex_1().min_w_0().child(typing.field.clone()))
-            .child(Self::action(
-                "Done",
-                crate::icon!("check", 16.),
-                ui,
-                cx,
-                |editor, _, cx| editor.finish(cx),
-            ));
-        deferred(anchored().position(point(x, y)).child(popup))
-            .with_priority(1)
-            .into_any_element()
     }
 }
 
@@ -1426,7 +1427,29 @@ impl Render for ImageEditor {
                 None => objects.push(object.clone()),
             }
         }
+        let open = self.typing.as_ref().filter(|_| self.ready()).map(|typing| {
+            let field = typing.field.read(cx);
+            let mut object = typing.object.clone();
+            if field.composing()
+                && let Shape::Text { text, .. } = &mut object.shape
+            {
+                *text = field.text().to_owned().into();
+            }
+            // Blank text is not in the picture yet.
+            let end = typing.index + usize::from(!typing.blank());
+            objects.splice(typing.index..end, [object.clone()]);
+            (typing.field.clone(), object)
+        });
         self.tiles.show(objects.iter(), &self.typefaces);
+        let open = open.and_then(|(field, object)| {
+            let written = self.written(&object)?;
+            let area = written.area();
+            let ink = self.tiles.area(&object);
+            field.update(cx, |field, _| {
+                field.staged(Rc::new(written), object.color.0)
+            });
+            Some(ink.map_or(area, |ink| ink.union(&area)))
+        });
         let size = self.shown.size;
         let views = self.views.clone();
         // This runs outside of an update of the editor, which Views reads.
@@ -1443,13 +1466,13 @@ impl Render for ImageEditor {
             |editor: &mut Self| &mut editor.viewport,
             size.map(|side| side as f32),
             format!("{} × {}", size.width, size.height),
-            self.picture(objects, ui, cx),
+            self.picture(objects, open, ui, cx),
             leave,
             cx,
         );
         div()
             .id("image-editor")
-            // The text field has this focus while it is open.
+            // Open text has this focus.
             .when(self.typing.is_none(), |pane| pane.track_focus(&self.focus))
             .on_key_down(cx.listener(Self::key))
             .size_full()
@@ -1471,10 +1494,5 @@ impl Render for ImageEditor {
                     .child(self.options(ui, cx)),
             )
             .child(frame)
-            .children(
-                self.typing
-                    .as_ref()
-                    .map(|typing| self.field(typing, ui, cx)),
-            )
     }
 }

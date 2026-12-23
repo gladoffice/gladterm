@@ -255,7 +255,9 @@ impl Views {
             (info.line, info.column) = (Some(line), Some(column));
             info.lines = Some(code.line_count());
             info.selected = code.file_selection().len();
-            info.language = Some(code.code_language().1.into());
+            // The colors of a chosen language follow in the background.
+            let (chosen, active) = code.code_language();
+            info.language = Some(chosen.unwrap_or(active).into());
             info.encoding = Some(edit.document.encoding.get().label().into());
         }
         info

@@ -55,8 +55,8 @@ jobs:
       - name: Fetch the previous release for upgrade and rollback tests
         env:
           GH_TOKEN: ${{ github.token }}
-          BASELINE: v1.0.0-alpha.0.dev.8
-          BASELINE_COMMIT: fad645676dd5bf482c451330f1dbd9bdcb2df62b
+          BASELINE: v1.0.0-alpha.0.dev.7
+          BASELINE_COMMIT: 65e2a0f59e4a802a78b267cd694c24c11c5db2b9
         run: |
           previous="$RUNNER_TEMP/previous"
           mkdir "$previous"

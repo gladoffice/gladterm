@@ -142,7 +142,7 @@ Press **Ctrl+Shift+W** to close the selected view. Choose **Keep running** to de
 
 To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its terminal sessions and explicit confirmation. It stops the programs and removes their terminal history.
 
-Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
+Closing the last tab keeps your pinned docks. An empty window closes if another one is open. The last one stays as an empty workspace. Press **Ctrl+Shift+O** to open **Sessions**. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
 
 **Attach available** opens a tab for each available running session on the host. A [confirmation](../docs/guide/workspace.md#attach-available-sessions) appears before opening five or more. **End all** asks first, protects local drafts and skips sessions controlled elsewhere or watched in this window. It also deletes eligible finished sessions and their history.
 

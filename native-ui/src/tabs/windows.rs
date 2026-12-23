@@ -104,6 +104,54 @@ impl Tabs {
         .detach();
     }
 
+    pub(super) fn is_vacant(&self) -> bool {
+        self.groups.is_empty() && !self.docks.has_tools()
+    }
+
+    /// Only the last window shows the start page. Another one closes when its
+    /// last tab and dock are gone.
+    pub(super) fn close_vacant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_vacant()
+            || self.panel.is_some()
+            || self.dialog.is_some()
+            || !self.kept_drafts.is_empty()
+        {
+            return;
+        }
+        let this = w.window_handle().window_id();
+        let others: Vec<_> = cx
+            .windows()
+            .iter()
+            .filter(|h| h.window_id() != this)
+            .filter_map(|h| h.downcast::<Self>())
+            .collect();
+        if others.is_empty() {
+            return;
+        }
+        if !self.temporary {
+            // Another window of the same service now saves its layout on closing.
+            self.temporary = true;
+            for other in others {
+                let heir = other.update(cx, |tabs, _, _| {
+                    let same = tabs.primary == self.primary;
+                    if same {
+                        tabs.temporary = false;
+                        if tabs.primary_instance.is_none() {
+                            tabs.primary_instance.clone_from(&self.primary_instance);
+                        }
+                    }
+                    same
+                });
+                if heir.unwrap_or(false) {
+                    break;
+                }
+            }
+        }
+        if self.should_close(w, cx) {
+            w.remove_window();
+        }
+    }
+
     pub(super) fn receive_group(
         &mut self,
         owner: gpui::WindowHandle<Tabs>,

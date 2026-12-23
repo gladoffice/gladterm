@@ -326,6 +326,13 @@ impl Tabs {
 
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.geometry = self.arrange(w, self.zoomed);
+        // A new window is vacant until its first tab opens. Leave it alone.
+        let vacant = self.is_vacant();
+        if vacant && !self.vacant {
+            // A move between a tab and a dock is vacant for a moment.
+            cx.defer_in(w, Self::close_vacant);
+        }
+        self.vacant = vacant;
         for (i, (id, client)) in self.pages.iter().enumerate() {
             let area = self
                 .geometry
@@ -483,19 +490,15 @@ impl Render for Tabs {
                 root.child(
                     rect.element()
                         .bg(prefs.pane_background(theme.background.0))
-                        .when(
-                            self.groups.is_empty()
-                                && self.docks.slots.iter().all(|slot| slot.active().is_none()),
-                            |s| {
-                                s.child(self.wordmark.welcome(
-                                    rect,
-                                    theme.background,
-                                    window,
-                                    cx,
-                                    Some(super::welcome::workspace_actions(cx)),
-                                ))
-                            },
-                        )
+                        .when(self.is_vacant(), |s| {
+                            s.child(self.wordmark.welcome(
+                                rect,
+                                theme.background,
+                                window,
+                                cx,
+                                Some(super::welcome::workspace_actions(cx)),
+                            ))
+                        })
                         .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {
                             s.bg(gpui::rgba(
                                 (crate::theme::Theme::get(cx).accent.0 << 8) | 0x48,

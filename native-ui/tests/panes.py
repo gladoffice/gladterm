@@ -32,7 +32,7 @@ from flow import (
 from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
-from workspace import palette, send, title
+from workspace import palette, send, title, welcome
 
 from tests.test_daemon import visible
 
@@ -112,6 +112,8 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             child = self.two_windows(wid)
             send("n=14")
+            keys("ctrl+shift+t")  # Keep the window open when its first tab leaves.
+            title(child, "Session 3")
             x(
                 "mousemove",
                 913,
@@ -143,35 +145,35 @@ class Panes(unittest.TestCase):
                 "two original shells side by side",
                 lambda: self.size(1)[0] == self.size(2)[0] < 36,
             )
-            self.assertEqual(x("getwindowname", child), "GladTerm")
+            self.assertEqual(x("getwindowname", child), "GladTerm · Session 3")
             x("windowfocus", wid)
             send("echo $((n*9))")
             wait("same PTY after the move", lambda: "\n126\n" in self.output(2))
             drag(413, 68, 1085, 350)
             wait(
-                "pane moved back to empty window",
+                "pane moved back to the other window",
                 lambda: self.size(1)[0] == self.size(2)[0] == 70,
             )
             x("windowfocus", child)
             title(child, "Session 2")
             x("windowfocus", wid)
-            palette(wid, "pane.split_right", "Session 3")
+            palette(wid, "pane.split_right", "Session 4")
             # The title changes before the split is painted.
             wait(
                 "painted split", lambda: count((17, 17, 17), (200, 56, 340, 82)) > 3000
             )
             drag(106, 26, 1080, 26)
             wait(
-                "group moved to other tab strip",
-                lambda: x("getwindowname", wid) == "GladTerm",
+                "group moved to other tab strip and its empty window closed",
+                lambda: visible_windows(child) == [child],
             )
             x("windowfocus", child)
-            title(child, "Session 3")
+            title(child, "Session 4")
             keys("ctrl+shift+space")
             title(child, "Session 1")
             keys("ctrl+alt+1")
             title(child, "Session 2")
-            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
+            self.assertEqual(len(self.api.call("list")["sessions"]), 4)
 
     def test_last_tab_after_a_drop_before_the_active_tab(self):
         with window(1) as wid:
@@ -183,7 +185,7 @@ class Panes(unittest.TestCase):
             keys("ctrl+alt+2")
             title(child, "Session 3")
             drag(106, 26, 875, 26)
-            wait("tab moved", lambda: x("getwindowname", wid) == "GladTerm")
+            wait("empty window closed", lambda: visible_windows(child) == [child])
             x("windowfocus", child)
             title(child, "Session 1")
             palette(child, "tab.last", "Session 3")
@@ -296,17 +298,11 @@ class Panes(unittest.TestCase):
             wait("both panes", lambda: self.size(1) == self.size(2) == (42, 36))
             drag_to_new_window(106, 26)
             child = child_window(wid, "Session 2")
-            wait("source welcome", lambda: x("getwindowname", wid) == "GladTerm")
+            wait("empty window closed", lambda: visible_windows(child) == [child])
             keys("ctrl+shift+space")
             title(child, "Session 1")
             send("echo $((n*9))")
             wait("same first shell", lambda: "\n126\n" in self.output(1))
-            close_window(wid)
-            wait(
-                "child remains after main closes",
-                lambda: visible_windows(child) == [child],
-            )
-            x("windowfocus", child)
             drag_to_new_window(538, 68)
             other = child_window(child, "Session 2")
             wait("two full windows", lambda: self.size(1) == self.size(2) == (90, 38))
@@ -316,6 +312,18 @@ class Panes(unittest.TestCase):
             keys("ctrl+shift+t")
             title(other, "Session 3")
             self.assertEqual(x("getwindowname", child), "GladTerm · Session 1")
+            keys("ctrl+shift+w")
+            title(other, "Session 2")
+            keys("ctrl+shift+w")
+            wait("second window closed", lambda: visible_windows(child) == [child])
+            x("windowfocus", child)
+            keys("ctrl+shift+w")
+            welcome(child)  # Only the last window shows the start page.
+            keys("ctrl+shift+t")
+            title(child, "Session 4")
+            self.assertFalse(self.saved.exists())
+            close_window(child)
+            wait("the last window saved its layout", self.saved.is_file)
 
     def test_move_background_tab_and_restore_only_the_main_workspace(self):
         def controlled():

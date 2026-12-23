@@ -124,6 +124,8 @@ pub struct Tabs {
     launchers: Option<PathBuf>,
     primary: Route,
     temporary: bool,
+    /// Nothing is open here, not even a dock.
+    vacant: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -211,6 +213,7 @@ impl Tabs {
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary,
             temporary,
+            vacant: true,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,

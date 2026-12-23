@@ -7,13 +7,13 @@ use gpui::{
 };
 
 #[derive(Clone, Copy, PartialEq)]
-enum Track {
+pub(crate) enum Track {
     Hue,
     Shade,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Spectrum {
+pub(crate) struct Spectrum {
     original: Color,
     hue: f32,
     saturation: f32,
@@ -22,7 +22,7 @@ pub(super) struct Spectrum {
 }
 
 impl Spectrum {
-    fn new(original: Color) -> Self {
+    pub(crate) fn new(original: Color) -> Self {
         let c = gpui::Hsla::from(rgb(original.0));
         let value = c.l + c.s * c.l.min(1. - c.l);
         Self {
@@ -38,7 +38,7 @@ impl Spectrum {
         }
     }
 
-    fn color(self) -> Color {
+    pub(crate) fn color(self) -> Color {
         let rgb = hsla(self.hue % 1., 1., 0.5, 1.).to_rgb();
         let byte = |channel: f32| {
             (255. * self.value * (1. - self.saturation * (1. - channel))).round() as u32
@@ -46,7 +46,18 @@ impl Spectrum {
         Color(byte(rgb.r) << 16 | byte(rgb.g) << 8 | byte(rgb.b))
     }
 
-    fn track(self, track: Track, cx: &Context<SettingsWindow>) -> Div {
+    /// Stop following the pointer.
+    pub(crate) fn release(&mut self) -> bool {
+        self.drag.take().is_some()
+    }
+
+    /// A strip or square to pick from. `change` stores and applies the result.
+    pub(crate) fn track<T: 'static>(
+        self,
+        track: Track,
+        cx: &Context<T>,
+        change: fn(&mut T, Self, &mut Window, &mut Context<T>),
+    ) -> Div {
         let (x, y) = match track {
             Track::Shade => (self.saturation, 1. - self.value),
             Track::Hue => (self.hue, 0.5),
@@ -90,19 +101,17 @@ impl Spectrum {
                     .border_1()
                     .border_color(gpui::black()),
             );
-        let update = cx.listener(move |tabs, &(x, y): &(f32, f32), w, cx| {
-            tabs.edit_preferences(w, cx, |p, _, cx| {
-                let Some(s) = &mut p.spectrum else { return };
-                s.drag = Some(track);
-                match track {
-                    Track::Hue => s.hue = x,
-                    Track::Shade => {
-                        s.saturation = x;
-                        s.value = 1. - y;
-                    }
+        let update = cx.listener(move |view, &(x, y): &(f32, f32), w, cx| {
+            let mut s = self;
+            s.drag = Some(track);
+            match track {
+                Track::Hue => s.hue = x,
+                Track::Shade => {
+                    s.saturation = x;
+                    s.value = 1. - y;
                 }
-                p.paint(cx);
-            });
+            }
+            change(view, s, w, cx);
         });
         // Use the painted hitbox even when the popover snaps against a window edge.
         let overlay = canvas(
@@ -151,6 +160,15 @@ impl SettingsWindow {
             p.menu = None;
             p.cursor = Some(Control::Spectrum);
             p.spectrum = Some(Spectrum::new(*p.color()));
+        });
+    }
+
+    fn change_spectrum(&mut self, spectrum: Spectrum, w: &mut Window, cx: &mut Context<Self>) {
+        self.edit_preferences(w, cx, |p, _, cx| {
+            if p.spectrum.is_some() {
+                p.spectrum = Some(spectrum);
+                p.paint(cx);
+            }
         });
     }
 }
@@ -260,8 +278,8 @@ impl Editor {
                 .on_mouse_down_out(close)
                 .on_mouse_up(MouseButton::Left, cx.listener(stop_drag))
                 .on_mouse_up_out(MouseButton::Left, cx.listener(stop_drag))
-                .child(s.track(Track::Shade, cx))
-                .child(s.track(Track::Hue, cx))
+                .child(s.track(Track::Shade, cx, SettingsWindow::change_spectrum))
+                .child(s.track(Track::Hue, cx, SettingsWindow::change_spectrum))
                 .child(
                     row()
                         .child(div().size(px(24.)).rounded_md().bg(rgb(s.color().0)))
@@ -305,7 +323,7 @@ fn stop_drag(
 ) {
     let p = &mut tabs.editor;
     if let Some(s) = &mut p.spectrum
-        && s.drag.take().is_some()
+        && s.release()
     {
         cx.notify();
     }

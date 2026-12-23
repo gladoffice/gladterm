@@ -1,8 +1,11 @@
 //! A document has one disk baseline and at most one write in flight. Its GPUI
 //! views retain their own focus, viewport, selection, find bar and composition.
 use super::{Buffer, Draft, Edit, HexEditor, Inspection, Source, Views, data, navigate};
-use crate::views::{View, editor_views, filename};
-use gpui::{App, Context, Entity, EntityId, EventEmitter, FocusHandle, prelude::*};
+use crate::views::{
+    View, editor_views, filename,
+    image::{ImageEditor, Opened},
+};
+use gpui::{App, Context, Entity, EntityId, EventEmitter, FocusHandle, Subscription, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -67,7 +70,37 @@ impl Buffer {
         match self {
             Self::Code(e) => e.read(cx).revision(),
             Self::Hex(e) => e.read(cx).revision(),
+            Self::Image(e) => e.read(cx).revision(),
         }
+    }
+
+    /// An editor for a file that is not text. An edited picture of a `peer`
+    /// opens as a picture too.
+    fn binary(
+        source: &Source,
+        picture: Option<Opened>,
+        peer: Option<&Self>,
+        focus: &FocusHandle,
+        cx: &mut Context<Views>,
+    ) -> (Self, Subscription) {
+        let views = cx.weak_entity();
+        let image = match (peer, picture) {
+            (Some(Self::Image(peer)), picture)
+                if picture.is_some() || peer.read(cx).revision() != 0 =>
+            {
+                Some(ImageEditor::twin(peer, focus.clone(), views, cx))
+            }
+            (_, picture) => picture
+                .map(|opened| cx.new(|cx| ImageEditor::new(opened, focus.clone(), views, cx))),
+        };
+        let changed = focus.clone();
+        if let Some(image) = image {
+            let updates = cx.observe(&image, move |v, _, cx| v.document_updated(&changed, cx));
+            return (Self::Image(image), updates);
+        }
+        let hex = cx.new(|_| HexEditor::new(source.bytes.clone(), focus.clone()));
+        let updates = cx.observe(&hex, move |v, _, cx| v.document_updated(&changed, cx));
+        (Self::Hex(hex), updates)
     }
 
     fn follow(&self, other: &Self, cx: &mut App) {
@@ -77,6 +110,9 @@ impl Buffer {
             }
             (Self::Hex(target), Self::Hex(source)) if target != source => {
                 target.update(cx, |hex, cx| hex.follow_file(source, cx));
+            }
+            (Self::Image(target), Self::Image(source)) if target != source => {
+                target.update(cx, |image, cx| image.follow(source, cx));
             }
             _ => {}
         }
@@ -88,6 +124,7 @@ impl Views {
         &mut self,
         original: Source,
         inspection: Option<Inspection>,
+        picture: Option<Opened>,
         cx: &mut Context<Self>,
     ) -> Edit {
         let path = self.file.as_deref();
@@ -113,9 +150,7 @@ impl Views {
             let updates = cx.observe(&code, move |v, _, cx| v.document_updated(&focus, cx));
             (Buffer::Code(code), updates)
         } else {
-            let hex = cx.new(|_| HexEditor::new(source.bytes.clone(), focus.clone()));
-            let updates = cx.observe(&hex, move |v, _, cx| v.document_updated(&focus, cx));
-            (Buffer::Hex(hex), updates)
+            Buffer::binary(&source, picture, peer.as_ref(), &focus, cx)
         };
         drop(source);
         if let Some(peer) = peer {
@@ -184,7 +219,14 @@ impl Views {
         };
         match update {
             Update::Edited(other) => {
-                if edit.revision == other.revision(cx) {
+                let kind = std::mem::discriminant::<Buffer>;
+                if kind(&edit.buffer) != kind(other) {
+                    // Bytes and pixels need different editors.
+                    let source = edit.document.original.borrow().clone();
+                    let (buffer, updates) = Buffer::binary(&source, None, Some(other), focus, cx);
+                    edit.buffer = buffer;
+                    edit._updates = updates;
+                } else if edit.revision == other.revision(cx) {
                     return;
                 }
                 edit.buffer.follow(other, cx);
@@ -201,8 +243,10 @@ impl Views {
             }
             Update::Saving => {
                 edit.error = None;
-                if let Buffer::Code(draft) = &edit.buffer {
-                    draft.update(cx, |draft, _| draft.finish_typing());
+                match &edit.buffer {
+                    Buffer::Code(draft) => draft.update(cx, |draft, _| draft.finish_typing()),
+                    Buffer::Image(editor) => editor.update(cx, ImageEditor::finish),
+                    Buffer::Hex(_) => {}
                 }
             }
             Update::Segment(name, owner, location) => {

@@ -1,10 +1,19 @@
 //! Decode selected project images on the file loader's background task.
 //! Keep pixels with the page so closing it also releases every animation frame.
-use super::{UiColors, Views, browser::tool};
+mod drawing;
+mod editor;
+mod render;
+pub(super) use editor::{ImageEditor, Opened};
+pub(super) use render::Typefaces;
+
+use super::{
+    UiColors, Views,
+    browser::{tool, tool_icon},
+};
 use crate::i18n::{msg, tr};
 use gpui::{
-    AnyElement, Context, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, Size, div, img,
-    prelude::*, px,
+    AnyElement, Context, Div, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, Size, Stateful,
+    div, img, prelude::*, px,
 };
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
@@ -23,7 +32,15 @@ const MAX_DECODED: u64 = 128 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 
 #[derive(Debug)]
-pub(crate) struct Picture(Result<(Arc<RenderImage>, String), Failure>);
+pub(crate) struct Picture(Result<Decoded, Failure>);
+
+#[derive(Debug)]
+struct Decoded {
+    image: Arc<RenderImage>,
+    label: String,
+    /// A still picture in a format that can be written.
+    editable: bool,
+}
 
 #[derive(Debug)]
 pub(super) enum Failure {
@@ -112,15 +129,153 @@ impl Viewport {
     }
 }
 
+/// The image view and the image editor have the same scrolling, zooming and
+/// footer. `access` finds the viewport again after an event.
+fn frame<T: 'static>(
+    viewport: &Viewport,
+    access: fn(&mut T) -> &mut Viewport,
+    size: Size<f32>,
+    label: String,
+    picture: impl IntoElement,
+    edit: Stateful<Div>,
+    cx: &Context<T>,
+) -> Div {
+    let ui = crate::theme::Theme::get(cx).ui();
+    let picture = div()
+        .relative()
+        .flex_none()
+        .map(|d| match viewport.zoom {
+            Zoom::Width => d.w_full().aspect_ratio(size.width / size.height),
+            Zoom::Pane => d.size_full(),
+            Zoom::Scale(scale) => d.w(px(size.width * scale)).h(px(size.height * scale)),
+        })
+        .child(picture);
+    let content = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .map(|d| match viewport.zoom {
+            Zoom::Scale(scale) => d.w(px(size.width * scale)).min_w_full(),
+            _ => d.w_full(),
+        })
+        .min_h_full()
+        .when(viewport.zoom == Zoom::Pane, |d| d.h_full())
+        .child(picture)
+        .on_scroll(cx.listener(move |owner: &mut T, e: &ScrollEvent, w, cx| {
+            let delta = e.delta.pixel_delta(w.line_height());
+            let view = access(owner);
+            let offset = view.scroll.offset();
+            if e.modifiers.control && delta.y != px(0.) {
+                let next = view.step(delta.y > px(0.), 1. / w.scale_factor(), size);
+                view.zoom(next, size);
+            } else if e.modifiers.shift && delta.x == px(0.) {
+                (view.scroll).set_offset(gpui::point(offset.x + delta.y, offset.y));
+            } else {
+                return;
+            }
+            cx.stop_propagation();
+            cx.notify();
+        }));
+    let zoom = |label, icon, target: fn(&Viewport, f32, Size<f32>) -> Zoom| {
+        tool(label, icon, ui).on_click(cx.listener(move |owner: &mut T, _, w, cx| {
+            let view = access(owner);
+            view.zoom(target(view, 1. / w.scale_factor(), size), size);
+            cx.notify();
+        }))
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .p_3()
+        .gap_2()
+        .child(
+            div()
+                .id("picture-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_scroll()
+                .track_scroll(&viewport.scroll)
+                .child(content),
+        )
+        .children(crate::scrollbar::vertical(&viewport.scroll, cx))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(crate::theme::pane_text(cx))
+                        .truncate()
+                        .child(label),
+                )
+                .child(edit)
+                .child(zoom(
+                    "Zoom out",
+                    crate::icon!("minus", 16.),
+                    |view, original, size| view.step(false, original, size),
+                ))
+                .child(zoom(
+                    "Zoom in",
+                    crate::icon!("plus", 16.),
+                    |view, original, size| view.step(true, original, size),
+                ))
+                .child(zoom(
+                    "Original size",
+                    div().text_size(px(12.)).child("1:1"),
+                    |_, original, _| Zoom::Scale(original),
+                ))
+                .child(zoom(
+                    "Fit width",
+                    crate::icon!("move-horizontal", 16.),
+                    |_, _, _| Zoom::Width,
+                ))
+                .child(zoom(
+                    "Fit to pane",
+                    crate::icon!("maximize", 16.),
+                    |_, _, _| Zoom::Pane,
+                )),
+        )
+}
+
+const EDIT: &str = "Edit picture";
+
+/// Why the edit button is off.
+fn not_editable() -> &'static str {
+    tr("Only still PNG, JPEG, WebP and BMP pictures can be edited.")
+}
+
 impl Picture {
+    /// The pixels to edit.
+    pub(super) fn editable(&self) -> Result<Arc<RenderImage>, &'static str> {
+        match &self.0 {
+            Ok(picture) if picture.editable => Ok(picture.image.clone()),
+            Ok(_) => Err(not_editable()),
+            Err(error) => Err(error.message()),
+        }
+    }
+
+    /// `file` is false for a page or frame taken out of another kind of file.
     pub(super) fn render(
         &self,
         viewport: &Viewport,
+        file: bool,
         ui: UiColors,
         cx: &Context<Views>,
     ) -> AnyElement {
-        let (image, label) = match &self.0 {
-            Ok(data) => data,
+        let picture = match &self.0 {
+            Ok(picture) => picture,
             Err(error) => {
                 return div()
                     .p_3()
@@ -129,122 +284,30 @@ impl Picture {
                     .into_any_element();
             }
         };
-        let size = image.size(0).map(|side| side.0 as f32);
-        let picture = div()
-            .relative()
-            .flex_none()
-            .map(|d| match viewport.zoom {
-                Zoom::Width => d.w_full().aspect_ratio(size.width / size.height),
-                Zoom::Pane => d.size_full(),
-                Zoom::Scale(scale) => d.w(px(size.width * scale)).h(px(size.height * scale)),
-            })
-            .child(
-                img(image.clone())
-                    .id(("editor-image", image.id.0))
-                    .absolute()
-                    .object_fit(ObjectFit::Contain)
-                    .size_full(),
-            );
-        let content = div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .map(|d| match viewport.zoom {
-                Zoom::Scale(scale) => d.w(px(size.width * scale)).min_w_full(),
-                _ => d.w_full(),
-            })
-            .min_h_full()
-            .when(viewport.zoom == Zoom::Pane, |d| d.h_full())
-            .child(picture)
-            .on_scroll(
-                cx.listener(move |views: &mut Views, e: &ScrollEvent, w, cx| {
-                    let delta = e.delta.pixel_delta(w.line_height());
-                    let scroll = &views.viewport.scroll;
-                    let offset = scroll.offset();
-                    if e.modifiers.control && delta.y != px(0.) {
-                        let view = &mut views.viewport;
-                        let next = view.step(delta.y > px(0.), 1. / w.scale_factor(), size);
-                        view.zoom(next, size);
-                    } else if e.modifiers.shift && delta.x == px(0.) {
-                        scroll.set_offset(gpui::point(offset.x + delta.y, offset.y));
-                    } else {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            );
-        let zoom = |label, icon, target: fn(&Viewport, f32, Size<f32>) -> Zoom| {
-            tool(label, icon, ui).on_click(cx.listener(move |views: &mut Views, _, w, cx| {
-                let view = &mut views.viewport;
-                view.zoom(target(view, 1. / w.scale_factor(), size), size);
-                cx.notify();
-            }))
+        let image = &picture.image;
+        let icon = crate::icon!("pencil", 16.);
+        let edit = if picture.editable && file {
+            tool(EDIT, icon, ui).on_click(cx.listener(|v: &mut Views, _, _, cx| v.edit_picture(cx)))
+        } else {
+            tool_icon(EDIT, icon, ui)
+                .opacity(0.35)
+                .cursor_default()
+                .tooltip(crate::tabs::tip(not_editable()))
         };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .p_3()
-            .gap_2()
-            .child(
-                div()
-                    .id("picture-scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .overflow_scroll()
-                    .track_scroll(&viewport.scroll)
-                    .child(content),
-            )
-            .children(crate::scrollbar::vertical(&viewport.scroll, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(crate::theme::pane_text(cx))
-                            .truncate()
-                            .child(label.clone()),
-                    )
-                    .child(zoom(
-                        "Zoom out",
-                        crate::icon!("minus", 16.),
-                        |view, original, size| view.step(false, original, size),
-                    ))
-                    .child(zoom(
-                        "Zoom in",
-                        crate::icon!("plus", 16.),
-                        |view, original, size| view.step(true, original, size),
-                    ))
-                    .child(zoom(
-                        "Original size",
-                        div().text_size(px(12.)).child("1:1"),
-                        |_, original, _| Zoom::Scale(original),
-                    ))
-                    .child(zoom(
-                        "Fit width",
-                        crate::icon!("move-horizontal", 16.),
-                        |_, _, _| Zoom::Width,
-                    ))
-                    .child(zoom(
-                        "Fit to pane",
-                        crate::icon!("maximize", 16.),
-                        |_, _, _| Zoom::Pane,
-                    )),
-            )
-            .into_any_element()
+        frame(
+            viewport,
+            |views: &mut Views| &mut views.viewport,
+            image.size(0).map(|side| side.0 as f32),
+            picture.label.clone(),
+            img(image.clone())
+                .id(("editor-image", image.id.0))
+                .absolute()
+                .object_fit(ObjectFit::Contain)
+                .size_full(),
+            edit,
+            cx,
+        )
+        .into_any_element()
     }
 }
 
@@ -284,23 +347,30 @@ pub(super) fn is_svg(text: &str) -> bool {
 }
 
 pub(super) fn load(file: File) -> Picture {
-    let mut bytes = Vec::new();
-    if file.take(MAX_FILE + 1).read_to_end(&mut bytes).is_err() {
-        return Picture(Err(Failure::Invalid));
+    match read(file) {
+        Ok(bytes) => from_bytes(&bytes),
+        Err(_) => Picture(Err(Failure::Invalid)),
     }
-    from_bytes(&bytes)
+}
+
+/// The bytes of a file, up to just past the size limit.
+pub(super) fn read(file: File) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 pub(super) fn from_bytes(bytes: &[u8]) -> Picture {
     Picture(decode(bytes))
 }
 
-fn decode(bytes: &[u8]) -> Result<(Arc<RenderImage>, String), Failure> {
+fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(Failure::TooLarge);
     }
 
-    let (mut frames, mut label) = if let Some(format) = raster_format(bytes) {
+    let format = raster_format(bytes);
+    let (mut frames, mut label) = if let Some(format) = format {
         let frames = raster(bytes, format)?;
         let (width, height) = frames
             .first()
@@ -330,15 +400,21 @@ fn decode(bytes: &[u8]) -> Result<(Arc<RenderImage>, String), Failure> {
         label.push_str(&msg("{} frames", &[&frames.len()]));
     }
     swap_channels(&mut frames);
-    Ok((Arc::new(RenderImage::new(frames)), label))
+    Ok(Decoded {
+        editable: format.is_some_and(render::writable) && frames.len() == 1,
+        image: Arc::new(RenderImage::new(frames)),
+        label,
+    })
 }
 
 /// Whether the viewer can show this picture, judged by its header.
 pub(crate) fn fits(path: &std::path::Path) -> bool {
     path.metadata().is_ok_and(|info| info.len() <= MAX_FILE)
-        && image::image_dimensions(path).is_ok_and(|(width, height)| {
-            width.max(height) <= MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= MAX_DECODED
-        })
+        && image::image_dimensions(path).is_ok_and(|(width, height)| within_limits(width, height))
+}
+
+fn within_limits(width: u32, height: u32) -> bool {
+    width.max(height) <= MAX_SIDE && u64::from(width) * u64::from(height) * 4 <= MAX_DECODED
 }
 
 /// RenderImage expects straight-alpha BGRA, including SVG output.
@@ -509,7 +585,7 @@ mod tests {
             DynamicImage::from(RgbaImage::from_pixel(8, 4, Rgba([240, 40, 100, 255])))
                 .save_with_format(&path, format)
                 .unwrap();
-            let (image, label) = open(&path).0.unwrap();
+            let Decoded { image, label, .. } = open(&path).0.unwrap();
             assert!(label.ends_with("8 × 4"));
             let bgra = image.as_bytes(0).unwrap();
             assert!(
@@ -541,7 +617,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let (image, label) = open(&path).0.unwrap();
+        let Decoded { image, label, .. } = open(&path).0.unwrap();
         assert_eq!(label, "SVG  ·  2 × 2");
         let pixels = image.as_bytes(0).unwrap();
         assert_eq!(&pixels[..3], &[0, 0, 255]);

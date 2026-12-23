@@ -280,8 +280,30 @@ Preview never uses the network. A picture on the web appears as a link with its 
 #### Inspect bytes and images
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
-- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
+- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview. The pencil opens the [picture editor](#edit-a-picture).
 - Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
+
+#### Edit a picture
+
+Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations, SVG, ICO, TIFF and document pages.
+
+| Tool | How to use it |
+|---|---|
+| Select | Click an object to select it, drag it to move it or drag a handle to resize it. **Delete** removes it. Double-click text to edit it. |
+| Brush, Rectangle, Ellipse | Drag on the picture. A new rectangle or ellipse stays selected. |
+| Text | Click where the text starts and type, with an input method if you use one. **Enter** starts a new line. **Esc** or a click on the picture finishes. |
+| Crop | Drag an area, adjust it with the handles and press **Enter**. |
+| Resize | Enter a width or height in pixels and press **Enter**. The link button keeps the proportions. |
+| Rotate | Turn the picture and everything on it left or right by 90 degrees. |
+
+The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Select**.
+
+**Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
+
+- Text uses the interface font and its fallbacks from **Fonts & layout**.
+- JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
+- A photo is saved the way it is shown. The color profile stays, except in BMP. Other metadata such as the camera, location and old orientation is removed.
+- Large photos need memory while you edit: about twice the size of the decoded picture after a crop, rotation or resize. Closing the tools releases it.
 
 #### Preview other formats
 

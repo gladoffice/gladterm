@@ -16,6 +16,7 @@ mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
+pub(crate) use preferences::{Spectrum, Track};
 mod project;
 mod scroll_shot;
 mod settings_window;

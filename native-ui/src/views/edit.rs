@@ -6,6 +6,7 @@ mod encoding;
 mod find_replace;
 mod language;
 mod navigate;
+mod picture;
 mod segment;
 mod shared;
 
@@ -15,6 +16,7 @@ use super::{
     button,
     data::{self, Source},
     hex::HexEditor,
+    image::ImageEditor,
     inspection::Inspection,
     strip,
 };
@@ -35,6 +37,7 @@ use std::{path::Path, rc::Rc, sync::Arc};
 enum Buffer {
     Code(Entity<Draft>),
     Hex(Entity<HexEditor>),
+    Image(Entity<ImageEditor>),
 }
 
 pub(super) struct Edit {
@@ -68,7 +71,11 @@ impl Edit {
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        matches!(&self.buffer, Buffer::Code(e) if e.read(cx).canceling_composition())
+        match &self.buffer {
+            Buffer::Code(e) => e.read(cx).canceling_composition(),
+            Buffer::Image(e) => e.read(cx).composing(cx),
+            Buffer::Hex(_) => false,
+        }
     }
 
     fn dirty(&self, cx: &App) -> bool {
@@ -82,6 +89,9 @@ impl Edit {
                     || e.read(cx).revision() != self.document.saved_revision.get()
             }
             Buffer::Hex(e) => e.read(cx).bytes() != self.document.original.borrow().bytes,
+            Buffer::Image(e) => {
+                self.composing(cx) || e.read(cx).revision() != self.document.saved_revision.get()
+            }
         }
     }
 
@@ -151,6 +161,11 @@ impl Edit {
         let pane =
             pane.overflow_hidden()
                 .capture_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
+                    if v.editing_picture() && v.current_saving() {
+                        // The file will not have what changes now.
+                        cx.stop_propagation();
+                        return;
+                    }
                     if e.keystroke.key == "escape" {
                         let Some(edit) = v.editor_mut() else { return };
                         if (edit.language_filter.is_some() || edit.encoding_open)
@@ -199,6 +214,12 @@ impl Edit {
                 self.encoding_picker(pane, ui, cx)
             }
             Buffer::Hex(e) => pane.child(e.clone()),
+            Buffer::Image(e) => pane
+                .relative()
+                .child(e.clone())
+                .when(self.document.saving.get(), |pane| {
+                    pane.child(div().absolute().inset_0().occlude())
+                }),
         };
         if let Some(message) = &self.error {
             return pane.child(
@@ -225,6 +246,7 @@ impl Page {
     /// The ways to view this file: a name, an icon and whether it is the preview.
     /// A switch appears only when there is a choice.
     fn modes(&self) -> Vec<(&'static str, Div, bool)> {
+        // A picture being edited has no inspection, so it has no choice either.
         let Some(preview) = self.inspection().and_then(Inspection::mode) else {
             return vec![];
         };
@@ -368,7 +390,7 @@ impl Views {
         self.keep_document(cx);
         let root = self.documents.root.clone();
         let Some(path) = self.file.clone() else {
-            return self.save_new(w, cx);
+            return self.save_as(w, cx);
         };
         let moving = Self::moving(&path, cx);
         let Some(edit) = self.editor_mut() else {
@@ -406,7 +428,18 @@ impl Views {
                     data::save(&root, &path, &original, &bytes).map(saved)
                 })
             }
+            Buffer::Image(e) => {
+                let editor = e.read(cx);
+                revision = editor.revision();
+                let snapshot = editor.snapshot();
+                cx.background_spawn(async move {
+                    let bytes = snapshot.encode(&original.bytes, None)?;
+                    let source = data::save(&root, &path, &original, &bytes)?;
+                    Ok::<_, String>((source, None))
+                })
+            }
         };
+        let picture = edit.is_picture();
         let document = Rc::downgrade(&edit.document);
         edit.document.saving.set(true);
         edit.document.emit(shared::Update::Saving, cx);
@@ -424,7 +457,13 @@ impl Views {
                         let details = source.details();
                         document.original.replace(Arc::new(source));
                         document.saved_revision.set(revision);
-                        document.emit(shared::Update::Saved(inspection), cx);
+                        // The objects of a saved picture are pixels now.
+                        let update = if picture {
+                            shared::Update::Reload(super::View::Code)
+                        } else {
+                            shared::Update::Saved(inspection)
+                        };
+                        document.emit(update, cx);
                         Views::update_saved_entry(&saved_path, old_inode, inode, details, cx);
                     }
                     Err(error) => document.emit(shared::Update::Failed(error), cx),
@@ -435,30 +474,42 @@ impl Views {
         cx.notify();
     }
 
-    /// Ask where to save a document that has no file yet.
-    fn save_new(&mut self, w: &Window, cx: &mut Context<Self>) {
-        if self
-            .editor_mut()
-            .is_none_or(|edit| edit.composing(cx) || !edit.dirty(cx))
-        {
+    /// Ask where to save a new document or a copy of an edited picture.
+    pub(super) fn save_as(&mut self, w: &Window, cx: &mut Context<Self>) {
+        let file = self.file.clone();
+        let Some(edit) = self.editor_mut() else {
             return;
+        };
+        if edit.composing(cx) || !(edit.is_picture() || edit.dirty(cx)) {
+            return;
+        }
+        let (mut root, mut value, mut select) = (self.root.clone(), String::new(), 0);
+        if let Some(file) = &file
+            && let (Some(folder), Some(stem)) = (file.parent(), file.file_stem())
+        {
+            root = folder.to_owned();
+            value = format!("{}-edited", stem.to_string_lossy());
+            select = value.len();
+            if let Some(extension) = file.extension() {
+                value = format!("{value}.{}", extension.to_string_lossy());
+            }
         }
         let focus = self.editor_focus.clone();
         let views = cx.weak_entity();
         Dialog::open(
             tr("Save as"),
-            super::display_path(&self.root),
+            super::display_path(&root),
             Prompt::Input {
                 action: tr("Save"),
                 label: tr("File path"),
-                value: String::new(),
-                select: 0,
+                value,
+                select,
             },
             w,
             cx,
             move |input, dialog, _, cx| {
                 views.update(cx, |v, cx| {
-                    v.create_file(&focus, &input.unwrap(), dialog, cx)
+                    v.create_file(&focus, &root, &input.unwrap(), dialog, cx)
                         .map_err(anyhow::Error::msg)
                 })?
             },
@@ -468,6 +519,7 @@ impl Views {
     fn create_file(
         &mut self,
         focus: &FocusHandle,
+        root: &Path,
         input: &str,
         dialog: gpui::WeakEntity<Dialog>,
         cx: &mut Context<Self>,
@@ -475,33 +527,49 @@ impl Views {
         if input.is_empty() {
             return Err(tr("Enter a file path.").into());
         }
-        let path = super::navigation::resolve(&self.root, Path::new(input))?;
+        let path = super::navigation::resolve(root, Path::new(input))?;
         let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(tr("Enter a file path.").into());
         };
         let (folder, name) = (folder.to_owned(), name.to_owned());
         let Some(Edit {
-            buffer: Buffer::Code(code),
-            document,
-            ..
+            buffer, document, ..
         }) = self.edit_for_focus(focus)
         else {
             return Ok(Outcome::Done);
         };
+        let original = document.original.borrow().clone();
+        let mut revision = 0;
+        type Write = Box<dyn FnOnce(&Path, &Path) -> Result<Source, String> + Send>;
+        let write: Write = match buffer {
+            Buffer::Code(code) => {
+                let draft = code.read(cx);
+                let text = draft.file().clone();
+                revision = draft.revision();
+                let encoding = document.encoding.get();
+                Box::new(move |folder: &Path, path: &Path| {
+                    data::save_text(folder, path, &original, text, encoding)
+                })
+            }
+            Buffer::Image(editor) => {
+                let snapshot = editor.read(cx).snapshot();
+                Box::new(move |folder: &Path, path: &Path| {
+                    let bytes = snapshot.encode(&original.bytes, Some(path))?;
+                    data::save(folder, path, &Source::blank(), &bytes)
+                })
+            }
+            Buffer::Hex(_) => return Ok(Outcome::Done),
+        };
         if document.saving.replace(true) {
             return Ok(Outcome::Done);
         }
-        let draft = code.read(cx);
-        let (text, revision) = (draft.file().clone(), draft.revision());
-        let original = document.original.borrow().clone();
-        let encoding = document.encoding.get();
         document.emit(shared::Update::Saving, cx);
         let job = cx.background_spawn(async move {
             let folder = folder
                 .canonicalize()
                 .map_err(|e| msg("Cannot save {}. {}", &[&path.display(), &e]))?;
             let path = folder.join(name);
-            let source = data::save_text(&folder, &path, &original, text, encoding)?;
+            let source = write(&folder, &path)?;
             Ok::<_, String>((folder, path, source))
         });
         let focus = focus.clone();
@@ -509,7 +577,15 @@ impl Views {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source)| {
-                    v.name_document(&focus, root, path, source, revision, cx);
+                    let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
+                    if let Some(document) = picture.map(|edit| edit.document.clone()) {
+                        // The copy has the edits now, so its original drops them.
+                        document.saving.set(false);
+                        document.emit(shared::Update::Reload(super::View::Code), cx);
+                        v.open_location(root, path, None, 0, cx);
+                    } else {
+                        v.name_document(&focus, root, path, source, revision, cx);
+                    }
                 });
                 if result.is_err()
                     && let Some(edit) = v.edit_for_focus(&focus)

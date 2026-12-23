@@ -185,6 +185,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/view_pictures.py
           native-ui/tests/run.sh native-ui/tests/git_source.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
+          native-ui/tests/run.sh native-ui/tests/image_edit.py
           native-ui/tests/run.sh native-ui/tests/file_previews.py
           native-ui/tests/run.sh native-ui/tests/scrollbars.py
           native-ui/tests/run.sh native-ui/tests/code_syntax.py

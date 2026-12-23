@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Скрыть GladTerm",
   "Quit GladTerm": "Завершить GladTerm",
   "Not available on macOS.": "Недоступно в macOS.",
+  "Not available on Windows.": "Недоступно в Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows не допускает это имя. Выберите другое.",
+  "Cannot move {} to the Recycle Bin. {}": "Не удалось переместить {} в корзину. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "На этом диске нет корзины. Удалите объект в Проводнике.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не может открыть своё окно. macOS сообщила об ошибке графики."
 }

@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "إخفاء GladTerm",
   "Quit GladTerm": "إنهاء GladTerm",
   "Not available on macOS.": "غير متاح على macOS.",
+  "Not available on Windows.": "غير متاح على Windows.",
+  "Windows does not allow this name. Choose a different one.": "لا يسمح Windows بهذا الاسم. اختر اسمًا آخر.",
+  "Cannot move {} to the Recycle Bin. {}": "تعذّر نقل {} إلى سلة المحذوفات. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "لا توجد سلة محذوفات على محرك الأقراص هذا. احذف العنصر من مستكشف الملفات.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "يتعذر على GladTerm فتح نافذته. أبلغ macOS عن خطأ في الرسومات."
 }

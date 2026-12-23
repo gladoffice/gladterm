@@ -33,7 +33,7 @@ fn exclusions_refresh_and_deletion() {
     fs::write(root.join("public.txt"), "public text").unwrap();
     fs::write(hidden.join("personal.txt"), "personal text").unwrap();
     let alias = Path::new(&home).join("alias");
-    std::os::unix::fs::symlink(&root, &alias).unwrap();
+    crate::platform::files::symlink(&root, &alias).unwrap();
 
     let cancel = AtomicBool::new(false);
     let run = |op| apply(op, &cancel).unwrap();
@@ -51,10 +51,7 @@ fn exclusions_refresh_and_deletion() {
             .all(|e| e.root == root && e.stats.entries == 1)
     );
     assert!(files::private_dir(&dir));
-    assert_eq!(
-        dir.join("policy.json").metadata().unwrap().mode() & 0o077,
-        0
-    );
+    assert_eq!(dir.join("policy.json").info().unwrap().mode() & 0o077, 0);
     let mut names = vec![];
     super::super::visit(&root, &cancel, |path, _| {
         names.push(path.to_owned());
@@ -86,6 +83,7 @@ fn exclusions_refresh_and_deletion() {
     assert!(!read(&dir).unwrap().automatic);
 
     // Without read access the outer folder cannot be rebuilt, but the inner one can.
+    #[cfg(unix)]
     if !rustix::process::geteuid().is_root() {
         use std::os::unix::fs::PermissionsExt;
         let inner = root.join("inner");
@@ -103,7 +101,7 @@ fn exclusions_refresh_and_deletion() {
         run(Action::Delete(inner, false));
     }
 
-    let guard = files::open_no_follow(&dir).unwrap();
+    let guard = files::lock_file(&dir).unwrap();
     guard.lock().unwrap();
     thread::scope(|scope| {
         scope.spawn(|| {

@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Nascondi GladTerm",
   "Quit GladTerm": "Esci da GladTerm",
   "Not available on macOS.": "Non disponibile su macOS.",
+  "Not available on Windows.": "Non disponibile su Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows non consente questo nome. Scegline un altro.",
+  "Cannot move {} to the Recycle Bin. {}": "Impossibile spostare {} nel Cestino. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Questa unità non ha un Cestino. Elimina l'elemento in Esplora file.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm non può aprire la sua finestra. macOS ha segnalato un errore grafico."
 }

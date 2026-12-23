@@ -83,6 +83,10 @@ impl Platform for Desktop {
     forward! { 0;
         power_mode() -> PowerMode;
         on_power_mode_change(callback: Box<dyn FnMut()>);
+    }
+
+    #[cfg(target_os = "linux")]
+    forward! { 0;
         read_from_primary() -> Option<ClipboardItem>;
         write_to_primary(item: ClipboardItem);
     }

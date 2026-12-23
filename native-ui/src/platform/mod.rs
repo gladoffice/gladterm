@@ -5,6 +5,7 @@
 pub mod archive;
 pub mod conversation;
 #[cfg_attr(target_os = "macos", path = "disks/macos.rs")]
+#[cfg_attr(windows, path = "disks/windows.rs")]
 pub mod disks;
 pub mod files;
 pub mod fonts;
@@ -17,10 +18,11 @@ pub mod menu;
 #[cfg(target_os = "macos")]
 mod oldest;
 #[cfg_attr(target_os = "macos", path = "portal/macos.rs")]
+#[cfg_attr(windows, path = "portal/windows.rs")]
 pub mod portal;
 pub mod preview;
 pub mod process;
-#[cfg_attr(target_os = "macos", path = "screencast/macos.rs")]
+#[cfg_attr(not(target_os = "linux"), path = "screencast/missing.rs")]
 pub mod screencast;
 pub mod shortcuts;
 pub mod ssh;
@@ -35,6 +37,10 @@ pub fn unsupported(command: gladterm_control::Action) -> Option<&'static str> {
     match command {
         // There is no source of pictures yet and no primary selection.
         ScreenshotScroll | Primary if cfg!(target_os = "macos") => Some("Not available on macOS."),
+        // Windows has no tool that returns a selected area or a color.
+        ScreenshotArea | ScreenshotScroll | PickColor | Primary if cfg!(windows) => {
+            Some("Not available on Windows.")
+        }
         _ => None,
     }
 }

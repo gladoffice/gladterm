@@ -15,5 +15,5 @@ fn main() {
             ("gladterm-ui", "GladTerm"),
         ]);
     }
-    resources::embed("..".as_ref(), &programs);
+    resources::embed("..".as_ref(), &programs, true);
 }

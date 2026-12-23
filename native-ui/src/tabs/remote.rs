@@ -80,9 +80,10 @@ fn persist(list: Vec<Host>) -> io::Result<Vec<Host>> {
 fn launcher() -> io::Result<std::process::Command> {
     let bin = std::env::var_os("GLADTERM_LAUNCHERS")
         .ok_or_else(|| io::Error::other("Open a local GladTerm window."))?;
-    Ok(std::process::Command::new(
-        PathBuf::from(bin).join("gladterm"),
-    ))
+    let program = PathBuf::from(bin).join(gladterm_control::program_name("gladterm"));
+    let mut cmd = std::process::Command::new(program);
+    gladterm_control::without_console(&mut cmd);
+    Ok(cmd)
 }
 
 enum Mode {

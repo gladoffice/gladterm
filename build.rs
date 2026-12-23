@@ -52,6 +52,7 @@ fn main() {
             ("gladterm-codex", "GladTerm Codex adapter"),
             ("gladterm-claude", "GladTerm Claude Code adapter"),
         ],
+        true,
     );
     if env::var_os("CARGO_FEATURE_GHOSTTY").is_none() {
         return;

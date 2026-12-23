@@ -108,9 +108,7 @@ pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), St
     };
     if !root.is_absolute()
         || !dir.is_absolute()
-        || !folder
-            .canonicalize()
-            .is_ok_and(|path| path.starts_with(&root))
+        || !crate::platform::files::canonicalize(folder).is_ok_and(|path| path.starts_with(&root))
     {
         return Err(unsupported());
     }

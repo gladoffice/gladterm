@@ -734,8 +734,9 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{Frame, log::Tail};
+    use crate::platform::files::symlink;
     use crate::wire::Run;
-    use std::{fs, io::Write, os::unix::fs::symlink};
+    use std::{fs, io::Write};
 
     #[test]
     fn review_requires_the_whole_unwrapped_prompt_and_its_cursor() {

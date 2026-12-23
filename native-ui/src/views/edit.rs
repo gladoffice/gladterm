@@ -624,8 +624,7 @@ impl Views {
         document.emit(shared::Update::Saving, cx);
         let document = document.clone();
         let job = cx.background_spawn(async move {
-            let folder = folder
-                .canonicalize()
+            let folder = crate::platform::files::canonicalize(&folder)
                 .map_err(|e| msg("Cannot save {}. {}", &[&path.display(), &e]))?;
             let path = folder.join(name);
             let source = write(&folder, &path)?;

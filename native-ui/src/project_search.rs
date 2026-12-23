@@ -577,7 +577,7 @@ fn search_folder(
                 reader.search_reader(matcher, Reader { input, stopped }, sink)
             } else {
                 if let Some(excluded) = excluded
-                    && entry.metadata().is_ok_and(|meta| excluded.contains(&meta))
+                    && files::link_info(entry.path()).is_ok_and(|meta| excluded.contains(&meta))
                 {
                     return WalkState::Continue;
                 }
@@ -616,7 +616,8 @@ fn search_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use crate::platform::files::symlink;
+    use std::fs;
 
     #[test]
     fn search_across_folders_shows_paths_once_and_respects_excluded_directories() {

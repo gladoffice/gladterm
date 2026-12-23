@@ -15,7 +15,6 @@ use std::{
     fmt::Write as _,
     fs::File,
     io::{self, BufWriter, Cursor, Read, Seek, Write as _},
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -199,9 +198,9 @@ struct Finished<'a> {
 }
 
 impl Cache {
-    /// macOS has no shared folder, so thumbnails stay in memory there.
+    /// macOS and Windows have no shared folder, so thumbnails stay in memory there.
     fn shared() -> Option<Self> {
-        if cfg!(target_os = "macos") {
+        if !cfg!(target_os = "linux") {
             return None;
         }
         let root = env::var_os("XDG_CACHE_HOME")
@@ -234,7 +233,7 @@ fn uri(path: &Path) -> Option<String> {
         return None;
     }
     let mut uri = String::from("file://");
-    for &byte in path.as_os_str().as_bytes() {
+    for &byte in path.as_os_str().as_encoded_bytes() {
         if byte.is_ascii_alphanumeric() || b"/-_.!~*'()&=:@+$,".contains(&byte) {
             uri.push(char::from(byte));
         } else {
@@ -318,13 +317,9 @@ impl Finished<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::files::{Inspect, MetadataExt, symlink};
     use ::image::{ImageEncoder, Rgb, RgbImage, Rgba, codecs::jpeg::JpegEncoder};
-    use std::{
-        fs,
-        os::unix::fs::{MetadataExt, symlink},
-        process::Command,
-        time::Duration,
-    };
+    use std::{fs, process::Command, time::Duration};
 
     struct Folder {
         dir: tempfile::TempDir,
@@ -399,8 +394,8 @@ mod tests {
         color(&image, 50, 180, [0, 0, 250]);
 
         let stored = folder.stored("large", &path);
-        assert_eq!(stored.metadata().unwrap().mode() & 0o777, 0o600);
-        let parent = stored.parent().unwrap().metadata().unwrap();
+        assert_eq!(stored.info().unwrap().mode() & 0o777, 0o600);
+        let parent = stored.parent().unwrap().info().unwrap();
         assert_eq!(parent.mode() & 0o777, 0o700);
         let size = ::image::image_dimensions(&stored).unwrap();
         assert_eq!(size, (128, 256));
@@ -438,7 +433,7 @@ mod tests {
         // Written with only the required texts and another kind of pixels.
         let stored = folder.stored("large", &path);
         fs::create_dir_all(stored.parent().unwrap()).unwrap();
-        let time = path.metadata().unwrap().mtime();
+        let time = path.info().unwrap().mtime();
         let mut encoder = png::Encoder::new(File::create(&stored).unwrap(), 256, 128);
         encoder.set_color(png::ColorType::Rgb);
         for (keyword, text) in [

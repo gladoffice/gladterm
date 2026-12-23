@@ -386,7 +386,7 @@ impl Tabs {
             && let Some(bin) = &self.launchers
             && std::env::var_os("GLADTERM_WINDOW_STARTUP").is_some()
         {
-            Self::startup(bin.join("gladterm"), cx);
+            Self::startup(bin.join(gladterm_control::program_name("gladterm")), cx);
         }
     }
 

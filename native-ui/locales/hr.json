@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Sakrij GladTerm",
   "Quit GladTerm": "Zatvori GladTerm",
   "Not available on macOS.": "Nije dostupno na macOS-u.",
+  "Not available on Windows.": "Nije dostupno na Windowsima.",
+  "Windows does not allow this name. Choose a different one.": "Windows ne dopušta ovaj naziv. Odaberite drugi.",
+  "Cannot move {} to the Recycle Bin. {}": "{} nije moguće premjestiti u koš za smeće. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Ovaj pogon nema koš za smeće. Izbrišite stavku u Exploreru.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne može otvoriti svoj prozor. macOS je prijavio grafičku pogrešku."
 }

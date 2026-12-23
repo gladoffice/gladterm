@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Sembunyikan GladTerm",
   "Quit GladTerm": "Keluar dari GladTerm",
   "Not available on macOS.": "Tidak tersedia pada macOS.",
+  "Not available on Windows.": "Tidak tersedia pada Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows tidak membenarkan nama ini. Pilih yang lain.",
+  "Cannot move {} to the Recycle Bin. {}": "Tidak dapat mengalihkan {} ke Tong Kitar Semula. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Pemacu ini tiada Tong Kitar Semula. Padamkan item dalam Explorer.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka tetingkapnya. macOS melaporkan ralat grafik."
 }

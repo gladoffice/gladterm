@@ -204,6 +204,10 @@ def test_update(package):
 
 
 def test_folder_menu(package):
+    # Do not ask when the test closes a window.
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    settings.write_text('{"close_window":"keep","check_updates":false}')
     package.install("/MERGETASKS=folder,!path")
     assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
     folder = Path(tempfile.mkdtemp()) / "A folder 文件夹"
@@ -219,8 +223,9 @@ def test_folder_menu(package):
             assert opened[:2] == ["open", "--cd"] and len(opened) == 3, opened
             assert Path(opened[2]).samefile(target)
         else:
-            session = json.loads(cli("list", "--json"))["sessions"][-1]
-            assert Path(session["directory"]).samefile(target), session
+            listed = json.loads(cli("list", "--json"))["sessions"]
+            assert any(Path(s["directory"]).samefile(target) for s in listed), listed
+    close_desktop()
     end()
     package.install("/MERGETASKS=!folder,path")
     for kind in KINDS:
@@ -328,6 +333,77 @@ def picture(folder, name):
     )
 
 
+def desktops():
+    """Windows of the desktop, by the program that owns them."""
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    found = []
+    for window in windows():
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        process = kernel32.OpenProcess(0x1000, False, pid)
+        if not process:
+            continue
+        name = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        kernel32.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size))
+        kernel32.CloseHandle(process)
+        # An update renames the file of a program that runs.
+        if Path(name.value).name.startswith("gladterm-ui.exe"):
+            found.append(window)
+    return found
+
+
+def close_desktop():
+    for window in desktops():
+        user32.PostMessageW(window, 0x10, 0, 0)  # WM_CLOSE
+    wait("the windows to close", lambda: not desktops())
+    programs = list(APP.glob("gladterm-ui.exe*"))
+    wait("the desktop to end", lambda: not any(map(in_use, programs)))
+
+
+def test_desktop(package, pictures):
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    settings.write_text('{"close_window":"keep","check_updates":false}')
+    package.install()
+    os.startfile(SHORTCUT)
+    wait("a window from the Start menu", desktops, 60)
+    wait("a session", lambda: services() and cli("list"))
+    time.sleep(8)
+    picture(pictures, "desktop")
+    session = cli("list").split()[0]
+
+    # Both the window and the session survive an update.
+    window = desktops()
+    package.install()
+    assert desktops() == window
+    assert services() == [APP / "gladtermd.exe.old-1"]
+    assert cli("list").split()[0] == session
+    picture(pictures, "desktop-updated")
+    assert package.uninstall() != 0
+    assert desktops() == window
+
+    # The new window works with the service of the old version.
+    close_desktop()
+    assert cli("list").split()[0] == session
+    os.startfile(SHORTCUT)
+    wait("a new window", desktops, 60)
+    time.sleep(8)
+    picture(pictures, "desktop-reopened")
+    close_desktop()
+    end()
+    assert package.uninstall("/DELETEDATA") == 0
+    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
+
+
 def test_window(package, pictures):
     package.install()
     start()
@@ -367,12 +443,14 @@ if __name__ == "__main__":
         parser.error("GladTerm is installed here. Use a disposable computer.")
     args.pictures.mkdir(parents=True, exist_ok=True)
     package = Package(args.folder.resolve())
-    PLACEHOLDER = package.name.endswith("-placeholder")
+    PLACEHOLDER = "-placeholder" in package.name
+    DESKTOP = not PLACEHOLDER and "-without-desktop" not in package.name
     set_path(r"%USERPROFILE%\tools")
     test_files(package)
     for test in (test_install, test_update, test_folder_menu, test_uninstall):
         print(test.__name__, flush=True)
         test(package)
-    print("test_window", flush=True)
-    test_window(package, args.pictures)
+    for test in (test_desktop, test_window) if DESKTOP else (test_window,):
+        print(test.__name__, flush=True)
+        test(package, args.pictures)
     print(f"Checked {package.name}")

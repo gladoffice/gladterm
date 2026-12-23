@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Skjul GladTerm",
   "Quit GladTerm": "Avslutt GladTerm",
   "Not available on macOS.": "Ikke tilgjengelig på macOS.",
+  "Not available on Windows.": "Ikke tilgjengelig på Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows tillater ikke dette navnet. Velg et annet.",
+  "Cannot move {} to the Recycle Bin. {}": "Kan ikke flytte {} til papirkurven. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Denne stasjonen har ingen papirkurv. Slett elementet i Filutforsker.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil."
 }

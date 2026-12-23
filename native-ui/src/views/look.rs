@@ -51,6 +51,11 @@ macro_rules! columns {
         impl Column {
             pub(super) const GROUPS: &[(&str, &[Self])] = &[$(($group, &[$(Self::$name,)+]),)+];
 
+            /// Windows has no owner, group or mode that Files could show.
+            pub(super) fn exists(self) -> bool {
+                cfg!(unix) || !matches!(self, Self::Permissions | Self::Owner | Self::UserGroup)
+            }
+
             pub(super) fn title(self) -> &'static str {
                 match self { $($(Self::$name => $title,)+)+ }
             }

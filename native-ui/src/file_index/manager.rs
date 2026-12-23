@@ -2,12 +2,15 @@
 //! eligible for automatic refresh. An explicit build is the only way to opt in
 //! a new location or start collecting content fingerprints.
 use super::{Stats, cancelled_or_continue, content, files};
-use crate::platform::disks;
+use crate::platform::{
+    disks,
+    files::{Inspect, MetadataExt},
+    process,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, TryLockError},
     io,
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
     sync::{
         Mutex,
@@ -62,7 +65,7 @@ fn read(dir: &Path) -> io::Result<Policy> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Policy::default()),
         result => result?,
     };
-    let meta = file.metadata()?;
+    let meta = file.info()?;
     if !meta.is_file() || meta.mode() & 0o077 != 0 {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -114,7 +117,7 @@ fn normalize(path: &Path) -> io::Result<PathBuf> {
     // A future exclusion may be beneath an existing symlink. Resolve that
     // parent now, before the folder exists and can be indexed.
     for ancestor in path.ancestors() {
-        match ancestor.canonicalize() {
+        match files::canonicalize(ancestor) {
             Ok(parent) => {
                 let rest = path.strip_prefix(ancestor).unwrap();
                 if rest.components().any(|c| c == Component::ParentDir) {
@@ -209,7 +212,7 @@ pub(crate) fn apply(action: Action, cancelled: &AtomicBool) -> io::Result<Catalo
     if !files::private_dir(&dir) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let guard = files::open_no_follow(&dir)?;
+    let guard = files::lock_file(&dir)?;
     loop {
         cancelled_or_continue(cancelled)?;
         INTERRUPT.store(true, Relaxed);
@@ -244,7 +247,7 @@ pub(crate) fn apply(action: Action, cancelled: &AtomicBool) -> io::Result<Catalo
 }
 
 fn refresh(dir: &Path) -> io::Result<()> {
-    let guard = files::open_no_follow(dir)?;
+    let guard = files::lock_file(dir)?;
     guard.try_lock()?;
     INTERRUPT.store(false, Relaxed);
     let rules = read(dir)?;
@@ -269,12 +272,9 @@ fn refresh(dir: &Path) -> io::Result<()> {
 fn maintain(dir: &Path) -> io::Result<()> {
     // A second process can take over when the first closes. Waiting for the
     // lock consumes no CPU, and process exit releases it automatically.
-    let leader = File::options()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(dir.join("worker.lock"))?;
+    let mut options = File::options();
+    gladterm_control::file::private(options.create(true).append(true));
+    let leader = gladterm_control::file::no_follow(&mut options).open(dir.join("worker.lock"))?;
     leader.lock()?;
     let mut delay = Duration::from_secs(30);
     while read(dir)?.automatic {
@@ -290,7 +290,7 @@ pub(crate) fn start() {
     let _ = thread::Builder::new()
         .name("index-refresh".into())
         .spawn(|| {
-            let _ = rustix::process::nice(10);
+            process::lower_priority();
             let Ok(dir) = directory() else { return };
             {
                 let mut slot = WORKER.lock().unwrap();

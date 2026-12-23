@@ -1,6 +1,6 @@
 # GladTerm on Windows
 
-No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. The desktop does not run on Windows yet. The packages therefore have `without-desktop` in the filename and contain a stand-in for the desktop beside the real service and commands. Files with `placeholder` contain only stand-ins and test the installer.
+No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Builds of a branch have `test` and the commit in the filename. They are for testing and never appear in a release.
 
 GladTerm needs Windows 10 version 1809 or later, or Windows 11, on x64 or ARM64. Automated tests of the service and the packages run on GitHub's Windows Server for x64 and Windows 11 for ARM64. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents. Windows 10 has not been tested.
 
@@ -75,6 +75,33 @@ The uninstaller `unins000.exe` accepts `/VERYSILENT /SUPPRESSMSGBOXES`. Without 
 
 An update keeps the earlier folder and options.
 
+The desktop is a project of its own. Build it and put it next to the other programs. Then start `gladterm.exe` or `gladterm-ui.exe`.
+
+```powershell
+cargo build --release --locked --manifest-path native-ui/Cargo.toml
+copy native-ui\target\release\gladterm-ui.exe target\release\
+```
+
+## Desktop
+
+Windows moves, resizes and arranges the window. Point at the maximize button on Windows 11 to choose a layout. Shortcuts are the same as on Linux. AltGr types characters, and Ctrl+Alt with other keys stays a shortcut.
+
+The Editor and Files keep these rules of Windows:
+
+- Files deletes to the Recycle Bin. On a drive without one, such as most USB sticks and network folders, it refuses and changes nothing.
+- Names that Windows reserves or changes, such as `CON` or a name with a dot at the end, are refused. Existing files with such names or with very long paths work.
+- Saving keeps permissions, attributes and other streams of a file. If another program holds the file open, saving fails and the draft stays.
+- Network folders, and files that a cloud drive has not downloaded, get no thumbnails or details by themselves.
+- Files hides mode, owner and group, which Windows does not have.
+
+These commands are missing. Menus and the command palette leave them out:
+
+- Screenshots of an area and Scroll select. Press Win+Shift+S and paste the picture. `gladterm screenshot pane` and `window` work.
+- The color picker of the desktop and the primary selection.
+- `--env` for a new pane. Set the variable in the shell.
+
+GladTerm uses the OpenSSH client of Windows for remote hosts. It cannot forward to a private socket, so the tunnel uses a random address and port that only this computer reaches. Programs of other users who are signed in to the same computer could connect to it while the window is open. Do not use remote hosts on a computer that you share at the same time.
+
 ## Shells
 
 A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
@@ -97,6 +124,8 @@ A terminal collects all programs that run in it. When you close it, GladTerm end
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
 | The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
 
+The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
+
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.
 
 The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot open, because its terminals have more rights.
@@ -108,7 +137,6 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 ## Limitations
 
 - Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
-- `gladterm open` and the commands for windows need the desktop.
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - The Ghostty engine is not built for Windows.
 
@@ -120,6 +148,13 @@ Install Rust and the Visual Studio Build Tools with the C++ workload. Then build
 cargo build --release --locked
 cargo test --release --locked
 python tests/windows/test_service.py
+```
+
+To run the desktop from a checkout, build it and put it next to the other programs. Then start `gladterm.exe`.
+
+```powershell
+cargo build --release --locked --manifest-path native-ui/Cargo.toml
+copy native-ui\target\release\gladterm-ui.exe target\release\
 ```
 
 The test copies the programs to a temporary folder and keeps all its data there. To try a build beside an installation, set absolute folders of your own for `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`.
@@ -135,15 +170,17 @@ python scripts\package_windows.py --placeholder all x86_64
 
 The packages appear in `target\dist`. `tests\windows_package.py` installs, updates and removes them. It changes your account and PATH, so run it only on a disposable computer.
 
-- [resources.rs](../packaging/windows/resources.rs) gives each program its icon, version and manifest during a normal `cargo build`. The manifest selects UTF-8, per-monitor scaling and long paths. Do not enable the `windows-manifest` feature of GPUI, because a program can have only one manifest.
+- [resources.rs](../packaging/windows/resources.rs) gives each program its icon, version and manifest during a normal `cargo build`. The manifest selects UTF-8, per-monitor scaling and long paths. GPUI links its own manifest into the desktop, without UTF-8 and long paths. The package script replaces it.
 - [gladterm.ico](../packaging/windows/gladterm.ico) comes from `assets/gladterm.svg` with the dark center of the macOS icon, in nine sizes from 16 to 256 pixels. `wizard.png` is the same picture for the installer window.
 - [gladterm-start](../packaging/windows/programs/src/start.rs) opens GladTerm without a console window and shows errors in a dialog. Start menu, folder menu and installer use it.
-- [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop must set the same ID for notifications and taskbar pins.
+- [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
 - The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
 
-### Package the real programs
+### How a package is made
 
-In [windows-package.yml](../.github/workflows/windows-package.yml), change `BRANCH` as its comment says. A manual run packages them unless you name stand-ins. Add any further file, such as a PowerShell integration, to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
+A push to a branch builds x64 only. A manual run of the [workflow](../.github/workflows/windows-package.yml) also builds and tests ARM64. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`.
+
+`--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 
 The installer relies on this behavior.
 

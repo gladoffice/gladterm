@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Paslēpt GladTerm",
   "Quit GladTerm": "Iziet no GladTerm",
   "Not available on macOS.": "Nav pieejams operētājsistēmā macOS.",
+  "Not available on Windows.": "Nav pieejams operētājsistēmā Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows neatļauj šo nosaukumu. Izvēlieties citu.",
+  "Cannot move {} to the Recycle Bin. {}": "Nevar pārvietot {} uz atkritni. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Šim diskam nav atkritnes. Izdzēsiet vienumu programmā Explorer.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu."
 }

@@ -60,9 +60,9 @@ fn protected(path: &Path, dirty: &HashSet<PathBuf>) -> bool {
         return false;
     }
     dirty.contains(path)
-        || path.canonicalize().is_ok_and(|candidate| {
+        || files::canonicalize(path).is_ok_and(|candidate| {
             dirty.iter().any(|other| {
-                other == &candidate || other.canonicalize().is_ok_and(|p| p == candidate)
+                other == &candidate || files::canonicalize(other).is_ok_and(|p| p == candidate)
             })
         })
 }
@@ -249,8 +249,9 @@ impl Replacement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::files::symlink;
     use crate::project_search::{Options, pattern, search};
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
 
     fn plan(root: &Path, dirty: HashSet<PathBuf>, regex: bool, value: &str) -> Batch {
         let options = Options {

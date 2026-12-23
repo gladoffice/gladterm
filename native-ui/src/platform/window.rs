@@ -6,12 +6,15 @@ use gpui::{
 /// macOS draws its own window buttons on the left of our title bar, and its
 /// own border with the resize edges.
 pub const NATIVE_BUTTONS: bool = cfg!(target_os = "macos");
+/// We draw the buttons of Windows, but the system shows its layouts at the one
+/// that maximizes. Its frame has the shadow and the edges to resize.
+const SYSTEM_FRAME: bool = cfg!(windows);
 /// The width that they need.
 pub const NATIVE_BUTTONS_WIDTH: Pixels = gpui::px(80.);
 
 /// Let the application draw the title bar.
 pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
-    if !NATIVE_BUTTONS {
+    if !NATIVE_BUTTONS && !SYSTEM_FRAME {
         return WindowOptions {
             window_decorations: Some(WindowDecorations::Client),
             ..options
@@ -26,8 +29,141 @@ pub fn with_own_title_bar(options: WindowOptions) -> WindowOptions {
             )),
             ..Default::default()
         }),
-        app_owns_titlebar_drag: true,
+        app_owns_titlebar_drag: NATIVE_BUTTONS,
         ..options
+    }
+}
+
+/// Maximize the window or restore it.
+pub fn zoom(w: &Window) {
+    #[cfg(windows)]
+    if w.is_maximized() {
+        return windows::restore(w);
+    }
+    w.zoom_window();
+}
+
+/// Let the system show its layouts while the pointer is over this button.
+pub fn layout_button<E: gpui::InteractiveElement>(button: E) -> E {
+    if SYSTEM_FRAME {
+        button.window_control_area(gpui::WindowControlArea::Max)
+    } else {
+        button
+    }
+}
+
+#[cfg(windows)]
+pub mod windows {
+    use gpui::Window;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::{HWND, LPARAM, RECT, WPARAM},
+        Graphics::Gdi::*,
+        Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
+        UI::{Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
+    };
+
+    /// A program with windows has no other place for an error at its start.
+    pub fn report(result: anyhow::Result<()>) -> anyhow::Result<()> {
+        if let Err(error) = &result {
+            let text = windows::core::HSTRING::from(format!("{error:#}"));
+            // SAFETY: both texts live until the user closes the message.
+            unsafe {
+                MessageBoxW(
+                    None,
+                    &text,
+                    windows::core::w!("GladTerm"),
+                    MB_OK | MB_ICONERROR,
+                )
+            };
+        }
+        result
+    }
+
+    fn handle(w: &Window) -> Option<HWND> {
+        match HasWindowHandle::window_handle(w).ok()?.as_raw() {
+            RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as *mut _)),
+            _ => None,
+        }
+    }
+
+    /// Start the move that the system runs itself, with its snapping. Post the
+    /// message, because the move has its own loop and GPUI still handles the
+    /// button here.
+    pub(super) fn drag(w: &Window) {
+        let Some(window) = handle(w) else { return };
+        // SAFETY: the calls only take the handle of a live window.
+        unsafe {
+            let _ = ReleaseCapture();
+            let caption = WPARAM((SC_MOVE | HTCAPTION) as usize);
+            let _ = PostMessageW(Some(window), WM_SYSCOMMAND, caption, LPARAM(0));
+        }
+    }
+
+    pub(super) fn restore(w: &Window) {
+        if let Some(window) = handle(w) {
+            // SAFETY: the call only takes the handle of a live window.
+            let _ = unsafe { ShowWindowAsync(window, SW_RESTORE) };
+        }
+    }
+
+    /// The contents of the window as RGB, also below other windows.
+    pub fn picture(w: &Window) -> Option<image::RgbImage> {
+        const PW_CLIENTONLY: u32 = 1;
+        const PW_RENDERFULLCONTENT: u32 = 2;
+        let window = handle(w)?;
+        // SAFETY: every object is released below and the bits are read into a
+        // buffer of the size that the header describes.
+        unsafe {
+            let mut area = RECT::default();
+            GetClientRect(window, &mut area).ok()?;
+            let (width, height) = (area.right, area.bottom);
+            if width <= 0 || height <= 0 || IsIconic(window).as_bool() {
+                return None;
+            }
+            let screen = GetDC(Some(window));
+            let memory = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            let before = SelectObject(memory, bitmap.into());
+            let flags = PRINT_WINDOW_FLAGS(PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+            let drawn = PrintWindow(window, memory, flags).as_bool();
+            SelectObject(memory, before);
+            let mut header = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    // The first row is the top one.
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut pixels = vec![0u8; width as usize * height as usize * 4];
+            let rows = GetDIBits(
+                memory,
+                bitmap,
+                0,
+                height as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &mut header,
+                DIB_RGB_COLORS,
+            );
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(memory);
+            ReleaseDC(Some(window), screen);
+            if !drawn || rows != height {
+                return None;
+            }
+            let rgb = pixels
+                .as_chunks()
+                .0
+                .iter()
+                .flat_map(|[blue, green, red, _]| [*red, *green, *blue])
+                .collect();
+            image::RgbImage::from_raw(width as u32, height as u32, rgb)
+        }
     }
 }
 
@@ -51,7 +187,10 @@ impl TitleDrag {
         } else if NATIVE_BUTTONS {
             w.start_window_move();
         } else if event.click_count == 2 {
-            w.zoom_window();
+            zoom(w);
+        } else if SYSTEM_FRAME {
+            #[cfg(windows)]
+            windows::drag(w);
         } else if w.is_maximized() {
             *self = Self::Pressed(event.position);
             // Let Wayland keep the native pointer anchor when supported. Weston
@@ -89,7 +228,7 @@ impl TitleDrag {
             *self = Self::Idle;
         } else if (event.position - origin).magnitude() >= 4. {
             *self = Self::Restoring;
-            w.zoom_window();
+            zoom(w);
         }
     }
 }

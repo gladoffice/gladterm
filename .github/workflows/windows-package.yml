@@ -22,16 +22,13 @@ concurrency:
   group: windows-package-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
-env:
-  # Branches package these stand-ins. Empty the text for the real programs.
-  BRANCH: desktop
-
 jobs:
   package:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        # Branches build x64 only, since runners are scarce.
+        arch: ${{ fromJSON(github.event_name == 'push' && github.ref_type == 'branch' && '["x86_64"]' || '["x86_64", "aarch64"]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -41,15 +38,28 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Build the installer and the ZIP
+      - name: Install Rust
         shell: bash
-        env:
-          PLACEHOLDER: ${{ github.event_name == 'push' && github.ref_type == 'branch' && env.BRANCH || inputs.placeholder }}
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
             --target "${{ matrix.arch }}-pc-windows-msvc"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.ref_type == 'branch'
+        with:
+          key: ${{ matrix.arch }}
+          workspaces: |
+            .
+            native-ui
+          cache-on-failure: true
+      - name: Build the installer and the ZIP
+        shell: bash
+        env:
+          PLACEHOLDER: ${{ inputs.placeholder }}
+          RELEASE: ${{ github.ref_type == 'tag' && '--release' || '' }}
+        run: |
           python scripts/version.py --check
-          python scripts/package_windows.py ${PLACEHOLDER:+"--placeholder=$PLACEHOLDER"} ${{ matrix.arch }}
+          python scripts/package_windows.py ${PLACEHOLDER:+"--placeholder=$PLACEHOLDER"} $RELEASE ${{ matrix.arch }}
+          cat target/dist/*.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gladterm-windows-${{ matrix.arch }}
@@ -57,18 +67,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # x64 does not wait for the other CPU and a second runner.
+      - name: Install, update and remove GladTerm
+        if: matrix.arch == 'x86_64'
+        run: python tests/windows_package.py target/dist pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
+        with:
+          name: gladterm-windows-pictures-x86_64
+          path: pictures
+          retention-days: 7
 
-  test:
+  arm64:
     needs: package
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: windows-2025
-          - arch: aarch64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref_type == 'branch') }}
+    runs-on: windows-11-arm
     timeout-minutes: 20
     env:
       PYTHONUTF8: 1
@@ -78,19 +91,20 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gladterm-windows-${{ matrix.arch }}
+          name: gladterm-windows-aarch64
           path: dist
       - name: Install, update and remove GladTerm
         run: python tests/windows_package.py dist pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: gladterm-windows-pictures-${{ matrix.arch }}
+          name: gladterm-windows-pictures-aarch64
           path: pictures
           retention-days: 7
 
   winget:
     needs: package
+    if: ${{ !(github.event_name == 'push' && github.ref_type == 'branch') }}
     runs-on: windows-2025
     timeout-minutes: 10
     env:

@@ -3,8 +3,9 @@
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 
 /// Link the resources into each program. `folder` is packaging/windows and the
-/// second name of a program is what Task Manager shows.
-pub fn embed(folder: &Path, programs: &[(&str, &str)]) {
+/// second name of a program is what Task Manager shows. A program can have only
+/// one manifest.
+pub fn embed(folder: &Path, programs: &[(&str, &str)], manifest: bool) {
     let cargo = |name: &str| env::var(name).unwrap_or_default();
     if cargo("CARGO_CFG_TARGET_OS") != "windows" || cargo("CARGO_CFG_TARGET_ENV") != "msvc" {
         return;
@@ -17,9 +18,9 @@ pub fn embed(folder: &Path, programs: &[(&str, &str)]) {
     };
     println!("cargo:rerun-if-env-changed=RC");
     file("resources.rs");
-    let manifest = fs::read_to_string(file("../../Cargo.toml")).unwrap();
+    let package = fs::read_to_string(file("../../Cargo.toml")).unwrap();
     let field = |name: &str| {
-        let value = manifest.lines().find_map(|line| line.strip_prefix(name));
+        let value = package.lines().find_map(|line| line.strip_prefix(name));
         value.unwrap().trim_matches([' ', '=', '"'])
     };
     let version = field("version");
@@ -27,17 +28,22 @@ pub fn embed(folder: &Path, programs: &[(&str, &str)]) {
     let numbers = format!("{numbers},{}", field("build-number"));
     let icon = file("gladterm.ico").replace('\\', r"\\");
     let rules = file("gladterm.manifest").replace('\\', r"\\");
+    // Type 24 is a manifest and name 1 its use for a program.
+    let rules = if manifest {
+        format!("1 24 \"{rules}\"")
+    } else {
+        String::new()
+    };
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let compiler = compiler();
     for (program, title) in programs {
         let source = out.join(format!("{program}.rc"));
         let resource = source.with_extension("res");
-        // Types 24 and 1 are a manifest and its use for a program. 040904B0 is
-        // American English in Unicode.
+        // 040904B0 is American English in Unicode.
         let text = format!(
             r#"#pragma code_page(65001)
 1 ICON "{icon}"
-1 24 "{rules}"
+{rules}
 1 VERSIONINFO
 FILEVERSION {numbers}
 PRODUCTVERSION {numbers}

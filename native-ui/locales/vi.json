@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Ẩn GladTerm",
   "Quit GladTerm": "Thoát GladTerm",
   "Not available on macOS.": "Không khả dụng trên macOS.",
+  "Not available on Windows.": "Không khả dụng trên Windows.",
+  "Windows does not allow this name. Choose a different one.": "Windows không cho phép tên này. Hãy chọn tên khác.",
+  "Cannot move {} to the Recycle Bin. {}": "Không thể chuyển {} vào Thùng rác. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Ổ đĩa này không có Thùng rác. Hãy xóa mục trong Explorer.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm không thể mở cửa sổ. macOS đã báo lỗi đồ họa."
 }

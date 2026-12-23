@@ -1,0 +1,372 @@
+"""The desktop on Windows with real windows, keys and shells.
+
+Build both release programs first. Everything runs from a copy with folders of
+its own. The test moves the mouse, types and uses the clipboard, so run it on a
+computer that nobody uses. Pictures go to target/desktop-pictures.
+"""
+
+import ctypes
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from ctypes import wintypes
+from pathlib import Path
+
+from PIL import Image, ImageGrab
+
+ROOT = Path(__file__).resolve().parents[2]
+PICTURES = ROOT / "target/desktop-pictures"
+NO_WINDOW = subprocess.CREATE_NO_WINDOW
+
+user = ctypes.WinDLL("user32", use_last_error=True)
+user.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+user.SendMessageW.restype = ctypes.c_ssize_t
+user.PostMessageW.argtypes = user.SendMessageW.argtypes
+user.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+Callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+CTRL, SHIFT, ENTER, LCTRL, RALT = 0x11, 0x10, 0x0D, 0xA2, 0xA5
+WM_CLOSE, WM_NCHITTEST, WM_INPUTLANGCHANGEREQUEST = 0x10, 0x84, 0x50
+HTMAXBUTTON, HTTOP = 9, 12
+
+
+class KeyInput(ctypes.Structure):
+    _fields_ = [
+        ("key", wintypes.WORD),
+        ("scan", wintypes.WORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("extra", ctypes.c_size_t),
+        # The union also holds the larger mouse input.
+        ("rest", ctypes.c_byte * 8),
+    ]
+
+
+class Input(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("key", KeyInput)]
+
+
+def send(key, scan=0, flags=0):
+    event = Input(1, KeyInput(key, scan, flags, 0, 0))
+    assert user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) == 1
+
+
+def press(*keys):
+    def event(key, up):
+        extended = 1 if key == RALT else 0
+        send(key, user.MapVirtualKeyW(key, 0), extended | up)
+
+    for key in keys:
+        event(key, 0)
+    for key in reversed(keys):
+        event(key, 2)
+    time.sleep(0.05)
+
+
+def type_text(text):
+    data = text.encode("utf-16-le")
+    for i in range(0, len(data), 2):
+        unit = int.from_bytes(data[i : i + 2], "little")
+        send(0, unit, 4)
+        send(0, unit, 4 | 2)
+    time.sleep(0.05)
+
+
+def button(down):
+    user.mouse_event(2 if down else 4, 0, 0, 0, 0)
+    time.sleep(0.05)
+
+
+def click(x, y, times=1):
+    user.SetCursorPos(x, y)
+    time.sleep(0.2)
+    for _ in range(times):
+        button(True)
+        button(False)
+
+
+def until(condition, what, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if result := condition():
+            return result
+        time.sleep(0.1)
+    raise AssertionError(f"Timeout: {what}")
+
+
+def windows():
+    """Handle, process and class of every visible window."""
+    found = []
+
+    def add(handle, _):
+        if user.IsWindowVisible(handle):
+            pid = wintypes.DWORD()
+            user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            name = ctypes.create_unicode_buffer(256)
+            user.GetClassNameW(handle, name, 256)
+            found.append((handle, pid.value, name.value))
+        return True
+
+    user.EnumWindows(Callback(add), 0)
+    return found
+
+
+def area(window):
+    rect = wintypes.RECT()
+    user.GetWindowRect(window, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+class Desktop(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        PICTURES.mkdir(parents=True, exist_ok=True)
+        home = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(home.cleanup)
+        cls.home = Path(home.name).resolve()
+        cls.bin = cls.home / "Glad Term 终端"
+        cls.bin.mkdir()
+        for folder in ("target/release", "native-ui/target/release"):
+            for file in (ROOT / folder).glob("glad*.exe"):
+                shutil.copy(file, cls.bin)
+        cls.program = cls.bin / "gladterm.exe"
+        cls.work = cls.home / "工作 folder"
+        cls.work.mkdir()
+        (cls.work / "Makefile").write_text("all:\n\techo 1\n")
+        (cls.work / "声音.md").write_text("# 标题\n\nText 😀\n", encoding="utf-8")
+        (cls.work / "sub").mkdir()
+        Image.new("RGB", (320, 200), (200, 80, 40)).save(cls.work / "picture.png")
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        for args in (["init", "-q"], ["add", "Makefile"], ["commit", "-qm", "First"]):
+            subprocess.run([*git, *args], cwd=cls.work, check=True)
+        (cls.home / "config/gladterm").mkdir(parents=True)
+        (cls.home / "config/gladterm/settings.json").write_text(
+            '{"close_tab":"end","close_window":"keep","check_updates":false}'
+        )
+        cls.env = {
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith(("GLADTERM", "CLAUDE", "CODEX"))
+        } | {
+            "XDG_RUNTIME_DIR": str(cls.home / "run"),
+            "XDG_CONFIG_HOME": str(cls.home / "config"),
+            "GLADTERM_GPU": "1",
+        }
+        before = {handle for handle, _, _ in windows()}
+        done = subprocess.run(
+            [cls.program], env=cls.env, cwd=cls.work, capture_output=True, timeout=90
+        )
+        if done.returncode:
+            raise RuntimeError(done.stderr.decode(errors="replace"))
+        cls.addClassCleanup(cls.stop)
+
+        def opened():
+            new = [window for window in windows() if window[0] not in before]
+            if any("Dialog" in kind or kind == "#32770" for _, _, kind in new):
+                ImageGrab.grab(all_screens=True).save(PICTURES / "message.png")
+                raise AssertionError("The desktop shows a message.")
+            return new
+
+        try:
+            cls.window, cls.pid, _ = until(opened, "window", 60)[0]
+            until(lambda: cls.cli("window", "list")["windows"], "window list", 30)
+        except AssertionError:
+            ImageGrab.grab(all_screens=True).save(PICTURES / "failed-start.png")
+            raise
+        cls.focus()
+
+    @classmethod
+    def stop(cls):
+        for session in cls.cli("terminal", "list")["terminals"]:
+            cls.cli("terminal", "close", "--force", "--session", session["session"])
+        cls.run_cli("window", "close", "--end")
+        cls.run_cli("stop")
+
+    @classmethod
+    def focus(cls):
+        # Another process may only take the foreground after a key.
+        press(0x12)
+        user.SetForegroundWindow(cls.window)
+        time.sleep(0.3)
+
+    @classmethod
+    def run_cli(cls, *args):
+        return subprocess.run(
+            [cls.program, *map(str, args)],
+            env=cls.env,
+            cwd=cls.work,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+            creationflags=NO_WINDOW,
+        )
+
+    @classmethod
+    def cli(cls, *args):
+        done = cls.run_cli(*args, "--json")
+        if done.returncode:
+            raise AssertionError(f"{args}: {done.returncode} {done.stdout}{done.stderr}")
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def picture(self, name):
+        """The window as the program gives it, and the screen as people see it."""
+        time.sleep(0.6)
+        ImageGrab.grab(all_screens=True).save(PICTURES / f"{name}-screen.png")
+        path = PICTURES / f"{name}.png"
+        self.cli("screenshot", "window", path, "--replace")
+        return Image.open(path).convert("RGB")
+
+    def scale(self):
+        return user.GetDpiForWindow(self.window) / 96
+
+    def terminal(self):
+        """A new tab with the default shell that is ready for keys."""
+        self.focus()
+        self.cli("tab", "new")
+        pane = self.cli("window", "get")["pane"]
+        panes = self.cli("pane", "list")["panes"]
+        sid = next(p["session"] for p in panes if p["pane"] == pane)
+        until(
+            lambda: self.cli("terminal", "get", "--session", sid).get("shell") == "prompt",
+            "prompt",
+            60,
+        )
+        self.addCleanup(self.run_cli, "terminal", "close", "--force", "--session", sid)
+        return sid
+
+    def wait_text(self, sid, text):
+        def read():
+            return self.cli("terminal", "read", "--history", "--session", sid)["text"]
+
+        try:
+            until(lambda: text in read(), text)
+        except AssertionError as error:
+            self.picture("failed-" + self.id().rsplit(".", 1)[-1])
+            raise AssertionError(f"{error}\n{read()}") from None
+
+    def test_keys_reach_the_shell_and_the_window_shows_it(self):
+        sid = self.terminal()
+        type_text("echo ('typed ' + (40 + 2) + ' 声音 😀')")
+        press(ENTER)
+        self.wait_text(sid, "typed 42 声音 😀")
+        image = self.picture("terminal")
+        self.assertGreater(len(set(image.resize((200, 150)).getdata())), 20)
+
+    def test_the_clipboard_keeps_text_and_pastes_it(self):
+        sid = self.terminal()
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Set-Clipboard 'echo pasted-声音'"],
+            check=True,
+        )
+        self.focus()
+        press(CTRL, SHIFT, ord("V"))
+        self.wait_text(sid, "echo pasted-声音")
+        press(ENTER)
+        self.wait_text(sid, "\npasted-声音")
+
+    def test_alt_gr_types_a_brace_of_the_german_layout(self):
+        sid = self.terminal()
+        layout = user.LoadKeyboardLayoutW("00000407", 1)
+        self.assertTrue(layout)
+        before = user.GetKeyboardLayout(user.GetWindowThreadProcessId(self.window, None))
+        user.PostMessageW(self.window, WM_INPUTLANGCHANGEREQUEST, 0, layout)
+        time.sleep(1)
+        press(LCTRL, RALT, ord("7"))
+        user.PostMessageW(self.window, WM_INPUTLANGCHANGEREQUEST, 0, before)
+        time.sleep(0.5)
+        type_text("99")
+        self.wait_text(sid, "{99")
+
+    def test_the_title_bar_moves_and_maximizes(self):
+        user.ShowWindow(self.window, 9)
+        user.SetWindowPos(self.window, 0, 60, 60, 1000, 700, 0)
+        self.focus()
+        time.sleep(0.5)
+        scale = self.scale()
+        left, top, right, _ = area(self.window)
+        y = top + int(26 * scale)
+        maximize = right - int((38 + 19 + 8) * scale)
+        hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, (y << 16) | maximize)
+        self.picture("title-bar")
+        self.assertEqual(hit, HTMAXBUTTON)
+        hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, ((top + 1) << 16) | (left + 300))
+        self.assertEqual(hit, HTTOP)
+        click(maximize, y)
+        until(lambda: user.IsZoomed(self.window), "maximized window")
+        self.picture("maximized")
+        self.assertTrue(self.cli("window", "get")["maximized"])
+        self.cli("window", "maximize", "off")
+        until(lambda: not user.IsZoomed(self.window), "restored window")
+        time.sleep(0.6)
+        # The free part of the bar is left of the buttons.
+        left, top, right, _ = area(self.window)
+        grip = right - int(170 * scale)
+        user.SetCursorPos(grip, y)
+        button(True)
+        for step in range(1, 11):
+            user.SetCursorPos(grip + 10 * step, y + 6 * step)
+            time.sleep(0.04)
+        button(False)
+        until(lambda: area(self.window)[:2] == (left + 100, top + 60), "moved window", 5)
+
+    def test_the_size_changes(self):
+        user.SetWindowPos(self.window, 0, 20, 20, 760, 560, 0)
+        self.picture("small")
+        user.SetWindowPos(self.window, 0, 20, 20, 1240, 800, 0)
+        image = self.picture("large")
+        state = self.cli("window", "get")
+        self.assertAlmostEqual(state["width"] * self.scale(), image.width, delta=2)
+
+    def test_files_show_rename_and_delete(self):
+        self.cli("file", "show", self.work / "picture.png")
+        self.picture("files")
+        self.cli("file", "rename", self.work / "sub", "Sub")
+        self.assertIn("Sub", os.listdir(self.work))
+        done = self.run_cli("file", "rename", self.work / "Sub", "con")
+        self.assertNotEqual(done.returncode, 0)
+        victim = self.work / "old 文件.txt"
+        victim.write_text("old")
+        self.cli("file", "trash", victim)
+        until(lambda: not victim.exists(), "file in the Recycle Bin")
+        found = subprocess.run(
+            [
+                *("powershell", "-NoProfile", "-Command"),
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                "(New-Object -ComObject Shell.Application).Namespace(10).Items()|%{$_.Name}",
+            ],
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
+        self.assertIn("old 文件", found)
+
+    def test_the_editor_and_git_show_the_project(self):
+        path = self.work / "声音.md"
+        self.cli("file", "open", path)
+        self.picture("editor")
+        self.cli("dock", "new", "git")
+        self.picture("git")
+
+    def test_a_second_start_uses_the_same_service(self):
+        self.terminal()
+        count = len(self.cli("window", "list")["windows"])
+        # A click on the desktop program itself starts everything too.
+        subprocess.run([self.bin / "gladterm-ui.exe"], env=self.env, cwd=self.work, timeout=60)
+        opened = until(
+            lambda: len(new := self.cli("window", "list")["windows"]) > count and new,
+            "second window",
+            30,
+        )
+        kinds = [kind for _, _, kind in windows()]
+        self.assertNotIn("ConsoleWindowClass", kinds)
+        self.cli("window", "close", "--keep", "--window", opened[-1]["window"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

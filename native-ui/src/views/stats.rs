@@ -1,11 +1,13 @@
 //! Metadata for columns, sorting and previews. A plain list never loads it.
 //! Everything here runs off the UI thread.
 use super::{Entry, data};
-use crate::platform::{files, process};
+use crate::platform::{
+    files::{self, Metadata, MetadataExt},
+    process,
+};
 use std::{
     collections::HashMap,
-    fs::{self, Metadata},
-    os::unix::fs::MetadataExt,
+    fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -78,7 +80,7 @@ impl Stats {
     }
 
     fn add(&mut self, i: usize, entry: &Entry) {
-        let meta = entry.path.symlink_metadata().ok();
+        let meta = files::link_info(&entry.path).ok();
         self.rows.push(meta.as_ref().map(Stat::new));
         let Some(meta) = meta else { return };
         self.users
@@ -122,7 +124,7 @@ pub(super) struct Count {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use crate::platform::files::symlink;
 
     #[test]
     fn rows_have_names_targets_and_counts_of_direct_children() {

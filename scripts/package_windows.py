@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = ROOT / "packaging/windows/programs"
 DESKTOP = ROOT / "native-ui"
 MACHINES = {"x86_64": 0x8664, "aarch64": 0xAA64}
+HOST = "aarch64" if platform.machine().lower() == "arm64" else "x86_64"
 
 
 def run(*command, **options):
@@ -43,7 +44,15 @@ def payload():
     return text(bash, "scripts/install.sh", "--payload").splitlines()
 
 
-def check_program(path, arch):
+def set_manifest(program):
+    """GPUI links its own manifest, without UTF-8 and long paths."""
+    kits = Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10/bin"
+    tool = max(kits.glob("*/x64/mt.exe"))
+    manifest = ROOT / "packaging/windows/gladterm.manifest"
+    run(tool, "-nologo", "-manifest", manifest, f"-outputresource:{program};#1")
+
+
+def check_program(path, arch, test):
     data = path.read_bytes()
     header = int.from_bytes(data[0x3C:0x40], "little")
     if int.from_bytes(data[header + 4 : header + 6], "little") != MACHINES[arch]:
@@ -54,7 +63,10 @@ def check_program(path, arch):
     for folder in (Path.home(), ROOT):
         for form in (str(folder), folder.as_posix()):
             if form.lower().encode() in lower:
-                raise SystemExit(f"Remove the local build path from {path.name}.")
+                message = f"Remove the local build path from {path.name}."
+                if not test:
+                    raise SystemExit(message)
+                print(f"::warning::{message}")
 
 
 def build(target, placeholder):
@@ -111,22 +123,27 @@ def stage(folder, target, placeholder):
         texts,
     )
     if not placeholder:
-        syntax = ("run", "--release", "--locked", "--example", "syntax_notices")
+        set_manifest(folder / "gladterm-ui.exe")
+        # Runs on this computer. The same target reuses what is built already.
+        host = ("--release", "--target", f"{HOST}-pc-windows-msvc")
+        project = ("--locked", "--manifest-path", DESKTOP / "Cargo.toml")
         with texts.open("ab") as file:
             run(
-                "cargo", *syntax, "--manifest-path", DESKTOP / "Cargo.toml", stdout=file
+                *("cargo", "run", *project, *host, "--example", "syntax_notices"),
+                stdout=file,
             )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    machine = platform.machine().lower()
-    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine)
-    parser.add_argument("arch", nargs="?", choices=MACHINES, default=arch)
+    parser.add_argument("arch", nargs="?", choices=MACHINES, default=HOST)
     parser.add_argument(
         "--placeholder",
         choices=("all", "desktop"),
         help="package small stand-ins for these programs to test the installer",
+    )
+    parser.add_argument(
+        "--release", action="store_true", help="leave out the mark of a test build"
     )
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -147,6 +164,11 @@ def main():
     if args.placeholder:
         suffix = {"all": "-placeholder", "desktop": "-without-desktop"}
         name += suffix[args.placeholder]
+    title = f"GladTerm {version}"
+    if not args.release:
+        commit = os.environ["GLADTERM_BUILD_COMMIT"]
+        name += f"-test-{commit}"
+        title += f" (test build {commit})"
     target = f"{args.arch}-pc-windows-msvc"
     build(target, args.placeholder)
 
@@ -156,7 +178,7 @@ def main():
         folder = Path(work) / name
         stage(folder, target, args.placeholder)
         for program in folder.glob("*.exe"):
-            check_program(program, args.arch)
+            check_program(program, args.arch, not args.release)
         with zipfile.ZipFile(
             out / f"{name}.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9
         ) as archive:
@@ -167,6 +189,7 @@ def main():
         )
         definitions = {
             "Version": version,
+            "Title": title,
             "Numbers": f"{version.split('-')[0]}.{number}",
             "Arch": args.arch,
             "Source": folder,

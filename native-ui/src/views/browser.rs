@@ -584,8 +584,7 @@ impl Views {
         self.selection = Some(link.clone());
         self.multi.clear();
         let job = cx.background_spawn(async move {
-            let target = link
-                .canonicalize()
+            let target = crate::platform::files::canonicalize(&link)
                 .map_err(|e| msg("Cannot list {}. {}", &[&link.display(), &e]))?;
             let is_dir = target.is_dir();
             Ok::<_, String>((target, is_dir))
@@ -621,7 +620,11 @@ impl Views {
         cx.spawn(async move |this, cx| {
             if let Err(e) = job.await {
                 let _ = this.update(cx, |v, cx| {
-                    let error = msg("Check the default app and GIO. {}", &[&e]);
+                    let error = if cfg!(windows) {
+                        msg("Cannot open {}. {}", &[&super::filename(&file), &e])
+                    } else {
+                        msg("Check the default app and GIO. {}", &[&e])
+                    };
                     match v.kind {
                         super::Kind::Editor if v.file.as_ref() == Some(&file) => {
                             v.nav.file_error = Some(error)

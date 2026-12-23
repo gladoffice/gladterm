@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Peida GladTerm",
   "Quit GladTerm": "Lõpeta GladTerm",
   "Not available on macOS.": "macOS-is pole saadaval.",
+  "Not available on Windows.": "Windowsis pole saadaval.",
+  "Windows does not allow this name. Choose a different one.": "Windows ei luba seda nime. Vali teine.",
+  "Cannot move {} to the Recycle Bin. {}": "Objekti {} ei saa prügikasti teisaldada. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Sellel kettal pole prügikasti. Kustuta objekt Exploreris.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei saa oma akent avada. macOS teatas graafikaveast."
 }

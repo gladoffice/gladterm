@@ -1856,6 +1856,7 @@ dependencies = [
  "async-io",
  "base64",
  "block2 0.6.2",
+ "blocking",
  "chardetng",
  "core-foundation",
  "core-graphics",
@@ -1901,6 +1902,7 @@ dependencies = [
  "ratex-parser",
  "ratex-svg",
  "ratex-types",
+ "raw-window-handle",
  "regex",
  "regex-syntax",
  "resvg",
@@ -1929,6 +1931,8 @@ dependencies = [
  "unicode-width",
  "ureq",
  "url",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "zbus 5.19.0",
  "zip",
 ]
@@ -2281,8 +2285,6 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700"
 dependencies = [
  "accesskit",
  "accesskit_windows",

@@ -1,5 +1,5 @@
 ; The installer for one CPU. scripts/package_windows.py runs Inno Setup with
-; Version, Numbers, Arch, Source, Output and Name. See docs/windows.md.
+; Version, Title, Numbers, Arch, Source, Output and Name. See docs/windows.md.
 #if Arch == "aarch64"
   #define Cpu "arm64"
 #else
@@ -11,7 +11,7 @@
 AppId={{DCA74AF4-CFF6-488B-89F2-D17AF5AC402B}
 AppName=GladTerm
 AppVersion={#Version}
-AppVerName=GladTerm {#Version}
+AppVerName={#Title}
 AppPublisher=GladTerm contributors
 AppPublisherURL=https://gladterm.com
 AppSupportURL=https://github.com/gladoffice/gladterm/issues

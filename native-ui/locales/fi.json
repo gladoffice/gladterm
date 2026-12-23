@@ -1573,5 +1573,9 @@
   "Hide GladTerm": "Kätke GladTerm",
   "Quit GladTerm": "Lopeta GladTerm",
   "Not available on macOS.": "Ei käytettävissä macOS:ssä.",
+  "Not available on Windows.": "Ei käytettävissä Windowsissa.",
+  "Windows does not allow this name. Choose a different one.": "Windows ei salli tätä nimeä. Valitse toinen.",
+  "Cannot move {} to the Recycle Bin. {}": "Kohdetta {} ei voi siirtää roskakoriin. {}",
+  "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Tällä asemalla ei ole roskakoria. Poista kohde Resurssienhallinnassa.",
   "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä."
 }

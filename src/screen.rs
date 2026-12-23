@@ -147,6 +147,16 @@ pub struct Copied {
     pub text: String,
 }
 
+/// What a program or shell reported, for `gladterm events`. A read can contain
+/// several of them, so the latest state is not enough.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Change {
+    Started,
+    Finished(Option<i32>),
+    Directory(String),
+    Notification(String),
+}
+
 #[derive(Default)]
 pub struct Reported {
     /// The status a program reported about itself.
@@ -182,6 +192,10 @@ pub trait Screen {
     /// Numbered rows and marked commands. Only the default backend has them.
     fn text(&mut self) -> Option<&mut Alacritty> {
         None
+    }
+    /// What happened since the last call.
+    fn take_changes(&mut self) -> Vec<Change> {
+        vec![]
     }
     /// Where programs report how to resume them.
     fn programs(&mut self) -> Option<&mut Programs> {
@@ -266,6 +280,7 @@ pub struct Alacritty {
     replies: Replies,
     reports: reports::Reports,
     programs: Programs,
+    changes: Vec<Change>,
     graphics: graphics::Graphics,
     /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
     progress: String,
@@ -302,6 +317,7 @@ impl Alacritty {
             copy: None,
             reports: Default::default(),
             programs: Default::default(),
+            changes: vec![],
             graphics: Default::default(),
             progress: String::new(),
             keyboards: Default::default(),
@@ -401,6 +417,10 @@ fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
 }
 
 impl Screen for Alacritty {
+    fn take_changes(&mut self) -> Vec<Change> {
+        std::mem::take(&mut self.changes)
+    }
+
     fn programs(&mut self) -> Option<&mut Programs> {
         Some(&mut self.programs)
     }

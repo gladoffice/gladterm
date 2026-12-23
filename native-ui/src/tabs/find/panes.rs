@@ -10,6 +10,7 @@ pub(in crate::tabs) struct Pane {
     tab: usize,
     detail: String,
     mark: Mark,
+    current: bool,
     source: Option<Id>,
 }
 
@@ -47,6 +48,7 @@ impl Tabs {
                     source,
                     title: header.tab_title(group),
                     mark: header.mark(),
+                    current: tab == self.group && key == group.selected,
                     detail: if group.name.is_some() {
                         header.base_title()
                     } else {
@@ -165,12 +167,9 @@ impl Find {
                     .text_color(rgb(ui.muted))
                     .child(detail),
             )
-            .when(
-                tabs.groups
-                    .get(tabs.group)
-                    .is_some_and(|g| g.selected == key),
-                |row| row.child(div().text_color(rgb(ui.link)).child(tr("Current"))),
-            )
+            .when(pane.current, |row| {
+                row.child(div().text_color(rgb(ui.link)).child(tr("Current")))
+            })
             .on_click(cx.listener(move |search, _, _, cx| {
                 if let Section::Find(f) = &mut search.section {
                     f.selected = index;

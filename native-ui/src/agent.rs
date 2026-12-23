@@ -539,6 +539,7 @@ impl EventLog {
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
                     let title = notice::title(body).filter(|_| kind == notice::ID);
+                    let reply = kind == "message-";
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
                         let tail = &body[start..];
@@ -568,7 +569,7 @@ impl EventLog {
                         title: title.unwrap_or_else(|| {
                             tr(if kind == notice::ID && notice::internal(body) {
                                 "Message"
-                            } else if kind != "message-" {
+                            } else if !reply {
                                 "Summary"
                             } else if self.source == Some(Source::Acp) {
                                 "Agent stream"

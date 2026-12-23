@@ -52,8 +52,6 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events
   claude [--cd DIR] [--detach]  Start Claude Code with private local events
-  run claude --headless|--sdk [--cd DIR] [--detach]  Stream JSON or Python Agent SDK
-  run codex --headless [--cd DIR] [--detach]  Direct app-server Chat
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
       Default: a trusted NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter

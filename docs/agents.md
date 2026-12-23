@@ -24,7 +24,7 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code** and **Codex** for native sessions, then **Google Antigravity** (`agy`) and **OpenCode** for ACP. For a new [structured Chat](#start-a-structured-chat), choose **JSON** or **SDK** for Claude, or **RPC** for Codex, in the second row. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code** and **Codex** for native sessions, then **Google Antigravity** (`agy`) and **OpenCode** for ACP. Press **Esc** to cancel before launching.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
@@ -282,7 +282,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - **Alt+A** switches between all local projects and the selected folder.
 - Each result shows its local time to the second and the first part of its session ID. A search of all projects also names the project.
 - Use **↑** and **↓** to select a result and **Ctrl+Shift+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
-- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message, **Ctrl+Shift+C** copies it and **Esc** returns to the results.
+- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
 The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output, private reasoning and the separate sessions of subagents. A visible message may still contain sensitive information.
@@ -294,38 +294,6 @@ These searches create no persistent index, contact no remote services and never 
 ## Tool call cards
 
 An ACP session or a Lua adapter shows a card with the name and state of each tool call. Claude Code and Codex [combine a run of calls](#follow-what-the-agent-is-doing). Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
-
-## Start a structured Chat
-
-To start a new local conversation without a terminal interface, hover over **+** and choose a marked launcher. The unmarked Claude Code and Codex buttons still open the original programs with their terminal interfaces. Use **F6** in an existing terminal to keep its current conversation.
-
-| Badge | Command | What runs |
-|---|---|---|
-| JSON | `gladterm run claude --headless` | Installed Claude Code in [Stream JSON print mode](https://code.claude.com/docs/en/headless) |
-| SDK | `gladterm run claude --sdk` | Optional [Claude Agent SDK for Python](https://code.claude.com/docs/en/agent-sdk/python) with its bundled CLI |
-| RPC | `gladterm run codex --headless` | Installed [Codex app-server](https://developers.openai.com/codex/app-server/) over standard input and output |
-
-Each launcher starts one private process for the conversation and keeps it across turns. Use **Stop** to interrupt the current turn. Review a tool request in Chat to allow it once or deny it. GladTerm declines unsupported approval scopes. Tools already allowed by your agent's policy can run without a new prompt. Use trusted projects and check the agent's own authentication and billing before sending. The Claude launchers request user settings only.
-
-**F6** shows diagnostics for these sessions. There is no TUI behind them. Reconnect through **Sessions** while the process is still running. These launchers do not take over a running CLI or resume a saved agent thread after the process has ended. If an operation requires the original terminal, use the unmarked launcher. For Google Antigravity, use the existing [agy ACP integration](#continuing-a-saved-acp-conversation).
-
-### Why Codex uses RPC
-
-The **RPC** launcher talks directly to [Codex app-server](https://developers.openai.com/codex/app-server/) over standard input and output. A single connection carries streamed replies, new turns, interrupts and approval decisions. The **JSON** and **SDK** buttons in the launcher belong to Claude.
-
-For a script, Codex also offers [`codex exec --json`](https://developers.openai.com/codex/noninteractive/) to stream events as JSON Lines and [TypeScript and Python SDKs](https://developers.openai.com/codex/sdk/). The Python SDK also uses app-server. GladTerm’s RPC launcher requires the Codex CLI and does not require either SDK.
-
-### Install the optional Claude SDK
-
-The JSON and RPC buttons need only their respective CLI. To add the SDK button, install the tested Python package in a dedicated environment. Use Python 3.10 or later with venv and pip installed.
-
-```sh
-sdk="$HOME/.local/share/gladterm/claude-sdk"
-python3 -m venv "$sdk"
-"$sdk/bin/python" -m pip install 'claude-agent-sdk==0.2.200'
-```
-
-Reopen the **+** menu. GladTerm checks for the environment's Python executable and imports the SDK only when you start that session. The SDK includes a separate CLI download. GladTerm does not distribute it.
 
 ## Two-way ACP
 
@@ -340,7 +308,7 @@ On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientpr
 | Codex | `gladterm run codex --acp` | [codex-acp](https://github.com/agentclientprotocol/codex-acp) via Codex App Server |
 | A trusted ACP server of your choice | `gladterm run my-agent --acp -- --stdio` | `my-agent` on PATH. Set the trailing arguments according to the program's instructions. |
 
-With `--acp`, the Claude Agent SDK runs inside the external bridge. The [JSON and SDK launchers](#start-a-structured-chat) work independently of that bridge. Starting an ACP bridge creates a separate process. To keep working in an existing Claude Code or Codex terminal, use **F6** in that terminal.
+The Claude Agent SDK runs inside the external bridge. GladTerm does not bundle it. Starting an ACP bridge creates a separate process. To keep working in an existing Claude Code or Codex terminal, use **F6** in that terminal.
 
 The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
 

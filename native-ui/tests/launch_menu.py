@@ -89,7 +89,7 @@ def exercise(api, wid):
     for name in added:
         (HOME / name).unlink()
     # Crossing the bottom edge slowly must not run a close timer.
-    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 165, "sleep", 0.35)
+    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 122, "sleep", 0.35)
     assert launcher_visible(), "moving slowly from + to New tab dismissed the menu"
     x("key", "Escape")
     wait("launcher dismissed", lambda: not launcher_visible())
@@ -137,7 +137,7 @@ def exercise(api, wid):
 
     hover_plus()
     # Move directly onto a destination and stay past the close delay.
-    x("mousemove", 184, 165, "sleep", 0.3)
+    x("mousemove", 184, 122, "sleep", 0.3)
     assert launcher_visible(), "launcher closed while hovering over Split left"
     x("click", 1)
     click(266, 73)  # Claude Code is now the only installed agent.

@@ -14,7 +14,7 @@ Start by checking the host, session number and whether you control it. Before re
 | AI conversations | Read saved messages again to include new prompts and replies |
 | Disconnected | Reconnect to the original service instance and session |
 
-Use **F6** to switch between the original program and Chat in a managed Claude Code or Codex session. [Structured sessions](../agents.md#start-a-structured-chat) and ACP show diagnostics instead. A plain shell has no Chat view.
+Use **F6** to switch between the original program and Chat in a managed Claude Code or Codex session. ACP sessions show diagnostics instead. A plain shell has no Chat view.
 
 ## A new feature is missing after an update
 

@@ -8,6 +8,7 @@
 8 research/ime/native.sh --on-the-spot startup
 14 research/ime/native.sh --on-the-spot windows
 13 research/ime/native.sh --on-the-spot inline-switch
+12 research/ime/native.sh --on-the-spot picture
 4 tests/run.sh tests.test_launcher
 24 tests/run.sh tests.test_agents
 3 native-ui/tests/run.sh native-ui/tests/grid.py
@@ -78,7 +79,7 @@
 6 native-ui/tests/run.sh native-ui/tests/view_pictures.py
 35 native-ui/tests/run.sh native-ui/tests/git_source.py
 9 native-ui/tests/run.sh native-ui/tests/image_view.py
-20 native-ui/tests/run.sh native-ui/tests/image_edit.py
+32 native-ui/tests/run.sh native-ui/tests/image_edit.py
 14 native-ui/tests/run.sh native-ui/tests/file_previews.py
 19 native-ui/tests/run.sh native-ui/tests/scrollbars.py
 5 native-ui/tests/run.sh native-ui/tests/code_syntax.py

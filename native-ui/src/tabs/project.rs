@@ -771,7 +771,11 @@ impl Search {
 
     fn copy(&mut self, cx: &mut Context<SearchWindow>) {
         let text = if let Some(detail) = &self.detail {
-            detail.text()
+            let text = detail.text();
+            if text.is_empty() {
+                return; // Nothing is selected.
+            }
+            text
         } else {
             match self.rows.get(self.selected) {
                 Some(Row::File(hit)) => hit.path.display().to_string(),
@@ -1044,9 +1048,9 @@ impl SearchWindow {
             w.focus(&p.folder.read(cx).focus.clone(), cx);
             p.folder
                 .update(cx, |d, cx| d.edit(TextEdit::SelectAll, w, cx));
-        } else if m == Modifiers::default()
+        } else if (m == Modifiers::default() || m == Modifiers::shift())
             && let Some(page) = &mut p.detail
-            && page.key(key, w, cx)
+            && page.key(key, m.shift, w, cx)
         {
         } else if m == Modifiers::default() {
             match key {

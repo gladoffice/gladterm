@@ -168,9 +168,6 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [Claude Code · Stream JSON](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**JSON** | `./gladterm run claude --headless` |
-| [Claude Agent SDK](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**SDK** | `./gladterm run claude --sdk` |
-| [Codex · App Server](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**RPC** | `./gladterm run codex --headless` |
 | [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。

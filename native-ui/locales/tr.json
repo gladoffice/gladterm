@@ -967,6 +967,8 @@
   "Replace all": "Tümünü değiştir",
   "Replaces this copy for all tabs.    Y   Confirm": "Tüm sekmeler için bu kopyanın yerini alır.    Y   Onayla",
   "Request declined": "İstek reddedildi",
+  "Context compacted": "Bağlam sıkıştırıldı",
+  "Code review started": "Kod incelemesi başladı",
   "Requires a local launcher": "Yerel başlatıcı gerekli",
   "Reserved shortcut. Choose another combination.": "Ayrılmış kısayol. Başka bir bileşim seçin.",
   "Reset": "Sıfırla",

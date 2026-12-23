@@ -483,6 +483,40 @@ mod tests {
     }
 
     #[test]
+    fn replayed_programs_never_look_free_while_they_are_not() {
+        for (cases, journals) in [
+            (
+                include_str!("../native-ui/tests/chat_replay/claude.json"),
+                include_str!("../native-ui/tests/chat_replay/claude-journal.json"),
+            ),
+            (
+                include_str!("../native-ui/tests/chat_replay/codex.json"),
+                include_str!("../native-ui/tests/chat_replay/codex-journal.json"),
+            ),
+        ] {
+            let cases: Value = serde_json::from_str(cases).unwrap();
+            let journals: Value = serde_json::from_str(journals).unwrap();
+            for case in cases["cases"].as_array().unwrap() {
+                let name = case["name"].as_str().unwrap();
+                let (tracker, mut file) = log();
+                let (mut waits, mut idle) = (false, false);
+                for (n, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+                    waits = step["waits"].as_bool().unwrap_or(waits);
+                    idle = step["idle"].as_bool().unwrap_or(idle);
+                    for row in journals[name][n].as_array().unwrap() {
+                        writeln!(file, "{row}").unwrap();
+                    }
+                    let state = tracker.read().0;
+                    if waits || step["waits"] == false {
+                        assert_eq!(state == Approval, waits, "{name}, step {n}");
+                    }
+                    assert!(idle || state != Ready, "{name}, step {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn claude_approvals_wait_for_their_own_batch_or_turn_to_finish() {
         let request = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash"}"#;
         let child = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash","agent":"a"}"#;

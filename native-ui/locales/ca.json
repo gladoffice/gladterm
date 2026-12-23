@@ -967,6 +967,8 @@
   "Replace all": "Substitueix-ho tot",
   "Replaces this copy for all tabs.    Y   Confirm": "Substitueix aquesta còpia a totes les pestanyes.    Y   Confirma",
   "Request declined": "Sol·licitud rebutjada",
+  "Context compacted": "S'ha compactat el context",
+  "Code review started": "S'ha iniciat la revisió del codi",
   "Requires a local launcher": "Cal un llançador local",
   "Reserved shortcut. Choose another combination.": "Drecera reservada. Tria una altra combinació.",
   "Reset": "Restableix",

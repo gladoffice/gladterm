@@ -967,6 +967,8 @@
   "Replace all": "全部替換",
   "Replaces this copy for all tabs.    Y   Confirm": "替換所有標籤頁中的此版本。按Y確認",
   "Request declined": "請求被拒絕",
+  "Context compacted": "上下文已壓縮",
+  "Code review started": "已開始程式碼審查",
   "Requires a local launcher": "需要本地啟動器",
   "Reserved shortcut. Choose another combination.": "這是保留快捷鍵，請換一個組合。",
   "Reset": "重置",

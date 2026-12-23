@@ -967,6 +967,8 @@
   "Replace all": "すべて置換",
   "Replaces this copy for all tabs.    Y   Confirm": "すべてのタブでこのコピーを置き換えます。Yで確定",
   "Request declined": "要求は拒否されました",
+  "Context compacted": "コンテキストを圧縮しました",
+  "Code review started": "コードレビューを開始しました",
   "Requires a local launcher": "ローカルのランチャーが必要です",
   "Reserved shortcut. Choose another combination.": "予約済みのショートカットです。別の組み合わせを選んでください。",
   "Reset": "リセット",

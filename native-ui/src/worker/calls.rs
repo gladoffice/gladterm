@@ -10,6 +10,7 @@ pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
 const PART: usize = 160;
+const PLAN: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -32,6 +33,8 @@ pub struct Detail {
     files: usize,
     added: usize,
     removed: usize,
+    /// The plan that Claude asks to approve.
+    pub plan: String,
 }
 
 impl Detail {
@@ -48,6 +51,9 @@ impl Detail {
         self.files = self.files.max(next.files);
         self.added = self.added.max(next.added);
         self.removed = self.removed.max(next.removed);
+        if !next.plan.is_empty() {
+            self.plan = next.plan;
+        }
     }
 
     /// Read the fields that the Codex launcher records.
@@ -65,6 +71,7 @@ impl Detail {
             files: number("files"),
             added: number("added"),
             removed: number("removed"),
+            plan: String::new(),
         }
     }
 }
@@ -85,7 +92,11 @@ pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {
                     &block["id"],
                     block["name"].as_str()?,
                     "PreToolUse",
-                    request(&block["input"], row["cwd"].as_str().unwrap_or_default()),
+                    request(
+                        block["name"].as_str()?,
+                        &block["input"],
+                        row["cwd"].as_str().unwrap_or_default(),
+                    ),
                 ),
                 ("user", "tool_result") if block["is_error"] == true => (
                     &block["tool_use_id"],
@@ -111,7 +122,26 @@ pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {
         .collect()
 }
 
-fn request(input: &Value, folder: &str) -> Detail {
+fn request(name: &str, input: &Value, folder: &str) -> Detail {
+    match name {
+        "AskUserQuestion" => {
+            let questions = parts(&input["questions"], |question| {
+                question["question"].as_str().map(str::to_owned)
+            });
+            return Detail {
+                line: clip(&questions, PART),
+                ..Detail::default()
+            };
+        }
+        "ExitPlanMode" => {
+            let plan = input["plan"].as_str().unwrap_or_default().trim();
+            return Detail {
+                plan: plan[..plan.floor_char_boundary(PLAN)].into(),
+                ..Detail::default()
+            };
+        }
+        _ => {}
+    }
     let text = [
         "description",
         "file_path",
@@ -135,7 +165,17 @@ fn request(input: &Value, folder: &str) -> Detail {
     }
 }
 
+fn parts(list: &Value, text: impl Fn(&Value) -> Option<String>) -> String {
+    let list = list.as_array().into_iter().flatten();
+    list.filter_map(text).collect::<Vec<_>>().join(" · ")
+}
+
 fn result(value: &Value) -> Detail {
+    // Claude shows each question with the answer that the user chose.
+    let answers = parts(&value["questions"], |question| {
+        let text = question["question"].as_str()?;
+        Some(format!("{text} → {}", value["answers"][text].as_str()?))
+    });
     let hunks = value["structuredPatch"].as_array();
     let lines = hunks
         .into_iter()
@@ -148,6 +188,7 @@ fn result(value: &Value) -> Detail {
         added = value["content"].as_str().map_or(0, |s| s.lines().count());
     }
     Detail {
+        line: clip(&answers, PART),
         added,
         removed,
         ..Detail::default()
@@ -166,6 +207,12 @@ fn failure(content: &Value) -> Detail {
         .lines()
         .next()
         .unwrap_or_default();
+    // The rest of a declined call tells the model what to do next.
+    let first = if first.starts_with("The user doesn't want to") {
+        ""
+    } else {
+        first
+    };
     Detail {
         failed: true,
         error: clip(first.trim_end_matches("</tool_use_error>"), PART),

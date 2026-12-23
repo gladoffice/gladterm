@@ -967,6 +967,8 @@
   "Replace all": "Замени све",
   "Replaces this copy for all tabs.    Y   Confirm": "Замењује овај примерак за све картице.    Y: потврди",
   "Request declined": "Захтев је одбијен",
+  "Context compacted": "Контекст је сажет",
+  "Code review started": "Преглед кода је започет",
   "Requires a local launcher": "Потребан је локални покретач",
   "Reserved shortcut. Choose another combination.": "Пречица је резервисана. Изаберите другу комбинацију.",
   "Reset": "Врати подразумевано",

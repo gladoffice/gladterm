@@ -967,6 +967,8 @@
   "Replace all": "모두 바꾸기",
   "Replaces this copy for all tabs.    Y   Confirm": "모든 탭에서 이 사본을 교체합니다.   Y 확인",
   "Request declined": "요청 거부됨",
+  "Context compacted": "컨텍스트를 압축했습니다",
+  "Code review started": "코드 리뷰를 시작했습니다",
   "Requires a local launcher": "로컬 실행기 필요",
   "Reserved shortcut. Choose another combination.": "예약된 단축키입니다. 다른 조합을 선택하세요.",
   "Reset": "초기화",

@@ -1,7 +1,16 @@
 //! Replace the PTY launcher with stock Claude Code. The same small binary is
 //! invoked as a one-way command hook. It never writes to the hook's stdout.
+#[allow(dead_code)]
+#[path = "../../shared/activity.rs"]
+mod activity;
 #[path = "../../shared/journal.rs"]
 mod journal;
+#[allow(dead_code)]
+#[path = "../../shared/claude_notice.rs"]
+mod notice;
+#[cfg(test)]
+#[path = "../../shared/replay.rs"]
+mod replay;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
@@ -18,6 +27,7 @@ use std::{
     os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::ExitCode,
+    time::UNIX_EPOCH,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -45,6 +55,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
         "PermissionRequest",
         "PermissionDenied",
         "SubagentStop",
+        "PostCompact",
     ] {
         hooks[name] = hook.clone();
     }
@@ -90,8 +101,8 @@ fn launch(
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
 
-// Skip unknown fields while parsing, including tool arguments, results,
-// approval details and the assistant response repeated by Stop.
+// Skip unknown fields while parsing, including tool arguments, results and
+// approval details.
 #[derive(Deserialize)]
 struct Hook {
     session_id: String,
@@ -106,6 +117,10 @@ struct Hook {
     tool_name: Option<String>,
     tool_use_id: Option<String>,
     transcript_path: Option<PathBuf>,
+    #[serde(default)]
+    prompt: Value,
+    #[serde(default)]
+    last_assistant_message: Value,
 }
 
 fn project(h: Hook) -> Result<Option<Value>> {
@@ -122,7 +137,27 @@ fn project(h: Hook) -> Result<Option<Value>> {
     }
     let mut event = match h.hook_event_name.as_str() {
         // Keep prompts out of the replay log. The submitting window owns the text.
-        "UserPromptSubmit" => json!({"event":"submitted"}),
+        "UserPromptSubmit" => {
+            let mut event = json!({"event":"submitted"});
+            // Claude submits the result of a background task the same way.
+            // Nobody wrote it, so record the line that Claude shows for it.
+            if let Some(text) = h.prompt.as_str().filter(|text| notice::submitted(text)) {
+                event["notice"] = notice::title(text).unwrap_or_default().into();
+                // For a subagent this is its ID.
+                if let Some(task) = notice::inside(text, "task-id") {
+                    event["task"] = task.into();
+                }
+            }
+            event
+        }
+        // Older desktops read this as an ordinary complete message.
+        "PostCompact" => json!({
+            "event":"message",
+            "message_id":format!("{}{}", notice::EVENT, UNIX_EPOCH.elapsed()?.as_nanos()),
+            "index":0,
+            "delta":"Context compacted",
+            "final":true,
+        }),
         // Automatic compaction can restart the session in the middle of a turn.
         "SessionStart" if h.source.as_deref() == Some("compact") => return Ok(None),
         "SessionStart" => json!({"event":"ready"}),
@@ -136,7 +171,14 @@ fn project(h: Hook) -> Result<Option<Value>> {
         "Interrupt" => json!({"event":"interrupt"}),
         "SubagentStop" if agent.is_none() => return Ok(None),
         name @ ("Stop" | "StopFailure" | "PostToolBatch" | "SubagentStop") => {
-            json!({"event":"hook","name":name})
+            let mut event = json!({"event":"hook","name":name});
+            // Only here is this the error that Claude shows, not its reply.
+            if name == "StopFailure"
+                && let Some(text) = h.last_assistant_message.as_str()
+            {
+                event["text"] = activity::clip(text, 320).into();
+            }
+            event
         }
         phase @ ("PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionRequest"
         | "PermissionDenied") => {
@@ -342,6 +384,106 @@ mod tests {
     use std::{io::BufRead, os::unix::fs::PermissionsExt, thread};
 
     #[test]
+    fn every_hook_records_the_replayed_journal() {
+        replay::check("claude", |log, hook| {
+            let mut hook = hook.clone();
+            hook["session_id"] = "s".into();
+            record(log, hook.to_string().as_bytes()).unwrap();
+        });
+    }
+
+    #[test]
+    fn only_the_summary_of_a_background_task_is_recorded() {
+        let submit = |prompt: Value| {
+            let hook =
+                json!({"session_id":"one","hook_event_name":"UserPromptSubmit","prompt":prompt});
+            project(serde_json::from_value(hook).unwrap())
+                .unwrap()
+                .unwrap()
+        };
+        let own = json!({"event":"submitted","session_id":"one"});
+        assert_eq!(submit("private".into()), own);
+        assert_eq!(submit("What does <task-notification> mean?".into()), own);
+        // Never end the feed because of a field that Chat hardly needs.
+        assert_eq!(submit(json!([{"type":"text"}])), own);
+        let task = "<task-notification>\n<task-id>k1</task-id><summary>Build\n done</summary>\
+            <result>private</result></task-notification>\n";
+        assert_eq!(submit(task.into())["notice"], "Build done");
+        assert_eq!(submit(task.into())["task"], "k1");
+        let mail = "<agent-message from=\"a\">private</agent-message>";
+        assert_eq!(submit(mail.into())["notice"], "");
+        // The user can paste a log that only begins like one.
+        assert_eq!(submit(format!("{task}\nWhy did this fail?").into()), own);
+        assert_eq!(submit("<bash-stdout>hi</bash-stdout>".into()), own);
+    }
+
+    #[test]
+    fn background_tasks_roll_the_journal_without_counting_as_prompts() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |mut hook: Value| {
+            hook["session_id"] = "one".into();
+            record(file.path(), hook.to_string().as_bytes()).unwrap();
+        };
+        write(json!({"hook_event_name":"UserPromptSubmit"}));
+        // Esc can end a reply without its final batch.
+        write(
+            json!({"hook_event_name":"MessageDisplay","message_id":"lost","index":0,
+            "delta":"a","final":false}),
+        );
+        for n in 0..40 {
+            let task = "<task-notification><summary>Done</summary></task-notification>";
+            write(json!({"hook_event_name":"UserPromptSubmit","prompt":task}));
+            write(
+                json!({"hook_event_name":"MessageDisplay","message_id":n.to_string(),
+                "index":0,"delta":"a".repeat(256 * 1024),"final":true}),
+            );
+            write(json!({"hook_event_name":"Stop"}));
+            assert!(file.as_file().metadata().unwrap().len() < 3 * 1024 * 1024);
+            // Rolling keeps the latest replies.
+            let text = fs::read_to_string(file.path()).unwrap();
+            assert!(text.matches(r#""name":"Stop""#).count() >= 3.min(n + 1));
+        }
+        write(json!({"hook_event_name":"UserPromptSubmit"}));
+        let text = fs::read_to_string(file.path()).unwrap();
+        let header: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+        assert_eq!(header["event"], "checkpoint");
+        let kept = text
+            .lines()
+            .filter(|line| *line == r#"{"event":"submitted","session_id":"one"}"#);
+        assert_eq!(header["prompts"].as_u64().unwrap() + kept.count() as u64, 2);
+    }
+
+    #[test]
+    fn a_background_task_never_rolls_away_a_waiting_request() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |mut hook: Value| {
+            hook["session_id"] = "one".into();
+            record(file.path(), hook.to_string().as_bytes()).unwrap();
+        };
+        let report = |id: &str| {
+            let task = format!("<task-notification><task-id>{id}</task-id></task-notification>");
+            write(json!({"hook_event_name":"UserPromptSubmit","prompt":task}));
+        };
+        let waits = || {
+            let text = fs::read_to_string(file.path()).unwrap();
+            text.contains("PermissionRequest")
+        };
+        write(json!({"hook_event_name":"UserPromptSubmit"}));
+        write(json!({"hook_event_name":"PermissionRequest","tool_name":"Write","agent_id":"kid"}));
+        for n in 0..12 {
+            report("build");
+            write(
+                json!({"hook_event_name":"MessageDisplay","message_id":n.to_string(),
+                "index":0,"delta":"a".repeat(256 * 1024),"final":true}),
+            );
+            assert!(waits(), "{n}");
+        }
+        // The report about the subagent itself ends its request.
+        report("kid");
+        assert!(!waits());
+    }
+
+    #[test]
     fn only_displayed_text_and_tool_labels_reach_the_reader() {
         let config = settings(Path::new("/opt/helper"), Path::new("/run/events")).unwrap();
         let hooks = config["hooks"].as_object().unwrap();
@@ -349,7 +491,7 @@ mod tests {
             let input = json!({
                 "session_id":"one", "hook_event_name":name, "tool_name":"Read",
                 "tool_use_id":"call", "tool_input":{"path":"private"}, "tool_response":"private", "cwd":"private",
-                "last_assistant_message":"private", "prompt":"private", "reason":"private",
+                "last_assistant_message":if name == "StopFailure" { "API Error" } else { "private" }, "prompt":"private", "reason":"private",
                 "tool_calls":[{"tool_input":"private","tool_response":"private"}],
                 "message_id":"m", "index":1, "delta":"", "final":true
             });
@@ -368,8 +510,9 @@ mod tests {
                         json!({"event":"message","message_id":"m","index":1,"delta":"","final":true,"session_id":"one"})
                     );
                 }
-                "SessionStart" | "UserPromptSubmit" | "Stop" | "StopFailure" | "Interrupt"
-                | "PostToolBatch" => {}
+                "PostCompact" => assert_eq!(event["delta"], "Context compacted"),
+                "StopFailure" => assert_eq!(event["text"], "API Error"),
+                "SessionStart" | "UserPromptSubmit" | "Stop" | "Interrupt" | "PostToolBatch" => {}
                 _ => assert_eq!(
                     event,
                     json!({"event":"tool","phase":name,"name":"Read","id":"call","session_id":"one"})

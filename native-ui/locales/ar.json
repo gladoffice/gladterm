@@ -967,6 +967,8 @@
   "Replace all": "استبدال الكل",
   "Replaces this copy for all tabs.    Y   Confirm": "يستبدل هذه النسخة لكل علامات التبويب.    Y   تأكيد",
   "Request declined": "رُفض الطلب",
+  "Context compacted": "تم ضغط السياق",
+  "Code review started": "بدأت مراجعة الشيفرة",
   "Requires a local launcher": "يتطلب مشغّلًا محليًا",
   "Reserved shortcut. Choose another combination.": "الاختصار محجوز. اختر تركيبة أخرى.",
   "Reset": "إعادة ضبط",

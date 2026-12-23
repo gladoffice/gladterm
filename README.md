@@ -55,13 +55,16 @@ Click the logo to open **Settings** in a separate, resizable window. Hover over 
 - Click **+** for a new shell tab. Click **New pane** to add **Files**, **Sessions** and **Git** to the left dock. It opens only the missing tools. Files opens first and follows the selected local session’s working directory. With no terminal selected, Files starts at `/`. Use the menu above the Files address bar to [follow any running local session](docs/guide/workspace.md#follow-a-terminal), including a shell in another window or one with no open tab.
 - Hover over **+** for programs or **New pane** for tools. [Choose a destination](docs/guide/workspace.md#launch-a-tab-or-split), then click a program or tool. Both menus offer four split directions, **New tab** and **New window**. Choose a tool again to create another instance. Tools can also stay pinned to the left, right or bottom across tabs. Each Files pane can [open files in a specific editor](docs/guide/workspace.md#choose-an-editor-for-a-file-tree), even in another window. **Esc** cancels.
 
+On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Command+N** for a new window. **Ctrl+Tab** stays the same. See the [macOS keyboard table](docs/macos.md#keyboard) for those that differ.
+
 | Default shortcut | What you can do |
 |---|---|
 | Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search, Tools and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts, Terminal, Search, Tools, Agent permissions and About. **Ctrl+1** through **Ctrl+9** and **Ctrl+0** open the first ten directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
+| Ctrl+Shift+N | Open a new window with a shell in the folder of the last active terminal. In Files, it creates a folder. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search tab titles, panes and terminal output. |

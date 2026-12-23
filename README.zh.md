@@ -55,13 +55,16 @@ cargo build --release --locked
 - 点**+**新建Shell标签页。点**新建窗格**可在左侧固定栏补齐尚未打开的**文件**、**会话**和**Git**页签。默认显示文件，跟随选中的本地会话的工作目录。没有选中终端时，文件从`/`开始浏览。在文件地址栏上方的下拉菜单中，可以[跟随任意运行中的本地会话](docs/guide/workspace.md#follow-a-terminal)，包括其他窗口的会话和没有打开标签页的后台会话。
 - 将鼠标悬停在**+**上可选择程序，悬停在**新建窗格**上可选择工具。先[选择打开的位置](docs/guide/workspace.md#launch-a-tab-or-split)，再点击程序或工具。两个菜单都有四个分屏方向、**新建标签页**和**新建窗口**。再次选择同一工具会新建一个实例。工具也可固定在窗口左侧、右侧或底部，跨标签页共享。每个文件窗格都能[指定打开文件的编辑器](docs/guide/workspace.md#choose-an-editor-for-a-file-tree)，也能选择其他窗口中的编辑器。按**Esc**取消。
 
+在Mac上，这些快捷键大多用Command代替Ctrl，例如按**Command+N**打开新窗口。**Ctrl+Tab**保持不变。不同的按键请查看[macOS键盘表](docs/macos.md#keyboard)。
+
 | 默认快捷键 | 用法 |
 |---|---|
 | Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索、工具和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键、终端、搜索、工具、智能体权限和关于。按**Ctrl+1**至**Ctrl+9**或**Ctrl+0**可直接跳转到前十页。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。选择**保持运行**可稍后重新连接。 |
+| Ctrl+Shift+N | 打开新窗口，并在上次使用的终端所在的文件夹中启动Shell。在文件面板中则新建文件夹。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或搜索标签页标题、窗格和终端输出。 |

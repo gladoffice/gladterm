@@ -2,7 +2,7 @@
 
 [User guide](../docs/guide/README.md) · [Desktop actions](../docs/actions.md) · [Extension guide](../docs/extensions/README.md) · [Plugin reference](../docs/worker.md) · [Agent sessions](../docs/agents.md) · [Run the checks](#checks)
 
-This is the Rust and GPUI client for Linux, tested on X11 and Wayland. A [macOS port](#macos) is under way. It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
+This is the Rust and GPUI client for Linux, tested on X11 and Wayland. An early preview also runs on [macOS](#macos). It connects to `gladtermd` over a Unix socket, locally or through an [SSH tunnel](../docs/remote.md). The host keeps the processes, terminal state and scrollback. A session can have several watchers and one controller. A detached session can also be taken over by the GTK comparison client.
 
 ## Desktop platform boundary
 

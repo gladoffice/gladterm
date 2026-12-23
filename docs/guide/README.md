@@ -1,6 +1,6 @@
 # GladTerm user guide
 
-GladTerm runs your shell or program in a terminal session on a Linux host. The desktop window connects to that session. You can close the window, reopen it later, or [switch to another machine](remote.md) while the program keeps running.
+GladTerm runs your shell or program in a terminal session on a Linux or macOS host. The desktop window connects to that session. You can close the window, reopen it later, or [switch to another machine](remote.md) while the program keeps running.
 
 | I want to… | Start here |
 |---|---|
@@ -32,7 +32,7 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). See [GladTerm on macOS](../macos.md) for the state of that port.
+To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview.
 
 Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 

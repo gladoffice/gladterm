@@ -29,7 +29,7 @@ gladterm terminal read --session 3 --lines 50
 
 Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
-A service that was already running before an update does not know the new commands. End its sessions and [restart it](linux-release.md#switch-the-daemon).
+After an update, a window or service that was already running does not know the new commands. Close and reopen the window. For the service, end its sessions and [restart it](linux-release.md#switch-the-daemon).
 
 ## Permissions of agents
 

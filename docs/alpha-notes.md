@@ -16,6 +16,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 - **Paste a picture with Ctrl+V.** With **Ctrl+V to paste** turned on, a clipboard that holds only a picture sends Ctrl+V to the program, so Claude Code can attach it.
 - **See when a new release is out.** GladTerm asks GitHub for the latest release once a day and shows an icon in the title bar when there is a newer one. Click it for the release notes and the update steps. GladTerm never downloads or installs an update. The request does not contain your version or an identifier, but GitHub sees your IP address, as with any request. Turn the [check](guide/README.md#update-notices) off in **Settings → About**.
 - Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
+- **Open a window with Ctrl+Shift+N** (Command+N on macOS). It starts a shell in the folder of the last active terminal. In Files, Ctrl+Shift+N creates a folder instead.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 
 ### Agents and sessions
@@ -26,13 +27,13 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 ### Command line for people and agents
 
-- **Control everything from a shell.** `gladterm GROUP COMMAND` works with windows, tabs, panes, docks, layouts, terminals, agents, files, search, screenshots, notifications, settings, themes and hosts. Start with `gladterm window list` or `gladterm --help`. Every command has `--json`, clear exit codes and leaves your keyboard focus alone unless you add `--focus`. See the [guide](cli.md) and [all commands](commands.md). The older `gladterm cli` commands still work.
+- **Control everything from a shell.** `gladterm GROUP COMMAND` works with windows, tabs, panes, docks, layouts, terminals, agents, files, search, screenshots, notifications, settings, themes and hosts. Start with `gladterm window list` or `gladterm --help`. Most commands need an open window. Commands for a terminal that you name by session number usually work without one. Every command has `--json` and clear exit codes. It leaves your keyboard focus alone unless you add `--focus`. See the [guide](cli.md) and [all commands](commands.md). The older `gladterm cli` commands still work.
 - **Run, read and wait.** [`gladterm terminal`](cli.md#terminals) types into any session, reads its history and waits for text or the end of a command. The exit code of a command in your shell needs OSC 133 marks, which GladTerm does not add. `gladterm terminal new --wait` always knows it.
 - **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
-- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes settings or ends sessions. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
+- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. Without one, the command fails. Change this in **Settings → Agent permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
 - **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
 
-A service that is already running keeps its old version after an upgrade. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
+**Restart after an upgrade.** Open windows and a running service keep their old version. Close and reopen the windows to use the new commands. The status of agents in a plain shell, reported resume commands, most commands for terminals and agents, and the permission questions also need a [restarted service](linux-release.md#switch-the-daemon). Finish the work in your sessions first.
 
 ### Chat and saved conversations
 
@@ -50,17 +51,27 @@ A service that is already running keeps its old version after an upgrade. The st
 - **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
 - **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
 - **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. Type on the picture itself and choose any installed font. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
+- **Move by word.** **Ctrl+Left** and **Ctrl+Right** move by word in Editor and every text field, also in Chinese and Japanese text. **Ctrl+Backspace** and **Ctrl+Delete** [delete a word](guide/editing.md).
 - Lists inside Markdown tables stay in their cell in Preview.
 
 ### Themes and icons
 
-- **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
+- **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three. Files that GladTerm exports for Alacritty and WezTerm can be imported again.
 - **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
 - The dark Graphite Gray background is slightly darker.
 
 ### First macOS preview
 
-The release has a disk image for Intel and one for Apple silicon, for macOS 11 or later. Both contain the desktop, the background service and the command line. **Command** takes the place of **Ctrl** in shortcuts, except **Ctrl+Tab** and **Ctrl+Shift+Tab**, so other Ctrl keys still reach the program. The application is not notarized, so macOS blocks its first launch. Read [GladTerm on macOS](macos.md) before you install it and see the [known limits](#known-limits).
+The release has a disk image for Intel and one for Apple silicon, for macOS 11 or later. Both contain the desktop, the background service and the command line. Read [GladTerm on macOS](macos.md) before you install it.
+
+- **It is not signed by Apple.** The application is not notarized, so macOS blocks its first launch until you [allow it](macos.md#open-an-application-that-is-not-notarized).
+- **It is barely tested.** Automated tests ran only on GitHub's Intel Macs with macOS 15. The Apple silicon version has never been started on a Mac.
+- **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard).
+- **Some features are missing**, such as **Scroll select**, GladTerm Daily, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
+
+### Speed and memory
+
+We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-test-build-december-23-2026) and found no clear change in startup time or typing delay. With 50 tabs, the window used about 11 MiB more memory and the service about 2 MiB more, mostly because the program files are larger.
 
 ## Changes in dev.8
 
@@ -172,7 +183,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 - **Scroll select** screenshots are experimental. Check the joined picture before you rely on it.
 - The status of agents without events was tested with recorded Claude Code and Codex prompts and written screens for the others. No agent was tested live.
 - The [command line](cli.md) is new and its options can still change before a stable release. Names in `--json` can also change.
-- The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on macOS 15 with Intel and used stand-ins for the agent programs. macOS 11 to 14 are untested. The Apple silicon version was built but has never been run. The window test covers typing, pasting, tabs, Files, Search, Settings, picture editing and quitting. It does not cover Chat, input methods, SSH hosts, pairing, screenshots or several windows. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
+- The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on GitHub's Intel Macs with macOS 15 and used stand-ins for the agent programs. macOS 11 to 14 are untested. The Apple silicon version was built but has never been run. The window test covers typing, pasting, tabs, splits, a second window, switching to Chat, Files, Search, Settings, Editor, picture editing and quitting. It does not cover a conversation with a real agent, input methods, SSH hosts, pairing or screenshots. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
 - Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
 - In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.

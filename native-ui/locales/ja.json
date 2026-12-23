@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "GladTermを隠す",
   "Quit GladTerm": "GladTermを終了",
   "Not available on macOS.": "macOSでは利用できません。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。",
+  "New tab menu": "新しいタブのメニュー",
+  "New pane menu": "新しいペインのメニュー",
+  "Choose what to open and where.": "開くものと場所を選びます。",
+  "Go to permission question": "許可の確認へ移動",
+  "Answer an agent with the keyboard. Deny is selected first.": "キーボードでエージェントに答えます。最初は拒否が選択されています。",
+  "No agent is asking for permission.": "許可を求めているエージェントはありません。",
+  "Add key": "キーを追加"
 }

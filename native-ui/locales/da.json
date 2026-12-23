@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Skjul GladTerm",
   "Quit GladTerm": "Slut GladTerm",
   "Not available on macOS.": "Ikke tilgængelig på macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åbne sit vindue. macOS meldte en grafikfejl."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åbne sit vindue. macOS meldte en grafikfejl.",
+  "New tab menu": "Menu for ny fane",
+  "New pane menu": "Menu for ny rude",
+  "Choose what to open and where.": "Vælg, hvad der skal åbnes og hvor.",
+  "Go to permission question": "Gå til spørgsmål om tilladelse",
+  "Answer an agent with the keyboard. Deny is selected first.": "Svar en agent med tastaturet. Afvis er valgt først.",
+  "No agent is asking for permission.": "Ingen agent beder om tilladelse.",
+  "Add key": "Tilføj tast"
 }

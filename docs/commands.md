@@ -5522,16 +5522,46 @@ Permission: layout
 #### shortcut set
 
 ```text
-Usage: gladterm shortcut set ACTION KEY [OPTIONS]
-Give an action a key.
+Usage: gladterm shortcut set ACTION [KEY ...] [OPTIONS]
+Give an action one or more keys.
 
-Example: shortcut set pane.split_right ctrl-shift-l
-The key replaces all keys of the action. It needs Ctrl or Alt. If
-another action has it, remove or change that shortcut first.
+Example: shortcut set pane.split_right ctrl-shift-l ctrl-alt-r
+They replace all keys of the action. Menus show the first one. A key
+needs Ctrl or Alt. If another action has it, change that one first.
 
 Arguments
   ACTION                   ID from shortcut list.
-  KEY                      Such as ctrl-shift-l or ctrl-alt-left.
+  KEY ...                  Such as ctrl-shift-l or ctrl-alt-left.
+
+Options
+  --window N               A window number from window list
+  --json                   Print the result as JSON
+
+JSON fields: action, title, section, keys, default, custom
+
+Permission: manage
+```
+
+| JSON field | Meaning |
+|---|---|
+| `action` | ID of the action |
+| `title` | Its name in the window |
+| `section` | Section in the list of the window |
+| `keys` | Keys that run it now |
+| `default` | Keys after a reset |
+| `custom` | Whether the user changed or removed its keys |
+
+#### shortcut add
+
+```text
+Usage: gladterm shortcut add ACTION [KEY ...] [OPTIONS]
+Give an action more keys and keep those it has.
+
+Example: shortcut add tab.new ctrl-alt-n
+
+Arguments
+  ACTION                   ID from shortcut list.
+  KEY ...                  Such as ctrl-shift-l or ctrl-alt-left.
 
 Options
   --window N               A window number from window list
@@ -5554,11 +5584,12 @@ Permission: manage
 #### shortcut remove
 
 ```text
-Usage: gladterm shortcut remove ACTION [OPTIONS]
-Leave an action without a key.
+Usage: gladterm shortcut remove ACTION [KEY ...] [OPTIONS]
+Remove keys of an action. Without KEY it has none left.
 
 Arguments
   ACTION                   ID from shortcut list.
+  KEY ...                  Only these keys.
 
 Options
   --window N               A window number from window list

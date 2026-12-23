@@ -389,7 +389,7 @@ impl Tabs {
     }
 
     fn hover_button(&mut self, over: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.view_menu.is_some() || self.tools_button.dismissed {
+        if self.view_menu.is_some() || self.launcher_has_keyboard() || self.tools_button.dismissed {
             self.tools_button.dismissed &= over;
             return;
         }

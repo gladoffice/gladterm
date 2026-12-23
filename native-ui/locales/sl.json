@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Skrij GladTerm",
   "Quit GladTerm": "Zapri GladTerm",
   "Not available on macOS.": "Ni na voljo v sistemu macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne more odpreti svojega okna. macOS je sporočil napako grafike."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne more odpreti svojega okna. macOS je sporočil napako grafike.",
+  "New tab menu": "Meni novega zavihka",
+  "New pane menu": "Meni novega podokna",
+  "Choose what to open and where.": "Izberite, kaj in kje odpreti.",
+  "Go to permission question": "Pojdi na vprašanje o dovoljenju",
+  "Answer an agent with the keyboard. Deny is selected first.": "Odgovorite agentu s tipkovnico. Najprej je izbrana zavrnitev.",
+  "No agent is asking for permission.": "Noben agent ne prosi za dovoljenje.",
+  "Add key": "Dodaj tipko"
 }

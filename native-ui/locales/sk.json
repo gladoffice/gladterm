@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Skryť GladTerm",
   "Quit GladTerm": "Ukončiť GladTerm",
   "Not available on macOS.": "V systéme macOS nie je k dispozícii.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemôže otvoriť svoje okno. Systém macOS ohlásil chybu grafiky.",
+  "New tab menu": "Ponuka novej karty",
+  "New pane menu": "Ponuka nového panela",
+  "Choose what to open and where.": "Vyberte, čo a kde otvoriť.",
+  "Go to permission question": "Prejsť na žiadosť o povolenie",
+  "Answer an agent with the keyboard. Deny is selected first.": "Odpovedzte agentovi z klávesnice. Najprv je vybraté zamietnutie.",
+  "No agent is asking for permission.": "Žiadny agent nežiada o povolenie.",
+  "Add key": "Pridať kláves"
 }

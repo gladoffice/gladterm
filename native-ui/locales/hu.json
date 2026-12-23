@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "A GladTerm elrejtése",
   "Quit GladTerm": "Kilépés a GladTermből",
   "Not available on macOS.": "macOS rendszeren nem érhető el.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett.",
+  "New tab menu": "Új lap menü",
+  "New pane menu": "Új panel menü",
+  "Choose what to open and where.": "Válassza ki, mit és hol nyit meg.",
+  "Go to permission question": "Ugrás az engedélykérdésre",
+  "Answer an agent with the keyboard. Deny is selected first.": "Válaszoljon az ügynöknek a billentyűzettel. Először az elutasítás van kijelölve.",
+  "No agent is asking for permission.": "Egyetlen ügynök sem kér engedélyt.",
+  "Add key": "Billentyű hozzáadása"
 }

@@ -694,7 +694,7 @@ impl Tabs {
         if self.tool_composing(cx) {
             return;
         }
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let Some((_, client)) = self.active_page() else {
             return self.perform_action(action, w, cx);
         };
@@ -710,7 +710,7 @@ impl Client {
         if matches!(self.mode, Mode::Sending { .. }) {
             return bar.child(div().flex_1().child(gpui::text!(tr("Pasting…"))));
         }
-        if let Mode::Review { preview, .. } = &self.mode {
+        if let Mode::Review { preview, paste, .. } = &self.mode {
             return bar
                 .child(
                     div()
@@ -738,10 +738,12 @@ impl Client {
                 )
                 .child(
                     button(cx, "Cancel", 90., false)
+                        .when(!paste, |s| crate::button::ring(s, cx))
                         .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
                 )
                 .child(
                     button(cx, "Paste once", 112., true)
+                        .when(*paste, |s| crate::button::ring(s, cx))
                         .on_click(cx.listener(|this, _, w, cx| this.confirm(w, cx))),
                 );
         }
@@ -943,7 +945,7 @@ impl Tabs {
         {
             return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
         }
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let previous_focus = w.focused(cx).unwrap_or_else(|| self.panel_focus.clone());
         let focus = cx.focus_handle();
         w.focus(&focus, cx);

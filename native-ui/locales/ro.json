@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Ascunde GladTerm",
   "Quit GladTerm": "Închide GladTerm",
   "Not available on macOS.": "Indisponibil pe macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nu își poate deschide fereastra. macOS a raportat o eroare grafică.",
+  "New tab menu": "Meniu filă nouă",
+  "New pane menu": "Meniu panou nou",
+  "Choose what to open and where.": "Alegeți ce deschideți și unde.",
+  "Go to permission question": "Mergi la întrebarea de permisiune",
+  "Answer an agent with the keyboard. Deny is selected first.": "Răspundeți unui agent de la tastatură. Refuzul este selectat primul.",
+  "No agent is asking for permission.": "Niciun agent nu cere permisiunea.",
+  "Add key": "Adaugă tastă"
 }

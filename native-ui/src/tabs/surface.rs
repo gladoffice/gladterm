@@ -579,6 +579,13 @@ impl Render for Tabs {
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
+                if tabs.question_key(e, w, cx) {
+                    w.prevent_default();
+                    return cx.stop_propagation();
+                }
+                if tabs.launcher_key(e, w, cx) {
+                    return;
+                }
                 if tabs.dialog.is_some() || tabs.panel.is_some() {
                     return;
                 }
@@ -734,6 +741,6 @@ impl Render for Tabs {
                 root.child(self.render_panel(panel, cx))
             })
             .children(self.dialog.clone())
-            .children(self.render_question(cx))
+            .children(self.render_question(window, cx))
     }
 }

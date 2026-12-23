@@ -461,7 +461,7 @@ impl Tabs {
     }
 
     pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         cx.notify();
         let added = self.default_sidebar(Some(cx));
         if self.existing(Kind::Git).is_none() {
@@ -499,7 +499,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         if !self.can_move_view(cx) || matches!(item, Item::Agent(..)) {
             return;
         }

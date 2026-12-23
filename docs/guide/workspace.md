@@ -38,7 +38,11 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 1. **Pick a destination.** The **+** menu defaults to **New tab**. **New pane** defaults to **Fixed left dock** and also offers the right and bottom docks. Docks stay visible across tabs. Both menus have **Split left**, **Split right**, **Split below**, **Split above**, **New tab** and **New window**. If a split is unavailable, enlarge the pane or close another view.
 2. **Click a program or tool.** In the **+** menu, **Terminal** starts a shell. In a local window, the rest of the first row shows **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**, skipping missing programs. Look below for other [ACP agents](../acp-agents.md). In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**.
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
+Choosing a destination alone starts nothing. Press **Esc** to cancel.
+
+With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+T** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were.
+
+To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
 New tabs, splits and program windows inherit the selected terminal’s workspace and current working directory. For example, run `cd src`, then press **Ctrl+Shift+T** to start a second shell in `src`. When a tool tab has focus, GladTerm can use the last open terminal on the window’s original host.
 
@@ -402,7 +406,7 @@ In a filter menu, use **↑** and **↓** to move. Click an option or press **Sp
 
 ### How groups work
 
-Press **G** and choose a field. Click a group heading to collapse or expand it. Sorting applies within each group. Choose **No grouping** for the flat list.
+Press **G** and choose a field. Click a group heading to collapse or expand it. In the list, **←** collapses the group of the selected row and **→** expands all groups. Sorting applies within each group. Choose **No grouping** for the flat list.
 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.

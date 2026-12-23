@@ -229,6 +229,8 @@ pub struct X11ClientState {
     pub(crate) pre_edit_text: Option<String>,
     pub(crate) composing: bool,
     pub(crate) pre_key_char_down: Option<Keystroke>,
+    /// The key and time of the last press that a held key repeated.
+    pub(crate) last_repeat: Option<(u8, u32)>,
     pub(crate) cursor_handle: cursor::Handle,
     pub(crate) cursor_styles: FxHashMap<xproto::Window, CursorStyle>,
     pub(crate) cursor_cache: FxHashMap<CursorStyle, Option<xproto::Cursor>>,
@@ -550,6 +552,7 @@ impl X11Connection {
                 compose_state,
                 pre_edit_text: None,
                 pre_key_char_down: None,
+                last_repeat: None,
                 composing: false,
 
                 cursor_handle,
@@ -716,6 +719,11 @@ impl X11Client {
                                         || key_press.time.saturating_sub(key_release.time) > 20
                                     {
                                         events.push(Event::KeyRelease(key_release));
+                                    } else if key_press.time == key_release.time {
+                                        // The server creates both for a repeat. Two quick
+                                        // presses have different times.
+                                        self.0.borrow_mut().last_repeat =
+                                            Some((key_press.detail, key_press.time));
                                     }
                                 }
                                 events.push(Event::KeyPress(key_press));
@@ -1228,6 +1236,7 @@ impl X11Client {
                 let mut state = self.0.borrow_mut();
 
                 let modifiers = modifiers_from_state(event.state);
+                let held = state.last_repeat == Some((event.detail, event.time));
                 state.modifiers = modifiers;
                 state.pre_key_char_down.take();
                 let key_event_state = xkb_state_for_key_event(&state.xkb, event.state);
@@ -1290,7 +1299,7 @@ impl X11Client {
                 }
                 window.handle_input(PlatformInput::KeyDown(gpui::KeyDownEvent {
                     keystroke,
-                    is_held: false,
+                    is_held: held,
                     prefer_character_input: false,
                 }));
             }

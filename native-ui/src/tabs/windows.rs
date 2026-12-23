@@ -49,7 +49,7 @@ impl Tabs {
     }
 
     fn open_desktop(&mut self, action: Open, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         cx.notify();
         if !self.can_move_view(cx) {
             return;

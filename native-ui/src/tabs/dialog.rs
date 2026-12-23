@@ -1,6 +1,12 @@
 //! Window-local modal prompts and draggable panels.
-use super::{Tabs, palette::keycap, preferences::button, settings_window::SettingsWindow};
+use super::{
+    Tabs,
+    palette::{Change, keycap, keycap_frame},
+    preferences::button,
+    settings_window::SettingsWindow,
+};
 use crate::{
+    button::step,
     chat_view::Draft,
     fonts::Face,
     i18n::tr,
@@ -130,8 +136,11 @@ pub(crate) enum Prompt {
     },
     /// Something to read, with a button to close it.
     View(gpui::AnyView),
+    /// The keys of an action with their labels. After them comes a new key.
     Shortcut {
-        current: String,
+        keys: Vec<(String, String)>,
+        selected: usize,
+        change: Rc<Cell<Option<Change>>>,
         os: OperatingSystem,
     },
 }
@@ -268,7 +277,27 @@ impl Dialog {
         });
     }
 
-    fn accept(&mut self, binding: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
+    fn change_keys(&mut self, new: Option<Change>, w: &mut Window, cx: &mut Context<Self>) {
+        if let Prompt::Shortcut { change, .. } = &self.prompt
+            && new.is_some()
+        {
+            change.set(new);
+            self.accept(w, cx);
+        }
+    }
+
+    /// Remove the selected key.
+    fn remove_key(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Prompt::Shortcut { keys, selected, .. } = &self.prompt else {
+            return;
+        };
+        let change = keys
+            .get(*selected)
+            .map(|(key, _)| Change::Remove(vec![key.clone()]));
+        self.change_keys(change, w, cx);
+    }
+
+    fn accept(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.busy
             || self
                 .input
@@ -280,8 +309,7 @@ impl Dialog {
         let value = self
             .input
             .as_ref()
-            .map(|field| field.read(cx).text().to_owned())
-            .or(binding);
+            .map(|field| field.read(cx).text().to_owned());
         let handle = cx.weak_entity();
         self.error = None;
         match (self.submit)(value, handle, w, cx) {
@@ -312,21 +340,45 @@ impl Dialog {
             // Held keys cannot accept a newly opened prompt.
         } else if k.key == "escape" {
             self.close(w, cx);
-        } else if let Prompt::Shortcut { os, .. } = self.prompt {
-            let value = match k.key.as_str() {
-                "delete" if plain => Some(String::new()),
-                "backspace" if plain => None,
-                _ => Some(k.unparse(os)),
-            };
-            self.accept(value, w, cx);
+        } else if let Prompt::Shortcut {
+            keys, selected, os, ..
+        } = &mut self.prompt
+        {
+            let back = k.key == "left" || k.key == "tab" && k.modifiers.shift;
+            if plain && matches!(k.key.as_str(), "left" | "right" | "tab")
+                || k.key == "tab" && k.modifiers == Modifiers::shift()
+            {
+                let n = keys.len() + 1;
+                *selected = (*selected + if back { n - 1 } else { 1 }) % n;
+                self.error = None;
+                cx.notify();
+            } else if plain && k.key == "delete" {
+                self.remove_key(w, cx);
+            } else if plain && k.key == "backspace" {
+                self.change_keys(Some(Change::Reset), w, cx);
+            } else {
+                let new = k.unparse(*os);
+                let change = match keys.get(*selected) {
+                    Some((old, _)) => Change::Replace(old.clone(), new),
+                    None => Change::Add(vec![new]),
+                };
+                self.change_keys(Some(change), w, cx);
+            }
         } else if self.input.is_some() {
             if k.key != "enter" || !plain {
                 return;
             }
-            self.accept(None, w, cx);
+            self.accept(w, cx);
         } else if let Prompt::View(_) = self.prompt {
-            if plain && matches!(k.key.as_str(), "enter" | "space") {
+            let press = matches!(k.key.as_str(), "enter" | "space");
+            if plain && press && !self.focus.is_focused(w) {
+                // GPUI presses the button inside the view.
+                return;
+            }
+            if plain && press {
                 self.close(w, cx);
+            } else if k.key == "tab" {
+                step(k.modifiers.shift, w, cx);
             }
         } else if plain || k.key == "tab" && k.modifiers == Modifiers::shift() {
             match k.key.as_str() {
@@ -334,7 +386,7 @@ impl Dialog {
                     self.confirm = !self.confirm;
                     cx.notify();
                 }
-                "enter" | "space" if self.confirm => self.accept(None, w, cx),
+                "enter" | "space" if self.confirm => self.accept(w, cx),
                 "enter" | "space" => self.close(w, cx),
                 _ => {}
             }
@@ -422,24 +474,51 @@ impl Render for Dialog {
                 },
             )
             .on_click(cx.listener(|d, _, w, cx| d.close(w, cx)));
-        if let Prompt::Shortcut { current, .. } = &self.prompt {
+        if let Prompt::Shortcut { keys, selected, .. } = &self.prompt {
+            // The last place is a new key. Without keys it is the only one.
+            let caps = keys.iter().map(|(_, label)| label.clone());
+            let caps = caps.chain([String::new()]).enumerate().map(|(i, label)| {
+                let spoken = if label.is_empty() {
+                    tr("Add key").to_owned()
+                } else {
+                    label.clone()
+                };
+                let cap = if label.is_empty() && !keys.is_empty() {
+                    keycap_frame(cx, ui, i == *selected).child(crate::icon!("plus", 16.))
+                } else {
+                    keycap(cx, ui, label, i == *selected)
+                };
+                crate::button::button(("key", i), spoken.clone())
+                    .aria_selected(i == *selected)
+                    .tooltip(super::toolbar::tip(spoken))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |d, _, _, cx| {
+                        if let Prompt::Shortcut { selected, .. } = &mut d.prompt {
+                            *selected = i;
+                            cx.notify();
+                        }
+                    }))
+                    .child(cap.px_4().py_2())
+            });
             content = content.child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .justify_center()
+                    .gap_2()
                     .my_3()
-                    .child(keycap(cx, ui, current.clone(), true).px_4().py_2()),
+                    .children(caps),
             );
-            buttons = buttons
-                .child(
-                    button(cx, ui, tr("Clear"))
-                        .on_click(cx.listener(|d, _, w, cx| d.accept(Some(String::new()), w, cx))),
-                )
-                .child(
-                    button(cx, ui, tr("Reset"))
-                        .on_click(cx.listener(|d, _, w, cx| d.accept(None, w, cx))),
-                )
-                .child(cancel);
+            buttons =
+                buttons
+                    .child(
+                        button(cx, ui, tr("Remove"))
+                            .on_click(cx.listener(|d, _, w, cx| d.remove_key(w, cx))),
+                    )
+                    .child(button(cx, ui, tr("Reset")).on_click(
+                        cx.listener(|d, _, w, cx| d.change_keys(Some(Change::Reset), w, cx)),
+                    ))
+                    .child(cancel);
         } else if let Prompt::View(view) = &self.prompt {
             content = content.child(div().mt_3().child(view.clone()));
             buttons = buttons.child(
@@ -474,7 +553,7 @@ impl Render for Dialog {
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
                     .hover(|s| s.bg(rgb(ui.accent_hover)))
-                    .on_click(cx.listener(|d, _, w, cx| d.accept(None, w, cx))),
+                    .on_click(cx.listener(|d, _, w, cx| d.accept(w, cx))),
             );
         }
         let card = root

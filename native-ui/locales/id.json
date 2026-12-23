@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Sembunyikan GladTerm",
   "Quit GladTerm": "Keluar dari GladTerm",
   "Not available on macOS.": "Tidak tersedia di macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka jendelanya. macOS melaporkan kesalahan grafis."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm tidak dapat membuka jendelanya. macOS melaporkan kesalahan grafis.",
+  "New tab menu": "Menu tab baru",
+  "New pane menu": "Menu panel baru",
+  "Choose what to open and where.": "Pilih apa yang dibuka dan di mana.",
+  "Go to permission question": "Buka pertanyaan izin",
+  "Answer an agent with the keyboard. Deny is selected first.": "Jawab agen dengan papan tik. Tolak dipilih lebih dulu.",
+  "No agent is asking for permission.": "Tidak ada agen yang meminta izin.",
+  "Add key": "Tambah tombol"
 }

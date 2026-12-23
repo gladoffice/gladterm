@@ -117,7 +117,9 @@ Omitted fields use their defaults. See the [settings file example](../theme.md#e
 
 ## Keyboard shortcuts
 
-Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. While recording, **Delete** clears the binding, **Backspace** restores the default and **Cancel** or **Esc** stops recording. The recording dialog highlights the current binding. Drag its top edge to see the shortcut list underneath. Clear a conflicting binding on the other action first. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt shortcuts with digits 1 through 9 are reserved.
+Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. An action can have several keys. The dialog shows each of them, followed by a plus for a new one. A combination replaces the highlighted key. Choose another one or the plus with **←**, **→** or a click. **Delete** clears the highlighted key, **Backspace** restores the default and **Cancel** or **Esc** stops recording. Menus and buttons show the first key. Drag the top edge of the dialog to see the shortcut list underneath. Clear a conflicting binding on the other action first. If your key took a default key from an action, its row names the action that has it now. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt shortcuts with digits 1 through 9 are reserved.
+
+**Ctrl+Alt+G** goes to the [permission question of an agent](../cli.md#permissions-of-agents) from everywhere and never reaches a program, whatever key you give it.
 
 In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 
@@ -127,13 +129,14 @@ In the search window, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI c
 
 To change the shortcuts for these searches, look up `terminal.search_window` for the whole window, `terminal.find` for the current terminal or Chat, `file.search` for files and `history.search` for saved AI conversations. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
-To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
+To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. Use a list for several keys. An empty string or list clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
 
-Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you can fix the file or use **Reset all keys** before saving new shortcuts.
+Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its other keys or its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you can fix the file or use **Reset all keys** before saving new shortcuts.
 
 ```json
 {
   "pane.balance": "ctrl-alt-b",
+  "tab.new": ["ctrl-shift-t", "ctrl-alt-n"],
   "tab.move_left": "ctrl-alt-shift-left",
   "tab.move_right": "ctrl-alt-shift-right",
   "pane.zoom": ""

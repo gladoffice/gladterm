@@ -155,7 +155,7 @@ impl Tabs {
         let text = panel.input.read(cx).text().trim();
         self.groups[i].name = (!text.is_empty()).then(|| text.to_owned());
         self.report_tab("tab.renamed", i, cx);
-        self.show(w, cx);
+        self.dismiss_panel(w, cx);
     }
 
     pub(super) fn title_key(
@@ -179,7 +179,7 @@ impl Tabs {
             }
             self.save_name(w, cx);
         } else if key.key == "escape" && key.modifiers == Modifiers::default() {
-            self.show(w, cx);
+            self.dismiss_panel(w, cx);
             cx.stop_propagation();
         }
     }
@@ -220,7 +220,10 @@ impl Tabs {
                             "Use one line of up to 80 characters."
                         })),
                 )
-                .child(button("Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))))
+                .child(
+                    button("Cancel")
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.dismiss_panel(w, cx))),
+                )
                 .child(
                     button("Save")
                         .when(!valid, |s| s.opacity(0.5).cursor_default())

@@ -14,7 +14,7 @@ The default engine keeps scrollback in memory and discards the oldest rows as th
 
 Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it.
+Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab, split or window](workspace.md#launch-a-tab-or-split). Hover over the magnifying glass and choose **Commands** to open the command palette. It is a section of the [search window](#scroll-and-find). Dialogs float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in the upper-right corner of a dialog to dismiss it. **Tab**, **Shift+Tab** and the arrow keys move between its buttons, a ring marks the one that **Enter** presses, and **Esc** cancels. The keyboard then returns to the terminal or dock that had it. In a terminal, **Tab** and **Shift+Tab** always go to the program.
 
 - **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**. The search window closes and the command runs in the active tab.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -118,7 +118,7 @@ Terminal search reads the original grid and retained output. Text hidden by a Ch
 
 Finish choosing a candidate or cancel composition before changing panes, switching views or sending a draft. If a yellow prompt appears, read the footer. A pending view switch may ask for plain **Esc** to confirm or **F6** to cancel. The input method may consume the first Esc. In a live terminal, Esc goes to the running program.
 
-On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. Resume typing as indicated in the footer.
+On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. With the keyboard, **Enter** cancels until you select **Paste once** with **→** or **Tab**. Resume typing as indicated in the footer.
 
 ## Chat
 

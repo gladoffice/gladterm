@@ -1,18 +1,22 @@
 //! The question whether an agent may run a command. It never takes the
-//! keyboard focus, so that typing cannot answer it.
+//! keyboard focus itself, so that typing cannot answer it. Only a shortcut
+//! moves the focus into it, with Deny selected.
 use super::Tabs;
 use crate::{
-    button::button,
+    button::{button, ring},
     context_menu::popup,
     i18n::{msg, tr},
     tabs::preferences::{Control, help_text},
     theme::{Preferences, Theme},
 };
 use async_channel::{Receiver, Sender};
-use gladterm_control::permission::{ANSWER_LIMIT, Caller, Level, Question, Saved};
+use gladterm_control::{
+    Action,
+    permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
+};
 use gpui::{
-    Context, FontWeight, MouseButton, Role, ScrollHandle, SharedString, SystemNotification, Window,
-    div, prelude::*, px, relative, rgb,
+    Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, ScrollHandle,
+    SharedString, SystemNotification, Window, div, prelude::*, px, relative, rgb,
 };
 use std::{
     rc::Rc,
@@ -29,12 +33,64 @@ const HEAD: usize = 2000;
 const TAIL: usize = 1000;
 const TAG: &str = "gladterm-permission";
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Choice {
     Once,
     Session,
     Always,
     Deny,
+}
+
+/// The answers from left to right. The one after Deny allows the least.
+const CHOICES: &[(&str, Choice)] = &[
+    ("Deny", Choice::Deny),
+    ("Allow once", Choice::Once),
+    ("Allow for this session", Choice::Session),
+    ("Always allow", Choice::Always),
+];
+
+fn choices(level: Level) -> &'static [(&'static str, Choice)] {
+    if level.can_last() {
+        CHOICES
+    } else {
+        &CHOICES[..2]
+    }
+}
+
+/// What a key does in the card.
+#[derive(Debug, PartialEq)]
+enum Press {
+    Select(usize),
+    Answer,
+    Scroll(f32),
+    Leave,
+    Nothing,
+}
+
+/// A key that the card does not use belongs to the terminal: the user types
+/// without looking. So the focus returns there, and nothing is answered. A key
+/// that is held down since before never counts.
+fn press(e: &KeyDownEvent, selected: usize, count: usize) -> Press {
+    let k = &e.keystroke;
+    let plain = k.modifiers == Modifiers::default();
+    let back = k.key == "tab" && k.modifiers == Modifiers::shift();
+    match k.key.as_str() {
+        _ if e.is_held => Press::Nothing,
+        "right" | "down" | "tab" if plain => Press::Select((selected + 1) % count),
+        "left" | "up" if plain => Press::Select((selected + count - 1) % count),
+        "tab" if back => Press::Select((selected + count - 1) % count),
+        "pageup" if plain => Press::Scroll(1.),
+        "pagedown" if plain => Press::Scroll(-1.),
+        "enter" if plain => Press::Answer,
+        _ => Press::Leave,
+    }
+}
+
+/// The keyboard is in the card.
+struct Keyboard {
+    selected: usize,
+    since: Instant,
+    previous: Option<FocusHandle>,
 }
 
 struct Card {
@@ -43,6 +99,8 @@ struct Card {
     scroll: ScrollHandle,
     since: Instant,
     reply: Sender<Choice>,
+    focus: FocusHandle,
+    keyboard: Option<Keyboard>,
 }
 
 /// One card at a time. The next question waits for its turn.
@@ -53,6 +111,11 @@ pub(in crate::tabs) struct Questions {
     tickets: Rc<()>,
     /// Answers that also count for the questions behind them.
     settled: Vec<(Instant, Caller, Level, Choice)>,
+    /// When a card with the keyboard went away by itself. The next keys were
+    /// still meant for it and not for the terminal.
+    gone: Option<Instant>,
+    /// The last key went to the question. Its repeats must not go elsewhere.
+    used: bool,
 }
 
 impl Default for Questions {
@@ -62,6 +125,8 @@ impl Default for Questions {
             turn: async_channel::bounded(1),
             tickets: Rc::default(),
             settled: vec![],
+            gone: None,
+            used: false,
         }
     }
 }
@@ -157,31 +222,160 @@ impl Tabs {
             question,
             since: Instant::now(),
             reply,
+            focus: cx.focus_handle(),
+            keyboard: None,
         });
         cx.notify();
         answer
     }
 
     /// Hide a question that nobody waits for: answered, too late or canceled.
-    pub(super) fn drop_question(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn drop_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self
             .questions
             .card
             .as_ref()
             .is_some_and(|card| card.reply.is_closed())
         {
+            if self.leave_question(w, cx) {
+                self.questions.gone = Some(Instant::now());
+            }
             self.questions.card = None;
             cx.dismiss_system_notification(TAG).detach();
             cx.notify();
         }
     }
 
-    fn answer_question(&mut self, choice: Choice, cx: &mut Context<Self>) {
-        let Some(card) = self
+    pub(in crate::tabs) fn question_open(&self) -> bool {
+        self.questions.card.is_some()
+    }
+
+    /// Move the keyboard into the question, or back where it was.
+    pub(in crate::tabs) fn focus_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.leave_question(w, cx) {
+            return;
+        }
+        self.close_launcher(w, cx);
+        self.dismiss_menu(w, cx);
+        let Some(card) = &mut self.questions.card else {
+            return;
+        };
+        card.keyboard = Some(Keyboard {
+            selected: 0,
+            since: Instant::now(),
+            previous: w.focused(cx),
+        });
+        w.focus(&card.focus, cx);
+        cx.notify();
+    }
+
+    /// Give the keyboard back. Returns whether the question had it.
+    fn leave_question(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(card) = &mut self.questions.card else {
+            return false;
+        };
+        let keyboard = card.keyboard.take();
+        if !card.focus.is_focused(w) {
+            return false;
+        }
+        match keyboard.and_then(|keyboard| keyboard.previous) {
+            Some(previous) if previous.is_rendered(w) => w.focus(&previous, cx),
+            _ if self.panel.is_some() => w.focus(&self.panel_focus, cx),
+            // Its view is closed by now.
+            _ => self.show(w, cx),
+        }
+        cx.notify();
+        true
+    }
+
+    /// Whether the question or its shortcut used the key. This runs before
+    /// everything else in the window, so the shortcut never reaches a program.
+    pub(in crate::tabs) fn question_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.questions.used = self.questions.used && e.is_held || self.use_key(e, w, cx);
+        self.questions.used
+    }
+
+    fn use_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self
+            .questions
+            .gone
+            .is_some_and(|gone| gone.elapsed() <= SETTLE)
+        {
+            return true;
+        }
+        let shortcut = self.keys.lookup(&e.keystroke) == Some(Action::Permission);
+        let card = self.questions.card.as_ref();
+        if !card.is_some_and(|card| card.focus.is_focused(w)) {
+            if !shortcut {
+                return false;
+            }
+            if !e.is_held {
+                self.request_question(w, cx);
+            }
+            return true;
+        }
+        let card = self.questions.card.as_mut().unwrap();
+        let answers = choices(card.question.level);
+        let Some(keyboard) = &mut card.keyboard else {
+            // A click on the card, which has no selected answer.
+            self.leave_question(w, cx);
+            return true;
+        };
+        match press(e, keyboard.selected, answers.len()) {
+            Press::Select(i) => keyboard.selected = i,
+            Press::Scroll(pages) => {
+                let mut offset = card.scroll.offset();
+                let area = card.scroll.bounds().size.height;
+                offset.y =
+                    (offset.y + area * (pages * 0.9)).clamp(-card.scroll.max_offset().y, px(0.));
+                card.scroll.set_offset(offset);
+            }
+            Press::Answer => {
+                let choice = answers[keyboard.selected].1;
+                if choice == Choice::Deny || keyboard.since.elapsed() > SETTLE {
+                    self.answer_question(choice, w, cx);
+                }
+            }
+            Press::Leave => {
+                self.leave_question(w, cx);
+            }
+            Press::Nothing => {}
+        }
+        cx.notify();
+        true
+    }
+
+    fn request_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let page = self.active_page().map(|(_, page)| page.clone());
+        if let Some(page) = &page
+            && page.read(cx).composing(cx)
+        {
+            page.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
+        } else if self.tool_composing(cx) {
+            // The composition belongs to its field.
+        } else if self.question_open() {
+            self.focus_question(w, cx);
+        } else if self.panel.is_none() && self.dialog.is_none() {
+            self.command(Action::Permission, w, cx);
+        }
+    }
+
+    fn answer_question(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
+        if !self
             .questions
             .card
-            .take_if(|card| card.since.elapsed() > SETTLE)
-        else {
+            .as_ref()
+            .is_some_and(|card| card.since.elapsed() > SETTLE)
+        {
+            return;
+        }
+        self.leave_question(w, cx);
+        let Some(card) = self.questions.card.take() else {
             return;
         };
         self.questions.settle(&card.question, choice);
@@ -222,14 +416,22 @@ impl Tabs {
 
     pub(in crate::tabs) fn render_question(
         &self,
+        w: &Window,
         cx: &Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let Card {
             question,
             command,
             scroll,
+            focus,
+            keyboard,
             ..
         } = self.questions.card.as_ref()?;
+        let selected = keyboard
+            .as_ref()
+            .filter(|_| focus.is_focused(w))
+            .map(|keyboard| keyboard.selected);
+        let key = self.keys.label(Action::Permission);
         let ui = Theme::get(cx).ui();
         let agent = question.caller.agent.as_deref().unwrap_or_default();
         let mut asked_by = agent_title(agent);
@@ -243,7 +445,7 @@ impl Tabs {
                 .child(div().flex_none().text_color(rgb(ui.muted)).child(tr(name)))
                 .child(div().flex_1().min_w_0().truncate().child(value))
         };
-        let answer = |label: &'static str, choice: Choice| {
+        let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
                 .px_3()
                 .py(px(3.))
@@ -252,7 +454,13 @@ impl Tabs {
                 .bg(rgb(ui.control))
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(cx.listener(move |tabs, _, _, cx| tabs.answer_question(choice, cx)))
+                .when(choice == Choice::Once, |s| {
+                    s.bg(rgb(ui.accent))
+                        .text_color(rgb(ui.on_accent))
+                        .hover(|s| s.bg(rgb(ui.accent_hover)))
+                })
+                .when(selected == Some(i), |s| ring(s, cx))
+                .on_click(cx.listener(move |tabs, _, w, cx| tabs.answer_question(choice, w, cx)))
                 .child(tr(label))
         };
         let lasting = question.level.can_last();
@@ -261,7 +469,11 @@ impl Tabs {
             .id("permission-question")
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {asked_by}. {command}"))
+            .track_focus(focus)
+            // Only the shortcut moves the keyboard here.
+            .on_any_mouse_down(|_, w, _| w.prevent_default())
             .occlude()
+            .when(selected.is_some(), |card| card.border_color(rgb(ui.link)))
             .w(crate::theme::ui_width(cx, 480.))
             .max_w(relative(0.94))
             .p_4()
@@ -313,18 +525,12 @@ impl Tabs {
                     .justify_end()
                     .gap_2()
                     .pt_1()
-                    .child(answer("Deny", Choice::Deny))
-                    .when(lasting, |row| {
-                        row.child(answer("Always allow", Choice::Always))
-                            .child(answer("Allow for this session", Choice::Session))
-                    })
-                    .child(
-                        answer("Allow once", Choice::Once)
-                            .bg(rgb(ui.accent))
-                            .text_color(rgb(ui.on_accent))
-                            .hover(|s| s.bg(rgb(ui.accent_hover))),
-                    ),
-            );
+                    .children(choices(question.level).iter().enumerate().map(answer)),
+            )
+            .when(!key.is_empty(), |card| {
+                let title = tr(Action::Permission.spec().title);
+                card.child(help_text(cx, ui).child(format!("{key}   {title}")))
+            });
         Some(
             div()
                 .absolute()
@@ -360,6 +566,31 @@ mod tests {
         let text = shortened(long);
         assert!(text.contains("\n[… 4003 …]\n") && text.ends_with("xend"));
         assert_eq!(text.matches('字').count(), HEAD);
+    }
+
+    #[test]
+    fn typing_leaves_the_card_and_held_keys_do_nothing() {
+        let key = |text: &str, is_held| KeyDownEvent {
+            keystroke: gpui::Keystroke::parse_with_os(text, gpui::OperatingSystem::Linux).unwrap(),
+            is_held,
+            prefer_character_input: false,
+        };
+        for (text, expected) in [
+            ("tab", Press::Select(1)),
+            ("right", Press::Select(1)),
+            ("shift-tab", Press::Select(3)),
+            ("left", Press::Select(3)),
+            ("enter", Press::Answer),
+            ("escape", Press::Leave),
+            ("y", Press::Leave),
+            ("space", Press::Leave),
+            ("ctrl-enter", Press::Leave),
+        ] {
+            assert_eq!(press(&key(text, false), 0, 4), expected, "{text}");
+            assert_eq!(press(&key(text, true), 0, 4), Press::Nothing, "{text}");
+        }
+        assert_eq!(CHOICES[0].1, Choice::Deny);
+        assert_eq!(choices(Level::Manage).len(), 2);
     }
 
     #[test]

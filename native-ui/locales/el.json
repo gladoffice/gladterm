@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "Απόκρυψη GladTerm",
   "Quit GladTerm": "Τερματισμός GladTerm",
   "Not available on macOS.": "Δεν είναι διαθέσιμο στο macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών.",
+  "New tab menu": "Μενού νέας καρτέλας",
+  "New pane menu": "Μενού νέου τμήματος",
+  "Choose what to open and where.": "Επιλέξτε τι θα ανοίξει και πού.",
+  "Go to permission question": "Μετάβαση στην ερώτηση άδειας",
+  "Answer an agent with the keyboard. Deny is selected first.": "Απαντήστε σε έναν πράκτορα με το πληκτρολόγιο. Αρχικά είναι επιλεγμένη η άρνηση.",
+  "No agent is asking for permission.": "Κανένας πράκτορας δεν ζητά άδεια.",
+  "Add key": "Προσθήκη πλήκτρου"
 }

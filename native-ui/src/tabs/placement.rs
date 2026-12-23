@@ -23,7 +23,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.launcher = Default::default();
+        self.close_launcher(w, cx);
         let dest = target.and_then(|_| self.groups.get(self.group).map(|g| g.selected));
         let source = Source::Pinned(item);
         self.place_view(source, dest, target, w, cx);

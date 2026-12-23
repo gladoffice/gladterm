@@ -1571,5 +1571,12 @@
   "Hide GladTerm": "הסתר את GladTerm",
   "Quit GladTerm": "סגור את GladTerm",
   "Not available on macOS.": "לא זמין ב-macOS.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה.",
+  "New tab menu": "תפריט לשונית חדשה",
+  "New pane menu": "תפריט חלונית חדשה",
+  "Choose what to open and where.": "בחירה מה לפתוח והיכן.",
+  "Go to permission question": "מעבר לשאלת ההרשאה",
+  "Answer an agent with the keyboard. Deny is selected first.": "מענה לסוכן מהמקלדת. הדחייה נבחרת תחילה.",
+  "No agent is asking for permission.": "אף סוכן אינו מבקש הרשאה.",
+  "Add key": "הוספת מקש"
 }

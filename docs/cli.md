@@ -44,7 +44,7 @@ Your own commands need no permission. If GladTerm recognizes an agent such as Cl
 
 `--help` shows the level of each command. Some options need more, such as `--end` or a program after `--`. An agent can always read its own terminal.
 
-**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. The question does not take the keyboard, so typing cannot answer it. After a minute without an answer, the command fails. Questions appear one at a time, and a window refuses more than 16 at once. Without an open window it fails at once. Both give exit code 5.
+**Ask** shows a question in the window with the agent, the terminal and the command. Of a command with more than 3,000 characters it shows the start, the end and the number of characters between them. Choose **Allow once**, **Allow for this session**, **Always allow** or **Deny**. The answers for the session and for always cover every command of that level from this agent. Manage offers only once and deny. The question does not take the keyboard, so typing cannot answer it. To answer without the mouse, press **Ctrl+Alt+G**. The question then has the keyboard with **Deny** selected. Choose with **←**, **→** or **Tab** and press **Enter**. **Page Up** and **Page Down** scroll a long command. **Esc**, **Ctrl+Alt+G** or any other key returns to where you were without an answer. A key that is held down never answers, and for a moment after the switch **Enter** can only deny. After a minute without an answer, the command fails. Questions appear one at a time, and a window refuses more than 16 at once. Without an open window it fails at once. Both give exit code 5.
 
 Change the rules or remove an **Always allow** in [Settings → Agent permissions](guide/configuration.md#agent-permissions). For the answers that last for a session, use the command line:
 
@@ -269,6 +269,8 @@ gladterm settings list font --changed
 gladterm settings set font_size=16 editor_wrap=false
 gladterm settings reset --page terminal
 gladterm shortcut set pane.split_right ctrl-shift-l
+gladterm shortcut add tab.new ctrl-alt-n
+gladterm shortcut remove tab.new ctrl-alt-n
 gladterm shortcut conflicts
 gladterm theme use catppuccin --for editor
 gladterm theme set --for terminal ansi_1=#ff5f5f cursor=#38bdf8 --name "My colors"
@@ -279,7 +281,7 @@ gladterm icons import icons.vsix --theme "Magenta"
 - **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and removes saved permissions of agents.
 - **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
 - **ACP agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). The list shows `***` for arguments that look like secrets.
-- **Shortcuts.** A shortcut needs Ctrl or Alt. Your key replaces all default keys of the action. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.
+- **Shortcuts.** A shortcut needs Ctrl or Alt. `shortcut set` replaces all keys of the action and takes several. `shortcut add` keeps the others. `shortcut remove` without a key removes all. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.
 - **Themes.** `theme set` saves a new theme each time, so change several colors in one command. If **Always use scheme background** is on, the terminal and the editor show the background of the interface theme. If a file has several themes, the error lists them for `--theme`. The [theme guide](theme.md) describes the file formats.
 
 ## Plugins, SSH hosts and updates

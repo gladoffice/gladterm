@@ -3,7 +3,10 @@ mod background;
 mod choice;
 mod end;
 use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
-use crate::i18n::{msg, tr};
+use crate::{
+    button::{first_stop, stop},
+    i18n::{msg, tr},
+};
 pub(super) use choice::Choice;
 use choice::Scope;
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
@@ -447,7 +450,7 @@ impl Tabs {
                         .truncate()
                         .child(heading),
                 )
-                .child(self.review_button(false, cx))
+                .child(stop(self.review_button(false, cx), cx).tab_index(1))
                 .child(Self::panel_close(cx)),
         )
         .when(discard && !closing_with_kept, |card| {
@@ -482,14 +485,14 @@ impl Tabs {
                 .items_center()
                 .gap_3()
                 .child(
-                    button(if closing_with_kept { "Keep window open" } else if discard { "Keep editing" } else { "Cancel" })
+                    first_stop(button(if closing_with_kept { "Keep window open" } else if discard { "Keep editing" } else { "Cancel" }), &self.panel_first, cx)
                         .bg(rgb(ui.control))
                         .hover(|s| s.bg(rgb(ui.hover)))
-                        .on_click(cx.listener(|this, _, w, cx| this.show(w, cx))),
+                        .on_click(cx.listener(|this, _, w, cx| this.dismiss_panel(w, cx))),
                 )
                 .when(keep, |actions| {
                     actions.child(
-                        button(if drafts == 1 { "Keep draft & detach" } else { "Keep drafts & detach" })
+                        stop(button(if drafts == 1 { "Keep draft & detach" } else { "Keep drafts & detach" }), cx)
                             .flex()
                             .items_center()
                             .gap_2()
@@ -501,13 +504,16 @@ impl Tabs {
                     )
                 })
                 .child(
-                    button(if closing_with_kept {
-                        "Close window and discard"
-                    } else if discard {
-                        "Discard and close"
-                    } else {
-                        "Close tabs"
-                    })
+                    stop(
+                        button(if closing_with_kept {
+                            "Close window and discard"
+                        } else if discard {
+                            "Discard and close"
+                        } else {
+                            "Close tabs"
+                        }),
+                        cx,
+                    )
                     .when(discard, |s| {
                         s.text_color(rgb(0xffb2b5))
                             .bg(rgb(0x432733))

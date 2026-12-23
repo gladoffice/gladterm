@@ -212,6 +212,10 @@ pub struct Tabs {
     panel_motion: dialog::Motion,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
+    /// The button of a panel that has the keyboard first.
+    panel_first: gpui::FocusHandle,
+    /// The dock that had the keyboard before the panel.
+    panel_return: Option<docks::Item>,
     scroll_shot: Option<scroll_shot::ScrollShot>,
     search: search_window::Link,
     resume: resume::Resume,
@@ -301,6 +305,8 @@ impl Tabs {
             panel_motion: Default::default(),
             dialog: None,
             panel_focus: cx.focus_handle(),
+            panel_first: cx.focus_handle().tab_stop(true),
+            panel_return: None,
             scroll_shot: None,
             search: Default::default(),
             resume: Default::default(),
@@ -1242,6 +1248,7 @@ impl Client {
                 Mode::Terminal
             },
             handoff: None,
+            answered_review: false,
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),

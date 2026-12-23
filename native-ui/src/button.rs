@@ -2,7 +2,8 @@
 //! Callers own size, colors and whether a press may take keyboard focus.
 use crate::theme::Theme;
 use gpui::{
-    App, Div, ElementId, MouseButton, Role, SharedString, Stateful, div, prelude::*, px, rgb,
+    App, BoxShadow, Div, ElementId, FocusHandle, MouseButton, Role, SharedString, Stateful, Window,
+    div, prelude::*, px, rgb,
 };
 
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
@@ -11,6 +12,35 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> State
         .role(Role::Button)
         .aria_label(label)
         .cursor_pointer()
+}
+
+/// Mark the control that Enter presses. The ring takes no room.
+pub fn ring<S: Styled>(style: S, cx: &App) -> S {
+    let color = rgb(Theme::get(cx).ui().text);
+    style.shadow(vec![
+        BoxShadow::new(px(0.), px(0.), color.into())
+            .spread_radius(px(2.))
+            .inset(),
+    ])
+}
+
+/// A button of an overlay that Tab reaches. Enter and Space press it. Views
+/// without an overlay have no such stops, because Tab belongs to the program.
+pub fn stop(button: Stateful<Div>, cx: &App) -> Stateful<Div> {
+    button.tab_index(0).focus(|s| ring(s, cx))
+}
+
+/// The stop that has the keyboard when the overlay opens.
+pub fn first_stop(button: Stateful<Div>, focus: &FocusHandle, cx: &App) -> Stateful<Div> {
+    button.track_focus(focus).focus(|s| ring(s, cx))
+}
+
+pub fn step(back: bool, w: &mut Window, cx: &mut App) {
+    if back {
+        w.focus_prev(cx);
+    } else {
+        w.focus_next(cx);
+    }
 }
 
 /// The rounded container around the touching buttons of a mode switch.

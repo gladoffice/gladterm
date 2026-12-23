@@ -453,6 +453,7 @@ impl Tabs {
                     Action::ScreenshotArea | Action::ScreenshotScroll | Action::PickColor => {
                         bail!("Use the desktop to select an area or pick a color.")
                     }
+                    Action::Permission => bail!("Only a person can answer an agent."),
                     Action::ClosePane
                     | Action::CloseTab
                     | Action::CloseOthers

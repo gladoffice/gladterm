@@ -1,7 +1,7 @@
 //! An explicit Git index workflow. Commands operate on one literal path or
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
-use super::{Document, check_filters, git, git_base, patch_document, run, run_output, tr};
+use super::{Document, check_filters, git, git_base, home, patch_document, run, run_output, tr};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     fs,
@@ -66,21 +66,7 @@ fn changed() -> String {
 fn config(mut cmd: Command) -> Command {
     cmd.env_remove("GIT_CONFIG_GLOBAL")
         .env_remove("GIT_CONFIG_NOSYSTEM");
-    // Git for Windows finds the home folder with the last ones.
-    let names = [
-        "HOME",
-        "XDG_CONFIG_HOME",
-        "USERPROFILE",
-        "HOMEDRIVE",
-        "HOMEPATH",
-        "ProgramData",
-    ];
-    let count = if cfg!(windows) { names.len() } else { 2 };
-    for key in &names[..count] {
-        if let Some(value) = std::env::var_os(key) {
-            cmd.env(key, value);
-        }
-    }
+    cmd.envs(home());
     cmd
 }
 

@@ -45,13 +45,15 @@ impl Selection {
         let mut label = msg("{} selected", &[&self.rows.len()]);
         let mut size = None;
         if let Some(summary) = &self.summary {
-            label.push_str("   ");
-            label.push_str(
-                summary
-                    .permissions
-                    .as_deref()
-                    .unwrap_or_else(|| tr("Mixed")),
-            );
+            if cfg!(unix) {
+                label.push_str("   ");
+                label.push_str(
+                    summary
+                        .permissions
+                        .as_deref()
+                        .unwrap_or_else(|| tr("Mixed")),
+                );
+            }
             size.clone_from(&summary.size);
         }
         status_bar(ui, cx)

@@ -317,7 +317,9 @@ impl Finished<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::files::{Inspect, MetadataExt, symlink};
+    use crate::platform::files::symlink;
+    #[cfg(unix)]
+    use crate::platform::files::{Inspect, MetadataExt};
     use ::image::{ImageEncoder, Rgb, RgbImage, Rgba, codecs::jpeg::JpegEncoder};
     use std::{fs, process::Command, time::Duration};
 

@@ -5,6 +5,7 @@ use crate::{
     platform::process,
 };
 use std::{
+    ffi::OsString,
     io,
     path::Path,
     process::{Command, Stdio},
@@ -19,12 +20,71 @@ pub(in crate::views) fn git(root: &Path) -> Command {
     cmd
 }
 
+/// Where Git finds the settings of the user. The last ones belong to Windows.
+const HOME: &[&str] = if cfg!(windows) {
+    &[
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "ProgramData",
+    ]
+} else {
+    &["HOME", "XDG_CONFIG_HOME"]
+};
+
+fn home() -> impl Iterator<Item = (&'static str, OsString)> {
+    HOME.iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+}
+
+/// Automatic queries skip the user's settings, because these can run programs.
+#[cfg(not(windows))]
+fn safe_settings() -> &'static str {
+    process::NULL_DEVICE
+}
+
+/// Git for Windows converts line ends for every user. Without this setting all
+/// text files would look changed. A file, unlike an option, leaves the last
+/// word to the repository.
+#[cfg(windows)]
+fn safe_settings() -> &'static Path {
+    use io::Write as _;
+    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let file = FILE.get_or_init(|| {
+        let folder = gladterm_control::runtime_dir().ok()?;
+        gladterm_control::private_dir(&folder).ok()?;
+        let mut cmd = Command::new("git");
+        gladterm_control::without_console(&mut cmd);
+        cmd.current_dir(&folder)
+            .env_clear()
+            .envs(process::needed())
+            .envs(home())
+            .args(["config", "--get", "core.autocrlf"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let (value, _) = run_output(&mut cmd, true).ok()?;
+        let value = value.trim().to_lowercase();
+        if !matches!(&*value, "true" | "input") {
+            return None;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&folder).ok()?;
+        writeln!(file, "[core]\n\tautocrlf = {value}").ok()?;
+        let path = folder.join("git-settings");
+        file.persist(&path).ok()?;
+        Some(path)
+    });
+    file.as_deref().unwrap_or(Path::new(process::NULL_DEVICE))
+}
+
 fn git_base(root: &Path) -> Command {
     let mut cmd = Command::new("git");
     gladterm_control::without_console(&mut cmd);
     cmd.current_dir(root).env_clear().envs(process::needed());
     cmd.env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", process::NULL_DEVICE)
+        .env("GIT_CONFIG_GLOBAL", safe_settings())
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")
         .args([

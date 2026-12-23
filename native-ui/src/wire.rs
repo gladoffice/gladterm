@@ -85,7 +85,7 @@ impl Inline {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Frame<R = Row, I = Arc<gpui::RenderImage>> {
+pub struct Frame<R = Row, I = Arc<crate::grid::pictures::Picture>> {
     #[serde(default)]
     pub terminal: crate::terminal::Terminal,
     #[serde(default)]
@@ -188,7 +188,11 @@ fn fits(runs: &[Run], cols: usize) -> bool {
 }
 
 impl WireFrame {
-    fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
+    fn apply(
+        mut self,
+        base: &[Row],
+        pictures: &crate::grid::pictures::Pictures,
+    ) -> io::Result<Frame> {
         // Painting and selection index these cells. A faulty host must not
         // crash or stall local tabs. The service has the same size limits.
         let invalid = || io::Error::other("Invalid terminal frame");
@@ -220,11 +224,7 @@ impl WireFrame {
             lines.push(line);
         }
         Ok(Frame {
-            pictures: crate::grid::pictures::resolve(
-                &self.terminal.images,
-                &self.pictures,
-                pictures,
-            ),
+            pictures: crate::grid::pictures::resolve(&mut self.terminal, &self.pictures, pictures),
             terminal: self.terminal,
             lines,
             inline: self.inline,

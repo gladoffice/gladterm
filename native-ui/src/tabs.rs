@@ -1208,8 +1208,8 @@ impl Client {
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {
-            for (_, img) in &this.frame.pictures {
-                cx.drop_image(img.clone(), None)
+            for image in crate::grid::pictures::unused(&this.frame.pictures, &Vec::new()) {
+                cx.drop_image(image, None)
             }
         })
         .detach();
@@ -1231,6 +1231,7 @@ impl Client {
             viewport: Some((frame.cols, frame.rows)),
             size_hint: None,
             cursor_timer: None,
+            picture_timer: None,
             frame: frame.into(),
             chat: None,
             acp_offer: None,

@@ -132,7 +132,7 @@ cargo build --release --locked
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。每个PTY在内存中最多保留4,000行回滚记录。GladTerm不创建回滚历史文件。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
 - **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
-默认终端支持Kitty直接传输的静态RGB、RGBA和PNG图片以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
+默认终端可显示[图片](docs/guide/terminal.md#show-pictures)，支持SIXEL、Kitty图形协议（含动画和Unicode占位符）以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
 
 ## 从Shell或智能体控制GladTerm
 

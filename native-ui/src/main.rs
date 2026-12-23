@@ -32,6 +32,8 @@ mod rules;
 mod spacing;
 
 mod scrollbar;
+#[path = "../../shared/sixel.rs"]
+mod sixel;
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
@@ -129,6 +131,8 @@ struct Client {
     viewport: Option<(usize, usize)>,
     size_hint: Option<Task<()>>,
     cursor_timer: Option<Task<()>>,
+    /// Waits for the next frame of a picture in the grid.
+    picture_timer: Option<Task<()>>,
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
@@ -394,14 +398,8 @@ impl Client {
             self.grid.copied_at = Some(std::time::Instant::now());
             self.accept_copy(window, cx);
         }
-        for (_, img) in &self.frame.pictures {
-            if !frame
-                .pictures
-                .iter()
-                .any(|(_, p)| std::sync::Arc::ptr_eq(img, p))
-            {
-                cx.drop_image(img.clone(), Some(window))
-            }
+        for image in grid::pictures::unused(&self.frame.pictures, &frame.pictures) {
+            cx.drop_image(image, Some(window))
         }
         if self.change_inline(&frame, window, cx)
             && matches!(self.mode, Mode::Sleeping)

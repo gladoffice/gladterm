@@ -232,7 +232,7 @@ impl Client {
             .child(crate::icon!("terminal", 16.));
         for (_, picture) in &frame.pictures {
             bar = bar.child(
-                img(picture.clone())
+                img(picture.frame(true).0.clone())
                     .object_fit(gpui::ObjectFit::Contain)
                     .flex_none()
                     .w(px(90.))

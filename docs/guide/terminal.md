@@ -114,6 +114,19 @@ When several sessions are checked, each result names its source. Press **Enter**
 
 Terminal search reads the original grid and retained output. Text hidden by a Chat display hook may still appear in it.
 
+## Show pictures
+
+Programs can show pictures between the text of a terminal. This works with the default engine and needs no setting.
+
+- **SIXEL** works with programs such as `img2sixel`, `chafa` and `gnuplot`. A picture belongs to its rows. It scrolls with them, and later text replaces what it covers. A narrower window cuts it at the edge.
+- **Kitty graphics** work with direct transfers in RGB, RGBA and PNG. Pictures can have several frames. Only pictures you can see move, and none does if the system asks for reduced motion.
+- **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
+- **iTerm2** inline pictures work as PNG.
+
+Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. Copying text next to a picture leaves the picture out.
+
+Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. Kitty pictures that nothing shows go first, then the oldest. A larger picture is not shown. Programs cannot make GladTerm read a picture from a file or shared memory.
+
 ## Input methods
 
 Finish choosing a candidate or cancel composition before changing panes, switching views or sending a draft. If a yellow prompt appears, read the footer. A pending view switch may ask for plain **Esc** to confirm or **F6** to cancel. The input method may consume the first Esc. In a live terminal, Esc goes to the running program.

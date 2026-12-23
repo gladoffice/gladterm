@@ -24,7 +24,7 @@ use alacritty_terminal::{
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     io,
     rc::Rc,
 };
@@ -379,6 +379,7 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
         && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
     let blank = f.contains(F::HIDDEN)
         || c.c.is_control()
+        || graphics::cells::is_picture(c.c)
         || (!wide
             && f.intersects(F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER));
 
@@ -436,28 +437,11 @@ impl Screen for Alacritty {
 
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
-        let grid = self.vt.grid();
-        if std::mem::replace(&mut self.sampled_seq, seq) != seq
-            || self.vt.mode().contains(M::ALT_SCREEN)
-            || grid.total_lines() == self.compacted_lines
-        {
+        if std::mem::replace(&mut self.sampled_seq, seq) != seq {
             return false;
         }
-
-        let grid = self.vt.grid_mut();
-        let history = grid.history_size();
-        let rows = grid.screen_lines();
-        if history == HISTORY_LIMIT {
-            // A full grid rotates without growing.
-            grid.truncate();
-        } else if history <= rows {
-            self.history_reserve = history + RESUME_ROWS;
-            reserve_history(grid, self.history_reserve);
-        } else {
-            return false;
-        }
-        self.compacted_lines = grid.total_lines();
-        true
+        let freed = self.sweep_idle(seq);
+        self.compact() || freed
     }
 
     fn reports_focus(&self) -> bool {
@@ -498,7 +482,11 @@ impl Screen for Alacritty {
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
         let history = self.vt.grid().history_size();
-        let reflow = self.vt.grid().columns() != size.columns();
+        let cols = self.vt.grid().columns();
+        let reflow = cols != size.columns();
+        if size.columns() < cols {
+            self.crop(size.columns());
+        }
         let top = (!reflow).then(|| self.row(0));
         if reflow {
             // Column reflow replaces the ring.
@@ -532,6 +520,7 @@ impl Screen for Alacritty {
             self.keep_numbers(|s| s.vt.clear_screen(ClearMode::Saved));
             self.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
+            self.sweep();
             let grid = self.vt.grid_mut();
             grid.truncate();
             self.compacted_lines = grid.total_lines();
@@ -639,6 +628,29 @@ impl Screen for Alacritty {
 }
 
 impl Alacritty {
+    /// Return rows that an idle grid does not need.
+    fn compact(&mut self) -> bool {
+        let alt = self.vt.mode().contains(M::ALT_SCREEN);
+        let grid = self.vt.grid_mut();
+        if alt || grid.total_lines() == self.compacted_lines {
+            return false;
+        }
+
+        let history = grid.history_size();
+        let rows = grid.screen_lines();
+        if history == HISTORY_LIMIT {
+            // A full grid rotates without growing.
+            grid.truncate();
+        } else if history <= rows {
+            self.history_reserve = history + RESUME_ROWS;
+            reserve_history(grid, self.history_reserve);
+        } else {
+            return false;
+        }
+        self.compacted_lines = grid.total_lines();
+        true
+    }
+
     fn render_rows(
         &self,
         seq: u64,
@@ -688,9 +700,7 @@ impl Alacritty {
         for y in &mut terminal.prompts {
             *y -= top
         }
-        let pictures =
-            self.graphics
-                .visible(m.contains(M::ALT_SCREEN), -top, rows, &mut terminal.images);
+        let mut tiles = graphics::cells::Tiles::default();
         let plain = Glyph::default();
         let fg = self.color(plain.fg);
         let bg = self.color(plain.bg);
@@ -753,10 +763,17 @@ impl Alacritty {
                         });
                     }
                 }
-                let (fg, bg) = if f.contains(F::INVERSE) {
-                    (c.bg, c.fg)
+                // The color of a picture cell is a number, not a color.
+                let ink = if graphics::cells::is_picture(c.c) {
+                    tiles.add(c, x, y);
+                    plain.fg
                 } else {
-                    (c.fg, c.bg)
+                    c.fg
+                };
+                let (fg, bg) = if f.contains(F::INVERSE) {
+                    (c.bg, ink)
+                } else {
+                    (ink, c.bg)
                 };
                 let decoration = match f & F::ALL_UNDERLINES {
                     F::UNDERLINE => underline::SINGLE,
@@ -796,6 +813,8 @@ impl Alacritty {
             trim_line(&mut line, wraps.last() == Some(&y), Some(17));
             lines.push(line);
         }
+        let alt = m.contains(M::ALT_SCREEN);
+        let pictures = self.graphics.visible(alt, -top, rows, tiles, &mut terminal);
         Ok(Frame {
             terminal,
             pictures,
@@ -956,6 +975,11 @@ impl Frame {
             pictures: Vec<(u64, &'a str)>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
+        // The data for a key never changes.
+        let known: HashSet<u64> = base
+            .iter()
+            .flat_map(|prev| prev.pictures.iter().map(|(key, _)| *key))
+            .collect();
         let mut shift = (!row_refs).then_some(0);
         let lines = self
             .lines
@@ -983,14 +1007,7 @@ impl Frame {
             pictures: self
                 .pictures
                 .iter()
-                .filter(|(key, image)| {
-                    graphics
-                        && !base.is_some_and(|prev| {
-                            prev.pictures
-                                .iter()
-                                .any(|(k, data)| k == key && Rc::ptr_eq(data, image))
-                        })
-                })
+                .filter(|(key, _)| graphics && !known.contains(key))
                 .map(|(key, v)| (*key, v.as_str()))
                 .collect(),
             lines,

@@ -2,7 +2,7 @@ use super::{
     Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
     graphics, reports,
 };
-use crate::{overview::State, terminal::Terminal};
+use crate::{overview::State, sixel, terminal::Terminal};
 use base64::prelude::*;
 
 const COPY: &[u8] = b"\x1b]52;";
@@ -94,7 +94,7 @@ impl Alacritty {
         self.shift(delta, depth)
     }
 
-    fn ansi(&mut self, data: &[u8]) {
+    pub(super) fn ansi(&mut self, data: &[u8]) {
         // Text scrolls at most one row per byte. The old top row must still
         // be in the history afterwards.
         for part in data.chunks(HISTORY_LIMIT) {
@@ -123,7 +123,7 @@ impl Alacritty {
                 self.primary = (history, Some(row));
                 return;
             }
-            self.graphics.clear(true, false);
+            self.graphics.leave_alternate();
             let (history, top) = self.primary;
             if top.is_none() && self.vt.grid().history_size() == HISTORY_LIMIT {
                 // A new width moved these by an unknown number of rows.
@@ -239,7 +239,7 @@ impl Alacritty {
                 }
                 buf.push(first);
                 data = &data[1..];
-                if !matches!(first, b'[' | b']' | b'_') {
+                if !matches!(first, b'[' | b']' | b'_' | b'P') {
                     let bottom = (first == b'c').then(|| self.bottom());
                     if first == b'c' {
                         self.info = Terminal {
@@ -264,6 +264,8 @@ impl Alacritty {
             let n = if csi {
                 data.iter()
                     .position(|c| matches!(c, 0x18 | 0x1a | 0x1b | 0x40..=0x7e))
+            } else if buf[1] == b'P' {
+                data.iter().position(|c| matches!(c, 0x18 | 0x1a | 0x1b))
             } else {
                 data.iter()
                     .position(|c| matches!(c, 7 | 0x18 | 0x1a | 0x1b))
@@ -272,7 +274,7 @@ impl Alacritty {
             if !scanner.discard {
                 let limit = if csi {
                     256
-                } else if buf[1] == b']' && buf.len() + count > 65536 {
+                } else if matches!(buf[1], b']' | b'P') && buf.len() + count > 65536 {
                     graphics::MAX_DATA + 2048
                 } else {
                     65536
@@ -284,6 +286,7 @@ impl Alacritty {
                     if buf.len() > 65536
                         && !buf.starts_with(b"\x1b]1337;File=")
                         && !(buf.starts_with(COPY) && buf.len() <= COPY_BYTES)
+                        && !(buf[1] == b'P' && sixel::starts(&buf[2..]))
                     {
                         scanner.discard = true
                     }
@@ -304,6 +307,7 @@ impl Alacritty {
                         self.csi(buf)
                     }
                     b']' => self.osc_command(buf, end),
+                    b'P' if end == 27 && sixel::starts(&buf[2..]) => self.sixel(&buf[2..]),
                     b'_' if end == 27 && buf.get(2) == Some(&b'G') => {
                         let body = &buf[3..];
                         let k = memchr::memchr(b';', body).unwrap_or(body.len());
@@ -346,10 +350,38 @@ impl Alacritty {
                     self.info.prompts.retain(|y| (*y >= 0) == history)
                 }
                 if history {
-                    self.keep_numbers(|s| s.ansi(data))
+                    self.keep_numbers(|s| s.ansi(data));
+                    self.sweep();
                 } else {
                     self.ansi(data)
                 }
+            }
+            // A VT220 with SIXEL and ANSI colors.
+            b"c" | b"0c" => self.replies.push(b"\x1b[?62;4;22c"),
+            b"16t" => self.replies.push(b"\x1b[6;19;9t"),
+            // Every SIXEL picture has its own colors.
+            b"?1070$p" => self.replies.push(b"\x1b[?1070;3$y"),
+            [b'?', query @ .., b'S'] => {
+                if let Ok(query) = std::str::from_utf8(query) {
+                    self.graphics_limits(query)
+                }
+            }
+            b"?80$p" | b"?8452$p" => {
+                let mode = if data.len() == 7 { "80" } else { "8452" };
+                let state = if self.graphics.mode(mode, None) == Some(true) {
+                    1
+                } else {
+                    2
+                };
+                self.replies
+                    .push(format!("\x1b[?{mode};{state}$y").as_bytes());
+            }
+            [b'?', modes @ .., end @ (b'h' | b'l')] => {
+                for mode in modes.split(|b| *b == b';') {
+                    let mode = std::str::from_utf8(mode).unwrap_or_default();
+                    self.graphics.mode(mode, Some(*end == b'h'));
+                }
+                self.ansi(data)
             }
             [.., b'b'] => self.repeat(&data[2..]),
             [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}

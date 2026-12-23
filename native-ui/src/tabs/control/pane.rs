@@ -168,7 +168,7 @@ impl Tabs {
                     return change!(move |tabs, w, cx| {
                         tabs.tab_with(pane).ok_or_else(closed)?;
                         let before = tabs.before(w, cx);
-                        tabs.put_pane(pane, place, w, cx)?;
+                        tabs.put_pane(pane, place, focus, w, cx)?;
                         tabs.restore(before, pane, focus, w, cx);
                         tabs.placed(pane, window, cx)
                     });
@@ -194,7 +194,7 @@ impl Tabs {
                         None => with.unwrap(),
                     };
                     let before = tabs.before(w, cx);
-                    tabs.swap_panes(pane, other)?;
+                    tabs.swap_panes(pane, other, focus)?;
                     tabs.restore(before, pane, focus, w, cx);
                     tabs.placed(pane, window, cx)
                 })
@@ -435,7 +435,8 @@ impl Tabs {
     }
 
     /// Show a change. The selected pane, zoom and the keyboard stay as they
-    /// were, unless `focus` is set or the selected pane left its tab.
+    /// were, unless `focus` is set. Another pane gets the keyboard only if the
+    /// selected one closed.
     fn restore(
         &mut self,
         before: Before,
@@ -444,6 +445,12 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A move within the visible tab takes the pane out for a moment.
+        if let Some(group) = self.groups.get_mut(self.group)
+            && let Some(selected) = before.selected.filter(|key| group.tree.contains(*key))
+        {
+            group.selected = selected;
+        }
         for group in &mut self.groups {
             group.tree.activate(group.selected);
         }
@@ -470,18 +477,58 @@ impl Tabs {
     }
 
     /// Move a pane inside this window. Nothing changes if it returns an error.
-    fn put_pane(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
+    fn put_pane(
+        &mut self,
+        pane: u64,
+        place: Place,
+        focus: bool,
+        w: &Window,
+        cx: &App,
+    ) -> Result<()> {
         let saved = (self.groups.clone(), self.group, self.zoomed);
-        let result = self.try_put(pane, place, w, cx);
+        let result = self.try_put(pane, place, focus, w, cx);
         if result.is_err() {
             (self.groups, self.group, self.zoomed) = saved;
         }
         result
     }
 
-    fn try_put(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
+    /// The visible tab, if people type into this pane of it.
+    fn typed_into(&self, pane: u64) -> Option<&Tile> {
+        let group = self.groups.get(self.group)?;
+        (group.selected == pane).then_some(&group.tree)
+    }
+
+    /// The selected pane must not leave the window without the keyboard, unless
+    /// nothing else is there to get it.
+    fn can_leave(&self, pane: u64, focus: bool) -> Result<()> {
+        let last = self.groups.len() == 1 && self.single_tab(pane);
+        ensure!(
+            focus || last || self.typed_into(pane).is_none(),
+            needs_focus()
+        );
+        Ok(())
+    }
+
+    fn try_put(
+        &mut self,
+        pane: u64,
+        place: Place,
+        focus: bool,
+        w: &Window,
+        cx: &App,
+    ) -> Result<()> {
         let source = Source::View(pane);
-        match self.anchor(place)? {
+        let anchor = self.anchor(place)?;
+        if !focus && let Some(tree) = self.typed_into(pane) {
+            // Alone in its tab, it stays selected wherever it goes.
+            let stays = match anchor {
+                Anchor::Split(dest, ..) | Anchor::Stack(dest) => tree.contains(dest),
+                Anchor::Tab => false,
+            };
+            ensure!(stays || self.single_tab(pane), needs_focus());
+        }
+        match anchor {
             Anchor::Split(dest, side, size) => {
                 ensure!(dest != pane, Failure::usage("Choose another pane."));
                 let placement = split(side);
@@ -539,13 +586,19 @@ impl Tabs {
         })
     }
 
-    fn swap_panes(&mut self, a: u64, b: u64) -> Result<()> {
+    fn swap_panes(&mut self, a: u64, b: u64, focus: bool) -> Result<()> {
         ensure!(a != b, Failure::usage("Choose another pane."));
         for pane in [a, b] {
             self.tab_with(pane).ok_or_else(|| {
                 Failure::missing(format!("No pane {pane} in this window. See pane list."))
             })?;
         }
+        ensure!(
+            focus
+                || self.tab_with(a) == self.tab_with(b)
+                || [a, b].iter().all(|pane| self.typed_into(*pane).is_none()),
+            needs_focus()
+        );
         for group in &mut self.groups {
             group.tree.swap(a, b);
             if !group.tree.contains(group.selected) {
@@ -589,6 +642,14 @@ enum Anchor {
 
 fn alone() -> anyhow::Error {
     anyhow!("This tab has only one place for panes. Split it first.")
+}
+
+/// Without this, text that the user types would reach another pane.
+pub(super) fn needs_focus() -> anyhow::Error {
+    Failure::usage(
+        "Add --focus to move the pane with the keyboard, because typed text would reach another pane otherwise.",
+    )
+    .into()
 }
 
 fn narrow() -> anyhow::Error {
@@ -654,6 +715,7 @@ async fn move_to_window(
                 "No window {id} in this GladTerm process. See window list."
             ))
         })?;
+        tabs.can_leave(pane, focus)?;
         Ok((owner, target))
     })
     .await?;
@@ -687,7 +749,7 @@ async fn move_to_window(
         let placed = if matches!(place, Place::NewTab) {
             Ok(())
         } else {
-            tabs.put_pane(key, place, w, cx)
+            tabs.put_pane(key, place, focus, w, cx)
         };
         tabs.restore(before, key, focus, w, cx);
         placed?;
@@ -703,6 +765,7 @@ async fn move_to_new_window(
 ) -> Result<Placed> {
     let (task, before) = when_free(&this, cx, move |tabs, w, cx| {
         tabs.movable(pane, cx)?;
+        tabs.can_leave(pane, focus)?;
         let before = tabs.before(w, cx);
         let work = tabs.new_desktop(Open::Move(Source::View(pane), false), focus, w, cx);
         Ok((Tabs::settle(work, cx), before))

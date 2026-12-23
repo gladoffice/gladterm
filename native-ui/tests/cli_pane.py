@@ -123,6 +123,25 @@ def arrange(cli, first, second):
 
     placed = cli.json("pane", "move", "--pane", second, "--new-tab")
     assert placed["tab"] == 2 and cli.active() == first
+    # Typed text must not reach another pane, unless the keyboard moves along.
+    third = cli.json("pane", "split", "right", "--pane", first)["pane"]
+    for args in (
+        ("move", "--pane", first, "--new-tab"),
+        ("move", "--pane", first, "--beside", second),
+        ("move", "--pane", first, "--new-window"),
+        ("swap", "--pane", first, "--with", second),
+        ("swap", "--pane", second, "--with", first),
+    ):
+        assert "--focus" in cli.fails(USAGE, "pane", *args)
+        assert cli.active() == first and panes(cli)[first]["tab"] == 1
+    cli.text("pane", "move", "--pane", first, "--beside", third)
+    assert cli.active() == first, "a move within the tab changed the selected pane"
+    cli.text("pane", "move", "--pane", first, "--new-tab", "--focus")
+    assert cli.active() == first
+    # Alone in its tab, the pane keeps the keyboard.
+    cli.text("pane", "move", "--pane", first, "--beside", third)
+    assert cli.active() == first and panes(cli)[first]["tab"] == 1
+    cli.text("pane", "close", "--keep", "--pane", third)
     # Hidden tabs have exact sizes too.
     hidden = cli.json("pane", "split", "down", "--pane", second, "--size", 9)
     assert hidden["tab"] == 2 and hidden["rows"] == 9

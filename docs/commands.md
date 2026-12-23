@@ -674,6 +674,7 @@ Usage: gladterm pane move [--beside PANE] [--stack PANE] [--to-tab TAB] [--new-t
 Move a pane with its running program.
 
 Choose one place. In another window the pane gets a new number, see the result.
+The pane with the keyboard needs --focus if typed text would reach another pane.
 Example: gladterm pane move --pane 3 --beside 1 --side down
 
 Arguments
@@ -716,6 +717,7 @@ Usage: gladterm pane swap [TOWARD] [--with PANE] [OPTIONS]
 Exchange the places of two panes.
 
 They can be in different tabs of the window.
+The pane with the keyboard needs --focus if typed text would reach another pane.
 
 Arguments
   TOWARD                   The nearest pane in this direction. One of left, right, up, down, next, previous.
@@ -1059,6 +1061,7 @@ Move a view to a dock, a tab or another window.
 Joins the active stack of a dock. PLACE tab makes a tab of its own, or
 joins or splits a pane with --beside. PLACE window opens a new window.
 A window without any view or terminal left closes, as with the mouse.
+The view with the keyboard needs --focus if typed text would reach another pane.
 
 Arguments
   VIEW                     The view.

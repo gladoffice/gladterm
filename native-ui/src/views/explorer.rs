@@ -729,14 +729,13 @@ impl Views {
         cx.notify();
     }
 
-    /// The choices of the view button. They end the Files menu too.
-    pub(super) fn look_rows(&self, actions: &mut Actions<browser::Action>) {
+    fn look_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         use browser::Action;
-        let first = actions.is_empty();
+        let mut actions = Actions::new(position, vec![]);
         for mode in Mode::ALL {
-            let row = actions.push(tr(mode.label()), "", Some(Action::Mode(mode)));
-            row.checked = self.look.mode == mode;
-            row.divider = mode == Mode::ALL[0] && !first;
+            actions
+                .push(tr(mode.label()), "", Some(Action::Mode(mode)))
+                .checked = self.look.mode == mode;
         }
         let mut order = Actions::new(Default::default(), vec![]);
         let mut keys = vec![
@@ -772,6 +771,7 @@ impl Views {
         actions
             .push(tr("Show hidden files"), HIDDEN, Some(Action::Hidden))
             .checked = self.look.hidden;
+        self.show_menu(actions, cx);
     }
 
     /// The button of the current view mode.
@@ -785,9 +785,7 @@ impl Views {
             cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
-                let mut actions = Actions::new(e.position, vec![]);
-                v.look_rows(&mut actions);
-                v.show_menu(actions, cx);
+                v.look_menu(e.position, cx);
             }),
         )
     }

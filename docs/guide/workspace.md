@@ -142,7 +142,7 @@ Large folders show an initial batch while Files finishes sorting the full list i
 
 #### Icons, list and details
 
-Click the view button to the right of the terminal menu above the address. It shows the icon of the current view. The Files menu has the same choices, and the command palette finds them as **Files as icons**, **Files as a list** and **Files as a table**.
+Click the view button to the right of the terminal menu above the address. It shows the icon of the current view. The command palette finds the views as **Files as icons**, **Files as a list** and **Files as a table**.
 
 - **List view** is the tree. It reads only names, unless you sort by something else.
 - **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.

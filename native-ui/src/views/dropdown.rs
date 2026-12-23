@@ -118,9 +118,6 @@ impl Views {
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
         }
-        if self.kind == Kind::Files {
-            self.look_rows(&mut actions);
-        }
         self.dropdown.over_popup = false;
         self.menu = Some(Menu {
             entries: Batch::default(),

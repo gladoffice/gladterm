@@ -418,6 +418,24 @@ class ImageEdit(ProjectDesktop):
             self.assertLessEqual(max(abs(width - 120), abs(height - 80)), 1)
             click(380, 380)
 
+    def test_escape_cancels_a_crop_drag(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            click(*CROP)
+            x("mousemove", *self.spot(60, 40), "mousedown", 1)
+            x("mousemove", *self.spot(120, 80), "sleep", 0.2)
+            x("mousemove", *self.spot(180, 120), "sleep", 0.2)
+            keys("Escape")
+            x("mouseup", 1)
+            # The crop has its first area again, which is the whole picture.
+            keys("Return", "ctrl+s")
+            sleep(0.4)
+            self.assertGreater(count(MARK, PANE), 0)
+            self.assertFalse(error_message())
+            self.assertEqual(self.file.read_bytes(), self.original)
+            click(380, 380)
+
     def test_moved_and_deleted_objects_then_discard(self):
         with self.project_window():
             click(58, file_row(1))

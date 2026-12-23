@@ -10,8 +10,6 @@ cask "gladterm" do
   on_macos do
     url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-macos-#{arch}.dmg"
 
-    depends_on macos: :big_sur
-
     app "GladTerm.app"
     binary "#{appdir}/GladTerm.app/Contents/MacOS/gladterm"
 

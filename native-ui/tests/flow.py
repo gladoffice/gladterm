@@ -36,6 +36,14 @@ def x(*args):
     return sp.check_output(["xdotool", *map(str, args)], timeout=15, text=True).strip()
 
 
+def focused():
+    """The window with the keyboard. There is none right after it closed."""
+    try:
+        return x("getwindowfocus")
+    except sp.CalledProcessError:
+        return None
+
+
 def click(xpos, ypos):
     x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
 
@@ -110,7 +118,7 @@ def title(wid, expected):
     name = f"GladTerm · {expected}"
     if expected in SETTINGS_TITLES | SEARCH_TITLES:
         return settings_window(wid, name)
-    if x("getwindowfocus") != wid:
+    if focused() != wid:
         names = {f"GladTerm · {name}" for name in SETTINGS_TITLES | SEARCH_TITLES}
         wait(
             "other window closed",

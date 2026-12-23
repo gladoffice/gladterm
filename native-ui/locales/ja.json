@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "GladTermはこのファイル内に使用できる色を見つけられませんでした。",
   "Hide GladTerm": "GladTermを隠す",
   "Quit GladTerm": "GladTermを終了",
-  "Not available on macOS.": "macOSでは利用できません。"
+  "Not available on macOS.": "macOSでは利用できません。",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。"
 }

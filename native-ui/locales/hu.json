@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "A GladTerm nem talált használható színeket ebben a fájlban.",
   "Hide GladTerm": "A GladTerm elrejtése",
   "Quit GladTerm": "Kilépés a GladTermből",
-  "Not available on macOS.": "macOS rendszeren nem érhető el."
+  "Not available on macOS.": "macOS rendszeren nem érhető el.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett."
 }

@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "GladTerm šajā failā neatrada izmantojamas krāsas.",
   "Hide GladTerm": "Paslēpt GladTerm",
   "Quit GladTerm": "Iziet no GladTerm",
-  "Not available on macOS.": "Nav pieejams operētājsistēmā macOS."
+  "Not available on macOS.": "Nav pieejams operētājsistēmā macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nevar atvērt savu logu. macOS ziņoja par grafikas kļūdu."
 }

@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "GladTerm no ha trobat en aquest fitxer cap color que pugui utilitzar.",
   "Hide GladTerm": "Amaga GladTerm",
   "Quit GladTerm": "Surt de GladTerm",
-  "Not available on macOS.": "No disponible a macOS."
+  "Not available on macOS.": "No disponible a macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm no pot obrir la finestra. macOS ha informat d’un error gràfic."
 }

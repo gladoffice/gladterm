@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "GladTerm در این پرونده رنگ قابل استفاده‌ای پیدا نکرد.",
   "Hide GladTerm": "پنهان کردن GladTerm",
   "Quit GladTerm": "خروج از GladTerm",
-  "Not available on macOS.": "در macOS در دسترس نیست."
+  "Not available on macOS.": "در macOS در دسترس نیست.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد."
 }

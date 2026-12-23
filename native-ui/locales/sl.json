@@ -1400,5 +1400,6 @@
   "GladTerm found no colors it can use in this file.": "GladTerm v tej datoteki ni našel barv, ki bi jih lahko uporabil.",
   "Hide GladTerm": "Skrij GladTerm",
   "Quit GladTerm": "Zapri GladTerm",
-  "Not available on macOS.": "Ni na voljo v sistemu macOS."
+  "Not available on macOS.": "Ni na voljo v sistemu macOS.",
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ne more odpreti svojega okna. macOS je sporočil napako grafike."
 }

@@ -918,14 +918,22 @@ fn main() -> Result<()> {
                 || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
                 |placement| placement.restore(cx),
             );
-        cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
+        let opened = cx.open_window(desktop_options(app_id, bounds, cx), move |window, cx| {
             cx.on_window_closed(Tabs::desktop_closed).detach();
             if std::env::var_os("GLADTERM_GPU").is_some() {
                 window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
             }
             cx.new(|cx| Tabs::new(path, project, session, saved, temporary, window, cx))
+        });
+        #[cfg(target_os = "macos")]
+        cx.spawn(async move |_| {
+            if let Err(error) = opened.await {
+                platform::menu::no_window(&error);
+            }
         })
-        .detach_and_log_err(cx);
+        .detach();
+        #[cfg(not(target_os = "macos"))]
+        opened.detach_and_log_err(cx);
         cx.activate(true);
     });
     Ok(())

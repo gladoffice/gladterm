@@ -271,23 +271,33 @@ impl Bindings {
             Some("") => vec![],
             Some(key) => vec![key.to_owned()],
             None => {
-                let keys = cmd.spec().keys.iter();
-                keys.filter(|key| self.runs(cmd, key))
-                    .map(|key| (*key).to_owned())
-                    .collect()
+                let mut keys = self.defaults(cmd.spec());
+                keys.retain(|key| self.runs(cmd, key));
+                keys
             }
         }
     }
 
-    /// Default keys that another action took: the key, its action and the other.
-    pub(super) fn conflicts(&self) -> Vec<(&'static str, Cmd, Cmd)> {
-        let rows = Cmd::ALL.iter().filter(|row| !self.is_custom(row.action));
-        rows.flat_map(|row| row.keys.iter().map(move |key| (*key, row.action)))
-            .filter_map(|(key, cmd)| {
-                let other = self.usage(key).0.filter(|other| *other != cmd)?;
-                Some((key, cmd, other))
-            })
+    /// The keys after a reset. macOS has its own.
+    pub(super) fn defaults(&self, row: &Spec) -> Vec<String> {
+        defaults(row, self.os == OperatingSystem::Mac)
+            .into_iter()
+            .map(Into::into)
             .collect()
+    }
+
+    /// Default keys that another action took: the key, its action and the other.
+    pub(super) fn conflicts(&self) -> Vec<(String, Cmd, Cmd)> {
+        let rows = Cmd::ALL.iter().filter(|row| !self.is_custom(row.action));
+        rows.flat_map(|row| {
+            let keys = self.defaults(row).into_iter();
+            keys.map(move |key| (key, row.action))
+        })
+        .filter_map(|(key, cmd)| {
+            let other = self.usage(&key).0.filter(|other| *other != cmd)?;
+            Some((key, cmd, other))
+        })
+        .collect()
     }
 
     /// Entries in keys.json that cannot be used. A message can already have
@@ -1150,6 +1160,8 @@ mod tests {
             }
         }
         assert_eq!(keys.label(Cmd::NewTab), "Cmd+T");
+        assert_eq!(keys.keys(Cmd::NewTab), ["cmd-t", "cmd-shift-t"]);
+        assert!(keys.conflicts().is_empty());
         assert_eq!(keys.label(Cmd::Settings), "Cmd+,");
         assert_eq!(bound("cmd-shift-t"), Some(Cmd::NewTab));
         assert_eq!(keys.label(Cmd::Help), "Cmd+?");
@@ -1234,7 +1246,8 @@ mod tests {
         assert_eq!(keys.keys(Cmd::Rename), ["ctrl-shift-r"]);
         assert!(!keys.is_custom(Cmd::Rename));
         assert_eq!(keys.keys(Cmd::Next), ["ctrl-tab", "ctrl-pagedown"]);
-        assert_eq!(keys.conflicts(), [("ctrl-shift-t", Cmd::NewTab, Cmd::Find)]);
+        let conflict = ("ctrl-shift-t".to_owned(), Cmd::NewTab, Cmd::Find);
+        assert_eq!(keys.conflicts(), [conflict]);
         assert!(keys.problem().unwrap().contains("tab.rename"));
     }
 

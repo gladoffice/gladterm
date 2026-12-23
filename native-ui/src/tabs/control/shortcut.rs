@@ -26,7 +26,7 @@ fn shortcut(keys: &Bindings, action: Action) -> Shortcut {
         title: spec.title.into(),
         section: spec.group.into(),
         keys: keys.keys(action),
-        default: spec.keys.iter().map(|key| (*key).to_owned()).collect(),
+        default: keys.defaults(spec),
         custom: keys.is_custom(action),
     }
 }
@@ -100,7 +100,7 @@ impl Tabs {
                 Answer::now(Conflicts {
                     conflicts: conflicts
                         .map(|(key, action, other)| Conflict {
-                            key: key.into(),
+                            key,
                             action: action.id().into(),
                             used_by: other.id().into(),
                         })

@@ -121,9 +121,12 @@ def exercise(cli):
     wait("unsaved text", lambda: unsaved(first))
 
     # On that Editor, and the open file again on the terminal.
-    carry([second.as_uri()], (750, 500), name="drop-editor")
+    # The way there crosses its text and must not select any of it.
+    carry([second.as_uri()], (650, 150), name="drop-editor")
     wait("file on the Editor", lambda: current() == str(second))
     assert unsaved(first)
+    selected = [d["selected"] for d in documents() if d["path"] == str(first)]
+    assert selected == [0], selected
     cli.json("editor", "show", second, "--focus")
     carry([first.as_uri()], (200, 400))
     wait("open document in front", lambda: current() == str(first))

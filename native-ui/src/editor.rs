@@ -242,6 +242,9 @@ pub(crate) struct Draft {
     suggestions: Suggestions,
     code: Option<Box<code::Code>>,
     unmarked_since_render: bool,
+    /// The left button went down in this text. A file or tab that somebody
+    /// drags over it selects nothing.
+    pressed: bool,
     layout: Option<TextLayout>,
     viewport: Option<Box<viewport::Viewport>>,
     /// Set while something else draws the text.
@@ -318,6 +321,7 @@ impl Draft {
             layout: None,
             viewport: None,
             stage: None,
+            pressed: false,
             top: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
@@ -841,6 +845,7 @@ impl Draft {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.pressed = true;
                     window.focus(&this.focus, cx);
                     if this.buffer.mark.is_none()
                         && let Some(index) = this.hit(event.position)
@@ -883,10 +888,16 @@ impl Draft {
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                if event.dragging() && !(event.modifiers.alt && this.code.is_some()) {
+                this.pressed &= event.dragging();
+                if this.pressed && !(event.modifiers.alt && this.code.is_some()) {
                     this.select_to(event.position, window, cx);
                 }
             }))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| this.pressed = false))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.pressed = false),
+            )
     }
 }
 

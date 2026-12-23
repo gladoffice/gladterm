@@ -177,15 +177,18 @@ impl Views {
     }
 
     pub(super) fn select_all_rows(&mut self, cx: &mut Context<Self>) {
-        let Some((_, first)) = self.tree.first() else {
-            return;
-        };
-        let rows = self
+        // A folder that only leads to a match also holds names that the filter
+        // hides. Selecting it here would delete or move those as well.
+        let rows: Vec<_> = self
             .tree
             .iter()
+            .filter(|(_, item)| self.matches_filter(item))
             .map(|(_, item)| item.as_ref().clone())
             .collect();
-        self.set_selection(rows, first.path.clone(), None, cx);
+        let Some(first) = rows.first().map(|item| item.path.clone()) else {
+            return;
+        };
+        self.set_selection(rows, first, None, cx);
     }
 
     pub(super) fn extend_selection(

@@ -157,7 +157,9 @@ class FileViews(ProjectDesktop):
             wait("field", lambda: text_at((40, 172, 90, 190)))
             capture("files-filter")
             keys("Return")
-            listed("match in its folder", ["src", "main.rs"])
+            capture("files-match")
+            # Selecting everything leaves out the folder that leads to the match.
+            listed("only the match", ["main.rs"])
             keys("ctrl+f", "Escape")
             files = ["file0.txt", "file5.txt", "file10.txt"]
             listed("all names", ["src", "main.rs", "z.bin", "tools", *files])

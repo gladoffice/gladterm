@@ -42,6 +42,12 @@ impl Views {
         self.filter.as_ref().map_or("", Filter::text)
     }
 
+    pub(super) fn matches_filter(&self, item: &super::Entry) -> bool {
+        super::filename(&item.path)
+            .to_lowercase()
+            .contains(self.filter_text())
+    }
+
     pub(super) fn open_filter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let filter = self.filter.get_or_insert_with(|| {
             let field = cx.new(|cx| Draft::pane_field(tr("Filter names"), cx));
@@ -126,10 +132,7 @@ impl Views {
                     .any(|(_, item)| Some(&item.path) == self.selection.as_ref())
                 {
                     // Prefer a match over the folders that lead to it.
-                    let text = self.filter_text();
-                    let found = self.tree.iter().find(|(_, item)| {
-                        super::filename(&item.path).to_lowercase().contains(text)
-                    });
+                    let found = self.tree.iter().find(|(_, item)| self.matches_filter(item));
                     self.selection = found.map(|(_, item)| item.path.clone());
                 }
                 self.show_selection();

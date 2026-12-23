@@ -27,7 +27,7 @@ use gpui::{
 };
 use std::{path::PathBuf, rc::Rc};
 
-#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Page {
     Appearance,
@@ -132,7 +132,8 @@ impl Tabs {
         let closing = matches!(self.panel, Some(Panel::Closing));
         self.finish_pending(None, w, cx);
         if !closing {
-            self.settings(Cmd::Hosts, Some((host.clone(), error)), w, cx);
+            let failed = Some((host.clone(), error));
+            self.settings(Some(Page::Hosts), failed, true, w, cx);
         }
     }
 
@@ -160,19 +161,23 @@ impl Tabs {
     }
 
     pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
-        self.settings(cmd, None, w, cx)
+        self.settings(Page::command(cmd), None, true, w, cx)
     }
 
-    fn settings(
+    /// `activate` gives the keyboard to a window that is already open.
+    pub(super) fn settings(
         &mut self,
-        cmd: Cmd,
+        page: Option<Page>,
         failed: Option<(Host, std::io::Error)>,
+        activate: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.launcher = Default::default();
-        self.dismiss_menu(w, cx);
-        cx.notify();
+        if activate {
+            self.launcher = Default::default();
+            self.dismiss_menu(w, cx);
+            cx.notify();
+        }
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let keys = self.keys.clone();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
@@ -185,15 +190,13 @@ impl Tabs {
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }
-                s.select(Page::command(cmd).unwrap_or(s.page), w, cx);
-                w.activate_window();
+                s.select(page.unwrap_or(s.page), w, cx);
+                if activate {
+                    w.activate_window();
+                }
             };
         cx.defer(move |cx| {
-            if let Some(child) = cx
-                .windows()
-                .into_iter()
-                .find_map(|h| h.downcast::<SettingsWindow>())
-            {
+            if let Some(child) = SettingsWindow::find(cx) {
                 let _ = child.update(cx, open);
                 return;
             }
@@ -203,6 +206,7 @@ impl Tabs {
                     app_id: gladterm_control::app_id().ok().map(Into::into),
                     window_decorations: Some(WindowDecorations::Client),
                     window_min_size: Some(size(px(680.), px(410.))),
+                    focus: activate,
                     ..Default::default()
                 },
                 move |w, cx| {
@@ -239,6 +243,10 @@ impl Tabs {
 }
 
 impl SettingsWindow {
+    pub(super) fn find(cx: &App) -> Option<WindowHandle<Self>> {
+        cx.windows().into_iter().find_map(|h| h.downcast())
+    }
+
     pub(super) fn local(&self, cx: &App) -> bool {
         self.launchers.is_some()
             && self.main.read(cx).is_ok_and(|tabs| {

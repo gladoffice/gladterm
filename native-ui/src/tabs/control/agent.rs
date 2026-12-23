@@ -235,13 +235,17 @@ impl Tabs {
     /// The pane that shows a session, in any window of this program. One that
     /// controls the terminal comes first.
     fn session_page(&self, session: u64, cx: &App) -> Option<Entity<Client>> {
+        // An older service can have had the same number.
+        let (_, instance) = self.service().ok()?;
         let mut found: Vec<_> = Some(self)
             .into_iter()
             .chain(self.other_windows(cx))
             .flat_map(|tabs| tabs.pages.iter().map(|(_, page)| page))
             .filter(|page| {
                 let page = page.read(cx);
-                page.route.host().is_none() && page.view.id == session
+                page.route.host().is_none()
+                    && page.view.id == session
+                    && page.view.instance == instance
             })
             .collect();
         found.sort_by_key(|page| page.read(cx).view.watching());

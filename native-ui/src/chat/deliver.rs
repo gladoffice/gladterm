@@ -11,6 +11,7 @@ use async_io::Timer;
 use futures_lite::future;
 use gladterm_control::commands::{Code, Failure};
 use gpui::{AsyncApp, WeakEntity};
+use std::cell::RefCell;
 
 /// How long to look for the report of a message that was written.
 const REPORT: Duration = Duration::from_secs(5);
@@ -18,6 +19,36 @@ const REPORT: Duration = Duration::from_secs(5);
 const AGAIN: Duration = Duration::from_millis(60);
 /// An agent without an event log is only seen on its screen.
 const LOOK: Duration = Duration::from_millis(500);
+/// How long to look for the start of a turn that no event log reports.
+const QUIET: Duration = Duration::from_secs(10);
+
+thread_local! {
+    /// Sessions that get a message right now.
+    static SENDING: RefCell<Vec<(String, u64)>> = const { RefCell::new(vec![]) };
+}
+
+/// Two messages at once could both find the same empty prompt.
+struct Turn(String, u64);
+
+impl Turn {
+    fn take(instance: &str, id: u64) -> Result<Self, Failure> {
+        SENDING.with_borrow_mut(|all| {
+            if all.iter().any(|(i, n)| i == instance && *n == id) {
+                return Err(Failure::denied(
+                    "Another command sends a message to this agent now. Nothing was sent.",
+                ));
+            }
+            all.push((instance.to_owned(), id));
+            Ok(Self(instance.to_owned(), id))
+        })
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        SENDING.with_borrow_mut(|all| all.retain(|(i, n)| *i != self.0 || *n != self.1));
+    }
+}
 
 /// Who may write to the terminal.
 enum Link {
@@ -49,6 +80,8 @@ pub(crate) struct Delivered {
 
 enum Attempt {
     Done(Delivered),
+    /// A hook accepted the text. It can take longer than the prompt may.
+    Checked,
     /// Nothing was written. The reason can pass in a moment.
     Later(Failure),
 }
@@ -74,6 +107,7 @@ const APPROVAL: &str =
     "The agent waits for the user's approval. Only the user can answer it in the window.";
 const BUSY_AGENT: &str =
     "The agent is working. Wait for it with agent wait or stop it with agent interrupt.";
+const WATCHING: &str = "This window only watches the terminal. Take control in the window first.";
 const CLOSED: &str = "The pane of this agent was closed.";
 
 /// Give up a wait. The message itself stays delivered.
@@ -144,7 +178,7 @@ impl Recipient {
         };
         page.read_with(cx, |page, cx| {
             Err(Failure::denied(if page.view.watching() {
-                "This window only watches the terminal. Take control in the window first."
+                WATCHING
             } else if matches!(page.mode, Mode::Disconnected) {
                 "The pane lost its connection. Reconnect it in the window first."
             } else if page.conversation.has_draft(cx) {
@@ -213,14 +247,18 @@ impl Recipient {
         patience: Duration,
         cx: &mut AsyncApp,
     ) -> Result<Delivered, Failure> {
-        let until = Instant::now() + patience;
+        let _turn = Turn::take(&self.instance, self.id)?;
+        let mut until = Instant::now() + patience;
         let mut checked = false;
         loop {
             match self.attempt(text, &mut checked, cx).await? {
                 Attempt::Done(delivered) => return Ok(delivered),
+                Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
-                Attempt::Later(_) => Timer::after(AGAIN).await,
-            };
+                Attempt::Later(_) => {
+                    Timer::after(AGAIN).await;
+                }
+            }
         }
     }
 
@@ -287,7 +325,7 @@ impl Recipient {
                     }
                     Err(_) => return Err(failed("The hook stopped. Nothing was sent.")),
                 }
-                return later("Checked by a hook.");
+                return Ok(Attempt::Checked);
             }
         }
         let Some(target) = agent.target().cloned() else {
@@ -333,6 +371,13 @@ impl Recipient {
         let Some(review) = review else {
             return later("The agent is not ready for a message yet.");
         };
+        // The service compares the log only for the native programs.
+        if let (None, Review::Log(revision), Some((path, _))) =
+            (native, &review, agent.log(&self.socket))
+            && !revision.matches(&path)
+        {
+            return later("The agent is not ready for a message yet.");
+        }
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
         self.check_page(cx)?;
         let write = self.view(cx, |view| match native {
@@ -361,6 +406,9 @@ impl Recipient {
         let confirmed = !command && self.reported(index).await;
         if confirmed {
             self.show_in_chat(index, text, cx);
+        } else {
+            // Until the program repaints, its prompt still looks empty.
+            self.repainted(frame.seq).await;
         }
         Ok(Attempt::Done(Delivered {
             confirmed,
@@ -419,6 +467,17 @@ impl Recipient {
         .await
     }
 
+    /// Wait a moment for output after a write.
+    async fn repainted(&self, seq: u64) {
+        let until = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < until
+            && let Ok(now) = wire::screen(&self.socket, &self.instance, self.id).await
+            && now.seq == seq
+        {
+            Timer::after(AGAIN).await;
+        }
+    }
+
     /// The log never holds the text of a prompt. Tell the Chat of this pane.
     fn show_in_chat(&self, index: usize, text: String, cx: &mut AsyncApp) {
         if let Link::Page(page) = &self.link {
@@ -445,6 +504,10 @@ impl Recipient {
             return Err(Failure::usage(
                 "The command was sent. A command starts no turn to wait for.",
             ));
+        }
+        // Only to write. The user can take the terminal while the agent works.
+        if matches!(self.link, Link::Own(..)) {
+            self.link = Link::Page(WeakEntity::new_invalid());
         }
         if sent.confirmed
             && let Some(log) = &mut self.log
@@ -477,6 +540,7 @@ impl Recipient {
             .await;
         }
         let mut worked = false;
+        let quiet = Instant::now() + QUIET;
         limited(until, async {
             loop {
                 let agent = self.look().await?;
@@ -492,6 +556,9 @@ impl Recipient {
                         if worked || agent.notice != sent.notice =>
                     {
                         return Ok(None);
+                    }
+                    _ if !worked && Instant::now() >= quiet => {
+                        return Err(unknown("GladTerm did not see the agent work"));
                     }
                     _ => {}
                 }
@@ -536,6 +603,9 @@ impl Recipient {
                     }
                 }
                 (Detector::Native(harness), log) => {
+                    if self.view(cx, View::watching)? {
+                        return Err(Failure::denied(WATCHING));
+                    }
                     if target.program != profile.program
                         // Escape would close a dialog or answer a question.
                         || prompt_row(&frame, *harness).is_none()

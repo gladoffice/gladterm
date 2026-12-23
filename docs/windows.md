@@ -116,9 +116,9 @@ A terminal collects all programs that run in it. When you close it, GladTerm end
 
 `gladterm terminal signal` knows `interrupt`, `terminate` and `kill`. Windows has no counterpart of the others.
 
-## Stop or update the service
+## Stop the service
 
-The service keeps your terminals after the last window closes. Windows does not replace programs that run, so end your sessions and stop the service before you update GladTerm.
+The service keeps your terminals after the last window closes. The installer can [update GladTerm](#update) while it runs. End your sessions and stop the service only before you replace files by hand, such as those of the ZIP.
 
 ```powershell
 gladterm list

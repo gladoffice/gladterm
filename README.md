@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
 
-**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 15 on Intel was tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
+**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 

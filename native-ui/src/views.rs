@@ -279,6 +279,10 @@ impl Views {
                 Kind::Files => {
                     self.monitor = None;
                     self.file_status = Default::default();
+                    // Showing the pane again lists and orders its folders.
+                    self.sorting = None;
+                    thumbnails::Thumbnails::close(cx);
+                    facts::Facts::close(cx);
                 }
                 Kind::Git if !self.git_panel.source_open() => {
                     self.git_panel.clear();

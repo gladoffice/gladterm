@@ -126,6 +126,23 @@ impl Contents {
         self.arranged = Some(order);
     }
 
+    /// Keep the order on the screen until a background task knows the new one.
+    pub fn keep_order(&mut self, old: &Self, order: Order) {
+        if self.arranged == Some(order) {
+            return;
+        }
+        let places: HashMap<_, _> = old
+            .shown()
+            .enumerate()
+            .map(|(i, entry)| (entry.path.as_path(), i))
+            .collect();
+        let entries = &self.entries;
+        self.rows.sort_by_key(|&i| {
+            let path = entries[i as usize].path.as_path();
+            places.get(path).copied().unwrap_or(usize::MAX)
+        });
+    }
+
     pub fn shown(&self) -> impl Iterator<Item = &Arc<Entry>> {
         self.rows.iter().map(|&i| &self.entries[i as usize])
     }
@@ -289,6 +306,9 @@ impl Views {
 
     /// Order every folder again whose rows do not follow the current look.
     pub(in crate::views) fn arrange_folders(&mut self, cx: &mut Context<Self>) {
+        if !self.visible {
+            return;
+        }
         let order = self.look.order();
         if matches!(&self.sorting, Some((running, _)) if *running == order) {
             return;
@@ -397,9 +417,9 @@ impl Views {
         let job = cx.background_spawn(async move {
             entries
                 .into_iter()
-                .map(|entry| {
-                    let meta = entry.path.symlink_metadata().ok();
-                    (entry, meta)
+                .filter_map(|entry| {
+                    let stats = Stats::read(std::slice::from_ref(&entry), || ())?;
+                    Some((entry, stats))
                 })
                 .collect::<Vec<_>>()
         });
@@ -407,7 +427,7 @@ impl Views {
             let rows = job.await;
             let _ = this.update(cx, |v, cx| {
                 let sorted = matches!(v.look.sort.source(), Source::Stat | Source::Facts(_));
-                for (entry, meta) in rows {
+                for (entry, new) in rows {
                     let Some(dir) = entry.path.parent().and_then(|p| v.dirs.get_mut(p)) else {
                         continue;
                     };
@@ -417,7 +437,7 @@ impl Views {
                     let Some(stats) = &mut dir.contents.stats else {
                         continue;
                     };
-                    Arc::make_mut(stats).set(i, &entry, meta.as_ref());
+                    Arc::make_mut(stats).replace(i, new);
                     if sorted {
                         dir.contents.arranged = None;
                     }
@@ -514,5 +534,31 @@ pub(in crate::views) fn fact_time(stat: &Stat, group: Group) -> std::time::Syste
         stat.changed
     } else {
         stat.modified
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refresh_keeps_the_order_until_the_new_one_is_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let look = Look {
+            sort: Column::Git,
+            ..Look::default()
+        };
+        let load = || Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        for name in ["a", "b", "c"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        let mut old = load();
+        old.rows = vec![2, 0, 1];
+        std::fs::remove_file(dir.path().join("a")).unwrap();
+        std::fs::write(dir.path().join("aa"), "").unwrap();
+        let mut new = load();
+        new.keep_order(&old, look.order());
+        let names: Vec<_> = new.shown().map(|e| e.path.file_name().unwrap()).collect();
+        assert_eq!(names, ["c", "b", "aa"]);
     }
 }

@@ -320,7 +320,10 @@ impl Views {
                 dir.complete = true;
                 let mut counts = Vec::new();
                 match result {
-                    Ok((contents, items)) => {
+                    Ok((mut contents, items)) => {
+                        if !preview {
+                            contents.keep_order(&dir.contents, views.look.order());
+                        }
                         dir.contents = contents;
                         counts = items;
                         dir.message = None;

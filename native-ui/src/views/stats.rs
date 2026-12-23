@@ -61,16 +61,25 @@ impl Stats {
             if process::load_canceled() {
                 return None;
             }
-            stats.rows.push(None);
-            stats.set(i, entry, entry.path.symlink_metadata().ok().as_ref());
+            stats.add(i, entry);
             step();
         }
         Some(stats)
     }
 
-    /// Also used for a single entry after its file changed.
-    pub fn set(&mut self, i: usize, entry: &Entry, meta: Option<&Metadata>) {
-        self.rows[i] = meta.map(Stat::new);
+    /// Take over what was read for a single entry after its file changed.
+    pub fn replace(&mut self, i: usize, new: Self) {
+        self.rows[i] = new.rows.into_iter().next().flatten();
+        self.users.extend(new.users);
+        self.groups.extend(new.groups);
+        if let Some(target) = new.targets.into_values().next() {
+            self.targets.insert(i, target);
+        }
+    }
+
+    fn add(&mut self, i: usize, entry: &Entry) {
+        let meta = entry.path.symlink_metadata().ok();
+        self.rows.push(meta.as_ref().map(Stat::new));
         let Some(meta) = meta else { return };
         self.users
             .entry(meta.uid())

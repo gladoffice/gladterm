@@ -193,6 +193,21 @@ impl Set {
         find(self.section(4), icon)
     }
 
+    /// The SVG of an icon, unless it draws an image. The renderer would open
+    /// any file that the theme names, also one on another computer.
+    pub fn drawing(&self, icon: &str) -> Option<&str> {
+        let options = roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        };
+        self.svg(icon).filter(|svg| {
+            roxmltree::Document::parse_with_options(svg, options).is_ok_and(|document| {
+                let mut nodes = document.descendants();
+                nodes.all(|node| !matches!(node.tag_name().name(), "image" | "feImage"))
+            })
+        })
+    }
+
     pub fn renamed(&self, name: &str) -> Self {
         let rest = &self.text[HEADER.len() + self.name.len()..];
         Self::parse(format!("{HEADER}{name}{rest}").into()).unwrap()
@@ -357,7 +372,7 @@ mod tests {
             assert_eq!(Set::read(&path).unwrap(), Set::builtin(text));
             let set = Set::builtin(text);
             for (icon, svg) in set.icons() {
-                assert_eq!(set.svg(icon), Some(svg));
+                assert_eq!(set.drawing(icon), Some(svg), "{icon}");
             }
             for i in 0..4 {
                 for (key, icons) in set.lines(i) {
@@ -390,6 +405,27 @@ mod tests {
             Some("_rust_light")
         );
         assert!(language_files("rust").any(|name| name == ".rs"));
+    }
+
+    #[test]
+    fn icons_cannot_open_other_files() {
+        let svg = |body: &str| {
+            let icons = [("a".to_owned(), body.to_owned())].into();
+            let table = [(String::new(), ["a".to_owned(), "a".to_owned()])].into();
+            let tables = [table, Table::new(), Table::new(), Table::new()];
+            let set = Set::build("A".into(), tables, &icons);
+            set.drawing("a").is_some()
+        };
+        let head = "<svg xmlns='http://www.w3.org/2000/svg'";
+        assert!(svg(&format!("{head}><path d='M0 0h1'/></svg>")));
+        for body in [
+            format!("{head}><image href='/dev/zero'/></svg>"),
+            format!("{head} xmlns:x='http://www.w3.org/2000/svg'><x:image href='/a.png'/></svg>"),
+            format!("{head}><filter><feImage href='/a.png'/></filter></svg>"),
+            format!("<!DOCTYPE svg [<!ENTITY i \"<image href='/a.png'/>\">]>{head}>&i;</svg>"),
+        ] {
+            assert!(!svg(&body), "{body}");
+        }
     }
 
     #[test]

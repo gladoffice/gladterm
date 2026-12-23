@@ -67,7 +67,12 @@ impl Icons {
         };
         let mut images = self.images.borrow_mut();
         if !images.contains_key(name) {
-            let svg = self.set.svg(name).unwrap_or_default().as_bytes().to_vec();
+            let svg = self
+                .set
+                .drawing(name)
+                .unwrap_or_default()
+                .as_bytes()
+                .to_vec();
             let image = Image::from_bytes(ImageFormat::Svg, svg);
             images.insert(name.to_owned(), Arc::new(image));
         }

@@ -595,6 +595,8 @@ impl Chat {
                 .sent
                 .iter()
                 .find(|s| Some(s.index) == message.prompt && !s.withdrawn)
+                // A reloaded transcript has the text and can number it anew.
+                .filter(|_| message.text.is_empty())
             {
                 message.text.clone_from(&sent.text);
             }

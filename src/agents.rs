@@ -234,12 +234,8 @@ pub fn identify(
             .then(|| agent(name))?;
     }
     let python = program.starts_with("python");
-    if !python
-        && !matches!(
-            program,
-            "node" | "nodejs" | "bun" | "sh" | "dash" | "bash" | "zsh"
-        )
-    {
+    let shell = matches!(program, "sh" | "dash" | "bash" | "zsh");
+    if !python && !shell && !matches!(program, "node" | "nodejs" | "bun") {
         return None;
     }
     let arguments = arguments()?;
@@ -273,6 +269,15 @@ pub fn identify(
             | "-o" => {
                 arguments.next();
                 continue;
+            }
+            // Shells take commands after joined options such as -lc too.
+            option
+                if shell
+                    && option
+                        .strip_prefix('-')
+                        .is_some_and(|flags| !flags.starts_with('-') && flags.contains('c')) =>
+            {
+                return None;
             }
             option if option.starts_with('-') => continue,
             script => script,

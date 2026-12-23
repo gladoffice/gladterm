@@ -174,7 +174,9 @@ pub(super) fn check_name(name: &str) -> Result<()> {
             && name.trim() == name
             && !name.starts_with('.')
             && !name.contains(['/', '\\'])
-            && !name.contains(char::is_control),
+            && !name.contains(char::is_control)
+            // Leave room for the suffix in a file name of 255 bytes.
+            && name.len() <= 240,
         tr("Enter a different theme name.")
     );
     Ok(())
@@ -184,8 +186,12 @@ pub(super) fn clean_name(name: &str) -> String {
     let name: String = name
         .chars()
         .filter(|c| !c.is_control())
-        .map(|c| if matches!(c, '/' | '\\') { '-' } else { c })
-        .take(80)
+        .map(|c| match c {
+            '/' | '\\' => '-',
+            ':' | '*' | '?' | '"' | '<' | '>' | '|' if cfg!(windows) => '-',
+            c => c,
+        })
+        .take(60)
         .collect();
     let name = name.trim_start_matches('.').trim();
     if name.is_empty() { "Theme" } else { name }.to_owned()
@@ -383,8 +389,14 @@ impl Library {
     pub fn save(&mut self, settings: &Preferences) -> Result<()> {
         // Write the referenced files before changing settings, then retire unused files.
         for (id, f) in &self.users {
-            if let Some((_, prior)) = self.original.iter().find(|(key, _)| key == id) {
-                ensure!(prior == f, tr("Enter a different theme name."));
+            if let Some((_, prior)) = self.original.iter_mut().find(|(key, _)| key == id) {
+                // Another theme took the name of a deleted one.
+                if prior != f {
+                    let file = path(&f.name)?;
+                    let unchanged = Family::read(&file).is_ok_and(|saved| saved == *prior);
+                    f.write(&file, unchanged)?;
+                    *prior = f.clone();
+                }
             } else {
                 f.write(&path(&f.name)?, false)?;
                 self.original.push((id.clone(), f.clone()));

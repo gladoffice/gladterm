@@ -25,7 +25,7 @@ See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for cont
 
 ## Find and control a running agent
 
-The session list shows the PTY, PID and foreground program or configured agent when available. Tap **Refresh** to update the list. Managed agents can report activity such as **Working** or **Needs approval**. An agent launched directly from the shell may show only a program name. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
+The session list shows the PTY, PID and foreground program or configured agent when available. Tap **Refresh** to update the list. Managed agents can report activity such as **Working** or **Needs approval**. For [many agents](../docs/agents.md#status-of-agents-without-events) launched directly from the shell, the host reads the activity from the screen. Others show only a program name. The apps do not show the **Needs input** status of the desktop yet. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
 
 1. If the desktop has control, press **Ctrl+Shift+O** there and click **Release**. On the phone, tap **Take control**. If the desktop was scrolled up, return to the bottom to enable input.
 2. Tap **Send** to type a single line. Check what the program echoes, then tap **Enter** separately to submit. A local draft disables Enter until you send or clear it.

@@ -55,6 +55,8 @@ impl Views {
                         };
                         v.open_picture_editor(source, opened, cx);
                     }
+                    // Bytes edited while this loaded stay open.
+                    Err(_) if v.current_protected(cx) => {}
                     Err(error) => v.page = Some(Load::Message(error)),
                 }
                 v.finish_check(cx);

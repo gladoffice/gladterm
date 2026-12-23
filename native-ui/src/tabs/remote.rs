@@ -3,12 +3,13 @@
 mod device;
 mod share;
 mod tunnel;
-use super::settings_window::SettingsWindow;
+use super::{Tabs, settings_window::SettingsWindow};
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
     theme::Theme,
 };
+use gladterm_control::commands::host::Pairing;
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
     rgb,
@@ -30,7 +31,7 @@ fn location() -> io::Result<PathBuf> {
     Ok(crate::plugin_paths::config_dir()?.join("hosts.json"))
 }
 
-fn saved() -> io::Result<Vec<Host>> {
+pub(super) fn saved() -> io::Result<Vec<Host>> {
     let path = location()?;
     match fs::File::open(path) {
         Ok(f) => parse(io::BufReader::new(f)),
@@ -57,7 +58,7 @@ pub(super) fn save_source(text: &str) -> io::Result<()> {
     persist(parse(text.as_bytes())?).map(drop)
 }
 
-fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
+pub(super) fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     let mut list = saved()?;
     list.retain(|entry| entry.target != host.target);
     if !forget {
@@ -84,13 +85,13 @@ fn launcher() -> io::Result<std::process::Command> {
     ))
 }
 
-enum Pairing {
+enum Mode {
     Share(Entity<share::Share>),
     Join(Entity<device::Device>),
 }
 
 pub(super) struct Hosts {
-    pairing: Option<Pairing>,
+    pairing: Option<Mode>,
     pub(super) profiles: Vec<Host>,
     scroll: gpui::ScrollHandle,
     highlighted: Option<usize>,
@@ -134,6 +135,26 @@ impl Hosts {
         self.error = None;
     }
 
+    /// Follow a change that a command made in the saved list.
+    pub(super) fn refresh(&mut self, list: Vec<Host>) {
+        self.highlighted = None;
+        self.profiles = list;
+    }
+
+    /// Never a code, an address or a key.
+    pub(super) fn pairing(&self, cx: &App) -> Pairing {
+        let (sharing, control) = match &self.pairing {
+            Some(Mode::Share(view)) => view.read(cx).sharing(),
+            _ => ("off", false),
+        };
+        Pairing {
+            sharing: sharing.into(),
+            devices: (sharing == "connected").into(),
+            control,
+            joined: matches!(&self.pairing, Some(Mode::Join(view)) if view.read(cx).joined()),
+        }
+    }
+
     pub(super) fn failed(
         &mut self,
         host: &Host,
@@ -162,7 +183,7 @@ impl Hosts {
 
     // Nothing on another page would show that a device is connected.
     pub(super) fn stop_sharing(&mut self) {
-        if matches!(self.pairing, Some(Pairing::Share(_))) {
+        if matches!(self.pairing, Some(Mode::Share(_))) {
             self.pairing = None;
         }
     }
@@ -208,8 +229,8 @@ impl Hosts {
             .on_click(cx.listener(|tabs, _, w, cx| tabs.pair(false, w, cx)));
         if let Some(mode) = &self.pairing {
             let (title, body) = match mode {
-                Pairing::Share(view) => ("Share this computer", view.clone().into_any_element()),
-                Pairing::Join(view) => ("Join with code", view.clone().into_any_element()),
+                Mode::Share(view) => ("Share this computer", view.clone().into_any_element()),
+                Mode::Join(view) => ("Join with code", view.clone().into_any_element()),
             };
             return card
                 .child(
@@ -360,14 +381,33 @@ impl Hosts {
     }
 }
 
+impl Tabs {
+    /// The route that open terminals of this host use.
+    pub(super) fn open_route(&self, host: &Host, cx: &App) -> io::Result<Option<Route>> {
+        let route = self
+            .pages
+            .iter()
+            .map(|(_, p)| &p.read(cx).route)
+            .find(|r| r.host().is_some_and(|h| h.target == host.target));
+        if let Some(route) = route
+            && route.host() != Some(host)
+        {
+            return Err(io::Error::other(tr(
+                "Detach the open tabs for this host before changing its socket.",
+            )));
+        }
+        Ok(route.cloned())
+    }
+}
+
 impl SettingsWindow {
     fn pair(&mut self, share: bool, w: &mut Window, cx: &mut Context<Self>) {
         let hosts = &mut self.hosts;
         if hosts.can_leave(cx) {
             hosts.pairing = Some(if share {
-                Pairing::Share(cx.new(share::Share::new))
+                Mode::Share(cx.new(share::Share::new))
             } else {
-                Pairing::Join(cx.new(device::Device::new))
+                Mode::Join(cx.new(device::Device::new))
             });
             w.focus(&self.focus, cx);
             cx.notify();
@@ -448,25 +488,12 @@ impl SettingsWindow {
         };
         let open = || -> io::Result<Route> {
             host.validate().map_err(io::Error::other)?;
-            let existing = self
-                .main
-                .read(cx)
-                .map_err(io::Error::other)?
-                .pages
-                .iter()
-                .map(|(_, p)| &p.read(cx).route)
-                .find(|r| r.host().is_some_and(|h| h.target == host.target));
-            if let Some(route) = existing
-                && route.host() != Some(&host)
-            {
-                return Err(io::Error::other(tr(
-                    "Detach the open tabs for this host before changing its socket.",
-                )));
-            }
+            let main = self.main.read(cx).map_err(io::Error::other)?;
+            let existing = main.open_route(&host, cx)?;
             if selected.is_none() {
                 update_profile(&host, false)?;
             }
-            existing.cloned().map_or_else(|| Route::new(host), Ok)
+            existing.map_or_else(|| Route::new(host), Ok)
         };
         match open() {
             Ok(route) => self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx)),

@@ -36,6 +36,17 @@ impl Share {
         }
     }
 
+    /// off, starting, waiting or connected, and whether a device may type.
+    pub(super) fn sharing(&self) -> (&'static str, bool) {
+        let state = match self.state {
+            State::Setup | State::Ended(_) => return ("off", false),
+            State::Starting => "starting",
+            State::Waiting(..) => "waiting",
+            State::Connected => "connected",
+        };
+        (state, self.control)
+    }
+
     fn start(&mut self, cx: &mut Context<Self>) {
         let mut cmd = match launcher() {
             Ok(cmd) => cmd,

@@ -72,7 +72,7 @@ impl Details {
 }
 
 /// How to update this kind of installation, and a command that does it.
-fn instructions(install: Install, version: &str) -> (String, Option<String>) {
+pub(super) fn instructions(install: Install, version: &str) -> (String, Option<String>) {
     let arch = std::env::consts::ARCH;
     let package = |kind: &str, command: String| {
         let text = msg(

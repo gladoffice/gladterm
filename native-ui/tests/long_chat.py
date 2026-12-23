@@ -57,14 +57,15 @@ def tool_result(key, text, **fields):
     return dict(type="tool_result", tool_use_id=key, content=text, **fields)
 
 
-def last_text(columns):
-    """The lowest transcript row with something bright in these columns."""
+def failure_mark():
+    """The top of the red warning in front of a run of calls."""
     image = screen()
-    return next(
-        y
-        for y in range(670, 110, -1)
-        if sum(image.getpixel((x, y))[1] > 130 for x in columns) > 2
-    )
+    for y in range(110, 720):
+        for column in range(24, 90):
+            red, green, blue = image.getpixel((column, y))[:3]
+            if red > 170 and red - green > 50 and blue >= green:
+                return y
+    return None
 
 
 @contextmanager
@@ -292,9 +293,13 @@ end
         wait("ready after the calls", ready)
         sleep(1)
         assert "Run the checks" not in log.read_text()
-        click(200, last_text(range(60, 260)))
-        sleep(0.5)
-        click(875, last_text(range(859, 890)))
+        folded = wait("one line for both calls", failure_mark)
+        click(200, folded + 6)
+        opened = wait(
+            "list of calls",
+            lambda: (y := failure_mark()) and y < folded - 20 and y,
+        )
+        click(875, opened + 6)
         expected_calls = "Bash · Run the checks · Failed · Exit code 1\nRead · notes.md"
         wait("both calls copied", lambda: clipboard() == expected_calls)
     print(

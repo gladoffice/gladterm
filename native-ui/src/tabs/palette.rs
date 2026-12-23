@@ -222,7 +222,8 @@ impl Bindings {
 
     /// Read a key as a person types it. Returns the form that keys.json uses.
     pub(super) fn normal(&self, key: &str) -> Result<String> {
-        Keystroke::parse_with_os(key, self.os)
+        // GPUI reads a capital letter as Shift. In the window it is only a label.
+        Keystroke::parse_with_os(&key.to_ascii_lowercase(), self.os)
             .ok()
             .filter(|k| has_key(&k.key))
             .map(|k| k.unparse(self.os))
@@ -1200,6 +1201,7 @@ mod tests {
         for (typed, key) in [
             ("Ctrl-Shift-T", "ctrl-shift-t"),
             ("shift-ctrl-t", "ctrl-shift-t"),
+            ("Ctrl-Alt-Y", "ctrl-alt-y"),
             ("ctrl--", "ctrl--"),
             ("ctrl-alt-PageUp", "ctrl-alt-pageup"),
         ] {

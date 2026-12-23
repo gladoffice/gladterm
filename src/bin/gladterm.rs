@@ -523,7 +523,7 @@ fn run(args: &[String]) -> Result<()> {
         && flag == "--internal-agent"
     {
         let mut agent = gladterm_control::agent_command(Path::new(program));
-        let error = agent.args(rest).exec();
+        let error = exec(agent.args(rest));
         return Err(format!("Cannot start {program}. {error}").into());
     }
     if let [action, rest @ ..] = args

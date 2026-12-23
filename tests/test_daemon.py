@@ -1,4 +1,4 @@
-"""Black-box Linux PTY tests. Build target/release/gladtermd before running."""
+"""Black-box PTY tests. Build target/release/gladtermd before running."""
 
 import fcntl
 import json
@@ -8,11 +8,13 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from tests.processes import LINUX, PATH, alive, terminal
 from ui.wire import Connection
 
 
@@ -34,7 +36,7 @@ class DaemonTests(unittest.TestCase):
         cls.server = subprocess.Popen(
             [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), cls.path],
             cwd=home.name,
-            env={"HOME": home.name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+            env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
         cls.addClassCleanup(cls.server.wait, timeout=5)
         cls.addClassCleanup(cls.server.terminate)
@@ -58,7 +60,7 @@ class DaemonTests(unittest.TestCase):
 
     def spawn(self, source, cols=80, rows=8):
         result = self.rpc(
-            "spawn", argv=["/usr/bin/python3", "-c", source], cols=cols, rows=rows
+            "spawn", argv=[sys.executable, "-c", source], cols=cols, rows=rows
         )
         self.assertIn("pid", result)
         self.sid = result["id"]
@@ -134,7 +136,7 @@ with socket.socket(socket.AF_UNIX) as sock:
 os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
 """
         self.spawn(
-            f"import subprocess; subprocess.run(['/usr/bin/python3', '-c', {agent!r}], check=True); "
+            f"import subprocess; subprocess.run([{sys.executable!r}, '-c', {agent!r}], check=True); "
             "print('resumed'); input()"
         )
         self.wait_for("connected")
@@ -166,11 +168,12 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         with tempfile.TemporaryDirectory() as tmp:
             agent = Path(tmp) / "bin/claude"
             agent.parent.mkdir()
-            shutil.copy("/usr/bin/python3", agent)
+            shutil.copy("/bin/bash", agent)
+            os.mkfifo(agent.with_name("wait"))
             program = Path(tmp) / "claude"
             program.write_text(
-                f"#!/bin/sh\nexec {agent} -I -c 'import tty, time; "
-                'tty.setraw(0); print("agent-ready", flush=True); time.sleep(30)'
+                f"#!/bin/sh\nexec {agent} --noprofile --norc -c 'stty raw -echo; "
+                f'exec 3<>"{agent.with_name("wait")}"; echo agent-ready; read -t 30 -u 3'
                 "'\n"
             )
             program.chmod(0o700)
@@ -185,10 +188,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             frame = self.wait_for("agent-ready")
             target = self.rpc("foreground", id=self.sid)["target"]
             self.assertEqual(target["program"], "claude")
-            self.assertNotEqual(
-                os.readlink(f"/proc/{target['group']}/fd/0"),
-                os.readlink(f"/proc/{result['pid']}/fd/0"),
-            )
+            self.assertNotEqual(terminal(target["group"]), terminal(result["pid"]))
             self.assertTrue(
                 self.type_bytes(
                     b"unread\r" * 8000,
@@ -214,7 +214,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
                 "while data: data = data[os.write(1, data):]\n"
             )
             program = Path(tmp) / "claude"
-            program.write_text(f"#!/bin/sh\nexec /usr/bin/python3 -I {script}\n")
+            program.write_text(f"#!/bin/sh\nexec {sys.executable} -I {script}\n")
             program.chmod(0o700)
             shell = (
                 f"export PATH={tmp}:/usr/bin:/bin; "
@@ -236,7 +236,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         server = subprocess.Popen(
             [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), path],
             cwd=home.name,
-            env={"HOME": home.name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+            env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
         self.addCleanup(server.wait, timeout=5)
         self.addCleanup(server.kill)
@@ -258,12 +258,12 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
 """
         parent = (
             "import subprocess; "
-            f"subprocess.run(['/usr/bin/python3', '-c', {agent!r}], check=True)"
+            f"subprocess.run([{sys.executable!r}, '-c', {agent!r}], check=True)"
         )
         api = Connection(str(path))
         self.addCleanup(api.close)
         sid = api.call(
-            "spawn", argv=["/usr/bin/python3", "-c", parent], cols=80, rows=8
+            "spawn", argv=[sys.executable, "-c", parent], cols=80, rows=8
         )["id"]
         deadline = time.monotonic() + 5
         while True:
@@ -283,7 +283,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
     def test_chat_needs_control_and_current_events_even_without_a_redraw(self):
         # A tiny interactive program with the same foreground executable name.
         app = Path(self.path).parent / "codex"
-        shutil.copy("/bin/sh", app)
+        shutil.copy("/bin/bash", app)
         self.addCleanup(app.unlink)
         spawned = self.rpc(
             "spawn",
@@ -488,7 +488,8 @@ os.execl("/bin/cat", "cat")
             frame = self.wait_for("ready")
             before = self.rpc("foreground", id=self.sid)["target"]
             self.assertEqual(before["group"], pid)
-            self.assertEqual(before["program"], Path("/usr/bin/python3").resolve().name)
+            # A framework build of Python on macOS runs from its own application.
+            self.assertIn(before["program"], [Path(sys.executable).resolve().name, "Python"])
             trigger.write_text("switch")
             deadline = time.monotonic() + 3
             while (after := self.rpc("foreground", id=self.sid)["target"]) == before:
@@ -652,7 +653,7 @@ signal.pause()
         self.assertIn("ok", self.rpc("close", id=self.sid))
         self.assertIn("error", self.rpc("poll", id=self.sid, after=0, wait=0))
         deadline = time.monotonic() + 2
-        while Path(f"/proc/{pid}").exists():
+        while alive(pid):
             if time.monotonic() > deadline:
                 self.fail("closed application was not reaped")
             time.sleep(0.01)
@@ -694,7 +695,7 @@ time.sleep(30)
         time.sleep(0.1)
         self.assertIn("ok", self.rpc("close", id=self.sid))
         end = time.monotonic() + 2
-        while Path(f"/proc/{pid}").exists():
+        while alive(pid):
             self.assertLess(time.monotonic(), end)
             time.sleep(0.01)
 
@@ -708,7 +709,8 @@ with open("line.txt", "wb") as file:
         frame = self.wait_for("ready")
         data = ("x" + "故事" * 750 + "收尾").encode()
         self.assertIn("shorten", self.type_bytes(data, expected=frame["seq"])["error"])
-        exact = "中".encode() * 1365
+        # The longest line that each system keeps before the line ending.
+        exact = "中".encode() * (1365 if LINUX else 341)
         self.assertIn("ok", self.type_bytes(exact + b"\r", expected=frame["seq"]))
         self.wait_for(exited=True)
         self.assertEqual(
@@ -805,16 +807,20 @@ print("tty", [fd for fd in range(64) if os.isatty(fd)])
         pid = self.spawn("""
 import os, signal, time
 signal.signal(signal.SIGHUP, signal.SIG_IGN)
-leader = f"/proc/{os.getpid()}"
+leader = os.getpid()
 if os.fork() == 0:
     deadline = time.monotonic() + 4
-    while os.path.exists(leader) and time.monotonic() < deadline:
-        time.sleep(0.01)
+    try:
+        while time.monotonic() < deadline:
+            os.kill(leader, 0)
+            time.sleep(0.01)
+    except ProcessLookupError:
+        pass
 else:
     print("leader finished", flush=True)
 """)
         self.wait_for("leader finished", exited=True)
-        self.assertFalse(Path(f"/proc/{pid}").exists())
+        self.assertFalse(alive(pid))
 
     @unittest.skipUnless(Path("/usr/bin/vim.tiny").exists(), "install vim-tiny")
     def test_vim_edit_survives_resize_and_saved_file_preserves_unicode(self):
@@ -1084,7 +1090,7 @@ os.write(1,b"received "+first+second)
                 ("take_copy", {}),
                 ("rename", {"instance": instance, "name": "other"}),
                 ("close", {}),
-                ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
+                ("spawn", {"argv": ["/usr/bin/true"], "cols": 80, "rows": 24}),
             ]:
                 with self.assertRaisesRegex(ValueError, "Read only"):
                     viewer.call(op, id=self.sid, **args)
@@ -1101,7 +1107,7 @@ os.write(1,b"received "+first+second)
             ("claim", {}),
             ("rename", {"name": "other"}),
             ("poll", {"after": 0, "wait": 0}),
-            ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
+            ("spawn", {"argv": ["/usr/bin/true"], "cols": 80, "rows": 24}),
         ]:
             response = self.rpc(op, id=self.sid, instance="different", **args)
             self.assertIn("service changed", response["error"])
@@ -1112,7 +1118,7 @@ os.write(1,b"received "+first+second)
         directory = str(Path(self.path).parent)
         spawned = self.rpc(
             "spawn",
-            argv=["/bin/sh", "-c", 'echo ready; read line; echo "got $line"'],
+            argv=["/bin/bash", "-c", 'echo ready; read line; echo "got $line"'],
             cwd=directory,
             workspace="Test",
             events="codex",
@@ -1134,7 +1140,7 @@ os.write(1,b"received "+first+second)
         self.assertFalse(entry["controlled"])
         self.assertEqual(entry["workspace"], "Test")
         self.assertEqual(entry["directory"], directory)
-        self.assertEqual(entry["program"], Path("/bin/sh").resolve().name)
+        self.assertEqual(entry["program"], "bash")
         self.assertEqual(entry["agent"], "codex")
 
         owner.call("claim", **key)

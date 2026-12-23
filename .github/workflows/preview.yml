@@ -61,7 +61,8 @@ jobs:
           previous="$RUNNER_TEMP/previous"
           mkdir "$previous"
           gh release download "$BASELINE" --repo gladoffice/gladterm --dir "$previous" \
-            --pattern "*-$(uname -m).*" --pattern "*-$(dpkg --print-architecture).deb"
+            --pattern "*-linux-$(uname -m).*" --pattern "*-$(uname -m).pkg.tar.zst" \
+            --pattern "*-$(dpkg --print-architecture).deb"
           for file in "$previous"/*; do
             gh attestation verify "$file" --repo gladoffice/gladterm \
               --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
@@ -92,9 +93,15 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  macos:
+    uses: ./.github/workflows/macos-package.yml
+    secrets: inherit
+
+  # A release has all packages or does not appear. If a macOS runner fails or
+  # never starts, this run fails and nothing is published. Rerun its failed jobs.
   attest:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
-    needs: preview
+    needs: [preview, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -108,11 +115,17 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Check both sets of tested packages
+      - &macos-images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-macos
+          path: dist
+
+      - name: Check all tested packages
         working-directory: dist
         run: |
-          files=(*.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage)
-          test "${#files[@]}" -eq 10
+          files=(*.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage *-macos-{x86_64,aarch64}.dmg)
+          test "${#files[@]}" -eq 12
           sha256sum -c "${files[@]/%/.sha256}"
           sha256sum "${files[@]}" > "$RUNNER_TEMP/packages.sha256"
 
@@ -128,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
-          for file in *.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage; do
+          for file in *.tar.gz *.deb *.rpm *.pkg.tar.zst *.AppImage *.dmg; do
             gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/preview.yml" \
               --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
@@ -136,7 +149,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [preview, attest]
+    needs: [preview, macos, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -149,7 +162,9 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Publish the tested Linux release
+      - *macos-images
+
+      - name: Publish the tested release
         working-directory: dist
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
@@ -168,9 +183,10 @@ jobs:
           version=${tag#v}
           files=("$name"-{x86_64,aarch64}.{tar.gz,rpm,AppImage} "$name"-{amd64,arm64}.deb
                  "gladterm-${version/-/}-1-"{x86_64,aarch64}.pkg.tar.zst)
-          sha256sum -c "${files[@]/%/.sha256}"
+          images=("gladterm-$version-macos-"{x86_64,aarch64}.dmg)
+          sha256sum -c "${files[@]/%/.sha256}" "${images[@]/%/.sha256}"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Linux x64 and ARM64** · $tag ($stage)
+          **Linux x64 and ARM64** · **macOS early preview** · $tag ($stage)
 
           GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
 
@@ -186,20 +202,22 @@ jobs:
           | .AppImage | Make executable and run as a regular user |
           | .tar.gz | Per-user installation without sudo |
 
+          **macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations](https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
+
           Verify the downloaded package with [GitHub CLI](https://cli.github.com/). Substitute your filename for your architecture and format.
 
               gh attestation verify $name-amd64.deb --repo $GH_REPO --signer-workflow $GH_REPO/.github/workflows/preview.yml --source-ref refs/tags/$tag
 
           GitHub signs the build provenance separately from the packages. You can also compare the output of **sha256sum** with the digest under **Assets**.
 
-          Built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
+          Linux packages are built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
 
           [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
           # GitHub features only a full release on the repository page.
           gh release create "$tag" --verify-tag --latest \
             --title "GladTerm $tag" --notes-file "$RUNNER_TEMP/notes.md" \
-            "${files[@]}"
+            "${files[@]}" "${images[@]}" "${images[@]/%/.sha256}"
 
   # A separate job can rerun alone after the release exists.
   installers:

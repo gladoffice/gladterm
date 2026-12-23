@@ -2,6 +2,8 @@
 //! console only. Neither terminal bytes nor the event log are RPC input.
 #[path = "../../../shared/acp.rs"]
 mod acp;
+#[path = "../../bound_child.rs"]
+mod bound_child;
 mod direct;
 mod history;
 #[path = "../../../shared/journal.rs"]
@@ -28,6 +30,8 @@ use tokio::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const DISCONNECTED: &str =
+    "ACP disconnected. Check login and the agent version, then start a new session.";
 
 // Large Node agents can take over 45 seconds to initialize on a busy desktop.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
@@ -80,7 +84,7 @@ async fn read_line(
         return Err(if buf.len() == limit {
             "ACP line too large. Check the agent output."
         } else {
-            "ACP disconnected. Check login and the agent version, then start a new session."
+            DISCONNECTED
         }
         .into());
     }
@@ -129,8 +133,11 @@ impl Agent {
         bytes.push(b'\n');
         timeout(Duration::from_secs(3), self.input.write_all(&bytes))
             .await
-            .map_err(|_| "ACP stopped reading. Check the agent and open a new session.")??;
-        Ok(())
+            .map_err(|_| "ACP stopped reading. Check the agent and open a new session.")?
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::BrokenPipe => DISCONNECTED.into(),
+                _ => e.into(),
+            })
     }
 
     async fn setup(&mut self, id: u64, method: &str, params: Value) -> Result<Value> {
@@ -690,24 +697,7 @@ async fn serve(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(target_os = "linux")]
-    {
-        let parent = std::process::id() as libc::pid_t;
-        // SAFETY: only async-signal-safe syscalls between fork and exec. Also
-        // cover forced termination of the session leader by the service.
-        unsafe {
-            cmd.pre_exec(move || {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                if libc::getppid() != parent {
-                    return Err(io::Error::from_raw_os_error(libc::ECHILD));
-                }
-                Ok(())
-            });
-        }
-    }
-    let mut child = cmd.spawn()?;
+    let mut child = bound_child::spawn(&mut cmd)?;
     let mut agent = Agent {
         direct,
         input: child.stdin.take().unwrap(),
@@ -760,6 +750,9 @@ async fn serve(
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    if bound_child::guarded() {
+        return ExitCode::SUCCESS;
+    }
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

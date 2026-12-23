@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect distribution notices for the default Linux build from local Cargo sources."""
+"""Collect distribution notices for one platform from local Cargo sources."""
 
 import argparse
 import os
@@ -10,8 +10,25 @@ from pathlib import Path
 
 from notices import ROOT, VENDOR
 
+# These crates offer Apache-2.0 but include no text.
+APACHE = {
+    "dispatch2-0.3.1",
+    "objc2-app-kit-0.3.2",
+    "objc2-core-foundation-0.3.2",
+    "objc2-core-graphics-0.3.2",
+    "objc2-core-text-0.3.2",
+    "objc2-core-video-0.3.2",
+    "objc2-metal-0.3.2",
+    "objc2-quartz-core-0.3.2",
+    "objc2-security-0.3.2",
+    "objc2-uniform-type-identifiers-0.3.2",
+    "objc2-user-notifications-0.3.2",
+    "pathfinder_geometry-0.5.1",
+    "spirv-0.4.0+sdk-1.4.341.0",
+}
 
-def packages():
+
+def packages(target):
     for project in (ROOT, ROOT / "native-ui"):
         lines = subprocess.check_output(
             [
@@ -25,6 +42,7 @@ def packages():
                 "none",
                 "--format",
                 "{p}|{l}",
+                *(["--target", target] if target else []),
             ],
             cwd=project,
             text=True,
@@ -53,10 +71,7 @@ def texts(directory):
         extra = ROOT / "licenses/rust" / (directory.name + ".txt")
         if extra.exists():
             yield extra.name, extra.read_text()
-        elif directory.name in {
-            "pathfinder_geometry-0.5.1",
-            "spirv-0.4.0+sdk-1.4.341.0",
-        }:
+        elif directory.name in APACHE:
             yield "Apache-2.0", (ROOT / "LICENSE").read_text()
         else:
             raise SystemExit(f"Review the missing license text for {directory.name}.")
@@ -70,12 +85,12 @@ def texts(directory):
         )
 
 
-def collect(output):
+def collect(output, target):
     registry = (
         Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
     )
     groups = defaultdict(list)
-    crates = sorted(set(packages()))
+    crates = sorted(set(packages(target)))
     for name, version, license in crates:
         directory = VENDOR / name
         if not directory.is_dir():
@@ -97,7 +112,8 @@ def collect(output):
             f"Launcher and file artwork: {path.relative_to(ROOT)} (see NOTICE.md for sources)"
         )
     with output.open("w", encoding="utf-8") as file:
-        print("GladTerm Linux third-party notices\n", file=file)
+        system = "macOS" if target and "darwin" in target else "Linux"
+        print(f"GladTerm {system} third-party notices\n", file=file)
         print(
             "Includes normal and build dependencies. Each text follows its source list.",
             file=file,
@@ -116,4 +132,6 @@ def collect(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    collect(parser.parse_args().output)
+    parser.add_argument("--target", help="Rust target, by default this computer")
+    args = parser.parse_args()
+    collect(args.output, args.target)

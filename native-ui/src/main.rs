@@ -21,7 +21,6 @@ mod chat_view;
 mod event_log;
 #[path = "../../shared/overview.rs"]
 mod overview;
-#[cfg(target_os = "linux")]
 mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;

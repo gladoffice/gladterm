@@ -15,11 +15,14 @@ mod plugin_paths;
 mod share;
 
 use gladterm_control::private_dir;
-use rustix_openpty::rustix::process::setsid;
+use rustix_openpty::rustix::{
+    fs::{StatVfsMountFlags, statvfs},
+    process::setsid,
+};
 use serde_json::{Value, json};
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, IsTerminal, Write},
     os::unix::{
         fs::{FileTypeExt, MetadataExt},
         net::UnixStream,
@@ -42,8 +45,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   close ID
   open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
       Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
-  codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
-  claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
+  codex [--cd DIR] [--detach]   Start Codex with private local events
+  claude [--cd DIR] [--detach]  Start Claude Code with private local events
   run claude --headless|--sdk [--cd DIR] [--detach]  Stream JSON or Python Agent SDK
   run codex --headless [--cd DIR] [--detach]  Direct app-server Chat
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
@@ -52,7 +55,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
   run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]  List or filter saved chat titles and IDs
   run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]  Continue a saved chat
-  inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
+  inline claude|codex|opencode   Open Chat in this GladTerm shell
   inline codex -- OPTION ...     Pass interactive options to the Codex TUI
   inline NAME --acp [--resume ID] [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
@@ -124,6 +127,25 @@ fn lock_runtime(path: &Path) -> io::Result<fs::File> {
     Ok(dir)
 }
 
+/// macOS runs an application in a disk image, or a download that was never
+/// moved, from a read-only volume. A service there would block ejecting the
+/// image or lose its programs.
+fn check_volume(bin: &Path) -> Result<()> {
+    if cfg!(target_os = "macos") && statvfs(bin)?.f_flag.contains(StatVfsMountFlags::RDONLY) {
+        return Err("Move GladTerm to Applications first, then open it there.".into());
+    }
+    Ok(())
+}
+
+/// Finder shows nothing that an application prints.
+fn alert(message: &str) {
+    let _ = Command::new("/usr/bin/osascript")
+        .args(["-e", "on run argv"])
+        .args(["-e", "display alert \"GladTerm\" message (item 1 of argv)"])
+        .args(["-e", "end run", message])
+        .status();
+}
+
 fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     let dir = lock_runtime(socket.parent().unwrap())?;
     match connect(socket) {
@@ -137,12 +159,22 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
         }
         Err(e) => return Err(format!("Check the local socket {}: {e}", socket.display()).into()),
     }
+    check_volume(bin)?;
     let mut command = Command::new(bin.join("gladtermd"));
     command
         .arg(socket)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    if cfg!(target_os = "macos") {
+        // Finder gives the application only the system directories.
+        command.env("PATH", gladterm_control::AgentPath::detect().joined()?);
+        // It sets no locale either, and login shells add one only since macOS 26.
+        let unset = |name| env::var_os(name).is_none_or(|value| value.is_empty());
+        if ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().all(unset) {
+            command.env("LC_CTYPE", "UTF-8");
+        }
+    }
     // SAFETY: setsid is async-signal-safe. Keep the service independent of
     // the invoking shell's controlling terminal and foreground process group.
     unsafe {
@@ -169,6 +201,17 @@ fn checkout(bin: &Path) -> Option<&Path> {
         .then(|| bin.ancestors().nth(2).unwrap())
 }
 
+// Shell integration beside the binaries, or in Resources of a macOS application.
+fn shell_scripts(bin: &Path) -> PathBuf {
+    if let Some(root) = checkout(bin) {
+        root.join("shell")
+    } else if bin.ends_with("Contents/MacOS") {
+        bin.with_file_name("Resources")
+    } else {
+        bin.to_owned()
+    }
+}
+
 // Run inside the new PTY, using the service's shell, environment and directory.
 // exec preserves the session leader and leaves no helper process running.
 fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
@@ -176,7 +219,7 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "/bin/sh".into());
     let mut cmd = Command::new(&shell);
-    let scripts = checkout(bin).map_or_else(|| bin.to_owned(), |root| root.join("shell"));
+    let scripts = shell_scripts(bin);
     let bashrc = scripts.join("gladterm-bashrc");
     let zsh = scripts.join("gladterm-zsh");
     match Path::new(&shell).file_name().and_then(|s| s.to_str()) {
@@ -196,6 +239,14 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
                 .env("GLADTERM_FOLDER_WIDGET", "1")
                 .env("ZDOTDIR", zsh)
                 .arg("-i");
+            // macOS sets PATH only in login shells. Bash ignores --rcfile in
+            // one, so gladterm-bashrc reads those files.
+            if cfg!(target_os = "macos") {
+                cmd.arg("-l");
+            }
+        }
+        Some("fish") if cfg!(target_os = "macos") => {
+            cmd.arg("-l");
         }
         _ => {}
     }
@@ -331,8 +382,8 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         .ok_or("Restart the updated GladTerm service to use inline Chat.")?;
     helper.env("GLADTERM_EVENT_DIR", dir);
     if native {
-        use rustix_openpty::rustix::{process, stdio};
-        use std::os::unix::process::ExitStatusExt;
+        use rustix_openpty::rustix::process;
+        use std::os::{fd::BorrowedFd, unix::process::ExitStatusExt};
         // The parent stays in the original shell's foreground group. The TUI
         // gets a controlling terminal that no shell will ever read.
         let tty = reply["tty"].as_str().ok_or(
@@ -347,7 +398,7 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         unsafe {
             helper.pre_exec(|| {
                 process::setsid()?;
-                process::ioctl_tiocsctty(stdio::stdin())?;
+                process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
                 Ok(())
             });
         }
@@ -399,7 +450,7 @@ fn run(args: &[String]) -> Result<()> {
         println!("GladTerm {}", env!("GLADTERM_VERSION"));
         return Ok(());
     }
-    let executable = env::current_exe()?;
+    let executable = gladterm_control::executable()?;
     let bin = executable.parent().unwrap();
     if args == ["--internal-shell"] {
         return interactive_shell(&executable, bin);
@@ -421,10 +472,20 @@ fn run(args: &[String]) -> Result<()> {
         args
     };
     let Some((action, rest)) = args.split_first() else {
+        // Finder starts applications in the root directory.
+        let finder =
+            cfg!(target_os = "macos") && env::current_dir().is_ok_and(|dir| dir == Path::new("/"));
+        if finder && let Some(home) = env::home_dir() {
+            let _ = env::set_current_dir(home);
+        }
         let mut window = client(bin, "gpui")?;
         if local {
             local_window(&mut window, bin, true);
-            start_local(bin, &socket)?;
+            start_local(bin, &socket).inspect_err(|e| {
+                if finder && !io::stderr().is_terminal() {
+                    alert(&e.to_string());
+                }
+            })?;
         }
         let err = window.arg(socket).exec();
         return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
@@ -453,6 +514,7 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 _ => return Err("Use serve --engine alacritty or serve --engine ghostty".into()),
             };
+            check_volume(bin)?;
             if local {
                 private_dir(&runtime)?;
             }

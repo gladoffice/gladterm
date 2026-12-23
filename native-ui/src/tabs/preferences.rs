@@ -29,6 +29,7 @@ use gpui::{
 };
 use std::ops::RangeInclusive;
 
+use super::control::ask::{agent_title, kind};
 use crate::fonts::Face;
 use crate::theme::{
     file_icons::Library as IconLibrary,
@@ -36,6 +37,7 @@ use crate::theme::{
     syntax::Ink,
 };
 use crate::views::icons::Icons;
+use gladterm_control::permission::Rule;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Preview {
@@ -50,6 +52,7 @@ enum Menu {
     Icons,
     Cursor,
     Closing(Control),
+    Rule(Control),
     Color,
 }
 
@@ -73,6 +76,11 @@ pub(super) enum Control {
     AlwaysBlink,
     CloseTab,
     CloseWindow,
+    AgentLayout,
+    AgentRead,
+    AgentInput,
+    AgentManage,
+    AgentPermissions,
     ConfirmRunning,
     RestoreLayout,
     ResumeAgents,
@@ -194,7 +202,7 @@ impl Menu {
         match self {
             Self::Theme(l) => l.control(),
             Self::Icons => Control::FileIcons,
-            Self::Closing(c) => c,
+            Self::Closing(c) | Self::Rule(c) => c,
             Self::Cursor => Control::CursorShape,
             Self::Color => Control::Target,
         }
@@ -204,6 +212,7 @@ impl Menu {
             Self::Theme(l) => p.library.list(l).count() + usize::from(l == Layer::Editor),
             Self::Icons => p.icon_library.list().count(),
             Self::Closing(_) => ClosePolicy::ALL.len(),
+            Self::Rule(_) => Rule::ALL.len(),
             Self::Cursor => CursorShape::ALL.len(),
             Self::Color => p.layer.len(),
         }
@@ -226,6 +235,7 @@ impl Menu {
             }
             Self::Closing(Control::CloseTab) => Some(p.options.close_tab as usize),
             Self::Closing(_) => Some(p.options.close_window as usize),
+            Self::Rule(c) => p.options.rule(c).map(|rule| rule as usize),
             Self::Cursor => Some(p.options.cursor_shape as usize),
             Self::Color => Some(p.selected),
         }
@@ -270,8 +280,8 @@ fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<
     })
 }
 
-// Close choices, line wrapping and the look of Files can be remembered while
-// Settings is open.
+// Close choices, line wrapping, permissions and the look of Files can be
+// remembered while Settings is open.
 // Any other change on disk belongs to someone else and must not be overwritten.
 fn merge_saved(
     options: &Preferences,
@@ -291,11 +301,27 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window files);
+    remembered!(editor_wrap close_tab close_window agent_permissions files);
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;
     (expected == *disk || written == *disk).then_some(merged)
+}
+
+impl Preferences {
+    fn rule_mut(&mut self, control: Control) -> Option<&mut Rule> {
+        Some(match control {
+            Control::AgentLayout => &mut self.agent_layout,
+            Control::AgentRead => &mut self.agent_read,
+            Control::AgentInput => &mut self.agent_input,
+            Control::AgentManage => &mut self.agent_manage,
+            _ => return None,
+        })
+    }
+
+    fn rule(&self, control: Control) -> Option<Rule> {
+        self.clone().rule_mut(control).copied()
+    }
 }
 
 impl Editor {
@@ -744,6 +770,7 @@ impl SettingsWindow {
             Page::Appearance
                 | Page::Language
                 | Page::Terminal
+                | Page::Permissions
                 | Page::Tools
                 | Page::Fonts
                 | Page::About
@@ -900,6 +927,10 @@ impl SettingsWindow {
             Control::CloseTab | Control::CloseWindow => {
                 self.open_dropdown(Menu::Closing(control), w, cx)
             }
+            Control::AgentLayout
+            | Control::AgentRead
+            | Control::AgentInput
+            | Control::AgentManage => self.open_dropdown(Menu::Rule(control), w, cx),
             Control::CursorShape => self.open_dropdown(Menu::Cursor, w, cx),
             Control::Language => self.open_languages(w, cx),
             Control::EditorTheme => self.open_dropdown(Menu::Theme(Layer::Editor), w, cx),
@@ -921,7 +952,11 @@ impl SettingsWindow {
                     p.reset_page(page);
                     p.error = None;
                     match page {
-                        Page::Language | Page::Terminal | Page::Tools | Page::About => {
+                        Page::Language
+                        | Page::Terminal
+                        | Page::Permissions
+                        | Page::Tools
+                        | Page::About => {
                             p.cursor = page.section().tab_order().first().map(|&(id, _)| id);
                             w.focus(&focus, cx);
                         }
@@ -1572,6 +1607,11 @@ impl Editor {
             }
             Menu::Closing(Control::CloseTab) => self.options.close_tab = ClosePolicy::ALL[index],
             Menu::Closing(_) => self.options.close_window = ClosePolicy::ALL[index],
+            Menu::Rule(c) => {
+                if let Some(rule) = self.options.rule_mut(c) {
+                    *rule = Rule::ALL[index];
+                }
+            }
             Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
             Menu::Color => {
                 self.preview = self.layer.preview(index);
@@ -1587,7 +1627,7 @@ impl Editor {
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
             Menu::Icons => (Control::FileIcons.name(), ""),
-            Menu::Closing(c) => (c.name(), ""),
+            Menu::Closing(c) | Menu::Rule(c) => (c.name(), ""),
             Menu::Cursor => ("Cursor shape", ""),
             Menu::Color => ("Color target", "Alt+2"),
         };
@@ -1612,9 +1652,10 @@ impl Editor {
                     .bg(rgb(color.0)),
             };
             row()
-                .when(!matches!(menu, Menu::Closing(_) | Menu::Icons), |r| {
-                    r.child(preview)
-                })
+                .when(
+                    !matches!(menu, Menu::Closing(_) | Menu::Rule(_) | Menu::Icons),
+                    |r| r.child(preview),
+                )
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let option = |i: usize| match menu {
@@ -1623,7 +1664,7 @@ impl Editor {
                 self.icon_library.list().nth(i).unwrap().1.to_owned(),
                 Color(ui.text),
             ),
-            Menu::Closing(_) | Menu::Cursor => (
+            Menu::Closing(_) | Menu::Rule(_) | Menu::Cursor => (
                 tr(&menu.control().spec().options[i]).to_owned(),
                 Color(ui.text),
             ),
@@ -1729,6 +1770,40 @@ impl Editor {
         field
     }
 
+    fn saved_permissions(&self, cx: &Context<SettingsWindow>) -> Div {
+        let ui = self.options.colors().ui();
+        let saved = &self.options.agent_permissions;
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(label(cx, ui, tr(&Control::AgentPermissions.spec().title)))
+            .when(saved.is_empty(), |list| {
+                list.child(div().text_color(rgb(ui.muted)).child(tr("None")))
+            })
+            .children(saved.iter().enumerate().map(|(i, permission)| {
+                let text = format!(
+                    "{} · {}",
+                    agent_title(&permission.agent),
+                    kind(permission.level)
+                );
+                row()
+                    .child(div().min_w_0().truncate().child(text.clone()))
+                    .child(
+                        button(cx, ui, tr("Remove"))
+                            .id(("remove-permission", i))
+                            .aria_label(format!("{} · {text}", tr("Remove")))
+                            .on_click(cx.listener(move |settings, _, _, cx| {
+                                settings.editor.options.agent_permissions.remove(i);
+                                cx.notify();
+                            })),
+                    )
+            }))
+            .child(help_text(cx, ui).whitespace_normal().child(tr(
+                "These rules apply to agents that use the GladTerm command line. They prevent mistakes, but a program that runs as your user can bypass them. Only you can answer an approval request of another agent.",
+            )))
+    }
+
     pub(super) fn scroll_top(&self) {
         self.scroll.set_offset(Default::default());
     }
@@ -1753,14 +1828,15 @@ impl Editor {
             Widget::Icons => self.icon_field(cx),
             Widget::Dropdown => self
                 .dropdown(
-                    if c == Control::CursorShape {
-                        Menu::Cursor
-                    } else {
-                        Menu::Closing(c)
+                    match c {
+                        Control::CursorShape => Menu::Cursor,
+                        Control::CloseTab | Control::CloseWindow => Menu::Closing(c),
+                        _ => Menu::Rule(c),
                     },
                     cx,
                 )
                 .max_w(crate::theme::ui_width(cx, 260.)),
+            Widget::Permissions => self.saved_permissions(cx),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
             Widget::Button if c == Control::ScreenshotFolder => {

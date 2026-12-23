@@ -64,6 +64,7 @@
 3 native-ui/tests/run.sh native-ui/tests/cli_update.py
 3 native-ui/tests/run.sh native-ui/tests/cli_permission.py
 3 native-ui/tests/run.sh native-ui/tests/cli_skill.py
+3 native-ui/tests/run.sh native-ui/tests/cli_status.py
 2 native-ui/tests/run.sh native-ui/tests/resize_corners.py
 17 native-ui/tests/run.sh native-ui/tests/primary.py
 14 native-ui/tests/run.sh native-ui/tests/kept_drafts.py

@@ -136,6 +136,7 @@ pub struct Tabs {
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     control: Option<control::Listener>,
     changes: control::Changes,
+    questions: control::Questions,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
@@ -225,6 +226,7 @@ impl Tabs {
             kept_drafts: Default::default(),
             control: None,
             changes: Default::default(),
+            questions: Default::default(),
             window_title: None,
             events: None,
             next_key: 0,

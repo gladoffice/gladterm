@@ -24,12 +24,11 @@ pub fn known(args: &[String]) -> bool {
     let Some(group) = args.first().and_then(|name| commands::group(name)) else {
         return false;
     };
-    let mut names = group.commands().map(|spec| spec.command).peekable();
-    names.peek().is_some()
-        && (group.name != "plugin"
-            || args
-                .get(1)
-                .is_some_and(|name| names.any(|command| command == name)))
+    let older = group.name == "plugin"
+        && args.get(1).is_some_and(|name| {
+            !name.starts_with('-') && group.commands().all(|spec| spec.command != name)
+        });
+    !older && group.commands().next().is_some()
 }
 
 pub fn run(socket: &Path, args: &[String]) -> Result<()> {
@@ -78,12 +77,25 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
                 return Ok(());
             }
             // Parts of a stream are JSON lines for programs and people alike.
-            let item = |value: Value| writeln!(io::stdout(), "{value}");
+            let (mut streamed, mut unread) = (false, false);
+            let item = |value: Value| {
+                streamed = true;
+                let result = writeln!(io::stdout(), "{value}");
+                unread = result
+                    .as_ref()
+                    .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe);
+                result
+            };
             let window = Selected {
                 id: parsed.window,
                 ..Default::default()
             };
-            let value = send(socket, &window, parsed.call, item)?;
+            let value = match send(socket, &window, parsed.call, item) {
+                // A pager or head has seen enough.
+                Err(_) if unread => return Ok(()),
+                Ok(Value::Null) if streamed => return Ok(()),
+                result => result?,
+            };
             let text = if json {
                 value.to_string()
             } else {
@@ -144,12 +156,12 @@ pub fn send(
     socket: &Path,
     window: &Selected,
     mut call: Call,
-    item: impl FnMut(Value) -> io::Result<()>,
+    mut item: impl FnMut(Value) -> io::Result<()>,
 ) -> std::result::Result<Value, Failure> {
     let spec = call.spec()?;
     match spec.place {
         Place::Launcher => match LauncherRequest::new(&call)? {
-            LauncherRequest::Window(request) => match request {},
+            LauncherRequest::Window(request) => commands::window::launch(request),
             LauncherRequest::Tab(request) => match request {},
             LauncherRequest::Pane(request) => match request {},
             LauncherRequest::Dock(request) => match request {},
@@ -172,21 +184,49 @@ pub fn send(
             LauncherRequest::Update(request) => match request {},
             LauncherRequest::Permission(request) => match request {},
             LauncherRequest::Skill(request) => match request {},
+            LauncherRequest::Status(request) => match request {},
         },
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
             if spec.object == Object::Terminal {
                 resolve(&mut call, window)?;
             }
-            let stream = crate::connect(socket).map_err(|e| {
-                Failure::new(
-                    commands::Code::Failed,
-                    format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
-                )
-            })?;
-            exchange(stream, &call, item)
+            loop {
+                let stream = crate::connect(socket).map_err(|e| {
+                    Failure::new(
+                        commands::Code::Failed,
+                        format!("Cannot reach the GladTerm service ({e}). Start GladTerm first."),
+                    )
+                })?;
+                match exchange(stream, &call, &mut item) {
+                    // The service refused before any change. Once the user
+                    // allows it, the same command may run.
+                    Err(failure) if let Some(question) = failure.question => {
+                        ask(window, question)?;
+                    }
+                    result => return result,
+                }
+            }
         }
     }
+}
+
+/// Show a question in the window with the calling terminal, or in any window if
+/// none has it.
+fn ask(window: &Selected, question: u64) -> std::result::Result<(), Failure> {
+    let ask = |client: &Client| client.ask(question);
+    if let Ok(client) = window.get() {
+        return ask(client);
+    }
+    let other = Client::windows()?
+        .first()
+        .and_then(|info| Client::connect(Some(info.window)).ok())
+        .ok_or_else(|| {
+            Failure::denied(
+                "This needs the user's permission, but no GladTerm window is open to ask for it.",
+            )
+        })?;
+    ask(&other)
 }
 
 /// The service knows sessions only. Find the one in a pane or a tab, and

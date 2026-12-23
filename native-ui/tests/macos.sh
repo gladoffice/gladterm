@@ -172,12 +172,11 @@ cat "$work/desktop.log"
 # A logout does not ask when nothing would be lost.
 start 'Third start' home
 "${gt[@]}" cli perform view.files
-mkdir -p "$work/home/Library/noise" "$work/home/noise"
+mkdir -p "$work/home/Library/noise"
 sleep 3
 picture home
 measure 'Files on the home folder, idle' ''
 measure 'Files on the home folder, writes in Library' "$work/home/Library/noise"
-measure 'Files on the home folder, writes in another folder' "$work/home/noise"
 quit "$desktop" logo
 wait_for gone "$desktop"
 

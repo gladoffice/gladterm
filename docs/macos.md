@@ -95,7 +95,6 @@ rm -r ~/.config/gladterm
 - Files cannot open the SFTP folders of GNOME. Mount an SSH file system instead.
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew.
-- Files watches your home folder without the contents of `~/Library` until you open that folder. Use **Refresh** after changes to its attributes.
 - Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
 
 ## Build an image

@@ -785,7 +785,7 @@ impl Views {
             return;
         }
         match event.keystroke.key.as_str() {
-            "s" => self.save(cx),
+            "s" => self.save(w, cx),
             "f" => self.find_in_code(w, cx),
             _ => return,
         }

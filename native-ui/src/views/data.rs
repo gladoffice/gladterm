@@ -57,7 +57,8 @@ pub struct Source {
     pub encoding: Encoding,
     /// The user picked the encoding, so do not detect it again.
     chosen: bool,
-    metadata: fs::Metadata,
+    /// None until a new document is saved for the first time.
+    metadata: Option<fs::Metadata>,
 }
 
 #[derive(Debug, Default)]
@@ -158,12 +159,12 @@ pub(super) enum Reread {
 /// Read a changed text file without replacing the open document. Skip the new
 /// content if local edits have to be resolved first.
 pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) -> Reread {
-    if !changed_on_disk(&source.metadata, root, path) {
+    if !changed_on_disk(source.metadata(), root, path) {
         return Reread::Same;
     }
     if let Some(metadata) = source.touched(root, path) {
         return Reread::Touched(Source {
-            metadata,
+            metadata: Some(metadata),
             ..source.clone()
         });
     }
@@ -196,6 +197,26 @@ pub(super) fn reread(source: &Source, root: &Path, path: &Path, edited: bool) ->
 }
 
 impl Source {
+    /// A new document without a file.
+    pub(super) fn blank() -> Self {
+        Self {
+            page: None,
+            bytes: Vec::new(),
+            text: Some(Rope::new()),
+            encoding: Encoding::UTF8,
+            chosen: false,
+            metadata: None,
+        }
+    }
+
+    pub(super) fn is_new(&self) -> bool {
+        self.metadata.is_none()
+    }
+
+    fn metadata(&self) -> &fs::Metadata {
+        self.metadata.as_ref().expect("a source read from a file")
+    }
+
     /// The new metadata of a file whose content is still the same. A page says
     /// nothing about the rest of its file.
     fn touched(&self, root: &Path, path: &Path) -> Option<fs::Metadata> {
@@ -207,7 +228,7 @@ impl Source {
             let mut file = files::open_no_follow(target)?;
             let metadata = file.metadata()?;
             let same = metadata.is_file()
-                && metadata.len() == self.metadata.len()
+                && metadata.len() == self.metadata().len()
                 && self.unchanged(&mut file)?
                 && paged::same_version(&metadata, &file.metadata()?);
             Ok(same.then_some(metadata))
@@ -216,11 +237,11 @@ impl Source {
     }
 
     pub(super) fn details(&self) -> Details {
-        Details::new(&self.metadata)
+        Details::new(self.metadata())
     }
 
     pub(super) fn inode(&self) -> u64 {
-        self.metadata.ino()
+        self.metadata().ino()
     }
 }
 
@@ -374,7 +395,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
                     text: Some(text?),
                     // The rope itself is the exact disk snapshot for UTF-8.
                     bytes: if utf8 { Vec::new() } else { bytes },
-                    metadata,
+                    metadata: Some(metadata),
                     encoding,
                     chosen: matches!(kind, View::Encoded(_)),
                 };
@@ -402,7 +423,7 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
             source: Some(Source {
                 page: None,
                 bytes,
-                metadata,
+                metadata: Some(metadata),
                 encoding: Encoding::UTF8,
                 chosen: false,
                 text: None,
@@ -457,7 +478,7 @@ pub(crate) fn search_text(mut file: fs::File, budget: usize) -> io::Result<Sourc
         text: Some(text),
         encoding,
         chosen: false,
-        metadata,
+        metadata: Some(metadata),
     })
 }
 
@@ -628,6 +649,28 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
+/// Save a new document. This never replaces a file.
+fn create(
+    root: &Path,
+    path: &Path,
+    relative: &Path,
+    source: &Source,
+) -> Result<fs::Metadata, String> {
+    files::with_project_file(root, relative, |target| {
+        let mut file = fs::File::create_new(target)?;
+        let written = source
+            .chunks()
+            .try_for_each(|chunk| file.write_all(chunk))
+            .and_then(|()| file.sync_all())
+            .and_then(|()| file.metadata());
+        if written.is_err() {
+            let _ = fs::remove_file(target);
+        }
+        written
+    })
+    .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
+}
+
 fn persist(
     root: &Path,
     path: &Path,
@@ -635,10 +678,13 @@ fn persist(
     mut next: Source,
 ) -> Result<Source, String> {
     let relative = relative_file(root, path)?;
+    let Some(old) = &original.metadata else {
+        next.metadata = Some(create(root, path, relative, &next)?);
+        return Ok(next);
+    };
     files::with_project_file(root, relative, |target| {
         let mut current = files::open_no_follow(target)?;
         let metadata = current.metadata()?;
-        let old = &original.metadata;
         let changed = || {
             io::Error::other(tr(
                 "File changed on disk. Copy your edits before reloading.",
@@ -710,7 +756,7 @@ fn persist(
         }
         // Renaming the staged file may update ctime, used by segmented saves.
         let saved = temp.persist(target)?;
-        next.metadata = saved.metadata().unwrap_or(replacement);
+        next.metadata = Some(saved.metadata().unwrap_or(replacement));
         Ok(next)
     })
     .map_err(|error| {

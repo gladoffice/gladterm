@@ -601,7 +601,7 @@ impl Render for Tabs {
             root = root.child(
                 rect.element()
                     .id(("divider", i))
-                    .bg(rgb(theme.tab.mix(theme.background, 30).0))
+                    .bg(rgb(theme.divider().0))
                     .tooltip(tip(hint))
                     .flex()
                     .items_center()
@@ -648,7 +648,7 @@ impl Render for Tabs {
         root.child(toolbar)
             .children(self.cross_highlight(window, cx))
             .on_drop(cx.listener(Self::drop_from_window))
-            .children(super::toolbar::resize_handles(window))
+            .children(super::toolbar::window_edges(window, cx))
             .when_some(self.notice.as_ref(), |root, notice| {
                 root.child(self.render_notice(notice, cx))
             })

@@ -90,14 +90,17 @@ impl Views {
         inspection: Option<Inspection>,
         cx: &mut Context<Self>,
     ) -> Edit {
-        let path = self.file.as_deref().unwrap();
-        let other = editor_views(cx)
-            .into_iter()
-            .filter(|v| v.entity_id() != cx.entity_id())
-            .find_map(|v| {
-                let edit = v.read(cx).document_at(path)?;
-                Some((edit.document.clone(), edit.buffer.clone()))
-            });
+        let path = self.file.as_deref();
+        // A new document belongs to this Editor alone.
+        let other = path.and_then(|path| {
+            editor_views(cx)
+                .into_iter()
+                .filter(|v| v.entity_id() != cx.entity_id())
+                .find_map(|v| {
+                    let edit = v.read(cx).document_at(path)?;
+                    Some((edit.document.clone(), edit.buffer.clone()))
+                })
+        });
         let (document, peer) = match other {
             Some((document, peer)) => (document, Some(peer)),
             None => (Rc::new(Document::new(original, cx)), None),
@@ -105,7 +108,8 @@ impl Views {
         let focus = self.editor_focus.clone();
         let source = document.original.borrow();
         let (buffer, updates) = if let Some(text) = &source.text {
-            let code = cx.new(|cx| Draft::code(text.clone(), filename(path), focus.clone(), cx));
+            let name = path.map(filename).unwrap_or_default();
+            let code = cx.new(|cx| Draft::code(text.clone(), name, focus.clone(), cx));
             let updates = cx.observe(&code, move |v, _, cx| v.document_updated(&focus, cx));
             (Buffer::Code(code), updates)
         } else {
@@ -122,7 +126,9 @@ impl Views {
             v.sync_document(&focus, update, cx)
         });
         document.owners.borrow_mut().push(cx.entity_id());
-        document.schedule_changes(path, &buffer, false, cx);
+        if let Some(path) = path {
+            document.schedule_changes(path, &buffer, false, cx);
+        }
         let edit = Edit {
             document,
             owner: cx.entity_id(),
@@ -247,9 +253,7 @@ impl Views {
     }
 
     pub(super) fn last_document_view(&self) -> bool {
-        self.file
-            .as_deref()
-            .and_then(|path| self.document_at(path))
+        self.current_edit()
             .is_none_or(|edit| edit.document.owners.borrow().len() == 1)
     }
 
@@ -259,9 +263,8 @@ impl Views {
         closing: &[Entity<Views>],
         cx: &App,
     ) -> Vec<FocusHandle> {
-        self.dirty_documents(cx)
-            .filter_map(|(path, focus)| {
-                let edit = self.document_at(path)?;
+        self.dirty_edits(cx)
+            .filter_map(|(_, edit, focus)| {
                 let owners = edit.document.owners.borrow();
                 if owners
                     .iter()

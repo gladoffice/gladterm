@@ -22,6 +22,12 @@ pub(in crate::tabs) struct Unsaved {
     saving: Option<Subscription>,
 }
 
+impl Unsaved {
+    fn busy(&self, cx: &gpui::App) -> bool {
+        self.saving.is_some() && self.views.read(cx).current_saving()
+    }
+}
+
 const ACTIONS: [&str; 3] = ["Cancel", "Don’t save", "Save"];
 
 fn unsaved_documents(
@@ -139,7 +145,7 @@ impl Tabs {
         let Some(Panel::Unsaved(prompt)) = &mut self.panel else {
             return;
         };
-        if prompt.saving.is_some() {
+        if prompt.busy(cx) {
             return;
         }
         if action == 0 {
@@ -154,8 +160,7 @@ impl Tabs {
                 if views.read(cx).current_saving() {
                     return;
                 }
-                if let Some(Panel::Unsaved(prompt)) = &mut tabs.panel {
-                    prompt.saving = None;
+                if matches!(tabs.panel, Some(Panel::Unsaved(_))) {
                     if views.read(cx).current_protected(cx) {
                         cx.notify();
                     } else {
@@ -163,7 +168,7 @@ impl Tabs {
                     }
                 }
             }));
-            prompt.views.update(cx, |v, cx| v.save(cx));
+            prompt.views.update(cx, |v, cx| v.save(w, cx));
             cx.notify();
             return;
         }
@@ -187,7 +192,7 @@ impl Tabs {
         let Some(Panel::Unsaved(prompt)) = &mut self.panel else {
             return;
         };
-        if !w.is_window_active() || event.is_held || prompt.saving.is_some() {
+        if !w.is_window_active() || event.is_held || prompt.busy(cx) {
             return;
         }
         let key = &event.keystroke;
@@ -221,14 +226,18 @@ impl Tabs {
     pub(super) fn render_unsaved(&self, prompt: &Unsaved, card: Div, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let views = prompt.views.read(cx);
-        let path = views.file().unwrap();
-        let heading = msg("Save changes to {}?", &[&crate::views::filename(path)]);
-        let busy = prompt.saving.is_some();
-        let mut detail = div().id("save-detail").min_h_0().overflow_y_scroll().child(
-            div()
-                .text_color(rgb(ui.muted))
-                .child(crate::views::display_path(path)),
-        );
+        let path = views.file();
+        let heading = msg("Save changes to {}?", &[&crate::views::document_name(path)]);
+        let busy = prompt.busy(cx);
+        let mut detail = div()
+            .id("save-detail")
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(path.map(|path| {
+                div()
+                    .text_color(rgb(ui.muted))
+                    .child(crate::views::display_path(path))
+            }));
         if busy {
             detail = detail.child(div().mt_2().child(tr("Saving…")));
         } else {

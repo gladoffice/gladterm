@@ -360,6 +360,12 @@ impl Views {
                 self.viewport = Default::default();
             }
         }
+        if kind == Kind::Editor && self.file.is_none() {
+            // Without a file, Editor is a new document.
+            let edit = self.new_editor(data::Source::blank(), None, cx);
+            self.page = Some(Load::Ready(Page::Editor(Box::new(edit))));
+            return;
+        }
         let auto = !matches!(view, View::Encoded(_));
         let file = if kind == Kind::Editor || self.file_scope {
             let Some(path) = self.file.clone() else {
@@ -679,17 +685,7 @@ impl Views {
                 .child(preview.clone());
         }
         let page = match state {
-            None => {
-                return pane
-                    .child(note(ui, tr("Choose a file to preview it.")))
-                    .child(
-                        div().px_3().flex().child(
-                            button(ui, "Open Files", false)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Files))),
-                        ),
-                    );
-            }
-            Some(Load::Pending { .. }) => {
+            None | Some(Load::Pending { .. }) => {
                 return pane
                     .when_some(self.editor_focus(), |p, focus| p.track_focus(&focus))
                     .child(note(ui, tr("Loading…")));
@@ -837,6 +833,11 @@ fn widest_row(rows: &[Row]) -> Option<usize> {
 
 pub(crate) fn filename(path: &Path) -> String {
     display_path(Path::new(path.file_name().unwrap_or(path.as_os_str())))
+}
+
+/// The name of a document, which has no file until it is first saved.
+pub(crate) fn document_name(file: Option<&Path>) -> String {
+    file.map_or_else(|| tr("Untitled").into(), filename)
 }
 
 pub(crate) fn display_path(path: &Path) -> String {

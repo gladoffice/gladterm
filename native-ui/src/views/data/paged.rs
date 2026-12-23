@@ -127,7 +127,7 @@ fn read(file: &File, metadata: Metadata, encoding: Encoding, page: Page) -> io::
         bytes: Vec::new(),
         encoding,
         chosen: false,
-        metadata,
+        metadata: Some(metadata),
     })
 }
 
@@ -149,7 +149,7 @@ pub fn load_segment(
     files::with_project_file(root, relative, |target_path| {
         let file = files::open_no_follow(target_path)?;
         let metadata = file.metadata()?;
-        if !same_version(&original.metadata, &metadata) {
+        if !same_version(original.metadata(), &metadata) {
             return Err(changed());
         }
         let old = original.page.unwrap();
@@ -182,7 +182,7 @@ pub fn load_segment(
 fn offset(mut file: File, original: &Source, line: usize, column: usize) -> io::Result<u64> {
     let mut rows = line.saturating_sub(1);
     let mut position = original.encoding.signature_bytes().len() as u64;
-    let total = original.metadata.len();
+    let total = original.metadata().len();
     file.seek(SeekFrom::Start(position))?;
     let mut bytes = vec![0; 128 * 1024];
     while rows > 0 && position < total {
@@ -214,7 +214,7 @@ pub fn segment_location(
     let relative = relative_file(root, path)?;
     let at = files::with_project_file(root, relative, |p| {
         let file = files::open_no_follow(p)?;
-        if !same_version(&original.metadata, &file.metadata()?) {
+        if !same_version(original.metadata(), &file.metadata()?) {
             return Err(changed());
         }
         offset(file, original, line, column)

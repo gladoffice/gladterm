@@ -1019,9 +1019,10 @@ impl Tabs {
     }
 }
 
-// With client-side decorations, the compositor needs a resize request from
-// the application. Keep the hit targets in the window's outer padding.
-pub(super) fn resize_handles(window: &Window) -> Vec<Div> {
+// With client-side decorations, the application draws the border and the
+// compositor needs a resize request from it. Keep the hit targets in the
+// window's outer padding.
+pub(super) fn window_edges(window: &Window, cx: &gpui::App) -> Vec<Div> {
     use ResizeEdge::*;
     if window.is_fullscreen()
         || window.is_maximized()
@@ -1040,6 +1041,11 @@ pub(super) fn resize_handles(window: &Window) -> Vec<Div> {
             })
     };
     vec![
+        div()
+            .absolute()
+            .inset_0()
+            .border_1()
+            .border_color(rgb(Theme::get(cx).divider().0)),
         handle(Top).top_0().w_full().h(px(4.)).cursor_ns_resize(),
         handle(Bottom)
             .bottom_0()

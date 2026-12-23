@@ -12,13 +12,93 @@ use super::{
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, bail, ensure};
 use palette::Half;
+use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
+use serde_json::Value;
 use std::{io::Read, path::Path};
 use terminals::App;
 
+/// Far more themes than an extension offers. Settings draws a row for each.
+const THEMES: usize = 1000;
+
 /// VS Code allows comments and trailing commas in its JSON files.
-fn json(bytes: &[u8]) -> Result<serde_json::Value> {
+fn json(bytes: &[u8]) -> Result<Value> {
     let text = std::str::from_utf8(bytes)?.trim_start_matches('\u{feff}');
-    Ok(serde_json::from_str(text).or_else(|_| json5::from_str(text))?)
+    if let Ok(value) = serde_json::from_str(text) {
+        return Ok(value);
+    }
+    Ok(Nested(128).deserialize(&mut json5::Deserializer::from_str(text))?)
+}
+
+/// Reads a value with a limited depth, as serde_json does. The json5 crate has
+/// no limit, so a file of open brackets would overflow the stack.
+#[derive(Clone, Copy)]
+struct Nested(u8);
+
+impl Nested {
+    fn inner<E: de::Error>(self) -> Result<Self, E> {
+        let depth = self.0.checked_sub(1);
+        depth
+            .map(Self)
+            .ok_or_else(|| E::custom("recursion limit exceeded"))
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for Nested {
+    type Value = Value;
+
+    fn deserialize<D: de::Deserializer<'de>>(self, input: D) -> Result<Value, D::Error> {
+        input.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Nested {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let inner = self.inner()?;
+        let mut list = Vec::new();
+        while let Some(value) = items.next_element_seed(inner)? {
+            list.push(value);
+        }
+        Ok(list.into())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let inner = self.inner()?;
+        let mut map = serde_json::Map::new();
+        while let Some(key) = items.next_key()? {
+            map.insert(key, items.next_value_seed(inner)?);
+        }
+        Ok(map.into())
+    }
 }
 
 /// An extension can offer several icon themes.
@@ -82,7 +162,8 @@ pub fn read_colors(path: &Path) -> Result<Vec<Import>> {
             modes: [Some(family.dark), Some(family.light)],
         }]);
     }
-    let halves = halves(path)?;
+    let mut halves = halves(path)?;
+    halves.truncate(THEMES);
     ensure!(
         !halves.is_empty(),
         tr("GladTerm found no colors it can use in this file.")
@@ -230,5 +311,24 @@ impl Format {
             }
         };
         super::write(path, &bytes, replace)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_with_comments_keeps_its_values_and_a_limited_depth() {
+        let text = r##"{ // Comment
+            "a": [1, -2, 0.5, true, null, "#fff",], 'b': {"c": "\u4e2d",},
+        }"##;
+        let expected = serde_json::json!({
+            "a": [1, -2, 0.5, true, null, "#fff"], "b": { "c": "\u{4e2d}" },
+        });
+        assert_eq!(json(text.as_bytes()).unwrap(), expected);
+        for open in ["[", "{\"a\":"] {
+            assert!(json(open.repeat(1_000_000).as_bytes()).is_err());
+        }
     }
 }

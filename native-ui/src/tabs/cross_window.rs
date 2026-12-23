@@ -16,6 +16,9 @@ struct Transfer {
     owner: WindowHandle<Tabs>,
     source: Source,
     whole: bool,
+    /// More than one pane moves.
+    multiple: bool,
+    tool: Option<Item>,
 }
 impl gpui::Global for Transfer {}
 
@@ -43,10 +46,18 @@ pub(super) fn start(
     {
         return None;
     }
+    let root = w.root::<Tabs>().flatten()?;
+    let tabs = root.read(cx);
+    let (multiple, tool) = match &source {
+        Source::View(id) => (whole && !tabs.single_tab(*id), tabs.tools.get(id).cloned()),
+        Source::Pinned(item) => (false, Some(item.clone())),
+    };
     cx.set_global(Transfer {
         owner,
         source,
         whole,
+        multiple,
+        tool,
     });
     // The Linux backend reserves the empty payload for in-process drags.
     Some(ExternalDragPayload::Files(Default::default()))
@@ -68,6 +79,8 @@ fn highlight(area: Rect, split: Split) -> Rect {
 }
 
 impl Tabs {
+    /// Highlights use this while drawing, so it must not read the other window.
+    /// GPUI would then run the callbacks of that window in this one.
     fn landing(&self, drag: &Transfer, w: &Window, cx: &App) -> Option<(Landing, Rect)> {
         if drag.owner.window_id() == w.window_handle().window_id()
             || self.dialog.is_some()
@@ -75,11 +88,6 @@ impl Tabs {
         {
             return None;
         }
-        let source = drag.owner.read(cx).ok()?;
-        let (multiple, tool) = match &drag.source {
-            Source::View(id) => (drag.whole && !source.single_tab(*id), source.tools.get(id)),
-            Source::Pinned(item) => (false, Some(item)),
-        };
         let pos = w.mouse_position();
         if f32::from(pos.y) < crate::BAR {
             let (slot, mark) =
@@ -105,7 +113,7 @@ impl Tabs {
                 {
                     return None;
                 }
-                if multiple && split.is_none() {
+                if drag.multiple && split.is_none() {
                     return Some((
                         Landing::Tab(self.groups.len()),
                         Rect {
@@ -119,7 +127,9 @@ impl Tabs {
                 return Some((Landing::Pane(key, split), highlight(area, split)));
             }
         }
-        if !multiple && let Some(item) = tool {
+        if !drag.multiple
+            && let Some(item) = &drag.tool
+        {
             for &(side, key, area) in &self.geometry.docks {
                 if area.contains(pos) {
                     let split = target(

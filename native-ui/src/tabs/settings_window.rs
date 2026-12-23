@@ -5,7 +5,7 @@ use super::input_menu::Host as _;
 mod search;
 use super::{
     Panel, Tabs,
-    palette::Palette,
+    palette::{Bindings, Palette},
     picker::Picker,
     preferences::{
         Editor,
@@ -25,7 +25,7 @@ use gpui::{
     Pixels, Role, Size, Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div,
     prelude::*, px, rgb, size,
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +99,9 @@ pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pi
 
 pub(super) struct SettingsWindow {
     pub(super) main: WindowHandle<Tabs>,
+    /// A copy, because GPUI runs a view's callbacks in the window that drew it
+    /// last. Drawing this window must not read `Tabs` or its panes.
+    pub(super) keys: Rc<Bindings>,
     pub(super) page: Page,
     pub(super) editor: Editor,
     pub(super) hosts: Hosts,
@@ -169,12 +172,14 @@ impl Tabs {
         self.dismiss_menu(w, cx);
         cx.notify();
         let main = w.window_handle().downcast::<Tabs>().unwrap();
+        let keys = self.keys.clone();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
         let bounds = centered(desired, w, cx);
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 s.main = main;
+                s.keys = keys;
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }
@@ -200,13 +205,16 @@ impl Tabs {
                 },
                 move |w, cx| {
                     cx.new(|cx| {
+                        let tabs = main.read(cx).unwrap();
+                        let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                         let mut s = SettingsWindow {
                             main,
                             page: Page::Appearance,
                             editor: SettingsWindow::preferences(cx),
                             hosts: Hosts::new(cx),
-                            shortcuts: SettingsWindow::shortcuts(main, cx),
-                            launchers: main.read(cx).unwrap().launchers.clone(),
+                            shortcuts: SettingsWindow::shortcuts(&keys, cx),
+                            keys,
+                            launchers,
                             plugins: None,
                             plugin_load: None,
                             focus: cx.focus_handle(),
@@ -360,11 +368,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.main
-                .read(cx)
-                .ok()
-                .and_then(|tabs| tabs.keys.lookup(k))
-                .and_then(Page::command)
+            self.keys.lookup(k).and_then(Page::command)
         };
         if let Some(page) = next {
             cx.stop_propagation();

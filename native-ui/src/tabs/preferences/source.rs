@@ -245,7 +245,7 @@ impl SettingsWindow {
         match self.page {
             Page::Keys => {
                 self.sync_keys(cx);
-                self.shortcuts = Self::shortcuts(self.main, cx);
+                self.shortcuts = Self::shortcuts(&self.keys, cx);
             }
             Page::Hosts => self.hosts = remote::Hosts::new(cx),
             Page::Acp => self.editor.acp = None,

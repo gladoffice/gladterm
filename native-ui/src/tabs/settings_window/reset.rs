@@ -63,7 +63,7 @@ impl SettingsWindow {
             },
         );
     }
-    fn finish_reset(&self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    fn finish_reset(&mut self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
         self.main.update(cx, |tabs, w, cx| -> anyhow::Result<()> {
             // Keep the exact bytes. Reset must also repair a malformed file.
             let path = crate::plugin_paths::config_dir()?.join("settings.json");

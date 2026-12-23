@@ -739,7 +739,7 @@ impl Palette {
 }
 
 impl SettingsWindow {
-    pub(super) fn shortcuts(main: gpui::WindowHandle<Tabs>, cx: &mut Context<Self>) -> Palette {
+    pub(super) fn shortcuts(keys: &Bindings, cx: &mut Context<Self>) -> Palette {
         let input = cx.new(|cx| {
             Draft::field(
                 tr("Search"),
@@ -748,11 +748,10 @@ impl SettingsWindow {
             )
         });
         let sub = cx.observe(&input, |s, _, cx| {
-            s.shortcuts.update(&s.main.read(cx).unwrap().keys, cx);
+            s.shortcuts.update(&s.keys, cx);
             s.shortcuts.feedback = None;
             cx.notify();
         });
-        let keys = &main.read(cx).unwrap().keys;
         let mut p = Palette {
             mode: Cmd::Keys,
             chat_commands: false,
@@ -789,7 +788,6 @@ impl SettingsWindow {
         p.selected = i;
         p.keyboard_cursor = false;
         p.feedback = None;
-        let keys = &self.main.read(cx).unwrap().keys;
         let parent = cx.weak_entity();
         Dialog::open(
             msg("Press keys for {}", &[&tr(cmd.spec().title)]),
@@ -797,8 +795,8 @@ impl SettingsWindow {
                 "Ctrl or Alt + key    ·    Delete clears    ·    Backspace resets    ·    Esc cancels",
             ),
             Prompt::Shortcut {
-                current: keys.label(cmd),
-                os: keys.os,
+                current: self.keys.label(cmd),
+                os: self.keys.os,
             },
             w,
             cx,
@@ -831,20 +829,22 @@ impl SettingsWindow {
         );
     }
 
-    pub(super) fn sync_keys(&self, cx: &mut Context<Self>) {
+    pub(super) fn sync_keys(&mut self, cx: &mut Context<Self>) {
+        let Ok(tabs) = self.main.read(cx) else {
+            return;
+        };
+        self.keys = tabs.keys.clone();
         for other in cx
             .windows()
             .iter()
             .filter_map(|h| h.downcast::<Tabs>())
             .filter(|h| h.window_id() != self.main.window_id())
         {
-            if let Ok(main) = self.main.read(cx) {
-                let keys = main.keys.clone();
-                let _ = other.update(cx, |t, _, cx| {
-                    t.keys = keys;
-                    cx.notify();
-                });
-            }
+            let keys = self.keys.clone();
+            let _ = other.update(cx, |t, _, cx| {
+                t.keys = keys;
+                cx.notify();
+            });
         }
     }
 
@@ -864,7 +864,7 @@ impl SettingsWindow {
             Ok(())
         })??;
         self.sync_keys(cx);
-        self.shortcuts.update(&self.main.read(cx)?.keys, cx);
+        self.shortcuts.update(&self.keys, cx);
         self.shortcuts.feedback = Some(Ok(cmd.unwrap_or(Cmd::Keys)));
         cx.notify();
         Ok(())
@@ -913,7 +913,7 @@ impl SettingsWindow {
                 .text_size(crate::theme::ui_text(cx))
                 .child(tr("Keyboard shortcuts")),
         );
-        let card = p.results(card, &self.main.read(cx).unwrap().keys, cx, Self::record);
+        let card = p.results(card, &self.keys, cx, Self::record);
         card.child(
             div().flex().flex_none().child(
                 super::preferences::button(cx, ui, tr("Reset all keys"))

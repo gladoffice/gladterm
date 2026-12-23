@@ -965,6 +965,8 @@
   "Replace all": "Korvaa kaikki",
   "Replaces this copy for all tabs.    Y   Confirm": "Korvaa tämän kopion kaikilla välilehdillä.    Y   Vahvista",
   "Request declined": "Pyyntö hylättiin",
+  "Context compacted": "Konteksti tiivistetty",
+  "Code review started": "Koodikatselmointi aloitettu",
   "Requires a local launcher": "Vaatii paikallisen käynnistimen",
   "Reserved shortcut. Choose another combination.": "Pikanäppäin on varattu. Valitse toinen yhdistelmä.",
   "Reset": "Nollaa",

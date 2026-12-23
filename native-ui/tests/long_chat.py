@@ -296,6 +296,17 @@ end
         x("type", "Still here")
         submit("Still here", 3)
 
+        # Claude submits the result of a background task by itself. The next
+        # message must still be confirmed as its own.
+        task = "<task-notification><summary>Build finished</summary></task-notification>"
+        hook("UserPromptSubmit", prompt=task)
+        message("noted", "Answer 4")
+        hook("Stop")
+        answer("Live Answer 4")
+        capture("background-task")
+        x("type", "After the task")
+        submit("After the task", 5)
+
         # Two calls form one folded line. What they do comes from Claude's own
         # transcript and never reaches the event file.
         pid = session["pid"]
@@ -344,7 +355,7 @@ end
         expected_calls = "Bash · Run the checks · Failed · Exit code 1\nRead · notes.md"
         wait("both calls copied", lambda: clipboard() == expected_calls)
     print(
-        "64 historical turns, compaction, F5, tab switch, fresh attach, three sends "
+        "64 historical turns, compaction, F5, tab switch, fresh attach, four sends "
         "and a run of tool calls."
     )
 

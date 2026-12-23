@@ -1,0 +1,460 @@
+{
+"about": "Hand-written after the hooks and transcripts of Claude Code 2.1.354 to 2.1.357. PRIVATE marks text that must never be shown. waits: a dialog is open. idle: the program takes a prompt.",
+"cases": [
+{"name": "text and calls whose hooks finish out of order",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "看看 notes.txt"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "b"}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "先看看。Look first."}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "b"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "c"}},
+  {"in": {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "c", "error": "Exit code 3\nPRIVATE", "is_interrupt": false}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 1, "final": true, "delta": "end"}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEend"}, "idle": true},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": false, "delta": "第一行 **bold**\n\n"}}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "看看 notes.txt"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "先看看。Look first."}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Read", "input": {"file_path": "/work/app/notes.txt"}}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "PRIVATE", "description": "List files"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "PRIVATE"}]}, "toolUseResult": {"type": "text", "file": {"content": "PRIVATE"}}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "b", "type": "tool_result", "content": "<persisted-output>\nOutput too large (1.2MB). Full output saved to: /work/PRIVATE\n\nPreview (first 2KB):\nPRIVATE\n</persisted-output>"}]}, "toolUseResult": {"stdout": "PRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATE", "stderr": "", "interrupted": false}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "c", "name": "Bash", "input": {"command": "exit 3", "description": "Fail on purpose"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "c", "type": "tool_result", "content": "Exit code 3\nPRIVATE", "is_error": true}]}, "toolUseResult": "Error: Exit code 3"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "第一行 **bold**\n\nend"}]}}
+ ],
+ "chat": [
+  "You",
+  "Claude: 先看看。Look first.",
+  "Work: Ran 2 commands, read 1 file, 1 failed",
+  "Claude: 第一行 **bold**\n\nend"
+ ],
+ "direct": [
+  "You: 看看 notes.txt",
+  "Claude: 先看看。Look first.",
+  "Work: Ran 2 commands, read 1 file, 1 failed",
+  "Claude: 第一行 **bold**\n\nend"
+ ]},
+{"name": "messages queued while a command runs",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "one"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Starting."}},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "排队"}, "idle": false},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "third"}, "idle": false},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": true, "delta": "Both."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEBoth."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "one"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Starting."}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "PRIVATE", "description": "Wait a while"}}]}},
+  {"type": "queue-operation", "operation": "enqueue", "content": "排队"},
+  {"type": "queue-operation", "operation": "enqueue", "content": "third"},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "PRIVATE"}]}},
+  {"type": "queue-operation", "operation": "remove", "content": "排队", "reason": "absorbed_mid_turn"},
+  {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "排队", "commandMode": "prompt", "origin": {"kind": "human"}, "humanTurn": true}},
+  {"type": "queue-operation", "operation": "remove", "content": "third", "reason": "absorbed_mid_turn"},
+  {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "third", "commandMode": "prompt", "origin": {"kind": "human"}, "humanTurn": true}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Both."}]}}
+ ],
+ "chat": [
+  "You",
+  "Claude: Starting.",
+  "Work: Bash · Wait a while",
+  "You",
+  "You",
+  "Claude: Both."
+ ],
+ "direct": [
+  "You: one",
+  "Claude: Starting.",
+  "Work: Bash · Wait a while",
+  "You: 排队",
+  "You: third",
+  "Claude: Both."
+ ]},
+{"name": "Esc during a command and during a reply",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "one"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Starting."}},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "Interrupt", "source": "user", "reason": "stop", "via": "terminal"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "two"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": false, "delta": "line 0 中文\n"}},
+  {"in": {"hook_event_name": "Interrupt", "source": "user", "reason": "stop", "via": "terminal"}, "idle": true},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 1, "final": false, "delta": "line 1\n"}},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "three"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m3", "index": 0, "final": true, "delta": "Done."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEDone."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "one"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Starting."}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "PRIVATE", "description": "Wait a while"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "toolDenialKind": "user-rejected"},
+  {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "rowSource": "harness"},
+  {"type": "user", "message": {"role": "user", "content": "two"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "line 0 中文\nline 1"}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}, "rowSource": "harness"},
+  {"type": "user", "message": {"role": "user", "content": "three"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}}
+ ],
+ "chat": [
+  "You",
+  "Claude: Starting.",
+  "Work: Bash · Wait a while · Failed",
+  "Note: Interrupted",
+  "You",
+  "Claude: line 0 中文\nline 1",
+  "Note: Interrupted",
+  "You",
+  "Claude: Done."
+ ],
+ "direct": [
+  "You: one",
+  "Claude: Starting.",
+  "Work: Bash · Wait a while · Failed",
+  "Note: Interrupted",
+  "You: two",
+  "Claude: line 0 中文\nline 1",
+  "Note: Interrupted",
+  "You: three",
+  "Claude: Done."
+ ]},
+{"name": "an approved command next to one that needs no approval",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "run"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "b"}},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}}, "waits": true},
+  {"in": {"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "PRIVATE"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "b"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Done."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEDone."}, "idle": true}
+ ],
+ "chat": [
+  "You",
+  "Work: Ran 1 command, read 1 file",
+  "Claude: Done."
+ ]},
+{"name": "a rejected edit",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "write"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Write", "tool_input": {"x": "PRIVATE"}}, "waits": true},
+  {"in": {"hook_event_name": "Interrupt", "source": "user", "reason": "permission_denied", "via": "terminal"}, "waits": false, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "write"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Write", "input": {"file_path": "/work/app/new.txt", "content": "PRIVATE"}}]}},
+  {"type": "declined-call", "call": {"id": "a", "name": "Write", "message": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "toolDenialKind": "user-rejected"},
+  {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "rowSource": "harness"}
+ ],
+ "chat": [
+  "You",
+  "Work: Write · new.txt · Failed",
+  "Note: Interrupted"
+ ],
+ "direct": [
+  "You: write",
+  "Work: Write · new.txt · Failed",
+  "Note: Interrupted"
+ ]},
+{"name": "a question and its answer",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "ask me"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}}, "waits": true},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "You chose."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEYou chose."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "ask me"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "header": "Color", "multiSelect": false, "options": [{"label": "Red", "description": "warm"}, {"label": "Blue", "description": "cool"}]}]}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "Your questions have been answered: PRIVATE"}]}, "toolUseResult": {"questions": [{"question": "Which color?", "header": "Color", "multiSelect": false, "options": [{"label": "Red", "description": "warm"}, {"label": "Blue", "description": "cool"}]}], "answers": {"Which color?": "Blue"}, "annotations": {}}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "You chose."}]}}
+ ],
+ "chat": [
+  "You",
+  "Work: AskUserQuestion · Which color? → Blue",
+  "Claude: You chose."
+ ],
+ "direct": [
+  "You: ask me",
+  "Work: AskUserQuestion · Which color? → Blue",
+  "Claude: You chose."
+ ]},
+{"name": "an approved plan",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "plan"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}}, "waits": true},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "ExitPlanMode", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}, "waits": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Plan handled."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEPlan handled."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "plan"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "ExitPlanMode", "input": {"plan": "# Plan 计划\n\n1. Edit notes.txt\n2. Run tests\n", "planFilePath": "/work/plan.md"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "User has approved your plan. PRIVATE"}]}, "toolUseResult": {"plan": "# Plan 计划\n\n1. Edit notes.txt\n2. Run tests\n", "filePath": "/work/plan.md"}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Plan handled."}]}}
+ ],
+ "chat": [
+  "You",
+  "Work: ExitPlanMode",
+  "Plan: # Plan 计划\n\n1. Edit notes.txt\n2. Run tests",
+  "Claude: Plan handled."
+ ],
+ "direct": [
+  "You: plan",
+  "Work: ExitPlanMode",
+  "Plan: # Plan 计划\n\n1. Edit notes.txt\n2. Run tests",
+  "Claude: Plan handled."
+ ]},
+{"name": "pictures from the user and from a tool",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "Look at [Image #1]"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATESaw it."}, "idle": true},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Saw it."}}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "Look at [Image #1]"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "PRIVATE"}}]}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "user", "isMeta": true, "message": {"role": "user", "content": [{"type": "text", "text": "[Image: source: /work/PRIVATE.png]"}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Read", "input": {"file_path": "/work/app/p.png"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "PRIVATE"}}]}]}, "toolUseResult": {"type": "image", "file": {"base64": "PRIVATE"}}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Saw it."}]}}
+ ],
+ "chat": [
+  "You",
+  "Work: Read · p.png",
+  "Claude: Saw it."
+ ],
+ "direct": [
+  "You: Look at [Image #1]",
+  "Work: Read · p.png",
+  "Claude: Saw it."
+ ]},
+{"name": "a subagent asks for approval while a background task reports",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "look around"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "SubagentStart", "agent_id": "k1", "agent_type": "general-purpose"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Launched."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATELaunched."}, "idle": true},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "PRIVATE"}, "tool_use_id": "k", "agent_id": "k1", "agent_type": "general-purpose"}},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "agent_id": "k1", "agent_type": "general-purpose"}, "waits": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n<result>ok</result>\n</task-notification>"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": true, "delta": "Build is done."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEBuild is done."}, "idle": true},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "PRIVATE"}, "tool_response": "PRIVATE", "tool_use_id": "k", "agent_id": "k1", "agent_type": "general-purpose"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}], "agent_id": "k1", "agent_type": "general-purpose"}, "waits": false},
+  {"in": {"hook_event_name": "SubagentStop", "last_assistant_message": "PRIVATE", "agent_id": "k1", "agent_type": "general-purpose"}},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Agent \"Look around\" finished</summary>\n<result>ok</result>\n</task-notification>"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m3", "index": 0, "final": true, "delta": "Agent reported."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEAgent reported."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "look around"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Agent", "input": {"description": "Look around", "prompt": "PRIVATE", "subagent_type": "general-purpose"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "PRIVATE"}]}, "toolUseResult": {"isAsync": true, "status": "async_launched"}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Launched."}]}},
+  {"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n<result>ok</result>\n</task-notification>"},
+  {"type": "queue-operation", "operation": "dequeue"},
+  {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n<result>ok</result>\n</task-notification>"}, "origin": {"kind": "task-notification"}, "promptSource": "system"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Build is done."}]}},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "k", "name": "Bash", "input": {"command": "PRIVATE"}}]}, "isSidechain": true},
+  {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Agent \"Look around\" finished</summary>\n<result>ok</result>\n</task-notification>"}, "origin": {"kind": "task-notification"}, "promptSource": "system"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Agent reported."}]}}
+ ],
+ "chat": [
+  "You",
+  "Work: Agent · Look around",
+  "Claude: Launched.",
+  "Work: Agent · Bash",
+  "Note: Background command \"Build\" completed (exit code 0)",
+  "Claude: Build is done.",
+  "Note: Agent \"Look around\" finished",
+  "Claude: Agent reported."
+ ],
+ "direct": [
+  "You: look around",
+  "Work: Agent · Look around",
+  "Claude: Launched.",
+  "Note: Background command \"Build\" completed (exit code 0)",
+  "Claude: Build is done.",
+  "Note: Agent \"Look around\" finished",
+  "Claude: Agent reported."
+ ]},
+{"name": "a failed request",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "fail"}, "idle": false},
+  {"in": {"hook_event_name": "StopFailure", "error": "unknown", "last_assistant_message": "API Error: 400 Bad request"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "again"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Fine."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEFine."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "fail"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error: 400 Bad request"}]}, "isApiErrorMessage": true, "apiErrorStatus": 400, "error": "unknown"},
+  {"type": "user", "message": {"role": "user", "content": "again"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Fine."}]}}
+ ],
+ "chat": [
+  "You",
+  "Note: API Error: 400 Bad request",
+  "You",
+  "Claude: Fine."
+ ],
+ "direct": [
+  "You: fail",
+  "Note: API Error: 400 Bad request",
+  "You: again",
+  "Claude: Fine."
+ ]},
+{"name": "compaction inside a turn and with /compact",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "go"}, "idle": false},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "PreCompact", "trigger": "auto"}},
+  {"in": {"hook_event_name": "SubagentStop", "agent_id": "c1", "agent_type": "", "last_assistant_message": "PRIVATE"}},
+  {"in": {"hook_event_name": "SessionStart", "source": "compact"}},
+  {"in": {"hook_event_name": "PostCompact", "trigger": "auto", "compact_summary": "PRIVATE"}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Done."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEDone."}, "idle": true},
+  {"in": {"hook_event_name": "PreCompact", "trigger": "manual"}},
+  {"in": {"hook_event_name": "SubagentStop", "agent_id": "c1", "agent_type": "", "last_assistant_message": "PRIVATE"}},
+  {"in": {"hook_event_name": "SessionStart", "source": "compact"}},
+  {"in": {"hook_event_name": "PostCompact", "trigger": "manual", "compact_summary": "PRIVATE"}}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "go"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Read", "input": {"file_path": "/work/app/notes.txt"}}]}},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "PRIVATE"}]}},
+  {"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "compactMetadata": {"trigger": "auto"}},
+  {"type": "user", "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n摘要"}, "isCompactSummary": true},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}},
+  {"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "compactMetadata": {"trigger": "auto"}},
+  {"type": "user", "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n摘要"}, "isCompactSummary": true},
+  {"type": "user", "message": {"role": "user", "content": "<local-command-caveat>PRIVATE</local-command-caveat>"}, "isMeta": true},
+  {"type": "user", "message": {"role": "user", "content": "<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"}, "rowSource": "local"},
+  {"type": "user", "message": {"role": "user", "content": "<local-command-stdout>Compacted (ctrl+o to see full summary)</local-command-stdout>"}, "rowSource": "local"}
+ ],
+ "chat": [
+  "You",
+  "Work: Read · notes.txt",
+  "Note: Context compacted",
+  "Claude: Done.",
+  "Note: Context compacted"
+ ],
+ "direct": [
+  "You: go",
+  "Work: Read · notes.txt",
+  "Note: Summary",
+  "Claude: Done.",
+  "Note: Summary",
+  "You: /compact",
+  "Note: Message"
+ ]},
+{"name": "a resumed conversation",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "resume"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "next"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Resumed. 继续"}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEResumed."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "before"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Earlier."}]}},
+  {"type": "user", "message": {"role": "user", "content": "next"}, "origin": {"kind": "human"}, "promptSource": "typed"},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Resumed. 继续"}]}}
+ ],
+ "chat": [
+  "You",
+  "Claude: Resumed. 继续"
+ ],
+ "direct": [
+  "You: before",
+  "Claude: Earlier.",
+  "You: next",
+  "Claude: Resumed. 继续"
+ ]},
+{"name": "slash and shell commands",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "/init"}, "idle": false},
+  {"in": {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command", "command_name": "init", "prompt": "/init"}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Written."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEWritten."}, "idle": true}
+ ],
+ "rows": [
+  {"type": "user", "message": {"role": "user", "content": "<command-message>init</command-message>\n<command-name>/init</command-name>"}, "origin": {"kind": "human"}},
+  {"type": "user", "isMeta": true, "message": {"role": "user", "content": [{"type": "text", "text": "PRIVATE"}]}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Written."}]}},
+  {"type": "user", "message": {"role": "user", "content": "<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>src/main.rs 慢</command-args>"}, "origin": {"kind": "human"}},
+  {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reviewed."}]}},
+  {"type": "user", "message": {"role": "user", "content": "<bash-input>echo hi</bash-input>"}, "rowSource": "local"},
+  {"type": "user", "message": {"role": "user", "content": "<bash-stdout>hi</bash-stdout><bash-stderr></bash-stderr>"}, "rowSource": "local"}
+ ],
+ "chat": [
+  "You",
+  "Claude: Written."
+ ],
+ "direct": [
+  "You: /init",
+  "Claude: Written.",
+  "You: /review src/main.rs 慢",
+  "Claude: Reviewed.",
+  "You: ! echo hi",
+  "Note: Message"
+ ]},
+{"name": "a journal from before calls had numbers",
+ "steps": [
+  {"log": {"event": "ready", "session_id": "s"}, "idle": true},
+  {"log": {"event": "submitted", "session_id": "s"}, "idle": false},
+  {"log": {"event": "tool", "phase": "PreToolUse", "name": "Bash", "session_id": "s"}},
+  {"log": {"event": "tool", "phase": "PermissionRequest", "name": "Bash", "session_id": "s"}, "waits": true},
+  {"log": {"event": "tool", "phase": "PostToolUse", "name": "Bash", "session_id": "s"}},
+  {"log": {"event": "hook", "name": "PostToolBatch", "session_id": "s"}, "waits": false},
+  {"log": {"event": "message", "message_id": "m1", "index": 0, "delta": "Done.", "final": true, "session_id": "s"}},
+  {"log": {"event": "hook", "name": "StopFailure", "session_id": "s"}, "idle": true}
+ ],
+ "chat": [
+  "You",
+  "Work: Bash",
+  "Claude: Done.",
+  "Note: Failed"
+ ]}
+]
+}

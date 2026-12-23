@@ -965,6 +965,8 @@
   "Replace all": "Ersätt alla",
   "Replaces this copy for all tabs.    Y   Confirm": "Ersätter den här kopian för alla flikar.    Y   Bekräfta",
   "Request declined": "Förfrågan avslogs",
+  "Context compacted": "Kontexten har komprimerats",
+  "Code review started": "Kodgranskning startad",
   "Requires a local launcher": "Kräver en lokal programstartare",
   "Reserved shortcut. Choose another combination.": "Reserverat kortkommando. Välj en annan kombination.",
   "Reset": "Återställ",

@@ -965,6 +965,8 @@
   "Replace all": "Замени всички",
   "Replaces this copy for all tabs.    Y   Confirm": "Заменя това копие за всички раздели.    Y: потвърждение",
   "Request declined": "Заявката е отхвърлена",
+  "Context compacted": "Контекстът е компресиран",
+  "Code review started": "Прегледът на кода започна",
   "Requires a local launcher": "Изисква локален стартер",
   "Reserved shortcut. Choose another combination.": "Тази клавишна комбинация е резервирана. Изберете друга.",
   "Reset": "Нулиране",

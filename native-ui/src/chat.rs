@@ -1607,6 +1607,38 @@ mod tests {
     }
 
     #[test]
+    fn a_resized_claude_prompt_waits_until_it_is_drawn_again() {
+        let h = Harness::Claude;
+        let mut f = idle();
+        let line = |n: usize| {
+            vec![Run(
+                0,
+                "─".repeat(n).into(),
+                0xffeeee,
+                0x111111,
+                0,
+                n,
+                [None; 2],
+            )]
+        };
+        // Claude has not drawn the wider or narrower prompt yet.
+        f.cols = 12;
+        assert!(h.prompt_blocker(&f).is_some());
+        f.cols = 8;
+        let prompt = f.lines[1].clone();
+        let row = |n| line(n).into();
+        f.lines = vec![row(8), row(2), prompt.clone(), row(8), row(2)];
+        f.rows = 5;
+        f.cursor = Some((2, 2));
+        f.wraps = vec![0, 3];
+        assert!(h.prompt_blocker(&f).is_some());
+        f.lines = vec![row(8), prompt, row(8), vec![].into(), vec![].into()];
+        f.cursor = Some((2, 1));
+        f.wraps.clear();
+        assert_eq!(h.prompt_blocker(&f), None);
+    }
+
+    #[test]
     fn claude_draft_requires_a_complete_line_and_an_end_caret() {
         let mut f = idle();
         let mut line = f.lines[1].to_vec();

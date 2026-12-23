@@ -15,6 +15,8 @@ impl Approvals {
     pub fn apply(&mut self, row: &Value) {
         let agent = row["agent"].as_str().unwrap_or_default();
         match row["event"].as_str() {
+            // A background task can report while a dialog waits.
+            Some("submitted") if row["notice"].is_string() => {}
             Some("submitted" | "interrupt") => self.0.clear(),
             Some("tool") if row["phase"] == "PermissionRequest" => {
                 self.0.insert(agent.to_owned());

@@ -120,13 +120,19 @@ fn starts_turn(name: &str, row: &Value, last: &mut Option<String>) -> io::Result
         if last.as_deref() == Some(current) {
             return Ok(false);
         }
+        // A command can end after its turn did, and a review reports its start
+        // before its turn. Neither begins a turn.
+        if last.is_some() && name.starts_with("item/") {
+            return Ok(false);
+        }
         if last.is_some() && name != "turn/started" {
             return Err(Error::other("Out-of-order Codex turn. Check Terminal."));
         }
         *last = Some(current.to_owned());
         return Ok(true);
     }
-    Ok(name == "submitted")
+    // Claude also submits the results of its background tasks.
+    Ok(name == "submitted" && row["notice"].is_null())
 }
 
 fn permission(name: &str, row: &Value, pending: &mut HashSet<String>) -> io::Result<()> {

@@ -16,6 +16,9 @@ mod approvals;
 pub(crate) mod calls;
 #[path = "../../shared/claude_notice.rs"]
 pub(crate) mod notice;
+#[cfg(test)]
+#[path = "worker/replay.rs"]
+mod replay;
 #[path = "../../shared/claude_summary.rs"]
 pub(crate) mod summary;
 
@@ -44,7 +47,8 @@ pub(crate) const MAX_ENTRIES: usize = 1000;
 pub(crate) const PLAN: &str = "plan-";
 
 enum Entry {
-    User(usize, Option<String>),
+    /// Only the prompt that started a turn has a number.
+    User(Option<usize>, Option<String>),
     Message {
         id: String,
         body: String,
@@ -113,6 +117,11 @@ pub(super) struct EventLog {
     expected: Option<Source>,
     session: Option<String>,
     turn: Option<String>,
+    // The Codex turn is over, and the last message in it that the user wrote.
+    ended: bool,
+    written: Option<String>,
+    // Calls of the running Claude batch start at this absolute number.
+    batch: usize,
     entries: Vec<Entry>,
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
@@ -282,19 +291,60 @@ impl EventLog {
 
     /// Show an interruption or an error once, where it happened.
     fn status_line(&mut self, text: &str) {
-        let shown = matches!(self.entries.last(),
-            Some(Entry::Message { id, .. }) if id.starts_with(notice::STATUS));
+        let shown = matches!(self.entries.last(), Some(Entry::Message { id, .. })
+            if id.starts_with(notice::STATUS) && !id.starts_with(notice::EVENT));
         if !shown {
-            self.entries.push(Entry::Message {
-                id: format!(
-                    "{}{}",
-                    notice::STATUS,
-                    self.first_entry + self.entries.len()
-                ),
-                body: text.into(),
-                display: None,
-                next: None,
-            });
+            self.line(notice::STATUS, text);
+        }
+    }
+
+    /// Show what else happened, such as the end of a background task.
+    fn event_line(&mut self, text: &str) {
+        self.line(notice::EVENT, text);
+    }
+
+    fn line(&mut self, kind: &str, text: &str) {
+        self.entries.push(Entry::Message {
+            id: format!("{kind}{}", self.end()),
+            body: text.into(),
+            display: None,
+            next: None,
+        });
+    }
+
+    fn end(&self) -> usize {
+        self.first_entry + self.entries.len()
+    }
+
+    /// Later entries keep their times and get the next numbers.
+    fn insert(&mut self, at: usize, entry: Entry) {
+        let i = self.first_entry + at;
+        self.entries.insert(at, entry);
+        let later = self.times.split_off(&i);
+        if let Some(&time) = later.get(&i) {
+            self.times.insert(i, time);
+        }
+        self.times
+            .extend(later.into_iter().map(|(i, t)| (i + 1, t)));
+        self.timed += usize::from(i < self.timed);
+        self.batch += usize::from(i < self.batch);
+    }
+
+    /// Show the plan that Claude proposes below its call.
+    fn show_plans(&mut self) {
+        for at in (0..self.entries.len()).rev() {
+            if let Entry::Tool { id, .. } = &self.entries[at]
+                && let Some(detail) = self.details.get_mut(id)
+                && !detail.plan.is_empty()
+            {
+                let entry = Entry::Message {
+                    id: format!("{PLAN}{id}"),
+                    body: std::mem::take(&mut detail.plan),
+                    display: None,
+                    next: None,
+                };
+                self.insert(at + 1, entry);
+            }
         }
     }
 
@@ -371,11 +421,9 @@ impl EventLog {
             Interrupted => self.status = "Interrupted",
             Failed => self.status = "Failed",
             Submitted { text } => {
-                {
-                    self.trim_history();
-                    self.entries
-                        .push(Entry::User(self.conversation.prompts, text));
-                }
+                self.trim_history();
+                self.entries
+                    .push(Entry::User(Some(self.conversation.prompts), text));
                 self.conversation.prompts += 1;
                 self.status = "Thinking";
             }
@@ -419,6 +467,7 @@ impl EventLog {
     }
 
     pub(super) fn render(&mut self) -> Result<Screen, String> {
+        self.show_plans();
         self.note_times();
         if let Some(hooks) = &self.hooks {
             // One projection per changed message and batch, including replay.
@@ -531,7 +580,7 @@ impl EventLog {
     pub(super) fn held(&self) -> Held {
         let messages = self.entries.iter().enumerate().filter_map(|(i, entry)| {
             let (prompt, text) = match entry {
-                Entry::User(n, text) => (Some(*n), text.clone().unwrap_or_default()),
+                Entry::User(n, text) => (Some((*n)?), text.clone().unwrap_or_default()),
                 Entry::Message {
                     id, body, display, ..
                 } if !id.starts_with(notice::ID) && !id.starts_with(PLAN) => {
@@ -769,7 +818,10 @@ impl EventLog {
             match entry {
                 Entry::User(n, text) => {
                     screen.sections.push(Section {
-                        id: format!("user-{n}"),
+                        id: match n {
+                            Some(n) => format!("user-{n}"),
+                            None => format!("user-more-{i}"),
+                        },
                         title: "You".into(),
                         kind: SectionKind::Card,
                         start: screen.blocks.len(),
@@ -1769,6 +1821,7 @@ mod tests {
         for turn in ["a", "b"] {
             r.update(vec![
              json!({"event":"turn/started","threadId":"t","turnId":turn}),
+             json!({"event":"item/completed","item":"userMessage","itemId":turn.repeat(2),"threadId":"t","turnId":turn}),
              json!({"event":"item/completed","item":"agentMessage","itemId":turn,"threadId":"t","turnId":turn,"text":turn}),
              json!({"event":"turn/completed","status":"completed","threadId":"t","turnId":turn})
             ]).unwrap();

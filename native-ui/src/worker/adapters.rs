@@ -76,16 +76,63 @@ impl EventLog {
             || name.starts_with("item/") && !name.ends_with("/requestApproval")
         {
             let id = id(r, "turnId")?;
+            let started = name == "turn/started";
             // The TUI starts the first turn before a new persistent thread
             // can be observed. Its first item may be our first turn event.
-            if self.turn.is_none() || name == "turn/started" && self.turn.as_deref() != Some(id) {
-                self.apply(Event::Submitted { text: None })?;
+            let first = self.turn.is_none();
+            if first || started && self.turn.as_deref() != Some(id) {
+                self.trim_history();
+                self.conversation.prompts += 1;
+                self.status = "Thinking";
                 self.turn = Some(id.into());
+                self.ended = false;
             }
-            if self.turn.as_deref() != Some(id) {
+            // Its message is lost, unless this is the message or work that
+            // starts without one.
+            if first
+                && !started
+                && !matches!(
+                    r["item"].as_str(),
+                    Some("userMessage" | "enteredReviewMode" | "contextCompaction")
+                )
+            {
+                self.entries
+                    .push(Entry::User(Some(self.conversation.prompts - 1), None));
+            }
+            let current = self.turn.as_deref() == Some(id);
+            if !current && !name.starts_with("item/") {
                 return Err(tr("Out-of-order Codex turn. Check the original terminal.").into());
             }
+            // A command can end after its turn did, even while the next one
+            // runs. Show its result, but only a turn decides what happens now.
+            if (!current || self.ended) && !started && name != "item/started" {
+                let state = (self.status, self.conversation.idle);
+                self.codex_event(name, r)?;
+                (self.status, self.conversation.idle) = state;
+                return Ok(());
+            }
+            self.ended = name == "turn/completed";
         }
+        self.codex_event(name, r)
+    }
+
+    /// A turn can hold several messages, or none when it runs a command such as
+    /// /compact. Only the first has the number that a sending tab knows.
+    fn codex_message(&mut self, id: &str) {
+        if self.written.as_deref() == Some(id) {
+            return;
+        }
+        self.written = Some(id.into());
+        let n = self.conversation.prompts - 1;
+        let numbered = self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::User(Some(other), _) if *other == n));
+        self.entries
+            .push(Entry::User((!numbered).then_some(n), None));
+    }
+
+    fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
         // A new activity, including an approval, withdraws the review hint.
         // Never derive it from a message or the displayed status label.
         self.conversation.idle = match name {
@@ -113,12 +160,31 @@ impl EventLog {
                     Event::MessageDelta { id, text }
                 })?;
             }
+            "item/started" | "item/completed" if r["item"] == "userMessage" => {
+                if r["automatic"] != true {
+                    self.codex_message(id(r, "itemId")?);
+                }
+            }
+            "item/completed" if r["item"] == "contextCompaction" => {
+                self.event_line(tr("Context compacted"));
+            }
+            "item/completed" if r["item"] == "enteredReviewMode" => {
+                let review = calls::clip(r["line"].as_str().unwrap_or_default(), 80);
+                let title = tr("Code review started");
+                self.event_line(&if review.is_empty() {
+                    title.to_owned()
+                } else {
+                    format!("{title} · {review}")
+                });
+            }
             "item/started" | "item/completed"
                 if matches!(
                     r["item"].as_str(),
                     Some(
                         "commandExecution"
+                            | "dynamicToolCall"
                             | "fileChange"
+                            | "imageGeneration"
                             | "imageView"
                             | "mcpToolCall"
                             | "subAgentActivity"
@@ -236,6 +302,15 @@ impl EventLog {
                 self.apply(Event::Idle)?;
                 self.status = "Session started";
             }
+            // Claude submits the results of background tasks by itself.
+            "submitted" if r["notice"].is_string() => {
+                self.trim_history();
+                let text = field(r, "notice")?;
+                self.event_line(if text.is_empty() { tr("Message") } else { text });
+                self.conversation.idle = false;
+                self.status = "Thinking";
+                self.batch = self.end();
+            }
             "submitted" => {
                 // A hook can be lost, and Esc ends a reply without its final
                 // batch. Like the journal, accept late batches for one more turn.
@@ -245,6 +320,14 @@ impl EventLog {
                     .rposition(|entry| matches!(entry, Entry::User(..)));
                 self.close_messages(previous.unwrap_or(0));
                 self.apply(Event::Submitted { text: None })?;
+                self.batch = self.end();
+            }
+            "message"
+                if r["message_id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(notice::EVENT)) =>
+            {
+                self.event_line(tr("Context compacted"));
             }
             "message"
                 if r["message_id"]
@@ -301,9 +384,11 @@ impl EventLog {
                 self.apply(Event::Idle)?;
                 self.status_line(tr("Interrupted"));
                 self.status = "Interrupted";
+                self.batch = self.end();
             }
             // An agent finishing a batch settles its requests, not the turn.
-            "hook" if r["agent"].is_string() || r["name"] == "PostToolBatch" => {}
+            "hook" if r["agent"].is_string() => {}
+            "hook" if r["name"] == "PostToolBatch" => self.batch = self.end(),
             "hook" => {
                 self.apply(
                     if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {
@@ -313,8 +398,10 @@ impl EventLog {
                     },
                 )?;
                 if r["name"] == "StopFailure" {
-                    self.status_line(tr("Failed"));
+                    let text = r["text"].as_str().filter(|text| !text.is_empty());
+                    self.status_line(text.unwrap_or_else(|| tr("Failed")));
                 }
+                self.batch = self.end();
                 self.status = match field(r, "name")? {
                     "Stop" => "Stopped",
                     "StopFailure" => "Failed",
@@ -366,12 +453,31 @@ impl EventLog {
             .iter()
             .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
         {
-            self.entries.push(Entry::Message {
+            // Claude writes before it calls tools, but the hook of a call can
+            // finish before the hook of the text.
+            let batch = self.batch.saturating_sub(self.first_entry);
+            let own = |entry: &Entry| {
+                matches!(entry, Entry::Tool { phase, .. }
+                    if ![ASKED, SETTLED].contains(&phase.as_str()))
+            };
+            let other = self.entries.iter().rposition(|entry| !own(entry));
+            let calls = other.map_or(0, |i| i + 1).max(batch);
+            let open = self.entries[calls..].iter().any(|entry| {
+                matches!(entry, Entry::Tool { phase, .. }
+                    if ["PreToolUse", "PermissionRequest"].contains(&phase.as_str()))
+            });
+            let at = if open && !key.starts_with(summary::ID) {
+                calls
+            } else {
+                self.entries.len()
+            };
+            let entry = Entry::Message {
                 id: key.into(),
                 body: String::new(),
                 display: None,
                 next: Some(0),
-            });
+            };
+            self.insert(at, entry);
         }
         let Some(Entry::Message {
             body,
@@ -559,8 +665,9 @@ pub(super) fn activity<'a>(
         (Some(Source::Codex), "commandExecution") => tr("Shell command"),
         (Some(Source::Codex), "fileChange") => tr("File changes"),
         (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
+        (Some(Source::Codex), "dynamicToolCall") => tr("Tool"),
         (Some(Source::Codex), "webSearch") => tr("Web search"),
-        (Some(Source::Codex), "imageView") => tr("Image"),
+        (Some(Source::Codex), "imageView" | "imageGeneration") => tr("Image"),
         (Some(Source::Codex), "subAgentActivity") => tr("Agent"),
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),

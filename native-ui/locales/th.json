@@ -965,6 +965,8 @@
   "Replace all": "แทนที่ทั้งหมด",
   "Replaces this copy for all tabs.    Y   Confirm": "ใช้แทนสำเนานี้ในทุกแท็บ    Y   ยืนยัน",
   "Request declined": "คำขอถูกปฏิเสธ",
+  "Context compacted": "ย่อบริบทแล้ว",
+  "Code review started": "เริ่มตรวจทานโค้ดแล้ว",
   "Requires a local launcher": "ต้องใช้ตัวเรียกใช้ในเครื่อง",
   "Reserved shortcut. Choose another combination.": "แป้นพิมพ์ลัดนี้ถูกสงวนไว้ เลือกชุดแป้นอื่น",
   "Reset": "รีเซ็ต",

@@ -5,6 +5,8 @@ use serde_json::Value;
 pub const ID: &str = "notice-";
 /// A notice that a turn was interrupted or failed.
 pub const STATUS: &str = "notice-status-";
+/// Something else that happened, in one line.
+pub const EVENT: &str = "notice-status-event-";
 /// Older versions record no origin, so their text decides.
 const INTERNAL: [&str; 6] = [
     "<task-notification",
@@ -37,6 +39,28 @@ pub fn automatic(row: &Value, text: &str) -> bool {
             Some(kind) => kind != "human",
             None => internal(text),
         }
+}
+
+/// Claude Code wraps a command in tags before it records it. Return what the
+/// user typed.
+pub fn typed(text: &str) -> Option<String> {
+    let inside = |tag: &str| {
+        let rest = text.split_once(&format!("<{tag}>"))?.1;
+        Some(rest.split_once(&format!("</{tag}>"))?.0.trim())
+    };
+    let start = text.trim_start();
+    if start.starts_with("<bash-input>") {
+        return Some(format!("! {}", inside("bash-input")?));
+    }
+    if !start.starts_with("<command-name>") && !start.starts_with("<command-message>") {
+        return None;
+    }
+    let args = inside("command-args").unwrap_or_default();
+    Some(
+        format!("{} {args}", inside("command-name")?)
+            .trim_end()
+            .to_owned(),
+    )
 }
 
 pub fn shorten(text: &str) -> String {

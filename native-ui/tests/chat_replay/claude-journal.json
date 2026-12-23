@@ -1,0 +1,162 @@
+{
+ "text and calls whose hooks finish out of order": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","id":"b","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"delta":"先看看。Look first.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"tool","id":"b","name":"Bash","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"event":"tool","id":"c","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","id":"c","name":"Bash","phase":"PostToolUseFailure","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"end","event":"message","final":true,"index":1,"message_id":"m2","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [{"delta":"第一行 **bold**\n\n","event":"message","final":false,"index":0,"message_id":"m2","session_id":"s"}]
+ ],
+ "messages queued while a command runs": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"Starting.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Bash","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"Both.","event":"message","final":true,"index":0,"message_id":"m2","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "Esc during a command and during a reply": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"Starting.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"interrupt","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"line 0 中文\n","event":"message","final":false,"index":0,"message_id":"m2","session_id":"s"}],
+  [{"event":"interrupt","session_id":"s"}],
+  [{"delta":"line 1\n","event":"message","final":false,"index":1,"message_id":"m2","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"Done.","event":"message","final":true,"index":0,"message_id":"m3","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "an approved command next to one that needs no approval": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","id":"b","name":"Read","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","name":"Bash","phase":"PermissionRequest","session_id":"s"}],
+  [],
+  [{"event":"tool","id":"b","name":"Read","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Bash","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"Done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "a rejected edit": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Write","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","name":"Write","phase":"PermissionRequest","session_id":"s"}],
+  [{"event":"interrupt","session_id":"s"}]
+ ],
+ "a question and its answer": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"AskUserQuestion","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","name":"AskUserQuestion","phase":"PermissionRequest","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"AskUserQuestion","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"You chose.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "an approved plan": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"ExitPlanMode","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","name":"ExitPlanMode","phase":"PermissionRequest","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"ExitPlanMode","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"Plan handled.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "pictures from the user and from a tool": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [{"delta":"Saw it.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}]
+ ],
+ "a subagent asks for approval while a background task reports": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Agent","phase":"PreToolUse","session_id":"s"}],
+  [],
+  [{"event":"tool","id":"a","name":"Agent","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"Launched.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [],
+  [{"agent":"k1","event":"tool","name":"Bash","phase":"PermissionRequest","session_id":"s"}],
+  [{"event":"submitted","notice":"Background command \"Build\" completed (exit code 0)","session_id":"s"}],
+  [{"delta":"Build is done.","event":"message","final":true,"index":0,"message_id":"m2","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [],
+  [{"agent":"k1","event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [],
+  [{"event":"submitted","notice":"Agent \"Look around\" finished","session_id":"s"}],
+  [{"delta":"Agent reported.","event":"message","final":true,"index":0,"message_id":"m3","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "a failed request": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"hook","name":"StopFailure","session_id":"s","text":"API Error: 400 Bad request"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"Fine.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "compaction inside a turn and with /compact": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","id":"a","name":"Read","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [],
+  [],
+  [],
+  [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}],
+  [{"delta":"Done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [],
+  [],
+  [],
+  [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}]
+ ],
+ "a resumed conversation": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"Resumed. 继续","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "slash and shell commands": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [],
+  [{"delta":"Written.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "a journal from before calls had numbers": [
+  [{"event":"ready","session_id":"s"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"event":"tool","name":"Bash","phase":"PreToolUse","session_id":"s"}],
+  [{"event":"tool","name":"Bash","phase":"PermissionRequest","session_id":"s"}],
+  [{"event":"tool","name":"Bash","phase":"PostToolUse","session_id":"s"}],
+  [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
+  [{"delta":"Done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"event":"hook","name":"StopFailure","session_id":"s"}]
+ ]
+}

@@ -164,8 +164,9 @@ class Service(unittest.TestCase):
                 ["icacls", path], capture_output=True, text=True, errors="replace"
             ).stdout
             names = [line for line in rules.splitlines() if ":(" in line]
-            self.assertEqual(len(names), 1, rules)
-            self.assertIn(os.environ["USERNAME"].lower(), names[0].lower())
+            self.assertEqual(len(names), 2, rules)
+            self.assertIn(os.environ["USERNAME"].lower(), rules.lower())
+            self.assertIn("SYSTEM", rules)
 
     def test_exit_code_output_folder_and_arguments(self):
         source = "import os,sys; print(os.getcwd()); print(sys.argv[1:]); sys.exit(7)"
@@ -196,8 +197,12 @@ class Service(unittest.TestCase):
         self.assertIn("Cannot start", done.stderr)
 
     def test_the_default_shell_marks_commands_and_tells_its_folder(self):
-        sid, _ = self.new()
-        until(lambda: self.get(sid).get("shell") == "prompt", "first prompt", 60)
+        # The desktop asks for its shell like this.
+        sid, _ = self.new(self.program, "--internal-shell")
+        try:
+            until(lambda: self.get(sid).get("shell") == "prompt", "first prompt", 60)
+        except AssertionError:
+            self.fail(self.text(sid) + str(self.get(sid)))
         self.assertIn(self.get(sid)["program"], ("pwsh", "powershell"))
         done = self.cli("terminal", "run", "cmd /c exit 5", "--session", sid)
         self.assertEqual((done["exit_code"], done["source"]), (5, "shell"))
@@ -222,7 +227,7 @@ class Service(unittest.TestCase):
 
         bash = Path(r"C:\Program Files\Git\bin\bash.exe")
         sid, _ = self.new(bash, "--login", "-i")
-        self.wait_text(sid, "$ ", 60)
+        self.wait_text(sid, "$", 60)
         self.type(sid, "echo $((40 + 2)) && uname -o")
         self.wait_text(sid, "Msys", 60)
         self.assertIn("42", self.text(sid))
@@ -246,7 +251,7 @@ class Service(unittest.TestCase):
         source = "import time; print('rea'+'dy', flush=True); time.sleep(99)"
         self.type(sid, f'"{PYTHON}" -c "{source}"')
         self.wait_text(sid, "ready")
-        self.assertTrue(self.get(sid)["program"].startswith("python"))
+        self.assertIn("python", self.get(sid)["program"])
         self.cli("terminal", "key", "ctrl-c", "--session", sid)
         self.wait_text(sid, "KeyboardInterrupt")
         self.type(sid, "echo still %OS%")

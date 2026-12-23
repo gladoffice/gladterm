@@ -601,14 +601,14 @@ mod tests {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
         screen.advance(b"\x1b]133;D;1\x07\x1b]133;A\x07\x1b]133;C\x07a\r\n\x1b]133;D;0\x07");
         screen.advance(b"\x1b]133;C\x07\x1b]133;D\x07\x1b]777;notify;build;ok\x07");
-        screen.advance(b"\x1b]7;file:///tmp\x07\x1b]7;file:///tmp\x07");
+        screen.advance(b"\x1b]7;file:///c/tmp\x07\x1b]7;file:///c/tmp\x07");
         let changes = [
             Started,
             Finished(Some(0)),
             Started,
             Finished(None),
             Notification("build · ok".into()),
-            Directory("/tmp".into()),
+            Directory(if cfg!(windows) { "C:\\tmp" } else { "/c/tmp" }.into()),
         ];
         assert_eq!(screen.take_changes(), changes);
         assert_eq!(screen.take_changes(), []);

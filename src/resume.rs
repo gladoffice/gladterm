@@ -308,11 +308,15 @@ mod tests {
         };
         assert_eq!(nvim.argv[..2], ["nvim", "-S"]);
         assert_eq!(nvim.directory, None);
-        let Some(Some(Action::Set(lazygit))) = action(LAZYGIT, DEMO, TIME) else {
-            panic!()
-        };
-        assert_eq!(lazygit.argv, ["lazygit"]);
-        assert_eq!(lazygit.directory, Some("/home/user/src/project".into()));
+        // The report names a folder of Unix.
+        #[cfg(unix)]
+        {
+            let Some(Some(Action::Set(lazygit))) = action(LAZYGIT, DEMO, TIME) else {
+                panic!()
+            };
+            assert_eq!(lazygit.argv, ["lazygit"]);
+            assert_eq!(lazygit.directory, Some("/home/user/src/project".into()));
+        }
         assert_eq!(action(CLEAR, DEMO, TIME + 60), Some(Some(Action::Clear)));
         assert_eq!(action(CLEAR, DEMO, TIME - 60), Some(Some(Action::Clear)));
         assert_eq!(action(CLEAR, DEMO, TIME + 61), None);

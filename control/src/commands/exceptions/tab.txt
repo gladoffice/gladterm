@@ -3,5 +3,5 @@ menu.tab.OpenLocation = A click on a file link in a terminal. The editor command
 menu.tab.OpenPicture = A click on a picture link in a terminal. The editor commands open pictures
 menu.tab.ChatPath = A click on a folder link in Chat. The file commands show folders
 menu.tab.Capture = The button of a pane for the screenshot commands
-menu.tab.Access = pending
-menu.tab.Reconnect = pending
+menu.tab.Access = Decides who may type into a session. A person makes this choice in the window
+menu.tab.Reconnect = Pauses until a person has checked what was delivered before the connection broke

@@ -436,7 +436,8 @@ commands! {
         Set "set" Layout on Window -> FilesView, covers [
             "menu.files.Mode", "menu.files.Sort", "menu.files.Descending",
             "menu.files.FoldersFirst", "menu.files.Hidden", "menu.files.Column",
-            "menu.files.DefaultColumns", "menu.files.Filter", "menu.files.Editor"
+            "menu.files.DefaultColumns", "menu.files.Filter", "menu.files.Editor",
+            "files.icons", "files.list", "files.details", "files.hidden"
         ] {
             /// View mode.
             mode: Option<ViewMode> = "--mode MODE",

@@ -117,6 +117,7 @@ fn every_menu_is_in_the_list() {
                 let text = fs::read_to_string(&path).unwrap();
                 for (at, _) in text.match_indices(" Actions<") {
                     let name = text[at + 9..].split('>').next().unwrap();
+                    let name = name.rsplit("::").next().unwrap();
                     found.push(name.to_owned());
                 }
             }

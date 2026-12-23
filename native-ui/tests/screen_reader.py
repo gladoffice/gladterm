@@ -213,6 +213,29 @@ def hidden_input():
         assert not any(SECRET in value for _, value in events), events
 
 
+def menu():
+    """The reader follows the cursor of a menu and can press an item that returned."""
+
+    def paste():
+        return find(Atspi.Role.MENU_ITEM, "Paste")
+
+    clip("echo pasted")
+    x("mousemove", 300, 300, "click", "3")
+    before = wait("menu", paste)
+    # Copy comes first if text is selected.
+    x("key", "End")
+    wait("focus in the menu", lambda: focused(before))
+    x("key", "Escape")
+    wait("menu closed", lambda: paste() is None)
+    wait("focus back in the terminal", lambda: focused(terminal()))
+    x("mousemove", 300, 300, "click", "3")
+    after = wait("menu again", paste)
+    assert after != before
+    after.do_action(0)
+    wait("pasted by the reader", lambda: text(terminal()).endswith("$ echo pasted"))
+    x("key", "ctrl+u")
+
+
 def hidden_tab():
     send("echo only-in-tab-one")
     node = terminal()
@@ -251,7 +274,10 @@ def chat():
         assert not any("word1 " in value for value in said[:-1]), said
         reject = next(n for n in descendants(card) if n.get_name() == "Reject")
         reject.do_action(0)
-        wait("finished", lambda: any("word39" in value for _, value in events))
+        wait(
+            "finished",
+            lambda: drain() or any("word39" in value for _, value in events),
+        )
         settled()
         replies = [value for _, value in events if "word1 " in value]
         assert len(replies) == 1, replies
@@ -278,6 +304,7 @@ if __name__ == "__main__":
                 with window(1):
                     terminals()
                     hidden_input()
+                    menu()
                     hidden_tab()
     finally:
         Atspi.exit()

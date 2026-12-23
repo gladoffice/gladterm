@@ -365,7 +365,7 @@ impl Tabs {
     }
 
     /// The terminal in a pane. Files, Editor and other tools have none.
-    pub(super) fn terminal_in(&self, pane: u64) -> Option<&Entity<Client>> {
+    pub(in crate::tabs) fn terminal_in(&self, pane: u64) -> Option<&Entity<Client>> {
         self.pages
             .iter()
             .find(|(key, _)| *key == pane)

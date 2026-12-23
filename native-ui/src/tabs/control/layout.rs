@@ -173,8 +173,9 @@ impl Tabs {
                     place.is_some() || !replace,
                     Failure::usage("Use --replace with a name or --file.")
                 );
-                // The window writes with the user's rights, not the caller's.
-                let permit = (replace || matches!(place, Some(Place::File(_))))
+                // The window writes with the user's rights, not the caller's. The
+                // permission for --replace is already checked.
+                let permit = (!replace && matches!(place, Some(Place::File(_))))
                     .then(|| self.permit(order, Level::Input, None, w, cx))
                     .transpose()?;
                 let layouts = self.describe_layouts(all, w, cx)?;

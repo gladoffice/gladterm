@@ -32,7 +32,9 @@ on_pty() {
 }
 
 run() {
-    cat > "$home/check"
+    # Bash 3.2 does not expand aliases in a script, even with -i.
+    if [[ $shell == bash* ]]; then echo 'shopt -s expand_aliases'; fi > "$home/check"
+    cat >> "$home/check"
     on_pty "exec $shell ${1-} \"\$HOME/check\""
     env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:1 GLADTERM_PROFILE=gladterm \
         "${pty[@]}" </dev/null

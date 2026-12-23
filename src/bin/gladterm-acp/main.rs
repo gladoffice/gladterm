@@ -30,6 +30,8 @@ use tokio::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const DISCONNECTED: &str =
+    "ACP disconnected. Check login and the agent version, then start a new session.";
 
 // Large Node agents can take over 45 seconds to initialize on a busy desktop.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
@@ -82,7 +84,7 @@ async fn read_line(
         return Err(if buf.len() == limit {
             "ACP line too large. Check the agent output."
         } else {
-            "ACP disconnected. Check login and the agent version, then start a new session."
+            DISCONNECTED
         }
         .into());
     }
@@ -131,8 +133,11 @@ impl Agent {
         bytes.push(b'\n');
         timeout(Duration::from_secs(3), self.input.write_all(&bytes))
             .await
-            .map_err(|_| "ACP stopped reading. Check the agent and open a new session.")??;
-        Ok(())
+            .map_err(|_| "ACP stopped reading. Check the agent and open a new session.")?
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::BrokenPipe => DISCONNECTED.into(),
+                _ => e.into(),
+            })
     }
 
     async fn setup(&mut self, id: u64, method: &str, params: Value) -> Result<Value> {

@@ -523,7 +523,13 @@ read()
             os.write(master, b"diagnostic keystrokes\n")
             self.assertIn("Rejected", self.command("exit", turn=1))
             self.assertEqual(self.command("exit", turn=0), "Accepted")
-            self.assertEqual(helper.wait(timeout=4), 0)
+            # macOS waits for the terminal to take all output before a reset.
+            deadline = time.monotonic() + 4
+            while helper.poll() is None:
+                self.assertLess(time.monotonic(), deadline)
+                if select.select([master], [], [], 0.02)[0]:
+                    os.read(master, 65536)
+            self.assertEqual(helper.returncode, 0)
             self.assertEqual(termios.tcgetattr(slave), settings)
             os.write(master, b"shell input\n")
             self.assertTrue(select.select([slave], [], [], 1)[0])

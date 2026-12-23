@@ -3,34 +3,33 @@ use rustls::{
     ServerConfig, ServerConnection, StreamOwned,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
-use std::{net::TcpListener, process::Command, sync::Arc, thread};
+use std::{
+    io::Write,
+    net::TcpListener,
+    process::{Command, Stdio},
+    sync::Arc,
+    thread,
+};
 
 #[test]
 fn pair_through_a_tls_terminating_websocket_proxy() {
     // Read both PEM blocks from the pipe to keep the temporary key off disk.
-    // The LibreSSL of macOS knows neither -noenc nor "-" as a file name.
-    let pem = Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-newkey",
-            "ec",
-            "-pkeyopt",
-            "ec_paramgen_curve:prime256v1",
-            "-nodes",
-            "-subj",
-            "/CN=localhost",
-            "-addext",
-            "subjectAltName=DNS:localhost",
-            "-addext",
-            "basicConstraints=critical,CA:FALSE",
-            "-days",
-            "1",
-            "-keyout",
-            "/dev/stdout",
-        ])
-        .output()
+    // The LibreSSL of macOS knows neither -noenc nor "-" as a file name. Its
+    // default configuration would add a second basicConstraints extension.
+    let mut openssl = Command::new("openssl")
+        .args(["req", "-x509", "-nodes", "-days", "1"])
+        .args(["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"])
+        .args(["-subj", "/CN=localhost", "-keyout", "/dev/stdout"])
+        .args(["-config", "/dev/stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let config = b"[req]\ndistinguished_name = name\nx509_extensions = host\n[name]\n[host]\n\
+        subjectAltName = DNS:localhost\nbasicConstraints = critical, CA:FALSE\n";
+    openssl.stdin.take().unwrap().write_all(config).unwrap();
+    let pem = openssl.wait_with_output().unwrap();
     assert!(
         pem.status.success(),
         "Cannot generate a test certificate. {}",

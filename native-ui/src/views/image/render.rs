@@ -484,23 +484,22 @@ mod tests {
             "a[b[0]]>1\u{1}\u{7f}\u{fffe}\u{1fffe}",
         ] {
             for turns in 0..4 {
-                let text = text(content, turns);
+                // Every direction has room here, because a cut letter can differ slightly.
+                let text = text(content, turns).map(|p| p + point(90., 100.), 1., 0);
                 let mut tiles = Tiles::default();
                 tiles.show(std::iter::once(&text), &TYPEFACES);
                 let ink = tiles.draw(&text, PICTURE, 1.).expect(content);
-                let mut image = RgbaImage::new(200, 200);
+                let mut image = RgbaImage::new(300, 300);
                 draw(&mut image, std::slice::from_ref(&text), &TYPEFACES).unwrap();
                 let tile = pixels(&ink.image, &[]);
                 let mut inked = 0;
                 for (x, y, pixel) in tile.enumerate_pixels() {
                     let at = ink.whole.origin + point(x as f32, y as f32);
-                    if at.x < 0. || at.y < 0. || at.x >= 200. || at.y >= 200. {
-                        continue;
-                    }
                     let saved = image.get_pixel(at.x as u32, at.y as u32);
-                    // Rounding can move an edge across one sample of a pixel.
-                    let difference = saved[3].abs_diff(pixel[3]);
-                    assert!(difference <= 32, "{content} {turns}: {difference}");
+                    assert!(
+                        saved[3].abs_diff(pixel[3]) <= 2,
+                        "{content} {turns}: {at:?}"
+                    );
                     inked += u32::from(saved[3] > 200);
                 }
                 assert!(inked > 20, "{content} {turns}: {inked}");
@@ -530,7 +529,8 @@ mod tests {
                 } else {
                     0
                 };
-                assert!(saved[3].abs_diff(pixel) <= 32, "{turns}: {x} {y}");
+                // A cut letter can differ by one of the four samples of a pixel.
+                assert!(saved[3].abs_diff(pixel) <= 64, "{turns}: {x} {y}");
                 inked += u32::from(saved[3] > 200);
             }
             assert!(inked > 100, "{turns}: {inked}");

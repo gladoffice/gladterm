@@ -6,7 +6,7 @@ use super::{
     browser::{Action, Menu},
     data, display_path,
     dropdown::Place,
-    filename, files_views, git_views, msg, tip, tr,
+    filename, files_views, git_views, msg, strip, tip, tr,
 };
 use crate::{
     context_menu::{Actions, matches_shortcut},
@@ -48,7 +48,9 @@ pub(crate) struct Link {
 #[derive(Default)]
 pub(super) struct Line {
     pub link: Link,
-    bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The button that opens the list.
+    button: Rc<Cell<Bounds<Pixels>>>,
+    width: Rc<Cell<Pixels>>,
     /// The branch that Git last reported to this pane, and its repository.
     head: Option<(PathBuf, String)>,
     _task: Option<Task<()>>,
@@ -168,6 +170,87 @@ impl Views {
         }
     }
 
+    /// What the line stands for, in words.
+    fn project_text(&self, cx: &Context<Self>) -> (String, &'static str) {
+        let mut names = vec![self.place().to_owned(), filename(self.project())];
+        names.extend(self.branch(cx));
+        let hint = self
+            .own_hint()
+            .unwrap_or(tr("Choose the project for Files and Git"));
+        (names.join(" / "), hint)
+    }
+
+    fn project_tip(&self, cx: &Context<Self>) -> String {
+        let (names, hint) = self.project_text(cx);
+        let path = display_path(&self.root);
+        format!("{names}\n{path}\n{hint}    {}", shortcut(SHORTCUT))
+    }
+
+    /// The name of a remote host stays whole. A narrow Files pane gives it a
+    /// row of its own.
+    pub(super) fn host_row(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        self.host_apart()
+            .then(|| strip(ui, cx).pt_1().child(self.project_button(ui, cx)))
+    }
+
+    fn host_apart(&self) -> bool {
+        self.kind == Kind::Files && self.remote() && self.bar_width() < px(420.)
+    }
+
+    /// The computer. It opens the list of projects.
+    fn project_button(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let bounds = self.line.button.clone();
+        let width = self.line.width.get();
+        let remote = self.remote();
+        let (names, hint) = self.project_text(cx);
+        let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
+        let icon = if remote {
+            crate::icon!("server", 15.)
+        } else {
+            crate::icon!("monitor", 15.)
+        };
+        let button = crate::button::button("project-line", format!("{names}. {hint}"))
+            .aria_expanded(open)
+            .aria_keyshortcuts(SHORTCUT)
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_1()
+            .h(px(24.))
+            .min_w(px(24.))
+            .px_1()
+            .rounded_md()
+            .text_color(rgb(ui.link))
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .when(open, |s| s.bg(rgb(ui.hover)))
+            .when(self.menu.is_none(), |s| {
+                s.tooltip(tip(self.project_tip(cx)))
+            })
+            .child(icon)
+            // The icon stands for this computer where space is short.
+            .when(remote || width >= px(560.), |s| {
+                s.child(self.place().to_owned())
+            })
+            .when(remote || width >= px(200.), |s| {
+                s.child(super::chevron(true, ui.muted))
+            })
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::click_projects));
+        div()
+            .flex_none()
+            .child(button)
+            .on_children_prepainted(move |children, _, _| {
+                if let Some(button) = children.first() {
+                    bounds.set(*button);
+                }
+            })
+    }
+
+    fn click_projects(&mut self, _: &gpui::MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        w.prevent_default();
+        cx.stop_propagation();
+        self.open_projects(w, cx);
+    }
+
     /// The computer, the address and the branch in the row of the address.
     /// The end of the address, which stays visible, names the project.
     pub(super) fn project_line(
@@ -176,71 +259,16 @@ impl Views {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Div {
-        let bounds = self.line.bounds.clone();
-        let width = bounds.get().size.width;
+        let width = self.line.width.clone();
         let remote = self.remote();
-        let computer = self.place().to_owned();
-        let branch = self.branch(cx);
-        let mut names = vec![computer.clone(), filename(self.project())];
-        names.extend(branch.clone());
-        let names = names.join(" / ");
-        let hint = self
-            .own_hint()
-            .unwrap_or(tr("Choose the project for Files and Git"));
-        let text = format!(
-            "{names}\n{}\n{hint}    {}",
-            display_path(&self.root),
-            shortcut(SHORTCUT)
-        );
-        let quiet = self.menu.is_none();
-        let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
-        let list = cx.listener(|v: &mut Self, _: &gpui::MouseDownEvent, w, cx| {
-            w.prevent_default();
-            cx.stop_propagation();
-            v.open_projects(w, cx);
-        });
-        let list = Rc::new(list);
-        let icon = if remote {
-            crate::icon!("server", 15.)
-        } else {
-            crate::icon!("monitor", 15.)
-        };
-        div()
+        let row = div()
             .flex()
-            // The name of a host stays whole and takes a line of its own if it must.
+            // Git gives a long name of a host a line of its own.
             .when(remote, |s| s.flex_wrap())
-            .flex_1()
-            .min_w_0()
+            .w_full()
             .items_center()
             .gap_1()
-            .child(
-                crate::button::button("project-line", format!("{names}. {hint}"))
-                    .aria_expanded(open)
-                    .aria_keyshortcuts(SHORTCUT)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap_1()
-                    .h(px(24.))
-                    .min_w(px(24.))
-                    .px_1()
-                    .rounded_md()
-                    .text_color(rgb(ui.link))
-                    .hover(move |s| s.bg(rgb(ui.hover)))
-                    .when(open, |s| s.bg(rgb(ui.hover)))
-                    .when(quiet, |s| s.tooltip(tip(text.clone())))
-                    .child(icon)
-                    // The icon stands for this computer where space is short.
-                    .when(remote || width >= px(560.), |s| s.child(computer))
-                    .when(width >= px(200.), |s| {
-                        s.child(super::chevron(true, ui.muted))
-                    })
-                    .on_mouse_down(MouseButton::Left, {
-                        let list = list.clone();
-                        move |e, w, cx| list(e, w, cx)
-                    }),
-            )
+            .when(!self.host_apart(), |s| s.child(self.project_button(ui, cx)))
             .child(
                 div()
                     .flex()
@@ -248,7 +276,7 @@ impl Views {
                     .min_w(px(if remote { 96. } else { 0. }))
                     .child(address),
             )
-            .children(branch.map(|branch| {
+            .children(self.branch(cx).map(|branch| {
                 div()
                     .id("project-branch")
                     .flex_none()
@@ -256,18 +284,21 @@ impl Views {
                     .truncate()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))
-                    .when(quiet, |s| s.tooltip(tip(text)))
+                    .when(self.menu.is_none(), |s| {
+                        s.tooltip(tip(self.project_tip(cx)))
+                    })
                     .child(branch)
-                    .on_mouse_down(MouseButton::Left, move |e, w, cx| list(e, w, cx))
-            }))
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::click_projects))
+            }));
+        div()
+            .flex_1()
+            .min_w_0()
+            .child(row)
             .on_children_prepainted(move |children, w, _| {
-                if let Some(first) = children.first() {
-                    let right = children.iter().map(Bounds::right).max();
-                    let mut line = *first;
-                    line.size.width = right.unwrap_or(first.right()) - first.left();
-                    if bounds.replace(line).size.width != line.size.width {
-                        w.request_animation_frame();
-                    }
+                if let Some(row) = children.first()
+                    && width.replace(row.size.width) != row.size.width
+                {
+                    w.request_animation_frame();
                 }
             })
     }
@@ -282,7 +313,7 @@ impl Views {
 
     /// There is room to say more than an icon can.
     pub(super) fn line_is_wide(&self) -> bool {
-        self.line.bounds.get().size.width >= px(300.)
+        self.line.width.get() >= px(300.)
     }
 
     /// Whether the key opened the list.
@@ -308,7 +339,7 @@ impl Views {
         if let Some(focus) = &self.pane_focus {
             w.focus(focus, cx);
         }
-        let line = self.line.bounds.get();
+        let line = self.line.button.get();
         let mut actions = Actions::wide(point(line.left(), line.bottom()));
         let git = self.kind == Kind::Git;
         let own = git && self.line.link.own;

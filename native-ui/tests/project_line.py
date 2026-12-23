@@ -2,6 +2,7 @@
 
 import subprocess as sp
 
+from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
 from flow import capture, click, wait, x
@@ -9,7 +10,7 @@ from navigation_scope import repository, staged
 from workspace import send
 
 WORK = HOME.resolve() / "work"
-FILES, GIT = (116, 143), (400, 658)
+FILES, GIT, STACKED = (104, 143), (366, 658), (19, 158)
 
 
 def exercise(cli):
@@ -57,6 +58,7 @@ def exercise(cli):
 
     # An unfinished message holds its repository, and so does the stage button.
     cli.text("git", "status")
+    wait("message field", lambda: text_at((20, 690, 110, 708)))
     click(200, 698)
     x("type", "Not done")
     choose(FILES, "Home", "Down", "Down", "Down", "Return")
@@ -87,7 +89,7 @@ def exercise(cli):
 
     # Files leads from behind another tab of the same dock.
     cli.text("dock", "move", "git", "left")
-    choose(FILES, "Home", "Return")
+    choose(STACKED, "Home", "Return")
     shows("file", HOME.resolve(), "active")
     click(600, 400)
     send(f"cd {shop}")
@@ -100,7 +102,7 @@ def exercise(cli):
     cli.text("dock", "hide", "files")
     shows("git", shop, "auto")
     lib.rename(WORK / "gone")
-    choose(FILES, "Home", "Down", "Down", "Down", "Return")
+    choose(STACKED, "Home", "Down", "Down", "Down", "Return")
     wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))
     assert view("git")["folder"] == str(shop)
 

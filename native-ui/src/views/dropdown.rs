@@ -31,6 +31,11 @@ pub(super) struct Dropdown {
 }
 
 impl Views {
+    /// The bar ends at the edge of the pane.
+    pub(super) fn bar_width(&self) -> Pixels {
+        self.dropdown.bar.get().size.width
+    }
+
     /// Add the button as the last control of `bar`.
     pub(super) fn menu_button(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let bounds = self.dropdown.bar.clone();
@@ -50,9 +55,12 @@ impl Views {
                 }))
                 .on_click(cx.listener(|v, _, w, cx| v.toggle_dropdown(w, cx))),
         )
-        .on_children_prepainted(move |children, _, _| {
+        .on_children_prepainted(move |children, w, _| {
             if let (Some(first), Some(last)) = (children.first(), children.last()) {
-                bounds.set(first.union(last));
+                let bar = first.union(last);
+                if bounds.replace(bar).size.width != bar.size.width {
+                    w.request_animation_frame();
+                }
             }
         })
     }

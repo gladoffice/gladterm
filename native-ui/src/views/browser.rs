@@ -719,7 +719,7 @@ impl Views {
                     .child(icon)
                     .children(number)
                     .when(own.is_some() && self.line_is_wide(), |s| {
-                        s.child(tr("Own folder"))
+                        s.gap_1().child(tr("Own folder"))
                     })
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
@@ -841,6 +841,7 @@ impl Views {
             .flex()
             .flex_col()
             .child(self.menu_button(bar, ui, cx))
+            .children(self.host_row(ui, cx))
             .child(self.navigation_bar(ui, cx))
     }
 }

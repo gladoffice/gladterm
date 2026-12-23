@@ -1508,7 +1508,7 @@ mod tests {
     #[test]
     fn a_change_that_never_ends_is_an_error() {
         async_io::block_on(async {
-            let (client, mut host) = local::Stream::pair().unwrap();
+            let (client, mut host) = local::pair().unwrap();
             let mut changes = Changes(Connection(BufReader::new(client)));
             host.write_all(b"{\"session\":1}\n").await.unwrap();
             assert_eq!(changes.next().await.unwrap()["session"], 1);

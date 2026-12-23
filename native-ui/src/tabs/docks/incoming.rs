@@ -207,15 +207,20 @@ mod tests {
     fn links_open_what_they_lead_to_and_missing_paths_are_files() {
         let home = tempfile::tempdir().unwrap();
         let home = files::canonicalize(home.path()).unwrap();
-        let (folder, file) = (home.join("folder"), home.join("host:notes.txt"));
+        // Windows reserves the colon.
+        let name = if cfg!(windows) {
+            "notes.txt"
+        } else {
+            "host:notes.txt"
+        };
+        let (folder, file) = (home.join("folder"), home.join(name));
         std::fs::create_dir(&folder).unwrap();
         std::fs::write(&file, "").unwrap();
         let missing = home.join("missing");
         let mut paths = vec![folder.clone(), file.clone(), missing.clone()];
         let mut expected = (vec![folder.clone()], vec![file.clone(), missing]);
-        #[cfg(unix)]
         for (name, target) in [("a", &folder), ("b", &file)] {
-            std::os::unix::fs::symlink(target, home.join(name)).unwrap();
+            files::symlink(target, home.join(name)).unwrap();
             paths.push(home.join(name));
             let side = if name == "a" {
                 &mut expected.0

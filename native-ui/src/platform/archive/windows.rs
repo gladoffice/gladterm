@@ -7,7 +7,9 @@ use std::{
     io::{self, BufRead as _, BufReader, ErrorKind},
 };
 use windows::Win32::Globalization::{
-    CP_ACP, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar,
+    GetLocaleInfoEx, LOCALE_IDEFAULTANSICODEPAGE, LOCALE_IDEFAULTCODEPAGE,
+    LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_RETURN_NUMBER, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
+    MultiByteToWideChar,
 };
 use zip::ZipArchive;
 
@@ -20,7 +22,9 @@ pub fn list(file: &File, program: &str, max_bytes: usize) -> io::Result<Vec<u8>>
     let options = "hdrcharset=UTF-8";
     let args = ["--numeric-owner", "--options", options, "-tvf", "-"];
     let rows = preview::run(file, program, &args, max_bytes)?;
-    Ok(decode(CP_ACP, &rows).replace("\r\n", "\n").into_bytes())
+    Ok(decode(LOCALE_IDEFAULTANSICODEPAGE, &rows)
+        .replace("\r\n", "\n")
+        .into_bytes())
 }
 
 /// Rows like those of tar.
@@ -31,7 +35,7 @@ fn zip(mut archive: ZipArchive<BufReader<File>>, max_bytes: usize) -> io::Result
         // Old programs wrote names in the code page of their system.
         let name = match std::str::from_utf8(entry.name_raw()) {
             Ok(name) => name.to_owned(),
-            Err(_) => decode(CP_OEMCP, entry.name_raw()),
+            Err(_) => decode(LOCALE_IDEFAULTCODEPAGE, entry.name_raw()),
         };
         let name = name.replace(['\r', '\n'], "\u{fffd}");
         _ = writeln!(rows, "- 0 0 0 {} 0 0 0 {name}", entry.size());
@@ -42,12 +46,24 @@ fn zip(mut archive: ZipArchive<BufReader<File>>, max_bytes: usize) -> io::Result
     Ok(rows.into_bytes())
 }
 
+/// Text in a code page of the system. The manifest of GladTerm selects UTF-8
+/// for this process alone, so CP_ACP does not name the one of other programs.
 fn decode(page: u32, text: &[u8]) -> String {
     // A character takes at least one byte.
     let mut wide = vec![0; text.len()];
     if text.is_empty() {
         return String::new();
     }
+    let mut number = [0; 2];
+    // SAFETY: with this flag the call writes a number of 32 bits.
+    unsafe {
+        GetLocaleInfoEx(
+            LOCALE_NAME_SYSTEM_DEFAULT,
+            page | LOCALE_RETURN_NUMBER,
+            Some(&mut number),
+        )
+    };
+    let page = u32::from(number[0]) | u32::from(number[1]) << 16;
     // SAFETY: the call writes at most the length of the buffer.
     let length = unsafe {
         MultiByteToWideChar(

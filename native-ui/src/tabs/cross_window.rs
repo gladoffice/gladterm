@@ -162,6 +162,9 @@ impl Tabs {
         // Show every highlight while the pointer is anywhere in this window.
         Some(
             area.element()
+                // GPUI applies the group style only to elements with a hitbox,
+                // and a group style alone does not create one.
+                .drag_over::<ExternalPaths>(|s, _, _, _| s)
                 .group_drag_over::<ExternalPaths>(GROUP, move |s| {
                     s.bg(rgba((accent << 8) | 0x48))
                         .border_2()

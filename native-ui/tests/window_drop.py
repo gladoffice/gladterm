@@ -17,6 +17,11 @@ from toolbar import mapped_window, pixels
 from tests.test_daemon import visible
 
 
+def outlined():
+    """Pixels in the color that marks where a view lands and which pane is active."""
+    return int((pixels() == (0x66, 0xCC, 0xFF)).all(axis=-1).sum())
+
+
 def exercise(app, api):
     left, top, _ = mapped_window(app)
     drag(left + 440, top + 25, 450, 105)
@@ -43,6 +48,7 @@ def exercise(app, api):
     left, top = wait("second logo", second)
     drag(left + 409, top + 25, 1400, 175)
     sleep(0.4)
+    before = outlined()
     x(
         "mousemove",
         1096,
@@ -72,6 +78,7 @@ def exercise(app, api):
         "sleep",
         0.2,
     )
+    wait("mark where the pane lands", lambda: outlined() > before + 500)
     x("mouseup", 1)
     wait(
         "same two PTYs side by side",

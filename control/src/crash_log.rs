@@ -100,7 +100,7 @@ mod tests {
             &|| panic!("a fixed text"),
             &|| panic!("read {secret}"),
             &|| drop(secret[..2].to_owned()),
-            &|| Err::<(), _>(secret.clone()).unwrap(),
+            &|| std::hint::black_box(Err::<(), _>(secret.clone())).unwrap(),
             &|| {
                 let list = secret.as_bytes();
                 std::hint::black_box(list[list.len() + 1]);

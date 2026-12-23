@@ -76,6 +76,8 @@ gladterm stop
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
 | The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
 
+Errors and warnings of the desktop go to `desktop.log` in the directory of the control sockets. The file stays on your computer. Paths of your files can appear in it, so read it before you send it to anyone.
+
 The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
 
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.

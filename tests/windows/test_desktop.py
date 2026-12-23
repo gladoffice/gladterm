@@ -236,6 +236,8 @@ class Desktop(unittest.TestCase):
 
     @classmethod
     def stop(cls):
+        for log in cls.home.rglob("desktop.log"):
+            shutil.copy(log, PICTURES)
         for session in cls.cli("terminal", "list")["terminals"]:
             cls.cli("terminal", "close", "--force", "--session", session["session"])
         cls.run_cli("window", "close", "--end")

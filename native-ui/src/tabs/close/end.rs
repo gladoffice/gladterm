@@ -3,8 +3,50 @@ use super::{HashSet, Panel, Tabs, background::Background, session_label, tr, wir
 use crate::{Mode, theme::Theme};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
 
+/// The panes whose session ended, and why the others did not.
+type Ended = (HashSet<u64>, Vec<String>);
+
 impl Tabs {
-    fn end_tab_allowed(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
+    /// Ask the sessions in these panes to end. The requests are already sent.
+    pub(in crate::tabs) fn end_panes(
+        &self,
+        keys: &HashSet<u64>,
+        mode: wire::End,
+        cx: &Context<Self>,
+    ) -> impl Future<Output = Ended> + use<> {
+        // Keep the original channels. Never reacquire a session by its numeric ID.
+        let requests: Vec<_> = self
+            .closing_sessions(keys)
+            .map(|(key, page)| {
+                let page = page.read(cx);
+                (*key, session_label(page), page.view.end(mode))
+            })
+            .collect();
+        async move {
+            let mut ended = HashSet::new();
+            let mut failed = Vec::new();
+            for (key, label, request) in requests {
+                match request.await {
+                    Ok(()) => {
+                        ended.insert(key);
+                    }
+                    Err(reason) => failed.push(format!("{label} · {}", tr(&reason))),
+                }
+            }
+            (ended, failed)
+        }
+    }
+
+    pub(in crate::tabs) fn forget_ended(&mut self, ended: &HashSet<u64>, cx: &mut Context<Self>) {
+        let pages: Vec<_> = self.closing_sessions(ended).map(|p| p.1.clone()).collect();
+        for client in pages {
+            client.update(cx, |page, _| page.agent.forget());
+            let page = client.read(cx);
+            self.forget_draft(&page.view.instance, page.view.id);
+        }
+    }
+
+    pub(in crate::tabs) fn end_tab_allowed(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
         self.closing_sessions(keys).all(|(_, page)| {
             let page = page.read(cx);
             !page.view.watching() && !matches!(page.mode, Mode::Disconnected)
@@ -30,18 +72,11 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Keep the original channels. Never reacquire a session by its numeric ID.
         let (targets, mode) = match targets {
             Some(live) => (live, wire::End::Running),
             None => (&keys, wire::End::Explicit),
         };
-        let requests: Vec<_> = self
-            .closing_sessions(targets)
-            .map(|(key, page)| {
-                let page = page.read(cx);
-                (*key, session_label(page), page.view.end(mode))
-            })
-            .collect();
+        let requests = self.end_panes(targets, mode, cx);
         let detached = background.map(|group| {
             let path = self.primary.path().to_owned();
             cx.background_spawn(async move {
@@ -57,16 +92,7 @@ impl Tabs {
         });
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
-            let mut ended = HashSet::new();
-            let mut failed = Vec::new();
-            for (key, label, request) in requests {
-                match request.await {
-                    Ok(()) => {
-                        ended.insert(key);
-                    }
-                    Err(reason) => failed.push(format!("{label} · {}", tr(&reason))),
-                }
-            }
+            let (ended, mut failed) = requests.await;
             let detached = match detached {
                 Some(job) => Some(job.await),
                 None => None,
@@ -80,12 +106,7 @@ impl Tabs {
                         }
                     }
                 }
-                for &key in &ended {
-                    let client = tabs.pages[tabs.index(key)].1.clone();
-                    client.update(cx, |page, _| page.agent.forget());
-                    let page = client.read(cx);
-                    tabs.forget_draft(&page.view.instance, page.view.id);
-                }
+                tabs.forget_ended(&ended, cx);
                 if !failed.is_empty() {
                     if !ended.is_empty() {
                         tabs.remove_pages(&ended, w, cx);

@@ -29,6 +29,44 @@ impl Tabs {
         self.place_view(source, dest, target, w, cx);
     }
 
+    /// Add a tab for a command. Only `focus` selects it and raises the window,
+    /// unless a person has a dialog open there by now. The first tab of a window
+    /// is always selected, but does not take the keyboard from another view.
+    #[allow(dead_code)]
+    pub(super) fn add_tab_quietly(
+        &mut self,
+        group: Group,
+        position: Option<usize>,
+        focus: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = group.selected;
+        let first = self.groups.is_empty();
+        let end = self.groups.len();
+        let at = position.map_or(end, |n| n.saturating_sub(1).min(end));
+        self.groups.insert(at, group);
+        if !first && at <= self.group {
+            self.group += 1;
+        }
+        let focus = focus && self.panel.is_none() && self.dialog.is_none();
+        if focus || first {
+            let before = w
+                .focused(cx)
+                .filter(|before| !focus && (self.panel.is_some() || *before != self.panel_focus));
+            self.select_view(key, w, cx);
+            if let Some(before) = before {
+                w.focus(&before, cx);
+            }
+            if focus {
+                w.activate_window();
+            }
+        } else {
+            self.refresh_layout(w, cx);
+            self.update_window_events(w, cx);
+        }
+    }
+
     pub(super) fn can_move_view(&self, cx: &gpui::App) -> bool {
         self.panel.is_none()
             && !self.tool_composing(cx)

@@ -85,6 +85,40 @@ pub enum Close {
 
 impl EventEmitter<Action> for Client {}
 
+/// A terminal that a command opens. The default is the user's shell.
+#[derive(Default)]
+struct Quiet {
+    /// The host, folder and service to use. Without it, those of a new tab.
+    origin: Option<LaunchOrigin>,
+    /// The name of a launcher entry, such as `claude` or `opencode`.
+    agent: Option<String>,
+    /// The path of a Chat adapter instead of a launcher entry.
+    adapter: Option<String>,
+    argv: Vec<String>,
+    /// Without it, the folder of the origin.
+    cwd: Option<String>,
+    /// Attach this session instead of starting a program.
+    attach: Option<(u64, Access)>,
+    /// Columns and rows. Without it, those of the whole window.
+    dims: Option<(usize, usize)>,
+}
+
+/// What to start or attach, independent of where its pane goes.
+struct Start {
+    route: Route,
+    instance: Option<String>,
+    parent: Option<u64>,
+    /// Attach this session instead of starting a program.
+    resume: Option<(u64, Access)>,
+    /// A launcher entry such as `claude` or `acp:opencode`.
+    reader: Option<String>,
+    /// Without it and without a reader, the user's shell.
+    argv: Vec<String>,
+    cwd: Option<String>,
+    dims: Option<(usize, usize)>,
+}
+
+#[derive(Clone)]
 struct LaunchOrigin {
     route: Route,
     instance: Option<String>,
@@ -104,6 +138,13 @@ enum Placement {
 impl Placement {
     fn chat(action: gladterm_control::Action) -> Option<Self> {
         Self::reader(action).map(|id| Self::Chat(id.into()))
+    }
+
+    fn agent(&self) -> Option<&str> {
+        match self {
+            Self::Chat(reader) | Self::ChatSplit(reader, ..) => Some(reader),
+            _ => None,
+        }
     }
 
     fn reader(action: gladterm_control::Action) -> Option<&'static str> {
@@ -353,6 +394,88 @@ impl Tabs {
         self.attach_client(id, client, window, cx);
     }
 
+    /// Start a terminal for a command. Unlike `connect_with` it shows no panel and
+    /// selects nothing, so several can run at once and beside an open dialog. The
+    /// caller checks the permission first. Then add it with `insert_quietly`. Run
+    /// both in one task and `settle` it, or a caller that leaves loses the session.
+    #[allow(dead_code)]
+    fn start_quietly(
+        &self,
+        quiet: Quiet,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Task<anyhow::Result<(Route, wire::Session)>> {
+        let origin = quiet.origin.unwrap_or_else(|| self.launch_origin(cx));
+        let route = origin.route.clone();
+        let start = Start {
+            route: origin.route,
+            instance: origin.instance,
+            parent: origin.parent,
+            resume: quiet.attach,
+            reader: None,
+            argv: quiet.argv,
+            cwd: quiet.cwd,
+            dims: quiet.dims,
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let reader = match quiet.agent {
+                Some(name) => {
+                    let find = async move { launcher::acp::reader(&name) };
+                    Some(cx.background_spawn(find).await?)
+                }
+                None => quiet.adapter,
+            };
+            let start = Start { reader, ..start };
+            let job = this.update_in(cx, |tabs, w, cx| tabs.start_session(start, w, cx))?;
+            Ok((route, job.await?))
+        })
+    }
+
+    /// Add a started session without selecting it. The caller puts the returned
+    /// key in a tab or split and then calls `refresh_layout`.
+    #[allow(dead_code)]
+    fn insert_quietly(
+        &mut self,
+        route: Route,
+        session: wire::Session,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> u64 {
+        self.next_key += 1;
+        let settings = Settings {
+            metrics: grid::Metrics::configured(cx, None),
+            ..Settings::default()
+        };
+        self.push(self.next_key, route, session, settings, window, cx);
+        self.next_key
+    }
+
+    /// Finish a change even if the caller of the command leaves meanwhile.
+    #[allow(dead_code)]
+    fn settle<T: 'static>(
+        work: gpui::Task<anyhow::Result<T>>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Task<anyhow::Result<T>> {
+        let (tx, rx) = async_channel::bounded(1);
+        cx.spawn(async move |_, _| {
+            let _ = tx.try_send(work.await);
+        })
+        .detach();
+        cx.spawn(async move |_, _| rx.recv().await?)
+    }
+
+    /// The host, folder and service of the terminal in a pane.
+    #[allow(dead_code)]
+    fn origin_of(&self, pane: u64, cx: &App) -> Option<LaunchOrigin> {
+        let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
+        let page = page.read(cx);
+        Some(LaunchOrigin {
+            route: page.route.clone(),
+            instance: Some(page.view.instance.clone()),
+            parent: Some(page.view.id),
+        })
+    }
+
     fn attach_client(
         &mut self,
         id: u64,
@@ -584,7 +707,7 @@ impl Tabs {
     ) {
         let control::Launch {
             cwd,
-            argv: mut args,
+            argv,
             reply,
             origin,
         } = launch.unwrap_or_default();
@@ -610,18 +733,89 @@ impl Tabs {
         } else {
             (origin.route, origin.instance, origin.parent)
         };
-        let launchers = self.launchers.clone().filter(|_| route.host().is_none());
-        let cwd = if matches!(placement, Placement::First(_)) && launchers.is_some() {
+        let local = self.launchers.is_some() && route.host().is_none();
+        let cwd = if matches!(placement, Placement::First(_)) && local {
             Some(self.docks.project.to_string_lossy().into_owned())
         } else {
             cwd
         };
-        let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
         let metrics = grid::Metrics::configured(cx, None);
-        let dims = metrics.dimensions(window.viewport_size(), cx);
-        let launch = placement.clone();
-        let job = cx.background_spawn(async move {
+        let job = self.start_session(
+            Start {
+                route: route.clone(),
+                instance,
+                parent,
+                resume,
+                reader: placement.agent().map(str::to_owned),
+                argv,
+                cwd,
+                dims: Some(metrics.dimensions(window.viewport_size(), cx)),
+            },
+            window,
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(session) => {
+                    this.add(
+                        route,
+                        session,
+                        Settings {
+                            metrics,
+                            ..Settings::default()
+                        },
+                        placement,
+                        window,
+                        cx,
+                    );
+                    if let Some(reply) = reply {
+                        let _ = reply.try_send(Ok(serde_json::json!(
+                            this.pane_info(this.pages.len() - 1, cx)
+                        )));
+                    }
+                }
+                Err(e) => {
+                    if let Some(reply) = reply {
+                        let _ = reply.try_send(Err(e.to_string()));
+                        return this.finish_pending(None, window, cx);
+                    }
+                    let panel = if let Some(host) = route.host() {
+                        return this.host_failed(host, e, window, cx);
+                    } else {
+                        Panel::Error(e.to_string())
+                    };
+                    this.finish_pending(Some(panel), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Start a program or attach a session. It changes nothing in the window.
+    fn start_session(
+        &self,
+        start: Start,
+        window: &Window,
+        cx: &App,
+    ) -> gpui::Task<std::io::Result<wire::Session>> {
+        let Start {
+            route,
+            instance,
+            parent,
+            resume,
+            reader,
+            argv: mut args,
+            cwd,
+            dims,
+        } = start;
+        let launchers = self.launchers.clone().filter(|_| route.host().is_none());
+        let path = route.path().to_owned();
+        let dims = dims.unwrap_or_else(|| {
+            grid::Metrics::configured(cx, None).dimensions(window.viewport_size(), cx)
+        });
+        cx.background_spawn(async move {
             match resume {
                 Some((id, access)) => {
                     wire::Session::connect(&path, id, access, instance.as_deref()).await
@@ -631,8 +825,8 @@ impl Tabs {
                     let program;
                     let mut agent_argv;
                     let acp;
-                    let (argv, events): (&[&str], _) = match &launch {
-                        Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
+                    let (argv, events): (&[&str], _) = match &reader {
+                        Some(plugin) => {
                             let builtin = Harness::lookup(plugin);
                             acp = crate::worker::profile::acp_name(plugin).and_then(launcher::acp::resolve);
                             let name = if acp.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
@@ -676,7 +870,7 @@ impl Tabs {
                                 (&[exe, ".", plugin.as_str()], Some(file))
                             }
                         }
-                        _ => {
+                        None => {
                             if args.is_empty() && let Some(bin) = launchers {
                                 args = crate::desktop_shell::argv(&bin);
                             }
@@ -695,43 +889,7 @@ impl Tabs {
                     .await
                 }
             }
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = job.await;
-            let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(session) => {
-                    this.add(
-                        route,
-                        session,
-                        Settings {
-                            metrics,
-                            ..Settings::default()
-                        },
-                        placement,
-                        window,
-                        cx,
-                    );
-                    if let Some(reply) = reply {
-                        let _ = reply.try_send(Ok(serde_json::json!(
-                            this.pane_info(this.pages.len() - 1, cx)
-                        )));
-                    }
-                }
-                Err(e) => {
-                    if let Some(reply) = reply {
-                        let _ = reply.try_send(Err(e.to_string()));
-                        return this.finish_pending(None, window, cx);
-                    }
-                    let panel = if let Some(host) = route.host() {
-                        return this.host_failed(host, e, window, cx);
-                    } else {
-                        Panel::Error(e.to_string())
-                    };
-                    this.finish_pending(Some(panel), window, cx);
-                }
-            });
         })
-        .detach();
     }
 
     // A disconnected tab retains only its local state. Re-open both sockets

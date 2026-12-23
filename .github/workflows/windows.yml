@@ -94,7 +94,7 @@ jobs:
             .
             native-ui
           cache-on-failure: true
-      - name: Check and test the desktop
+      - name: Check the desktop
         id: check
         run: |
           set +e
@@ -102,16 +102,18 @@ jobs:
           cd native-ui
           cargo clippy --locked --bin gladterm-ui -- -D warnings
           cargo clippy --locked --bin gladterm-ui --profile test -- -D warnings
-          cargo test --locked --bin gladterm-ui --no-fail-fast
           exit "${failed:-0}"
+      - name: Test the desktop
+        run: cargo test --locked --manifest-path native-ui/Cargo.toml --bin gladterm-ui --no-fail-fast
       - name: Build the programs
-        if: always()
+        id: build
+        if: always() && steps.check.outcome == 'success'
         run: |
           cargo build --release --locked
           cargo build --release --locked --manifest-path native-ui/Cargo.toml
       # The runner has no graphics card. Windows draws with the processor.
       - name: Use the window
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         run: |
           python -m pip install --disable-pip-version-check pillow==12.0.0
           python tests/windows/test_desktop.py

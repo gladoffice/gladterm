@@ -59,7 +59,7 @@ pub(super) fn named_path(parent: &Path, name: &str) -> Result<PathBuf, String> {
         return Err(tr("Enter a single name without slashes.").into());
     }
     #[cfg(windows)]
-    if files::special(name) {
+    if files::special(name.as_ref()) {
         return Err(tr("Windows does not allow this name. Choose a different one.").into());
     }
     Ok(parent.join(name))

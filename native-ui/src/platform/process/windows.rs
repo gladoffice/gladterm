@@ -142,7 +142,12 @@ pub fn lower_priority() {
 
 fn open(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> io::Result<Owned<HANDLE>> {
     // SAFETY: the new handle belongs to the result.
-    unsafe { Ok(Owned::new(OpenProcess(rights, false, pid)?)) }
+    unsafe {
+        OpenProcess(rights, false, pid)
+            .map(|process| Owned::new(process))
+            // Keep the plain number of the error, which `exists` compares.
+            .map_err(|e| io::Error::from_raw_os_error(e.code().0 & 0xffff))
+    }
 }
 
 fn inspect(pid: u32) -> io::Result<Owned<HANDLE>> {

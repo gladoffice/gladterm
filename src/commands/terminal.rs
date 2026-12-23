@@ -373,6 +373,7 @@ impl Ended {
                 to,
                 wrapped: false,
                 ansi: false,
+                prompt: false,
             };
             let limit = Limit {
                 lines: lines.unwrap_or(LINES),
@@ -501,10 +502,12 @@ impl Session {
                 to: (place.last + 1, 0),
                 wrapped: false,
                 ansi: false,
+                prompt: true,
             };
             vt.lines(range, |line| {
-                if pattern.is_match(&line.text) {
-                    found = Some((line.first, line.last, line.text));
+                let text = line.text.trim_end_matches(' ');
+                if pattern.is_match(text) || pattern.is_match(&line.text) {
+                    found = Some((line.first, line.last, text.to_owned()));
                     return false;
                 }
                 true
@@ -796,6 +799,7 @@ impl Server {
                         to: (place.last + 1, 0),
                         wrapped,
                         ansi,
+                        prompt: false,
                     };
                     if command {
                         let Some(command) = vt.commands().next_back() else {
@@ -853,6 +857,7 @@ impl Server {
                         to: (place.last + 1, 0),
                         wrapped: false,
                         ansi: false,
+                        prompt: false,
                     };
                     let mut bytes = 0;
                     vt.lines(range, |line| {

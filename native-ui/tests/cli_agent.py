@@ -6,7 +6,7 @@ import shutil
 from contextlib import closing
 from pathlib import Path
 
-from cli import DENIED, HOME, MISSING, TIMEOUT, USAGE, main
+from cli import DENIED, HOME, MISSING, TIMEOUT, UNKNOWN, USAGE, main
 from flow import Connection, wait
 from history_search import transcript
 
@@ -32,8 +32,18 @@ here = os.path.join(os.environ["HOME"], "runs", str(os.getpid()))
 os.makedirs(here)
 with open(os.path.join(here, "start.json"), "w") as file:
     json.dump({"args": args, "cwd": os.getcwd(), "id": sid}, file)
-history = os.path.join(os.environ["HOME"], ".claude/projects/live", sid + ".jsonl")
+claude = os.path.join(os.environ["HOME"], ".claude")
+folder = re.sub("[^A-Za-z0-9]", "-", os.getcwd())
+history = os.path.join(claude, "projects", folder, sid + ".jsonl")
 os.makedirs(os.path.dirname(history), exist_ok=True)
+# Claude Code lists what each of its processes shows.
+with open("/proc/self/stat") as stat:
+    started = stat.read().rsplit(")", 1)[1].split()[19]
+listed = dict(pid=os.getpid(), procStart=started, sessionId=sid)
+listed |= dict(cwd=os.getcwd(), status="idle")
+os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
+with open(os.path.join(claude, "sessions", f"{os.getpid()}.json"), "w") as file:
+    json.dump(listed, file)
 
 
 def hook(event, **fields):
@@ -279,6 +289,13 @@ def refuse(cli):
 def resume(cli, project):
     active = cli.active()
     cli.fails(MISSING, "agent", "resume", OTHER)
+    # An agent in the same folder that is not in the list could show anything.
+    before = len(list(HOME.glob("runs/*")))
+    listed = HOME / f".claude/sessions/{RUNNING[0].dir.name}.json"
+    kept = listed.rename(HOME / "kept.json")
+    assert "--closed-elsewhere" in cli.fails(UNKNOWN, "agent", "resume", OLD)
+    kept.rename(listed)
+    assert len(list(HOME.glob("runs/*"))) == before
     agent = start(cli, "resume", OLD)
     assert agent.args["args"][-2:] == ["--resume", OLD]
     assert agent.args["cwd"] == str(project)

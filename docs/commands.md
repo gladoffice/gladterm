@@ -5912,7 +5912,7 @@ Permission: manage
 |---|---|
 | `host` | SSH alias or user@host |
 | `detached` | Terminals that this window detached. Their programs keep running |
-| `remaining` | Terminals of this host that are still open in other windows |
+| `remaining` | Terminals of this host still open in other windows of this GladTerm process |
 
 #### host open
 

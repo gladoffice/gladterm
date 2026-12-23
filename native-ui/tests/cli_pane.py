@@ -246,6 +246,20 @@ def agents(cli, first):
     rules(input="deny", manage="deny")
     agent = Agent(cli.api)
     before = sessions(cli)
+    # No window shows this agent. It uses the only one, but never the active pane
+    # without naming it.
+    old = set(panes(cli))
+    for args in (
+        ("pane", "split", "down"),
+        ("pane", "close", "--keep"),
+        ("pane", "balance"),
+        ("tab", "close", "--keep"),
+    ):
+        code, _, err = agent.run(*args)
+        assert code == USAGE and "--pane" in err, (args, code, err)
+    assert set(panes(cli)) == old and sessions(cli) == before
+    code, out, err = agent.run("pane", "list", "--json")
+    assert code == 0 and json.loads(out)["window"] == cli.window, err
     for args in (
         ("--", "/bin/sleep", "1000"),
         ("--env", "PROMPT_COMMAND=date"),
@@ -271,12 +285,22 @@ def agents(cli, first):
     ]
     cli.json("file", "open", file, "--keep")
     assert cli.json("editor", "replace", "one", "two", "--file", file)["matches"] == 1
+    assert "--save" in cli.fails(FAILED, "pane", "close", "--pane", pane)
     for option in ("--discard", "--save"):
         code, _, _ = agent.run("pane", "close", option, "--pane", pane)
         assert code == DENIED and pane in panes(cli), option
     assert file.read_text() == "one\n"
     cli.text("pane", "close", "--save", "--pane", pane)
     assert file.read_text() == "two\n" and pane not in panes(cli)
+
+    pane = cli.json("pane", "split", "down", "--pane", first, "--tool", "editor")[
+        "pane"
+    ]
+    cli.json("file", "open", file, "--keep")
+    cli.json("editor", "replace", "two", "three", "--file", file)
+    cli.text("pane", "close", "--discard", "--pane", pane)
+    assert file.read_text() == "two\n" and pane not in panes(cli)
+    assert cli.active() == first
 
 
 def dialog(cli, first, second):

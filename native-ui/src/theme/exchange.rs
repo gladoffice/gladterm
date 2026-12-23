@@ -229,6 +229,12 @@ fn halves(path: &Path) -> Result<Vec<Half>> {
             editors::textmate(text, &stem)
         };
     }
+    // The tables of Alacritty and WezTerm start like a JSON list.
+    if text.starts_with('[')
+        && let Ok(halves) = terminals::toml(text, &stem)
+    {
+        return Ok(halves);
+    }
     if text.starts_with(['{', '[', '/']) {
         let value = json(text.as_bytes())?;
         // The settings of Windows Terminal also list themes for its window.
@@ -380,6 +386,24 @@ mod tests {
         let themes = read_colors(&path).unwrap();
         assert_eq!(themes.len(), 1);
         assert_eq!(themes[0].name, "Mine");
+    }
+
+    #[test]
+    fn exported_terminal_files_are_recognized() {
+        let dir = tempfile::tempdir().unwrap();
+        let family = super::super::library::builtin("github").unwrap();
+        for format in Format::TERMINALS {
+            let path = dir.path().join(format!("theme{}", format.suffix(false)));
+            format.write(family, false, &path, true).unwrap();
+            let themes = read_colors(&path).unwrap();
+            assert_eq!(themes.len(), 1, "{format:?}");
+            let terminal = themes[0].modes[0].unwrap().terminal.unwrap();
+            assert_eq!(
+                terminal.ansi,
+                family.dark.terminal.unwrap().ansi,
+                "{format:?}"
+            );
+        }
     }
 
     #[test]

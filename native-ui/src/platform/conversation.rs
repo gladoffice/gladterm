@@ -350,15 +350,23 @@ fn continues(command: &[u8], id: &str) -> bool {
     named(command).any(|named| named == id.as_bytes())
 }
 
-/// What the arguments call a conversation to continue.
+/// What the arguments call a conversation to continue. `gladterm agent resume`
+/// asks us for one, possibly through a program such as `timeout`, and shows none.
 fn named(command: &[u8]) -> impl Iterator<Item = &[u8]> {
-    let mut previous: &[u8] = b"";
+    let mut previous: [&[u8]; 3] = [b""; 3];
     command.split(|&c| c == 0).filter_map(move |argument| {
-        let after = matches!(previous, b"resume" | b"--resume" | b"-r" | b"--session-id");
-        previous = argument;
+        let [program, group, name] = previous;
+        previous = [group, name, argument];
+        let program = file_name(program);
+        let ours = group == b"agent"
+            && name == b"resume"
+            && program
+                .get(..8)
+                .is_some_and(|start| start.eq_ignore_ascii_case(b"gladterm"));
+        let after = matches!(name, b"resume" | b"--resume" | b"-r" | b"--session-id");
         argument
             .strip_prefix(b"--resume=")
-            .or(after.then_some(argument))
+            .or((after && !ours).then_some(argument))
     })
 }
 
@@ -375,6 +383,8 @@ fn only_a_program_that_continues_the_conversation_counts() {
         format!("claude\0--resume\0{id}\0"),
         format!("node\0/opt/claude\0--resume={id}\0"),
         format!("codex\0resume\0{id}\0"),
+        format!("/usr/bin/agent\0resume\0{id}\0"),
+        format!("node\0/opt/agent\0resume\0{id}\0"),
     ] {
         assert!(continues(command.as_bytes(), id), "{command:?}");
     }
@@ -382,6 +392,9 @@ fn only_a_program_that_continues_the_conversation_counts() {
         format!("grep\0{id}\0"),
         format!("claude\0--resume\0{id}0\0"),
         "claude\0--resume\0".to_owned(),
+        // The command that asks to continue it.
+        format!("gladterm\0agent\0resume\0{id}\0--json\0"),
+        format!("timeout\09\0/opt/GladTerm.AppImage\0agent\0resume\0{id}\0"),
     ] {
         assert!(!continues(command.as_bytes(), id), "{command:?}");
     }

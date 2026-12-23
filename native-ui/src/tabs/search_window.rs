@@ -139,7 +139,7 @@ impl Section {
     fn count(&self) -> String {
         match self {
             Self::Find(f) => f.count(),
-            Self::Project(p) => p.count().to_string(),
+            Self::Project(p) => p.count(),
             Self::Commands(_) => String::new(),
         }
     }

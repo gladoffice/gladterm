@@ -10,7 +10,9 @@ def sessions(cli):
 
 
 def panes(cli, window):
-    return cli.json("pane", "list", "--window", window)["panes"]
+    """The terminals of a window. The list also has the views in tabs."""
+    found = cli.json("pane", "list", "--window", window)["panes"]
+    return [pane for pane in found if pane["kind"] == "terminal"]
 
 
 def exercise(cli):

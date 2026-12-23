@@ -1,7 +1,63 @@
 """gladterm notification in a real window."""
 
-from cli import DENIED, FAILED, MISSING, USAGE, Agent, main, rules
-from flow import click, wait, x
+import json
+import os
+import subprocess as sp
+import sys
+from contextlib import contextmanager
+from queue import Empty, Queue
+from threading import Thread
+
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import ROOT, capture, click, wait, x
+from tools import BUS
+
+DESKTOP = HOME / "desktop"
+SHOWN = Queue()
+
+
+@contextmanager
+def desktop():
+    """Notifications of a desktop on a private bus. SHOWN gets each of them."""
+    DESKTOP.mkdir()
+    config = DESKTOP / "bus.conf"
+    config.write_text(BUS.format(DESKTOP))
+    with sp.Popen(
+        ["dbus-daemon", "--nofork", "--print-address", f"--config-file={config}"],
+        stdout=sp.PIPE,
+        text=True,
+    ) as bus:
+        try:
+            os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+            with sp.Popen(
+                [
+                    sys.executable,
+                    ROOT / "native-ui/tests/fake_notifications.py",
+                    DESKTOP,
+                ],
+                stdout=sp.PIPE,
+                text=True,
+            ) as service:
+                try:
+                    assert service.stdout.readline() == "ready\n"
+
+                    def read():
+                        for line in service.stdout:
+                            SHOWN.put(json.loads(line))
+
+                    Thread(target=read, daemon=True).start()
+                    yield
+                finally:
+                    service.terminate()
+        finally:
+            bus.terminate()
+
+
+def nothing_shown():
+    try:
+        raise AssertionError(SHOWN.get(timeout=1))
+    except Empty:
+        pass
 
 
 def exercise(cli):
@@ -15,7 +71,7 @@ def exercise(cli):
 
     # The user sends one for the first pane. It takes neither focus nor tab.
     added = cli.json("notification", "show", "Tests failed", "2 of 40", "--pane", first)
-    assert added["window"]
+    assert added["window"] and not added["system"]
     assert cli.active() == second
     (entry,) = inbox()
     assert entry["id"] == added["id"] and not entry["read"]
@@ -50,22 +106,49 @@ def exercise(cli):
     cli.text("notification", "clear")
     assert inbox() == []
 
-    # A muted session still reaches the Inbox.
-    cli.text("notification", "mute", "--pane", first)
-    session = next(p for p in cli.json("pane", "list")["panes"] if p["pane"] == first)
-    listing = cli.json("notification", "list")
-    assert listing["muted"] == [session["session"]]
-    cli.text("notification", "unmute", "--pane", first)
+    # A muted agent still reaches the Inbox, but nothing pops up.
+    codex = Agent(cli.api, "codex")
+    tab = cli.json("tab", "new", "--attach", codex.session)
+    cli.text("notification", "mute", "--pane", tab["pane"])
+    assert cli.json("notification", "list")["muted"] == [codex.session]
+    send = ("notification", "show", "Quiet", "--urgency", "critical", "--json")
+    code, out, error = codex.run(*send)
+    assert code == 0, error
+    quiet = json.loads(out)
+    assert not quiet["window"] and not quiet["system"]
+    (entry,) = inbox()
+    assert (entry["id"], entry["read"]) == (quiet["id"], True)
+    cli.text("notification", "unmute", "--pane", tab["pane"])
     assert cli.json("notification", "list")["muted"] == []
+    nothing_shown()
+
+    # The desktop names the sender and gets no markup. A click selects the pane.
+    code, out, error = codex.run(
+        *("notification", "show", "Done", "<b>1 & 2</b>", "--pane", first),
+        *("--urgency", "critical", "--json"),
+    )
+    assert code == 0 and json.loads(out)["system"], error
+    capture("notification")
+    shown = SHOWN.get(timeout=10)
+    assert shown["title"].startswith("Codex") and shown["title"].endswith(" · Done")
+    assert shown["body"] == "&lt;b&gt;1 &amp; 2&lt;/b&gt;"
+    assert cli.active() == second
+    (DESKTOP / "click").touch()
+    cli.text("notification", "show", "Go", "--pane", first, "--urgency", "critical")
+    wait("pane of the clicked notification", lambda: cli.active() == first)
+    cli.text("cli", "activate-pane", "--pane-id", second)
+    cli.text("notification", "clear")
 
     # A click in the Inbox selects the pane.
     cli.text("notification", "show", "Look here", "--pane", first, "--urgency", "low")
     x("key", "ctrl+shift+m")
     wait("read in the open Inbox", lambda: inbox("--unread") == [])
     assert cli.active() == second
+    capture("inbox-message")
     click(90, 150)
     wait("pane of the message", lambda: cli.active() == first)
 
 
 if __name__ == "__main__":
-    main(exercise)
+    with desktop():
+        main(exercise)

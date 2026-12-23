@@ -550,8 +550,12 @@ impl Search {
         self.review.as_ref().is_some_and(|r| r.saving.is_some())
     }
 
-    pub(super) fn count(&self) -> usize {
-        self.rows.len()
+    /// The number of results. A conversation can be open without a search.
+    pub(super) fn count(&self) -> String {
+        if self.rows.is_empty() && self.current.is_some() {
+            return String::new();
+        }
+        self.rows.len().to_string()
     }
 
     /// Everything here belongs to one file. There is no query to type.

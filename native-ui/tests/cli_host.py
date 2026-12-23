@@ -1,11 +1,148 @@
-"""gladterm host in a real window."""
+"""gladterm host with a second private service as the host. No SSH server runs."""
 
-from cli import main
+import json
+import os
+from pathlib import Path
+
+from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from crash import serve
+from flow import SOCKET, terminal_active, wait, x
+
+HOSTS = HOME / ".config/gladterm/hosts.json"
+SETTINGS = HOME / ".config/gladterm/settings.json"
+
+# Takes the arguments of the real client and forwards the socket locally.
+SSH = """#!/usr/bin/python3 -I
+import os, socket, sys, threading
+if sys.argv[-1] == "broken":
+    sys.exit(255)
+local, remote = sys.argv[sys.argv.index("-L") + 1].split(":")
+def copy(source, target):
+    while data := source.recv(65536):
+        target.sendall(data)
+    target.shutdown(socket.SHUT_WR)
+listener = socket.socket(socket.AF_UNIX)
+listener.bind(local)
+listener.listen()
+while True:
+    client = listener.accept()[0]
+    server = socket.socket(socket.AF_UNIX)
+    server.connect(remote)
+    for pair in ((client, server), (server, client)):
+        threading.Thread(target=copy, args=pair, daemon=True).start()
+"""
+
+
+def saved():
+    return [entry["target"] for entry in json.loads(HOSTS.read_text())]
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    with serve() as (_, remote):
+        hosts(cli, remote)
+
+
+def hosts(cli, remote):
+    def state(name):
+        entries = cli.json("host", "list")["hosts"]
+        return next((h for h in entries if h["host"] == name), None)
+
+    # The saved list. Nothing dials.
+    assert cli.json("host", "list") == {"hosts": []}
+    cli.text("host", "add", "lab", "--socket", SOCKET)
+    cli.text("host", "add", "broken")
+    assert saved() == ["lab", "broken"]
+    assert HOSTS.stat().st_mode & 0o077 == 0
+    assert "host set" in cli.fails(USAGE, "host", "add", "lab")
+    cli.fails(USAGE, "host", "add", "-oProxyCommand=x")
+    cli.fails(USAGE, "host", "add", "a b")
+    cli.fails(USAGE, "host", "set", "lab", "--socket", "relative")
+    cli.fails(MISSING, "host", "set", "nobody", "--socket", SOCKET)
+    cli.fails(MISSING, "host", "remove", "nobody")
+    cli.fails(MISSING, "host", "connect", "nobody")
+    cli.fails(MISSING, "host", "disconnect", "lab")
+    assert state("lab") == {
+        "host": "lab",
+        "saved": True,
+        "state": "closed",
+        "terminals": 0,
+        "here": 0,
+    }
+    assert SOCKET not in cli.text("host", "list")
+
+    # An agent may look, but change nothing without the user.
+    settings = json.loads(SETTINGS.read_text())
+    SETTINGS.write_text(json.dumps(settings | {"agent_manage": "deny"}))
+    agent = Agent(cli.api)
+    code, out, _ = agent.run("host", "list", "--json", "--window", cli.window)
+    assert code == 0 and len(json.loads(out)["hosts"]) == 2
+    for command in (["remove", "lab"], ["connect", "lab"], ["open", "lab"]):
+        code, _, error = agent.run("host", *command, "--window", cli.window)
+        assert code == DENIED, (command, code, error)
+    assert saved() == ["lab", "broken"]
+    assert remote.call("list")["sessions"] == []
+
+    # A refused login is the answer. No dialog opens and the focus stays.
+    active = cli.active()
+    assert "ssh broken" in cli.fails(FAILED, "host", "connect", "broken")
+    assert cli.active() == active and terminal_active()
+
+    # Connect shows the sessions of the host beside the terminal.
+    shell = remote.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
+    listing = cli.json("host", "connect", "lab")
+    assert [s["session"] for s in listing["sessions"]] == [shell["id"]]
+    assert state("lab")["state"] == "connected"
+    assert cli.active() == active
+    x("type", "echo typed-here > kept")
+    x("key", "Return")
+    wait("keyboard stays in the shell", (HOME / "kept").exists)
+
+    # Terminals on the host, without focus and with it.
+    cli.fails(USAGE, "host", "open", "lab", "--cwd", "relative")
+    cli.fails(USAGE, "host", "open", "lab", "--attach", 1, "--", "true")
+    cli.fails(MISSING, "host", "open", "lab", "--attach", 99)
+    opened = cli.json("host", "open", "lab", "--cwd", "/tmp", "--", *BASH)
+    assert opened["host"] == "lab" and opened["tab"] == 2
+    assert cli.active() == active
+    assert len(remote.call("list")["sessions"]) == 2
+    attached = cli.json("host", "open", "lab", "--attach", shell["id"], "--focus")
+    assert attached["session"] == shell["id"]
+    wait("remote tab selected", lambda: "lab" in x("getwindowname", cli.wid))
+    again = cli.json("host", "open", "lab", "--attach", shell["id"])
+    assert again["pane"] == attached["pane"]
+    assert state("lab")["terminals"] == 2 and state("lab")["here"] == 2
+    cli.fails(FAILED, "host", "set", "lab", "--socket", "/tmp/other")
+
+    # Removing the entry keeps the terminals. Disconnecting keeps the programs.
+    cli.text("host", "remove", "lab")
+    assert saved() == ["broken"]
+    assert state("lab")["saved"] is False
+    closed = cli.json("host", "disconnect", "lab")
+    assert closed == {"host": "lab", "detached": 2, "remaining": 0}
+    assert state("lab") is None
+    sessions = remote.call("list")["sessions"]
+    assert len(sessions) == 2 and all(s["exit"] is None for s in sessions)
+    wait(
+        "released",
+        lambda: not any(s["controlled"] for s in remote.call("list")["sessions"]),
+    )
+    assert cli.active() == active
+
+    assert cli.json("host", "pairing") == {
+        "sharing": "off",
+        "devices": 0,
+        "control": False,
+        "joined": False,
+    }
+    assert isinstance(cli.json("host", "folders")["folders"], list)
 
 
 if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    programs = Path.home() / "bin"
+    programs.mkdir()
+    (programs / "ssh").write_text(SSH)
+    (programs / "ssh").chmod(0o700)
+    os.environ["PATH"] = f"{programs}:{os.environ['PATH']}"
     main(exercise)

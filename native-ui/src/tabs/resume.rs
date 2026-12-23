@@ -452,7 +452,7 @@ impl Tabs {
         !matches!(self.panel, Some(Panel::Busy | Panel::Closing))
     }
 
-    fn other_windows<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Self> {
+    pub(super) fn other_windows<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Self> {
         // A window cannot be read during its own update.
         let own = self.resume.window;
         cx.windows()

@@ -103,7 +103,7 @@ impl SessionState {
         }
     }
 
-    fn release(&mut self) {
+    pub(super) fn release(&mut self) {
         self.view = None;
         self.load = None;
     }
@@ -502,7 +502,7 @@ impl Tabs {
         }
     }
 
-    fn new_sessions(
+    pub(super) fn new_sessions(
         &mut self,
         route: Route,
         mut list: wire::SessionList,
@@ -570,7 +570,7 @@ impl Tabs {
     }
 
     // A replaced service reuses session numbers at the same path.
-    fn session_index(
+    pub(super) fn session_index(
         &self,
         route: &Route,
         instance: &str,

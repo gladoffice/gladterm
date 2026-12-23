@@ -103,7 +103,10 @@ impl<'de> Visitor<'de> for Nested {
 
 /// An extension can offer several icon themes.
 pub fn read_icons(path: &Path) -> Result<Vec<Set>> {
-    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    ensure!(
+        readable(path)?,
+        tr("Choose a .vsix file or an extension folder with package.json.")
+    );
     if path.to_string_lossy().ends_with(SUFFIX) {
         return Ok(vec![Set::read(path)?]);
     }
@@ -152,9 +155,34 @@ pub struct Import {
     pub modes: [Option<Parts>; 2],
 }
 
+impl Import {
+    /// The only mode in the file, if it has just one.
+    pub fn only_light(&self) -> Option<bool> {
+        match self.modes {
+            [Some(_), None] => Some(false),
+            [None, Some(_)] => Some(true),
+            _ => None,
+        }
+    }
+}
+
+/// Whether this is a file or a folder. A device or a pipe can deliver data
+/// without end, or none at all.
+fn readable(path: &Path) -> Result<bool> {
+    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    let data = path
+        .metadata()
+        .with_context(|| path.display().to_string())?;
+    Ok(data.is_dir() || data.is_file())
+}
+
 /// Detect the format from the content. Many apps share a file extension.
 pub fn read_colors(path: &Path) -> Result<Vec<Import>> {
-    ensure!(path.is_absolute(), tr("Enter an absolute file path."));
+    let pack = path.to_string_lossy().ends_with(THEME_SUFFIX);
+    ensure!(
+        readable(path)? && !(pack && path.metadata()?.len() > super::file_icons::LIMIT),
+        tr("GladTerm found no colors it can use in this file.")
+    );
     if path.to_string_lossy().ends_with(THEME_SUFFIX) {
         let family = Family::read(path)?;
         return Ok(vec![Import {

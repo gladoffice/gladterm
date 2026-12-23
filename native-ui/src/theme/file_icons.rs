@@ -295,6 +295,25 @@ impl Library {
         Ok(id)
     }
 
+    /// Add an imported theme. Without a name, choose a free one.
+    pub fn import(&mut self, set: &Set, name: Option<String>) -> Result<String> {
+        let name = name.unwrap_or_else(|| self.unique(&set.name));
+        check_name(&name)?;
+        self.add(set.renamed(&name))
+    }
+
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<String> {
+        check_name(name)?;
+        let new = self.add(self.get(id)?.renamed(name))?;
+        self.remove(id);
+        Ok(new)
+    }
+
+    /// Whether `write` or `retire` has something to do.
+    pub fn changed(&self) -> bool {
+        self.names != self.original || !self.added.is_empty()
+    }
+
     pub fn remove(&mut self, id: &str) {
         self.names.retain(|name| user_id(name) != id);
         self.added.retain(|set| user_id(&set.name) != id);

@@ -69,6 +69,10 @@ pub fn codex_argument(pid: u32) -> Option<String> {
 /// An error means that this process could have the conversation open.
 fn shows(process: &Path, conversation: &Conversation) -> io::Result<bool> {
     let command = fs::read(process.join("cmdline"))?;
+    if command.is_empty() {
+        // It has ended and waits for its parent, or belongs to the kernel.
+        return Ok(false);
+    }
     if !conversation.argv.is_empty() {
         return Ok(repeats(&command, &conversation.argv));
     }
@@ -185,6 +189,9 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     };
     process("10", "bash", "bash\0");
     assert_eq!(scan(proc.path(), &claude), Running::No);
+    assert_eq!(scan(proc.path(), &codex), Running::No);
+
+    process("15", "gladterm-codex", "");
     assert_eq!(scan(proc.path(), &codex), Running::No);
 
     // A launcher without a note can show any conversation.

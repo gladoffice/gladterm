@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import signal
 import subprocess as sp
 import sys
@@ -219,8 +218,9 @@ def restart(project, missing):
 
         # A launcher that keeps no note could have any conversation open.
         silent = HOME / "gladterm-codex"
-        shutil.copy("/usr/bin/sleep", silent)
-        with sp.Popen([silent, "60"]) as other:
+        silent.write_text("#!/usr/bin/python3\nimport time\ntime.sleep(60)\n")
+        silent.chmod(0o755)
+        with sp.Popen([silent]) as other:
             following()
             title(wid, "Resume Codex · project")
             sleep(1.5)

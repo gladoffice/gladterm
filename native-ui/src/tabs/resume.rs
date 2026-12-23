@@ -233,7 +233,7 @@ fn conversation_of(program: &wire::Program) -> Option<Conversation> {
         launcher: false,
     };
     let name = program_name(&conversation);
-    let agent = matches!(name, "claude" | "codex" | "pi") || launcher::acp::known(name);
+    let agent = launcher::terminal::known(name) || launcher::acp::known(name);
     Some(conversation).filter(|c| agent && c.valid())
 }
 

@@ -9,6 +9,7 @@ use crate::{
 use gladterm_control::{file, program_name};
 use std::{
     cell::{Cell, RefCell},
+    ffi::OsStr,
     fs::File,
     io::{self, Write},
     mem::MaybeUninit,
@@ -20,8 +21,49 @@ use tokio::{
     io::Interest,
     sync::Notify,
     task,
-    time::{sleep_until, timeout},
+    time::{sleep_until, timeout, timeout_at},
 };
+
+/// The desktop gives up after four seconds. Answer a whole request before that.
+pub fn soon() -> Instant {
+    Instant::now() + Duration::from_secs(3)
+}
+
+/// Run what can wait for a dead network folder away from the thread that serves
+/// every PTY.
+pub async fn aside<T: Send + 'static>(
+    deadline: Instant,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    match timeout_at(deadline.into(), task::spawn_blocking(work)).await {
+        Ok(result) => Ok(result?),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "The folder or program does not respond. Check its disk or network connection.",
+        )),
+    }
+}
+
+/// Touch what a new process enters and runs, so that starting it cannot wait
+/// for a dead mount. Starting itself reports a missing folder or program.
+pub fn touch(program: &OsStr, cwd: Option<&Path>) {
+    if let Some(dir) = cwd {
+        let _ = dir.metadata();
+    }
+    let open = |path: PathBuf| {
+        let found = path.is_file();
+        if found {
+            let _ = File::open(path);
+        }
+        found
+    };
+    let separator = |byte: &u8| std::path::is_separator(char::from(*byte));
+    if program.as_encoded_bytes().iter().any(separator) {
+        open(cwd.unwrap_or(Path::new("")).join(program));
+    } else if let Some(folders) = std::env::var_os("PATH") {
+        std::env::split_paths(&folders).any(|dir| open(dir.join(program)));
+    }
+}
 
 fn open(
     size: Size,
@@ -191,8 +233,8 @@ impl Session {
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
         let token = match screen.programs() {
-            Some(_) => crate::resume::token()?,
-            None => None,
+            Some(_) if crate::agents::may_report(&argv) => crate::resume::token()?,
+            _ => None,
         };
         let (pty, mut child) = open(
             size,
@@ -489,9 +531,6 @@ impl Session {
                     if ended {
                         break;
                     }
-                    if self.replies.overflow.get() {
-                        return Err(io::Error::other("terminal reply queue full"));
-                    }
                     self.bump();
                 }
             }
@@ -553,17 +592,17 @@ impl Session {
         self.screen.borrow_mut().forget_title();
     }
 
-    pub fn inherited_directory(&self) -> Option<PathBuf> {
+    pub async fn inherited_directory(&self, deadline: Instant) -> io::Result<Option<PathBuf>> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
-        if self.exit.borrow().is_none()
-            && let Some(dir) = crate::process::directory(crate::process::shell(self.pid))
-            && dir.is_absolute()
-            && dir.is_dir()
-        {
-            return Some(dir);
-        }
-        self.cwd.as_ref().filter(|dir| dir.is_dir()).cloned()
+        let live = if self.exit.borrow().is_none() {
+            crate::process::directory(crate::process::shell(self.pid))
+                .filter(|dir| dir.is_absolute())
+        } else {
+            None
+        };
+        let mut folders = [live, self.cwd.clone()].into_iter().flatten();
+        aside(deadline, move || folders.find(|dir| dir.is_dir())).await
     }
     pub fn controlled(&self) -> bool {
         self.controller.borrow().strong_count() != 0

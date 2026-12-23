@@ -189,7 +189,7 @@ impl Set {
         Some(if light { bright } else { dark })
     }
 
-    pub fn svg(&self, icon: &str) -> Option<&str> {
+    pub(super) fn svg(&self, icon: &str) -> Option<&str> {
         find(self.section(4), icon)
     }
 

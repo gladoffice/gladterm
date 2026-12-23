@@ -28,7 +28,7 @@ def exercise(api):
 
         hover_panes()
         click(220, 122)  # Right fixed dock
-        click(220, 73)  # Sessions
+        click(200, 73)  # Sessions
         right_rows = (600, ROWS[1], 910, ROWS[3])
         wait("right Sessions", lambda: count(classic.SELECTED, right_rows) > 2000)
         x("key", "ctrl+f")

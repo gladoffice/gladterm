@@ -18,11 +18,12 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     ptr::{null, null_mut},
+    time::Duration,
 };
 use windows_sys::{
     Win32::{
         Foundation::{
-            ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE_FLAG_INHERIT, LocalFree,
+            ERROR_ALREADY_EXISTS, ERROR_SUCCESS, FILETIME, HANDLE_FLAG_INHERIT, LocalFree,
             SetHandleInformation,
         },
         Networking::WinSock::{SIO_AF_UNIX_GETPEERPID, WSAIoctl},
@@ -60,7 +61,8 @@ use windows_sys::{
                 SYSTEM_MANDATORY_LABEL_ACE_TYPE, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,
             },
             Threading::{
-                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken,
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, GetCurrentThread,
+                GetThreadTimes, OpenProcessToken,
             },
         },
     },
@@ -887,6 +889,18 @@ pub fn hand_over(command: &mut Command) -> io::Error {
     }
 }
 
+/// How long this thread has used a processor.
+pub fn thread_time() -> Duration {
+    let mut times = [FILETIME::default(); 4];
+    let [start, exit, kernel, user] = &mut times;
+    // SAFETY: the system fills in four records. The pseudohandle needs no
+    // closing. The call cannot fail for it, and zero would only allow more.
+    unsafe { GetThreadTimes(GetCurrentThread(), start, exit, kernel, user) };
+    let steps =
+        |time: &FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
+    Duration::from_nanos(100 * (steps(kernel) + steps(user)))
+}
+
 /// Leave Ctrl+C to the program that this process started in the same console.
 pub fn ignore_interrupts() {
     // SAFETY: the handler only looks at its argument.
@@ -1245,7 +1259,7 @@ mod tests {
         (&far).read_to_string(&mut text).unwrap();
         assert_eq!(text, "last words");
         let (near, _far) = UnixStream::pair().unwrap();
-        near.set_read_timeout(Some(std::time::Duration::from_millis(20)))
+        near.set_read_timeout(Some(Duration::from_millis(20)))
             .unwrap();
         let error = (&near).read(&mut [0]).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::TimedOut);

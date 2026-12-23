@@ -119,7 +119,7 @@ impl Icons {
                 large
                     .entry((name.to_owned(), size))
                     .or_insert_with(|| {
-                        let svg = self.set.svg(name)?.as_bytes();
+                        let svg = self.set.drawing(name)?.as_bytes();
                         let renderer = cx.svg_renderer();
                         // The result has two pixels for each unit of the drawing.
                         let first = renderer.render_single_frame(svg, 1.).ok()?;

@@ -35,6 +35,7 @@ impl Server {
     async fn wait_for_agent(&self, id: u64, until: &[Until]) -> Result<AgentState, Failure> {
         let mut known = Instant::now();
         loop {
+            self.recognize(Some(id)).await;
             let (revision, job) = {
                 let session = self.find_session(id)?;
                 (session.revision(), activity::job(id, &session, Some(false)))

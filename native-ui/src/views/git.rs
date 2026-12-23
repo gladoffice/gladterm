@@ -120,6 +120,7 @@ impl Views {
 
         let mut bar = strip(ui, cx)
             .flex_wrap()
+            .py_1()
             .min_h(px(36.))
             .border_b_1()
             .child(modes)

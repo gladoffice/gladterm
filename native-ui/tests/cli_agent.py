@@ -246,6 +246,19 @@ def talk(cli, project):
     assert cli.active() == active, "the focus moved"
 
 
+def copy(cli):
+    """A copied tab starts the same agent with a conversation of its own."""
+    first = RUNNING[0]
+    place = cli.json("tab", "duplicate", "--pane", first.pane)
+    agent = Running(cli, place)
+    RUNNING.append(agent)
+    assert agent.session != first.session and agent.args["id"] != first.args["id"]
+    assert agent.args["cwd"] == first.args["cwd"]
+    assert "--resume" not in agent.args["args"]
+    assert "opus" not in agent.args["args"] and agent.received() == b""
+    cli.text("tab", "close", "--end", "--pane", agent.pane)
+
+
 def refuse(cli):
     """A refused message types nothing."""
     # No window controls this one, so the test can type into it.
@@ -321,6 +334,7 @@ def exercise(cli):
     talk(cli, project)
     refuse(cli)
     resume(cli, project)
+    copy(cli)
 
 
 if __name__ == "__main__":

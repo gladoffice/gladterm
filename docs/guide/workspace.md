@@ -34,7 +34,7 @@ A tab color is a light tint with a line along the bottom of the tab. It suits li
 
 ### Duplicate a tab
 
-**Duplicate tab** opens a tab beside the original with the same splits, name, color and text size. Every terminal in it is a new shell in the current folder of the original. An agent started from GladTerm opens the same launcher with a new conversation. A program or an agent that you started in a shell does not start again, because GladTerm never repeats a command. Files, Editor, Git and Sessions show the same folder or file. Unsaved text stays in the original. Inbox and Lua views are left out. The command line has `gladterm tab duplicate`.
+**Duplicate tab** opens a tab beside the original with the same splits, name, color and text size. Every terminal in it is a new shell in the current folder of the original. An agent started from GladTerm opens the same launcher with a new conversation. A program or an agent that you started in a shell does not start again, because GladTerm never repeats a command. Files, Editor, Git and Sessions show the same folder or files. Unsaved text stays in the original. Inbox and Lua views are left out. The command line has `gladterm tab duplicate`.
 
 ### Launch a tab or split
 
@@ -108,7 +108,7 @@ Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab
 | You kept the session running | The same session. If another window controls it now, you watch it. |
 | You ended the session, or it ended later | A new shell in its last folder. Commands do not run again. |
 | It held an agent with a saved conversation | The conversation, if [**Continue agent conversations**](../agents.md) is on. Otherwise a new shell. |
-| It showed Files, Editor, Git or Sessions | The same folder and file. Text that you discarded is gone. |
+| It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
 
 A single pane that you close inside a tab is not on the list. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`.
 

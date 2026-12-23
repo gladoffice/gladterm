@@ -462,6 +462,42 @@ impl Views {
         }
     }
 
+    /// The files of this Editor from left to right.
+    pub(crate) fn document_files(&self) -> Vec<PathBuf> {
+        let docs = &self.documents;
+        let (left, right) = docs.others.split_at(docs.active.min(docs.others.len()));
+        let path = |p: &Parked| p.path.clone();
+        let left = left.iter().filter_map(path);
+        left.chain(self.file.clone())
+            .chain(right.iter().filter_map(path))
+            .collect()
+    }
+
+    /// Put these files around the current one. They load when somebody selects them.
+    pub(crate) fn restore_documents(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let current = files
+            .iter()
+            .position(|path| Some(path) == self.file.as_ref());
+        let Some(current) = current.filter(|_| files.len() > 1) else {
+            return;
+        };
+        self.keep_document(cx);
+        self.documents.active = current;
+        self.documents.others = files
+            .into_iter()
+            .filter(|path| Some(path) != self.file.as_ref())
+            .map(|path| Parked {
+                root: path.parent().unwrap_or(&path).to_owned(),
+                path: Some(path),
+                page: None,
+                focus: cx.focus_handle(),
+                viewport: Default::default(),
+                show_preview: false,
+                location: None,
+            })
+            .collect();
+    }
+
     /// Open the last closed document again.
     fn reopen_document(&mut self, cx: &mut Context<Self>) -> bool {
         let Some((root, path)) = self.documents.closed.pop() else {

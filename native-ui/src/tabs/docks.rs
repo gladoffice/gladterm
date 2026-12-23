@@ -295,6 +295,9 @@ pub(super) struct SavedPane {
     pub(super) editor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<crate::views::Look>,
+    /// All files of an Editor. Only for a tab that opens again.
+    #[serde(skip)]
+    files: Vec<PathBuf>,
 }
 
 pub(super) struct Pane {
@@ -400,6 +403,7 @@ impl Docks {
                         .contains_key(&Item::Builtin(Kind::Editor, *target))
                 }),
             look: (kind == Kind::Files).then(|| v.look.clone()),
+            files: vec![],
         }
     }
 
@@ -409,7 +413,17 @@ impl Docks {
             return None;
         };
         match self.panes.get(item) {
-            Some(pane) => Some(self.saved_pane(*kind, pane.view.read(cx))),
+            Some(pane) => {
+                let view = pane.view.read(cx);
+                let files = view.document_files();
+                // A new document in front has nothing to show again.
+                let file = view.file().map(PathBuf::from);
+                Some(SavedPane {
+                    file: file.or_else(|| files.last().cloned()),
+                    files,
+                    ..self.saved_pane(*kind, view)
+                })
+            }
             None => self.reopen.get(id).cloned(),
         }
     }
@@ -437,6 +451,7 @@ impl Tabs {
                     file: Some(file),
                     editor: None,
                     look: None,
+                    files: vec![],
                 },
             );
         }

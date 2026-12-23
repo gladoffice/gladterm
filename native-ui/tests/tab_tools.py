@@ -3,7 +3,7 @@
 import os
 
 from cli import HOME, MISSING, USAGE, main
-from flow import screen, wait, x
+from flow import capture, screen, wait, x
 from workspace import palette, send
 
 # The shades for a light and a dark tab.
@@ -52,7 +52,7 @@ def exercise(cli):
     work.mkdir()
     other.mkdir()
     tab = cli.json("tab", "new", "--directory", work, "--title", "Build")
-    right = cli.json("pane", "split", "--pane", tab["pane"], "--directory", other)
+    right = cli.json("pane", "split", "right", "--pane", tab["pane"], "--directory", other)
     at = ("--pane", tab["pane"])
     cli.text("tab", "color", "green", *at)
     cli.text("terminal", "wait", "--text", "$ ", *at, "--timeout", 10)
@@ -84,6 +84,7 @@ def exercise(cli):
     x("key", "ctrl+alt+shift+t")
     wait("tab is back", lambda: len(tabs()) == 3)
     again = tabs()[tab["tab"] - 1]
+    capture("tab-colors")
     assert again["active"] and (again["name"], again["color"]) == ("Build", "green")
     assert [folder(s) for s in again["sessions"]] == [str(work / "deep"), str(other)]
     assert (work / "count").read_text() == "once\n"
@@ -102,11 +103,28 @@ def exercise(cli):
     assert away[moved["tab"] - 1]["color"] == "green"
     cli.fails(MISSING, "tab", "reopen")
 
-    # Files returns to its folder.
-    tool = cli.json("tab", "new", "--tool", "files", "--directory", work)
-    cli.text("tab", "close", "--pane", tool["pane"])
-    tool = cli.json("tab", "reopen")
-    assert tool["session"] is None and tabs()[tool["tab"] - 1]["tool"] == "files"
+    # Editor returns with its files in the same order.
+    files = [str(work / name) for name in ("a.txt", "b.txt", "c.txt")]
+    pane = cli.json("tab", "new", "--tool", "editor", "--focus")["pane"]
+    for file in files:
+        with open(file, "w") as out:
+            out.write("text\n")
+        cli.json("file", "open", file, "--keep", "--focus")
+
+    def documents():
+        found = cli.json("editor", "list")["documents"]
+        return [(d["path"], d["current"]) for d in found if d["path"]]
+
+    cli.json("editor", "show", files[1], "--focus")
+    before = documents()
+    assert sorted(before) == [(f, f == files[1]) for f in files], before
+    cli.text("tab", "close", "--pane", pane)
+    assert documents() == []
+    tool = cli.json("tab", "reopen", "--focus")
+    assert tool["session"] is None and tabs()[tool["tab"] - 1]["tool"] == "editor"
+    wait("files are back", lambda: documents() == before)
+    shown = cli.json("editor", "show", files[2], "--focus")
+    assert shown["path"] == files[2] and shown["lines"] == 1, shown
 
 
 if __name__ == "__main__":

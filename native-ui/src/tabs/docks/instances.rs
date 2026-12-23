@@ -269,6 +269,7 @@ impl Tabs {
                     && let Some(path) = saved.file
                 {
                     view.restore_file(path, cx);
+                    view.restore_documents(saved.files, cx);
                 } else if kind == Kind::Git {
                     view.git_file(saved.file, cx);
                 }

@@ -13,7 +13,9 @@ choices! {
 
 choices! {
     /// The color of a tab. The theme decides about the exact shade.
+    #[derive(Default)]
     pub enum TabColor {
+        #[default]
         None "none",
         Red "red",
         Yellow "yellow",
@@ -35,12 +37,6 @@ impl TabColor {
 
     pub fn is_none(&self) -> bool {
         *self == Self::None
-    }
-}
-
-impl Default for TabColor {
-    fn default() -> Self {
-        Self::None
     }
 }
 

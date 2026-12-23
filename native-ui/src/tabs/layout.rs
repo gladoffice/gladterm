@@ -96,10 +96,20 @@ impl Rect {
 pub struct Group {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "TabColor::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "known_color",
+        skip_serializing_if = "TabColor::is_none"
+    )]
     pub color: TabColor,
     pub selected: u64,
     pub tree: Tile,
+}
+
+/// A color of a later version must not cost the whole layout.
+fn known_color<'de, D: serde::Deserializer<'de>>(input: D) -> Result<TabColor, D::Error> {
+    let name = serde_json::Value::deserialize(input)?;
+    Ok(TabColor::deserialize(name).unwrap_or_default())
 }
 
 impl Group {
@@ -395,6 +405,16 @@ mod tests {
         };
         tree.arrange(area, &mut leaves, &mut Vec::new());
         leaves.into_iter().map(|(id, _)| id).collect()
+    }
+
+    #[test]
+    fn an_unknown_color_keeps_the_tab() {
+        let mut saved = serde_json::to_value(Group::new(3)).unwrap();
+        for (color, known) in [("blue", TabColor::Blue), ("teal", TabColor::None)] {
+            saved["color"] = color.into();
+            let group: Group = serde_json::from_value(saved.clone()).unwrap();
+            assert_eq!((group.selected, group.color), (3, known));
+        }
     }
 
     #[test]

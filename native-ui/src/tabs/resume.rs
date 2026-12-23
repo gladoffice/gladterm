@@ -24,7 +24,7 @@ use gpui::{
     WindowId, div, prelude::*, px, rgb,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -588,12 +588,28 @@ impl Tabs {
         // Another process can have replaced the file in the meantime.
         self.resume.saved = None;
         if self.can_resume(cx) {
-            let checks = self.agent_checks(cx);
-            // The local service answers at once. Give up after a second.
-            let programs = async_io::block_on(reports(self.primary.path(), &checks));
-            let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
-            learn(found.collect(), true, cx);
+            self.learn_now(self.agent_checks(cx), cx);
         }
+    }
+
+    /// The same for panes that close. Call it before their sessions end.
+    pub(super) fn read_closing_agents(&self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        if self.can_resume(cx) {
+            let closing = |page: &Entity<Client>| {
+                let mut pages = self.pages.iter();
+                pages.any(|(key, other)| keys.contains(key) && other == page)
+            };
+            let mut checks = self.agent_checks(cx);
+            checks.retain(|pane| closing(&pane.page));
+            self.learn_now(checks, cx);
+        }
+    }
+
+    fn learn_now(&self, checks: Vec<Pane>, cx: &mut Context<Self>) {
+        // The local service answers at once. Give up after a second.
+        let programs = async_io::block_on(reports(self.primary.path(), &checks));
+        let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
+        learn(found.collect(), true, cx);
     }
 
     /// Look for open conversations now, without blocking the window.

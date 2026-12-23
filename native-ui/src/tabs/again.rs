@@ -6,6 +6,7 @@ use super::{
     docks::{Item, SavedPane},
     grid,
     layout::Group,
+    remote::Host,
     resume::Sleeping,
     wire,
 };
@@ -14,8 +15,9 @@ use anyhow::{Result, anyhow, ensure};
 use gladterm_control::Conversation;
 use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
-    collections::{HashMap, HashSet, hash_map::Entry},
+    collections::{HashMap, HashSet},
     path::Path,
+    time::Duration,
 };
 
 const LIMIT: usize = 10;
@@ -23,7 +25,8 @@ const LIMIT: usize = 10;
 /// A terminal as it was in its tab.
 #[derive(Clone)]
 struct Terminal {
-    route: Route,
+    /// None for the service of this window. A route would keep SSH connected.
+    host: Option<Host>,
     instance: String,
     id: u64,
     access: Access,
@@ -58,7 +61,7 @@ impl Closed {
         for (_, part) in &self.parts {
             match part {
                 Part::Terminal(terminal) => {
-                    local &= terminal.route.host().is_none();
+                    local &= terminal.host.is_none();
                     agent |= if copy {
                         terminal.launcher.is_some()
                     } else {
@@ -72,13 +75,59 @@ impl Closed {
     }
 }
 
+/// The last closed tabs of a window, the newest at the end. Never saved.
+#[derive(Default)]
+pub(super) struct ClosedTabs(Vec<Closed>);
+
+impl ClosedTabs {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn last(&self) -> Option<&Closed> {
+        self.0.last()
+    }
+
+    pub fn take(&mut self) -> Vec<Closed> {
+        std::mem::take(&mut self.0)
+    }
+
+    pub fn add(&mut self, closed: Vec<Closed>) {
+        self.0.extend(closed);
+        let extra = self.0.len().saturating_sub(LIMIT);
+        self.0.drain(..extra);
+    }
+
+    /// A tab that could not open must not stand in front of the others.
+    fn postpone(&mut self, tab: Closed) {
+        if self.0.len() < LIMIT {
+            self.0.insert(0, tab);
+        }
+    }
+
+    /// Somebody attached this session. What was known about it is out of date.
+    fn attached(&mut self, instance: &str, id: u64) {
+        self.0.retain_mut(|tab| {
+            let before = tab.parts.len();
+            tab.parts.retain(|(_, part)| {
+                !matches!(part, Part::Terminal(t) if t.id == id && t.instance == instance)
+            });
+            // Do not bring back only the tools that stood beside it.
+            let runs = |(_, part): &(u64, Part)| {
+                matches!(part, Part::Terminal(_) | Part::View(Item::Agent(..), _))
+            };
+            tab.parts.len() == before || tab.parts.iter().any(runs)
+        });
+    }
+}
+
 /// How a pane opens.
 enum Job {
     View(Item, Option<SavedPane>),
     /// A new process, with the size of the text.
     Start(Box<Start>, u8),
     /// Attach the session or replace it.
-    Return(Terminal),
+    Return(Route, Terminal),
 }
 
 enum Ready {
@@ -100,13 +149,44 @@ enum Fate {
     Shell(Option<String>),
 }
 
+/// The instance of a service and its sessions.
+type Sessions = (String, Vec<wire::Entry>);
+
+async fn sessions(route: Route) -> std::io::Result<Sessions> {
+    route.ensure().await?;
+    let list = wire::SessionList::load(route.path()).await?;
+    Ok((list.instance, list.entries))
+}
+
+/// The folder if it is there, or the home folder. A network drive that does not
+/// answer must not hold up the tab.
+async fn usable(folder: Option<String>, cx: &gpui::AsyncApp) -> Option<String> {
+    let found = cx.background_spawn(async move {
+        let there = folder.filter(|path| Path::new(path).is_dir());
+        there.or_else(home)
+    });
+    futures_lite::future::or(found, async {
+        async_io::Timer::after(Duration::from_secs(2)).await;
+        home()
+    })
+    .await
+}
+
+fn home() -> Option<String> {
+    std::env::home_dir()?.into_os_string().into_string().ok()
+}
+
 impl Terminal {
-    fn fate(&self, instance: &str, entries: &[wire::Entry], resume: bool, local: bool) -> Fate {
+    /// Its session, if that still runs.
+    fn live<'a>(&self, (instance, entries): &'a Sessions) -> Option<&'a wire::Entry> {
         // A replacement service gives the same numbers to other sessions.
-        let entry = entries
+        entries
             .iter()
-            .find(|entry| entry.id == self.id && instance == self.instance);
-        if let Some(entry) = entry.filter(|entry| entry.exit.is_none()) {
+            .find(|entry| entry.id == self.id && *instance == self.instance && entry.exit.is_none())
+    }
+
+    fn fate(&self, sessions: &Sessions, resume: bool) -> Fate {
+        if let Some(entry) = self.live(sessions) {
             // Never take control away from another window.
             return Fate::Attach(if entry.controlled {
                 Access::Watch
@@ -117,8 +197,7 @@ impl Terminal {
         if let Some(conversation) = self.conversation.as_ref().filter(|_| resume) {
             return Fate::Resume(conversation.clone());
         }
-        let folder = self.folder.lock().unwrap().clone();
-        Fate::Shell(folder.or_else(|| entry?.folder(local)))
+        Fate::Shell(self.folder.lock().unwrap().clone())
     }
 }
 
@@ -161,12 +240,12 @@ impl Tabs {
             let conversation = page
                 .agent
                 .last()
-                .filter(|_| page.route == self.primary)
+                .filter(|_| page.route == self.primary && self.can_resume(cx))
                 .cloned();
             parts.push((
                 key,
                 Part::Terminal(Terminal {
-                    route: page.route.clone(),
+                    host: page.route.host().cloned(),
                     instance: page.view.instance.clone(),
                     id: page.view.id,
                     access: page.view.access,
@@ -187,7 +266,8 @@ impl Tabs {
 
     /// Call this before the panes with these keys close. It keeps the tabs that
     /// close as a whole.
-    pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &App) {
+    pub(super) fn remember_closed(&mut self, keys: &HashSet<u64>, cx: &mut Context<Self>) {
+        self.read_closing_agents(keys, cx);
         // The first of several tabs comes back first, so that all positions fit.
         let closed: Vec<_> = (0..self.groups.len())
             .rev()
@@ -201,41 +281,64 @@ impl Tabs {
             .map(|index| self.describe_tab(index, cx))
             .filter(|tab| !tab.parts.is_empty())
             .collect();
-        // A kept session can end before its tab comes back.
-        let mut hosts: Vec<(Route, Vec<Terminal>)> = Vec::new();
-        for (_, part) in closed.iter().flat_map(|tab| &tab.parts) {
-            if let Part::Terminal(terminal) = part {
-                match hosts.iter_mut().find(|(r, _)| *r == terminal.route) {
-                    Some((_, list)) => list.push(terminal.clone()),
-                    None => hosts.push((terminal.route.clone(), vec![terminal.clone()])),
-                }
-            }
-        }
-        for (route, terminals) in hosts {
-            let local = self.on_this_computer(&route);
+        // A kept session can go to another folder and end before its tab comes back.
+        if self.launchers.is_some() {
+            let parts = closed.iter().flat_map(|tab| &tab.parts);
+            let kept: Vec<_> = parts
+                .filter_map(|(_, part)| match part {
+                    Part::Terminal(t) if t.host.is_none() => Some(t.clone()),
+                    _ => None,
+                })
+                .collect();
+            let route = self.primary.clone();
             cx.background_spawn(async move {
-                let Ok(list) = wire::SessionList::load(route.path()).await else {
+                if kept.is_empty() {
                     return;
-                };
-                for terminal in terminals {
-                    let entry = list
-                        .entries
-                        .iter()
-                        .find(|e| e.id == terminal.id && list.instance == terminal.instance);
-                    if let Some(folder) = entry.and_then(|entry| entry.folder(local)) {
-                        *terminal.folder.lock().unwrap() = Some(folder);
+                }
+                if let Ok(list) = sessions(route).await {
+                    for terminal in kept {
+                        if let Some(entry) = terminal.live(&list) {
+                            wire::note_folder(entry.pid, &terminal.folder);
+                        }
                     }
                 }
             })
             .detach();
         }
-        self.take_closed(closed);
+        self.closed.add(closed);
     }
 
-    pub(super) fn take_closed(&mut self, closed: Vec<Closed>) {
-        self.closed.extend(closed);
-        let extra = self.closed.len().saturating_sub(LIMIT);
-        self.closed.drain(..extra);
+    /// A session came back in some other way, in any window.
+    pub(super) fn forget_closed(
+        &mut self,
+        session: &wire::Session,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.closed.attached(&session.instance, session.id);
+        let own = w.window_handle().window_id();
+        for window in cx.windows() {
+            if window.window_id() != own
+                && let Some(window) = window.downcast::<Self>()
+            {
+                let _ = window.update(cx, |tabs, _, _| {
+                    tabs.closed.attached(&session.instance, session.id);
+                });
+            }
+        }
+    }
+
+    /// Reuse a connection of this window or of the panes before this one.
+    fn route_again(&self, terminal: &Terminal, routes: &mut Vec<Route>, cx: &App) -> Result<Route> {
+        let Some(host) = &terminal.host else {
+            return Ok(self.primary.clone());
+        };
+        if let Some(route) = routes.iter().find(|route| route.host() == Some(host)) {
+            return Ok(route.clone());
+        }
+        let route = self.route_to(host, cx)?;
+        routes.push(route.clone());
+        Ok(route)
     }
 
     /// Open a copy beside a tab. The result is its selected pane.
@@ -249,7 +352,8 @@ impl Tabs {
         let tab = self.describe_tab(index, cx);
         let beside = tab.group.selected;
         let local_instance = self.primary_instance.clone();
-        let jobs: Vec<_> = tab
+        let mut routes = Vec::new();
+        let jobs = tab
             .parts
             .iter()
             .filter_map(|(key, part)| {
@@ -264,17 +368,21 @@ impl Tabs {
                     dims: None,
                 };
                 let job = match part {
-                    Part::Terminal(t) => Job::Start(
+                    Part::Terminal(t) => {
+                        let route = match self.route_again(t, &mut routes, cx) {
+                            Ok(route) => route,
+                            Err(e) => return Some(Err(e)),
+                        };
                         // The host knows the folder and the workspace of the original.
-                        Box::new(start(
-                            t.route.clone(),
+                        let start = start(
+                            route,
                             Some(t.instance.clone()),
                             Some(t.id),
                             t.launcher.clone(),
                             None,
-                        )),
-                        t.font,
-                    ),
+                        );
+                        Job::Start(Box::new(start), t.font)
+                    }
                     Part::View(Item::Agent(_, saved), _) => {
                         let agent = &saved.conversation;
                         let folder = agent.directory.to_str().map(str::to_owned);
@@ -292,9 +400,9 @@ impl Tabs {
                     Part::View(Item::Inbox, _) => return None,
                     Part::View(item, saved) => Job::View(item.clone(), saved.clone()),
                 };
-                Some((*key, job))
+                Some(Ok((*key, job)))
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         ensure!(!jobs.is_empty(), tr("This view can be open only once."));
         Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
     }
@@ -308,15 +416,20 @@ impl Tabs {
     ) -> Result<Task<Result<u64>>> {
         let tab = self
             .closed
+            .0
             .pop()
             .ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
         let mut open = None;
-        let jobs: Vec<_> = tab
+        let mut routes = Vec::new();
+        let jobs: Result<Vec<_>> = tab
             .parts
             .iter()
             .filter_map(|(key, part)| {
                 let (shown, job) = match part {
-                    Part::Terminal(t) => (self.pane_showing(t, cx), Job::Return(t.clone())),
+                    Part::Terminal(t) => match self.route_again(t, &mut routes, cx) {
+                        Ok(route) => (self.pane_showing(t, cx), Job::Return(route, t.clone())),
+                        Err(e) => return Some(Err(e)),
+                    },
                     Part::View(Item::Inbox, _) => (
                         self.tool_id(&Item::Inbox)
                             .or_else(|| self.docks.edge(&Item::Inbox).map(|_| 0)),
@@ -325,9 +438,16 @@ impl Tabs {
                     Part::View(item, saved) => (None, Job::View(item.clone(), saved.clone())),
                 };
                 open = open.or(shown);
-                shown.is_none().then_some((*key, job))
+                shown.is_none().then_some(Ok((*key, job)))
             })
             .collect();
+        let jobs = match jobs {
+            Ok(jobs) => jobs,
+            Err(e) => {
+                self.closed.postpone(tab);
+                return Err(e);
+            }
+        };
         if jobs.is_empty() {
             // Its sessions came back another way. Show them.
             let key = open.filter(|key| self.tab_with(*key).is_some());
@@ -341,10 +461,7 @@ impl Tabs {
     fn pane_showing(&self, terminal: &Terminal, cx: &App) -> Option<u64> {
         self.pages.iter().find_map(|(key, page)| {
             let page = page.read(cx);
-            (page.route == terminal.route
-                && page.view.instance == terminal.instance
-                && page.view.id == terminal.id)
-                .then_some(*key)
+            (page.view.instance == terminal.instance && page.view.id == terminal.id).then_some(*key)
         })
     }
 
@@ -365,7 +482,8 @@ impl Tabs {
             let mut ready = Vec::new();
             let mut started = Vec::new();
             let result = async {
-                let mut lists: HashMap<String, (String, Vec<wire::Entry>)> = HashMap::new();
+                let mut lists: HashMap<String, Sessions> = HashMap::new();
+                let mut tries = 5;
                 for (key, job) in jobs {
                     let (start, font, chat, conversation) = match job {
                         Job::View(item, saved) => {
@@ -373,24 +491,26 @@ impl Tabs {
                             continue;
                         }
                         Job::Start(start, font) => (*start, font, false, None),
-                        Job::Return(t) => {
-                            let (instance, entries) = match lists.entry(t.route.path().to_owned()) {
-                                Entry::Occupied(list) => list.into_mut(),
-                                Entry::Vacant(list) => {
-                                    let route = t.route.clone();
-                                    let load = cx.background_spawn(async move {
-                                        route.ensure().await?;
-                                        wire::SessionList::load(route.path()).await
-                                    });
-                                    let found = load.await?;
-                                    list.insert((found.instance, found.entries))
-                                }
+                        Job::Return(route, t) => {
+                            let load = || cx.background_spawn(sessions(route.clone()));
+                            let path = route.path().to_owned();
+                            let mut list = match lists.remove(&path) {
+                                Some(list) => list,
+                                None => load().await?,
                             };
-                            let local =
-                                this.update(cx, |tabs, _| tabs.on_this_computer(&t.route))?;
+                            // The service can still count the pane that just closed.
+                            while tries > 0
+                                && t.access == Access::Control
+                                && t.live(&list).is_some_and(|entry| entry.controlled)
+                            {
+                                tries -= 1;
+                                async_io::Timer::after(Duration::from_millis(100)).await;
+                                list = load().await?;
+                            }
+                            let fate = t.fate(&list, resume);
                             let mut start = Start {
-                                route: t.route.clone(),
-                                instance: Some(instance.clone()),
+                                route: route.clone(),
+                                instance: Some(list.0.clone()),
                                 parent: None,
                                 resume: None,
                                 reader: None,
@@ -398,7 +518,8 @@ impl Tabs {
                                 cwd: None,
                                 dims: None,
                             };
-                            match t.fate(instance, entries, resume, local) {
+                            lists.insert(path, list);
+                            match fate {
                                 Fate::Resume(conversation) => {
                                     let saved = Sleeping::new(conversation, t.chat, t.font);
                                     ready.push((key, Ready::View(Item::agent(saved), None)));
@@ -410,12 +531,13 @@ impl Tabs {
                                 }
                                 Fate::Shell(folder) => {
                                     // The host checks a remote folder itself.
-                                    start.cwd = folder
-                                        .filter(|path| !local || Path::new(path).is_dir())
-                                        .or_else(|| {
-                                            let home = std::env::home_dir().filter(|_| local)?;
-                                            home.into_os_string().into_string().ok()
-                                        });
+                                    let local =
+                                        this.update(cx, |tabs, _| tabs.on_this_computer(&route))?;
+                                    start.cwd = if local {
+                                        usable(folder, cx).await
+                                    } else {
+                                        folder
+                                    };
                                     (start, t.font, false, None)
                                 }
                             }
@@ -461,7 +583,7 @@ impl Tabs {
             if result.is_err() {
                 cx.background_spawn(discard(started)).await;
                 if beside.is_none() {
-                    let _ = this.update(cx, |tabs, _| tabs.take_closed(vec![tab]));
+                    let _ = this.update(cx, |tabs, _| tabs.closed.postpone(tab));
                 }
             }
             result
@@ -579,7 +701,7 @@ mod tests {
 
     fn terminal() -> Terminal {
         Terminal {
-            route: Route::Primary("/run/control".into()),
+            host: None,
             instance: "a".into(),
             id: 7,
             access: Access::Control,
@@ -591,17 +713,67 @@ mod tests {
         }
     }
 
-    fn entries(controlled: bool, exit: Option<&str>) -> Vec<wire::Entry> {
-        serde_json::from_value(json!([
-            {"id":7,"pid":1,"controlled":controlled,"exit":exit,"directory":"/start"},
-        ]))
-        .unwrap()
+    fn sessions(instance: &str, controlled: bool, exit: Option<&str>) -> Sessions {
+        let entries = json!([{"id":7,"pid":1,"controlled":controlled,"exit":exit}]);
+        (instance.into(), serde_json::from_value(entries).unwrap())
+    }
+
+    fn tab(ids: &[u64]) -> Closed {
+        let part = |id: &u64| {
+            let terminal = Terminal {
+                id: *id,
+                ..terminal()
+            };
+            (*id, Part::Terminal(terminal))
+        };
+        Closed {
+            index: 0,
+            group: Group::new(ids[0]),
+            parts: ids.iter().map(part).collect(),
+        }
+    }
+
+    fn ids(closed: &ClosedTabs) -> Vec<Vec<u64>> {
+        let keys = |tab: &Closed| tab.parts.iter().map(|(key, _)| *key).collect();
+        closed.0.iter().map(keys).collect()
+    }
+
+    #[test]
+    fn a_tab_that_cannot_open_waits_behind_the_others() {
+        let mut closed = ClosedTabs::default();
+        closed.add(vec![tab(&[1]), tab(&[2]), tab(&[3])]);
+        let failed = closed.0.pop().unwrap();
+        closed.postpone(failed);
+        assert_eq!(ids(&closed), [[3], [1], [2]]);
+        // A full list drops the oldest, which is the one that failed.
+        closed.add((10..17).map(|id| tab(&[id])).collect());
+        assert_eq!(closed.0.len(), LIMIT);
+        closed.postpone(tab(&[99]));
+        assert!(!ids(&closed).contains(&vec![99]));
+        closed.add(vec![tab(&[20])]);
+        assert_eq!((closed.0.len(), ids(&closed)[0][0]), (LIMIT, 1));
+    }
+
+    #[test]
+    fn an_attached_session_leaves_the_list() {
+        let mut closed = ClosedTabs::default();
+        let mut with_files = tab(&[4]);
+        with_files
+            .parts
+            .push((5, Part::View(Item::Builtin(Kind::Files, 1), None)));
+        closed.add(vec![tab(&[1]), tab(&[1, 2]), with_files]);
+        closed.attached("other", 1);
+        assert_eq!(ids(&closed), [vec![1], vec![1, 2], vec![4, 5]]);
+        closed.attached("a", 1);
+        assert_eq!(ids(&closed), [vec![2], vec![4, 5]]);
+        closed.attached("a", 4);
+        assert_eq!(ids(&closed), [vec![2]]);
     }
 
     #[test]
     fn a_running_session_returns_and_is_never_taken_from_another_window() {
         let mut t = terminal();
-        let fate = |t: &Terminal, controlled| t.fate("a", &entries(controlled, None), true, false);
+        let fate = |t: &Terminal, controlled| t.fate(&sessions("a", controlled, None), true);
         assert_eq!(fate(&t, false), Fate::Attach(Access::Control));
         assert_eq!(fate(&t, true), Fate::Attach(Access::Watch));
         t.access = Access::Watch;
@@ -611,18 +783,13 @@ mod tests {
     #[test]
     fn an_ended_session_becomes_a_shell_in_its_last_folder() {
         let t = terminal();
-        let ended = entries(false, Some("exit status: 0"));
-        let start = Fate::Shell(Some("/start".into()));
-        assert_eq!(t.fate("a", &ended, true, false), start);
-        assert_eq!(t.fate("a", &[], true, false), Fate::Shell(None));
-        // Another service reuses the number for a session of somebody else.
-        let other = entries(false, None);
-        assert_eq!(t.fate("b", &other, true, false), Fate::Shell(None));
         *t.folder.lock().unwrap() = Some("/last".into());
-        for list in [ended, vec![]] {
-            let last = Fate::Shell(Some("/last".into()));
-            assert_eq!(t.fate("a", &list, true, false), last);
-        }
+        let last = Fate::Shell(Some("/last".into()));
+        let ended = sessions("a", false, Some("exit status: 0"));
+        assert_eq!(t.fate(&ended, true), last);
+        assert_eq!(t.fate(&("a".into(), vec![]), true), last);
+        // Another service reuses the number for a session of somebody else.
+        assert_eq!(t.fate(&sessions("b", false, None), true), last);
     }
 
     #[test]
@@ -636,13 +803,11 @@ mod tests {
             conversation: Some(conversation.clone()),
             ..terminal()
         };
-        assert_eq!(t.fate("a", &[], true, false), Fate::Resume(conversation));
-        assert_eq!(t.fate("a", &[], false, false), Fate::Shell(None));
+        let gone = ("a".into(), vec![]);
+        assert_eq!(t.fate(&gone, true), Fate::Resume(conversation));
+        assert_eq!(t.fate(&gone, false), Fate::Shell(None));
         // While it runs, nothing may start a second one.
-        let live = entries(false, None);
-        assert_eq!(
-            t.fate("a", &live, true, false),
-            Fate::Attach(Access::Control)
-        );
+        let live = sessions("a", false, None);
+        assert_eq!(t.fate(&live, true), Fate::Attach(Access::Control));
     }
 }

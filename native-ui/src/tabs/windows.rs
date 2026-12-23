@@ -194,11 +194,11 @@ impl Tabs {
         }
         if self.should_close(w, cx) {
             // The tab that closed this window can come back in another one.
-            let mut closed = std::mem::take(&mut self.closed);
+            let mut closed = self.closed.take();
             for other in others {
                 let _ = other.update(cx, |tabs, _, _| {
                     if tabs.primary == self.primary {
-                        tabs.take_closed(std::mem::take(&mut closed));
+                        tabs.closed.add(std::mem::take(&mut closed));
                     }
                 });
             }

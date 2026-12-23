@@ -180,8 +180,7 @@ pub struct Tabs {
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
-    /// The last closed tabs, the newest at the end. Never saved.
-    closed: Vec<again::Closed>,
+    closed: again::ClosedTabs,
     control: Option<control::Listener>,
     changes: control::Changes,
     layout_queue: control::Queue,
@@ -274,7 +273,7 @@ impl Tabs {
             arriving: false,
             primary_instance: None,
             kept_drafts: Default::default(),
-            closed: vec![],
+            closed: Default::default(),
             control: None,
             changes: Default::default(),
             layout_queue: Default::default(),
@@ -411,6 +410,7 @@ impl Tabs {
         if route == self.primary {
             self.primary_instance = Some(session.instance.clone());
         }
+        self.forget_closed(&session, window, cx);
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
         self.restore_draft(&client, cx);

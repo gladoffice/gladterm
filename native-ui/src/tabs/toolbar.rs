@@ -12,7 +12,7 @@ use gladterm_control::{Action as Cmd, commands::tab::TabColor};
 use gpui::{
     AccessibleAction, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels,
     Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, div, point, prelude::*,
-    px, rgb,
+    px, rgb, rgba,
 };
 
 pub(super) struct TabDrag(pub(super) u64);
@@ -965,8 +965,8 @@ impl Tabs {
             let action = Handoff::Tab(Action::ColorTab(index, color));
             let row = rows.push(tr(color_name(color)), "", Some(action));
             row.checked = self.groups[index].color == color;
-            // An invisible dot keeps the labels in line.
-            row.dot = Some(popup.tab_mark(color).unwrap_or(popup).0);
+            // A transparent dot keeps the labels in line.
+            row.dot = Some(popup.tab_mark(color).map_or(rgba(0), |mark| rgb(mark.0)));
         }
         rows
     }

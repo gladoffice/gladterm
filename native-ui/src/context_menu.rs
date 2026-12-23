@@ -134,7 +134,7 @@ pub(crate) struct Item<C> {
     pub checked: bool,
     pub danger: bool,
     /// The color of a dot before the label.
-    pub dot: Option<u32>,
+    pub dot: Option<gpui::Rgba>,
 }
 
 /// Compare with a shortcut written in the code.
@@ -499,7 +499,7 @@ impl<C: Clone + 'static> Actions<C> {
                 item.dot.map(|color| {
                     div()
                         .flex_none()
-                        .text_color(rgb(color))
+                        .text_color(color)
                         .child(crate::icon!("circle-fill", 11.))
                 }),
                 cx,

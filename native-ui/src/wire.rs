@@ -544,20 +544,13 @@ pub struct Entry {
 /// Shared, because the answer can arrive after the pane is gone.
 pub type LastFolder = Arc<Mutex<Option<String>>>;
 
-impl Entry {
-    /// Where a new shell can continue. Only a local process can be asked.
-    pub fn folder(&self, local: bool) -> Option<String> {
-        let pid = (local && self.exit.is_none()).then_some(self.pid);
-        last_folder(pid, self.directory.clone())
+/// Remember where a process on this computer is now. This only reads its name,
+/// because the folder itself can be on a network drive that does not answer.
+pub fn note_folder(pid: u32, found: &LastFolder) {
+    let folder = crate::platform::process::working_directory(pid).ok();
+    if let Some(folder) = folder.and_then(|path| path.into_os_string().into_string().ok()) {
+        *found.lock().unwrap() = Some(folder);
     }
-}
-
-/// The folder of the shell, or the one in which it started.
-fn last_folder(pid: Option<u32>, start: Option<String>) -> Option<String> {
-    pid.and_then(|pid| crate::platform::process::working_directory(pid).ok())
-        .filter(|path| path.is_dir())
-        .and_then(|path| path.into_os_string().into_string().ok())
-        .or(start)
 }
 
 #[derive(Deserialize)]
@@ -844,7 +837,6 @@ enum Command {
     #[serde(skip)]
     Folder {
         id: u64,
-        local: bool,
         found: LastFolder,
     },
     #[serde(skip)]
@@ -947,7 +939,7 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
-    /// The last folder, once `note_folder` or a session list found it.
+    /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
@@ -1079,7 +1071,7 @@ impl Session {
             id,
             instance,
             remote_chat: _,
-            directory: _,
+            directory,
             events: _,
             access,
             frame,
@@ -1125,7 +1117,7 @@ impl Session {
                 id,
                 instance,
                 access,
-                folder: Arc::default(),
+                folder: Arc::new(Mutex::new(directory)),
                 commands,
                 pacing,
                 _io: task,
@@ -1175,12 +1167,11 @@ impl View {
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, Some(&self.instance)))
     }
-    /// Find the folder before a session ends, so that its tab can open again.
-    pub fn note_folder(&self, local: bool) {
+    /// Find the folder before a local session ends, so that its tab can open again.
+    pub fn note_folder(&self) {
         let _ = self.send(
             Command::Folder {
                 id: self.id,
-                local,
                 found: self.folder.clone(),
             },
             None,
@@ -1352,17 +1343,15 @@ async fn write_commands(
         if let Command::End(mode) = request {
             return Ok(done.map(|done| (mode, done)));
         }
-        if let Command::Folder { id, local, found } = request {
+        if let Command::Folder { id, found } = request {
             let data = control.call(&json!({"op":"overview", "id":id})).await?;
             // The end of the session must not depend on this answer.
             let overview = serde_json::from_slice::<crate::overview::Overview>(&data).ok();
             let session = overview.and_then(|o| o.sessions.into_iter().find(|s| s.id == id));
-            if let Some(session) = session {
-                let running = session.state != crate::overview::State::Exited;
-                let pid = (local && running).then_some(session.pid);
-                if let Some(folder) = last_folder(pid, session.directory) {
-                    *found.lock().unwrap() = Some(folder);
-                }
+            if let Some(session) = session
+                && session.state != crate::overview::State::Exited
+            {
+                note_folder(session.pid, &found);
             }
             batch = 0;
             continue;

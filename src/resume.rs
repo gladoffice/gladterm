@@ -25,6 +25,8 @@ const OWNERS: usize = 64;
 /// How to start a program again. Every argument reaches it unchanged.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Program {
+    /// The process that reported it, once it is chosen.
+    pub pid: Option<u32>,
     pub argv: Vec<String>,
     pub directory: Option<PathBuf>,
 }
@@ -139,8 +141,11 @@ fn action(signed: &str, fields: &[(&str, &str)]) -> Option<Action> {
                 return None;
             }
             let argv = argv.split(',').map(decode).collect::<Option<Vec<_>>>()?;
-            gladterm_control::plain_program(&argv)
-                .then_some(Action::Set(Program { argv, directory }))
+            gladterm_control::plain_program(&argv).then_some(Action::Set(Program {
+                pid: None,
+                argv,
+                directory,
+            }))
         }
         _ => None,
     }
@@ -242,6 +247,7 @@ impl Programs {
     pub fn current(&self) -> Option<Program> {
         self.choose(process::identity).map(|record| {
             let mut program = record.program.clone();
+            program.pid = Some(record.owner.pid);
             if program.directory.is_none() {
                 program.directory = process::directory(record.owner.pid);
             }
@@ -346,6 +352,7 @@ mod tests {
             assert_eq!(action(bad), None, "{bad}");
         }
         let program = Program {
+            pid: None,
             argv: vec!["b".into(), ",".into(), String::new()],
             directory: None,
         };

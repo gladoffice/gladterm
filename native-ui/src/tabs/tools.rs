@@ -2,6 +2,7 @@
 //! alone. A click or shortcut opens the same menu with the keyboard in it.
 use super::{Action, Tabs, launcher::Launcher, toolbar::Content};
 use crate::{
+    capture::Scale,
     context_menu::{Flyout, MENU_MARGIN, Panel, heading_to, menu_row, popup},
     i18n::tr,
     platform::{files::Place, portal},
@@ -285,7 +286,7 @@ impl Tabs {
         if self.tools_button.busy {
             return Err(BUSY);
         }
-        self.capture_view(view, cx);
+        self.capture_view(view, w, cx);
         Ok(())
     }
 
@@ -300,7 +301,7 @@ impl Tabs {
                 .any(|p| p.view.entity_id() == id && p.view.read(cx).capture_title(cx).is_some())
     }
 
-    pub(super) fn capture_view(&mut self, id: EntityId, cx: &mut Context<Self>) {
+    pub(super) fn capture_view(&mut self, id: EntityId, w: &Window, cx: &mut Context<Self>) {
         // The view can close while the menu lists it.
         if !self.can_capture(id, cx) {
             return;
@@ -309,15 +310,16 @@ impl Tabs {
             return self.finish_screenshot(Err(anyhow::Error::msg(BUSY)), cx);
         }
         let place = usual_place(cx);
+        let scale = Scale::new(w.scale_factor());
         let page = self.pages.iter().find(|(_, page)| page.entity_id() == id);
         let job = if let Some((_, page)) = page {
-            page.update(cx, |page, cx| page.capture(place, true, cx))
+            page.update(cx, |page, cx| page.capture(place, true, scale, cx))
         } else {
             let view = self.docks.panes.values().find(|p| p.view.entity_id() == id);
             view.unwrap()
                 .view
                 .clone()
-                .update(cx, |view, cx| view.capture(place, cx))
+                .update(cx, |view, cx| view.capture(place, scale, cx))
         };
         self.tools_button.busy = true;
         self.show_progress("Saving screenshot…", cx);
@@ -325,7 +327,7 @@ impl Tabs {
             let result = job.await;
             let _ = this.update(cx, |tabs, cx| {
                 tabs.tools_button.busy = false;
-                tabs.finish_screenshot(result, cx);
+                tabs.finish_screenshot(result.map(|(path, _)| path), cx);
             });
         })
         .detach();

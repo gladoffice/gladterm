@@ -1,14 +1,14 @@
 //! Select icons with a rectangle, drawn from an empty place.
 use super::{Mode, UiColors, Views};
 use gpui::{Bounds, Context, Div, MouseDownEvent, Pixels, Point, Window, div, prelude::*, px, rgb};
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 pub(super) struct Band {
     /// Both corners move with the contents of the list.
     start: Point<Pixels>,
     end: Point<Pixels>,
     /// With Ctrl, the rectangle adds to this selection.
-    kept: Vec<PathBuf>,
+    kept: HashSet<PathBuf>,
     chosen: Vec<usize>,
 }
 
@@ -41,7 +41,7 @@ impl Views {
         } else {
             self.multi.clear();
             self.selection = None;
-            Vec::new()
+            HashSet::new()
         };
         if self.look.mode == Mode::Icons {
             let start = e.position - self.list_origin();
@@ -100,7 +100,7 @@ impl Views {
             return;
         }
         band.chosen.clone_from(&chosen);
-        let kept = band.kept.clone();
+        let kept = &band.kept;
         let rows: Vec<_> = self
             .tree
             .iter()

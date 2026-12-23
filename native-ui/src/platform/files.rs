@@ -220,8 +220,8 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-/// Whether reading this file may wait for a network or a program. The kernel
-/// knows without asking the server.
+/// Whether reading this file may wait for a network or a program. This can wait
+/// for the server as well, but never for the contents.
 pub fn slow(path: &Path) -> bool {
     let Ok(info) = rustix::fs::statfs(path) else {
         return true;

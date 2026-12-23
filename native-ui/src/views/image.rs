@@ -448,17 +448,22 @@ pub(super) struct Header {
 }
 
 pub(super) fn header(mut file: &File) -> Option<Header> {
-    let mut start = Vec::new();
-    file.rewind().ok()?;
-    file.take(1024 * 1024).read_to_end(&mut start).ok()?;
-    let format = raster_format(&start)?;
-    if format == ImageFormat::Jpeg {
-        // This decoder keeps all of its input, but the header comes first.
-        read_header(Cursor::new(start), format)
-    } else {
+    // Few photos have more than this before their size.
+    for limit in [128 * 1024, 1024 * 1024] {
+        let mut start = Vec::new();
         file.rewind().ok()?;
-        read_header(BufReader::new(file), format)
+        file.take(limit).read_to_end(&mut start).ok()?;
+        let format = raster_format(&start)?;
+        if format != ImageFormat::Jpeg {
+            file.rewind().ok()?;
+            return read_header(BufReader::new(file), format);
+        }
+        // This decoder keeps all of its input, but the header comes first.
+        if let Some(header) = read_header(Cursor::new(start), format) {
+            return Some(header);
+        }
     }
+    None
 }
 
 fn read_header(input: impl BufRead + Seek, format: ImageFormat) -> Option<Header> {

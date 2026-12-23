@@ -17,7 +17,7 @@ use std::{
 };
 
 /// The dragged edge of a column title.
-struct Resize(Column);
+struct Resize(gpui::EntityId, Column);
 /// A column title on its way to another place.
 struct Moved(Column);
 
@@ -25,7 +25,7 @@ pub(super) struct Space {
     root: PathBuf,
     free: Option<u64>,
     at: Instant,
-    _task: Task<()>,
+    task: Option<Task<()>>,
 }
 
 const TILE_GAP: f32 = 4.;
@@ -495,7 +495,9 @@ impl Views {
     /// but only when the pane is drawn anyway.
     fn free_space(&mut self, cx: &mut Context<Self>) -> Option<u64> {
         let old = |space: &Space| space.root != self.root;
-        let late = |space: &Space| space.at.elapsed() > Duration::from_secs(5);
+        // A lost server can block a request for minutes. Never add another one.
+        let late =
+            |space: &Space| space.task.is_none() && space.at.elapsed() > Duration::from_secs(5);
         if self.space.as_ref().is_none_or(|s| old(s) || late(s)) {
             let free = self.space.take().filter(|s| !old(s)).and_then(|s| s.free);
             let root = self.root.clone();
@@ -505,16 +507,17 @@ impl Views {
                 root: self.root.clone(),
                 free,
                 at: Instant::now(),
-                _task: cx.spawn(async move |this, cx| {
+                task: Some(cx.spawn(async move |this, cx| {
                     let free = job.await;
                     let _ = this.update(cx, |v, cx| {
                         if let Some(space) = &mut v.space {
                             space.free = free;
                             space.at = Instant::now();
+                            space.task = None;
                             cx.notify();
                         }
                     });
-                }),
+                })),
             });
         }
         self.space.as_ref()?.free
@@ -531,10 +534,15 @@ impl Views {
                 // Always listen. The pointer can move before the next frame.
                 let moved = views.clone();
                 w.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
-                    if phase == gpui::DispatchPhase::Capture
-                        && e.pressed_button == Some(MouseButton::Left)
-                    {
-                        let _ = moved.update(cx, |v, cx| v.drag_band(e.position, cx));
+                    if phase == gpui::DispatchPhase::Capture {
+                        let _ = moved.update(cx, |v, cx| {
+                            if e.pressed_button == Some(MouseButton::Left) {
+                                v.drag_band(e.position, cx);
+                            } else if v.band.take().is_some() {
+                                // The button was released while no icons were drawn.
+                                cx.notify();
+                            }
+                        });
                     }
                 });
                 let released = views.clone();
@@ -600,7 +608,11 @@ impl Views {
                 }),
             )
             .on_drag_move(cx.listener(move |v, e: &DragMoveEvent<Resize>, _, cx| {
-                let column = e.drag(cx).0;
+                // Every table in the window hears of this drag.
+                let &Resize(view, column) = e.drag(cx);
+                if view != cx.entity_id() {
+                    return;
+                }
                 let mut left = f32::from(e.bounds.left() + offset);
                 if column != Column::Name {
                     let before = v.look.columns.iter().take_while(|(c, _)| *c != column);
@@ -660,7 +672,7 @@ impl Views {
                     .h_full()
                     .cursor_col_resize()
                     .on_click(|_, _, cx| cx.stop_propagation())
-                    .on_drag(Resize(column), |_, _, _, cx| {
+                    .on_drag(Resize(cx.entity_id(), column), |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.new(|_| gpui::Empty)
                     }),

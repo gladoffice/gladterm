@@ -4,7 +4,7 @@
 use super::{
     Kind, Load, Page, Preview, Views,
     data::{git::SplitLine, syntax},
-    filename, git,
+    filename, git, mark_directions,
 };
 use crate::{
     capture::{Glyphs, Png, blend, color},
@@ -521,7 +521,13 @@ impl Code {
                     .collect();
                 let foreground = self.colors.foreground.0;
                 Ok(CodeLine {
-                    line: self.style.shape(&system, line, spans, foreground, wrap)?,
+                    line: self.style.shape(
+                        &system,
+                        &mark_directions(line),
+                        spans,
+                        foreground,
+                        wrap,
+                    )?,
                     text: line.to_owned(),
                     number: number + i,
                     first: i > 0 || !continued,

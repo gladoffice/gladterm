@@ -1,6 +1,7 @@
 //! Only shape the blocks near the viewport. Block boundaries are derived
 //! from the rope, so inserting a line does not rebuild a document-wide map.
 use super::{Buffer, Draft, code, fold::Fold};
+use crate::views::mark_directions;
 use crop::Rope;
 use gpui::{
     AnyElement, Bounds, Context, ElementInputHandler, Font, ListAlignment, ListOffset, ListState,
@@ -384,7 +385,7 @@ impl Draft {
         let block = view.regions.range(text, view.regions.item(text, start));
         let end = self.buffer.whole_line(start).end.min(block.end);
         let line = text.byte_slice(start..end).to_string();
-        let line = line.trim_end_matches(['\r', '\n']).to_owned();
+        let line = mark_directions(line.trim_end_matches(['\r', '\n'])).into_owned();
         let bounds = self.layout_at(caret)?.1.bounds();
         let run = TextRun {
             len: line.len(),
@@ -563,6 +564,7 @@ impl Draft {
         let gutter_info = self.gutter(base, end);
         let style = &view.style;
         let marker = style.marker;
+        let text = mark_directions(&text).into_owned();
         let styled = self.styled_code(text, base, &[], cx);
         let layout = styled.layout().clone();
         let styled = super::wrap::text(styled, base, cx);

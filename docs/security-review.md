@@ -80,7 +80,7 @@ Run a daemon test with `tests/run.sh tests.NAME` and a desktop test with `native
 | Pairing | `cargo test --locked --manifest-path pair/Cargo.toml`, [pairing tests](remote.md#pairing) |
 | SSH | [SSH tests](remote.md#ssh), `remote_files.py`, unit tests in `native-ui/src/wire.rs` |
 | Previews | `file_previews.py`, `markdown_preview.py`, `view_pictures.py`, `image_view.py` |
-| Git | `git_source.py`, unit tests in `native-ui/src/views/data/` |
+| Git | `git_source.py`, `builtin_views.py`, unit tests in `native-ui/src/views/data/` |
 | File operations | `file_moves.py`, `file_edit.py` |
 | Themes and icons | `cli_theme.py`, `cli_icons.py`, unit tests in `native-ui/src/theme/` |
 | Plugins | `dock_plugin.py`, `cli_plugin.py` |

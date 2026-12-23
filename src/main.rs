@@ -806,6 +806,8 @@ async fn send(w: &mut (impl AsyncWrite + Unpin), mut data: &[u8]) -> io::Result<
 }
 
 fn main() -> io::Result<()> {
+    #[cfg(windows)]
+    gladterm_control::crash_log::start("gladtermd", env!("GLADTERM_VERSION"));
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let (engine, path) = match args.as_slice() {
         [opt, path, argv @ ..] if opt == "--startup" => startup::run(path.as_ref(), argv),

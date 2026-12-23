@@ -478,6 +478,17 @@ impl Tabs {
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.arriving) {
+            // GPUI runs the tasks of a view in the last window that read it
+            // while drawing. Read hidden panes too, or theirs would stop when
+            // the old window closes.
+            for (_, page) in &self.pages {
+                page.read(cx);
+            }
+            for pane in self.docks.panes.values() {
+                pane.view.read(cx);
+            }
+        }
         let theme = *crate::theme::Theme::get(cx);
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.

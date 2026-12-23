@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod fuzz;
 mod graphics;
 mod output;
 mod protocol;
@@ -68,7 +70,6 @@ pub struct Replies {
     pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
-    pub overflow: Rc<Cell<bool>>,
 }
 
 impl EventListener for Replies {
@@ -95,11 +96,11 @@ impl EventListener for Replies {
 }
 
 impl Replies {
+    /// Leave out a whole reply that does not fit. Printed data can ask for more
+    /// than its program reads.
     pub fn push(&self, data: &[u8]) {
         let mut queue = self.queue.borrow_mut();
-        if queue.len() + data.len() > MAX_PENDING {
-            self.overflow.set(true);
-        } else {
+        if queue.len() + data.len() <= MAX_PENDING {
             queue.extend(data);
         }
     }
@@ -120,7 +121,6 @@ impl Engine {
             size: Rc::new(Cell::new(size)),
             title: Default::default(),
             queue: Default::default(),
-            overflow: Default::default(),
         };
         let screen: Box<dyn Screen> = match self {
             Self::Alacritty => Box::new(Alacritty::new(size, replies.clone())),
@@ -1344,6 +1344,34 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn a_character_cut_by_a_read_keeps_the_text_after_it() {
+        let data = "п д é中\n".as_bytes();
+        for split in 0..data.len() {
+            let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();
+            screen.advance(&data[..split]);
+            screen.advance(&data[split..]);
+            let frame = screen.frame(1, None).unwrap();
+            let text: String = frame.lines[0].iter().map(|run| &*run.1).collect();
+            assert_eq!((text.as_str(), frame.cursor), ("п д é中", Some((7, 1))));
+        }
+    }
+
+    #[test]
+    fn scrolling_below_fixed_rows_keeps_an_earlier_view() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(8, 4)).unwrap();
+        screen.advance(b"1\r\n2\r\n3\r\n4\r\n5\r\n6");
+        screen.scroll(1);
+        let view = screen.frame(1, None).unwrap().lines;
+        screen.advance(b"\x1b[2;4r\x1b[4;1H");
+        screen.advance(&b"\n".repeat(9000));
+        assert_eq!(screen.offset(), 1);
+        assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
+        screen.advance(b"\x1b[r\x1b[4;1H\n");
+        assert_eq!(screen.offset(), 2);
+        assert_eq!(screen.frame(1, None).unwrap().lines[0], view[0]);
+    }
+
     #[test]
     fn regional_indicators_pair_into_flags() {
         let (mut screen, _) = Engine::Alacritty.open(Size(12, 2)).unwrap();

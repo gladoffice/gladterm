@@ -729,7 +729,8 @@ impl ChatView {
                 });
                 continue;
             }
-            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light);
+            let code = matches!(style, "code" | "added" | "removed");
+            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light, code);
             spans.push((range.start, styled.layout().clone()));
             let text = div()
                 .flex_none()

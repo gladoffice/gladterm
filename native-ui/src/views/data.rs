@@ -97,7 +97,8 @@ pub struct Row {
     pub spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     pub commit: Option<String>,
     pub metadata: String,
-    pub(super) tabbed: Option<Box<str>>,
+    /// What to copy when tabs or invisible characters look different.
+    pub(super) original: Option<Box<str>>,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -270,7 +271,7 @@ impl Source {
 
 impl Row {
     pub(super) fn copy_text(&self) -> String {
-        self.tabbed.as_deref().unwrap_or(&self.text).to_owned()
+        self.original.as_deref().unwrap_or(&self.text).to_owned()
     }
 }
 
@@ -839,12 +840,12 @@ fn lines(text: &str, truncated: bool) -> Document {
         let text = display(line, &mut clipped);
         doc.truncated |= clipped;
         // Keep indentation intact when copying e.g. a Makefile recipe.
-        let tabbed =
-            (!clipped && line.contains('\t') && !line.chars().any(|c| c.is_control() && c != '\t'))
+        let original =
+            (!clipped && text != line && !line.chars().any(|c| c.is_control() && c != '\t'))
                 .then(|| line.into());
         doc.rows.push(Row {
             text,
-            tabbed,
+            original,
             ..Default::default()
         });
     }
@@ -852,7 +853,8 @@ fn lines(text: &str, truncated: bool) -> Document {
 }
 
 fn display(line: &str, truncated: &mut bool) -> String {
-    let mut text = line.replace('\t', "    ").replace(char::is_control, "�");
+    let text = line.replace('\t', "    ").replace(char::is_control, "�");
+    let mut text = super::mark_directions(&text).into_owned();
     if text.len() > WIDTH {
         *truncated = true;
         text.truncate(text.floor_char_boundary(WIDTH));

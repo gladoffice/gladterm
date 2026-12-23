@@ -298,11 +298,11 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
     // Older desktops skip an item they do not know, but no other event.
     event["event"] = match method {
         "turn/plan/updated" => "item/completed",
-        // A question blocks the prompt just like a request for approval.
+        // A question waits for the user just like a request for approval.
         "item/tool/requestUserInput" | "mcpServer/elicitation/request" => {
             "item/permissions/requestApproval"
         }
-        method => method,
+        _ => method,
     }
     .into();
     event["threadId"] = thread.into();
@@ -465,6 +465,14 @@ mod tests {
             project("t", &approval),
             Some(json!({"threadId":"t","event":"item/permissions/requestApproval","requestId":2}))
         );
+        for method in [
+            "item/tool/requestUserInput",
+            "mcpServer/elicitation/request",
+        ] {
+            let question = json!({"id":2,"method":method,"params":{"threadId":"t",
+                "questions":[{"question":"private"}],"message":"private"}});
+            assert_eq!(project("t", &question), project("t", &approval));
+        }
     }
 
     #[test]

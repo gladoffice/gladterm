@@ -54,8 +54,8 @@ class ViewPictures(ProjectDesktop):
         git("commit", "-qam", "Add lines")
         with self.project_window():
             keys("ctrl+shift+g")
-            wait("history", lambda: text_at((10, 730, 215, 775)))
-            click(96, 701)
+            wait("history", lambda: text_at((10, 738, 215, 783)))
+            click(96, 709)
             wait("patch", added_row)
             diff = self.save("git", "Down")
             self.assertGreater(diff.height, LINES * 12)

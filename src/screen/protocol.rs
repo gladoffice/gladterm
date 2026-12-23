@@ -1,6 +1,6 @@
 use super::{
     Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
-    graphics, reports,
+    Scroll, graphics, reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -95,9 +95,19 @@ impl Alacritty {
     }
 
     fn ansi(&mut self, data: &[u8]) {
+        // Finish a character that an earlier read cut on its own. With more text
+        // behind it, vte can lose the next byte.
+        let rest = data.iter().position(|b| !matches!(b, 0x80..=0xbf));
+        let (end, rest) = data.split_at(rest.unwrap_or(data.len()));
         // Text scrolls at most one row per byte. The old top row must still
-        // be in the history afterwards.
-        for part in data.chunks(HISTORY_LIMIT) {
+        // be in the history afterwards. The alternate screen has none, so
+        // pictures there can only follow less than one screen at a time.
+        let rows = if self.graphics.active() && self.vt.mode().contains(M::ALT_SCREEN) {
+            (self.vt.grid().screen_lines() - 1).max(1)
+        } else {
+            HISTORY_LIMIT
+        };
+        for part in end.chunks(rows).chain(rest.chunks(rows)) {
             self.ansi_part(part)
         }
     }
@@ -105,6 +115,7 @@ impl Alacritty {
     fn ansi_part(&mut self, data: &[u8]) {
         let grid = self.vt.grid();
         let history = grid.history_size();
+        let offset = grid.display_offset();
         let bottom = grid.screen_lines() as i32 - 1;
         let alt = self.vt.mode().contains(M::ALT_SCREEN);
         // Reverse index, insert line and scroll down carry the bottom row to
@@ -149,6 +160,13 @@ impl Alacritty {
         }
         if delta != 0 || history > depth {
             self.shift(delta, depth)
+        }
+        // Rows that scroll below fixed ones never reach the history. The library
+        // still moves a view of earlier output, even beyond the first row.
+        let moved = self.vt.grid().display_offset() as i32;
+        let view = (offset as i32 + delta).min(depth as i32);
+        if offset > 0 && moved > view {
+            self.vt.scroll_display(Scroll::Delta(view - moved))
         }
     }
 

@@ -122,6 +122,20 @@ impl Spec {
             };
             args.insert(arg.key.into(), value);
         }
+        // The receiver has another folder than the caller, such as a Lua script.
+        let relative = |value: &Json| value.as_str().is_some_and(|path| !path.starts_with('/'));
+        for arg in self.args.iter().filter(|arg| arg.kind == Kind::Path) {
+            let wrong = match &args[arg.key] {
+                Json::Array(list) => list.iter().any(relative),
+                value => relative(value),
+            };
+            if wrong {
+                return Err(Failure::usage(format!(
+                    "Use an absolute path for {}.",
+                    arg.syntax
+                )));
+            }
+        }
         Ok(())
     }
 }
@@ -140,6 +154,31 @@ pub struct Target {
     /// Position in the window, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<usize>,
+}
+
+impl Target {
+    /// Refuse a target that the command would ignore.
+    pub fn check(&self, spec: &Spec) -> Result<(), Failure> {
+        let chosen = [
+            self.current,
+            self.pane.is_some(),
+            self.session.is_some(),
+            self.tab.is_some(),
+        ];
+        let count = chosen.into_iter().filter(|set| *set).count();
+        if count > 1 {
+            return Err(Failure::usage(
+                "Choose one of --current, --pane, --session and --tab.",
+            ));
+        }
+        if count == 1 && matches!(spec.object, Object::Nothing | Object::Window) {
+            return Err(Failure::usage(format!(
+                "{} takes no pane, session or tab.",
+                spec.name()
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// One command on its way to a window or the service.
@@ -378,6 +417,7 @@ macro_rules! groups {
         impl $name {
             pub fn new(call: &Call) -> Result<Self, Failure> {
                 let spec = call.spec()?;
+                call.target.check(spec)?;
                 let mut args = call.args.clone();
                 spec.complete(&mut args)?;
                 $(if spec.group == $module::GROUP.name
@@ -548,5 +588,16 @@ mod tests {
         let mut wrong = call.clone();
         wrong.args.insert("extra".into(), 1.into());
         assert_eq!(WindowRequest::new(&wrong).unwrap_err().code, Code::Usage);
+        // Lua sends these without the check of the command line.
+        let refused = |call: &Call| WindowRequest::new(call).unwrap_err().code == Code::Usage;
+        let mut wrong = Call::new(find("window close").unwrap());
+        wrong.target.pane = Some(2);
+        assert!(refused(&wrong));
+        let mut wrong = Call::new(find("tab close").unwrap());
+        (wrong.target.pane, wrong.target.tab) = (Some(2), Some(1));
+        assert!(refused(&wrong));
+        let mut wrong = Call::new(find("tab new").unwrap());
+        wrong.args.insert("directory".into(), "src".into());
+        assert!(refused(&wrong));
     }
 }

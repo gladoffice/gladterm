@@ -518,12 +518,25 @@ fn run(args: &[String]) -> Result<()> {
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
-            if let [op, file] = rest
-                && matches!(op.as_str(), "install" | "remove")
-            {
-                commands::permit_plugin(&socket, op, file)?;
+            let mut desktop = client(bin, "gpui")?;
+            match rest {
+                [op, file] if op == "install" => {
+                    // The file can change while the question is open.
+                    let text = commands::snapshot(file)
+                        .map_err(|e| format!("Cannot open {file} ({e})."))?;
+                    commands::permit_plugin(&socket, op, file)?;
+                    desktop.args(["--install-plugin", file]).stdin(text);
+                }
+                _ => {
+                    if let [op, name] = rest
+                        && op == "remove"
+                    {
+                        commands::permit_plugin(&socket, op, name)?;
+                    }
+                    desktop.arg("--plugins").args(rest);
+                }
             }
-            let err = client(bin, "gpui")?.arg("--plugins").args(rest).exec();
+            let err = desktop.exec();
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
         }
         ("serve", []) | ("serve", [_, _]) => {

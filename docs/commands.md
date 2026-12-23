@@ -197,24 +197,6 @@ Options
 Permission: layout
 ```
 
-#### window settings
-
-```text
-Usage: gladterm window settings [PAGE] [OPTIONS]
-Open the settings window for the user, which takes the keyboard.
-
-An open dialog or unsaved change there can keep its page.
-
-Arguments
-  PAGE                     The page to show. The default is the last one. One of appearance, language, fonts, acp, hosts, plugins, keys, terminal, search, tools, about.
-
-Options
-  --window N               A window number from window list
-  --json                   Print the result as JSON
-
-Permission: layout
-```
-
 #### window search
 
 ```text
@@ -448,6 +430,8 @@ Move a tab within its window, to another window or to a new one.
 
 Sessions, drafts and open files move with it. Pane numbers change in another
 window. Both windows must belong to the same running desktop.
+The visible tab needs --focus to leave its window if typed text would reach
+another tab.
 
 Arguments
   --position N             New position from 1.
@@ -1742,7 +1726,7 @@ Arguments
   --wait                   Wait for the end of the program and print its output and exit code.
   --timeout SECONDS        Stop waiting after this many seconds. The program continues.
   --lines N                With --wait: last lines of the output in the answer, by default 1000.
-  --close                  With --wait: remove the session after the program ended.
+  --close                  With --wait: remove the session after the program ended. It stays if you stop waiting before that, also through --timeout. Then use terminal close.
   -- COMMAND ...           Program and arguments.
 
 Options
@@ -5828,7 +5812,8 @@ Usage: gladterm plugin update FILE [--yes] [OPTIONS]
 Replace an installed Chat adapter with another version.
 
 Without --yes it only says what would change. Open tabs keep the old
-version until their Chat reloads.
+version until their Chat reloads. With --yes it needs the permission
+"manage" and installs the file as it was before the question.
 
 Arguments
   FILE                     Lua file with the name of the installed adapter.
@@ -5838,7 +5823,7 @@ Options
   --window N               A window number from window list
   --json                   Print the result as JSON
 
-Permission: manage
+Permission: layout
 ```
 
 #### plugin folder

@@ -59,7 +59,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
     Ok(files)
 }
 
-fn source(path: &str) -> Result<(&str, Kind, fs::File)> {
+fn checked_name(path: &str) -> Result<(&str, Kind)> {
     let name = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -74,6 +74,11 @@ fn source(path: &str) -> Result<(&str, Kind, fs::File)> {
         );
     }
     let k = kind(name).context(tr("Choose an installed Chat adapter."))?;
+    Ok((name, k))
+}
+
+fn source(path: &str) -> Result<(&str, Kind, fs::File)> {
+    let (name, k) = checked_name(path)?;
     let src = files::open_source(path).with_context(|| msg("Cannot open {}", &[&path]))?;
     let meta = src.metadata()?;
     ensure!(meta.is_file(), tr("Choose a regular file."));
@@ -113,6 +118,19 @@ fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
 
 fn install(path: &str) -> Result<()> {
     let (name, _, src) = source(path)?;
+    install_as(name, src)
+}
+
+/// The launcher read the file before it asked for permission. Install exactly
+/// that text and only take the name from the path.
+pub fn install_piped(args: &[String]) -> Result<()> {
+    let [path] = args else {
+        bail!("Use gladterm plugin install FILE.");
+    };
+    install_as(checked_name(path)?.0, io::stdin().lock())
+}
+
+fn install_as(name: &str, src: impl Read) -> Result<()> {
     let dest = directory()?.join(name);
     save(&dest, src, None)?;
     println!("Installed {}", dest.display());

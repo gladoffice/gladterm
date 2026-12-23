@@ -9,7 +9,6 @@ use crate::{
         Tabs,
         control::Launch,
         search_window::Request,
-        settings_window,
         windows::{Desktop, Open},
     },
 };
@@ -18,7 +17,7 @@ use gladterm_control::{
     Action as Cmd,
     commands::{
         Failure, FilePath, Nothing,
-        window::{InWindow, Page, Section, Switch, WindowState},
+        window::{InWindow, Section, Switch, WindowState},
     },
     permission::Level,
 };
@@ -31,23 +30,6 @@ fn changes(state: Option<Switch>, on: bool) -> bool {
         Switch::On => !on,
         Switch::Off => on,
         Switch::Toggle => true,
-    }
-}
-
-fn page_of(page: Page) -> settings_window::Page {
-    use settings_window::Page as To;
-    match page {
-        Page::Appearance => To::Appearance,
-        Page::Language => To::Language,
-        Page::Fonts => To::Fonts,
-        Page::Acp => To::Acp,
-        Page::Hosts => To::Hosts,
-        Page::Plugins => To::Plugins,
-        Page::Keys => To::Keys,
-        Page::Terminal => To::Terminal,
-        Page::Search => To::Search,
-        Page::Tools => To::Tools,
-        Page::About => To::About,
     }
 }
 
@@ -168,10 +150,6 @@ impl Tabs {
                 if changes(state, w.is_fullscreen()) {
                     w.toggle_fullscreen();
                 }
-                Answer::now(Nothing)
-            }
-            InWindow::Settings { page } => {
-                self.settings(page.map(page_of), None, order.focus, w, cx);
                 Answer::now(Nothing)
             }
             InWindow::Search { section } => {

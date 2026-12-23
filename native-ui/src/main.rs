@@ -853,6 +853,9 @@ fn main() -> Result<()> {
     if path == "--plugins" {
         return plugins::command(&args.collect::<Vec<_>>());
     }
+    if path == "--install-plugin" {
+        return plugins::install_piped(&args.collect::<Vec<_>>());
+    }
     let id = args
         .next()
         .map(|arg| arg.parse::<u64>())

@@ -1,5 +1,5 @@
 //! `gladterm skill`: what an agent has to know before it uses the commands.
-use super::commands::{Authorized, authorize, older_agent, program};
+use super::commands::{Authorized, authorize, older_agent, own_service, program};
 use gladterm_control::{
     commands::{
         Call, Code, Failure,
@@ -59,6 +59,7 @@ fn started_by_agent(socket: &std::path::Path, call: &Call) -> crate::Result<bool
         object: None,
         approved: false,
     };
+    let socket = &own_service(socket);
     Ok(match authorize(socket, &query)? {
         Authorized::NoService => false,
         Authorized::OlderService => {

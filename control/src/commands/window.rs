@@ -14,23 +14,6 @@ choices! {
 }
 
 choices! {
-    /// The pages of the settings window.
-    pub enum Page {
-        Appearance "appearance",
-        Language "language",
-        Fonts "fonts",
-        Acp "acp",
-        Hosts "hosts",
-        Plugins "plugins",
-        Keys "keys",
-        Terminal "terminal",
-        Search "search",
-        Tools "tools",
-        About "about",
-    }
-}
-
-choices! {
     /// The sections of the search window.
     pub enum Section {
         Terminals "terminals",
@@ -214,13 +197,6 @@ commands! {
         Fullscreen "fullscreen" Layout on Window -> super::Nothing, covers ["window.fullscreen"] {
             /// on, off or toggle. The default is on.
             state: Option<Switch> = "STATE",
-        }
-        /// Open the settings window for the user, which takes the keyboard.
-        ///
-        /// An open dialog or unsaved change there can keep its page.
-        Settings "settings" Layout on Window -> super::Nothing, covers [] {
-            /// The page to show. The default is the last one.
-            page: Option<Page> = "PAGE",
         }
         /// Open the search window for the user, which takes the keyboard.
         Search "search" Layout on Window -> super::Nothing, covers ["commands.open", "help.open"] {

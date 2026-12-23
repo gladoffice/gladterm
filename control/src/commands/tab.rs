@@ -159,6 +159,8 @@ commands! {
         ///
         /// Sessions, drafts and open files move with it. Pane numbers change in another
         /// window. Both windows must belong to the same running desktop.
+        /// The visible tab needs --focus to leave its window if typed text would reach
+        /// another tab.
         Move "move" Layout on Tab focus -> TabPlace, covers [
             "tab.move_left", "tab.move_right", "menu.tab.MoveTab",
         ] {

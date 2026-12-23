@@ -505,7 +505,8 @@ commands! {
             timeout: Option<f64> = "--timeout SECONDS",
             /// With --wait: last lines of the output in the answer, by default 1000.
             lines: Option<usize> = "--lines N",
-            /// With --wait: remove the session after the program ended.
+            /// With --wait: remove the session after the program ended. It stays if you stop
+            /// waiting before that, also through --timeout. Then use terminal close.
             close: bool = "--close",
             /// Program and arguments.
             argv: Vec<String> = "-- COMMAND ...",

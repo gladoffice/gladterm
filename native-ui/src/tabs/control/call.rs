@@ -399,6 +399,19 @@ impl Tabs {
             .map(|(_, client)| client)
     }
 
+    /// The pane with this local session. A pane can still show a terminal of a
+    /// service that ended, and the new one uses the same numbers.
+    pub(super) fn pane_with(&self, session: u64, cx: &App) -> Option<u64> {
+        let instance = self.local_instance();
+        self.pages.iter().find_map(|(key, client)| {
+            let page = client.read(cx);
+            (page.route.host().is_none()
+                && page.view.id == session
+                && instance.is_none_or(|own| page.view.instance == own))
+            .then_some(*key)
+        })
+    }
+
     /// The tab with this pane, from 0. Not for panes in a dock.
     pub(in crate::tabs) fn tab_with(&self, pane: u64) -> Option<usize> {
         self.groups
@@ -479,7 +492,14 @@ impl Tabs {
             pid,
             call,
             level: super::older_level(request),
-            object: pane.and_then(|pane| self.terminal_token(pane, cx).ok()?),
+            // A pane can still show a terminal of a service that ended.
+            object: pane
+                .and_then(|pane| self.terminal_token(pane, cx).ok()?)
+                .filter(|token| {
+                    let instance = token.split(':').next();
+                    self.local_instance()
+                        .is_none_or(|own| instance == Some(own))
+                }),
             approved: false,
         };
         Ok((self.command_service()?, query))
@@ -574,10 +594,7 @@ impl Tabs {
                 .any(|group| group.tree.contains(pane))
                 .then_some(pane)
         } else if let Some(session) = target.session {
-            self.pages.iter().find_map(|(key, client)| {
-                let page = client.read(cx);
-                (page.route.host().is_none() && page.view.id == session).then_some(*key)
-            })
+            self.pane_with(session, cx)
         } else if let Some(tab) = target.tab {
             tab.checked_sub(1)
                 .and_then(|index| self.groups.get(index))

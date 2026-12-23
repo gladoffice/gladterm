@@ -100,7 +100,7 @@ gladterm pane close --pane 3 --end
 ```
 
 - `--size` of `split` is a number of columns or lines, or a percentage of the divided pane. For `resize`, a percentage refers to the whole tab. A pane that would become too small is refused before its program starts.
-- `pane move`, `pane swap` and `dock move` refuse to take the pane with the keyboard away if typed text would then reach another pane. With `--focus`, the keyboard follows the moved pane.
+- `pane move`, `pane swap`, `dock move` and a `tab move` to another window refuse to take the pane with the keyboard away if typed text would then reach another pane. With `--focus`, the keyboard follows the moved pane.
 - `pane close` follows the closing setting. If that is "ask", choose `--keep` or `--end`. `--end` does not stop a running program without `--force`. Changed files need `--save` or `--discard`. A message draft needs `--discard`, or `--keep --save` to keep it for later.
 
 ## Docks
@@ -540,7 +540,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
-| `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |
+| `gladterm plugin install [--native] FILE` | Install a trusted file as it is when the command starts. Use `--native` for a native executable. Review existing copies before updating. |
 | `gladterm plugin remove FILE` | Remove the installed filename including its extension, such as `length.chat.lua`. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |
 

@@ -21,7 +21,7 @@
   --warm: light-dark(#a54b1e, #e78459);
   --gold: light-dark(#864700, #ffca60);
   --green: light-dark(#10734b, #69d39b);
-  --files: 22%;
+  --files: 23%;
   --editor: 32%;
   --height: clamp(526px, 49vw, 762px);
   --mono: JetBrainsMono, monospace;
@@ -292,10 +292,23 @@
   .pane-head > span:first-child {
     padding-left: 0.8em;
   }
+  .sides {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+  }
   .pane-head [data-side] {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
     border-radius: 0;
     height: 100%;
-    padding: 0 0.6em;
+    padding: 0 0.42em;
+  }
+  /* A long name of the last tab gives way first. */
+  .pane-head [data-side]:last-child {
+    flex-shrink: 1;
   }
   .pane-head [data-side][aria-pressed='true'] {
     color: var(--text);
@@ -393,6 +406,79 @@
     background: var(--chosen);
     color: var(--accent);
     box-shadow: inset 2px 0 var(--accent);
+  }
+  #demo-inbox {
+    position: relative;
+  }
+  #demo-inbox[data-unread]:after {
+    content: '';
+    position: absolute;
+    top: 0.3em;
+    right: 0.25em;
+    width: 0.5em;
+    height: 0.5em;
+    border-radius: 50%;
+    background: var(--gold);
+  }
+  .git,
+  .inbox {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--paper);
+    border-top: 1px solid var(--edge);
+  }
+  .git .tools button {
+    padding: 0 0.6em;
+  }
+  .commits {
+    list-style: none;
+    margin: 0;
+    padding: 0 0.7em;
+  }
+  .commits li {
+    padding: 0.45em 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .commits div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .commits b {
+    padding: 0 0.3em;
+    border-radius: 3px;
+    background: var(--chosen);
+    color: var(--accent);
+    font-weight: 400;
+  }
+  .commits small {
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .commits small span {
+    color: var(--accent);
+  }
+  .worktree {
+    padding: 0.5em 0.7em;
+    color: var(--muted);
+  }
+  .worktree button {
+    color: var(--gold);
+    white-space: pre;
+  }
+  .inbox > button {
+    display: grid;
+    justify-content: start;
+    justify-items: start;
+    gap: 0.2em;
+    width: calc(100% - 1em);
+    margin: 0 0.5em;
+    padding: 0.5em;
+    background: var(--status);
+  }
+  .inbox > button small {
+    color: var(--green);
   }
   .tree button > svg {
     color: var(--muted);

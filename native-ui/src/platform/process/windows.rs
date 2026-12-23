@@ -86,6 +86,12 @@ pub fn keep_log() {
         let Ok(file) = log_file() else { return };
         // SAFETY: the file stays open until this process ends.
         let _ = unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(file.into_raw_handle())) };
+        // The message of a panic can quote what a terminal or a file contains.
+        std::panic::set_hook(Box::new(|panic| {
+            if let Some(place) = panic.location() {
+                eprintln!("Panic at {place}");
+            }
+        }));
     }
     if log::set_logger(&Warnings).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);

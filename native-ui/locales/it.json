@@ -845,6 +845,8 @@
   "Open containing folder": "Apri la cartella che contiene l’elemento",
   "Open folder": "Apri cartella",
   "Open in Editor": "Apri nell’editor",
+  "Open in Terminal": "Apri nel terminale",
+  "Open in Chat (ACP)": "Apri nella chat (ACP)",
   "Open multiple tabs?": "Aprire più schede?",
   "Open tabs": "Apri schede",
   "Open the Tools menu with screenshots and a color picker.": "Apri il menu Strumenti con schermate e un selettore colore.",

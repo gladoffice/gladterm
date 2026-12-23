@@ -845,6 +845,8 @@
   "Open containing folder": "Відкрити теку з файлом",
   "Open folder": "Відкрити теку",
   "Open in Editor": "Відкрити в редакторі",
+  "Open in Terminal": "Відкрити в терміналі",
+  "Open in Chat (ACP)": "Відкрити в чаті (ACP)",
   "Open multiple tabs?": "Відкрити кілька вкладок?",
   "Open tabs": "Відкрити вкладки",
   "Open the Tools menu with screenshots and a color picker.": "Відкрити меню «Інструменти» зі знімками екрана та піпеткою для вибору кольору.",

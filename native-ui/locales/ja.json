@@ -845,6 +845,8 @@
   "Open containing folder": "親フォルダーを開く",
   "Open folder": "フォルダーを開く",
   "Open in Editor": "エディターで開く",
+  "Open in Terminal": "端末で開く",
+  "Open in Chat (ACP)": "チャットで開く（ACP）",
   "Open multiple tabs?": "複数のタブを開きますか？",
   "Open tabs": "開いているタブ",
   "Open the Tools menu with screenshots and a color picker.": "スクリーンショットとカラーピッカーを含むツールメニューを開きます。",

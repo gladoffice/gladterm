@@ -17,7 +17,8 @@ record! {
         pub width: u32,
         /// Height in pixels
         pub height: u32,
-        /// Pixels per unit of the layout, null for a picture from the desktop
+        /// Pixels per unit of the layout, null for a picture from the desktop. A tall picture can
+        /// have fewer than the window
         pub scale: Option<f32>,
         /// Whether it is also in the clipboard
         pub copied: bool,

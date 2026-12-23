@@ -531,7 +531,6 @@ mod tests {
                 size: Rc::new(Cell::new(size)),
                 title: Default::default(),
                 queue: Default::default(),
-                overflow: Default::default(),
             },
         )
     }

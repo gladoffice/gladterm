@@ -1975,7 +1975,9 @@ Usage: gladterm agent start NAME [--message TEXT] [--cwd DIR] [--split SIDE] [--
 Start an agent in a new tab, a split or without a pane.
 
 With --message, wait until the agent takes input and send the message. If that
-fails, the agent keeps running and the error names its session.
+fails, the agent keeps running and the error names its session. An agent with
+both ACP and a terminal program starts over ACP. For the terminal program use
+tab new, such as gladterm tab new -- opencode.
 
 Arguments
   NAME                     Name from agent installed, such as claude or codex.
@@ -4311,7 +4313,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot tab
@@ -4347,7 +4349,7 @@ Permission: layout
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot window
@@ -4378,7 +4380,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot screen
@@ -4409,7 +4411,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot scroll
@@ -4439,7 +4441,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot color

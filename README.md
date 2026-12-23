@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run github:gladoffice/gladterm` to try GladTerm or `nix profile add github:gladoffice/gladterm` to install it. Both methods use the published Linux binaries.
 
-**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 15 on Intel was tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
+**On a Mac?** The first alpha is made for Linux first. The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 
@@ -167,7 +167,7 @@ The left **Chat** button and right **Terminal** button switch views of the same 
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the terminal’s current working directory. Your existing program and draft stay in their pane.
 
-The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. The launcher shows only installed agents, including the other [ACP agents](docs/acp-agents.md) in the rows below. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
+The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. Other installed agents are in the rows below. A click starts the original program in a terminal for the [22 agents that GladTerm recognizes on screen](docs/agents.md#status-of-agents-without-events). Other agents open in Chat over [ACP](docs/acp-agents.md). Right-click an agent to choose **Open in Terminal** or **Open in Chat (ACP)**, or find both in the command palette with **Ctrl+Shift+P**. The launcher shows only installed agents. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
 [Sessions](docs/guide/workspace.md#sessions-and-inbox) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
 
@@ -181,7 +181,7 @@ In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. 
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** and click **OpenCode**. Right-click for Chat | `./gladterm run opencode --acp` |
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.
 

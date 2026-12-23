@@ -20,7 +20,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
 
-**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
+**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
@@ -167,7 +167,7 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
-启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode。其他[ACP智能体](docs/acp-agents.md)排在下方。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
+启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode，其他已安装的智能体排在下方。对于GladTerm[能从屏幕识别的22种智能体](docs/agents.md#status-of-agents-without-events)，点击会在终端中启动原版程序。其他智能体通过[ACP](docs/acp-agents.md)在对话中打开。右键点击智能体，可选择**在终端打开**或**在对话中打开（ACP）**。按**Ctrl+Shift+P**打开命令面板也能找到这两项。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
 [会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
 
@@ -181,7 +181,7 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上，点击**OpenCode**。右键点击可选择对话 | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 

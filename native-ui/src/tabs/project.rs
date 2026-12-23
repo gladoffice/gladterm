@@ -16,7 +16,7 @@ use crate::{
         replace::{Batch, Replacement},
     },
     theme::{Theme, ui_text},
-    views::{Kind, editor_views},
+    views::{Kind, display_path, editor_views, mark_directions},
 };
 use current::Current;
 use gladterm_control::Action as Cmd;
@@ -1212,7 +1212,7 @@ impl Search {
                 (
                     icon,
                     hit.line
-                        .map(|line| format!("{}:{line}", relative.display()))
+                        .map(|line| format!("{}:{line}", display_path(relative)))
                         .unwrap_or_else(|| {
                             if self.scope == Scope::Contents {
                                 tr("File names").into()
@@ -1220,7 +1220,7 @@ impl Search {
                                 String::new()
                             }
                         }),
-                    hit.path.display().to_string(),
+                    display_path(&hit.path),
                     &hit.text,
                     Some(hit.matched.clone()),
                 )
@@ -1308,11 +1308,10 @@ impl Search {
                                 .children(project),
                         )
                     })
-                    .child(
-                        div()
-                            .truncate()
-                            .child(StyledText::new(text.clone()).with_highlights(highlights)),
-                    ),
+                    .child(div().truncate().child({
+                        let text = mark_directions(text).into_owned();
+                        StyledText::new(text).with_highlights(highlights)
+                    })),
             )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |search, _, w, cx| search.open_result(index, w, cx)))

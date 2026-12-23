@@ -845,6 +845,8 @@
   "Open containing folder": "Отваряне на папката с този елемент",
   "Open folder": "Отваряне на папка",
   "Open in Editor": "Отваряне в редактора",
+  "Open in Terminal": "Отваряне в терминала",
+  "Open in Chat (ACP)": "Отваряне в чата (ACP)",
   "Open multiple tabs?": "Отваряне на няколко раздела?",
   "Open tabs": "Отваряне на раздели",
   "Open the Tools menu with screenshots and a color picker.": "Отваряне на менюто „Инструменти“ с екранни снимки и избор на цвят.",

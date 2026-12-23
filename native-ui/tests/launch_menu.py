@@ -82,7 +82,7 @@ def exercise(api, wid):
     x("mousemove", 332, 73)
     # The command follows the name and extends past the edge of the popup.
     wait(
-        "OpenCode ACP command in the tooltip",
+        "OpenCode command in the tooltip",
         lambda: screen().crop((420, 82, 500, 101)).getextrema()[0][1] > 170,
     )
     x("mousemove", 224, 26)

@@ -111,7 +111,7 @@ struct Start {
     parent: Option<u64>,
     /// Attach this session instead of starting a program.
     resume: Option<(u64, Access)>,
-    /// A launcher entry such as `claude` or `acp:opencode`.
+    /// A launcher entry such as `claude`, `acp:opencode` or `tui:opencode`.
     reader: Option<String>,
     /// Without it and without a reader, the user's shell. A reader passes it on
     /// to its program.
@@ -656,7 +656,7 @@ impl Tabs {
             Action::Visit(id) => self.visit(id, window, cx),
             Action::OpenInbox => self.open_inbox(window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
-            Action::Capture(view) => self.capture_view(view, cx),
+            Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
@@ -857,9 +857,9 @@ impl Tabs {
                     let (argv, events) = match &reader {
                         Some(plugin) => {
                             let (mut argv, events) =
-                                launcher::chat_command(plugin, launchers.as_deref())?;
+                                launcher::command(plugin, launchers.as_deref())?;
                             argv.append(&mut args);
-                            (argv, Some(events))
+                            (argv, events)
                         }
                         None => {
                             if args.is_empty()
@@ -871,7 +871,7 @@ impl Tabs {
                         }
                     };
                     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
-                    wire::Session::spawn(
+                    let mut session = wire::Session::spawn(
                         &path,
                         dims,
                         instance.as_deref(),
@@ -880,7 +880,12 @@ impl Tabs {
                         events.as_deref(),
                         cwd.as_deref(),
                     )
-                    .await
+                    .await?;
+                    session.launched = reader
+                        .as_deref()
+                        .and_then(launcher::terminal::resolve)
+                        .map(|(program, _)| program);
+                    Ok(session)
                 }
             }
         })
@@ -1221,6 +1226,7 @@ impl Client {
                 .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
         };
         let directory = session.directory.take();
+        let launched = session.launched;
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {
@@ -1250,6 +1256,7 @@ impl Client {
             frame: frame.into(),
             chat: None,
             acp_offer: None,
+            launched,
             menu: None,
             feed: None,
             mode: if restore_chat {

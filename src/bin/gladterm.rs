@@ -463,6 +463,14 @@ fn run(args: &[String]) -> Result<()> {
     if args == ["--internal-shell"] {
         return interactive_shell(&executable, bin);
     }
+    // Run inside the new PTY. exec leaves only the original program there.
+    if let [flag, program, rest @ ..] = args
+        && flag == "--internal-agent"
+    {
+        let mut agent = gladterm_control::agent_command(Path::new(program));
+        let error = agent.args(rest).exec();
+        return Err(format!("Cannot start {program}. {error}").into());
+    }
     if let [action, rest @ ..] = args
         && action == "inline"
     {

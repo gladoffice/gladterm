@@ -982,7 +982,7 @@ impl Render for Draft {
                 self.has_selection()
                     .then(|| (buf.selection(), selection_highlight(light)))
             };
-            prefs.input_text(text, highlight)
+            prefs.input_text(crate::views::mark_directions(&text).into_owned(), highlight)
         };
         let layout = styled.layout().clone();
         self.layout = Some(layout.clone());

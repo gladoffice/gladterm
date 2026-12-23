@@ -845,6 +845,8 @@
   "Open containing folder": "Avaa kohteen kansio",
   "Open folder": "Avaa kansio",
   "Open in Editor": "Avaa editorissa",
+  "Open in Terminal": "Avaa päätteessä",
+  "Open in Chat (ACP)": "Avaa keskustelussa (ACP)",
   "Open multiple tabs?": "Avataanko useita välilehtiä?",
   "Open tabs": "Avoimet välilehdet",
   "Open the Tools menu with screenshots and a color picker.": "Avaa Työkalut-valikko, jossa ovat näyttökuvat ja värinpoimija.",

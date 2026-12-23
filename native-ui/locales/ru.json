@@ -845,6 +845,8 @@
   "Open containing folder": "Открыть папку с объектом",
   "Open folder": "Открыть папку",
   "Open in Editor": "Открыть в редакторе",
+  "Open in Terminal": "Открыть в терминале",
+  "Open in Chat (ACP)": "Открыть в чате (ACP)",
   "Open multiple tabs?": "Открыть несколько вкладок?",
   "Open tabs": "Открыть вкладки",
   "Open the Tools menu with screenshots and a color picker.": "Открыть меню «Инструменты» со снимками экрана и пипеткой для выбора цвета.",

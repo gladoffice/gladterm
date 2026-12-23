@@ -233,7 +233,7 @@ def test_folder_menu(package):
         picture(PICTURES, "folder-menu")
     close_desktop()
     end()
-    shutil.copy(STATE / "run/desktop.log", PICTURES)
+    keep_logs()
     package.install("/MERGETASKS=!folder,path")
     for kind in KINDS:
         assert value(rf"Software\Classes\{kind}\shell\GladTerm") is None
@@ -338,6 +338,12 @@ def picture(folder, name):
         env={**os.environ, "PICTURE": str(folder / f"{name}.png")},
         check=True,
     )
+
+
+def keep_logs():
+    for log in LOGS:
+        if log.exists():
+            shutil.copy(log, PICTURES)
 
 
 def desktops():
@@ -470,7 +476,5 @@ if __name__ == "__main__":
         picture(PICTURES, "failure")
         raise
     finally:
-        for log in LOGS:
-            if log.exists():
-                shutil.copy(log, PICTURES)
+        keep_logs()
     print(f"Checked {package.name}")

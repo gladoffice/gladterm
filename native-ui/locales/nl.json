@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} kon dit gesprek niet voortzetten. Misschien is het verwijderd.",
   "Continuing the conversation…": "Gesprek wordt voortgezet…",
   "Try again": "Opnieuw proberen",
-  "Open a shell": "Shell openen"
+  "Open a shell": "Shell openen",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kan niet nagaan of dit gesprek in een ander programma openstaat. Ga alleen verder als het overal elders gesloten is.",
+  "Continue here": "Hier voortzetten"
 }

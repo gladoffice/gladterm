@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} не удалось продолжить эту беседу. Возможно, она удалена.",
   "Continuing the conversation…": "Продолжение беседы…",
   "Try again": "Повторить попытку",
-  "Open a shell": "Открыть оболочку"
+  "Open a shell": "Открыть оболочку",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm не может проверить, открыта ли эта беседа в другой программе. Продолжайте, только если она закрыта во всех остальных местах.",
+  "Continue here": "Продолжить здесь"
 }

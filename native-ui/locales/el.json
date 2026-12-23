@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "Το {} δεν μπόρεσε να συνεχίσει αυτή τη συνομιλία. Ίσως έχει διαγραφεί.",
   "Continuing the conversation…": "Συνέχιση της συνομιλίας…",
   "Try again": "Νέα προσπάθεια",
-  "Open a shell": "Άνοιγμα κελύφους"
+  "Open a shell": "Άνοιγμα κελύφους",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "Το GladTerm δεν μπορεί να ελέγξει αν αυτή η συνομιλία είναι ανοιχτή σε άλλο πρόγραμμα. Συνεχίστε μόνο αν είναι κλειστή παντού αλλού.",
+  "Continue here": "Συνέχεια εδώ"
 }

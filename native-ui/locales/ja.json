@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{}はこの会話を続けられませんでした。会話が削除された可能性があります。",
   "Continuing the conversation…": "会話を再開しています…",
   "Try again": "再試行",
-  "Open a shell": "シェルを開く"
+  "Open a shell": "シェルを開く",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "この会話が別のプログラムで開かれているか、GladTermは確認できません。ほかのすべての場所で閉じている場合にのみ続けてください。",
+  "Continue here": "ここで続ける"
 }

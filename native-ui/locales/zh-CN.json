@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{}无法继续此对话。对话可能已被删除。",
   "Continuing the conversation…": "正在继续对话…",
   "Try again": "重试",
-  "Open a shell": "打开终端"
+  "Open a shell": "打开终端",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm无法确认此对话是否已在其他程序中打开。请确保已在其他所有位置关闭后再继续。",
+  "Continue here": "在此继续"
 }

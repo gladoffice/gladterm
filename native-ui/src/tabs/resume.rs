@@ -8,7 +8,11 @@ use crate::{
     chat::Harness,
     feed::Location,
     i18n::{msg, tr},
-    platform::{conversation, process, transcript::Claude},
+    platform::{
+        conversation::{self, Running},
+        process,
+        transcript::Claude,
+    },
     theme::{Preferences, Theme, ui_text},
 };
 use gladterm_control::{AgentPath, Conversation, Note};
@@ -240,9 +244,31 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
     futures_lite::future::or(async { wire::programs(path).await.ok() }, late).await
 }
 
+enum Refusal {
+    Unsure,
+    Reason(String),
+}
+
+impl From<String> for Refusal {
+    fn from(reason: String) -> Self {
+        Self::Reason(reason)
+    }
+}
+
+impl From<Refusal> for State {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Unsure => Self::Unsure,
+            Refusal::Reason(reason) => Self::Failed(reason, vec![]),
+        }
+    }
+}
+
 enum State {
     Starting,
     Failed(String, Vec<String>),
+    /// It could be open in another program. Only a click continues it.
+    Unsure,
 }
 
 #[derive(Default)]
@@ -525,7 +551,7 @@ impl Tabs {
                 .map(|(id, saved)| (id, saved.clone()))
                 .collect();
             for (id, saved) in waiting {
-                tabs.resume_agent(id, saved, w, cx);
+                tabs.resume_agent(id, saved, false, w, cx);
             }
             cx.notify();
         });
@@ -535,6 +561,7 @@ impl Tabs {
         &mut self,
         id: u64,
         saved: Arc<Sleeping>,
+        confirmed: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -566,7 +593,7 @@ impl Tabs {
         let job = cx.background_spawn(async move {
             let directory = conversation.directory.to_string_lossy();
             if !conversation.directory.is_dir() {
-                return Err(msg("The folder {} no longer exists.", &[&directory]));
+                return Err(msg("The folder {} no longer exists.", &[&directory]).into());
             }
             let argv = command(&conversation, &launchers)?;
             // The arguments of a running program can differ from those that
@@ -580,8 +607,20 @@ impl Tabs {
                 let mut found = list.programs.values().filter_map(conversation_of);
                 found.any(|other| other.same(&conversation))
             });
-            if elsewhere || conversation::running(&conversation) {
-                return Err(already_running());
+            let mut running = conversation::running(&conversation);
+            // A launcher that just started writes its note in a moment.
+            for _ in 0..10 {
+                if elsewhere || confirmed || running != Running::Unknown {
+                    break;
+                }
+                async_io::Timer::after(Duration::from_millis(100)).await;
+                running = conversation::running(&conversation);
+            }
+            match running {
+                _ if elsewhere => return Err(already_running().into()),
+                Running::Elsewhere => return Err(already_running().into()),
+                Running::Unknown if !confirmed => return Err(Refusal::Unsure),
+                Running::Unknown | Running::No => {}
             }
             let argv: Vec<_> = argv.iter().map(String::as_str).collect();
             let events = conversation.launcher.then_some(conversation.agent.as_str());
@@ -595,7 +634,7 @@ impl Tabs {
                 Some(&directory),
             )
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string().into())
         });
         cx.spawn_in(w, async move |this, cx| {
             let result = job.await;
@@ -618,8 +657,8 @@ impl Tabs {
                         .detach();
                         tabs.resume.states.remove(&id);
                     }
-                    (Err(reason), Some(_)) => {
-                        tabs.resume.states.insert(id, State::Failed(reason, vec![]));
+                    (Err(refusal), Some(_)) => {
+                        tabs.resume.states.insert(id, refusal.into());
                     }
                     (Err(_), None) => {
                         tabs.resume.states.remove(&id);
@@ -750,6 +789,21 @@ impl Tabs {
         }
     }
 
+    /// The user knows that no other program has the conversation open.
+    fn continue_here(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if self.panel.is_some() || !matches!(self.resume.states.get(&id), Some(State::Unsure)) {
+            return;
+        }
+        let saved = self.tools.values().find_map(|item| match item {
+            Item::Agent(other, saved) if *other == id => Some(saved.clone()),
+            _ => None,
+        });
+        if let Some(saved) = saved {
+            self.resume_agent(id, saved, true, w, cx);
+            cx.notify();
+        }
+    }
+
     /// Enter tries again in a pane that could not continue.
     pub(super) fn retry_key(
         &mut self,
@@ -819,11 +873,18 @@ impl Tabs {
                     .child(saved.title.clone()),
             )
             .child(muted(saved.conversation.directory.display().to_string()));
-        let Some(State::Failed(reason, output)) = self.resume.states.get(&id) else {
-            return body.child(muted(tr("Continuing the conversation…").to_owned()));
+        let unsure = tr(
+            "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.",
+        );
+        let (reason, output, unsure) = match self.resume.states.get(&id) {
+            Some(State::Failed(reason, output)) => (reason.as_str(), output.as_slice(), false),
+            Some(State::Unsure) => (unsure, &[][..], true),
+            Some(State::Starting) | None => {
+                return body.child(muted(tr("Continuing the conversation…").to_owned()));
+            }
         };
         let directory = saved.conversation.directory.clone();
-        body.child(div().max_w(px(560.)).text_center().child(reason.clone()))
+        body.child(div().max_w(px(560.)).text_center().child(reason.to_owned()))
             .when(!output.is_empty(), |body| {
                 body.child(
                     div()
@@ -843,10 +904,13 @@ impl Tabs {
                     .flex_wrap()
                     .justify_center()
                     .gap_3()
-                    .child(
+                    .child(if unsure {
+                        picker::button(ui, "Continue here")
+                            .on_click(cx.listener(move |t, _, w, cx| t.continue_here(id, w, cx)))
+                    } else {
                         picker::button(ui, "Try again")
-                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx))),
-                    )
+                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx)))
+                    })
                     .child(picker::button(ui, "Open a shell").on_click(
                         cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
                     )),

@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} ne more nadaljevati tega pogovora. Morda je bil izbrisan.",
   "Continuing the conversation…": "Nadaljevanje pogovora…",
   "Try again": "Poskusi znova",
-  "Open a shell": "Odpri lupino"
+  "Open a shell": "Odpri lupino",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ne more preveriti, ali je ta pogovor odprt v drugem programu. Nadaljujte samo, če je povsod drugod zaprt.",
+  "Continue here": "Nadaljuj tukaj"
 }

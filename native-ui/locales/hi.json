@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} यह बातचीत जारी नहीं रख सका। शायद इसे हटा दिया गया है।",
   "Continuing the conversation…": "बातचीत जारी की जा रही है…",
   "Try again": "फिर से कोशिश करें",
-  "Open a shell": "शेल खोलें"
+  "Open a shell": "शेल खोलें",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm यह जाँच नहीं सकता कि यह बातचीत किसी दूसरे प्रोग्राम में खुली है या नहीं। तभी जारी रखें जब यह बाकी हर जगह बंद हो।",
+  "Continue here": "यहाँ जारी रखें"
 }

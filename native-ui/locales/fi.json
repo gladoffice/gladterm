@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} ei voinut jatkaa tätä keskustelua. Se on ehkä poistettu.",
   "Continuing the conversation…": "Jatketaan keskustelua…",
   "Try again": "Yritä uudelleen",
-  "Open a shell": "Avaa komentotulkki"
+  "Open a shell": "Avaa komentotulkki",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ei voi tarkistaa, onko tämä keskustelu avoinna toisessa ohjelmassa. Jatka vain, jos se on suljettu kaikkialla muualla.",
+  "Continue here": "Jatka tässä"
 }

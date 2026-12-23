@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} nevarēja turpināt šo sarunu. Iespējams, tā ir izdzēsta.",
   "Continuing the conversation…": "Saruna tiek turpināta…",
   "Try again": "Mēģināt vēlreiz",
-  "Open a shell": "Atvērt čaulu"
+  "Open a shell": "Atvērt čaulu",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nevar pārbaudīt, vai šī saruna ir atvērta citā programmā. Turpiniet tikai tad, ja tā visur citur ir aizvērta.",
+  "Continue here": "Turpināt šeit"
 }

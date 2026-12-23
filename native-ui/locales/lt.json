@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} negalėjo tęsti šio pokalbio. Galbūt jis ištrintas.",
   "Continuing the conversation…": "Pokalbis tęsiamas…",
   "Try again": "Bandyti dar kartą",
-  "Open a shell": "Atidaryti komandų interpretatorių"
+  "Open a shell": "Atidaryti komandų interpretatorių",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm negali patikrinti, ar šis pokalbis atidarytas kitoje programoje. Tęskite tik tada, jei jis visur kitur užvertas.",
+  "Continue here": "Tęsti čia"
 }

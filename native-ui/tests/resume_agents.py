@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import signal
 import subprocess as sp
 import sys
@@ -15,7 +16,7 @@ BIN = HOME / ".local/bin"
 os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 
 from crash import window
-from flow import CLI, ROOT, Connection, capture, title, wait, x
+from flow import CLI, ROOT, Connection, capture, click, title, wait, x
 from sessions import close_window
 from workspace import send
 
@@ -216,8 +217,19 @@ def restart(project, missing):
         assert sessions() == [1]
         capture("resume-agents")
 
-        following()
-        title(wid, "Session 2")
+        # A launcher that keeps no note could have any conversation open.
+        silent = HOME / "gladterm-codex"
+        shutil.copy("/usr/bin/sleep", silent)
+        with sp.Popen([silent, "60"]) as other:
+            following()
+            title(wid, "Resume Codex · project")
+            sleep(1.5)
+            x("key", "Return")
+            capture("resume-unsure")
+            reached([first])
+            click(405, 555)
+            title(wid, "Session 2")
+            other.terminate()
         wait("resumed Codex", lambda: len(calls()) == 2)
         name, directory, args = calls()[1]
         assert (name, directory) == ("codex", str(project))

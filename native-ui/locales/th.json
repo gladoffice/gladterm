@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} ไม่สามารถดำเนินบทสนทนานี้ต่อได้ บทสนทนาอาจถูกลบไปแล้ว",
   "Continuing the conversation…": "กำลังดำเนินบทสนทนาต่อ…",
   "Try again": "ลองอีกครั้ง",
-  "Open a shell": "เปิดเชลล์"
+  "Open a shell": "เปิดเชลล์",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ตรวจสอบไม่ได้ว่าบทสนทนานี้เปิดอยู่ในโปรแกรมอื่นหรือไม่ ดำเนินการต่อเฉพาะเมื่อปิดในที่อื่นทั้งหมดแล้ว",
+  "Continue here": "ดำเนินการต่อที่นี่"
 }

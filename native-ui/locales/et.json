@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} ei saanud seda vestlust jätkata. See võib olla kustutatud.",
   "Continuing the conversation…": "Vestluse jätkamine…",
   "Try again": "Proovi uuesti",
-  "Open a shell": "Ava käsukest"
+  "Open a shell": "Ava käsukest",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm ei saa kontrollida, kas see vestlus on mõnes teises programmis avatud. Jätka ainult siis, kui see on kõikjal mujal suletud.",
+  "Continue here": "Jätka siin"
 }

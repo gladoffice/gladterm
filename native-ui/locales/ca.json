@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} no ha pogut continuar aquesta conversa. Potser s’ha suprimit.",
   "Continuing the conversation…": "S’està continuant la conversa…",
   "Try again": "Torna-ho a provar",
-  "Open a shell": "Obre un intèrpret d’ordres"
+  "Open a shell": "Obre un intèrpret d’ordres",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm no pot comprovar si aquesta conversa és oberta en un altre programa. Continueu només si és tancada a tota la resta de llocs.",
+  "Continue here": "Continua aquí"
 }

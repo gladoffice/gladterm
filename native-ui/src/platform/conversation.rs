@@ -4,28 +4,58 @@ use super::transcript::Claude;
 use gladterm_control::{Conversation, Note};
 use std::{
     ffi::OsString,
-    fs,
-    os::unix::ffi::OsStringExt,
+    fs, io,
+    os::unix::{ffi::OsStringExt, fs::MetadataExt},
     path::{Path, PathBuf},
 };
 
-/// Read arguments, never output. Without `/proc` only Claude's own list counts.
-pub fn running(conversation: &Conversation) -> bool {
+/// Whether another program on this computer already has a conversation open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    Elsewhere,
+    No,
+    /// Never continue on this answer without asking.
+    Unknown,
+}
+
+/// Read arguments, never output.
+pub fn running(conversation: &Conversation) -> Running {
     if conversation.agent == "claude" && Claude::running(&conversation.id) {
-        return true;
+        return Running::Elsewhere;
     }
-    let Ok(processes) = fs::read_dir("/proc") else {
-        return false;
+    scan(Path::new("/proc"), conversation)
+}
+
+fn scan(proc: &Path, conversation: &Conversation) -> Running {
+    let Ok(entries) = fs::read_dir(proc) else {
+        return Running::Unknown;
     };
-    processes
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.bytes().all(|c| c.is_ascii_digit()))
-        })
-        .any(|process| shows(&process, conversation))
+    let own = rustix::process::geteuid().as_raw();
+    let mut result = Running::No;
+    let mut visible = false;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            result = Running::Unknown;
+            continue;
+        };
+        let name = entry.file_name();
+        if !name.as_encoded_bytes().iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        let process = entry.path();
+        // Another user has other conversations. Read what is public anyway.
+        let mine = fs::metadata(&process).is_ok_and(|meta| meta.uid() == own);
+        visible |= mine;
+        match shows(&process, conversation) {
+            Ok(true) => return Running::Elsewhere,
+            Ok(false) => {}
+            // It ended during the search.
+            Err(_) if !mine || !process.exists() => {}
+            Err(_) => result = Running::Unknown,
+        }
+    }
+    // This program is a process too. Without one the list is not real.
+    if visible { result } else { Running::Unknown }
 }
 
 /// The thread a plain `codex resume ID` was started with.
@@ -36,33 +66,33 @@ pub fn codex_argument(pid: u32) -> Option<String> {
     String::from_utf8(arguments.next()?.to_vec()).ok()
 }
 
-fn shows(process: &Path, conversation: &Conversation) -> bool {
+/// An error means that this process could have the conversation open.
+fn shows(process: &Path, conversation: &Conversation) -> io::Result<bool> {
+    let command = fs::read(process.join("cmdline"))?;
+    if !conversation.argv.is_empty() {
+        return Ok(repeats(&command, &conversation.argv));
+    }
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
-        "program" => None,
         "codex" => Some("gladterm-codex"),
         _ => Some("gladterm-acp"),
     };
     if let Some(helper) = helper
-        && fs::read_to_string(process.join("comm")).is_ok_and(|name| name.trim_end() == helper)
-        && let Ok(variables) = fs::read(process.join("environ"))
-        && let Some(directory) = variables
+        && fs::read_to_string(process.join("comm"))?.trim_end() == helper
+    {
+        let variables = fs::read(process.join("environ"))?;
+        let note = variables
             .split(|&c| c == 0)
             .find_map(|entry| entry.strip_prefix(b"GLADTERM_EVENT_DIR="))
-        && Note::read(&PathBuf::from(OsString::from_vec(directory.to_vec())))
-            .is_some_and(|note| note.id.as_ref() == Some(&conversation.id))
-    {
-        return true;
-    }
-    if !conversation.argv.is_empty() {
-        return fs::read(process.join("cmdline"))
-            .is_ok_and(|command| repeats(&command, &conversation.argv));
+            .and_then(|path| Note::read(&PathBuf::from(OsString::from_vec(path.to_vec()))))
+            .ok_or(io::ErrorKind::NotFound)?;
+        if note.id.as_ref() == Some(&conversation.id) {
+            return Ok(true);
+        }
     }
     // Agents choose short names for ACP sessions. Another program can use the same.
-    conversation.acp().is_none()
-        && fs::read(process.join("cmdline"))
-            .is_ok_and(|command| continues(&command, &conversation.id))
+    Ok(conversation.acp().is_none() && continues(&command, &conversation.id))
 }
 
 /// Whether this command line, possibly behind an interpreter, is the program
@@ -119,4 +149,62 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert!(!repeats(b"pi\0--session\0b\0", &argv));
     assert!(!repeats(b"cat\0--session\0a b\0", &argv));
     assert!(!repeats(b"pi\0", &argv[..1]));
+}
+
+#[cfg(test)]
+#[test]
+fn an_incomplete_search_never_says_that_a_conversation_is_free() {
+    let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+    let conversation = |agent: &str| Conversation {
+        agent: agent.into(),
+        id: id.into(),
+        argv: vec![],
+        directory: "/tmp".into(),
+        launcher: true,
+    };
+    let (claude, codex) = (conversation("claude"), conversation("codex"));
+    let proc = tempfile::tempdir().unwrap();
+    let events = tempfile::tempdir().unwrap();
+    // Other systems have no such folder, or an empty one.
+    let missing = proc.path().join("missing");
+    assert_eq!(scan(&missing, &claude), Running::Unknown);
+    assert_eq!(scan(proc.path(), &claude), Running::Unknown);
+
+    let process = |pid: &str, name: &str, command: &str| {
+        let dir = proc.path().join(pid);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("comm"), format!("{name}\n")).unwrap();
+        fs::write(dir.join("cmdline"), command).unwrap();
+        let path = events.path().display();
+        fs::write(
+            dir.join("environ"),
+            format!("A=b\0GLADTERM_EVENT_DIR={path}\0"),
+        )
+        .unwrap();
+        dir
+    };
+    process("10", "bash", "bash\0");
+    assert_eq!(scan(proc.path(), &claude), Running::No);
+    assert_eq!(scan(proc.path(), &codex), Running::No);
+
+    // A launcher without a note can show any conversation.
+    process("20", "gladterm-codex", "gladterm-codex\0/tmp\0");
+    assert_eq!(scan(proc.path(), &codex), Running::Unknown);
+    let mut note = Note {
+        id: None,
+        directory: "/tmp".into(),
+    };
+    note.write(events.path()).unwrap();
+    assert_eq!(scan(proc.path(), &codex), Running::No);
+    note.id = Some(id.into());
+    note.write(events.path()).unwrap();
+    assert_eq!(scan(proc.path(), &codex), Running::Elsewhere);
+
+    // A folder in place of the file cannot be read, even by root.
+    let hidden = process("30", "node", "");
+    fs::remove_file(hidden.join("cmdline")).unwrap();
+    fs::create_dir(hidden.join("cmdline")).unwrap();
+    assert_eq!(scan(proc.path(), &claude), Running::Unknown);
+    process("40", "claude", &format!("claude\0--resume\0{id}\0"));
+    assert_eq!(scan(proc.path(), &claude), Running::Elsewhere);
 }

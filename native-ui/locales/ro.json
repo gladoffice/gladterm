@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} nu a putut continua această conversație. Este posibil să fi fost ștearsă.",
   "Continuing the conversation…": "Se continuă conversația…",
   "Try again": "Încearcă din nou",
-  "Open a shell": "Deschide un shell"
+  "Open a shell": "Deschide un shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nu poate verifica dacă această conversație este deschisă în alt program. Continuați numai dacă este închisă peste tot în altă parte.",
+  "Continue here": "Continuă aici"
 }

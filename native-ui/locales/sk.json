@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} nemôže v tejto konverzácii pokračovať. Možno bola odstránená.",
   "Continuing the conversation…": "Pokračovanie v konverzácii…",
   "Try again": "Skúsiť znova",
-  "Open a shell": "Otvoriť shell"
+  "Open a shell": "Otvoriť shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm nemôže zistiť, či je táto konverzácia otvorená v inom programe. Pokračujte len vtedy, ak je všade inde zatvorená.",
+  "Continue here": "Pokračovať tu"
 }

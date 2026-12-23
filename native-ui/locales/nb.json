@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} kunne ikke fortsette denne samtalen. Den kan være slettet.",
   "Continuing the conversation…": "Fortsetter samtalen…",
   "Try again": "Prøv igjen",
-  "Open a shell": "Åpne et skall"
+  "Open a shell": "Åpne et skall",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm kan ikke kontrollere om denne samtalen er åpen i et annet program. Fortsett bare hvis den er lukket alle andre steder.",
+  "Continue here": "Fortsett her"
 }

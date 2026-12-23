@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "A(z) {} nem tudta folytatni ezt a beszélgetést. Lehet, hogy törölték.",
   "Continuing the conversation…": "A beszélgetés folytatása…",
   "Try again": "Próbálja újra",
-  "Open a shell": "Parancsértelmező megnyitása"
+  "Open a shell": "Parancsértelmező megnyitása",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "A GladTerm nem tudja ellenőrizni, hogy ez a beszélgetés meg van-e nyitva egy másik programban. Csak akkor folytassa, ha mindenhol máshol be van zárva.",
+  "Continue here": "Folytatás itt"
 }

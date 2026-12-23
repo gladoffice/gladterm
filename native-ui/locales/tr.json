@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} bu sohbeti sürdüremedi. Sohbet silinmiş olabilir.",
   "Continuing the conversation…": "Sohbet sürdürülüyor…",
   "Try again": "Yeniden dene",
-  "Open a shell": "Kabuk aç"
+  "Open a shell": "Kabuk aç",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm bu sohbetin başka bir programda açık olup olmadığını denetleyemiyor. Yalnızca diğer her yerde kapalıysa sürdürün.",
+  "Continue here": "Burada sürdür"
 }

@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "‏{} לא הצליח להמשיך את השיחה הזאת. ייתכן שהיא נמחקה.",
   "Continuing the conversation…": "השיחה ממשיכה…",
   "Try again": "ניסיון נוסף",
-  "Open a shell": "פתיחת מעטפת"
+  "Open a shell": "פתיחת מעטפת",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm לא יכול לבדוק אם השיחה הזאת פתוחה בתוכנה אחרת. המשיכו רק אם היא סגורה בכל מקום אחר.",
+  "Continue here": "המשך כאן"
 }

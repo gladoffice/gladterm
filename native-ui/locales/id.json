@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} tidak dapat melanjutkan percakapan ini. Mungkin sudah dihapus.",
   "Continuing the conversation…": "Melanjutkan percakapan…",
   "Try again": "Coba lagi",
-  "Open a shell": "Buka shell"
+  "Open a shell": "Buka shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm tidak dapat memeriksa apakah percakapan ini terbuka di program lain. Lanjutkan hanya jika sudah ditutup di semua tempat lain.",
+  "Continue here": "Lanjutkan di sini"
 }

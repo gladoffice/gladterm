@@ -1464,5 +1464,7 @@
   "{} could not continue this conversation. It may have been deleted.": "{} không thể tiếp tục cuộc trò chuyện này. Có thể nó đã bị xóa.",
   "Continuing the conversation…": "Đang tiếp tục cuộc trò chuyện…",
   "Try again": "Thử lại",
-  "Open a shell": "Mở shell"
+  "Open a shell": "Mở shell",
+  "GladTerm cannot check whether this conversation is open in another program. Continue only if it is closed everywhere else.": "GladTerm không thể kiểm tra xem cuộc trò chuyện này có đang mở trong chương trình khác hay không. Chỉ tiếp tục nếu nó đã được đóng ở mọi nơi khác.",
+  "Continue here": "Tiếp tục tại đây"
 }

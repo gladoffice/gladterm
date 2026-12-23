@@ -140,6 +140,14 @@ pub fn get(id: &str) -> Option<Agent> {
         .cloned()
 }
 
+/// The position and name of a saved agent.
+pub fn place(id: &str) -> Option<(usize, String)> {
+    let saved = SAVED.read().unwrap();
+    let agents = saved.as_ref().ok()?;
+    let at = agents.iter().position(|a| a.id == id)?;
+    Some((at, agents[at].name.clone()))
+}
+
 pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {
     let mut entries = load()?;
     entries.retain(|a| a.id != id);

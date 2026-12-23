@@ -3,9 +3,9 @@ use super::wire::{Entry, SessionList};
 use crate::{
     i18n::{msg, tr},
     overview::State,
-    tabs::board::status_label,
+    tabs::{board::status_label, launcher::acp},
 };
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
@@ -22,24 +22,33 @@ enum Column {
     Id,
     Name,
     Kind,
+    Agent,
     Directory,
     Status,
     Workspace,
 }
 
 impl Column {
-    const SORT: [Self; 6] = [
+    const SORT: [Self; 7] = [
         Self::Id,
         Self::Name,
         Self::Kind,
+        Self::Agent,
         Self::Directory,
         Self::Status,
         Self::Workspace,
     ];
-    const GROUP: [Self; 4] = [Self::Kind, Self::Directory, Self::Status, Self::Workspace];
+    const GROUP: [Self; 5] = [
+        Self::Kind,
+        Self::Agent,
+        Self::Directory,
+        Self::Status,
+        Self::Workspace,
+    ];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> Cow<'static, str> {
         tr(match self {
+            Self::Agent => return format!("{} & {}", tr("Category"), tr("Agent")).into(),
             Self::Id => "Session ID",
             Self::Name => "Name",
             Self::Kind => "Category",
@@ -47,10 +56,21 @@ impl Column {
             Self::Status => "Status",
             Self::Workspace => "Workspace",
         })
+        .into()
     }
 
-    fn key(self, entry: &Entry) -> String {
-        match self {
+    /// The order first, then the text that a group shows.
+    fn key(self, entry: &Entry) -> (usize, String) {
+        let text = match self {
+            Self::Agent => {
+                return match &entry.agent {
+                    None => (0, tr("Terminal").into()),
+                    Some(agent) => {
+                        let (rank, name) = acp::place(agent);
+                        (rank.saturating_add(1), name)
+                    }
+                };
+            }
             Self::Id => String::new(), // The final tie-breaker is always the numeric ID.
             Self::Name => entry
                 .name
@@ -68,7 +88,8 @@ impl Column {
                 .as_deref()
                 .unwrap_or_else(|| tr("No workspace"))
                 .into(),
-        }
+        };
+        (0, text)
     }
 }
 
@@ -181,7 +202,7 @@ impl Filters {
     }
 
     pub(super) fn group(&self, e: &Entry) -> Option<String> {
-        self.group.map(|column| column.key(e))
+        self.group.map(|column| column.key(e).1)
     }
 
     pub(super) fn reverse(&mut self) {
@@ -280,7 +301,7 @@ impl Filters {
         if self.sort != Column::Id || self.group.is_some() {
             rows.sort_by_cached_key(|&index| {
                 let e = &entries[index];
-                (self.group(e), self.sort.key(e), e.id)
+                (self.group.map(|g| g.key(e)), self.sort.key(e), e.id)
             });
         }
         if self.reversed {
@@ -342,6 +363,24 @@ mod tests {
         assert_eq!(f.matching(&entries, ""), [1, 2]);
         f.cycle_status(true);
         assert!(!f.filtered());
+    }
+
+    #[test]
+    fn agents_sort_and_group_after_terminals_in_menu_order() {
+        let mut entries = entries();
+        entries[2].agent = Some("claude".into());
+        let mut f = Filters::default();
+        f.choose(Field::Sort, 3, &entries);
+        assert_eq!(f.matching(&entries, ""), [1, 3, 2, 0]);
+        f.choose(Field::Sort, 1, &entries);
+        f.choose(Field::Group, 2, &entries);
+        let rows = f.matching(&entries, "");
+        let groups: Vec<_> = rows.iter().flat_map(|&i| f.group(&entries[i])).collect();
+        assert_eq!(rows, [1, 3, 2, 0]);
+        assert_eq!(
+            groups,
+            [tr("Terminal"), tr("Terminal"), "Claude Code", "Codex"]
+        );
     }
 
     #[test]

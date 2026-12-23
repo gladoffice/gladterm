@@ -367,7 +367,7 @@ Sessions starts as a flat list ordered by session ID. For example, to find a det
 | **T** | Filter by type. **Terminals** includes shells other than Bash and other sessions without a recognized agent. |
 | **S** | Filter by status. **Available** means running without a controller. **All running** includes every live session, even an agent waiting for approval. |
 | **D** | Filter by launch directory. |
-| **O** | Sort by session ID, name, category, directory, status or workspace. |
+| **O** | Sort by session ID, name, category, category and agent, directory, status or workspace. |
 | **I** | Reverse the sort order. |
 | **G** | Choose a grouping or return to a flat list. |
 
@@ -380,6 +380,7 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
 - **Category** separates recognized agents from other terminal sessions.
+- **Category & Agent** makes one group for terminals and one for each agent. Terminals come first, then the agents in the order of the **+** menu: Claude Code, Codex, Google Antigravity, OpenCode and the rest. A program and its ACP adapter share a group.
 - **Status** groups by reported activity, such as **Working** or **Needs approval**. A session can move to another group as its state changes.
 
 ### Start or find an agent

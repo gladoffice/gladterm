@@ -17,6 +17,7 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
+    #[allow(unused_imports)]
     pub use tokio::signal::windows::{
         CtrlC as Interrupt, CtrlClose as Hangup, ctrl_c as interrupt, ctrl_close as hangup,
     };

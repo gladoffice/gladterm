@@ -195,7 +195,9 @@ impl Pty {
 }
 
 pub fn read<'a>(pty: &Master, buf: &'a mut [MaybeUninit<u8>]) -> io::Result<&'a mut [u8]> {
-    let buf = buf.write_filled(0);
+    buf.fill(MaybeUninit::new(0));
+    // SAFETY: every byte has a value now.
+    let buf = unsafe { &mut *(&raw mut *buf as *mut [u8]) };
     let len = pty.output.try_read(buf)?;
     Ok(&mut buf[..len])
 }
@@ -247,7 +249,7 @@ struct ExitWait {
 unsafe extern "system" fn exited(sender: *mut c_void, _: bool) {
     // SAFETY: the system calls this once while the wait is registered. Until
     // then nothing else touches the sender.
-    if let Some(sender) = unsafe { (*sender.cast::<Option<oneshot::Sender<()>>>()).take() } {
+    if let Some(sender) = unsafe { (&mut *sender.cast::<Option<oneshot::Sender<()>>>()).take() } {
         let _ = sender.send(());
     }
 }
@@ -494,7 +496,9 @@ fn command_line(program: &Path, args: &[OsString]) -> io::Result<(PathBuf, OsStr
     let mut program = find_program(program).ok_or(io::ErrorKind::NotFound)?;
     if let Some((target, script)) = batch::npm_target(&program) {
         program = target;
-        args.splice(0..0, script.map(PathBuf::into_os_string));
+        if let Some(script) = script {
+            args.insert(0, script.into());
+        }
     } else if batch::is_batch(&program) {
         let line = batch::line(&program, &args)?;
         let shell = find_program("cmd.exe".as_ref()).ok_or(io::ErrorKind::NotFound)?;

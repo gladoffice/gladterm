@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
+        os: [windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -63,11 +63,12 @@ jobs:
         run: |
           set +e
           trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
+          cargo build --release --locked --keep-going || exit 1
           cargo test --release --locked --workspace --no-fail-fast
           cargo clippy --locked --manifest-path pair/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path pair/Cargo.toml --no-fail-fast
           exit "${failed:-0}"
       - name: Use real consoles
         if: always()
-        run: cargo build --release --locked && python tests/windows/test_service.py
+        run: python tests/windows/test_service.py

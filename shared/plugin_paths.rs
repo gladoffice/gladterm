@@ -5,11 +5,7 @@ pub fn config_dir() -> io::Result<PathBuf> {
     let dir = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| {
-            env::home_dir()
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join(".config"))
-        })
+        .or_else(|| gladterm_control::config_home().filter(|p| p.is_absolute()))
         .ok_or_else(|| io::Error::other("Set XDG_CONFIG_HOME to an absolute path."))?;
     Ok(dir.join(gladterm_control::app_id()?))
 }

@@ -1,8 +1,8 @@
 # GladTerm on Windows
 
-No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Until the service and the desktop run on Windows, it packages small stand-ins with `placeholder` in the filename. They test the installer only.
+No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Until the service and the desktop run on Windows, it packages small stand-ins with `placeholder` in the filename. They test the installer only. Files with `without-desktop` contain the real service and commands.
 
-The packages are made for Windows 10 version 1809 or later and Windows 11, on x64 and ARM64. Windows 10 has not been tested.
+GladTerm needs Windows 10 version 1809 or later, or Windows 11, on x64 or ARM64. Automated tests of the service and the packages run on GitHub's Windows Server for x64 and Windows 11 for ARM64. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents. Windows 10 has not been tested.
 
 ## Choose a package
 
@@ -54,7 +54,7 @@ For the ZIP, end your sessions, run `gladterm stop`, close the windows and repla
 
 ## Uninstall
 
-Use **Settings → Apps → Installed apps**. If sessions are running, the uninstaller asks before it ends them. It waits until you close open windows. It then asks whether to delete your settings and history too. **No** is the default and keeps them in `%APPDATA%\GladTerm` and `%LOCALAPPDATA%\GladTerm`. Files that you added to the program folder always stay.
+Use **Settings → Apps → Installed apps**. If sessions are running, the uninstaller asks before it ends them. It waits until you close open windows. It then asks whether to delete your settings and history too. **No** is the default and keeps them in `%APPDATA%\gladterm` and `%LOCALAPPDATA%\gladterm`. Files that you added to the program folder always stay.
 
 A portable copy has no uninstaller. Stop the service and delete its folder.
 
@@ -75,13 +75,62 @@ The uninstaller `unins000.exe` accepts `/VERYSILENT /SUPPRESSMSGBOXES`. Without 
 
 An update keeps the earlier folder and options.
 
+## Shells
+
+A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
+
+GladTerm adds marks to the prompt of PowerShell for its default shell. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. In other shells the commands work without exit codes.
+
+Windows has no foreground process group. GladTerm takes the latest program that a shell started as the one in the foreground. Programs with windows of their own do not count.
+
+## End of a terminal
+
+A terminal collects all programs that run in it. When you close it, GladTerm ends them, also a server without a console. Programs that show a window and what they started stay open, because they can hold unsaved work. When the shell exits by itself, programs without its console keep running.
+
+`gladterm terminal signal` knows `interrupt`, `terminate` and `kill`. Windows has no counterpart of the others.
+
+## Where files are
+
+| Files | Location |
+| --- | --- |
+| Settings, keys, plugins, `startup.lua` | `%APPDATA%\gladterm\` |
+| Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
+| The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
+
+An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.
+
+The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot open, because its terminals have more rights.
+
+## Programs of npm
+
+npm installs programs such as Claude Code and Codex with a `.cmd` launcher. GladTerm reads the launcher and starts Node with its script directly. Every other batch file runs through cmd, which cannot take all arguments literally. GladTerm refuses to pass it quotes, percent signs or control characters.
+
+## Limitations
+
+- Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
+- `gladterm open` and the commands for windows need the desktop.
+- Programs that a terminal opened as another user or with more rights do not end with it.
+- The Ghostty engine is not built for Windows.
+
+## Build and test the service
+
+Install Rust and the Visual Studio Build Tools with the C++ workload. Then build and test from the root.
+
+```powershell
+cargo build --release --locked
+cargo test --release --locked
+python tests/windows/test_service.py
+```
+
+The test copies the programs to a temporary folder and keeps all its data there. To try a build beside an installation, set absolute folders of your own for `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`.
+
 ## Build the packages
 
 Install Rust, Git for Windows, Python 3.11 or later, [Inno Setup 6.7](https://jrsoftware.org/isdl.php), and the Visual Studio Build Tools with a Windows SDK and the C++ libraries for the target CPU. An x64 computer can build for both CPUs after `rustup target add`.
 
 ```powershell
 python scripts\package_windows.py x86_64
-python scripts\package_windows.py --placeholder x86_64
+python scripts\package_windows.py --placeholder all x86_64
 ```
 
 The packages appear in `target\dist`. `tests\windows_package.py` installs, updates and removes them. It changes your account and PATH, so run it only on a disposable computer.
@@ -94,13 +143,13 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 
 ### Package the real programs
 
-In [windows-package.yml](../.github/workflows/windows-package.yml), change `OPTIONS` as its comment says. A manual run does the same with `placeholder` turned off. Add any further file, such as a PowerShell integration, to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
+In [windows-package.yml](../.github/workflows/windows-package.yml), change `BRANCH` as its comment says. A manual run packages them unless you name stand-ins. Add any further file, such as a PowerShell integration, to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 
 The installer relies on this behavior.
 
 - `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
-- Settings are in `%APPDATA%\GladTerm`, other data in `%LOCALAPPDATA%\GladTerm`.
+- User data is only in the two [folders above](#where-files-are). An uninstallation with `/DELETEDATA` removes both.
 
 ### Publish them
 

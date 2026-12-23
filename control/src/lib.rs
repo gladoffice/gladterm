@@ -4,17 +4,44 @@ pub mod commands;
 mod conversation;
 pub mod permission;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "platform/linux.rs")]
+#[cfg_attr(windows, path = "platform/windows.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "platform/linux.rs")]
 mod platform;
+#[cfg(unix)]
+#[path = "platform/unix.rs"]
+mod unix;
 pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
-    agent_command, app_id, bind_window, exchange, private_dir, runtime_dir, stream,
+    agent_command, app_id, bind_window, exchange, runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, plain_program};
-pub use platform::{Listening, executable, peer_pid};
+pub use platform::{
+    Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,
+    hand_over, is_private, peer_pid, private_dir, privileged, program_name, random, shells,
+    spawn_service, without_console,
+};
+#[cfg(windows)]
+pub use platform::{batch, find_program, program_command, short_path};
+
+/// A shell that the user can choose for a new terminal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shell {
+    pub name: String,
+    pub argv: Vec<String>,
+}
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
+
+/// An absolute path on this system for one of Unix.
+#[cfg(test)]
+fn native(path: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{}", path.replace('/', "\\"))
+    } else {
+        path.into()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Spec {

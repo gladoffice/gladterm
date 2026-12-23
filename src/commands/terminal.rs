@@ -417,6 +417,40 @@ impl Session {
         .unwrap_or(0)
     }
 
+    #[cfg(unix)]
+    fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
+        let signal = match signal {
+            Signal::Interrupt => libc::SIGINT,
+            Signal::Quit => libc::SIGQUIT,
+            Signal::Terminate => libc::SIGTERM,
+            Signal::Kill => libc::SIGKILL,
+            Signal::Hangup => libc::SIGHUP,
+            Signal::Stop => libc::SIGSTOP,
+            Signal::Continue => libc::SIGCONT,
+        };
+        // SAFETY: kill has no memory effects. The kernel just told us
+        // that this group is in the foreground of our terminal.
+        if unsafe { libc::kill(-(group as i32), signal) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// Windows knows only Ctrl+C and the end of a program with what it started.
+    #[cfg(windows)]
+    fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
+        match signal {
+            Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
+            Signal::Terminate | Signal::Kill => {
+                process::kill_tree(group);
+                Ok(())
+            }
+            _ => Err(io::Error::other(
+                "Windows has no such signal. Use int, term or kill.",
+            )),
+        }
+    }
+
     fn at_prompt(&self) -> bool {
         self.idle_shell(self.foreground().as_ref())
     }
@@ -1128,23 +1162,10 @@ impl Server {
                     ));
                 }
                 let group = foreground
-                    .and_then(|f| i32::try_from(f.group).ok())
-                    .filter(|group| *group > 1)
+                    .map(|f| f.group)
+                    .filter(|group| *group > 1 && i32::try_from(*group).is_ok())
                     .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
-                let signal = match signal {
-                    Signal::Interrupt => libc::SIGINT,
-                    Signal::Quit => libc::SIGQUIT,
-                    Signal::Terminate => libc::SIGTERM,
-                    Signal::Kill => libc::SIGKILL,
-                    Signal::Hangup => libc::SIGHUP,
-                    Signal::Stop => libc::SIGSTOP,
-                    Signal::Continue => libc::SIGCONT,
-                };
-                // SAFETY: kill has no memory effects. The kernel just told us
-                // that this group is in the foreground of our terminal.
-                if unsafe { libc::kill(-group, signal) } != 0 {
-                    return Err(io::Error::last_os_error().into());
-                }
+                session.signal(signal, group)?;
                 done(Nothing)
             }
             InService::Close { force, shared } => {

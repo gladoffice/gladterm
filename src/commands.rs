@@ -111,7 +111,7 @@ fn done(reply: impl Serialize) -> Result<Value, Failure> {
 
 impl Server {
     /// Check the permission, then run the command. Nothing here retries.
-    pub async fn command(&self, call: Call, pid: Option<i32>) -> Result<Value, Failure> {
+    pub async fn command(&self, call: Call, pid: Option<u32>) -> Result<Value, Failure> {
         let spec = call.spec()?;
         let request = ServiceRequest::new(&call)?;
         let level = call.level(spec);
@@ -119,9 +119,7 @@ impl Server {
             target: self.target(&call, spec)?,
             approved: self.questions.approved(&call),
             call,
-            pid: pid
-                .and_then(|pid| pid.try_into().ok())
-                .ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
+            pid: pid.ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
         };
         let result = match self.permit(&order, level, order.target).await {
             Ok(()) => self.dispatch(request, &order).await,
@@ -294,7 +292,7 @@ impl Server {
                 .unwrap_or_default();
             agent = agent.or_else(|| {
                 agents::identify(
-                    name,
+                    &name,
                     || process::arguments(process.pid),
                     || executable.clone(),
                 )

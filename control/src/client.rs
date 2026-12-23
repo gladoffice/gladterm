@@ -3,24 +3,15 @@
 use crate::{
     Action,
     commands::{Call, Code, Failure},
-    platform::{self, Listening, Node},
-};
-use rustix::{
-    fs::{Access, Mode, OFlags, access, open},
-    process::getuid,
+    platform::{self, Listening, SocketFile, UnixListener, UnixStream, private_dir},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
     env,
     ffi::{OsStr, OsString},
     fs,
     io::{self, BufRead, BufReader, ErrorKind, Write},
-    os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt},
-        net::{UnixListener, UnixStream},
-    },
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -34,7 +25,7 @@ pub struct AgentPath {
 
 impl AgentPath {
     pub fn detect() -> Self {
-        let home = env::var_os("HOME").map(PathBuf::from);
+        let home = platform::home();
         let nvm = env::var_os("NVM_DIR").map(PathBuf::from);
         Self::new(
             &env::var_os("PATH").unwrap_or_default(),
@@ -68,7 +59,7 @@ impl AgentPath {
                 }
             }
         }
-        for bin in platform::PROGRAM_DIRS.iter().map(PathBuf::from) {
+        for bin in platform::program_dirs() {
             if bin.is_dir() && !dirs.contains(&bin) {
                 dirs.push(bin);
             }
@@ -96,14 +87,13 @@ impl AgentPath {
             .iter()
             .map(|dir| dir.join(program))
             .chain(std::iter::once_with(fallback).flatten())
+            .filter_map(platform::program_file)
             .find(|file| {
                 // VS Code can put its own launcher ahead of a real Copilot CLI.
-                file.is_file()
-                    && access(file, Access::EXEC_OK).is_ok()
-                    && (program != "copilot"
-                        || file
-                            .canonicalize()
-                            .is_ok_and(|p| !p.ends_with("copilot-shim/copilot")))
+                program != "copilot"
+                    || file
+                        .canonicalize()
+                        .is_ok_and(|p| !p.with_extension("").ends_with("copilot-shim/copilot"))
             })
     }
 }
@@ -144,9 +134,9 @@ fn nvm_bin(nvm: PathBuf) -> Option<PathBuf> {
 /// npm launchers commonly use /usr/bin/env node. The daemon can have a
 /// different PATH from the window that picked this version of the agent.
 pub fn agent_command(program: &Path) -> std::process::Command {
-    let mut cmd = std::process::Command::new(program);
+    let mut cmd = platform::program_command(program);
     if let Some(bin) = program.parent().filter(|dir| dir.is_absolute())
-        && bin.join("node").is_file()
+        && bin.join(platform::NODE).is_file()
     {
         let path = env::var_os("PATH").unwrap_or_default();
         if let Ok(path) =
@@ -260,31 +250,6 @@ enum Reply {
     Error(String),
 }
 
-/// Open the private runtime directory for the daemon or a window listener.
-pub fn private_dir(path: &Path) -> io::Result<fs::File> {
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(path)?;
-    let dir = open(
-        path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
-    let dir = fs::File::from(dir);
-    let meta = dir.metadata()?;
-    if meta.uid() != getuid().as_raw() || meta.mode() & 0o077 != 0 {
-        return Err(io::Error::new(
-            ErrorKind::PermissionDenied,
-            format!(
-                "Use a private runtime directory owned by you (mode 0700): {}",
-                path.display()
-            ),
-        ));
-    }
-    Ok(dir)
-}
-
 /// The daily install selects its own profile by location. Shell children
 /// inherit normal XDG paths and can still launch the development binary.
 pub fn app_id() -> io::Result<&'static str> {
@@ -307,7 +272,7 @@ pub fn runtime_dir() -> io::Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(platform::runtime_parent)
-        .join(format!("{}-{}", app_id()?, getuid().as_raw())))
+        .join(platform::runtime_name(app_id()?)))
 }
 
 fn window_dir() -> io::Result<PathBuf> {
@@ -319,25 +284,15 @@ fn window_dir() -> io::Result<PathBuf> {
 }
 
 pub fn stream(path: &Path) -> io::Result<UnixStream> {
-    // On Linux a blocking Unix connect waits indefinitely on a full listen
-    // queue. SO_RCVTIMEO and SO_SNDTIMEO on an established stream are too late.
-    let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
-    socket.set_nonblocking(true)?;
-    socket
-        .connect(&SockAddr::unix(path)?)
-        .map_err(|e| platform::connect_error(path, e))?;
-    socket.set_nonblocking(false)?;
-    Ok(std::os::fd::OwnedFd::from(socket).into())
+    platform::connect(path).map_err(|e| platform::connect_error(path, e))
 }
 
 // Serialize cleanup with bind/listen so a newly bound socket is never mistaken
 // for a stale one. The caller keeps the directory lock through listener setup.
 fn clear_stale(path: &Path) -> io::Result<fs::File> {
-    let dir = fs::File::open(path.parent().unwrap())?;
+    let dir = platform::open_dir(path.parent().unwrap())?;
     dir.lock()?;
-    if path
-        .symlink_metadata()
-        .is_ok_and(|m| m.file_type().is_socket() && m.uid() == getuid().as_raw())
+    if SocketFile::open(path).is_ok_and(|file| file.is_own_socket())
         && stream(path).is_err_and(|e| e.kind() == ErrorKind::ConnectionRefused)
     {
         platform::remove_stale(path)?;
@@ -387,14 +342,13 @@ const ACCEPTED: &[u8] = b"{\"accepted\":null}\n";
 #[derive(Debug)]
 pub struct Client {
     path: PathBuf,
-    node: Node,
+    node: SocketFile,
 }
 
 impl Client {
     fn pin(path: PathBuf) -> io::Result<Self> {
-        let node = Node::open(&path)?;
-        let meta = node.metadata()?;
-        if !meta.file_type().is_socket() || meta.uid() != getuid().as_raw() {
+        let node = SocketFile::open(&path)?;
+        if !node.is_own_socket() {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
                 "Expected a desktop socket owned by you. Check gladterm cli list-windows.",
@@ -404,10 +358,7 @@ impl Client {
     }
 
     fn is_current(&self) -> bool {
-        matches!(
-            (self.node.metadata(), self.path.symlink_metadata()),
-            (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino()
-        )
+        self.node.is_at(&self.path)
     }
 
     fn open(&self) -> io::Result<UnixStream> {
@@ -623,7 +574,7 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
         else {
             continue;
         };
-        if !entry.file_type()?.is_socket() {
+        if !platform::is_socket(&entry) {
             continue;
         }
         let client = match Client::pin(entry.path()) {
@@ -688,10 +639,7 @@ fn select(
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::{
-        os::unix::fs::{PermissionsExt, symlink},
-        thread,
-    };
+    use std::thread;
     use tempfile::tempdir;
 
     #[test]
@@ -817,12 +765,14 @@ mod tests {
         assert_eq!(result.unwrap_err().code, Code::Failed);
     }
 
+    #[cfg(unix)]
     #[test]
     fn discovery_removes_only_stale_sockets() -> io::Result<()> {
         let dir = tempdir()?;
         let path = dir.path().join("1");
         let file = dir.path().join("2");
         let link = dir.path().join("3");
+        use std::os::unix::fs::symlink;
         drop(UnixListener::bind(&path)?);
         fs::write(&file, "keep")?;
         symlink(&file, &link)?;
@@ -833,8 +783,10 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn refuses_shared_or_redirected_window_directories() -> io::Result<()> {
+        use std::os::unix::fs::{PermissionsExt, symlink};
         let dir = tempdir()?;
         let windows = dir.path().join("windows");
         private_dir(&windows)?;
@@ -869,6 +821,7 @@ mod tests {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn desktop_finds_opencode_without_interactive_shell_setup() {
     let home = tempfile::tempdir().unwrap();
@@ -882,6 +835,7 @@ fn desktop_finds_opencode_without_interactive_shell_setup() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn desktop_finds_kimi_without_searching_its_directory_for_unrelated_commands() {
     let home = tempfile::tempdir().unwrap();
@@ -895,6 +849,7 @@ fn desktop_finds_kimi_without_searching_its_directory_for_unrelated_commands() {
     assert_eq!(paths.find("codex"), None);
 }
 
+#[cfg(unix)]
 #[test]
 fn copilot_skips_the_vscode_shim_and_finds_the_next_executable() {
     use std::os::unix::fs::symlink;
@@ -911,6 +866,7 @@ fn copilot_skips_the_vscode_shim_and_finds_the_next_executable() {
     assert_eq!(paths.find("copilot"), Some(real));
 }
 
+#[cfg(unix)]
 #[test]
 fn desktop_uses_the_default_node_installation_after_path() {
     use std::os::unix::fs::symlink;

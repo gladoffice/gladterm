@@ -1,4 +1,6 @@
 //! The launcher manages host sessions and controls local desktop windows.
+#[path = "gladterm/alarm.rs"]
+mod alarm;
 #[path = "gladterm/automation.rs"]
 mod automation;
 #[path = "gladterm/commands.rs"]
@@ -20,20 +22,14 @@ mod skill;
 #[path = "gladterm/status.rs"]
 mod status;
 
-use gladterm_control::{commands::Failure, private_dir};
-use rustix_openpty::rustix::{
-    fs::{StatVfsMountFlags, statvfs},
-    process::setsid,
+use gladterm_control::{
+    SocketFile, UnixStream, commands::Failure, exec, hand_over, private_dir, program_name,
+    spawn_service,
 };
 use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, IsTerminal, Write},
-    os::unix::{
-        fs::{FileTypeExt, MetadataExt},
-        net::UnixStream,
-        process::CommandExt,
-    },
     path::{Path, PathBuf, absolute},
     process::{Command, ExitCode, Stdio},
     thread,
@@ -138,10 +134,17 @@ fn lock_runtime(path: &Path) -> io::Result<fs::File> {
 /// macOS runs an application in a disk image, or a download that was never
 /// moved, from a read-only volume. A service there would block ejecting the
 /// image or lose its programs.
+#[cfg(unix)]
 fn check_volume(bin: &Path) -> Result<()> {
+    use rustix_openpty::rustix::fs::{StatVfsMountFlags, statvfs};
     if cfg!(target_os = "macos") && statvfs(bin)?.f_flag.contains(StatVfsMountFlags::RDONLY) {
         return Err("Move GladTerm to Applications first, then open it there.".into());
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn check_volume(_: &Path) -> Result<()> {
     Ok(())
 }
 
@@ -161,14 +164,14 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e)
             if e.kind() == io::ErrorKind::ConnectionRefused
-                && socket.symlink_metadata()?.file_type().is_socket() =>
+                && SocketFile::open(socket)?.is_own_socket() =>
         {
             fs::remove_file(socket)?
         }
         Err(e) => return Err(format!("Check the local socket {}: {e}", socket.display()).into()),
     }
     check_volume(bin)?;
-    let mut command = Command::new(bin.join("gladtermd"));
+    let mut command = Command::new(bin.join(program_name("gladtermd")));
     command
         .arg(socket)
         .stdin(Stdio::null())
@@ -183,12 +186,7 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
             command.env("LC_CTYPE", "UTF-8");
         }
     }
-    // SAFETY: setsid is async-signal-safe. Keep the service independent of
-    // the invoking shell's controlling terminal and foreground process group.
-    unsafe {
-        command.pre_exec(|| setsid().map(|_| ()).map_err(Into::into));
-    }
-    let mut daemon = command.spawn()?;
+    let mut daemon = spawn_service(&mut command)?;
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         if connect(socket).is_ok() {
@@ -210,6 +208,7 @@ fn checkout(bin: &Path) -> Option<&Path> {
 }
 
 // Shell integration beside the binaries, or in Resources of a macOS application.
+#[cfg(unix)]
 fn shell_scripts(bin: &Path) -> PathBuf {
     if let Some(root) = checkout(bin) {
         root.join("shell")
@@ -222,6 +221,7 @@ fn shell_scripts(bin: &Path) -> PathBuf {
 
 // Run inside the new PTY, using the service's shell, environment and directory.
 // exec preserves the session leader and leaves no helper process running.
+#[cfg(unix)]
 fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
     let shell = env::var_os("SHELL")
         .filter(|s| !s.is_empty())
@@ -258,7 +258,13 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
         }
         _ => {}
     }
-    Err(cmd.exec().into())
+    Err(exec(&mut cmd).into())
+}
+
+/// The service starts the shell itself, so that no launcher waits for it.
+#[cfg(windows)]
+fn interactive_shell(_: &Path, _: &Path) -> Result<()> {
+    Err("Open a shell with gladterm open.".into())
 }
 
 fn client(bin: &Path, ui: &str) -> Result<Command> {
@@ -270,10 +276,11 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
         cmd
     } else {
         let path = if root != bin {
-            root.join("native-ui/target/release/gladterm-ui")
+            root.join("native-ui/target/release")
         } else {
-            bin.join("gladterm-ui")
-        };
+            bin.to_owned()
+        }
+        .join(program_name("gladterm-ui"));
         if !path.is_file() {
             return Err(format!(
                 "Missing {}. Build the GPUI client or reinstall GladTerm.",
@@ -287,6 +294,26 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
     };
     cmd.env_remove("GLADTERM_WINDOW_STARTUP");
     Ok(cmd)
+}
+
+/// Wait for a command of the desktop program.
+#[cfg(unix)]
+fn run_desktop(command: &mut Command) -> io::Error {
+    exec(command)
+}
+
+/// A program with windows cannot write to our console, so pass its output on.
+#[cfg(windows)]
+fn run_desktop(command: &mut Command) -> io::Error {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    match command.spawn().and_then(|child| child.wait_with_output()) {
+        Ok(output) => {
+            let _ = io::stdout().write_all(&output.stdout);
+            let _ = io::stderr().write_all(&output.stderr);
+            std::process::exit(output.status.code().unwrap_or(1))
+        }
+        Err(e) => e,
+    }
 }
 
 fn local_window(cmd: &mut Command, bin: &Path, startup: bool) {
@@ -346,7 +373,7 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
     let codex_flags = name == "codex" && flags.first().is_some_and(|s| s == "--");
     let native = codex_flags || flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
     let (mut helper, reader) = if native {
-        let mut cmd = Command::new(bin.join(format!("gladterm-{name}")));
+        let mut cmd = Command::new(bin.join(program_name(&format!("gladterm-{name}"))));
         cmd.arg(&cwd);
         if codex_flags {
             cmd.arg("codex").args(&flags[1..]);
@@ -354,7 +381,7 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         (cmd, name.clone())
     } else {
         let usage = "Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [--resume ID] [-- ARG ...].";
-        let mut cmd = Command::new(bin.join("gladterm-acp"));
+        let mut cmd = Command::new(bin.join(program_name("gladterm-acp")));
         let flags = match flags {
             [] if name == "opencode" => &[][..],
             [mode, next, rest @ ..] if mode == "--acp" && next == "--resume" => {
@@ -390,38 +417,53 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         .ok_or("Restart the updated GladTerm service to use inline Chat.")?;
     helper.env("GLADTERM_EVENT_DIR", dir);
     if native {
-        use rustix_openpty::rustix::process;
-        use std::os::{fd::BorrowedFd, unix::process::ExitStatusExt};
         // The parent stays in the original shell's foreground group. The TUI
         // gets a controlling terminal that no shell will ever read.
         let tty = reply["tty"].as_str().ok_or(
             "Inline Chat needs the updated service. Use a new Chat tab or run the CLI directly with command.",
         )?;
-        let file = fs::OpenOptions::new().read(true).write(true).open(tty)?;
-        helper
-            .stdin(file.try_clone()?)
-            .stdout(file.try_clone()?)
-            .stderr(file);
-        // SAFETY: only async-signal-safe syscalls between fork and exec.
-        unsafe {
-            helper.pre_exec(|| {
-                process::setsid()?;
-                process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
-                Ok(())
-            });
-        }
-        let status = helper.status()?;
-        std::process::exit(
-            status
-                .code()
-                .unwrap_or_else(|| 128 + status.signal().unwrap()),
-        );
+        return run_on(helper, Path::new(tty));
     }
-    let error = helper.exec();
+    let error = exec(&mut helper);
     Err(format!(
         "Cannot start the Chat helper for {name}. Check the GladTerm installation. {error}"
     )
     .into())
+}
+
+/// Run a program on another terminal and end with its exit code.
+#[cfg(unix)]
+fn run_on(mut helper: Command, tty: &Path) -> Result<()> {
+    use rustix_openpty::rustix::process;
+    use std::os::{
+        fd::BorrowedFd,
+        unix::process::{CommandExt, ExitStatusExt},
+    };
+    let file = fs::OpenOptions::new().read(true).write(true).open(tty)?;
+    helper
+        .stdin(file.try_clone()?)
+        .stdout(file.try_clone()?)
+        .stderr(file);
+    // SAFETY: only async-signal-safe syscalls between fork and exec.
+    unsafe {
+        helper.pre_exec(|| {
+            process::setsid()?;
+            process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
+            Ok(())
+        });
+    }
+    let status = helper.status()?;
+    std::process::exit(
+        status
+            .code()
+            .unwrap_or_else(|| 128 + status.signal().unwrap()),
+    );
+}
+
+/// The service has already refused this.
+#[cfg(windows)]
+fn run_on(_: Command, _: &Path) -> Result<()> {
+    Err("Windows cannot show Chat for this program in the same terminal.".into())
 }
 
 fn lua_adapter(name: &str) -> Result<PathBuf> {
@@ -495,7 +537,7 @@ fn run(args: &[String]) -> Result<()> {
                 }
             })?;
         }
-        let err = window.arg(socket).exec();
+        let err = hand_over(window.arg(socket));
         return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
     };
     if commands::known(args) {
@@ -536,7 +578,7 @@ fn run(args: &[String]) -> Result<()> {
                     desktop.arg("--plugins").args(rest);
                 }
             }
-            let err = desktop.exec();
+            let err = run_desktop(&mut desktop);
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
         }
         ("serve", []) | ("serve", [_, _]) => {
@@ -553,30 +595,23 @@ fn run(args: &[String]) -> Result<()> {
             if local {
                 private_dir(&runtime)?;
             }
-            Err(Command::new(bin.join("gladtermd"))
-                .args(["--engine", engine])
-                .arg(socket)
-                .exec()
-                .into())
+            let mut service = Command::new(bin.join(program_name("gladtermd")));
+            service.args(["--engine", engine]).arg(socket);
+            Err(exec(&mut service).into())
         }
         ("stop", []) if local => {
             let _shutdown = lock_runtime(&runtime)?;
-            let node = socket
-                .symlink_metadata()
+            let node = SocketFile::open(&socket)
                 .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
             call(&socket, json!({"op":"stop_idle"}))?;
             // Wait for this socket to disappear, not for a replacement
             // service that may already be accepting connections.
             let deadline = Instant::now() + Duration::from_secs(4);
             while Instant::now() < deadline {
-                match socket.symlink_metadata() {
-                    Ok(new) if new.ino() == node.ino() && new.dev() == node.dev() => {
-                        thread::sleep(Duration::from_millis(10))
-                    }
-                    Ok(_) => return Ok(()),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-                    Err(e) => return Err(e.into()),
+                if !node.is_at(&socket) {
+                    return Ok(());
                 }
+                thread::sleep(Duration::from_millis(10));
             }
             Err("Still waiting for the local service to stop. Check gladterm list.".into())
         }

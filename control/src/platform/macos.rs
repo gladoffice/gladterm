@@ -1,4 +1,5 @@
 //! macOS rules for sockets, paths and executables.
+pub use crate::unix::*;
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     env,
@@ -10,14 +11,15 @@ use std::{
         unix::{
             ffi::OsStrExt,
             fs::{MetadataExt, OpenOptionsExt},
-            net::UnixStream,
         },
     },
     path::{Path, PathBuf},
 };
 
 /// Finder starts applications with only the system directories on PATH.
-pub const PROGRAM_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
+pub fn program_dirs() -> Vec<PathBuf> {
+    vec!["/opt/homebrew/bin".into(), "/usr/local/bin".into()]
+}
 
 /// This executable, with symbolic links resolved. The system reports the path
 /// used at launch, which can be a link outside the application bundle.
@@ -47,9 +49,9 @@ pub fn runtime_parent() -> PathBuf {
 /// Identity of a socket, which macOS cannot open as a file. APFS never reuses
 /// an inode number, so its metadata still identifies it after unlink.
 #[derive(Debug)]
-pub struct Node(fs::Metadata);
+pub struct SocketFile(fs::Metadata);
 
-impl Node {
+impl SocketFile {
     pub fn open(path: &Path) -> io::Result<Self> {
         path.symlink_metadata().map(Self)
     }
@@ -161,7 +163,6 @@ pub fn peer_pid(socket: &UnixStream) -> io::Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
 
     #[test]
     fn runtime_parent_belongs_to_this_user() {

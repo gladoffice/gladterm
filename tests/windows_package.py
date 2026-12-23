@@ -7,6 +7,7 @@ This changes the account that runs it. Use it only on a disposable computer.
 import argparse
 import ctypes
 import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -19,7 +20,7 @@ from pathlib import Path
 LOCAL = Path(os.environ["LOCALAPPDATA"])
 ROAMING = Path(os.environ["APPDATA"])
 APP = LOCAL / "Programs/GladTerm"
-STATE = LOCAL / "GladTerm"
+STATE = LOCAL / "gladterm"
 SHORTCUT = ROAMING / "Microsoft/Windows/Start Menu/Programs/GladTerm.lnk"
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 KINDS = ("Directory", r"Directory\Background", "Drive")
@@ -81,8 +82,9 @@ def services(folder=APP):
 
 
 def start(folder=APP):
-    """Start the service like the Start menu does."""
-    subprocess.run([folder / "gladterm-start.exe"], check=True, timeout=30)
+    """Start the service and a session like a click does, without a window."""
+    program = folder / "gladterm-start.exe"
+    subprocess.run([program, "open", "--detach"], check=True, timeout=30)
     assert services(folder)
 
 
@@ -131,7 +133,6 @@ def test_files(package):
         assert (folder / "licenses" / name).stat().st_size
     notices = (folder / "licenses/THIRD-PARTY-LICENSES.txt").read_text("utf-8")
     assert notices.startswith("GladTerm Windows third-party notices")
-    assert b"\r" not in (folder / "gladterm-bashrc").read_bytes()
     query = "$i = (Get-Item -LiteralPath $env:PROGRAM).VersionInfo; $i.ProductVersion; $i.FileDescription"
     for name in FILES:
         path = folder / name
@@ -216,6 +217,9 @@ def test_folder_menu(package):
             opened = arguments.split("\n")
             assert opened[:2] == ["open", "--cd"] and len(opened) == 3, opened
             assert Path(opened[2]).samefile(target)
+        else:
+            session = json.loads(cli("list", "--json"))["sessions"][-1]
+            assert Path(session["directory"]).samefile(target), session
     end()
     package.install("/MERGETASKS=!folder,path")
     for kind in KINDS:
@@ -223,7 +227,7 @@ def test_folder_menu(package):
 
 
 def test_uninstall(package):
-    settings = [STATE / "settings", ROAMING / "GladTerm/settings"]
+    settings = [STATE / "settings", ROAMING / "gladterm/settings"]
     for file in settings:
         file.parent.mkdir(exist_ok=True)
         file.write_text("mine")

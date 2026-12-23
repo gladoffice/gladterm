@@ -185,18 +185,7 @@ pub(super) fn cwd(uri: &str) -> Option<String> {
     let host = &location[..slash];
     if !host.is_empty()
         && host != "localhost"
-        && !HOST
-            .get_or_init(|| {
-                let mut name = [0u8; 256];
-                // SAFETY: the last byte stays NUL if a longer name is cut.
-                unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) };
-                std::ffi::CStr::from_bytes_until_nul(&name)
-                    .ok()
-                    .and_then(|name| name.to_str().ok())
-                    .unwrap_or_default()
-                    .to_owned()
-            })
-            .eq_ignore_ascii_case(host)
+        && !HOST.get_or_init(host_name).eq_ignore_ascii_case(host)
     {
         return None;
     }
@@ -207,5 +196,42 @@ pub(super) fn cwd(uri: &str) -> Option<String> {
     let path = percent_encoding::percent_decode_str(path)
         .decode_utf8()
         .ok()?;
-    (path.len() <= 4096 && clean(&path)).then(|| path.into_owned())
+    (path.len() <= 4096 && clean(&path)).then(|| native(path.into_owned()))?
+}
+
+#[cfg(unix)]
+fn host_name() -> String {
+    let mut name = [0u8; 256];
+    // SAFETY: the last byte stays NUL if a longer name is cut.
+    unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) };
+    std::ffi::CStr::from_bytes_until_nul(&name)
+        .ok()
+        .and_then(|name| name.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[cfg(windows)]
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
+#[cfg(unix)]
+fn native(path: String) -> Option<String> {
+    Some(path)
+}
+
+/// `/C:/a` in a proper address and `/c/a` in one of Git Bash. A distribution
+/// of WSL has the same host name but other files.
+#[cfg(windows)]
+fn native(path: String) -> Option<String> {
+    let (drive, rest) = path[1..].split_once('/').unwrap_or((&path[1..], ""));
+    let letter = drive.strip_suffix(':').unwrap_or(drive);
+    (letter.len() == 1 && letter.starts_with(|c: char| c.is_ascii_alphabetic())).then(|| {
+        format!(
+            "{}:\\{}",
+            letter.to_ascii_uppercase(),
+            rest.replace('/', "\\")
+        )
+    })
 }

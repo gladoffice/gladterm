@@ -36,7 +36,7 @@ def cargo(action, manifest, *arguments):
 
 
 def payload():
-    """The Linux payload is the one list of programs, shell files and notices."""
+    """The Linux payload is the one list of programs and notices."""
     # The bash.exe on PATH can belong to WSL.
     git = Path(text("git", "--exec-path").strip())
     bash = git.parents[2] / "bin/bash.exe"
@@ -74,9 +74,11 @@ def build(target, placeholder):
         *(["--features", "placeholder"] if placeholder else []),
     )
     # The notices cover the real programs in any case.
-    action = ("fetch", "--target", target) if placeholder else ("build", *release)
-    for project in (ROOT, DESKTOP):
-        cargo(action[0], project / "Cargo.toml", *action[1:])
+    for project, kinds in ((ROOT, ("all",)), (DESKTOP, ("all", "desktop"))):
+        if placeholder in kinds:
+            cargo("fetch", project / "Cargo.toml", "--target", target)
+        else:
+            cargo("build", project / "Cargo.toml", *release)
 
 
 def stage(folder, target, placeholder):
@@ -87,13 +89,11 @@ def stage(folder, target, placeholder):
     for name in payload():
         file = ROOT / name
         if "target/release/" in name:
-            project = DESKTOP if name.startswith("native-ui/") else ROOT
-            release = extra if placeholder else project / "target" / target / "release"
+            desktop = name.startswith("native-ui/")
+            release = (DESKTOP if desktop else ROOT) / "target" / target / "release"
+            if placeholder == "all" or (placeholder and desktop):
+                release = extra
             shutil.copy(release / f"{file.name}.exe", folder)
-        elif name.startswith("shell/"):
-            path = folder / file.relative_to(ROOT / "shell")
-            path.parent.mkdir(exist_ok=True)
-            shutil.copy(file, path)
         elif name == "assets/lucide/LICENSE":
             shutil.copy(file, licenses / "lucide-license")
         elif name in ("LICENSE", "NOTICE.md", "SECURITY.md") or name.startswith(
@@ -125,8 +125,8 @@ def main():
     parser.add_argument("arch", nargs="?", choices=MACHINES, default=arch)
     parser.add_argument(
         "--placeholder",
-        action="store_true",
-        help="package small stand-ins to test the installer",
+        choices=("all", "desktop"),
+        help="package small stand-ins for these programs to test the installer",
     )
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -145,7 +145,8 @@ def main():
     number = package["metadata"]["gladterm"]["build-number"]
     name = f"gladterm-{version}-windows-{args.arch}"
     if args.placeholder:
-        name += "-placeholder"
+        suffix = {"all": "-placeholder", "desktop": "-without-desktop"}
+        name += suffix[args.placeholder]
     target = f"{args.arch}-pc-windows-msvc"
     build(target, args.placeholder)
 

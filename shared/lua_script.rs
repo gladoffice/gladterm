@@ -1,5 +1,6 @@
 //! Same text-only Lua environment and budgets in the launcher and Chat.
 //! Each invocation context owns its state. Hooks cannot interrupt C functions.
+use gladterm_control::file;
 use mlua::{
     Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
 };
@@ -7,7 +8,6 @@ use std::{
     cell::Cell,
     fs::File,
     io::Read,
-    os::unix::fs::OpenOptionsExt,
     rc::Rc,
     sync::{
         Arc,
@@ -28,17 +28,16 @@ fn budget() -> (u32, Instant) {
 
 impl Script {
     pub fn load(path: &str, entry: &str, stopped: Arc<AtomicBool>) -> Result<(Self, Table)> {
-        let mut flags = libc::O_NONBLOCK;
+        let mut options = File::options();
+        options.read(true);
         if path.ends_with(".chat.lua") {
-            flags |= libc::O_NOFOLLOW;
+            file::no_follow(&mut options);
+        } else {
+            file::no_wait(&mut options);
         }
-        let file = File::options()
-            .read(true)
-            .custom_flags(flags)
-            .open(path)
-            .map_err(|e| {
-                Error::runtime(format!("Check or reinstall the Lua plugin: {e} ({path})"))
-            })?;
+        let file = options.open(path).map_err(|e| {
+            Error::runtime(format!("Check or reinstall the Lua plugin: {e} ({path})"))
+        })?;
         if !file.metadata()?.is_file() {
             return Err(Error::runtime("Choose a regular Lua script"));
         }

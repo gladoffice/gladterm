@@ -1,8 +1,8 @@
 //! A revision identifies the exact managed log prefix behind a Chat view.
+use gladterm_control::file;
 use std::{
     fs::{File, Metadata},
     io,
-    os::unix::fs::{FileExt, MetadataExt},
     path::Path,
 };
 
@@ -32,7 +32,7 @@ impl Batch {
     pub fn read(file: &File, after: u64) -> io::Result<Self> {
         // Only managed writers take the matching exclusive lock. Never hold it
         // during JSON decoding, network delivery, rendering or hook execution.
-        file.lock_shared()?;
+        file::lock_shared(file)?;
         Self::read_locked(file, after)
     }
 
@@ -40,7 +40,7 @@ impl Batch {
     // shared lock as soon as the batch has been copied.
     pub fn read_locked(file: &File, after: u64) -> io::Result<Self> {
         let batch = Self::snapshot(file, after);
-        file.unlock()?;
+        file::unlock(file)?;
         batch
     }
 
@@ -54,7 +54,7 @@ impl Batch {
         let mut header = [0; format::PREFIX.len() + format::DIGITS];
         let mut base = 0;
         if revision.bytes >= header.len() as u64 {
-            file.read_exact_at(&mut header, 0)?;
+            file::read_exact_at(file, &mut header, 0)?;
             if let Some(value) = header.strip_prefix(format::PREFIX) {
                 base = std::str::from_utf8(value)
                     .ok()
@@ -73,7 +73,7 @@ impl Batch {
         // even into the byte range now occupied by the checkpoint itself.
         if base != 0 && offset != 0 && offset < LIMIT {
             let mut last = [0];
-            file.read_exact_at(&mut last, offset - 1)?;
+            file::read_exact_at(file, &mut last, offset - 1)?;
             if last[0] != b'\n' {
                 offset = 0;
             }
@@ -84,7 +84,7 @@ impl Batch {
         while read < remaining {
             let end = (read + CHUNK).min(remaining);
             bytes.resize(end as usize, 0);
-            file.read_exact_at(&mut bytes[read as usize..], offset + read)?;
+            file::read_exact_at(file, &mut bytes[read as usize..], offset + read)?;
             let start = read as usize;
             read = end;
             if let Some(last) = bytes[start..].iter().rposition(|b| *b == b'\n') {
@@ -121,11 +121,12 @@ pub struct Revision {
 
 impl Revision {
     pub fn new(info: &Metadata) -> Self {
+        let (device, inode, changed) = file::identity(info);
         Self {
-            device: info.dev(),
-            inode: info.ino(),
+            device,
+            inode,
             bytes: info.len(),
-            changed: (info.ctime(), info.ctime_nsec()),
+            changed,
         }
     }
 
@@ -144,12 +145,11 @@ fn interrupted_rollover_hides_the_new_submission_and_stale_tail() {
     let submitted = "{\"event\":\"submitted\"}\n";
     let next = format!("{header}{submitted}");
     let end = next.len() as u64;
-    file.write_all_at(b"{\"event\":\"hook\",\"name\":\"Stop\"}\n", end)
-        .unwrap();
+    file::write_all_at(&file, b"{\"event\":\"hook\",\"name\":\"Stop\"}\n", end).unwrap();
 
     // The writer exited after replacing the prefix but before truncating.
     file.set_len(MAX_JOURNAL + 1).unwrap();
-    file.write_all_at(next.as_bytes(), 0).unwrap();
+    file::write_all_at(&file, next.as_bytes(), 0).unwrap();
     assert!(Batch::read(&file, 0).is_err());
     assert!(Batch::read(&file, after).is_err());
 

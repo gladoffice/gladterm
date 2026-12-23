@@ -120,7 +120,11 @@ mod tests {
         let name = "项目 = \u{202e}文件.txt";
         let path = root.join("renamed");
         for (program, args, archive) in [
-            ("tar", &["-czf", "items.tar.gz"][..], "items.tar.gz"),
+            (
+                &*archive::tar_program(),
+                &["-czf", "items.tar.gz"][..],
+                "items.tar.gz",
+            ),
             ("7z", &["a", "items.zip"][..], "items.zip"),
         ] {
             fs::write(root.join(name), "hello").unwrap();
@@ -133,7 +137,8 @@ mod tests {
             if matches!(&output, Err(e) if e.kind() == ErrorKind::NotFound) {
                 continue;
             }
-            assert!(output.unwrap().status.success());
+            let output = output.unwrap();
+            assert!(output.status.success(), "{program}: {output:?}");
             fs::rename(root.join(archive), &path).unwrap();
             fs::remove_file(root.join(name)).unwrap();
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();

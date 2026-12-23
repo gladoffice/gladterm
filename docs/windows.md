@@ -139,6 +139,8 @@ gladterm stop
 
 If the service crashes, `crash.log` gets one line with the version, the time, the place in the source code and a fixed message. It never contains text of a terminal, a session or a command line, and it starts again after 64 KB. Windows notes crashes outside of GladTerm's own code in Event Viewer under **Windows Logs → Application**.
 
+Errors and warnings of the desktop go to `desktop.log` in the directory of the control sockets. The file stays on your computer. Paths of your files can appear in it, so read it before you send it to anyone.
+
 The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
 
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. `crash.log` is then in `$XDG_RUNTIME_DIR\gladterm\`. Windows limits socket paths to 107 bytes.

@@ -1888,6 +1888,7 @@ dependencies = [
  "jiff",
  "json5",
  "libc",
+ "log",
  "md-5",
  "merman",
  "mlua",

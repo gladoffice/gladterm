@@ -126,7 +126,7 @@ class Service(unittest.TestCase):
         # The launcher starts the service, opens the window and ends.
         started = time.monotonic()
         done = subprocess.run(
-            [cls.program], env=cls.env, capture_output=True, timeout=60, cwd=cls.work
+            [cls.program], check=False, env=cls.env, capture_output=True, timeout=60, cwd=cls.work
         )
         # Nobody waits for the service that inherits nothing.
         cls.startup = time.monotonic() - started
@@ -146,6 +146,7 @@ class Service(unittest.TestCase):
     def run_cli(cls, *args, timeout=90):
         return subprocess.run(
             [cls.program, *map(str, args)],
+            check=False,
             env=cls.env,
             cwd=cls.work,
             capture_output=True,
@@ -191,7 +192,7 @@ class Service(unittest.TestCase):
         self.assertTrue((run / "control").exists())
         for path in (run, run / "control"):
             rules = subprocess.run(
-                ["icacls", path], capture_output=True, text=True, errors="replace"
+                ["icacls", path], check=False, capture_output=True, text=True, errors="replace"
             ).stdout
             names = [line for line in rules.splitlines() if ":(" in line]
             self.assertEqual(len(names), 2, rules)
@@ -272,7 +273,7 @@ class Service(unittest.TestCase):
         def run(*args):
             return subprocess.run(
                 [bin / "gladterm.exe", *map(str, args)],
-                env=env, capture_output=True, encoding="utf-8", timeout=60,
+                check=False, env=env, capture_output=True, encoding="utf-8", timeout=60,
             )
 
         self.assertEqual(run().returncode, 0)
@@ -412,7 +413,7 @@ class Service(unittest.TestCase):
         listed = self.cli("terminal", "list")["terminals"]
         self.assertIn(sid, [session["session"] for session in listed])
         # Another start finds the same service.
-        done = subprocess.run([self.program], env=self.env, capture_output=True, timeout=60)
+        done = subprocess.run([self.program], check=False, env=self.env, capture_output=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.get(sid)["program"], "cmd")
 

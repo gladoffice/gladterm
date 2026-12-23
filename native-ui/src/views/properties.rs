@@ -268,8 +268,9 @@ mod tests {
         let total = Total::default();
         total.add(home.path());
         assert_eq!(total.items.load(Relaxed), 4);
-        // Links have the length of their target's path.
-        assert_eq!(total.bytes.load(Relaxed), 1001);
+        // Links have the length of their target's path, on Windows none.
+        let link = u64::from(cfg!(unix));
+        assert_eq!(total.bytes.load(Relaxed), 1000 + link);
         assert!(read(&home.path().join("gone")).is_none());
         let rows = read(&inner.join("a")).unwrap();
         assert!(rows.iter().any(|(_, text)| text.contains("1000 B")));

@@ -22,7 +22,7 @@ use std::{
 
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 #[cfg(windows)]
-pub use system::{adopt, lower_priority, start_service, use_console};
+pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
 /// A pipe of a child without waiting for it. Windows can only read these with
 /// another thread.
 #[cfg(windows)]
@@ -72,6 +72,26 @@ pub fn trim_heap() {
     unsafe {
         libc::malloc_trim(0);
     }
+}
+
+/// Variables without which programs on Windows cannot start or find their
+/// libraries. They stay when a helper gets an environment of its own.
+pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
+    let names: &[&str] = if cfg!(windows) {
+        &[
+            "PATH",
+            "PATHEXT",
+            "SystemRoot",
+            "SystemDrive",
+            "TEMP",
+            "TMP",
+        ]
+    } else {
+        &[]
+    };
+    names
+        .iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
 }
 
 pub const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };

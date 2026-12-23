@@ -9,6 +9,7 @@ import ctypes
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -21,6 +22,7 @@ LOCAL = Path(os.environ["LOCALAPPDATA"])
 ROAMING = Path(os.environ["APPDATA"])
 APP = LOCAL / "Programs/GladTerm"
 STATE = LOCAL / "gladterm"
+LOGS = (STATE / "crash.log", STATE / "run/desktop.log")
 SHORTCUT = ROAMING / "Microsoft/Windows/Start Menu/Programs/GladTerm.lnk"
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 KINDS = ("Directory", r"Directory\Background", "Drive")
@@ -231,6 +233,7 @@ def test_folder_menu(package):
         picture(PICTURES, "folder-menu")
     close_desktop()
     end()
+    shutil.copy(STATE / "run/desktop.log", PICTURES)
     package.install("/MERGETASKS=!folder,path")
     for kind in KINDS:
         assert value(rf"Software\Classes\{kind}\shell\GladTerm") is None
@@ -466,4 +469,8 @@ if __name__ == "__main__":
     except BaseException:
         picture(PICTURES, "failure")
         raise
+    finally:
+        for log in LOGS:
+            if log.exists():
+                shutil.copy(log, PICTURES)
     print(f"Checked {package.name}")

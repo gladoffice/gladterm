@@ -345,6 +345,50 @@ mod tests {
         assert_eq!(marked, "“‘’……”");
     }
 
+    /// The bundled font has pictures only, which DirectWrite needs help with.
+    #[cfg(windows)]
+    #[test]
+    fn emoji_have_colors_as_family_and_as_fallback() {
+        use gpui::{FontRun, RenderGlyphParams, px};
+        let system = crate::platform::text::rasterizer();
+        system
+            .add_fonts(BUNDLED.iter().copied().map(Cow::Borrowed).collect())
+            .unwrap();
+        let mut text = gpui::font(MONO[0]);
+        text.fallbacks = Some(FontFallbacks::from_fonts(vec![EMOJI.clone()]));
+        for font in [emoji(gpui::font(MONO[0])), text] {
+            let font_id = system.font_id(&font).unwrap();
+            let line = system.layout_line("😀", px(14.), &[FontRun { len: 4, font_id }]);
+            let run = &line.runs[0];
+            let glyph = &run.glyphs[0];
+            assert!(glyph.is_emoji, "{line:?}");
+            let params = RenderGlyphParams {
+                font_id: run.font_id,
+                glyph_id: glyph.id,
+                font_size: px(14.),
+                subpixel_variant: Default::default(),
+                scale_factor: 1.,
+                is_emoji: true,
+                subpixel_rendering: false,
+                dilation: 0,
+            };
+            let bounds = system.glyph_raster_bounds(&params).unwrap();
+            assert!(
+                bounds.size.width.0 > 8 && bounds.size.height.0 > 8,
+                "{bounds:?}"
+            );
+            let (_, pixels) = system.rasterize_glyph(&params, bounds).unwrap();
+            // Blue, green, red, alpha. The face is yellow.
+            assert!(
+                pixels
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .any(|[b, _, r, a]| *a > 200 && *r > 200 && *b < 120)
+            );
+        }
+    }
+
     #[test]
     fn fallback_order_is_per_role_and_precedes_the_regional_family() {
         let prefs = Preferences {

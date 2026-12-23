@@ -854,6 +854,7 @@ impl Render for Client {
 fn main() -> Result<()> {
     #[cfg(windows)]
     if !platform::process::use_console() {
+        platform::process::keep_log();
         return platform::window::windows::report(match std::env::args_os().len() {
             // Started from Explorer. The service opens the window.
             1 => platform::process::start_service(),

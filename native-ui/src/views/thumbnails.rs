@@ -317,7 +317,9 @@ impl Finished<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::files::{Inspect, MetadataExt, symlink};
+    use crate::platform::files::symlink;
+    #[cfg(unix)]
+    use crate::platform::files::{Inspect, MetadataExt};
     use ::image::{ImageEncoder, Rgb, RgbImage, Rgba, codecs::jpeg::JpegEncoder};
     use std::{fs, process::Command, time::Duration};
 
@@ -394,9 +396,12 @@ mod tests {
         color(&image, 50, 180, [0, 0, 250]);
 
         let stored = folder.stored("large", &path);
-        assert_eq!(stored.info().unwrap().mode() & 0o777, 0o600);
-        let parent = stored.parent().unwrap().info().unwrap();
-        assert_eq!(parent.mode() & 0o777, 0o700);
+        #[cfg(unix)]
+        {
+            assert_eq!(stored.info().unwrap().mode() & 0o777, 0o600);
+            let parent = stored.parent().unwrap().info().unwrap();
+            assert_eq!(parent.mode() & 0o777, 0o700);
+        }
         let size = ::image::image_dimensions(&stored).unwrap();
         assert_eq!(size, (128, 256));
         assert_eq!(fs::read_dir(stored.parent().unwrap()).unwrap().count(), 1);
@@ -406,6 +411,7 @@ mod tests {
         assert!(!folder.cache.root.join("normal").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn names_match_those_of_other_programs() {
         let path = Path::new("/a/ !\"#$%&'()*+,-.0:;<=>?@[\\]^_`{|}~é");
@@ -419,6 +425,7 @@ mod tests {
         assert_eq!(entry.name, "c6ee772d9e49320e97ec29a7eb5b1697.png");
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_thumbnail_of_another_program_is_used_until_the_file_changes() {
         let folder = Folder::new();

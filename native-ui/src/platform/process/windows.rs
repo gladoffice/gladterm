@@ -4,8 +4,13 @@
 use anyhow::Context as _;
 use std::{
     ffi::OsString,
-    io::{self, Read as _, Seek as _},
-    os::windows::{ffi::OsStringExt, io::AsRawHandle, process::CommandExt},
+    fs,
+    io::{self, Read as _, Seek as _, Write as _},
+    os::windows::{
+        ffi::OsStringExt,
+        io::{AsRawHandle, IntoRawHandle},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::OnceLock,
@@ -17,8 +22,11 @@ use windows::{
     },
     Win32::{
         Foundation::{ERROR_INVALID_PARAMETER, FILETIME, HANDLE, HLOCAL, LocalFree, STILL_ACTIVE},
+        Storage::FileSystem::{FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType},
         System::{
-            Console::{ATTACH_PARENT_PROCESS, AttachConsole},
+            Console::{
+                ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, SetStdHandle,
+            },
             Diagnostics::{
                 Debug::ReadProcessMemory,
                 ToolHelp::{
@@ -64,6 +72,60 @@ pub fn use_console() -> bool {
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
     command
+}
+
+/// Nobody sees what a program with windows prints. Write errors, panics and the
+/// warnings of GPUI to a file, unless a script reads them.
+pub fn keep_log() {
+    // SAFETY: the calls take only constants and a handle of this process.
+    let read = unsafe {
+        GetStdHandle(STD_ERROR_HANDLE)
+            .is_ok_and(|handle| matches!(GetFileType(handle), FILE_TYPE_DISK | FILE_TYPE_PIPE))
+    };
+    if !read {
+        let Ok(file) = log_file() else { return };
+        // SAFETY: the file stays open until this process ends.
+        let _ = unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(file.into_raw_handle())) };
+        // The message of a panic can quote what a terminal or a file contains.
+        std::panic::set_hook(Box::new(|panic| {
+            if let Some(place) = panic.location() {
+                eprintln!("Panic at {place}");
+            }
+        }));
+    }
+    if log::set_logger(&Warnings).is_ok() {
+        log::set_max_level(log::LevelFilter::Warn);
+    }
+}
+
+fn log_file() -> io::Result<fs::File> {
+    let dir = gladterm_control::runtime_dir()?;
+    gladterm_control::private_dir(&dir)?;
+    let path = dir.join("desktop.log");
+    // Several windows can write to it. Only an old, long one starts again.
+    if path.metadata().is_ok_and(|info| info.len() > 1 << 20) {
+        let _ = fs::remove_file(&path);
+    }
+    let mut file = fs::File::options().append(true).create(true).open(path)?;
+    let time = jiff::Zoned::now().strftime("%F %T");
+    writeln!(file, "{time} GladTerm {}", env!("CARGO_PKG_VERSION"))?;
+    Ok(file)
+}
+
+struct Warnings;
+
+impl log::Log for Warnings {
+    fn enabled(&self, record: &log::Metadata) -> bool {
+        record.level() <= log::Level::Warn
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("{} {}: {}", record.level(), record.target(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 /// Let the program next to this one start the service and open the window.

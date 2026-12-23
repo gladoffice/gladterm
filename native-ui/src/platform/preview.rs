@@ -21,19 +21,6 @@ const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
 } else {
     &[("LC_ALL", "C.UTF-8")]
 };
-/// What programs on Windows need to start and to find their libraries.
-const KEPT: &[&str] = if cfg!(windows) {
-    &[
-        "PATH",
-        "PATHEXT",
-        "SystemRoot",
-        "SystemDrive",
-        "TEMP",
-        "TMP",
-    ]
-} else {
-    &[]
-};
 /// Limit decoder allocations independently of the size of the returned preview.
 const MEMORY: u64 = 1 << 30;
 
@@ -51,10 +38,7 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     });
     cmd.args(args)
         .env_clear()
-        .envs(
-            KEPT.iter()
-                .filter_map(|name| Some((name, std::env::var_os(name)?))),
-        )
+        .envs(process::needed())
         .envs(ENVIRONMENT.iter().copied())
         .current_dir("/")
         .stdin(input)

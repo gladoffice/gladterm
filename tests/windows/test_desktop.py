@@ -236,6 +236,8 @@ class Desktop(unittest.TestCase):
 
     @classmethod
     def stop(cls):
+        for log in cls.home.rglob("desktop.log"):
+            shutil.copy(log, PICTURES)
         for session in cls.cli("terminal", "list")["terminals"]:
             cls.cli("terminal", "close", "--force", "--session", session["session"])
         cls.run_cli("window", "close", "--end")
@@ -287,7 +289,7 @@ class Desktop(unittest.TestCase):
             "prompt",
             60,
         )
-        self.addCleanup(self.run_cli, "terminal", "close", "--force", "--session", sid)
+        self.addCleanup(self.cli, "tab", "close", "--end")
         return sid
 
     def wait_text(self, sid, text):
@@ -394,10 +396,11 @@ class Desktop(unittest.TestCase):
         user.SetCursorPos(grip, y)
         button(True)
         for step in range(1, 11):
-            user.SetCursorPos(grip + 10 * step, y + 6 * step)
+            # To the left, since the edge of the screen would dock the window.
+            user.SetCursorPos(grip - 4 * step, y + 6 * step)
             time.sleep(0.04)
         button(False)
-        until(lambda: area(self.window)[:2] == (left + 100, top + 60), "moved window", 5)
+        until(lambda: area(self.window)[:2] == (left - 40, top + 60), "moved window", 5)
 
     def test_the_size_changes(self):
         user.SetWindowPos(self.window, 0, 20, 20, 760, 560, 0)
@@ -440,16 +443,17 @@ class Desktop(unittest.TestCase):
     def test_a_second_start_uses_the_same_service(self):
         self.terminal()
         count = len(self.cli("window", "list")["windows"])
+        before = {handle for handle, _, _ in windows()}
         # A click on the desktop program itself starts everything too.
         subprocess.run([self.bin / "gladterm-ui.exe"], env=self.env, cwd=self.work, timeout=60)
-        opened = until(
-            lambda: len(new := self.cli("window", "list")["windows"]) > count and new,
-            "second window",
-            30,
-        )
+        until(lambda: len(self.cli("window", "list")["windows"]) > count, "second window", 30)
         kinds = [kind for _, _, kind in windows()]
         self.assertNotIn("ConsoleWindowClass", kinds)
-        self.cli("window", "close", "--keep", "--window", opened[-1]["window"])
+        new = [window for window in windows() if window[0] not in before]
+        self.assertEqual(len(new), 1, new)
+        # The taskbar and Alt+F4 send this. Settings keep the sessions.
+        user.PostMessageW(new[0][0], WM_CLOSE, 0, 0)
+        until(lambda: len(self.cli("window", "list")["windows"]) == count, "closed window", 10)
 
 
 if __name__ == "__main__":

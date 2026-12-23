@@ -165,7 +165,7 @@ def exercise(api):
     automatic = "Update indexes automatically at low priority"
     checkbox = wait(automatic, lambda: find(Atspi.Role.CHECK_BOX, automatic))
     assert not checkbox.get_state_set().contains(Atspi.StateType.CHECKED)
-    x("key", "ctrl+0", "ctrl+Tab")
+    x("key", "ctrl+0", "ctrl+Tab", "ctrl+Tab")
     wait(
         "About selected",
         lambda: find(Atspi.Role.PAGE_TAB, "About", Atspi.StateType.SELECTED),

@@ -290,11 +290,12 @@ mod tests {
         // Same in every language.
         const ALLOWED: [&str; 1] = ["SSH · Chat"];
         // Errors for authors of Lua scripts and plugins, and replies to the CLI.
-        const DIAGNOSTICS: [&str; 7] = [
+        const DIAGNOSTICS: [&str; 8] = [
             "dock_plugin.rs",
             "lua.rs",
             "rules.rs",
             "tabs/control.rs",
+            "tabs/control/",
             "window_events.rs",
             "worker.rs",
             "worker/hooks.rs",
@@ -331,7 +332,7 @@ mod tests {
                         texts.extend(literals(&code[found.end()..]));
                     }
                 }
-                if !DIAGNOSTICS.contains(&name) {
+                if !DIAGNOSTICS.iter().any(|path| name.starts_with(path)) {
                     for found in error.find_iter(code) {
                         if !commented(found.start()) {
                             texts.extend(literals(&code[found.end() - 1..]));

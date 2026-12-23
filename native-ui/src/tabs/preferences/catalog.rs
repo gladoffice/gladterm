@@ -46,6 +46,7 @@ pub enum Icon {
     Terminal,
     Search,
     Wrench,
+    Shield,
     Info,
 }
 
@@ -80,6 +81,7 @@ pub enum Widget {
     Plugins,
     Shortcuts,
     Indexes,
+    Permissions,
     About,
 }
 

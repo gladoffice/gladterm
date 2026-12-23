@@ -1,5 +1,6 @@
 //! Commands from the catalog that the service answers. One file per group.
 mod agent;
+mod ask;
 mod dock;
 mod editor;
 mod events;
@@ -17,16 +18,19 @@ mod search;
 mod settings;
 mod shortcut;
 mod skill;
+mod status;
 mod tab;
 mod terminal;
 mod theme;
 mod update;
 mod window;
 
+pub use ask::{Questions, from_window};
+
 use crate::{Server, activity, agents, overview::State, process, session::Session, startup};
 use gladterm_control::{
     commands::{Call, Code, Failure, Object, ServiceRequest, Spec},
-    permission::{Accessed, Caller, Level, Policy, Query, Verdict},
+    permission::{Accessed, Caller, Decision, Level, Policy, Query, Question, Verdict},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -35,9 +39,11 @@ use tokio::time::timeout;
 
 /// What a handler knows besides its arguments.
 pub struct Order {
-    /// The process behind the command and its GLADTERM_SESSION.
+    /// The process behind the command.
     pid: u32,
-    claim: Option<String>,
+    call: Call,
+    /// What the user allowed once for this command.
+    approved: Vec<Question>,
     /// The terminal the command works on, for commands `on Terminal`.
     target: Option<u64>,
 }
@@ -87,36 +93,49 @@ impl Server {
         let level = call.level(spec);
         let order = Order {
             target: self.target(&call, spec)?,
-            claim: call.caller,
+            approved: self.questions.approved(&call),
+            call,
             pid: pid
                 .and_then(|pid| pid.try_into().ok())
                 .ok_or_else(|| Failure::denied("Cannot identify the calling process."))?,
         };
-        self.permit(&order, level, order.target).await?;
+        let result = match self.permit(&order, level, order.target).await {
+            Ok(()) => self.dispatch(request, &order).await,
+            Err(failure) => Err(failure),
+        };
+        if result.as_ref().is_err_and(|e| e.question.is_some()) {
+            // It comes again after the next answer. Nothing has happened yet.
+            self.questions.keep(order.approved);
+        }
+        result
+    }
+
+    async fn dispatch(&self, request: ServiceRequest, order: &Order) -> Result<Value, Failure> {
         match request {
-            ServiceRequest::Window(request) => self.window(request, &order).await,
-            ServiceRequest::Tab(request) => self.tab(request, &order).await,
-            ServiceRequest::Pane(request) => self.pane(request, &order).await,
-            ServiceRequest::Dock(request) => self.dock(request, &order).await,
-            ServiceRequest::Layout(request) => self.layout(request, &order).await,
-            ServiceRequest::Terminal(request) => self.terminal(request, &order).await,
-            ServiceRequest::Agent(request) => self.agent(request, &order).await,
-            ServiceRequest::File(request) => self.file(request, &order).await,
-            ServiceRequest::Editor(request) => self.editor(request, &order).await,
-            ServiceRequest::Git(request) => self.git(request, &order).await,
-            ServiceRequest::Search(request) => self.search(request, &order).await,
-            ServiceRequest::Screenshot(request) => self.screenshot(request, &order).await,
-            ServiceRequest::Notification(request) => self.notification(request, &order).await,
-            ServiceRequest::Events(request) => self.events(request, &order).await,
-            ServiceRequest::Settings(request) => self.settings(request, &order).await,
-            ServiceRequest::Theme(request) => self.theme(request, &order).await,
-            ServiceRequest::Icons(request) => self.icons(request, &order).await,
-            ServiceRequest::Shortcut(request) => self.shortcut(request, &order).await,
-            ServiceRequest::Plugin(request) => self.plugin(request, &order).await,
-            ServiceRequest::Host(request) => self.host(request, &order).await,
-            ServiceRequest::Update(request) => self.update(request, &order).await,
-            ServiceRequest::Permission(request) => self.permission(request, &order).await,
-            ServiceRequest::Skill(request) => self.skill(request, &order).await,
+            ServiceRequest::Window(request) => self.window(request, order).await,
+            ServiceRequest::Tab(request) => self.tab(request, order).await,
+            ServiceRequest::Pane(request) => self.pane(request, order).await,
+            ServiceRequest::Dock(request) => self.dock(request, order).await,
+            ServiceRequest::Layout(request) => self.layout(request, order).await,
+            ServiceRequest::Terminal(request) => self.terminal(request, order).await,
+            ServiceRequest::Agent(request) => self.agent(request, order).await,
+            ServiceRequest::File(request) => self.file(request, order).await,
+            ServiceRequest::Editor(request) => self.editor(request, order).await,
+            ServiceRequest::Git(request) => self.git(request, order).await,
+            ServiceRequest::Search(request) => self.search(request, order).await,
+            ServiceRequest::Screenshot(request) => self.screenshot(request, order).await,
+            ServiceRequest::Notification(request) => self.notification(request, order).await,
+            ServiceRequest::Events(request) => self.events(request, order).await,
+            ServiceRequest::Settings(request) => self.settings(request, order).await,
+            ServiceRequest::Theme(request) => self.theme(request, order).await,
+            ServiceRequest::Icons(request) => self.icons(request, order).await,
+            ServiceRequest::Shortcut(request) => self.shortcut(request, order).await,
+            ServiceRequest::Plugin(request) => self.plugin(request, order).await,
+            ServiceRequest::Host(request) => self.host(request, order).await,
+            ServiceRequest::Update(request) => self.update(request, order).await,
+            ServiceRequest::Permission(request) => self.permission(request, order).await,
+            ServiceRequest::Skill(request) => self.skill(request, order).await,
+            ServiceRequest::Status(request) => self.status(request, order).await,
         }
     }
 
@@ -144,7 +163,8 @@ impl Server {
     /// Check a permission. `command` already did this for the level and the
     /// target of the command. Call it again before another terminal is read or
     /// written, and after a wait before writing: the agent in the terminal can
-    /// need approval by now.
+    /// need approval by now. After a question the whole command runs again, so
+    /// call it before the first change.
     pub async fn permit(
         &self,
         order: &Order,
@@ -153,16 +173,27 @@ impl Server {
     ) -> Result<(), Failure> {
         let query = Query {
             pid: order.pid,
+            call: order.call.clone(),
             level,
-            caller: order.claim.clone(),
             object: session.map(|id| format!("{}:{id}", self.instance)),
+            approved: false,
         };
-        self.authorize(query).await?.decision.check()
+        let verdict = self.authorize(query, &order.approved).await?;
+        match verdict.decision {
+            Decision::Allow => Ok(()),
+            Decision::Deny(reason) => Err(Failure::denied(reason)),
+            Decision::Ask => Err(Failure {
+                question: verdict.question,
+                ..Failure::denied(
+                    "This needs the user's permission. Open a GladTerm window, which can ask.",
+                )
+            }),
+        }
     }
 
     /// The only place that decides about permissions, also for the windows.
-    pub async fn authorize(&self, query: Query) -> io::Result<Verdict> {
-        let caller = self.caller(query.pid, query.caller.as_deref())?;
+    pub async fn authorize(&self, query: Query, approved: &[Question]) -> io::Result<Verdict> {
+        let caller = self.caller(query.pid, query.call.caller.as_deref())?;
         let object = match &query.object {
             Some(token) => {
                 let id = self
@@ -178,8 +209,27 @@ impl Server {
         let policy = startup::config_dir()
             .map(|dir| Policy::load(&dir))
             .unwrap_or_default();
-        let decision = policy.decide(&caller, query.level, object, &[]);
-        Ok(Verdict { caller, decision })
+        let granted = self.questions.granted(&caller);
+        let mut decision = policy.decide(&caller, query.level, object, &granted);
+        let mut number = None;
+        if decision == Decision::Ask {
+            let question = Question {
+                caller: caller.clone(),
+                call: query.call,
+                level: query.level,
+                session: object.map(|object| object.session),
+            };
+            if query.approved || approved.contains(&question) {
+                decision = Decision::Allow;
+            } else {
+                number = Some(self.questions.open(question));
+            }
+        }
+        Ok(Verdict {
+            caller,
+            decision,
+            question: number,
+        })
     }
 
     /// Whether an agent in this terminal waits for a person.

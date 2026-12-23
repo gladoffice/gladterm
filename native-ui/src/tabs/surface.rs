@@ -697,5 +697,6 @@ impl Render for Tabs {
                 root.child(self.render_panel(panel, cx))
             })
             .children(self.dialog.clone())
+            .children(self.render_question(cx))
     }
 }

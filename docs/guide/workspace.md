@@ -357,6 +357,8 @@ When you switch back to a document or Files detects a change in a watched folder
 
 For large documents, the editor lays out only the area near the viewport. Very long lines can continue on another display row even when wrapping is off. This preserves the source line number and the exact text on disk. Syntax highlighting follows the viewport. Comments or strings that start far outside the visible region can have incorrect colors.
 
+Some invisible characters change the direction of text and can make code or a file name read differently from what it is. Files, Editor, previews, search results and Git show them as `⇄`, and the Arabic letter mark as `¤`. Arabic and Hebrew letters look as usual. Copying and saving keep the original characters. **Hex** shows their bytes.
+
 **Hex** can edit up to 256 KiB. Larger binary files show a partial hex preview. So do files up to 64 MiB that start as text but contain control characters or invalid bytes further on. Git patches show up to 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files.
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.

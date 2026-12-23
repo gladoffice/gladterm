@@ -656,7 +656,7 @@ impl Tabs {
             Action::Visit(id) => self.visit(id, window, cx),
             Action::OpenInbox => self.open_inbox(window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
-            Action::Capture(view) => self.capture_view(view, cx),
+            Action::Capture(view) => self.capture_view(view, window, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),
             Action::RenameTab(i) => self.open_titles(i, window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),

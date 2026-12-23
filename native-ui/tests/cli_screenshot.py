@@ -97,6 +97,7 @@ def pictures(cli):
         lambda: "done-42" in cli.text("cli", "get-text", "--pane-id", pane),
     )
     whole = cli.json("screenshot", "pane", "--all")
+    assert whole["scale"] == terminal["scale"] == window["scale"]
     assert whole["height"] > 3 * terminal["height"] and shows(whole, BLUE)
 
     # A color of the window is a color of its picture.

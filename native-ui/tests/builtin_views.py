@@ -283,6 +283,37 @@ class BuiltinViews(ProjectDesktop):
             copy_row(52, y, "-fn base() {}")
             copy_row(550, y, "+fn topic() {}")
 
+    def test_hidden_directions_show_in_editor_and_diff_and_copy_unchanged(self):
+        hidden = "if (user \u202e\u2066) { // \u05e9\u05dc\u05d5\u05dd"
+        shown = hidden.replace("\u202e", "\u21c4").replace("\u2066", "\u21c4")
+        self.source.write_text("\n")
+        user = ("-c", "user.name=Demo", "-c", "user.email=demo@example.org")
+        for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
+            sp.run(["git", *user, *command], check=True, timeout=5)
+
+        def line():
+            return screen().crop((620, 160, 930, 180)).tobytes()
+
+        self.source.write_text(f"\n{shown}\n")
+        with self.project_window():
+            open_row(142, 1)
+            wait("opened source", lambda: text_at((620, 160, 930, 180)))
+            click(700, 400)
+            expected = line()
+            self.source.write_text(f"\n{hidden.replace(' ', '')}\n")
+            wait("file read again", lambda: line() != expected)
+            self.source.write_text(f"\n{hidden}\n")
+            wait("the same marks", lambda: line() == expected)
+            capture_view("hidden-directions")
+            check_draft(f"\n{hidden}\n")
+            click(380, 380)
+            x("key", "ctrl+shift+g")
+            click(95, 658)  # Worktree
+            x("mousemove", 450, 470)
+            y = wait("working diff", added_row)
+            copy_row(52, y, f"+{hidden}")
+            click(380, 380)
+
     def test_file_history_commit_diff_and_working_changes(self):
         def git(*args):
             sp.run(

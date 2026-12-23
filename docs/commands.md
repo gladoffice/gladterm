@@ -4313,7 +4313,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot tab
@@ -4349,7 +4349,7 @@ Permission: layout
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot window
@@ -4380,7 +4380,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot screen
@@ -4411,7 +4411,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot scroll
@@ -4441,7 +4441,7 @@ Permission: read
 | `path` | Path of the PNG file |
 | `width` | Width in pixels |
 | `height` | Height in pixels |
-| `scale` | Pixels per unit of the layout, null for a picture from the desktop |
+| `scale` | Pixels per unit of the layout, null for a picture from the desktop. A tall picture can have fewer than the window |
 | `copied` | Whether it is also in the clipboard |
 
 #### screenshot color

@@ -75,7 +75,7 @@ test('discover every public page through robots.txt and the sitemap and read its
     if (!path.startsWith('/docs/'))
       expect(meta.nodes.find((n) => n['@type'] === 'SoftwareApplication')).toMatchObject({
         name: 'GladTerm',
-        operatingSystem: 'Linux',
+        operatingSystem: 'Linux, macOS',
       });
     else {
       expect(pageNode.mainEntity['@type']).toBe('TechArticle');

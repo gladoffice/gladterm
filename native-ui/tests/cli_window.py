@@ -1,7 +1,6 @@
 """gladterm window in a real window. Xvfb has no window manager, so nothing here
 tests maximizing, minimizing or which window is on top."""
 
-import cli as setup
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import settings_window, visible_windows, wait, window_name, x
 
@@ -66,7 +65,7 @@ def exercise(cli):
         ("window", "new", "--", "true"),
         ("window", "close", "--end"),
     ):
-        code, _, err = agent.run(*words, "--window", second)
+        code, _, err = agent.run(*words[:2], "--window", second, *words[2:])
         assert code == DENIED, (words, code, err)
     assert second in windows()
 
@@ -105,13 +104,5 @@ def exercise(cli):
     assert session(1) and not session(1)["controlled"]
 
 
-def ask_before_closing():
-    """The default policy. The shared setup would keep sessions without asking."""
-    settings = HOME / ".config/gladterm/settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text("{}")
-
-
 if __name__ == "__main__":
-    setup.keep_sessions = ask_before_closing
-    main(exercise)
+    main(exercise, keep=False)

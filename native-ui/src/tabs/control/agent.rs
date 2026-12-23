@@ -27,6 +27,7 @@ use gladterm_control::{
             AgentInfo, AgentList, AgentState, ChatMessage, ChatText, InWindow, InstalledAgent,
             InstalledList, Program, SavedConversation, SavedList, Sent, Started, certain,
         },
+        settings::hide_secrets,
     },
 };
 use gpui::{App, AppContext, Context, Entity, Window};
@@ -235,13 +236,17 @@ impl Tabs {
     /// The pane that shows a session, in any window of this program. One that
     /// controls the terminal comes first.
     fn session_page(&self, session: u64, cx: &App) -> Option<Entity<Client>> {
+        // An older service can have had the same number.
+        let (_, instance) = self.service().ok()?;
         let mut found: Vec<_> = Some(self)
             .into_iter()
             .chain(self.other_windows(cx))
             .flat_map(|tabs| tabs.pages.iter().map(|(_, page)| page))
             .filter(|page| {
                 let page = page.read(cx);
-                page.route.host().is_none() && page.view.id == session
+                page.route.host().is_none()
+                    && page.view.id == session
+                    && page.view.instance == instance
             })
             .collect();
         found.sort_by_key(|page| page.read(cx).view.watching());
@@ -753,11 +758,14 @@ fn installed() -> InstalledList {
     let others = found.featured.into_iter().chain(found.agents);
     InstalledList {
         agents: native
-            .chain(others.map(|agent| InstalledAgent {
-                name: agent.id,
-                title: agent.name,
-                command: std::iter::once(agent.program).chain(agent.args).collect(),
-                acp: true,
+            .chain(others.map(|agent| {
+                let command: Vec<_> = std::iter::once(agent.program).chain(agent.args).collect();
+                InstalledAgent {
+                    name: agent.id,
+                    title: agent.name,
+                    command: hide_secrets(&command),
+                    acp: true,
+                }
             }))
             .collect(),
         warning: found.error,

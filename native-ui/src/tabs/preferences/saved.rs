@@ -1,6 +1,6 @@
 //! Change what Settings saved without its window, for commands. An open
 //! Settings window takes over the change and keeps its other unsaved edits.
-use super::*;
+use super::{outside::values, *};
 use crate::tabs::Tabs;
 use anyhow::Result;
 use gladterm_control::commands::{Code, Failure};
@@ -32,13 +32,6 @@ const LOOK: [&str; 5] = [
     "editor_theme",
     "file_icons",
 ];
-
-fn values(options: &Preferences) -> Map<String, Value> {
-    match serde_json::to_value(options) {
-        Ok(Value::Object(map)) => map,
-        _ => unreachable!("preferences are a JSON object"),
-    }
-}
 
 /// The settings that differ, with their new values.
 fn difference(old: &Preferences, new: &Preferences) -> Map<String, Value> {

@@ -10,6 +10,13 @@ pub(in crate::tabs) struct Source {
     read_failed: bool,
 }
 
+impl Source {
+    /// Whether this is the draft of the form and not a file of its own.
+    pub(super) fn is_draft(&self) -> bool {
+        self.original.is_none()
+    }
+}
+
 impl Page {
     pub(in crate::tabs) fn source_name(self) -> &'static str {
         match self {
@@ -181,7 +188,10 @@ impl SettingsWindow {
                 String::new()
             })
         } else {
-            if let Err(e) = editor.sync(cx).and_then(|_| editor.stage_colors()) {
+            if let Err(e) = editor
+                .sync(cx)
+                .and_then(|_| editor.library.stage(&mut editor.options))
+            {
                 editor.error = Some(e.to_string());
                 cx.notify();
                 return;

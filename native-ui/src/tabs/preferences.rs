@@ -8,6 +8,8 @@ pub(crate) use colors::{Spectrum, Track};
 mod fonts;
 pub(crate) use fonts::Families;
 mod language;
+mod saved;
+pub(in crate::tabs) use saved::Saved;
 mod source;
 mod themes;
 
@@ -622,6 +624,9 @@ impl super::Tabs {
             || old.chat_size != options.chat_size
             || old.full_width != options.full_width;
         let icons = old.file_icons != options.file_icons;
+        let theme = old.paint != options.paint
+            || old.appearance != options.appearance
+            || Layer::ALL.into_iter().any(|l| old.id(l) != options.id(l));
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
@@ -634,6 +639,23 @@ impl super::Tabs {
                 w.set_background_appearance(style);
             }
             tabs.load_window_events("window-config-reloaded", w, cx);
+            if theme {
+                tabs.changed("theme.changed", || {
+                    let p = cx.global::<Preferences>();
+                    serde_json::json!({
+                        "mode": p.appearance,
+                        "interface": p.id(Layer::Ui),
+                        "terminal": p.id(Layer::Terminal),
+                        "editor": p.id(Layer::Editor),
+                    })
+                });
+            }
+            if icons {
+                tabs.changed(
+                    "icons.changed",
+                    || serde_json::json!({ "theme": cx.global::<Preferences>().file_icons }),
+                );
+            }
             let metrics = Metrics::configured(cx, None);
             for (_, client) in &tabs.pages {
                 client.update(cx, |page, cx| {
@@ -830,10 +852,8 @@ impl SettingsWindow {
             p.picker.close();
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.merge_disk(cx.global::<Preferences>())?;
-                p.stage_colors()?;
-                p.icon_library.write()?;
-                p.library.save(&p.options)?;
-                p.icon_library.retire()
+                p.library.stage(&mut p.options)?;
+                saved::store(&p.options, &mut p.library, &mut p.icon_library)
             }) {
                 p.error = Some(e.to_string());
                 cx.notify();
@@ -1588,7 +1608,7 @@ impl Editor {
         match menu {
             Menu::Theme(l) => {
                 if l == Layer::Terminal
-                    && let Err(e) = self.preserve_editor()
+                    && let Err(e) = self.library.preserve_editor(&mut self.options)
                 {
                     self.error = Some(e.to_string());
                     return;

@@ -1,7 +1,7 @@
 //! Read what visible files contain, or all files of a folder, off the UI
 //! thread. Few jobs run at a time and the results stay below a size limit.
 //! Thumbnails and facts share this.
-use crate::platform::process::{CancelOnDrop, cancelable};
+use crate::platform::process::{CancelOnDrop, cancelable, trim_heap};
 use futures_channel::oneshot;
 use gpui::{App, AppContext, Context, EntityId, Global, Priority, Subscription, Task};
 use std::{
@@ -15,6 +15,8 @@ use std::{
 const JOBS: usize = 2;
 /// Let a program finish writing a file before reading it.
 const QUIET: Duration = Duration::from_secs(2);
+/// Decoded photos leave large free buffers. Return them after the last job.
+const TRIM: Duration = Duration::from_secs(1);
 
 /// Everything that affects a result, including the version of the file.
 pub(super) trait Key: Clone + Eq + Hash + Send + 'static {
@@ -72,6 +74,8 @@ struct Loader<K: Key> {
     bytes: usize,
     round: u64,
     waiting: bool,
+    /// Something was loaded or freed since the memory was last returned.
+    untrimmed: bool,
     cancel: CancelOnDrop,
 }
 
@@ -87,6 +91,7 @@ impl<K: Key> Default for Loader<K> {
             bytes: 0,
             round: 0,
             waiting: false,
+            untrimmed: false,
             cancel: CancelOnDrop::default(),
         }
     }
@@ -157,6 +162,7 @@ impl<K: Key> Loader<K> {
     /// that show it and the items to release.
     fn finish(&mut self, key: K, value: Option<Value<K>>) -> (Vec<EntityId>, Vec<Arc<K::Item>>) {
         self.running.remove(&key);
+        self.untrimmed = true;
         let Some(value) = value else {
             // A folder may have asked for the file after the job was canceled.
             for batch in &mut self.batches {
@@ -238,6 +244,7 @@ impl<K: Key> Loader<K> {
         self.batches.clear();
         self.bytes = 0;
         let entries = std::mem::take(&mut self.entries);
+        self.untrimmed |= !entries.is_empty();
         entries.into_values().filter_map(|e| e.value).collect()
     }
 
@@ -320,6 +327,7 @@ pub(super) fn close<K: Key>(id: EntityId, cx: &mut App) {
     for item in cx.default_global::<Loader<K>>().close(id) {
         K::release(item, cx);
     }
+    start::<K>(cx);
 }
 
 /// Load all files after the visible ones. Dropping the task cancels the rest.
@@ -342,6 +350,7 @@ fn start<K: Key>(cx: &mut App) {
     }
     let wait = !loader.waiting && loader.unsettled();
     loader.waiting |= wait;
+    let trim = loader.running.is_empty() && std::mem::take(&mut loader.untrimmed);
     for (key, canceled) in jobs {
         let job = key.clone();
         let result = cx
@@ -358,6 +367,20 @@ fn start<K: Key>(cx: &mut App) {
                     K::release(item, cx);
                 }
                 start::<K>(cx);
+            });
+        })
+        .detach();
+    }
+    if trim {
+        let timer = cx.background_executor().timer(TRIM);
+        cx.spawn(async move |cx| {
+            timer.await;
+            cx.update(|cx| {
+                let loader = cx.global::<Loader<K>>();
+                // Newer jobs trim after their own end.
+                if loader.running.is_empty() && !loader.untrimmed {
+                    cx.background_spawn(async { trim_heap() }).detach();
+                }
             });
         })
         .detach();

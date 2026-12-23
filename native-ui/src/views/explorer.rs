@@ -434,6 +434,7 @@ impl Views {
                 list.with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained);
         }
         let width = self.width.clone();
+        let list_view = self.look.mode == Mode::List;
         pane = pane.child(
             div()
                 .relative()
@@ -444,15 +445,15 @@ impl Views {
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::press_blank))
                 .child(list.track_scroll(&self.tree_scroll).flex_1().min_h_0())
                 .children(self.draw_band(ui))
-                .when(self.look.mode != Mode::List, |d| {
-                    // The room for columns and icons is only known after a layout.
-                    d.on_children_prepainted(move |children, w, _| {
-                        if let Some(list) = children.first()
-                            && width.replace(list.size.width) != list.size.width
-                        {
-                            w.request_animation_frame();
-                        }
-                    })
+                // The room for columns and icons is only known after a layout. A
+                // list measures it too, for the first look at another view.
+                .on_children_prepainted(move |children, w, _| {
+                    if let Some(list) = children.first()
+                        && width.replace(list.size.width) != list.size.width
+                        && !list_view
+                    {
+                        w.request_animation_frame();
+                    }
                 }),
         );
         if self.look.mode == Mode::Icons {

@@ -5,6 +5,7 @@ use super::super::{
     columns::{self, Known},
     data::{self, git::status::Marks},
     facts::{Facts, Group},
+    icons::Icons,
     look::{Column, Look, Mode, Order, Source},
     msg,
     order::{self, Value},
@@ -17,11 +18,14 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// Folders with their numbers of items. None could not be read.
 type Items = Vec<(PathBuf, Option<u64>)>;
+
+/// Sorted values from the contents of files, with the change time of each file.
+type FactValues = HashMap<PathBuf, (SystemTime, Option<Value>)>;
 
 /// One listed folder. The entries keep the order of their paths for lookups.
 #[derive(Clone, Default)]
@@ -32,6 +36,8 @@ pub(in crate::views) struct Contents {
     rows: Vec<u32>,
     /// None if the order is missing or outdated.
     arranged: Option<Order>,
+    /// One changed file must not read all others again.
+    facts: Option<(Column, Arc<FactValues>)>,
 }
 
 /// Sorted by a value that a scan does not know, a folder starts with its names.
@@ -46,7 +52,7 @@ fn first_order(look: &Look) -> Order {
 struct Inputs<'a> {
     items: &'a HashMap<PathBuf, u64>,
     marks: Option<&'a HashMap<PathBuf, Marks>>,
-    facts: Option<Vec<Option<Value>>>,
+    facts: Option<&'a FactValues>,
 }
 
 impl Contents {
@@ -111,10 +117,10 @@ impl Contents {
     fn arrange(&mut self, order: Order, inputs: &Inputs) {
         let stats = self.stats.as_deref();
         self.rows = order::arrange(&self.entries, order, |i| {
-            if let Some(facts) = &inputs.facts {
-                return facts[i].clone();
-            }
             let entry = &self.entries[i];
+            if let Some(facts) = inputs.facts {
+                return facts.get(&entry.path)?.1.clone();
+            }
             Known {
                 entry,
                 stat: stats.map(|stats| (stats, i)),
@@ -128,6 +134,7 @@ impl Contents {
 
     /// Keep the order on the screen until a background task knows the new one.
     pub fn keep_order(&mut self, old: &Self, order: Order) {
+        self.facts.clone_from(&old.facts);
         if self.arranged == Some(order) {
             return;
         }
@@ -283,6 +290,14 @@ impl Views {
                 dir.contents.stats = None;
             }
         }
+        if old.sort != self.look.sort {
+            for dir in self.dirs.values_mut() {
+                dir.contents.facts = None;
+            }
+        }
+        if old.icon_size != self.look.icon_size || old.mode != self.look.mode {
+            Icons::forget(old.icon_size, cx);
+        }
         if old.mode != self.look.mode {
             if self.look.mode != Mode::Icons {
                 Thumbnails::close(cx);
@@ -313,11 +328,18 @@ impl Views {
         if matches!(&self.sorting, Some((running, _)) if *running == order) {
             return;
         }
+        // A scan knows the other orders itself. It must not delay these, because
+        // a busy folder is scanned again and again.
+        let separate = first_order(&self.look) != order;
+        let bare = !self.look.needs_stats();
         let folders: Vec<_> = self
             .dirs
             .iter()
             .filter(|(_, dir)| {
-                dir.complete && dir.task.is_none() && dir.contents.arranged != Some(order)
+                let ready = separate && (bare || dir.contents.stats.is_some());
+                dir.complete
+                    && (dir.task.is_none() || ready)
+                    && dir.contents.arranged != Some(order)
             })
             .map(|(path, dir)| (path.clone(), dir.contents.clone()))
             .collect();
@@ -335,23 +357,32 @@ impl Views {
         let task = cx.spawn(async move |this, cx| {
             let mut results = Vec::new();
             for (path, mut contents) in folders {
-                let mut facts = None;
                 if let Source::Facts(groups) = order.key.source() {
-                    facts = Some(vec![None; contents.entries.len()]);
-                    for &group in groups {
-                        let files = contents.files(group);
+                    let mut facts = match contents.facts.take() {
+                        Some((key, facts)) if key == order.key => facts,
+                        _ => Default::default(),
+                    };
+                    let missing = contents.without_facts(&facts);
+                    let mut values = vec![None; missing.len()];
+                    for &group in groups.iter().filter(|_| !missing.is_empty()) {
+                        let files = contents.files(&missing, group);
                         let Ok(loaded) = this.update(cx, |_, cx| Facts::all(files, group, cx))
                         else {
                             return;
                         };
-                        let loaded = loaded.await;
-                        let files = contents.regular_files();
-                        for (i, value) in files.zip(loaded) {
+                        for (slot, value) in values.iter_mut().zip(loaded.await) {
                             let value = value.and_then(|f| columns::fact_value(order.key, &f));
-                            let slot = &mut facts.as_mut().unwrap()[i];
                             *slot = slot.take().or(value);
                         }
                     }
+                    if !missing.is_empty() {
+                        let new = missing.iter().zip(values).map(|(&i, value)| {
+                            let path = contents.entries[i].path.clone();
+                            (path, (contents.changed(i), value))
+                        });
+                        Arc::make_mut(&mut facts).extend(new);
+                    }
+                    contents.facts = Some((order.key, facts));
                 }
                 let flag = cancel.flag();
                 let (marks, mut items) = (marks.clone(), items.clone());
@@ -359,12 +390,14 @@ impl Views {
                     process::cancelable(flag, || {
                         let counts = contents.count(order, &items);
                         items.extend(known(&counts));
+                        contents.forget_removed();
+                        let facts = contents.facts.clone();
                         contents.arrange(
                             order,
                             &Inputs {
                                 items: &items,
                                 marks: marks.as_ref(),
-                                facts,
+                                facts: facts.as_ref().map(|(_, facts)| &**facts),
                             },
                         );
                         (path, contents, counts)
@@ -376,11 +409,8 @@ impl Views {
                 v.sorting = None;
                 for (path, contents, counts) in results {
                     v.counts.extend(counts);
-                    // A newer listing has its own order.
-                    if let Some(dir) = v.dirs.get_mut(&path)
-                        && dir.contents.same_source(&contents)
-                    {
-                        dir.contents = contents;
+                    if let Some(dir) = v.dirs.get_mut(&path) {
+                        dir.contents.take_order(contents, order);
                     }
                 }
                 v.rebuild_tree();
@@ -509,27 +539,63 @@ impl Contents {
         (0..entries.len()).filter(move |&i| !entries[i].is_dir && !entries[i].link)
     }
 
-    fn files(&self, group: Group) -> Vec<(PathBuf, std::time::SystemTime)> {
-        self.regular_files()
-            .map(|i| {
-                let stat = self.stats.as_ref().and_then(|s| s.rows[i].as_ref());
-                let time = stat.map_or(std::time::UNIX_EPOCH, |stat| fact_time(stat, group));
+    fn stat(&self, i: usize) -> Option<&Stat> {
+        self.stats.as_ref()?.rows[i].as_ref()
+    }
+
+    fn changed(&self, i: usize) -> SystemTime {
+        self.stat(i).map_or(UNIX_EPOCH, |stat| stat.changed)
+    }
+
+    /// The files that are new or have changed since their facts were read.
+    fn without_facts(&self, facts: &FactValues) -> Vec<usize> {
+        let current = |&i: &usize| {
+            let known = facts.get(&self.entries[i].path);
+            known.is_some_and(|(time, _)| *time == self.changed(i))
+        };
+        self.regular_files().filter(|i| !current(i)).collect()
+    }
+
+    fn files(&self, files: &[usize], group: Group) -> Vec<(PathBuf, SystemTime)> {
+        files
+            .iter()
+            .map(|&i| {
+                let time = self
+                    .stat(i)
+                    .map_or(UNIX_EPOCH, |stat| fact_time(stat, group));
                 (self.entries[i].path.clone(), time)
             })
             .collect()
     }
 
-    fn same_source(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.entries, &other.entries)
-            && match (&self.stats, &other.stats) {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (a, b) => a.is_none() && b.is_none(),
-            }
+    fn forget_removed(&mut self) {
+        if let Some((_, facts)) = &mut self.facts
+            && facts.len() > self.entries.len()
+        {
+            let entries = &self.entries;
+            let files: HashSet<_> = entries.iter().map(|entry| entry.path.as_path()).collect();
+            Arc::make_mut(facts).retain(|path, _| files.contains(path.as_path()));
+        }
+    }
+
+    /// Use a finished order even if files changed in the meantime. Waiting for
+    /// a quiet moment could take forever. An outdated order is sorted again.
+    fn take_order(&mut self, sorted: Self, order: Order) {
+        if !Arc::ptr_eq(&self.entries, &sorted.entries) {
+            return self.keep_order(&sorted, order);
+        }
+        let current = match (&self.stats, &sorted.stats) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        self.rows = sorted.rows;
+        self.facts = sorted.facts;
+        self.arranged = sorted.arranged.filter(|_| current);
     }
 }
 
 /// Tags can change without the contents of a file.
-pub(in crate::views) fn fact_time(stat: &Stat, group: Group) -> std::time::SystemTime {
+pub(in crate::views) fn fact_time(stat: &Stat, group: Group) -> SystemTime {
     if group == Group::Attributes {
         stat.changed
     } else {
@@ -560,5 +626,47 @@ mod tests {
         new.keep_order(&old, look.order());
         let names: Vec<_> = new.shown().map(|e| e.path.file_name().unwrap()).collect();
         assert_eq!(names, ["c", "b", "aa"]);
+    }
+
+    #[test]
+    fn a_file_that_keeps_changing_does_not_undo_a_sort() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a", "b", "c"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        let look = Look {
+            sort: Column::WordCount,
+            ..Look::default()
+        };
+        let order = look.order();
+        let mut shown = Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        let mut sorted = shown.clone();
+        let words = [3, 1, 2].map(Value::Number);
+        let facts = std::iter::zip(sorted.entries.iter().enumerate(), words)
+            .map(|((i, entry), n)| (entry.path.clone(), (sorted.changed(i), Some(n))))
+            .collect::<FactValues>();
+        let inputs = Inputs {
+            facts: Some(&facts),
+            ..Inputs::none()
+        };
+        sorted.arrange(order, &inputs);
+        sorted.facts = Some((order.key, Arc::new(facts.clone())));
+
+        // One file changed while the others were read.
+        let entry = shown.entries[1].clone();
+        std::fs::write(&entry.path, "new").unwrap();
+        let mut new = Stats::read(std::slice::from_ref(&entry), || ()).unwrap();
+        new.rows[0].as_mut().unwrap().changed += Duration::from_secs(1);
+        Arc::make_mut(shown.stats.as_mut().unwrap()).replace(1, new);
+        shown.take_order(sorted.clone(), order);
+        assert_eq!(shown.rows, [1, 2, 0]);
+        assert_eq!(shown.arranged, None);
+        assert_eq!(shown.without_facts(&facts), [1]);
+
+        // A new listing takes over the order and the facts.
+        let mut listed = Contents::load(dir.path(), &look, |_| ()).unwrap().0;
+        listed.take_order(sorted, order);
+        assert_eq!(listed.rows, [1, 2, 0]);
+        assert!(listed.facts.is_some());
     }
 }

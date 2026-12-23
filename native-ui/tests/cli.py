@@ -24,6 +24,19 @@ done
 """
 
 
+def rules(**levels):
+    """Set the rules for agents, such as rules(read="allow", input="deny").
+
+    Without this an agent has to wait for a person, except for layout.
+    """
+    path = HOME / ".config/gladterm/settings.json"
+    settings = json.loads(path.read_text())
+    settings |= {f"agent_{level}": rule for level, rule in levels.items()}
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(settings))
+    new.replace(path)
+
+
 class Agent:
     """A stand-in for Claude Code in its own session. It runs our commands."""
 
@@ -42,19 +55,19 @@ class Agent:
             rows=24,
         )["id"]
 
-    def start(self, *args):
+    def start(self, *args, app=(APP,)):
         """Run gladterm in the agent. The result of `finish` belongs to it."""
         self.calls += 1
         base = self.dir / str(self.calls)
-        line = " ".join(quote(str(arg)) for arg in (APP, *args))
+        line = " ".join(quote(str(arg)) for arg in (*app, *args))
         # Rename the status last. It then says that everything is written.
         line += f" >{base}.out 2>{base}.err; echo $? >{base}.tmp; mv {base}.tmp {base}.code\n"
         (self.dir / "commands").write_text(line)
         return base
 
-    def finish(self, base):
+    def finish(self, base, timeout=30):
         code = Path(f"{base}.code")
-        wait("command of the agent", code.exists)
+        wait("command of the agent", code.exists, timeout=timeout)
         text = Path(f"{base}.out").read_text(), Path(f"{base}.err").read_text()
         return int(code.read_text()), *text
 

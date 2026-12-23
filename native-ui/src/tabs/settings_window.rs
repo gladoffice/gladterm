@@ -38,6 +38,7 @@ pub(super) enum Page {
     Plugins,
     Keys,
     Terminal,
+    Permissions,
     Search,
     Tools,
     About,
@@ -68,6 +69,7 @@ impl Page {
             Icon::Search => {
                 crate::icons::symbol("search", include_bytes!("../../../assets/search.svg"), 18.)
             }
+            Icon::Shield => crate::icon!("shield-check", 18.),
             Icon::Wrench => crate::icon!("wrench", 18.),
             Icon::Info => crate::icon!("info", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
@@ -305,6 +307,7 @@ impl SettingsWindow {
             | Page::Language
             | Page::Terminal
             | Page::Tools
+            | Page::Permissions
             | Page::Plugins
             | Page::About => w.focus(&self.focus, cx),
             _ => {}

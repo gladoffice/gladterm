@@ -291,6 +291,7 @@ mod tests {
                 inode: metadata.ino(),
                 path,
                 is_dir: metadata.is_dir(),
+                link: false,
                 details: None,
             }
         });

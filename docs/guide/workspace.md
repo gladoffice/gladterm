@@ -123,7 +123,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -137,11 +137,21 @@ Large folders show an initial batch while Files finishes sorting the full list i
 - Choose **Move to Trash…** and review the path. The dialog initially selects **Cancel**. Click **Move to Trash** or press **Tab** then **Enter** to confirm. Save or discard edits in any open Editor before moving a file or its parent to another folder or to Trash. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
+#### Icons, list and details
+
+Click the view button to the right of the terminal menu above the address. It shows the icon of the current view. The Files menu has the same choices, and the command palette finds them as **Files as icons**, **Files as a list** and **Files as a table**.
+
+- **List view** is the tree. It reads only names, unless you sort by something else.
+- **Detail view** adds columns to the tree. Click a title to sort by it and again to reverse the order. A small triangle marks the sorted column. Drag the right edge of a title to change the width. Drag a title onto another one to move the column. Hold **Shift** and turn the wheel to scroll sideways. Right-click the titles to choose columns for general properties, documents, images, audio and video. **Default columns** brings back **Size** and **Modified**.
+- **Icon view** shows one folder at a time with large icons. Click to select, double-click to open. The arrow keys move in all four directions. Hold **Ctrl** and turn the wheel to change the size of the icons.
+
+The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot. Each pane keeps its own view. New panes start with the last choice.
+
 #### Copy a file tree
 
 Point at the menu button at the right end of the Files toolbar, click it or press **Alt+M** in Files. **Copy file tree** copies the root folder. **Collapse all folders** appears while a subfolder is expanded. To copy another folder, right-click it and choose **Copy file tree**.
 
-The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It shows hidden entries but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
+The text looks like the output of `tree`, with folders first as in Files. It covers the folders on disk, including collapsed ones. It includes hidden entries, even while Files hides them, but leaves out `.git` and everything excluded by Git ignore rules, such as `target/` or `node_modules/`. Outside a repository, `.gitignore` files still apply. A folder you copy by itself appears even if a rule excludes it. A symbolic link appears as `name -> target` and is not followed. A folder that cannot be read shows its error.
 
 The list stops at 20,000 entries or 64 levels of folders and says so in its last line. A message above the tree confirms the copy with the number of entries. Closing the pane cancels a copy in progress.
 
@@ -157,7 +167,7 @@ Right-click any selected row to act on the group. Copied names or paths appear o
 
 #### Files shortcuts
 
-Use **Up** and **Down** to select an entry without opening it. **Home** and **End** jump to the first and last entries. The shortcuts below work in the file tree and its context menu. When editing a name or path, clipboard shortcuts operate on text.
+Use **Up** and **Down** to select an entry without opening it. **Right** opens a folder in the tree. **Left** closes it or selects the parent. **Home** and **End** jump to the first and last entries. **Page Up** and **Page Down** move by one screen. The shortcuts below work in the file tree and its context menu. When editing a name or path, clipboard shortcuts operate on text.
 
 | Action | Shortcut |
 |---|---|
@@ -165,6 +175,8 @@ Use **Up** and **Down** to select an entry without opening it. **Home** and **En
 | Change the terminal directory to the selected folder | **Alt+T** |
 | Open with the default app | **Ctrl+Enter** |
 | Show the containing folder | **Alt+R** |
+| Go back, forward or to the parent folder | **Alt+Left**, **Alt+Right** or **Alt+Up** |
+| Show or hide hidden files | **Ctrl+H** |
 | Find AI conversations related to one file | **Alt+H** |
 | Copy the full path, relative path or name | **Ctrl+Shift+C**, **Ctrl+Alt+C** or **Alt+C** |
 | New file or folder | **Ctrl+N** or **Ctrl+Shift+N** |

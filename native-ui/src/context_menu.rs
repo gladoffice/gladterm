@@ -354,6 +354,10 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.last_mut().unwrap()
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
     /// Submenus open one level deep.
     pub(crate) fn submenu(
         &mut self,

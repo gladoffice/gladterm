@@ -330,7 +330,14 @@ impl Views {
                         )
                     }),
             )
-            .child(div().w_full().text_center().line_clamp(2).child(name))
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(name),
+            )
             .children(
                 self.file_status
                     .badge(&entry.path, ui)
@@ -622,10 +629,11 @@ impl Views {
     /// The choices of the view button. They end the Files menu too.
     pub(super) fn look_rows(&self, actions: &mut Actions<browser::Action>) {
         use browser::Action;
+        let first = actions.is_empty();
         for mode in Mode::ALL {
             let row = actions.push(tr(mode.label()), "", Some(Action::Mode(mode)));
             row.checked = self.look.mode == mode;
-            row.divider = mode == Mode::ALL[0];
+            row.divider = mode == Mode::ALL[0] && !first;
         }
         let mut order = Actions::new(Default::default(), vec![]);
         let mut keys = vec![

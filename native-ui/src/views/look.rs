@@ -79,10 +79,10 @@ columns! {
     "General" {
         Name "Name" Entry 170,
         Size "Size" Stat 84 right,
-        Modified "Modified" Stat 132,
-        Created "Created" Stat 132,
-        Accessed "Accessed" Stat 132,
-        Changed "Changed" Stat 132,
+        Modified "Modified" Stat 150,
+        Created "Created" Stat 150,
+        Accessed "Accessed" Stat 150,
+        Changed "Changed" Stat 150,
         Type "Type" Entry 100,
         Extension "File extension" Entry 100,
         Path "Path" Entry 220,
@@ -105,7 +105,7 @@ columns! {
         LineCount "Line count" [Text] 90 right,
     }
     "Image" {
-        DatePhotographed "Date photographed" [Picture] 140,
+        DatePhotographed "Date photographed" [Picture] 150,
         Dimensions "Dimensions" [Picture Media] 110,
         Width "Width" [Picture Media] 80 right,
         Height "Height" [Picture Media] 80 right,

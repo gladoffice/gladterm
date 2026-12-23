@@ -530,6 +530,11 @@ impl Render for Tabs {
                 pane.view.read(cx);
             }
         }
+        if !self.drawn {
+            self.drawn = true;
+            self.focused = window.is_window_active();
+            cx.on_next_frame(window, |tabs, _, cx| tabs.sync_board(cx));
+        }
         let theme = *crate::theme::Theme::get(cx);
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.

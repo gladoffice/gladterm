@@ -35,7 +35,7 @@ Replacing the installed files does not update a running service or window. A new
 
 ## Status from the screen
 
-An `overview` request identifies the foreground program of each session. The service does this only when somebody asks: every two seconds while Sessions or Inbox is open, and for `gladterm list --details`, `wait` or a phone. For an agent without events, the service copies the live screen if it changed since the last look and at least one second passed. A separate thread then [matches the rules](../src/agents.rs). No timer runs and nothing is added to the path of PTY output apart from storing the window title. The rules of an agent are compiled when a session first runs it and freed after the last one ends.
+An `overview` request identifies the foreground program of each session. The service does this only when somebody asks: each window every two seconds while Sessions or Inbox is visible and otherwise every five seconds, and for `gladterm list --details`, `wait` or a phone. For an agent without events, the service copies the live screen if it changed since the last look and at least one second passed. A separate thread then [matches the rules](../src/agents.rs). No timer runs and nothing is added to the path of PTY output apart from storing the window title. The rules of an agent are compiled when a session first runs it and freed after the last one ends.
 
 ## Local protocol
 

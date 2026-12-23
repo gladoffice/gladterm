@@ -252,18 +252,18 @@ class BuiltinViews(ProjectDesktop):
             wait(
                 "two colored merge rails",
                 lambda: (
-                    count((112, 182, 255), (1, 675, 21, 790)) > 30
-                    and count((209, 161, 255), (22, 700, 37, 790)) > 20
+                    count((112, 182, 255), (1, 683, 21, 798)) > 30
+                    and count((209, 161, 255), (22, 708, 37, 798)) > 20
                 ),
             )
-            click(96, 701)
+            click(96, 709)
             wait("first-parent diff", added_row)
             click(65, 852)  # File changes
             wait(
                 "commit message instead of patch",
-                lambda: text_at((6, 679, 95, 708)) and not added_row(),
+                lambda: text_at((6, 687, 95, 716)) and not added_row(),
             )
-            click(58, 743)  # src/main.rs
+            click(58, 751)  # src/main.rs
             wait("jumped to file patch", added_row)
             click(20, 852)  # Side-by-side diff
 
@@ -312,14 +312,14 @@ class BuiltinViews(ProjectDesktop):
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             x("key", "ctrl+shift+g")
-            third = (10, 783, 215, 822)
-            second = (10, 730, 215, 775)
+            third = (10, 791, 215, 830)
+            second = (10, 738, 215, 783)
             wait("three project commits", lambda: text_at(third))
             click(245, 658)  # File
             wait(
                 "just two file commits", lambda: not text_at(third) and text_at(second)
             )
-            click(96, 701)
+            click(96, 709)
             y = wait("committed patch", added_row)
             capture_view("builtin-diff")
             copy_row(52, y, "+fn committed() {}")
@@ -336,7 +336,7 @@ class BuiltinViews(ProjectDesktop):
             wait(
                 "file commits restored", lambda: not text_at(third) and text_at(second)
             )
-            click(96, 754)
+            click(96, 762)
             copy_row(52, wait("initial patch", added_row), "+fn initial() {}")
 
 

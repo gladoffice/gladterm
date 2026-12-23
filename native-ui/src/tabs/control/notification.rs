@@ -79,7 +79,7 @@ impl Tabs {
         &mut self,
         ids: Vec<u64>,
         order: &Order,
-        change: fn(&mut Self, &[u64]) -> Vec<u64>,
+        change: fn(&mut Self, &[u64], &mut Context<Self>) -> Vec<u64>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
@@ -114,7 +114,7 @@ impl Tabs {
                 permit.await?;
             }
             tabs.update(cx, |tabs, cx| {
-                let notifications = change(tabs, &ids);
+                let notifications = change(tabs, &ids, cx);
                 cx.notify();
                 Changed { notifications }
             })

@@ -89,7 +89,7 @@ def exercise(cli):
     assert cli.json("dock", "toggle", "inbox")["place"] == "closed"
     side = cli.json("dock", "sidebar")
     kinds = {v.split(":")[0] for stack in side["stacks"] for v in stack}
-    assert kinds == {"files", "git", "sessions"}, side
+    assert kinds == {"files", "git", "inbox", "sessions"}, side
     git = cli.json("dock", "show", "git", "--focus")
     assert git["visible"] and git["place"] == "left"
     # Files with the keyboard can change its dock, but not leave the keyboard.

@@ -541,4 +541,62 @@ mod tests {
         assert!(matches!(second, (Ready, Some((_, Completed)))));
         assert_ne!(first.1, second.1);
     }
+
+    #[test]
+    fn events_that_raise_an_alert() {
+        let ask =
+            |name| format!(r#"{{"event":"tool","phase":"PermissionRequest","name":"{name}"}}"#);
+        let event = |text: &str| text.to_owned();
+        for (row, alert) in [
+            (ask("Bash"), Some(Approval)),
+            (ask("AskUserQuestion"), Some(Approval)),
+            (ask("ExitPlanMode"), Some(Approval)),
+            (event(r#"{"event":"hook","name":"Stop"}"#), Some(Completed)),
+            (
+                event(r#"{"event":"hook","name":"StopFailure"}"#),
+                Some(Failed),
+            ),
+            (event(r#"{"event":"interrupt"}"#), Some(Interrupted)),
+            (event(r#"{"event":"observer/error"}"#), Some(Unavailable)),
+            // Codex
+            (
+                event(r#"{"event":"item/permissions/requestApproval","requestId":1}"#),
+                Some(Approval),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"completed"}"#),
+                Some(Completed),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"failed"}"#),
+                Some(Failed),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"interrupted"}"#),
+                Some(Interrupted),
+            ),
+            (event(r#"{"event":"observer/changed"}"#), Some(Unavailable)),
+            // ACP
+            (event(r#"{"event":"permission","data":1}"#), Some(Approval)),
+            (
+                event(r#"{"event":"finished","data":"end_turn"}"#),
+                Some(Completed),
+            ),
+            (
+                event(r#"{"event":"finished","data":"cancelled"}"#),
+                Some(Interrupted),
+            ),
+            (
+                event(r#"{"event":"failed","data":"agent ended"}"#),
+                Some(Failed),
+            ),
+            // The text of a refused prompt looks like any unknown reason.
+            (event(r#"{"event":"finished","data":"No credit"}"#), None),
+        ] {
+            let (tracker, mut file) = log();
+            file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();
+            writeln!(file, "{row}").unwrap();
+            assert_eq!(tracker.read().1.map(|(_, state)| state), alert, "{row}");
+        }
+    }
 }

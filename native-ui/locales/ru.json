@@ -847,6 +847,7 @@
   "Open in Editor": "Открыть в редакторе",
   "Open in Terminal": "Открыть в терминале",
   "Open in Chat (ACP)": "Открыть в чате (ACP)",
+  "At most {} files and one folder open at once.": "За один раз открывается не более {} файлов и одной папки.",
   "Open multiple tabs?": "Открыть несколько вкладок?",
   "Open tabs": "Открыть вкладки",
   "Open the Tools menu with screenshots and a color picker.": "Открыть меню «Инструменты» со снимками экрана и пипеткой для выбора цвета.",

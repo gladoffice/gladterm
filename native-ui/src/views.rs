@@ -27,6 +27,7 @@ mod markdown;
 pub(crate) use instances::{editor_views, files_views, git_views};
 mod media;
 mod multi;
+pub(crate) use multi::Batch;
 mod navigation;
 mod order;
 mod outline;

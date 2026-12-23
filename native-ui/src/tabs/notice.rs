@@ -115,7 +115,11 @@ impl Tabs {
 
     /// The pane that a message leads to is gone.
     pub(super) fn report_closed(&mut self, cx: &mut Context<Self>) {
-        let notice = Notice::result(tr("Session closed").into(), Subject::Plain, cx);
+        self.show_result(tr("Session closed").into(), cx);
+    }
+
+    pub(super) fn show_result(&mut self, message: String, cx: &mut Context<Self>) {
+        let notice = Notice::result(message, Subject::Plain, cx);
         self.set_notice(Some(notice), cx);
     }
 

@@ -847,6 +847,7 @@
   "Open in Editor": "Ava redaktoris",
   "Open in Terminal": "Ava terminalis",
   "Open in Chat (ACP)": "Ava vestluses (ACP)",
+  "At most {} files and one folder open at once.": "Korraga avatakse kuni {} faili ja üks kaust.",
   "Open multiple tabs?": "Kas avada mitu kaarti?",
   "Open tabs": "Avatud kaardid",
   "Open the Tools menu with screenshots and a color picker.": "Ava menüü Tööriistad, kus on ekraanipildid ja värvivalija.",

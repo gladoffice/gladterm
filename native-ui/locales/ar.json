@@ -847,6 +847,7 @@
   "Open in Editor": "فتح في المحرر",
   "Open in Terminal": "فتح في الطرفية",
   "Open in Chat (ACP)": "فتح في الدردشة (ACP)",
+  "At most {} files and one folder open at once.": "يُفتح {} ملفًا ومجلد واحد كحد أقصى في المرة الواحدة.",
   "Open multiple tabs?": "فتح عدة علامات تبويب؟",
   "Open tabs": "علامات التبويب المفتوحة",
   "Open the Tools menu with screenshots and a color picker.": "افتح قائمة الأدوات التي تضم لقطات الشاشة وأداة التقاط الألوان.",

@@ -847,6 +847,7 @@
   "Open in Editor": "Düzenleyicide aç",
   "Open in Terminal": "Terminalde aç",
   "Open in Chat (ACP)": "Sohbette aç (ACP)",
+  "At most {} files and one folder open at once.": "Aynı anda en fazla {} dosya ve bir klasör açılır.",
   "Open multiple tabs?": "Birden çok sekme açılsın mı?",
   "Open tabs": "Açık sekmeler",
   "Open the Tools menu with screenshots and a color picker.": "Ekran görüntüleri ve renk seçicinin bulunduğu Araçlar menüsünü açın.",

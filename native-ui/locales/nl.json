@@ -847,6 +847,7 @@
   "Open in Editor": "In editor openen",
   "Open in Terminal": "In terminal openen",
   "Open in Chat (ACP)": "In chat openen (ACP)",
+  "At most {} files and one folder open at once.": "Er worden hoogstens {} bestanden en één map tegelijk geopend.",
   "Open multiple tabs?": "Meerdere tabbladen openen?",
   "Open tabs": "Tabbladen openen",
   "Open the Tools menu with screenshots and a color picker.": "Het menu Tools openen met schermafbeeldingen en een kleurkiezer.",

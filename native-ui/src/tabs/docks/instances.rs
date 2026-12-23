@@ -381,12 +381,24 @@ impl Tabs {
         );
     }
 
-    fn show_in_files(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
-        let files = self
-            .recent()
+    /// The Files pane that shows something the user asked for.
+    pub(super) fn shown_files(&self) -> Item {
+        self.recent()
             .find(|item| matches!(item, Item::Builtin(Kind::Files, _)) && self.tool_visible(item))
             .cloned()
-            .unwrap_or_else(|| self.builtin(Kind::Files));
+            .unwrap_or_else(|| self.builtin(Kind::Files))
+    }
+
+    /// The Editor of this window that has the file open.
+    pub(in crate::tabs) fn editor_with(&self, path: &std::path::Path, cx: &App) -> Option<Item> {
+        self.views_of(Kind::Editor).into_iter().find(|item| {
+            let pane = self.docks.panes.get(item);
+            pane.is_some_and(|pane| pane.view.read(cx).has_document(path))
+        })
+    }
+
+    fn show_in_files(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        let files = self.shown_files();
         self.open_tool(files.clone(), w, cx);
         self.docks.panes[&files]
             .view
@@ -493,7 +505,7 @@ impl Tabs {
 
     /// Open a file in an Editor and go there. With `files`, this pane stays in
     /// front and the keyboard stays where it is.
-    fn receive_file(
+    pub(super) fn receive_file(
         &mut self,
         item: Item,
         files: Option<Item>,

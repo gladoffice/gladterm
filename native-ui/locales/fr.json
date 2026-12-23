@@ -847,6 +847,7 @@
   "Open in Editor": "Ouvrir dans l’éditeur",
   "Open in Terminal": "Ouvrir dans le terminal",
   "Open in Chat (ACP)": "Ouvrir dans le chat (ACP)",
+  "At most {} files and one folder open at once.": "{} fichiers et un dossier au maximum s’ouvrent à la fois.",
   "Open multiple tabs?": "Ouvrir plusieurs onglets ?",
   "Open tabs": "Ouvrir les onglets",
   "Open the Tools menu with screenshots and a color picker.": "Ouvrir le menu Outils avec les captures d’écran et une pipette à couleurs.",

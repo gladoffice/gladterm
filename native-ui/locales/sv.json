@@ -847,6 +847,7 @@
   "Open in Editor": "Öppna i redigeraren",
   "Open in Terminal": "Öppna i terminalen",
   "Open in Chat (ACP)": "Öppna i chatten (ACP)",
+  "At most {} files and one folder open at once.": "Högst {} filer och en mapp öppnas åt gången.",
   "Open multiple tabs?": "Öppna flera flikar?",
   "Open tabs": "Öppna flikar",
   "Open the Tools menu with screenshots and a color picker.": "Öppna menyn Verktyg med skärmbilder och en färgväljare.",

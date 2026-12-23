@@ -199,6 +199,7 @@ pub struct Tabs {
     last_tab: Option<u64>,
     keys: Rc<palette::Bindings>,
     docks: Docks,
+    incoming: Option<docks::Incoming>,
     board: Option<board::Board>,
     /// The alerts of the other hosts that this window watched before.
     feeds: std::collections::HashMap<String, board::Activity>,
@@ -293,6 +294,7 @@ impl Tabs {
             last_tab: None,
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
+            incoming: None,
             board: None,
             feeds: Default::default(),
             messages: Default::default(),

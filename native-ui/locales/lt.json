@@ -847,6 +847,7 @@
   "Open in Editor": "Atverti rengyklėje",
   "Open in Terminal": "Atverti terminale",
   "Open in Chat (ACP)": "Atverti pokalbyje (ACP)",
+  "At most {} files and one folder open at once.": "Vienu metu atveriama ne daugiau kaip {} failų ir vienas aplankas.",
   "Open multiple tabs?": "Atverti kelias korteles?",
   "Open tabs": "Atvertos kortelės",
   "Open the Tools menu with screenshots and a color picker.": "Atverkite meniu „Įrankiai“ su ekrano kopijomis ir spalvų parinkikliu.",

@@ -851,7 +851,8 @@ impl Client {
     }
 
     fn motion(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active || self.area.is_none() {
+        // What the user drags over a terminal is not for its program.
+        if !self.active || self.area.is_none() || cx.has_active_drag() {
             return;
         }
         let point = self.cell(e.position);

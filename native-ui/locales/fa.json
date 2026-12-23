@@ -847,6 +847,7 @@
   "Open in Editor": "باز کردن در ویرایشگر",
   "Open in Terminal": "باز کردن در پایانه",
   "Open in Chat (ACP)": "باز کردن در گفتگو (ACP)",
+  "At most {} files and one folder open at once.": "هر بار حداکثر {} پرونده و یک پوشه باز می‌شود.",
   "Open multiple tabs?": "چند زبانه باز شود؟",
   "Open tabs": "باز کردن زبانه‌ها",
   "Open the Tools menu with screenshots and a color picker.": "منوی ابزارها شامل تصویر صفحه و انتخابگر رنگ را باز کنید.",

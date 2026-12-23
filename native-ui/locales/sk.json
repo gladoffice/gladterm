@@ -847,6 +847,7 @@
   "Open in Editor": "Otvoriť v editore",
   "Open in Terminal": "Otvoriť v termináli",
   "Open in Chat (ACP)": "Otvoriť v chate (ACP)",
+  "At most {} files and one folder open at once.": "Naraz sa otvorí najviac {} súborov a jeden priečinok.",
   "Open multiple tabs?": "Otvoriť viac kariet?",
   "Open tabs": "Otvoriť karty",
   "Open the Tools menu with screenshots and a color picker.": "Otvoriť ponuku Nástroje so snímkami obrazovky a výberom farby.",

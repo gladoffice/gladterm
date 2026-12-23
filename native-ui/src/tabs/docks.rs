@@ -2,9 +2,11 @@
 //! it between edges.
 mod arrange;
 mod follow;
+mod incoming;
 mod instances;
 
 pub(super) use arrange::Spot;
+pub(super) use incoming::Incoming;
 
 use super::{
     Action, Close, Panel, Tabs,

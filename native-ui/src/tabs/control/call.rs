@@ -515,6 +515,17 @@ impl Tabs {
         let (target, terminal) = if let Some(token) = self.elsewhere(spec, &call, caller, cx) {
             (None, Some(token))
         } else {
+            // A caller from elsewhere must not change the pane in use by accident.
+            if caller.is_none()
+                && call.caller.is_some()
+                && call.target == Target::default()
+                && matches!(spec.group, "pane" | "tab")
+                && matches!(spec.object, Object::Pane | Object::Tab)
+            {
+                return Err(Failure::usage(
+                    "This window does not show your terminal. Name a target with --pane or --tab, see pane list.",
+                ));
+            }
             let target = self.target(spec, call.target, caller, cx)?;
             // Only the text of a terminal has an owner. Layout has none.
             let used = spec.object == Object::Terminal || spec.level > Level::Layout;

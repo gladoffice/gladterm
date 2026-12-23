@@ -31,7 +31,7 @@ def exercise(cli):
 
     rules(manage="deny")
     code, _, error = Agent(cli.api).run("shortcut", "set", "tab.new", "ctrl-alt-y")
-    assert code == DENIED and "does not allow" in error
+    assert code == DENIED and "does not allow" in error, (code, error)
     cli.fails(MISSING, "shortcut", "set", "tab.nothing", "ctrl-alt-y")
     cli.fails(FAILED, "shortcut", "set", "tab.new", "y")
     cli.fails(FAILED, "shortcut", "set", "tab.new", "ctrl-alt-1")

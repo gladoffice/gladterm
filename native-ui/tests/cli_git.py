@@ -45,7 +45,7 @@ def exercise(cli):
     assert view["shows"] == "commit" and view["commit"] == first
     assert [f["path"] for f in view["files"]] == ["a.txt"]
     cli.fails(MISSING, "git", "show", "nothing")
-    cli.fails(MISSING, "git", "show", "--upload-pack=x")
+    cli.fails(MISSING, "git", "show", "--", "--upload-pack=x")
     view = cli.json("git", "diff", "--from", "HEAD~1", "--to", "HEAD")
     assert (view["shows"], view["from"], view["commit"]) == ("compare", first, second)
     assert sorted(f["path"] for f in view["files"]) == ["a.txt", "b.txt"]

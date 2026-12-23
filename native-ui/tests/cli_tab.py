@@ -4,9 +4,9 @@ import json
 import os
 import subprocess as sp
 
-import cli as setup
 from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
+from workspace import send
 
 
 def exercise(cli):
@@ -53,7 +53,7 @@ def exercise(cli):
     assert sorted(titles()[1:]) == [f"Job {n}" for n in range(4)]
     assert visible() == home
     # The keyboard still belongs to the first shell.
-    x("type", "touch typed-here\n")
+    send("touch typed-here")
     wait("keyboard in the first terminal", (HOME / "typed-here").exists)
 
     # A program, a folder and a position.
@@ -149,7 +149,7 @@ def exercise(cli):
         ("tab", "new", "--agent", "claude"),
         ("tab", "close", "--end", "--pane", pane),
     ):
-        code, _, err = agent.run(*words, "--window", cli.window)
+        code, _, err = agent.run(*words[:2], "--window", cli.window, *words[2:])
         assert code == DENIED, (words, code, err)
     assert session(own["session"])
 
@@ -182,13 +182,5 @@ def exercise(cli):
     assert [tab["pane"] for tab in tabs()] == [home]
 
 
-def ask_before_closing():
-    """The default policy. The shared setup would keep sessions without asking."""
-    settings = HOME / ".config/gladterm/settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text("{}")
-
-
 if __name__ == "__main__":
-    setup.keep_sessions = ask_before_closing
-    main(exercise)
+    main(exercise, keep=False)

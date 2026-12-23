@@ -10,7 +10,7 @@ record! {
         pub saved: bool,
         /// connected, lost (its terminals wait for a reconnect) or closed
         pub state: String,
-        /// Terminals of this host in all windows
+        /// Terminals of this host in all windows of this GladTerm process
         pub terminals: usize,
         /// Terminals of this host in the chosen window
         pub here: usize,
@@ -119,7 +119,7 @@ record! {
         pub host: String,
         /// Terminals that this window detached. Their programs keep running
         pub detached: usize,
-        /// Terminals of this host that are still open in other windows
+        /// Terminals of this host still open in other windows of this GladTerm process
         pub remaining: usize,
     }
 }

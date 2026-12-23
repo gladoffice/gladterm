@@ -4,7 +4,7 @@ import json
 from time import sleep
 
 from accessibility import Atspi, GLib, accessibility_bus, descendants
-from cli import APP, DENIED, HOME, Agent, main, rules
+from cli import APP, DENIED, HOME, USAGE, Agent, main, rules
 from flow import wait, x
 
 ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
@@ -45,7 +45,7 @@ def older_commands(cli, agent, pane):
     """The commands from before the catalog, which MCP and Lua share."""
 
     def older(reply, *args):
-        base = agent.start("cli", *args)
+        base = agent.start("cli", "--window", cli.window, *args)
         if reply:
             answer(reply)
         return agent.finish(base)
@@ -76,15 +76,19 @@ def older_commands(cli, agent, pane):
     # The launcher asks too, and refuses without an answer.
     base = agent.start("open", "--detach", "--", "/bin/true")
     answer("Deny")
-    assert agent.finish(base)[0] == 1
+    assert agent.finish(base)[0] == DENIED
 
 
 def no_detour(cli, agent, pane):
     """A shell that an agent types into has the rules of the agent."""
     result = HOME / "detour"
     rules(layout="deny", input="allow")
+    # The shell still waits for the key after Escape.
+    x("key", "Return")
     line = f"{APP} terminal list; echo $? > {result}"
-    code, _, err = agent.run("cli", "send-text", "--pane-id", pane, line)
+    code, _, err = agent.run(
+        "cli", "--window", cli.window, "send-text", "--pane-id", pane, line
+    )
     assert code == 0, err
     x("key", "Return")
     wait("the command ends", lambda: result.exists() and result.read_text().strip())
@@ -96,8 +100,12 @@ def exercise(cli):
     # These commands need no answer by default. Ask for them all the same.
     service, window = ("terminal", "list"), ("pane", "list")
     assert claude.run(*service)[0] == 0
-    rules(layout="ask")
     focus, active = x("getwindowfocus"), cli.active()
+    # No window shows this terminal, so the pane in use is not its target.
+    code, _, err = claude.run("pane", "close", "--keep")
+    assert code == USAGE and "--pane" in err, err
+    assert cli.active() == active
+    rules(layout="ask")
 
     # A person at the command line is never asked.
     cli.json(*service)

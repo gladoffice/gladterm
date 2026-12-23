@@ -5,7 +5,19 @@ import signal
 import subprocess as sp
 import time
 
-from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, TIMEOUT, USAGE, Agent, main
+from cli import (
+    APP,
+    BASH,
+    DENIED,
+    FAILED,
+    HOME,
+    MISSING,
+    TIMEOUT,
+    USAGE,
+    Agent,
+    main,
+    rules,
+)
 from flow import wait
 
 # A shell that marks its prompts and commands, as fish and others do.
@@ -228,6 +240,8 @@ def exercise(cli):
     names = {t["session"]: t["agent"] for t in json.loads(out)["terminals"]}
     assert names == {1: None, agent.session: "claude"}
     assert agent.run("terminal", "read")[0] == 0
+    # cli_permission.py answers the question. Here the rules decide.
+    rules(read="deny", input="deny", manage="deny")
     for command in (
         ("read", "--session", 1),
         ("send", "x", "--session", 1),
@@ -236,6 +250,12 @@ def exercise(cli):
         ("new", "--", "/bin/true"),
     ):
         assert agent.run("terminal", *command)[0] == DENIED, command
+    rules(read="allow", input="allow")
+    code, out, err = agent.run(
+        "terminal", "run", "echo by agent", "--session", 1, "--timeout", 10
+    )
+    assert code == 0 and "by agent" in out, (out, err)
+    assert agent.run("terminal", "clear", "--session", 1)[0] == DENIED
     assert len(cli.json("terminal", "list")["terminals"]) == 2
 
     # Nobody else answers the question of an agent, not even the user's shell.
@@ -254,6 +274,8 @@ def exercise(cli):
         assert "approval" in cli.fails(
             DENIED, "terminal", *command, "--session", blocked
         )
+        code, _, err = agent.run("terminal", *command, "--session", blocked)
+        assert code == DENIED and "approval" in err, err
     cli.text("terminal", "close", "--force", "--session", blocked)
     assert cli.active() == focus
 

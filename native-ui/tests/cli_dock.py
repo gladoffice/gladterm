@@ -28,7 +28,8 @@ def exercise(cli):
     assert cli.json("dock", "show", files["view"])["name"] == name
     assert cli.active() == pane and x("getwindowname", cli.wid) == title
     # The keyboard still belongs to the shell.
-    x("type", "touch typed\n")
+    x("type", "touch typed")
+    x("key", "Return")
     wait("keys in the terminal", (HOME / "typed").exists)
 
     # Several of one kind need their numbers.
@@ -122,7 +123,9 @@ def exercise(cli):
     # An open dialog belongs to the user.
     x("windowfocus", "--sync", cli.wid)
     x("key", "ctrl+shift+r")
-    wait("rename dialog", lambda: x("getwindowname", cli.wid) == "Rename tab")
+    wait(
+        "rename dialog", lambda: x("getwindowname", cli.wid) == "GladTerm · Rename tab"
+    )
     cli.fails(FAILED, "dock", "show", "git", "--window", cli.window)
     x("key", "Escape")
 

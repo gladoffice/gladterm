@@ -491,13 +491,13 @@ impl Tabs {
                     let mut pages = CATALOG.pages.iter().map(|section| section.id);
                     pages.find(|id| page_name(*id) == page)
                 });
-                self.settings(page, None, order.focus, w, cx);
-                // The window opens after this update.
+                let opened = self.settings(page, None, order.focus, w, cx);
                 let task = cx.spawn_in(w, async move |_, cx| {
+                    opened.recv().await??;
                     cx.update(|_, cx| {
                         let shown = SettingsWindow::find(cx)
                             .and_then(|s| s.read(cx).ok().map(|s| s.page))
-                            .context("The Settings window did not open.")?;
+                            .context("The Settings window closed.")?;
                         ensure!(
                             page.is_none_or(|page| page == shown),
                             "Settings has an unfinished edit or question. Finish it there first."
@@ -728,8 +728,9 @@ mod tests {
         let mut names: Vec<_> = entries().map(|entry| entry.key).collect();
         names.sort_unstable();
         let mut all: Vec<_> = saved.defaults.keys().map(String::as_str).collect();
-        // It has its own group.
-        all.retain(|name| *name != "agent_permissions");
+        // Agents have their own group and Files its own buttons.
+        all.retain(|name| !matches!(*name, "agent_permissions" | "files"));
+        all.sort_unstable();
         assert_eq!(names, all);
         for entry in entries() {
             let setting = saved.setting(&entry);

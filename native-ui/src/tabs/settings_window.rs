@@ -134,7 +134,7 @@ impl Tabs {
         self.finish_pending(None, w, cx);
         if !closing {
             let failed = Some((host.clone(), error));
-            self.settings(Some(Page::Hosts), failed, true, w, cx);
+            drop(self.settings(Some(Page::Hosts), failed, true, w, cx));
         }
     }
 
@@ -215,11 +215,12 @@ impl Tabs {
     }
 
     pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
-        self.settings(Page::command(cmd), None, true, w, cx)
+        drop(self.settings(Page::command(cmd), None, true, w, cx));
     }
 
     /// Without a page, the settings window keeps the last one. `activate` gives
-    /// the keyboard to a window that is already open.
+    /// the keyboard to a window that is already open. The receiver gets the result
+    /// once the window shows the page or could not open.
     pub(super) fn settings(
         &mut self,
         page: Option<Page>,
@@ -227,7 +228,8 @@ impl Tabs {
         activate: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> async_channel::Receiver<anyhow::Result<()>> {
+        let (done, opened) = async_channel::bounded(1);
         if activate {
             self.launcher = Default::default();
             self.dismiss_menu(w, cx);
@@ -252,10 +254,10 @@ impl Tabs {
             };
         cx.defer(move |cx| {
             if let Some(child) = SettingsWindow::find(cx) {
-                let _ = child.update(cx, open);
+                let _ = done.try_send(child.update(cx, open));
                 return;
             }
-            cx.open_window(
+            let window = cx.open_window(
                 crate::platform::window::with_own_title_bar(WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: gladterm_control::app_id().ok().map(Into::into),
@@ -290,9 +292,18 @@ impl Tabs {
                         s
                     })
                 },
-            )
-            .detach_and_log_err(cx);
+            );
+            cx.spawn(async move |_| {
+                let result = window.await.map(drop);
+                if let Err(unheard) = done.try_send(result)
+                    && let Err(e) = unheard.into_inner()
+                {
+                    eprintln!("Settings did not open. {e}");
+                }
+            })
+            .detach();
         });
+        opened
     }
 }
 

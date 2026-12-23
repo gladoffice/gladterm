@@ -6,6 +6,14 @@ GladTerm needs macOS 11 or later on Intel or Apple silicon. Automated tests run 
 
 ## Install
 
+With [Homebrew](https://brew.sh), one command installs the application for your CPU and the command `gladterm`. Then [allow the first launch](#open-an-application-that-is-not-notarized).
+
+```bash
+brew install --cask gladoffice/tap/gladterm
+```
+
+Without Homebrew, use a disk image.
+
 1. Run `uname -m`. Choose the `x86_64` image on Intel and `aarch64` if the command prints `arm64`.
 2. Compare the checksum. Both files must be in the current directory.
 
@@ -37,7 +45,7 @@ There is no Apple Developer account for GladTerm yet. The application has an ad 
 2. Open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to GladTerm.
 3. Confirm with your password.
 
-Do this only for a file whose checksum you compared with the one from GladTerm's own workflow. From a terminal, `xattr -d -r com.apple.quarantine /Applications/GladTerm.app` has the same effect.
+Do this only for a file whose checksum you compared with the one from GladTerm's own workflow. Homebrew compares it for you, and its installations need the same three steps. From a terminal, `xattr -d -r com.apple.quarantine /Applications/GladTerm.app` has the same effect.
 
 An ad hoc signature changes with every build. After an update, macOS can ask again for access to folders, the microphone or other applications.
 
@@ -128,12 +136,14 @@ gladterm list
 gladterm stop
 ```
 
-To update, replace the application in **Applications**. With Homebrew, run `brew update && brew upgrade --cask gladterm`. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
+To update, replace the application in **Applications**. With Homebrew, run `brew update && brew upgrade --cask gladterm`. macOS asks again whether to open the new version. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm
 rm -r ~/.config/gladterm
 ```
+
+With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to delete the settings too.
 
 ## Limitations
 
@@ -209,22 +219,36 @@ Everybody who can push a branch can use repository secrets. Give write access on
 
 ### Homebrew
 
-[gladterm.rb.in](../packaging/homebrew/gladterm.rb.in) is the template of a Homebrew Cask. Nothing has been submitted or published. This command fills in the version and the checksums of a release and prints the Cask.
+[gladterm.rb.in](../packaging/homebrew/gladterm.rb.in) is the template of the Homebrew Cask for macOS and Linux. It is offered in the organization's own tap, the repository `gladoffice/homebrew-tap`, where each program has one file in `Casks/`. This command prints the Cask of a published release with its checksums.
 
 ```bash
-scripts/homebrew_cask.py 1.0.0-alpha.1 > gladterm.rb
+scripts/homebrew_cask.py 1.0.0-alpha.1
 ```
 
-There are two places for it.
+To set up the tap, create the repository with [this README](../packaging/homebrew/README.md) and let the release workflow write to it. The key is valid for that one repository and does not expire.
+
+```bash
+gh repo create gladoffice/homebrew-tap --public --description 'Homebrew tap of GladOffice'
+ssh-keygen -q -t ed25519 -N '' -C gladterm-release -f tap-key
+gh repo deploy-key add tap-key.pub --allow-write --title 'GladTerm releases' --repo gladoffice/homebrew-tap
+gh secret set HOMEBREW_TAP_KEY --repo gladoffice/gladterm < tap-key
+```
+
+Delete both key files afterward. If the organization forbids deploy keys, allow them under **Settings → Repository → Deploy keys** of the organization. After each release the last job of the workflow writes `Casks/gladterm.rb` and nothing else. Without the secret it only warns, and with a wrong key it fails alone. The release stays published. In both cases, update the tap by hand.
+
+```bash
+scripts/update-tap.sh 1.0.0-alpha.1 git@github.com:gladoffice/homebrew-tap.git
+```
+
+The official repository has other rules.
 
 | | Own tap | Official homebrew/cask |
 | --- | --- | --- |
-| Where | A repository `gladoffice/homebrew-tap` with `Casks/gladterm.rb` | A pull request to `Homebrew/homebrew-cask` |
 | Install | `brew install --cask gladoffice/tap/gladterm` | `brew install --cask gladterm` |
-| Rules | None but valid syntax | Review by Homebrew. At least 75 stars, 30 forks or 30 watchers, three times as many if the author submits it, and a repository older than 30 days |
-| Unsigned application | Installs, but macOS blocks the first launch. The user follows [the steps above](#open-an-application-that-is-not-notarized) after each update | Refused. Applications must pass Gatekeeper |
-| New versions | Commit the output of the script after each release | A bot follows `livecheck`, or `brew bump-cask-pr` |
+| Acceptance | Yours | Review by Homebrew. At least 75 stars, 30 forks or 30 watchers, three times as many if the author submits it, and usually a repository older than 30 days |
+| Unsigned application | Installs, but macOS blocks the first launch, also after each update | Refused. Applications must pass Gatekeeper |
+| New versions | Our workflow writes them | Homebrew's bot follows `livecheck`, or a pull request with `brew bump-cask-pr` |
 
-Homebrew marks every download for Gatekeeper and has deprecated the option that avoided it, so a Cask does not make an unsigned application easier to open. Start with an own tap and offer the Cask to the official repository after notarization and a stable release. Homebrew asks users to trust an own tap, and the full name in the install command does that for GladTerm alone.
+Homebrew marks every download for Gatekeeper and has deprecated the option that avoided it, so a Cask does not make an unsigned application easier to open. Offer the Cask to the official repository only after notarization and a stable release. Homebrew asks users to trust an own tap, and the full name in the install command does that for GladTerm alone.
 
 GladTerm recognizes an installation with Homebrew and shows `brew update && brew upgrade --cask gladterm` when a new release exists.

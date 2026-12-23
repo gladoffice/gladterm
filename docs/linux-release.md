@@ -128,6 +128,14 @@ To upgrade, download and verify the new file under its own name, make it executa
 
 Each build adds its own folder to the cache, and GladTerm never deletes old ones. To free space, [stop the daemon](#switch-the-daemon) and close every AppImage window, then delete the `appimage` cache directory. The next launch copies its programs again.
 
+With [Homebrew](https://brew.sh) for Linux, this command puts the AppImage into `~/Applications` and adds a menu entry and the command `gladterm`. It is meant for systems where you cannot install deb, rpm or pacman packages. FUSE and the libraries above must be present. An installation from the website script uses the same menu entry, so remove it first.
+
+```bash
+brew install --cask gladoffice/tap/gladterm
+```
+
+To upgrade, [stop the daemon](#switch-the-daemon) and run `brew update && brew upgrade --cask gladterm`. To remove it, run `brew uninstall --cask gladterm`.
+
 To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
 
 ## Install a preview archive

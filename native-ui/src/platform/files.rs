@@ -43,10 +43,66 @@ pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
-/// Write the picture to the file, then persist it under the returned name.
-pub fn new_screenshot(folder: &str) -> anyhow::Result<(tempfile::NamedTempFile, PathBuf)> {
-    let dir = screenshot_dir(folder)?;
-    Ok((partial_picture(&dir)?, screenshot_path(&dir)?))
+/// Where a new picture goes.
+#[derive(Clone, Debug)]
+pub enum Place {
+    /// A new name in this folder. An empty path means the usual folder.
+    Folder(String),
+    /// Exactly this file. Replace an existing one only if asked to.
+    File { path: PathBuf, replace: bool },
+}
+
+/// A picture that appears under its name only once it is complete.
+pub struct NewPicture {
+    pub file: tempfile::NamedTempFile,
+    path: PathBuf,
+    replace: bool,
+}
+
+fn exists(path: &Path) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{} exists. Choose another name or add --force.",
+        path.display()
+    )
+}
+
+impl NewPicture {
+    pub fn create(place: &Place) -> anyhow::Result<Self> {
+        let (dir, path, replace) = match place {
+            Place::Folder(folder) => {
+                let dir = screenshot_dir(folder)?;
+                let path = screenshot_path(&dir)?;
+                (dir, path, false)
+            }
+            Place::File { path, replace } => {
+                let dir = path.parent().unwrap_or(path).to_owned();
+                (dir, path.clone(), *replace)
+            }
+        };
+        if !replace && path.symlink_metadata().is_ok() {
+            return Err(exists(&path));
+        }
+        Ok(Self {
+            file: partial_picture(&dir)?,
+            path,
+            replace,
+        })
+    }
+
+    pub fn save(self) -> anyhow::Result<PathBuf> {
+        if self.replace {
+            self.file.persist(&self.path)?;
+        } else {
+            self.file.persist_noclobber(&self.path).map_err(|e| {
+                if e.error.kind() == io::ErrorKind::AlreadyExists {
+                    exists(&self.path)
+                } else {
+                    e.into()
+                }
+            })?;
+        }
+        Ok(self.path)
+    }
 }
 
 const PARTIAL: (&str, &str) = (".GladTerm-", ".part");
@@ -307,6 +363,26 @@ pub fn trash(source: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_replaces_a_file_only_if_asked_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shot.png");
+        let place = |replace| super::Place::File {
+            path: path.clone(),
+            replace,
+        };
+        let new = |replace| super::NewPicture::create(&place(replace));
+        let late = new(false).unwrap();
+        std::fs::write(&path, "mine").unwrap();
+        for error in [new(false).err().unwrap(), late.save().unwrap_err()] {
+            assert!(error.to_string().contains("--force"), "{error}");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+        assert_eq!(new(true).unwrap().save().unwrap(), path);
+        assert_eq!(std::fs::read(&path).unwrap(), b"");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_relative_screenshot_folder_is_refused() {

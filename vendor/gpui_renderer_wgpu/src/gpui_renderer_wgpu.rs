@@ -1,8 +1,10 @@
+mod capture;
 mod cosmic_text_system;
 mod wgpu_atlas;
 mod wgpu_context;
 mod wgpu_renderer;
 
+pub use capture::{CapturedFrame, capture_next_frame, discard_capture};
 pub use cosmic_text_system::*;
 pub use wgpu;
 pub use wgpu_atlas::*;

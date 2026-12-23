@@ -78,6 +78,22 @@ struct Flags {
     indexed: bool,
 }
 
+/// A search from the command line.
+#[derive(Default)]
+pub(super) struct Preset {
+    pub query: Option<String>,
+    pub folder: Option<String>,
+    pub glob: Option<String>,
+    pub names: bool,
+    pub case: bool,
+    pub word: bool,
+    pub regex: bool,
+    pub hidden: bool,
+    pub ignored: bool,
+    pub all: bool,
+    pub indexed: bool,
+}
+
 struct Job {
     cancel: Arc<AtomicBool>,
     _reader: Task<()>,
@@ -793,6 +809,36 @@ impl Search {
 }
 
 impl Search {
+    pub(super) fn preset(&mut self, preset: Preset, cx: &mut Context<SearchWindow>) {
+        self.flags = Flags {
+            case: preset.case,
+            word: preset.word,
+            regex: preset.regex,
+            hidden: preset.hidden,
+            ignored: preset.ignored,
+            all: preset.all,
+            indexed: preset.indexed,
+        };
+        if preset.names {
+            self.scope = Scope::Names;
+        }
+        for (field, text) in [
+            (&self.input, preset.query),
+            (&self.folder, preset.folder),
+            (&self.glob, preset.glob),
+        ] {
+            if let Some(text) = text {
+                field.update(cx, |field, cx| field.set_text(text, cx));
+            }
+        }
+        // A folder that changes also resets the index.
+        self.refresh(true, cx);
+        if self.flags.indexed != preset.indexed {
+            self.flags.indexed = preset.indexed;
+            self.refresh(true, cx);
+        }
+    }
+
     /// Move between files and conversations with the same query and folder.
     pub(super) fn switch(&mut self, mode: Cmd, cx: &mut Context<SearchWindow>) {
         self.scope = Scope::opening(mode);

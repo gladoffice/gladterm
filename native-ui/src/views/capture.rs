@@ -11,7 +11,7 @@ use crate::{
     chat_view::{Draft, Snapshot},
     fonts::Face,
     i18n::tr,
-    platform::text::Rasterizer,
+    platform::{files::Place, text::Rasterizer},
     theme::{Color, Preferences, UiColors, library::Code as CodeColors, syntax::Ink},
 };
 use anyhow::{Result, anyhow, ensure};
@@ -96,7 +96,7 @@ impl Views {
     /// Save the open file or diff in the screenshot folder.
     pub(crate) fn capture(
         &mut self,
-        folder: String,
+        place: Place,
         cx: &mut Context<Self>,
     ) -> Task<Result<PathBuf>> {
         let prefs = cx.global::<Preferences>();
@@ -118,11 +118,11 @@ impl Views {
                     wrap: prefs.editor_wrap,
                     colors: prefs.code(),
                 };
-                cx.background_spawn(async move { code.save(&folder) })
+                cx.background_spawn(async move { code.save(&place) })
             }
             Some(Subject::Diff(page)) => {
                 let diff = Diff::new(style, page, self.git_panel.split, prefs);
-                cx.background_spawn(async move { diff.save(&folder) })
+                cx.background_spawn(async move { diff.save(&place) })
             }
             None => Task::ready(Err(anyhow!(tr("There is nothing to save here right now.")))),
         }
@@ -166,13 +166,13 @@ fn fill(picture: &mut RgbImage, x: Range<u32>, y: Range<u32>, rgb: u32, alpha: u
 
 /// Stream a picture. `paint` writes the rows between the top and bottom margins.
 fn save(
-    folder: &str,
+    place: &Place,
     width: u32,
     height: u32,
     background: u32,
     paint: impl FnOnce(&mut dyn Write) -> Result<()>,
 ) -> Result<PathBuf> {
-    let mut file = Png::create(folder)?;
+    let mut file = Png::create(place)?;
     let mut writer = file.writer(width, height + 2 * MARGIN)?;
     let mut stream = writer.stream_writer()?;
     let margin = RgbImage::from_pixel(width, MARGIN, color(background));
@@ -404,7 +404,7 @@ struct Syntax {
 }
 
 impl Code {
-    fn save(&self, folder: &str) -> Result<PathBuf> {
+    fn save(&self, place: &Place) -> Result<PathBuf> {
         let ranges = self.ranges();
         let too_large = || {
             anyhow!(tr(
@@ -693,7 +693,7 @@ impl Diff {
             .chain(self.note.as_ref().map(Item::Full))
     }
 
-    fn save(&self, folder: &str) -> Result<PathBuf> {
+    fn save(&self, place: &Place) -> Result<PathBuf> {
         // A diff is at most 256 KiB, so keep its layouts between both passes.
         let system = WindowTextSystem::new(self.style.text.clone());
         let shape = |row: &DiffRow, wrap| {
@@ -924,7 +924,9 @@ mod tests {
             }
             let shaped = start.elapsed() - colored;
             let start = std::time::Instant::now();
-            let path = code.save(dir.path().to_str().unwrap()).unwrap();
+            let path = code
+                .save(&Place::Folder(dir.path().to_str().unwrap().into()))
+                .unwrap();
             let total = start.elapsed();
             let size = image::image_dimensions(&path).unwrap();
             let bytes = path.metadata().unwrap().len();

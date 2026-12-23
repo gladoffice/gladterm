@@ -1,6 +1,0 @@
-terminal.search_window = pending
-file.search = pending
-history.search = pending
-menu.search.Conversation = pending
-menu.search.All = pending
-menu.search.Folder = pending

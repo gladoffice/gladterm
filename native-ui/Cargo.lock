@@ -1866,6 +1866,7 @@ dependencies = [
  "globset",
  "gpui",
  "gpui_platform",
+ "gpui_renderer_wgpu",
  "grep-matcher",
  "grep-regex",
  "grep-searcher",

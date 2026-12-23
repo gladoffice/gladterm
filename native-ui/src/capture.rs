@@ -1,6 +1,6 @@
 //! Write tall PNG exports. Callers stream rows, so a picture never needs a
 //! texture or a buffer of its full height.
-use crate::platform::files;
+use crate::platform::files::{NewPicture, Place};
 use anyhow::Result;
 use gpui::{
     FontId, Pixels, PlatformTextSystem, RenderGlyphParams, SUBPIXEL_VARIANTS_X, ShapedGlyph, point,
@@ -14,20 +14,16 @@ use std::{
     sync::Arc,
 };
 
-/// A picture that appears in the screenshot folder only once it is complete.
-pub(crate) struct Png {
-    file: tempfile::NamedTempFile,
-    path: PathBuf,
-}
+/// Encode a new picture row by row.
+pub(crate) struct Png(NewPicture);
 
 impl Png {
-    pub fn create(folder: &str) -> Result<Self> {
-        let (file, path) = files::new_screenshot(folder)?;
-        Ok(Self { file, path })
+    pub fn create(place: &Place) -> Result<Self> {
+        NewPicture::create(place).map(Self)
     }
 
     pub fn writer(&mut self, width: u32, height: u32) -> Result<png::Writer<&mut File>> {
-        let mut encoder = png::Encoder::new(self.file.as_file_mut(), width, height);
+        let mut encoder = png::Encoder::new(self.0.file.as_file_mut(), width, height);
         encoder.set_color(png::ColorType::Rgb);
         // Trying every filter takes three times as long to save about a tenth.
         encoder.set_compression(png::Compression::Fastest);
@@ -35,8 +31,7 @@ impl Png {
     }
 
     pub fn save(self) -> Result<PathBuf> {
-        self.file.persist_noclobber(&self.path)?;
-        Ok(self.path)
+        self.0.save()
     }
 }
 

@@ -1,6 +1,6 @@
 //! Screenshots and colors from the desktop itself, through XDG desktop portals.
 //! The desktop asks the user what to share. Call these only for a user action.
-use super::files;
+use super::files::{self, NewPicture, Place};
 use anyhow::{Context as _, Result, bail, ensure};
 use futures_lite::{StreamExt, future};
 use std::{
@@ -28,9 +28,9 @@ const LIMIT: u64 = 512 * 1024 * 1024;
 pub(super) type Options<'a> = HashMap<&'a str, Value<'a>>;
 pub(super) type Results = HashMap<String, OwnedValue>;
 
-/// Let the user select part of any monitor, then move the picture to `folder`.
+/// Let the user select part of any monitor, then move the picture to `place`.
 /// None means that the user canceled.
-pub async fn screenshot(folder: &str) -> Result<Option<PathBuf>> {
+pub async fn screenshot(place: &Place) -> Result<Option<PathBuf>> {
     // File times can lag slightly behind the clock.
     let asked = SystemTime::now() - Duration::from_secs(1);
     let options = Options::from([("interactive", true.into())]);
@@ -41,7 +41,7 @@ pub async fn screenshot(folder: &str) -> Result<Option<PathBuf>> {
         .remove("uri")
         .and_then(|uri| String::try_from(uri).ok())
         .context("The desktop returned no picture.")?;
-    save(&uri, folder, asked).map(Some)
+    save(&uri, place, asked).map(Some)
 }
 
 /// Let the user pick one pixel. The result is 0xRRGGBB.
@@ -172,7 +172,7 @@ fn explain(error: zbus::Error) -> anyhow::Error {
 
 // Desktops such as GNOME also save a file of their own. Remove that one after
 // saving ours, but never a file that existed before the request.
-fn save(uri: &str, folder: &str, asked: SystemTime) -> Result<PathBuf> {
+fn save(uri: &str, place: &Place, asked: SystemTime) -> Result<PathBuf> {
     let original = url::Url::parse(uri)
         .ok()
         .filter(|uri| uri.scheme() == "file")
@@ -186,13 +186,14 @@ fn save(uri: &str, folder: &str, asked: SystemTime) -> Result<PathBuf> {
     );
     let mut data = Vec::new();
     source.take(LIMIT).read_to_end(&mut data)?;
-    let (mut file, path) = files::new_screenshot(folder)?;
+    let mut picture = NewPicture::create(place)?;
+    let file = &mut picture.file;
     if image::guess_format(&data)? == image::ImageFormat::Png {
         file.write_all(&data)?;
     } else {
         image::load_from_memory(&data)?.write_to(file.as_file_mut(), image::ImageFormat::Png)?;
     }
-    file.persist_noclobber(&path)?;
+    let path = picture.save()?;
     if info.modified()? >= asked {
         // Keeping both is harmless if the desktop protects its file.
         let _ = fs::remove_file(original);
@@ -242,15 +243,16 @@ mod tests {
         let uri = url::Url::from_file_path(&source).unwrap();
         assert!(uri.as_str().contains("%20"));
         let folder = root.path().join("saved");
+        let place = Place::Folder(folder.to_str().unwrap().into());
         let data = fs::read(&source)?;
         let later = SystemTime::now() + Duration::from_secs(60);
-        let copy = save(uri.as_str(), folder.to_str().unwrap(), later)?;
+        let copy = save(uri.as_str(), &place, later)?;
         assert_eq!(copy.parent(), Some(folder.as_path()));
         assert_eq!(fs::read(&copy)?, data);
         assert!(source.exists(), "An older file stays");
         let earlier = SystemTime::UNIX_EPOCH;
         std::thread::sleep(Duration::from_millis(2));
-        let moved = save(uri.as_str(), folder.to_str().unwrap(), earlier)?;
+        let moved = save(uri.as_str(), &place, earlier)?;
         assert_eq!(fs::read(&moved)?, data);
         assert!(!source.exists());
         // Another format is converted, because the name promises a PNG.
@@ -258,7 +260,7 @@ mod tests {
         image::RgbImage::new(2, 1).save(&jpeg)?;
         let uri = url::Url::from_file_path(&jpeg).unwrap();
         std::thread::sleep(Duration::from_millis(2));
-        let copy = save(uri.as_str(), folder.to_str().unwrap(), earlier)?;
+        let copy = save(uri.as_str(), &place, earlier)?;
         assert_eq!(
             image::guess_format(&fs::read(copy)?)?,
             image::ImageFormat::Png
@@ -270,6 +272,7 @@ mod tests {
     fn only_a_local_picture_is_accepted() -> Result<()> {
         let root = tempfile::tempdir()?;
         let folder = root.path().join("saved");
+        let place = Place::Folder(folder.to_str().unwrap().into());
         let text = root.path().join("notes.txt");
         fs::write(&text, "notes")?;
         let text = url::Url::from_file_path(&text).unwrap();
@@ -281,7 +284,7 @@ mod tests {
             "file:///dev/zero",
             text.as_str(),
         ] {
-            let saved = save(uri, folder.to_str().unwrap(), SystemTime::UNIX_EPOCH);
+            let saved = save(uri, &place, SystemTime::UNIX_EPOCH);
             assert!(saved.is_err(), "{uri}");
         }
         assert!(root.path().join("notes.txt").exists());

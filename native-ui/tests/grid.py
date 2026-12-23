@@ -94,8 +94,9 @@ def exercise(conn, sid, gui, daemon):
     x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
     x("sleep", "0.2", "mousemove", "95", "91", "click", "1")
     until(lambda: clipboard() == copied)
-    # Hold the reply while the next key arrives. Enter and mode switches must
-    # stay blocked until this test daemon accepts the guarded paste.
+    # Hold the reply while the next keys arrive. Enter must wait until this test
+    # daemon accepts the guarded paste and disappear if it refuses. F6 changes
+    # the view and never follows a paste.
     for stale in (False, True):
         daemon.send_signal(signal.SIGSTOP)
         try:
@@ -130,7 +131,7 @@ def exercise(conn, sid, gui, daemon):
     assert lines[1] == "81x34", lines[:3]
     received = bytes.fromhex("".join(lines[2:]))
     expected = (
-        b"\x1b[200~" + copied + b"\x1b[201~a\x1bOA\x1b[1;5C\r\x03\x7f\x1bx"
+        b"\x1b[200~" + copied + b"\x1b[201~\ra\x1bOA\x1b[1;5C\r\x03\x7f\x1bx"
         b"\x1b[<0;2;2M\x1b[<0;2;2m\x1b[<2;2;2M\x1b[<2;2;2m\x1b[<65;2;2Mz"
     )
     assert received == expected, (received, expected)

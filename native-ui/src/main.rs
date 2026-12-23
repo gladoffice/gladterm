@@ -569,7 +569,11 @@ impl Client {
         if self.ime_check.take().is_some() {
             cx.notify();
         }
-        if self.keeps_keys() && window.is_window_active() && self.shortcut(e, window, cx).is_none()
+        // F6 changes the view. It must not reach the program after the paste.
+        if self.keeps_keys()
+            && e.keystroke.key != "f6"
+            && window.is_window_active()
+            && self.shortcut(e, window, cx).is_none()
         {
             return self.terminal_key(e, window, cx);
         }

@@ -66,10 +66,9 @@ class PaneMenus(ProjectDesktop):
             wait("closed by Escape", lambda: not shown(FILES_POPUP))
             keys("alt+m", "Down", "Return")
             wait("copied tree", lambda: clipboard() == tree_text())
-            keys("alt+m", "End", "Return")
+            keys("alt+m", "Down", "Down", "Return")
             wait("collapsed", lambda: not file_visible(2))
-            # Nothing is left to collapse.
-            keys("alt+m", "End", "Return")
+            keys("alt+m", "Down", "Return")
             wait("still collapsed", lambda: clipboard() == tree_text())
             click(370, 340)
 

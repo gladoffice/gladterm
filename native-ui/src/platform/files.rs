@@ -103,6 +103,60 @@ pub fn private_dir(path: &Path) -> bool {
     meta.is_dir() && meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0
 }
 
+/// The name of a user or group. The directory service may be slow or remote.
+fn account<T>(
+    id: u32,
+    lookup: unsafe extern "C" fn(u32, *mut T, *mut libc::c_char, usize, *mut *mut T) -> libc::c_int,
+    name: fn(&T) -> *mut libc::c_char,
+) -> Option<String> {
+    let mut entry = std::mem::MaybeUninit::<T>::uninit();
+    // Large groups list their members here too.
+    let mut buffer = vec![0; 64 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call. A found entry is initialized
+    // and points into the buffer, which outlives the copy of its name.
+    unsafe {
+        lookup(
+            id,
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if found.is_null() {
+            return None;
+        }
+        CStr::from_ptr(name(&*found))
+            .to_str()
+            .ok()
+            .map(String::from)
+    }
+}
+
+pub fn user_name(id: u32) -> Option<String> {
+    account(id, libc::getpwuid_r, |entry: &libc::passwd| entry.pw_name)
+}
+
+pub fn group_name(id: u32) -> Option<String> {
+    account(id, libc::getgrgid_r, |entry: &libc::group| entry.gr_name)
+}
+
+/// The space on a file system that this user can still fill.
+pub fn free_space(path: &Path) -> io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: The path ends with a zero byte and the call fills the structure.
+    let info = unsafe {
+        if libc::statvfs(path.as_ptr(), info.as_mut_ptr()) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        info.assume_init()
+    };
+    #[allow(clippy::unnecessary_cast)] // The types differ between systems.
+    Ok(info.f_bavail as u64 * info.f_frsize as u64)
+}
+
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -164,6 +218,32 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
+}
+
+/// Whether reading this file may wait for a network or a program. This can wait
+/// for the server as well, but never for the contents.
+pub fn slow(path: &Path) -> bool {
+    let Ok(info) = rustix::fs::statfs(path) else {
+        return true;
+    };
+    match info.f_type as u32 {
+        // NFS, SMB (three versions), Ceph, AFS (two clients), Coda and 9P.
+        0x6969 | 0x517b | 0xff53_4d42 | 0xfe53_4d42 | 0x00c3_6400 | 0x5346_414f | 0x6b41_4653
+        | 0x7375_7245 | 0x0102_1997 => true,
+        // SSHFS and cloud folders use FUSE, but so does NTFS on a local disk.
+        0x6573_5546 => path
+            .symlink_metadata()
+            .is_ok_and(|info| rustix::fs::major(info.dev()) == 0),
+        _ => false,
+    }
+}
+
+/// An extended attribute that a user program stored with a file.
+pub fn attribute(path: &Path, name: &CStr) -> Option<Vec<u8>> {
+    let mut buf = vec![0; 64 * 1024];
+    let size = rustix::fs::lgetxattr(path, name, &mut buf[..]).ok()?;
+    buf.truncate(size);
+    Some(buf)
 }
 
 type Attributes = BTreeMap<CString, Vec<u8>>;

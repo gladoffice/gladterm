@@ -1,6 +1,6 @@
 //! A folder as text for the clipboard, in the order Files lists it. Entries
 //! that Git ignores stay out, so build output does not bury the project.
-use super::{Views, display_path, filename, msg, tr};
+use super::{Views, display_path, filename, msg, order::NameKey, tr};
 use crate::platform::process::{CancelOnDrop, cancelable, load_canceled};
 use gpui::{ClipboardItem, Context, prelude::*};
 use ignore::WalkBuilder;
@@ -56,7 +56,7 @@ fn children(folder: &Path, repository: bool) -> io::Result<Vec<Child>> {
             });
         }
     }
-    rows.sort_unstable_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.path.cmp(&b.path)));
+    rows.sort_by_cached_key(|row| (!row.is_dir, NameKey::new(&row.path)));
     Ok(rows)
 }
 
@@ -214,8 +214,8 @@ mod tests {
              │   ├── main.rs\n\
              │   └── up -> ..\n\
              ├── .gitignore\n\
-             ├── README.md\n\
-             └── link -> missing"
+             ├── link -> missing\n\
+             └── README.md"
         );
         assert_eq!((outline.entries, outline.truncated), (9, false));
         // A subfolder uses the rules of the repository around it.

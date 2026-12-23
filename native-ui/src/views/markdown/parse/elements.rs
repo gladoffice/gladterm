@@ -170,8 +170,7 @@ impl Builder<'_> {
                 self.open(name, Undo::Item);
             }
             "li" => {
-                self.separate();
-                self.push("• ", Style::default());
+                self.cell_item();
             }
             "details" => {
                 self.flush();

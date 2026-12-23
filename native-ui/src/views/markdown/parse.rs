@@ -526,6 +526,9 @@ impl Builder<'_> {
                 self.flush();
                 self.row(Kind::Rule, 1.5, 1.5);
             }
+            Event::TaskListMarker(done) if self.table.is_some() => {
+                self.push(if *done { "[x] " } else { "[ ] " }, Style::default());
+            }
             Event::TaskListMarker(done) => {
                 if let Some(Frame {
                     kind: FrameKind::Item(marker),
@@ -589,7 +592,13 @@ impl Builder<'_> {
             Tag::Item => {
                 self.flush();
                 self.containers.push(self.elements.len());
-                self.item();
+                if self.table.is_some() {
+                    self.cell_item();
+                } else {
+                    self.item();
+                    // No HTML tag has this name.
+                    self.open("*", Undo::Item);
+                }
             }
             Tag::Table(_) if self.table.is_some() => {
                 self.separate();
@@ -670,7 +679,7 @@ impl Builder<'_> {
             }
             TagEnd::Item => {
                 self.close_container();
-                self.end_item();
+                self.flush();
             }
             TagEnd::HtmlBlock => {
                 let source = std::mem::take(&mut self.html);
@@ -777,6 +786,22 @@ impl Builder<'_> {
             items: 0,
             loose: false,
         });
+    }
+
+    /// A cell holds only text, so an item is a line of its own.
+    fn cell_item(&mut self) {
+        // An empty item before this one still keeps its line.
+        if !self.inline.text.is_empty() && !self.inline.text.ends_with(['\n', '…']) {
+            self.inline.push("\n", Style::default());
+        }
+        let marker = match self.lists.last_mut().and_then(|list| list.next.as_mut()) {
+            Some(number) => {
+                *number = number.saturating_add(1);
+                format!("{}. ", *number - 1)
+            }
+            None => "• ".to_owned(),
+        };
+        self.push(&marker, Style::default());
     }
 
     fn item(&mut self) {
@@ -917,7 +942,13 @@ impl Builder<'_> {
     /// Between two blocks in one table cell there is only a line break.
     fn separate(&mut self) {
         if self.table.is_some() {
-            if !self.inline.text.is_empty() && !self.inline.text.ends_with(['\n', '…']) {
+            let line = self.inline.text.rsplit('\n').next().unwrap_or("");
+            // A paragraph starts on the line of its list marker.
+            let marker = line.strip_suffix(' ').is_some_and(|marker| {
+                let number = marker.strip_suffix('.').unwrap_or("");
+                marker == "•" || !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+            });
+            if !line.is_empty() && !line.ends_with('…') && !marker {
                 self.inline.push("\n", Style::default());
             }
         } else if self.leaf == Leaf::Paragraph {

@@ -559,7 +559,7 @@ impl Stitcher {
         let frame = &strip.lowest;
         let height = (strip.grown + frame.height).min(MAX_HEIGHT);
         let stored = strip.stored.min(height);
-        let mut out = tempfile::NamedTempFile::new_in(&self.dir)?;
+        let mut out = super::files::partial_picture(&self.dir)?;
         let mut encoder = png::Encoder::new(out.as_file_mut(), frame.width as u32, height as u32);
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_compression(png::Compression::Fast);

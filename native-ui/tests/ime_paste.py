@@ -1,6 +1,8 @@
 """Verify CJK clipboard data and the next typed key at a real X11 PTY."""
 
 import json
+import os
+import signal
 import unittest
 from pathlib import Path
 
@@ -77,10 +79,20 @@ class Paste(Desktop):
             paste = "\x1b[200~甲\n乙\x1b[201~".encode()
             wait("bracketed CJK", lambda: path.read_bytes() == paste)
             wait("paste echoed", lambda: "乙" in self.raw())
-            # The grid ignores keys until the service confirms the paste.
-            x("sleep", 0.3, "key", "z")
-            wait("typing resumed", lambda: path.read_bytes().endswith(b"z"))
-            self.assertEqual(path.read_bytes(), paste + b"z")
+            x("key", "z")
+            wait("typing resumed", lambda: path.read_bytes() == paste + b"z")
+
+            # Keys typed before the service confirms a paste follow it in order.
+            path.write_bytes(b"")
+            self.daemon.send_signal(signal.SIGSTOP)
+            try:
+                os.waitid(os.P_PID, self.daemon.pid, os.WSTOPPED)
+                x("key", "ctrl+shift+v", "a", "Left", "b")
+                x("sleep", 0.3)
+            finally:
+                self.daemon.send_signal(signal.SIGCONT)
+            typed = paste + b"a\x1b[Db"
+            wait("keys after the paste", lambda: path.read_bytes().endswith(typed))
 
 
 if __name__ == "__main__":

@@ -1223,7 +1223,14 @@ impl Client {
                     }
                 });
             });
-            self.switch(Mode::Sending { _reply: reply }, window, cx);
+            self.switch(
+                Mode::Sending {
+                    _reply: reply,
+                    typed: None,
+                },
+                window,
+                cx,
+            );
             return;
         }
         let chat = self.chat.as_mut().unwrap();

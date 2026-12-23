@@ -329,7 +329,14 @@ impl Client {
                 ),
             });
         });
-        self.switch(Mode::Sending { _reply: reply }, w, cx);
+        self.switch(
+            Mode::Sending {
+                _reply: reply,
+                typed: None,
+            },
+            w,
+            cx,
+        );
     }
 }
 

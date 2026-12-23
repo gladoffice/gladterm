@@ -72,6 +72,8 @@ research/display/gnome.py /tmp/home /tmp/shots /tmp/check.py
 
 The script can press keys, click, drag, take pictures and list window titles. Coordinates refer to the 1600 × 1100 screen. Look at the pictures. For Chinese text, start `fcitx5` in the script. It takes the place of IBus on the private bus, and GNOME passes the text on to the window.
 
+[drop.py](drop.py) is such a script. It drops a tab into another window and fails if the keys do not follow.
+
 ## What the tests measure
 
 - [run.py](run.py) starts a fresh daemon, PTY, and client for each run. The same real process used by [bench/gui.py](../../bench/gui.py) writes to the PTY at 20 or 120 Hz for 4 seconds. Its output includes two URLs, Chinese text, a multicolor progress bar, synchronized update control sequences, and a 9-bit frame number. This repeatable synthetic workload cannot capture the bursts of redraws a real agent produces. The grid exercises the standard rendering path. The retired Reader mode exercised free-form layout with a lens enabled.

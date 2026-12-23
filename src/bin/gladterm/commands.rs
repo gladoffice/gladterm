@@ -15,6 +15,8 @@ use std::{
     io::{self, Seek, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf, absolute},
+    thread,
+    time::{Duration, Instant},
 };
 
 /// The name or path with which the user started this program.
@@ -330,22 +332,34 @@ pub enum Authorized {
 
 /// Any other error must not count as a permission.
 pub fn authorize(socket: &Path, query: &Query) -> Result<Authorized> {
-    if let Err(e) = crate::connect(socket)
-        && matches!(
-            e.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-        )
-    {
-        return Ok(Authorized::NoService);
-    }
     let mut request = serde_json::to_value(query)?;
     request["op"] = "authorize".into();
-    match crate::call(socket, request) {
-        Ok(reply) => Ok(Authorized::Verdict(serde_json::from_value(reply)?)),
-        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
-            Ok(Authorized::OlderService)
+    // An idle service that stops drops its connections and its questions.
+    // Ask again until it is gone or the next one answers.
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let reply = loop {
+        let stream = match crate::connect(socket) {
+            Ok(stream) => stream,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                return Ok(Authorized::NoService);
+            }
+            Err(e) => return Err(crate::no_connection(socket, &e).into()),
+        };
+        match crate::converse(stream, &request) {
+            Ok(reply) => break reply,
+            Err(e) if Instant::now() >= deadline => return Err(e),
+            Err(_) => thread::sleep(Duration::from_millis(10)),
         }
-        Err(e) => Err(e),
+    };
+    match reply["error"].as_str() {
+        None => Ok(Authorized::Verdict(serde_json::from_value(reply)?)),
+        Some(e) if e.starts_with("unknown variant `authorize`") => Ok(Authorized::OlderService),
+        Some(e) => Err(e.into()),
     }
 }
 
@@ -505,6 +519,7 @@ fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{io::BufRead, os::unix::net::UnixListener};
 
     #[test]
     fn an_older_service_still_names_the_agent() {
@@ -515,5 +530,51 @@ mod tests {
         for person in [None, Some("a:1"), Some("b:2"), Some("a:3")] {
             assert_eq!(older_agent(&overview, person), None);
         }
+    }
+
+    #[test]
+    fn a_service_that_stops_does_not_fail_the_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("control");
+        let query = Query {
+            pid: 1,
+            call: Call {
+                command: "open".into(),
+                args: Default::default(),
+                target: Default::default(),
+                focus: false,
+                caller: None,
+            },
+            level: Level::Input,
+            object: None,
+            approved: false,
+        };
+        let listen = || UnixListener::bind(&socket).unwrap();
+        thread::scope(|scope| {
+            let old = listen();
+            scope.spawn(|| {
+                drop(old.accept().unwrap());
+                std::fs::remove_file(&socket).unwrap();
+                drop(old);
+            });
+            assert!(matches!(
+                authorize(&socket, &query),
+                Ok(Authorized::NoService)
+            ));
+        });
+        // Only an answer of the next service counts.
+        thread::scope(|scope| {
+            let service = listen();
+            scope.spawn(move || {
+                drop(service.accept().unwrap());
+                let (mut client, _) = service.accept().unwrap();
+                io::BufReader::new(&client)
+                    .read_line(&mut String::new())
+                    .unwrap();
+                client.write_all(b"{\"error\":\"no\"}\n").unwrap();
+            });
+            let answer = authorize(&socket, &query);
+            assert!(answer.is_err_and(|e| e.to_string() == "no"));
+        });
     }
 }

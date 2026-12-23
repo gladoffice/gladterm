@@ -24,7 +24,19 @@ The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines f
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code** and **Codex** for native sessions, then **Google Antigravity** (`agy`) and **OpenCode** for ACP. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Choose **New tab** (the default), a split direction or **New window** at the bottom. GladTerm hides missing programs. The first row starts with **Terminal**, followed by **Claude Code**, **Codex**, **Google Antigravity** (`agy`) and **OpenCode**. Press **Esc** to cancel before launching.
+
+Each agent has one icon, even if its terminal program and its ACP adapter are separate programs, such as `amp` and `amp-acp`.
+
+| Installed | Click | Right-click |
+|---|---|---|
+| The terminal program of one of the [22 agents with screen rules](#status-of-agents-without-events) | The original program in a terminal. Claude Code and Codex also have Chat of the same session | **Open in Terminal** |
+| An [ACP command](acp-agents.md) of one of them as well | The same | **Open in Terminal** or **Open in Chat (ACP)** |
+| Only an ACP command, or an agent without screen rules | A new conversation in Chat over ACP | **Open in Chat (ACP)** |
+
+The terminal program starts without arguments, and GladTerm does not change its settings. No shell runs before it or after it. The tab shows the name and logo of the agent. When the program exits, the pane keeps the last screen. The tooltip shows what a click runs. The command palette lists the same choices, for example **OpenCode · Open in Terminal**. **New OpenCode** there still opens Chat over ACP.
+
+Commands keep their meaning. `gladterm agent start NAME` and `--agent NAME` use ACP for an agent that has it, because Chat can take messages. They start Hermes, Letta, Maki and others without an ACP command in a terminal. To start another terminal program, use `gladterm tab new -- agy`.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
@@ -36,7 +48,9 @@ If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-t
 
 Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. When the selection covers several messages, each one starts with **You:** or the agent's name. Text from a single message is copied as is. **Copy code** copies only the contents of a fenced block.
 
-Claude Code also records background task results and the summary of a compacted conversation as if you had sent them. Chat folds each of these to one line, such as *Agent "Review" finished*. Click the line to read the start of it. Folded lines are not copied.
+Claude Code also records background task results and the summary of a compacted conversation as if you had sent them. Chat folds each of these to one line, such as *Agent "Review" finished*. Click the line to read the start of it. A Claude Code session that GladTerm started shows only that line, and *Context compacted* instead of the summary. If you paste a whole task notification as your own message there, it is folded too. Folded lines are not copied.
+
+Codex can take a message while it works, and it can work without one, for example after `/compact` or `/review`. Chat shows **You** only for messages that somebody typed.
 
 Click the status next to the agent name to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
 
@@ -49,7 +63,7 @@ In Claude Code and Codex, Chat shows a run of tool calls as one line, much like 
 - Click the line to list the calls. Each one has its name and its description, command or path. Long text is shortened. The output stays in the original program.
 - A failed or declined call is marked with a warning, counted in the title and shown in red in the list, with the first line of the error for Claude Code.
 
-The list includes every call that Chat [still keeps](#long-conversations-and-search). A permission request from a subagent is listed under **Agent** and left out of the count. Codex plans appear as a checklist, and only the latest one of each turn stays. *Interrupted*, *Failed* or the error from Codex marks where a turn ended early.
+The list includes every call that Chat [still keeps](#long-conversations-and-search). A permission request from a subagent is listed under **Agent** and left out of the count. Codex plans appear as a checklist, and only the latest one of each turn stays. A plan that Claude Code asks you to approve appears below its call. *Interrupted*, *Failed* or the error from the agent marks where a turn ended early.
 
 For a managed Claude Code session on another computer, Chat shows the names and counts of the calls, without their descriptions. Codex shows the same details there as on this computer. ACP sessions and Lua adapters keep a card for each call.
 
@@ -72,7 +86,7 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 - Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
 - The optional Ghostty engine has no screen rules.
 
-**Agents with a name only.** Other agents of the New menu get their name and logo in Sessions when you start their terminal program. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
+**Agents with a name only.** Other agents of the New menu open in Chat over ACP. They get their name and logo in Sessions when you start their terminal program yourself. There are no screen rules for them, so their status stays **Unknown** unless the program reports it with OSC 7501. Started through ACP, they have their full status from events.
 
 - By program name: Auggie (`auggie`), Autohand Code (`autohand`), CodeBuddy Code (`codebuddy`), crow-cli (`crow-cli`, `crow-agent`), DeepAgents (`deepagents-code`), DimCode (`dimcode`), fast-agent (`fast-agent`), Freehand (`freehand`), GitLab Duo (`duo-linux-x64`), Junie (`junie`), Kimchi (`kimchi`), Minion Code (`minion-code`), Poolside (`pool-linux-amd64`), siGit Code (`sigit`), Stakpak (`stakpak`) and VT Code (`vtcode`).
 - Only when the installation path proves it, because other programs share the name: Bob (`bob`), Dirac (`dirac`), DeepSeek Harness (`dsh`), GitLab Duo (`duo`), Nova (`nova`), MiniMax Code and Minion Code (`mcode`), Mistral Vibe (`vibe`), short names such as `ah`, `cbc`, `dcode` and `dim`, Cortex Code (`cortex`) from its own installer and goose (`goose`) from Homebrew.
@@ -185,13 +199,13 @@ An agent can switch to another conversation in its own list, so its command line
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed `claude` or `codex` in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 
 ### Programs that report how to resume them
 
-A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. Terminals of a service started before an upgrade have no token.
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in a terminal that starts such an agent directly, for example from the **+** menu, and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. An agent that you type in a shell gets no token and does not come back. Codex hides its program and folder from GladTerm if it finds a token, and Chat could not send to it.
 
 The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
 
@@ -275,7 +289,7 @@ Missing display fragments can leave gaps in a reply. Once Claude reports that th
 
 **Data and permissions**
 
-The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, the progress updates shown in the original screen, tool names, call IDs, phases, batches, and session IDs. In a local session, Chat uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It holds these shortened lines in memory and never writes them to the event file. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. Subagent messages and tool activity are skipped. Only their permission requests appear, with the tool name and subagent ID. After a subagent asks, GladTerm records its batch completion or stop event to settle the request. These markers omit tool arguments and results. After an upgrade, update the service, launcher and desktop together. An older desktop shows these records as part of the parent conversation. GladTerm omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
+The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, the progress updates shown in the original screen, the one-line summary of a finished background task, the error of a failed request, tool names, call IDs, phases, batches, and session IDs. In a local session, Chat uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It holds these shortened lines in memory and never writes them to the event file. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. Subagent messages and tool activity are skipped. Only their permission requests appear, with the tool name and subagent ID. After a subagent asks, GladTerm records its batch completion or stop event to settle the request. These markers omit tool arguments and results. After an upgrade, update the service, launcher and desktop together. An older desktop shows these records as part of the parent conversation. GladTerm omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
 
 **What gets saved**
 

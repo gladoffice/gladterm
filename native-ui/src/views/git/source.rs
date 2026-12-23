@@ -361,7 +361,7 @@ impl Views {
     pub(super) fn source_bar(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let source = self.git_panel.source.as_ref().unwrap();
         let label = source.repo.as_ref().map(|r| match source.patch {
-            Some(index) => format!("{} · {}", r.branch, r.items[index].path),
+            Some(index) => format!("{} · {}", r.branch, mark_directions(&r.items[index].path)),
             None => r.branch.clone(),
         });
         bar.when(
@@ -489,11 +489,12 @@ impl Views {
                                     'D' | 'U' => ui.error,
                                     _ => ui.link,
                                 };
+                                let path = mark_directions(&item.path).into_owned();
                                 let hint = if item.blocked {
                                     let advice = tr("Use Git in the terminal for this repository.");
-                                    format!("{}\n{advice}", item.path)
+                                    format!("{path}\n{advice}")
                                 } else {
-                                    item.path.clone()
+                                    path.clone()
                                 };
                                 row.hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(hint))
@@ -501,13 +502,7 @@ impl Views {
                                     .child(
                                         div().text_color(rgb(tone)).child(item.status.to_string()),
                                     )
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .flex_1()
-                                            .truncate()
-                                            .child(item.path.clone()),
-                                    )
+                                    .child(div().min_w_0().flex_1().truncate().child(path))
                                     .when(!busy && !conflicts && !item.blocked, |row| {
                                         row.child(stage_button(index, item.group, ui, cx))
                                     })

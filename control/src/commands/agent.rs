@@ -368,7 +368,9 @@ commands! {
         /// Start an agent in a new tab, a split or without a pane.
         ///
         /// With --message, wait until the agent takes input and send the message. If that
-        /// fails, the agent keeps running and the error names its session.
+        /// fails, the agent keeps running and the error names its session. An agent with
+        /// both ACP and a terminal program starts over ACP. For the terminal program use
+        /// tab new, such as gladterm tab new -- opencode.
         Start "start" Input on Nothing focus -> Started, covers ["chat.claude", "chat.codex", "chat.opencode"] {
             /// Name from agent installed, such as claude or codex.
             name: String = "NAME",

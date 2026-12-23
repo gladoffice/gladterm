@@ -585,6 +585,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            notices: self.state.notices,
         });
     }
 
@@ -794,10 +795,14 @@ impl Client {
         if chat.sending
             && chat.pending.is_none()
             && let Some(sent) = chat.sent.back()
-            && chat.state.prompts > sent.index
+            && chat.state.took(&sent.text, sent.index, sent.notices)
         {
             chat.sending = false;
             self.conversation.clear_sent_draft(&sent.text, cx);
+            // The next prompt gets the number that a notice did not use.
+            if chat.state.prompts <= sent.index {
+                chat.sent.pop_back();
+            }
             let notice = if chat.harness.is_acp() {
                 "Sent   ·   F6   Diagnostics"
             } else {
@@ -1283,6 +1288,7 @@ impl Client {
         }
         let chat = self.chat.as_mut().unwrap();
         let index = chat.state.prompts;
+        let notices = chat.state.notices;
         chat.sending = true;
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
@@ -1305,7 +1311,9 @@ impl Client {
                 }
                 match chat.record_pty_write(received, index, text) {
                     Ok(()) => {
-                        chat.sent.back_mut().unwrap().bookmark = bookmark;
+                        let sent = chat.sent.back_mut().unwrap();
+                        sent.bookmark = bookmark;
+                        sent.notices = notices;
                         this.finish_send(cx);
                     }
                     Err(reason) => this.status(reason, cx),
@@ -1604,6 +1612,38 @@ mod tests {
                 .prompt_blocker(&f)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_resized_claude_prompt_waits_until_it_is_drawn_again() {
+        let h = Harness::Claude;
+        let mut f = idle();
+        let line = |n: usize| {
+            vec![Run(
+                0,
+                "─".repeat(n).into(),
+                0xffeeee,
+                0x111111,
+                0,
+                n,
+                [None; 2],
+            )]
+        };
+        // Claude has not drawn the wider or narrower prompt yet.
+        f.cols = 12;
+        assert!(h.prompt_blocker(&f).is_some());
+        f.cols = 8;
+        let prompt = f.lines[1].clone();
+        let row = |n| line(n).into();
+        f.lines = vec![row(8), row(2), prompt.clone(), row(8), row(2)];
+        f.rows = 5;
+        f.cursor = Some((2, 2));
+        f.wraps = vec![0, 3];
+        assert!(h.prompt_blocker(&f).is_some());
+        f.lines = vec![row(8), prompt, row(8), vec![].into(), vec![].into()];
+        f.cursor = Some((2, 1));
+        f.wraps.clear();
+        assert_eq!(h.prompt_blocker(&f), None);
     }
 
     #[test]

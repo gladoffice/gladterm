@@ -10,9 +10,11 @@ use crate::{
 use std::{
     fs, io,
     path::PathBuf,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex, OnceLock, Weak},
+    thread,
     time::{Duration, Instant, SystemTime},
 };
+use tokio::time::sleep;
 
 /// A screen that keeps changing is read again after this time.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -197,32 +199,51 @@ fn named(program: &str) -> Option<&'static Agent> {
         })
 }
 
-fn script(path: &str) -> Option<&'static Agent> {
+fn script(path: &str, link: impl FnOnce(&str) -> Option<&'static Agent>) -> Option<&'static Agent> {
     let command = basename(path);
-    named(command).or_else(|| {
-        let find = |path: &str| {
-            let (.., name) = SCRIPTS.iter().find(|(_, end, _)| path.ends_with(end))?;
-            agent(name)
-        };
+    named(command).or_else(|| packaged(path)).or_else(|| {
         // Package managers link the command to the script. Follow the link only
         // for a command in the table.
-        find(path).or_else(|| {
-            let linked = path.starts_with('/') && SCRIPTS.iter().any(|(name, ..)| *name == command);
-            find(linked.then(|| fs::canonicalize(path).ok())??.to_str()?)
-        })
+        let linked = path.starts_with('/') && SCRIPTS.iter().any(|(name, ..)| *name == command);
+        linked.then(|| link(path))?
     })
+}
+
+fn packaged(path: &str) -> Option<&'static Agent> {
+    let (.., name) = SCRIPTS.iter().find(|(_, end, _)| path.ends_with(end))?;
+    agent(name)
+}
+
+/// The agent whose script this link leads to. It can wait for a dead mount.
+pub fn follow(link: &str) -> Option<&'static Agent> {
+    packaged(fs::canonicalize(link).ok()?.to_str()?)
 }
 
 fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// Whether a new terminal gets a token for OSC 7577. Codex hides its program,
+/// folder and files from us as soon as it finds one, which breaks Chat. So no
+/// shell gets a token either, because somebody can start Codex in it.
+pub fn may_report(argv: &[String]) -> bool {
+    // The + menu starts agents through our own program.
+    let program = match argv {
+        [_, flag, program, ..] if flag == "--internal-agent" => program,
+        [program, ..] => program,
+        [] => return false,
+    };
+    named(basename(program)).is_some_and(|agent| agent.id != "codex")
+}
+
 /// Recognize an agent by its executable, or by the script that Node.js, Bun,
-/// Python or a shell runs. The arguments never leave this function.
+/// Python or a shell runs. The arguments never leave this function, except the
+/// path of a script that `link` has to `follow`.
 pub fn identify(
     program: &str,
     arguments: impl FnOnce() -> Option<Vec<Vec<u8>>>,
     executable: impl FnOnce() -> Option<PathBuf>,
+    link: impl FnOnce(&str) -> Option<&'static Agent>,
 ) -> Option<&'static Agent> {
     if let Some(agent) = named(program) {
         return Some(agent);
@@ -282,7 +303,7 @@ pub fn identify(
             option if option.starts_with('-') => continue,
             script => script,
         };
-        return self::script(script);
+        return self::script(script, link);
     }
     None
 }
@@ -434,7 +455,9 @@ impl Verdict {
 /// The program a session ran at the last overview.
 pub struct Watch {
     job: Foreground,
-    agent: Option<&'static Agent>,
+    since: Instant,
+    /// Empty while a thread follows a link.
+    agent: Arc<OnceLock<Option<&'static Agent>>>,
     seq: u64,
     read: Option<Instant>,
     verdict: Arc<Mutex<Verdict>>,
@@ -452,24 +475,53 @@ impl Session {
     pub fn agent(&self, job: Foreground) -> Option<&'static Agent> {
         let mut watch = self.watch.borrow_mut();
         if watch.as_ref().is_none_or(|watch| watch.job != job) {
+            let found = Arc::new(OnceLock::new());
+            let mut waits = false;
+            let agent = identify(
+                &job.program,
+                || crate::process::arguments(job.group),
+                || crate::process::executable(job.group),
+                |link| {
+                    waits = true;
+                    let (link, found) = (link.to_owned(), found.clone());
+                    thread::spawn(move || found.set(follow(&link)));
+                    None
+                },
+            );
+            if !waits {
+                let _ = found.set(agent);
+            }
             *watch = Some(Watch {
-                agent: identify(
-                    &job.program,
-                    || crate::process::arguments(job.group),
-                    || crate::process::executable(job.group),
-                ),
+                agent: found,
+                since: Instant::now(),
                 job,
                 seq: 0,
                 read: None,
                 verdict: Arc::default(),
             });
         }
-        let agent = watch.as_ref().unwrap().agent;
-        if agent.is_none() {
+        let agent = watch.as_ref().unwrap().agent.get().copied();
+        if agent == Some(None) {
             // A title from the shell must not speak for the next agent.
             self.forget_title();
         }
-        agent
+        agent.flatten()
+    }
+
+    /// Wait a moment until `agent` knows. Only a dead mount takes longer, and
+    /// then only the first request about it waits.
+    pub async fn recognize(&self) {
+        if self.exit.borrow().is_some() {
+            return;
+        }
+        if let Some(job) = self.foreground() {
+            self.agent(job);
+        }
+        while self.watch.borrow().as_ref().is_some_and(|watch| {
+            watch.agent.get().is_none() && watch.since.elapsed() < Duration::from_millis(250)
+        }) {
+            sleep(Duration::from_millis(5)).await;
+        }
     }
 
     /// Take the screen if it changed since the last look and enough time went
@@ -478,7 +530,7 @@ impl Session {
         let mut watch = self.watch.borrow_mut();
         let watch = watch.as_mut()?;
         // Without rules there is no reason to read the screen.
-        let agent = watch.agent.filter(|agent| agent.rules.is_some())?;
+        let agent = (*watch.agent.get()?).filter(|agent| agent.rules.is_some())?;
         let seq = self.revision();
         let due = watch.seq != seq && watch.read.is_none_or(|at| at.elapsed() >= INTERVAL);
         let look = (now || due).then(|| self.look()).flatten();

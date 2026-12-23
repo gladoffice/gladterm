@@ -25,6 +25,41 @@ use std::{
 /// The Inbox keeps this many alerts and as many messages.
 const KEPT: usize = 64;
 
+/// The time between two looks at a host while Sessions or Inbox shows it, and
+/// while it is only watched for alerts.
+const WATCHING: Duration = Duration::from_secs(2);
+const WAITING: Duration = Duration::from_secs(5);
+
+/// The window whose Inbox the user saw last.
+struct LastInbox(gpui::WindowId);
+impl gpui::Global for LastInbox {}
+
+/// Alerts that the user has read in any window of this process, oldest first.
+/// Each window numbers its own, so they go by service, session and event.
+#[derive(Default)]
+pub(super) struct ReadAlerts(VecDeque<(String, u64, Event)>);
+impl gpui::Global for ReadAlerts {}
+
+impl ReadAlerts {
+    fn contains(&self, instance: &str, alert: &Alert) -> bool {
+        self.0
+            .iter()
+            .any(|(i, id, event)| *id == alert.id && *event == alert.event && i == instance)
+    }
+
+    fn add(&mut self, instance: &str, alert: &Alert) {
+        if !self.contains(instance, alert) {
+            self.0.push_back((instance.into(), alert.id, alert.event));
+        }
+        if self.0.len() > 4 * KEPT {
+            self.0.pop_front();
+        }
+    }
+}
+
+/// The notice of the service, or nothing for the end of the program.
+type Event = Option<(u64, State)>;
+
 /// Numbers are unique in this process, so that a click on a system notification
 /// finds the window it belongs to.
 fn next_number() -> u64 {
@@ -103,57 +138,70 @@ struct Alert {
     number: u64,
     time: f64,
     id: u64,
+    event: Event,
     title: String,
     state: State,
     read: bool,
 }
 
+/// The alerts of one service. They outlive a look at another host.
 #[derive(Default)]
-struct Activity {
+pub(super) struct Activity {
     snapshot: Option<Overview>,
     alerts: VecDeque<Alert>,
 }
 
 impl Activity {
     fn accept(&mut self, next: Overview) -> bool {
-        if let Some(old) = &self.snapshot {
-            if old == &next {
-                return false;
-            }
-            self.alerts
-                .retain(|a| next.sessions.binary_search_by_key(&a.id, |s| s.id).is_ok());
-            for entry in &next.sessions {
-                let previous = old
-                    .sessions
-                    .binary_search_by_key(&entry.id, |s| s.id)
-                    .ok()
-                    .map(|i| &old.sessions[i]);
-                let state = if entry.state == State::Exited
-                    && previous.is_none_or(|s| s.state != State::Exited)
-                {
-                    State::Exited
-                } else if let Some((_, state)) = entry.notice
-                    && previous.and_then(|s| s.notice) != entry.notice
-                {
-                    state
-                } else {
-                    continue;
-                };
-                self.alerts.push_front(Alert {
-                    number: next_number(),
-                    time: events::now(),
-                    id: entry.id,
-                    title: label(entry).to_owned(),
-                    state,
-                    read: false,
-                });
-                self.alerts.truncate(KEPT);
-            }
+        let old = self.snapshot.as_ref();
+        if old == Some(&next) {
+            return false;
         }
-        // Opening a dashboard establishes a baseline. No historical completion
-        // or approval is replayed as a new notification.
+        self.alerts
+            .retain(|a| next.sessions.binary_search_by_key(&a.id, |s| s.id).is_ok());
+        for entry in &next.sessions {
+            let previous = old.and_then(|old| {
+                let i = old.sessions.binary_search_by_key(&entry.id, |s| s.id);
+                Some(&old.sessions[i.ok()?])
+            });
+            let (event, state) = if old.is_none() {
+                // The first look establishes a baseline. It replays no completion,
+                // but a program that waits still needs an answer.
+                if !matches!(entry.state, State::Approval | State::Blocked) {
+                    continue;
+                }
+                (entry.notice.or(Some((0, entry.state))), entry.state)
+            } else if entry.state == State::Exited
+                && previous.is_none_or(|s| s.state != State::Exited)
+            {
+                (None, State::Exited)
+            } else if let Some((_, state)) = entry.notice
+                && previous.and_then(|s| s.notice) != entry.notice
+            {
+                (entry.notice, state)
+            } else {
+                continue;
+            };
+            self.alerts.push_front(Alert {
+                number: next_number(),
+                time: events::now(),
+                id: entry.id,
+                event,
+                title: label(entry).to_owned(),
+                state,
+                read: false,
+            });
+            self.alerts.truncate(KEPT);
+        }
         self.snapshot = Some(next);
         true
+    }
+
+    /// The numbers of the unread alerts of these sessions.
+    fn unread_of(&self, sessions: &[u64]) -> Vec<u64> {
+        let unread = self.alerts.iter().filter(|a| !a.read);
+        let theirs = unread.filter(|a| sessions.contains(&a.id));
+        theirs.map(|a| a.number).collect()
     }
 }
 
@@ -164,6 +212,8 @@ pub(super) struct Board {
     local: bool,
     feed: Activity,
     error: Option<String>,
+    /// Whether Sessions or Inbox is on screen.
+    visible: bool,
     _job: Task<()>,
 }
 fn label(entry: &Summary) -> &str {
@@ -292,92 +342,228 @@ impl Tabs {
         }
     }
 
-    pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
-        let visible = self.tool_visible(&Item::Inbox);
-        if visible {
-            self.mark_notifications_read(&[]);
+    /// The service to watch, as path and instance, and whether it is on this
+    /// computer.
+    fn watched(&self, cx: &App) -> Option<(String, String, bool)> {
+        if let Some((route, instance, _)) = self.board_target(cx) {
+            let local = route.host().is_none();
+            return Some((route.path().into(), instance.into(), local));
         }
-        if !self.has_inbox() && !self.sessions_visible() {
-            self.board = None;
-            return;
-        }
-        let Some((route, instance, _)) = self.board_target(cx) else {
-            // A tool pane needs the session list before it can open alerts.
-            if self.sessions.load.is_none() {
-                self.board = None;
-            }
-            return;
-        };
-        let path = route.path().to_owned();
-        let local = route.host().is_none();
-        let instance = instance.to_owned();
-        if self
-            .board
-            .as_ref()
-            .is_some_and(|b| b.instance == instance && b.path == path)
+        // A selected tool has no host. Go on with the last one while a tab still
+        // uses it or its list is loading, otherwise watch this computer.
+        if let Some(b) = &self.board
+            && (self.sessions.load.is_some() || self.inbox_route(cx).is_some())
         {
+            return Some((b.path.clone(), b.instance.clone(), b.local));
+        }
+        let instance = self.primary_instance.clone();
+        let local = instance.filter(|_| self.primary.host().is_none());
+        local.map(|instance| (self.primary.path().into(), instance, true))
+    }
+
+    fn board_visible(&self) -> bool {
+        self.tool_visible(&Item::Inbox) || self.sessions_visible()
+    }
+
+    /// Watch the host of the current tab as long as the window is open.
+    pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
+        if !self.drawn {
             return;
         }
-        let host = instance.clone();
-        // Polling must not keep an SSH tunnel alive after its last view closes.
-        let poll_path = path.clone();
-        let job = cx.spawn(async move |this, cx| {
-            loop {
-                let path = poll_path.clone();
-                let expected = host.clone();
-                let result = cx
-                    .background_spawn(async move { wire::overview(&path, &expected).await })
-                    .await;
-                let active = this.update(cx, |tabs, cx| {
-                    let Some(b) = tabs.board.as_mut().filter(|b| b.instance == host) else {
-                        return false;
-                    };
-                    let changed = match result {
-                        Ok(data) => {
-                            let refresh = tabs
-                                .sessions
-                                .view
-                                .as_ref()
-                                .is_some_and(|s| list_changed(&s.list, &data));
-                            let recovered = b.error.take().is_some();
-                            let last = b.feed.alerts.front().map_or(0, |a| a.number);
-                            let changed = b.feed.accept(data) || recovered;
-                            tabs.report_alerts(last);
-                            let changed = tabs.sync_activity(cx) || changed;
-                            if refresh {
-                                tabs.update_sessions(false, cx);
-                            }
-                            changed
-                        }
-                        Err(e) => {
-                            let error = e.to_string();
-                            if b.error.as_ref() == Some(&error) {
-                                false
-                            } else {
-                                b.error = Some(error);
-                                true
-                            }
-                        }
-                    };
-                    if changed {
-                        cx.notify();
-                    }
-                    true
-                });
-                if !matches!(active, Ok(true)) {
-                    break;
-                }
-                async_io::Timer::after(Duration::from_secs(2)).await;
+        let watched = self.watched(cx);
+        let visible = self.board_visible();
+        if let (Some(b), Some((path, instance, _))) = (&mut self.board, &watched)
+            && b.path == *path
+            && b.instance == *instance
+        {
+            // Show the present state at once. A hidden board only waits longer.
+            let appeared = visible && !b.visible;
+            b.visible = visible;
+            if appeared {
+                self.look_now(cx);
             }
-        });
-        self.board = Some(Board {
+            self.read_visible(cx);
+            return;
+        }
+        if let Some(old) = self.board.take() {
+            self.feeds.insert(old.instance, old.feed);
+        }
+        self.board = watched.map(|(path, instance, local)| Board {
+            // What this window collected before it showed another host.
+            feed: self.feeds.remove(&instance).unwrap_or_default(),
+            _job: Self::watch(path.clone(), instance.clone(), cx),
             instance,
             path,
             local,
-            feed: Activity::default(),
+            visible,
             error: None,
-            _job: job,
         });
+        self.sync_read(cx);
+        self.read_visible(cx);
+    }
+
+    /// Ask the watched service now instead of after the pause.
+    pub(super) fn look_now(&mut self, cx: &mut Context<Self>) {
+        if let Some(b) = &mut self.board {
+            b._job = Self::watch(b.path.clone(), b.instance.clone(), cx);
+        }
+    }
+
+    /// Ask one service again and again. This holds a path and no route, because
+    /// it must not keep an SSH tunnel alive after its last view closes.
+    fn watch(path: String, instance: String, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let (socket, expected) = (path.clone(), instance.clone());
+                let result = cx
+                    .background_spawn(async move { wire::overview(&socket, &expected).await })
+                    .await;
+                let pause = this.update(cx, |tabs, cx| tabs.accept_overview(&instance, result, cx));
+                let Ok(Some(pause)) = pause else { break };
+                async_io::Timer::after(pause).await;
+            }
+        })
+    }
+
+    /// Returns the time until the next look, or nothing after a change of hosts.
+    fn accept_overview(
+        &mut self,
+        instance: &str,
+        result: std::io::Result<Overview>,
+        cx: &mut Context<Self>,
+    ) -> Option<Duration> {
+        let before = self.marks(cx);
+        let board = self.board.as_mut().filter(|b| b.instance == instance)?;
+        let visible = board.visible;
+        let changed = match result {
+            Ok(data) => {
+                let list = self.sessions.view.as_ref().map(|s| &s.list);
+                let refresh = list.is_some_and(|list| list_changed(list, &data));
+                let recovered = board.error.take().is_some();
+                let last = board.feed.alerts.front().map_or(0, |a| a.number);
+                let changed = board.feed.accept(data) || recovered;
+                self.report_alerts(last, cx);
+                self.read_visible(cx);
+                let changed = self.sync_activity(cx) || changed;
+                if refresh {
+                    self.update_sessions(false, cx);
+                }
+                changed
+            }
+            Err(e) => {
+                let error = Some(e.to_string());
+                let changed = board.error != error;
+                board.error = error;
+                changed
+            }
+        };
+        // Without a list on screen only the marks in the title bar can change.
+        if changed && (visible || before != self.marks(cx)) {
+            cx.notify();
+        }
+        Some(if visible { WATCHING } else { WAITING })
+    }
+
+    /// What the title bar shows of the board: unread alerts and the state of
+    /// each terminal.
+    fn marks(&self, cx: &App) -> (bool, Vec<Option<State>>) {
+        let state = |(_, page): &(u64, gpui::Entity<super::Client>)| {
+            let view = &page.read(cx).view;
+            self.summary(&view.instance, view.id).map(|s| s.state)
+        };
+        let states = self.pages.iter().map(state).collect();
+        (self.unread_notifications(), states)
+    }
+
+    /// In the active window the user sees the alerts of a visible Inbox, and
+    /// what happened in a session whose terminal or Chat is visible.
+    pub(super) fn read_visible(&mut self, cx: &mut Context<Self>) {
+        if !self.focused {
+            return;
+        }
+        let seen = if self.tool_visible(&Item::Inbox) {
+            vec![]
+        } else {
+            let Some(board) = &self.board else { return };
+            let seen = board
+                .feed
+                .unread_of(&self.shown_sessions(&board.instance, cx));
+            if seen.is_empty() {
+                return;
+            }
+            seen
+        };
+        if !self.mark_notifications_read(&seen, cx).is_empty() {
+            cx.notify();
+        }
+    }
+
+    /// The sessions of a service that are on screen in this window.
+    fn shown_sessions(&self, instance: &str, cx: &App) -> Vec<u64> {
+        let Some(group) = self.groups.get(self.group) else {
+            return vec![];
+        };
+        let shown = |key| group.tree.visible(key) && self.zoomed.is_none_or(|z| z == key);
+        let pages = self.pages.iter().filter(|(key, _)| shown(*key));
+        let views = pages.map(|(_, page)| &page.read(cx).view);
+        let own = views.filter(|view| view.instance == instance);
+        own.map(|view| view.id).collect()
+    }
+
+    /// Take over what the user read in another window.
+    pub(super) fn sync_read(&mut self, cx: &mut Context<Self>) {
+        let (Some(board), Some(known)) = (&mut self.board, cx.try_global::<ReadAlerts>()) else {
+            return;
+        };
+        let mut read = Vec::new();
+        for alert in board.feed.alerts.iter_mut().filter(|a| !a.read) {
+            if known.contains(&board.instance, alert) {
+                alert.read = true;
+                read.push(alert.number);
+            }
+        }
+        if !read.is_empty() {
+            self.changed("notification.read", || json!({"ids":read}));
+            cx.notify();
+        }
+    }
+
+    /// Show the Inbox that was in front last, in this window or another one of
+    /// this process. Without one, add it to the left dock of this window.
+    pub(super) fn open_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let here = w.window_handle().window_id();
+        let last = cx.try_global::<LastInbox>().map(|last| last.0);
+        if self.tool_visible(&Item::Inbox) || last == Some(here) && self.has_inbox() {
+            return self.open_tool(Item::Inbox, w, cx);
+        }
+        let mut others: Vec<_> = cx.windows();
+        others.retain(|other| other.window_id() != here);
+        // The last one first, and this window before the rest.
+        others.sort_by_key(|other| Some(other.window_id()) != last);
+        for other in others.iter().filter_map(|other| other.downcast::<Tabs>()) {
+            if Some(other.window_id()) != last && self.has_inbox() {
+                break;
+            }
+            let found = other.update(cx, |tabs, w, cx| {
+                let found = tabs.has_inbox();
+                if found {
+                    w.activate_window();
+                    tabs.open_tool(Item::Inbox, w, cx);
+                }
+                found
+            });
+            if matches!(found, Ok(true)) {
+                return;
+            }
+        }
+        self.open_tool(Item::Inbox, w, cx);
+    }
+
+    /// Remember the window whose Inbox the user saw last.
+    pub(super) fn note_inbox(&mut self, w: &Window, cx: &mut Context<Self>) {
+        if w.is_window_active() && self.tool_visible(&Item::Inbox) {
+            cx.set_global(LastInbox(w.window_handle().window_id()));
+        }
     }
 
     pub(super) fn visit(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
@@ -461,7 +647,7 @@ impl Tabs {
                     .text_color(rgb(ui.link))
                     .child(tr("Clear"))
                     .on_click(cx.listener(|t, _, _, cx| {
-                        t.clear_notifications(&[]);
+                        t.clear_notifications(&[], cx);
                         cx.notify();
                     })),
             );
@@ -470,9 +656,7 @@ impl Tabs {
         let mut rows = div().id("alerts").flex_1().min_h_0().overflow_y_scroll();
         rows = rows.children(self.render_messages(cx));
         if board.feed.alerts.is_empty() && self.messages.list.is_empty() {
-            rows = rows.child(notice(
-                tr("No new alerts. Keep Inbox open to follow this host.").into(),
-            ));
+            rows = rows.child(notice(tr("No new alerts.").into()));
         }
         for (i, a) in board.feed.alerts.iter().enumerate() {
             let (text, color) = status(a.state, ui);
@@ -483,7 +667,7 @@ impl Tabs {
             } else {
                 text
             };
-            let id = a.id;
+            let (id, number) = (a.id, a.number);
             rows = rows.child(
                 div()
                     .id(("alert", i))
@@ -509,11 +693,10 @@ impl Tabs {
                             .child(text),
                     )
                     .on_click(cx.listener(move |t, _, w, cx| {
-                        for alert in &mut t.board.as_mut().unwrap().feed.alerts {
-                            if alert.id == id {
-                                alert.read = true;
-                            }
-                        }
+                        let alerts = t.board.iter().flat_map(|b| &b.feed.alerts);
+                        let same = alerts.filter(|a| a.id == id).map(|a| a.number);
+                        let read: Vec<_> = same.chain([number]).collect();
+                        t.mark_notifications_read(&read, cx);
                         t.choose_action(Action::Visit(id), w, cx);
                         cx.notify();
                     })),
@@ -559,6 +742,7 @@ impl Tabs {
         self.messages.list.iter().map(row).collect()
     }
 
+    /// Whether a message or an alert of the watched host is unread.
     pub(super) fn unread_notifications(&self) -> bool {
         self.messages.list.iter().any(|m| !m.read)
             || self
@@ -569,7 +753,7 @@ impl Tabs {
 
     /// Tell listeners about alerts that are newer than `last`. Those of muted
     /// sessions do not count as unread.
-    fn report_alerts(&mut self, last: u64) {
+    fn report_alerts(&mut self, last: u64, cx: &mut Context<Self>) {
         let Some(board) = &mut self.board else {
             return;
         };
@@ -588,6 +772,7 @@ impl Tabs {
                 json!({"id":alert.number, "session":session, "status":alert.state})
             });
         }
+        self.sync_read(cx);
     }
 
     /// The local terminal in a pane, as service and session.
@@ -659,7 +844,7 @@ impl Tabs {
 
     /// What a click on a message does: select its pane.
     pub(super) fn open_message(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
-        self.mark_notifications_read(&[number]);
+        self.mark_notifications_read(&[number], cx);
         self.hide_notification(number, cx);
         let Some(message) = self.messages.list.iter().find(|m| m.number == number) else {
             return;
@@ -680,17 +865,28 @@ impl Tabs {
     }
 
     /// Without numbers: all of them. Returns those that were unread.
-    pub(super) fn mark_notifications_read(&mut self, numbers: &[u64]) -> Vec<u64> {
+    pub(super) fn mark_notifications_read(
+        &mut self,
+        numbers: &[u64],
+        cx: &mut Context<Self>,
+    ) -> Vec<u64> {
         let mut changed = Vec::new();
-        let messages = self.messages.list.iter_mut();
-        let alerts = self.board.iter_mut().flat_map(|b| &mut b.feed.alerts);
-        for (number, read) in messages
-            .map(|m| (m.number, &mut m.read))
-            .chain(alerts.map(|a| (a.number, &mut a.read)))
-        {
-            if !*read && (numbers.is_empty() || numbers.contains(&number)) {
-                *read = true;
-                changed.push(number);
+        let wanted = |number| numbers.is_empty() || numbers.contains(&number);
+        for message in &mut self.messages.list {
+            if !message.read && wanted(message.number) {
+                message.read = true;
+                changed.push(message.number);
+            }
+        }
+        if let Some(board) = &mut self.board {
+            for alert in &mut board.feed.alerts {
+                if !alert.read && wanted(alert.number) {
+                    alert.read = true;
+                    changed.push(alert.number);
+                    // The other windows watch this and follow.
+                    cx.default_global::<ReadAlerts>()
+                        .add(&board.instance, alert);
+                }
             }
         }
         if !changed.is_empty() {
@@ -700,7 +896,13 @@ impl Tabs {
     }
 
     /// Without numbers: all of them. Returns those that existed.
-    pub(super) fn clear_notifications(&mut self, numbers: &[u64]) -> Vec<u64> {
+    pub(super) fn clear_notifications(
+        &mut self,
+        numbers: &[u64],
+        cx: &mut Context<Self>,
+    ) -> Vec<u64> {
+        // What the user removes here is not news in another window.
+        self.mark_notifications_read(numbers, cx);
         let mut cleared = Vec::new();
         let mut keep = |number| {
             let keep = !(numbers.is_empty() || numbers.contains(&number));
@@ -944,5 +1146,93 @@ mod tests {
         data.sessions.clear();
         feed.accept(data);
         assert!(feed.alerts.is_empty());
+    }
+
+    fn one(id: u64, state: State, notice: Event) -> Overview {
+        Overview {
+            instance: "test".into(),
+            sessions: vec![Summary {
+                id,
+                pid: 12,
+                controlled: false,
+                directory: None,
+                workspace: None,
+                program: None,
+                agent: Some("claude".into()),
+                state,
+                notice,
+            }],
+        }
+    }
+
+    #[test]
+    fn a_program_that_already_waits_is_an_alert_and_an_old_completion_is_not() {
+        for (state, notice, alerts) in [
+            (State::Approval, Some((3, State::Approval)), 1),
+            (State::Blocked, Some((3, State::Blocked)), 1),
+            // The parent finished while a subagent still asks.
+            (State::Approval, Some((9, State::Completed)), 1),
+            (State::Ready, Some((9, State::Completed)), 0),
+            (State::Failed, Some((9, State::Failed)), 0),
+            (State::Exited, None, 0),
+        ] {
+            let mut feed = Activity::default();
+            feed.accept(one(1, state, notice));
+            assert_eq!(feed.alerts.len(), alerts, "{state:?}");
+            assert!(feed.alerts.iter().all(|a| a.state == state && !a.read));
+            // The next look does not repeat it.
+            let mut same = one(1, state, notice);
+            same.sessions[0].controlled = true;
+            assert!(feed.accept(same));
+            assert_eq!(feed.alerts.len(), alerts, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_unread_alerts_of_shown_sessions_are_seen() {
+        let both = |state, notice| {
+            let mut overview = one(1, state, notice);
+            overview.sessions.extend(one(2, state, notice).sessions);
+            overview
+        };
+        let mut feed = Activity::default();
+        feed.accept(both(State::Working, None));
+        feed.accept(both(State::Approval, Some((3, State::Approval))));
+        feed.accept(both(State::Ready, Some((4, State::Completed))));
+        // Newest first: 2, 1, 2, 1.
+        let numbers: Vec<_> = feed.alerts.iter().map(|a| a.number).collect();
+        assert!(feed.unread_of(&[]).is_empty() && feed.unread_of(&[3]).is_empty());
+        assert_eq!(feed.unread_of(&[1]), [numbers[1], numbers[3]]);
+        assert_eq!(feed.unread_of(&[2, 1]), numbers);
+        feed.alerts[1].read = true;
+        assert_eq!(feed.unread_of(&[1]), [numbers[3]]);
+    }
+
+    #[test]
+    fn an_alert_read_in_one_window_is_known_to_the_others() {
+        let windows = || {
+            let mut feed = Activity::default();
+            feed.accept(one(1, State::Working, None));
+            feed.accept(one(1, State::Approval, Some((3, State::Approval))));
+            feed
+        };
+        let (first, second) = (windows(), windows());
+        assert_ne!(first.alerts[0].number, second.alerts[0].number);
+        let mut read = ReadAlerts::default();
+        assert!(!read.contains("test", &second.alerts[0]));
+        read.add("test", &first.alerts[0]);
+        assert!(read.contains("test", &second.alerts[0]));
+        assert!(!read.contains("other", &second.alerts[0]));
+        // The next request and the end of the program are news again.
+        let mut second = second;
+        second.accept(one(1, State::Approval, Some((8, State::Approval))));
+        assert!(!read.contains("test", &second.alerts[0]));
+        second.accept(one(1, State::Exited, None));
+        assert!(!read.contains("test", &second.alerts[0]));
+        for offset in 0..1000 {
+            second.accept(one(1, State::Ready, Some((offset, State::Completed))));
+            read.add("test", &second.alerts[0]);
+        }
+        assert_eq!(read.0.len(), 4 * KEPT);
     }
 }

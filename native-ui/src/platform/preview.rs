@@ -16,8 +16,16 @@ const ENVIRONMENT: &[(&str, &str)] = if cfg!(target_os = "macos") {
             "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin",
         ),
     ]
+} else if cfg!(windows) {
+    &[]
 } else {
     &[("LC_ALL", "C.UTF-8")]
+};
+/// What programs on Windows need to start and to find their libraries.
+const KEPT: &[&str] = if cfg!(windows) {
+    &["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "TEMP", "TMP"]
+} else {
+    &[]
 };
 /// Limit decoder allocations independently of the size of the returned preview.
 const MEMORY: u64 = 1 << 30;
@@ -27,8 +35,16 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     // Reopen the descriptor to start at zero without sharing the browser's offset.
     let input = files::reopen(file)?;
     let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    let path = files::path(file)?;
+    #[cfg(windows)]
+    let args = args.iter().map(|arg| match *arg {
+        STDIN => path.as_os_str(),
+        arg => arg.as_ref(),
+    });
     cmd.args(args)
         .env_clear()
+        .envs(KEPT.iter().filter_map(|name| Some((name, std::env::var_os(name)?))))
         .envs(ENVIRONMENT.iter().copied())
         .current_dir("/")
         .stdin(input)
@@ -38,6 +54,7 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     process::limit_memory(&mut cmd, MEMORY);
 
     let mut child = cmd.spawn()?;
+    process::adopt(&child)?;
     let mut out = Vec::new();
     let status = process::output_within(&mut child, &mut out, &mut Vec::new(), max_bytes, MEMORY)?;
     if !status.success() {
@@ -49,7 +66,7 @@ pub fn run(file: &File, program: &str, args: &[&str], max_bytes: usize) -> io::R
     Ok(out)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::io::{Seek, Write};

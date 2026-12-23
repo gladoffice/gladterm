@@ -1,3 +1,4 @@
+// Modified by GladTerm for bundled fallback fonts and bitmap emoji. See NOTICE.md.
 use std::{
     borrow::Cow,
     ffi::{c_uint, c_void},
@@ -264,6 +265,7 @@ impl DirectWriteState {
                         font,
                         font_collection,
                         &components.factory,
+                        &this.custom_font_collection,
                         &this.system_font_collection,
                         &components.system_ui_font_name,
                     )
@@ -338,6 +340,7 @@ impl DirectWriteState {
     fn generate_font_fallbacks(
         fallbacks: &FontFallbacks,
         factory: &IDWriteFactory5,
+        custom_font_collection: &IDWriteFontCollection1,
         system_font_collection: &IDWriteFontCollection1,
     ) -> Result<Option<IDWriteFontFallback>> {
         let fallback_list = fallbacks.fallback_list();
@@ -346,22 +349,33 @@ impl DirectWriteState {
         }
         unsafe {
             let builder = factory.CreateFontFallbackBuilder()?;
-            let font_set = &system_font_collection.GetFontSet()?;
+            let custom_font_set = custom_font_collection.GetFontSet()?;
+            let system_font_set = system_font_collection.GetFontSet()?;
             let mut unicode_ranges = Vec::new();
             for family_name in fallback_list {
                 let family_name = HSTRING::from(family_name);
-                let Some(fonts) = font_set
-                    .GetMatchingFonts(
-                        &family_name,
-                        DWRITE_FONT_WEIGHT_NORMAL,
-                        DWRITE_FONT_STRETCH_NORMAL,
-                        DWRITE_FONT_STYLE_NORMAL,
-                    )
-                    .log_err()
-                else {
-                    continue;
-                };
-                let Ok(font_face) = fonts.GetFontFaceReference(0) else {
+                // The application's own fonts are not in the system collection. A
+                // mapping without a collection looks there.
+                let found = [
+                    (&custom_font_set, Some(custom_font_collection)),
+                    (&system_font_set, None),
+                ]
+                .into_iter()
+                .find_map(|(font_set, collection)| {
+                    let fonts = font_set
+                        .GetMatchingFonts(
+                            &family_name,
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            DWRITE_FONT_STRETCH_NORMAL,
+                            DWRITE_FONT_STYLE_NORMAL,
+                        )
+                        .log_err()?;
+                    if fonts.GetFontCount() == 0 {
+                        return None;
+                    }
+                    Some((fonts.GetFontFaceReference(0).ok()?, collection))
+                });
+                let Some((font_face, collection)) = found else {
                     continue;
                 };
                 let font = font_face.CreateFontFace()?;
@@ -378,10 +392,12 @@ impl DirectWriteState {
                 else {
                     continue;
                 };
+                let collection: Option<IDWriteFontCollection> =
+                    collection.map(|collection| collection.cast()).transpose()?;
                 builder.AddMapping(
                     &unicode_ranges,
                     &[family_name.as_ptr()],
-                    None,
+                    collection.as_ref(),
                     None,
                     None,
                     1.0,
@@ -412,6 +428,7 @@ impl DirectWriteState {
         }: &Font,
         collection: &IDWriteFontCollection1,
         factory: &IDWriteFactory5,
+        custom_font_collection: &IDWriteFontCollection1,
         system_font_collection: &IDWriteFontCollection1,
         system_ui_font_name: &SharedString,
     ) -> Option<FontInfo> {
@@ -441,9 +458,14 @@ impl DirectWriteState {
                 let direct_write_features =
                     unsafe { Self::generate_font_features(factory, features).log_err()? };
                 let fallbacks = fallbacks.as_ref().and_then(|fallbacks| {
-                    Self::generate_font_fallbacks(fallbacks, factory, system_font_collection)
-                        .log_err()
-                        .flatten()
+                    Self::generate_font_fallbacks(
+                        fallbacks,
+                        factory,
+                        custom_font_collection,
+                        system_font_collection,
+                    )
+                    .log_err()
+                    .flatten()
                 });
                 let font_info = FontInfo {
                     font_family_h: font_family_h.clone(),
@@ -852,11 +874,60 @@ impl DirectWriteState {
         })
     }
 
+    /// The picture of a glyph in a font with bitmaps, such as Noto Color Emoji.
+    fn glyph_image(&self, params: &RenderGlyphParams) -> Result<Option<GlyphImage>> {
+        let font_face: IDWriteFontFace4 = self.fonts[params.font_id.0].font_face.cast()?;
+        let size = params.font_size.as_f32() * params.scale_factor;
+        let glyph_id = params.glyph_id.0 as u16;
+        let format = DWRITE_GLYPH_IMAGE_FORMATS_PNG;
+        unsafe {
+            if font_face.GetGlyphImageFormats2() & format == DWRITE_GLYPH_IMAGE_FORMATS_NONE {
+                return Ok(None);
+            }
+            let mut data = DWRITE_GLYPH_IMAGE_DATA::default();
+            let mut context = std::ptr::null_mut();
+            font_face.GetGlyphImageData(
+                glyph_id,
+                size.ceil() as u32,
+                format,
+                &mut data,
+                &mut context,
+            )?;
+            if context.is_null() || data.imageData.is_null() || data.pixelsPerEm == 0 {
+                return Ok(None);
+            }
+            let png = std::slice::from_raw_parts(
+                data.imageData.cast::<u8>(),
+                data.imageDataSize as usize,
+            )
+            .to_vec();
+            font_face.ReleaseGlyphImageData(context);
+            let scale = size / data.pixelsPerEm as f32;
+            let left = params.subpixel_variant.x as f32 / SUBPIXEL_VARIANTS_X as f32
+                - data.horizontalLeftOrigin.x as f32 * scale;
+            let top = params.subpixel_variant.y as f32 / gpui::SUBPIXEL_VARIANTS_Y as f32
+                - data.horizontalLeftOrigin.y as f32 * scale;
+            let side = |pixels: u32| ((pixels as f32 * scale).round() as i32).max(1).into();
+            Ok(Some(GlyphImage {
+                png,
+                bounds: Bounds {
+                    origin: point((left.round() as i32).into(), (top.round() as i32).into()),
+                    size: gpui::size(side(data.pixelSize.width), side(data.pixelSize.height)),
+                },
+            }))
+        }
+    }
+
     fn raster_bounds(
         &self,
         components: &DirectWriteComponents,
         params: &RenderGlyphParams,
     ) -> Result<Bounds<DevicePixels>> {
+        if params.is_emoji
+            && let Some(image) = self.glyph_image(params)?
+        {
+            return Ok(image.bounds);
+        }
         let color_layers = if params.is_emoji {
             self.color_layers(components, params)
                 .context("Failed to measure color glyph layers")
@@ -917,7 +988,9 @@ impl DirectWriteState {
         }
 
         let bitmap_data = if params.is_emoji {
-            if let Ok(color) = self.rasterize_color(components, params, glyph_bounds) {
+            if let Some(image) = self.glyph_image(params)? {
+                image.rasterize(glyph_bounds.size)?
+            } else if let Ok(color) = self.rasterize_color(components, params, glyph_bounds) {
                 color
             } else {
                 let monochrome = self.rasterize_monochrome(components, params, glyph_bounds)?;
@@ -1104,6 +1177,39 @@ impl DirectWriteState {
             &components.locale,
         ));
         result
+    }
+}
+
+struct GlyphImage {
+    png: Vec<u8>,
+    bounds: Bounds<DevicePixels>,
+}
+
+impl GlyphImage {
+    /// Straight BGRA in the given size.
+    fn rasterize(&self, size: Size<DevicePixels>) -> Result<Vec<u8>> {
+        let mut image =
+            image::load_from_memory_with_format(&self.png, image::ImageFormat::Png)?.into_rgba32f();
+        // Transparent pixels must not add their color to the edges.
+        for pixel in image.pixels_mut() {
+            let [red, green, blue, alpha] = pixel.0;
+            pixel.0 = [red * alpha, green * alpha, blue * alpha, alpha];
+        }
+        // This averages all source pixels when it makes the picture smaller.
+        let image = image::imageops::resize(
+            &image,
+            size.width.0.max(0) as u32,
+            size.height.0.max(0) as u32,
+            image::imageops::FilterType::Triangle,
+        );
+        Ok(image
+            .pixels()
+            .flat_map(|pixel| {
+                let [red, green, blue, alpha] = pixel.0;
+                let straight = if alpha > 0.0 { 1.0 / alpha } else { 0.0 };
+                [blue * straight, green * straight, red * straight, alpha].map(to_unorm8)
+            })
+            .collect())
     }
 }
 

@@ -1,15 +1,15 @@
 //! Find a live process that already shows a conversation. Two programs must
 //! never write to the same one.
 use super::{
+    files,
     process::{Processes, arguments},
     transcript::Claude,
 };
 use gladterm_control::{Conversation, Note};
 use std::{
     collections::HashSet,
-    ffi::{OsStr, OsString},
+    ffi::OsStr,
     fs, io,
-    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
 };
 
@@ -133,7 +133,7 @@ fn runs(command: &[u8], program: &[u8]) -> bool {
 fn same_folder(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
     let folder = all.folder(pid)?;
     let same = folder == conversation.directory
-        || fs::canonicalize(&conversation.directory).is_ok_and(|saved| saved == folder);
+        || files::canonicalize(&conversation.directory).is_ok_and(|saved| saved == folder);
     Ok(if same { Running::Unknown } else { Running::No })
 }
 
@@ -217,8 +217,25 @@ fn launched(all: &Processes, pid: u32, launcher: &str) -> io::Result<bool> {
     Ok(launcher(first) || all.parent(first).is_ok_and(launcher))
 }
 
+#[cfg(unix)]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    OsStr::from_bytes(bytes).into()
+}
+
+/// The arguments and variables of a process are UTF-8 here.
+#[cfg(windows)]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    String::from_utf8_lossy(bytes).into_owned().into()
+}
+
 fn file_name(path: &[u8]) -> &[u8] {
-    path.rsplit(|&c| c == b'/').next().unwrap_or(path)
+    let separator = |c: &u8| *c == b'/' || cfg!(windows) && *c == b'\\';
+    let name = path.rsplit(separator).next().unwrap_or(path);
+    match name.len().checked_sub(4).map(|at| name.split_at(at)) {
+        Some((name, end)) if cfg!(windows) && end.eq_ignore_ascii_case(b".exe") => name,
+        _ => name,
+    }
 }
 
 /// The thread a plain `codex resume ID` was started with.
@@ -258,7 +275,7 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
         let note = variables
             .split(|&c| c == 0)
             .find_map(|entry| entry.strip_prefix(b"GLADTERM_EVENT_DIR="))
-            .and_then(|path| Note::read(&PathBuf::from(OsString::from_vec(path.to_vec()))))
+            .and_then(|path| Note::read(&path_from(path)))
             .ok_or(io::ErrorKind::NotFound)?;
         if note.id.as_ref() == Some(&conversation.id) {
             return Ok(Running::Elsewhere);
@@ -354,7 +371,7 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert!(!repeats(b"pi\0", &argv[..1]));
 }
 
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(all(test, target_os = "linux"))]
 #[test]
 fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
@@ -445,7 +462,7 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     );
 }
 
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(all(test, target_os = "linux"))]
 #[test]
 fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     use std::os::unix::fs::symlink;

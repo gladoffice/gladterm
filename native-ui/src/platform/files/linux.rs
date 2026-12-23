@@ -1,5 +1,5 @@
 //! File system calls and desktop handlers on Linux.
-use super::{DirectoryInfo, run};
+use super::{DirectoryInfo, unix::run};
 use rustix::fs::{AtFlags, CWD, Mode, OFlags, ResolveFlags, StatxFlags, openat2, statx};
 use std::{
     collections::BTreeMap,

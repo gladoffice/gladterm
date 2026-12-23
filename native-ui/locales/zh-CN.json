@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "这个主题只有深色配色，浅色模式会保留现有颜色。",
   "This theme has only light colors. Dark mode keeps its current colors.": "这个主题只有浅色配色，深色模式会保留现有颜色。",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "这种格式只能保存一种颜色模式，GladTerm会导出设置中当前显示的那一种。",
-  "GladTerm found no colors it can use in this file.": "GladTerm在这个文件中找不到可用的颜色。"
+  "GladTerm found no colors it can use in this file.": "GladTerm在这个文件中找不到可用的颜色。",
+  "Ran {} command": "执行了{}条命令",
+  "Ran {} commands": "执行了{}条命令",
+  "Read {} file": "读取了{}个文件",
+  "Read {} files": "读取了{}个文件",
+  "Edited {} file": "编辑了{}个文件",
+  "Edited {} files": "编辑了{}个文件",
+  "Searched {} time": "搜索了{}次",
+  "Searched {} times": "搜索了{}次",
+  "Launched {} agent": "启动了{}个智能体",
+  "Launched {} agents": "启动了{}个智能体",
+  "Used {} tool": "使用了{}个工具",
+  "Used {} tools": "使用了{}个工具",
+  "{} failed": "{}项失败",
+  "Earlier: {}": "更早的记录：{}条",
+  ", ": "，",
+  "Agent": "智能体"
 }

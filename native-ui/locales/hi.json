@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "इस थीम में केवल गहरे रंग हैं। हल्के मोड के मौजूदा रंग बने रहेंगे।",
   "This theme has only light colors. Dark mode keeps its current colors.": "इस थीम में केवल हल्के रंग हैं। गहरे मोड के मौजूदा रंग बने रहेंगे।",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "इस फ़ॉर्मैट में केवल एक रंग मोड रखा जा सकता है। GladTerm सेटिंग्स में दिख रहा मोड निर्यात करता है।",
-  "GladTerm found no colors it can use in this file.": "GladTerm को इस फ़ाइल में इस्तेमाल करने लायक कोई रंग नहीं मिला।"
+  "GladTerm found no colors it can use in this file.": "GladTerm को इस फ़ाइल में इस्तेमाल करने लायक कोई रंग नहीं मिला।",
+  "Ran {} command": "{} कमांड चलाया",
+  "Ran {} commands": "{} कमांड चलाए",
+  "Read {} file": "{} फ़ाइल पढ़ी",
+  "Read {} files": "{} फ़ाइलें पढ़ीं",
+  "Edited {} file": "{} फ़ाइल संपादित की",
+  "Edited {} files": "{} फ़ाइलें संपादित कीं",
+  "Searched {} time": "{} बार खोजा",
+  "Searched {} times": "{} बार खोजा",
+  "Launched {} agent": "{} एजेंट शुरू किया",
+  "Launched {} agents": "{} एजेंट शुरू किए",
+  "Used {} tool": "{} टूल इस्तेमाल किया",
+  "Used {} tools": "{} टूल इस्तेमाल किए",
+  "{} failed": "{} विफल",
+  "Earlier: {}": "पिछले: {}",
+  ", ": ", ",
+  "Agent": "एजेंट"
 }

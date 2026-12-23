@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "ธีมนี้มีเฉพาะสีโทนมืด โหมดสว่างจะคงสีปัจจุบันไว้",
   "This theme has only light colors. Dark mode keeps its current colors.": "ธีมนี้มีเฉพาะสีโทนสว่าง โหมดมืดจะคงสีปัจจุบันไว้",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "รูปแบบนี้เก็บโหมดสีได้เพียงโหมดเดียว GladTerm จะส่งออกโหมดที่แสดงอยู่ในการตั้งค่า",
-  "GladTerm found no colors it can use in this file.": "GladTerm ไม่พบสีที่ใช้ได้ในไฟล์นี้"
+  "GladTerm found no colors it can use in this file.": "GladTerm ไม่พบสีที่ใช้ได้ในไฟล์นี้",
+  "Ran {} command": "รันคำสั่ง {} รายการ",
+  "Ran {} commands": "รันคำสั่ง {} รายการ",
+  "Read {} file": "อ่านไฟล์ {} ไฟล์",
+  "Read {} files": "อ่านไฟล์ {} ไฟล์",
+  "Edited {} file": "แก้ไขไฟล์ {} ไฟล์",
+  "Edited {} files": "แก้ไขไฟล์ {} ไฟล์",
+  "Searched {} time": "ค้นหา {} ครั้ง",
+  "Searched {} times": "ค้นหา {} ครั้ง",
+  "Launched {} agent": "เริ่มเอเจนต์ {} ตัว",
+  "Launched {} agents": "เริ่มเอเจนต์ {} ตัว",
+  "Used {} tool": "ใช้เครื่องมือ {} รายการ",
+  "Used {} tools": "ใช้เครื่องมือ {} รายการ",
+  "{} failed": "ล้มเหลว {} รายการ",
+  "Earlier: {}": "ก่อนหน้า: {}",
+  ", ": ", ",
+  "Agent": "เอเจนต์"
 }

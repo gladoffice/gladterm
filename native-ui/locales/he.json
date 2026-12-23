@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "בערכת נושא זו יש רק צבעים כהים. המצב הבהיר שומר על הצבעים הנוכחיים שלו.",
   "This theme has only light colors. Dark mode keeps its current colors.": "בערכת נושא זו יש רק צבעים בהירים. המצב הכהה שומר על הצבעים הנוכחיים שלו.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "פורמט זה מכיל מצב צבע אחד בלבד. GladTerm מייצא את המצב המוצג בהגדרות.",
-  "GladTerm found no colors it can use in this file.": "GladTerm לא מצא בקובץ זה צבעים שאפשר להשתמש בהם."
+  "GladTerm found no colors it can use in this file.": "GladTerm לא מצא בקובץ זה צבעים שאפשר להשתמש בהם.",
+  "Ran {} command": "פקודות שהורצו: {}",
+  "Ran {} commands": "פקודות שהורצו: {}",
+  "Read {} file": "קבצים שנקראו: {}",
+  "Read {} files": "קבצים שנקראו: {}",
+  "Edited {} file": "קבצים שנערכו: {}",
+  "Edited {} files": "קבצים שנערכו: {}",
+  "Searched {} time": "חיפושים: {}",
+  "Searched {} times": "חיפושים: {}",
+  "Launched {} agent": "סוכנים שהופעלו: {}",
+  "Launched {} agents": "סוכנים שהופעלו: {}",
+  "Used {} tool": "כלים שנעשה בהם שימוש: {}",
+  "Used {} tools": "כלים שנעשה בהם שימוש: {}",
+  "{} failed": "כשלים: {}",
+  "Earlier: {}": "קודמים: {}",
+  ", ": ", ",
+  "Agent": "סוכן"
 }

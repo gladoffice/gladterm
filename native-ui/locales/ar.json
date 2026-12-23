@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "تحتوي هذه السمة على ألوان داكنة فقط. يحتفظ الوضع الفاتح بألوانه الحالية.",
   "This theme has only light colors. Dark mode keeps its current colors.": "تحتوي هذه السمة على ألوان فاتحة فقط. يحتفظ الوضع الداكن بألوانه الحالية.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "لا يستوعب هذا التنسيق سوى وضع ألوان واحد. يصدّر GladTerm الوضع المعروض في الإعدادات.",
-  "GladTerm found no colors it can use in this file.": "لم يعثر GladTerm في هذا الملف على ألوان يمكنه استخدامها."
+  "GladTerm found no colors it can use in this file.": "لم يعثر GladTerm في هذا الملف على ألوان يمكنه استخدامها.",
+  "Ran {} command": "الأوامر المنفذة: {}",
+  "Ran {} commands": "الأوامر المنفذة: {}",
+  "Read {} file": "الملفات المقروءة: {}",
+  "Read {} files": "الملفات المقروءة: {}",
+  "Edited {} file": "الملفات المعدلة: {}",
+  "Edited {} files": "الملفات المعدلة: {}",
+  "Searched {} time": "عمليات البحث: {}",
+  "Searched {} times": "عمليات البحث: {}",
+  "Launched {} agent": "الوكلاء المشغلون: {}",
+  "Launched {} agents": "الوكلاء المشغلون: {}",
+  "Used {} tool": "الأدوات المستخدمة: {}",
+  "Used {} tools": "الأدوات المستخدمة: {}",
+  "{} failed": "حالات الفشل: {}",
+  "Earlier: {}": "العناصر السابقة: {}",
+  ", ": "، ",
+  "Agent": "وكيل"
 }

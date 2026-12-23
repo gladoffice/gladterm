@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Tento motiv má jen tmavé barvy. Světlý režim si ponechá stávající barvy.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Tento motiv má jen světlé barvy. Tmavý režim si ponechá stávající barvy.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Tento formát pojme jen jeden režim barev. GladTerm exportuje ten, který je zobrazen v Nastavení.",
-  "GladTerm found no colors it can use in this file.": "GladTerm v tomto souboru nenašel žádné použitelné barvy."
+  "GladTerm found no colors it can use in this file.": "GladTerm v tomto souboru nenašel žádné použitelné barvy.",
+  "Ran {} command": "Spuštěné příkazy: {}",
+  "Ran {} commands": "Spuštěné příkazy: {}",
+  "Read {} file": "Přečtené soubory: {}",
+  "Read {} files": "Přečtené soubory: {}",
+  "Edited {} file": "Upravené soubory: {}",
+  "Edited {} files": "Upravené soubory: {}",
+  "Searched {} time": "Hledání: {}",
+  "Searched {} times": "Hledání: {}",
+  "Launched {} agent": "Spuštění agenti: {}",
+  "Launched {} agents": "Spuštění agenti: {}",
+  "Used {} tool": "Použité nástroje: {}",
+  "Used {} tools": "Použité nástroje: {}",
+  "{} failed": "Selhání: {}",
+  "Earlier: {}": "Dřívější: {}",
+  ", ": ", ",
+  "Agent": "Agent"
 }

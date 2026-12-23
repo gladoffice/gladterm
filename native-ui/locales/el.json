@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Αυτό το θέμα έχει μόνο σκούρα χρώματα. Η φωτεινή λειτουργία διατηρεί τα τρέχοντα χρώματά της.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Αυτό το θέμα έχει μόνο ανοιχτά χρώματα. Η σκούρα λειτουργία διατηρεί τα τρέχοντα χρώματά της.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Αυτή η μορφή χωρά μόνο μία λειτουργία χρώματος. Το GladTerm εξάγει αυτήν που εμφανίζεται στις Ρυθμίσεις.",
-  "GladTerm found no colors it can use in this file.": "Το GladTerm δεν βρήκε σε αυτό το αρχείο χρώματα που να μπορεί να χρησιμοποιήσει."
+  "GladTerm found no colors it can use in this file.": "Το GladTerm δεν βρήκε σε αυτό το αρχείο χρώματα που να μπορεί να χρησιμοποιήσει.",
+  "Ran {} command": "Εκτελέστηκε {} εντολή",
+  "Ran {} commands": "Εκτελέστηκαν {} εντολές",
+  "Read {} file": "Διαβάστηκε {} αρχείο",
+  "Read {} files": "Διαβάστηκαν {} αρχεία",
+  "Edited {} file": "Τροποποιήθηκε {} αρχείο",
+  "Edited {} files": "Τροποποιήθηκαν {} αρχεία",
+  "Searched {} time": "{} αναζήτηση",
+  "Searched {} times": "{} αναζητήσεις",
+  "Launched {} agent": "Ξεκίνησε {} πράκτορας",
+  "Launched {} agents": "Ξεκίνησαν {} πράκτορες",
+  "Used {} tool": "Χρησιμοποιήθηκε {} εργαλείο",
+  "Used {} tools": "Χρησιμοποιήθηκαν {} εργαλεία",
+  "{} failed": "Αποτυχίες: {}",
+  "Earlier: {}": "Προηγούμενα: {}",
+  ", ": ", ",
+  "Agent": "Πράκτορας"
 }

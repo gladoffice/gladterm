@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Ova tema ima samo tamne boje. Svijetli način zadržava trenutačne boje.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Ova tema ima samo svijetle boje. Tamni način zadržava trenutačne boje.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Ovaj format sadrži samo jedan način prikaza boja. GladTerm izvozi onaj prikazan u Postavkama.",
-  "GladTerm found no colors it can use in this file.": "GladTerm u ovoj datoteci nije pronašao boje koje može upotrijebiti."
+  "GladTerm found no colors it can use in this file.": "GladTerm u ovoj datoteci nije pronašao boje koje može upotrijebiti.",
+  "Ran {} command": "Izvršene naredbe: {}",
+  "Ran {} commands": "Izvršene naredbe: {}",
+  "Read {} file": "Pročitane datoteke: {}",
+  "Read {} files": "Pročitane datoteke: {}",
+  "Edited {} file": "Uređene datoteke: {}",
+  "Edited {} files": "Uređene datoteke: {}",
+  "Searched {} time": "Pretraživanja: {}",
+  "Searched {} times": "Pretraživanja: {}",
+  "Launched {} agent": "Pokrenuti agenti: {}",
+  "Launched {} agents": "Pokrenuti agenti: {}",
+  "Used {} tool": "Korišteni alati: {}",
+  "Used {} tools": "Korišteni alati: {}",
+  "{} failed": "Neuspjelo: {}",
+  "Earlier: {}": "Ranije: {}",
+  ", ": ", ",
+  "Agent": "Agent"
 }

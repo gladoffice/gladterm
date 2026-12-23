@@ -1,12 +1,14 @@
 //! Only a fresh, private app-server is eligible. No history search, and no
 //! guessing the current session from project paths, dates or rendered text.
+#[path = "../../../shared/activity.rs"]
+mod activity;
 #[path = "../../../shared/journal.rs"]
 mod journal;
 
 use futures_util::{SinkExt, StreamExt};
 use journal::{Journal, Kind};
 use serde_json::{Value, json};
-use std::{io, path::Path, time::Duration};
+use std::{env, io, path::Path, time::Duration};
 use tokio::{net::UnixStream, time::sleep};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
@@ -84,22 +86,138 @@ pub async fn connect(path: &Path) -> Result<Socket> {
     Ok(ws)
 }
 
+// Up to this many characters of one line reach the event file.
+const LINE: usize = 160;
+
+fn short(path: &str) -> &str {
+    env::current_dir()
+        .ok()
+        .and_then(|folder| Path::new(path).strip_prefix(folder).ok()?.to_str())
+        .filter(|path| !path.is_empty())
+        .unwrap_or(path)
+}
+
+// Codex recognizes commands that only read, list or search files.
+fn exploration(item: &Value) -> Option<(&'static str, String, usize)> {
+    let actions = item["commandActions"].as_array()?;
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let mut reads = 0;
+    let mut parts = Vec::new();
+    for action in actions {
+        parts.push(match action["type"].as_str()? {
+            "read" => {
+                reads += 1;
+                text(&action["name"])
+            }
+            "listFiles" => action["path"].as_str().map_or(".", short).to_owned(),
+            "search" => [text(&action["query"]), text(&action["path"])]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
+            _ => return None,
+        });
+    }
+    let kind = if reads == parts.len() {
+        "read"
+    } else {
+        "search"
+    };
+    let files = if kind == "read" { reads } else { 1 };
+    (!parts.is_empty()).then(|| (kind, parts.join(", "), files))
+}
+
+// Record the line that Codex shows for a call. Never record its output, the
+// arguments of an MCP tool or the text of a change.
+fn describe(item: &Value, fields: &mut Value) {
+    let text = |key: &str| item[key].as_str().unwrap_or_default();
+    let line = match text("type") {
+        "commandExecution" => {
+            if let Some((kind, line, files)) = exploration(item) {
+                fields["kind"] = kind.into();
+                fields["files"] = files.into();
+                line
+            } else {
+                // Codex hides the shell it runs a command with.
+                let command = text("command");
+                match shlex::split(command).as_deref() {
+                    Some([_, flag, script]) if matches!(flag.as_str(), "-c" | "-lc") => {
+                        script.clone()
+                    }
+                    _ => command.to_owned(),
+                }
+            }
+        }
+        "fileChange" => {
+            let changes = item["changes"].as_array().map_or(&[][..], Vec::as_slice);
+            let (mut added, mut removed) = (0, 0);
+            for change in changes {
+                let diff = change["diff"].as_str().unwrap_or_default();
+                match change["kind"]["type"].as_str() {
+                    // A new or deleted file is recorded as plain content.
+                    Some("add") => added += diff.lines().count(),
+                    Some("delete") => removed += diff.lines().count(),
+                    _ => {
+                        let (plus, minus) = activity::changes(diff.lines());
+                        added += plus;
+                        removed += minus;
+                    }
+                }
+            }
+            fields["files"] = changes.len().into();
+            fields["added"] = added.into();
+            fields["removed"] = removed.into();
+            changes
+                .iter()
+                .filter_map(|change| change["path"].as_str().map(short))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+        "mcpToolCall" => format!("{}.{}", text("server"), text("tool")),
+        "webSearch" => text("query").to_owned(),
+        "imageView" => short(text("path")).to_owned(),
+        "subAgentActivity" if item["kind"] == "started" => text("agentPath").to_owned(),
+        _ => return,
+    };
+    fields["line"] = activity::clip(&line, LINE).into();
+    if matches!(text("status"), "failed" | "declined") {
+        fields["failed"] = true.into();
+    }
+}
+
 fn project(thread: &str, message: &Value) -> Option<Value> {
     let p = &message["params"];
     if p["threadId"] != thread {
         return None;
     }
     let method = message["method"].as_str()?;
-    // Deliberately omit user prompts, tool parameters, paths, command
-    // output, approval contents and all unrecognized fields.
+    // Deliberately omit user prompts, command output, approval contents and
+    // all unrecognized fields. A call keeps only the line that Chat shows.
     let mut event = match method {
         "item/started" | "item/completed" => {
             let item = &p["item"];
             let mut fields = json!({"turnId":p["turnId"],"itemId":item["id"],"item":item["type"]});
             if method == "item/completed" && item["type"] == "agentMessage" {
                 fields["text"] = item["text"].clone();
+            } else if method == "item/completed" && item["type"] == "plan" {
+                // Codex shows a proposed plan as a reply.
+                fields["item"] = "agentMessage".into();
+                fields["text"] = item["text"].clone();
             }
+            describe(item, &mut fields);
             fields
+        }
+        "turn/plan/updated" => {
+            let steps: Vec<_> = p["plan"]
+                .as_array()?
+                .iter()
+                .take(50)
+                .map(|step| {
+                    let text = step["step"].as_str().unwrap_or_default();
+                    json!({"step":activity::clip(text, LINE),"status":step["status"]})
+                })
+                .collect();
+            json!({"turnId":p["turnId"],"item":"todoList","plan":steps})
         }
         "item/agentMessage/delta" => {
             json!({"turnId":p["turnId"],"itemId":p["itemId"],"item":"agentMessage","text":p["delta"]})
@@ -114,10 +232,21 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
         | "serverRequest/resolved" => {
             json!({"requestId":p.get("requestId").unwrap_or(&message["id"])})
         }
+        // Codex shows an error once it stops trying again.
+        "error" if p["willRetry"] == false => {
+            let text = p["error"]["message"].as_str().unwrap_or_default();
+            json!({"text":activity::clip(text, 2 * LINE)})
+        }
         "error" => json!({}),
         _ => return None,
     };
-    event["event"] = method.into();
+    // Older desktops skip an item they do not know, but no other event.
+    event["event"] = if method == "turn/plan/updated" {
+        "item/completed"
+    } else {
+        method
+    }
+    .into();
     event["threadId"] = thread.into();
     Some(event)
 }
@@ -237,6 +366,59 @@ mod tests {
             project("t", &approval),
             Some(json!({"threadId":"t","event":"item/permissions/requestApproval","requestId":2}))
         );
+    }
+
+    #[test]
+    fn a_call_keeps_only_the_line_codex_shows() {
+        let call = |mut item: Value| {
+            item["id"] = "a".into();
+            let message = json!({"method":"item/completed","params":
+                {"threadId":"t","turnId":"x","item":item}});
+            let event = project("t", &message).unwrap();
+            assert!(!event.to_string().contains("private"), "{event}");
+            event
+        };
+        let run = call(
+            json!({"type":"commandExecution","command":"/bin/bash -lc 'make  test'",
+            "status":"failed","aggregatedOutput":"private",
+            "commandActions":[{"type":"unknown","command":"make test"}]}),
+        );
+        assert_eq!(
+            (&run["line"], &run["failed"]),
+            (&json!("make test"), &json!(true))
+        );
+        let read = call(json!({"type":"commandExecution","command":"cat a.rs b.rs",
+            "status":"completed","commandActions":[
+                {"type":"read","name":"a.rs","path":"/a.rs"},
+                {"type":"read","name":"b.rs","path":"/b.rs"}]}));
+        assert_eq!(
+            (&read["line"], &read["kind"], &read["files"]),
+            (&json!("a.rs, b.rs"), &json!("read"), &json!(2))
+        );
+        let edit = call(json!({"type":"fileChange","status":"completed","changes":[
+            {"path":"/x/a.rs","kind":{"type":"update"},"diff":"@@ -1 +1,2 @@\n-private\n+private\n+b"},
+            {"path":"/x/b.rs","kind":{"type":"add"},"diff":"private\n"}]}));
+        assert_eq!(
+            (&edit["line"], &edit["added"], &edit["removed"]),
+            (&json!("/x/a.rs, /x/b.rs"), &json!(3), &json!(1))
+        );
+        let tool = call(json!({"type":"mcpToolCall","server":"docs","tool":"search",
+            "arguments":{"query":"private"},"status":"completed","result":"private"}));
+        assert_eq!(tool["line"], "docs.search");
+        let plan = json!({"method":"turn/plan/updated","params":{"threadId":"t","turnId":"x",
+            "explanation":"private","plan":[{"step":"Read","status":"completed"}]}});
+        assert_eq!(
+            project("t", &plan).unwrap(),
+            json!({"event":"item/completed","threadId":"t","turnId":"x","item":"todoList",
+                "plan":[{"step":"Read","status":"completed"}]})
+        );
+        let error = |retry: bool| {
+            let error = json!({"method":"error","params":{"threadId":"t","turnId":"x",
+                "willRetry":retry,"error":{"message":"Usage limit"}}});
+            project("t", &error).unwrap()["text"].clone()
+        };
+        assert_eq!(error(false), "Usage limit");
+        assert!(error(true).is_null());
     }
 
     #[tokio::test]

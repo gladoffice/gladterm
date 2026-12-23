@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Este tema solo tiene colores oscuros. El modo claro conserva sus colores actuales.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Este tema solo tiene colores claros. El modo oscuro conserva sus colores actuales.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Este formato solo admite un modo de color. GladTerm exporta el que se muestra en Ajustes.",
-  "GladTerm found no colors it can use in this file.": "GladTerm no ha encontrado en este archivo colores que pueda usar."
+  "GladTerm found no colors it can use in this file.": "GladTerm no ha encontrado en este archivo colores que pueda usar.",
+  "Ran {} command": "{} comando ejecutado",
+  "Ran {} commands": "{} comandos ejecutados",
+  "Read {} file": "{} archivo leído",
+  "Read {} files": "{} archivos leídos",
+  "Edited {} file": "{} archivo editado",
+  "Edited {} files": "{} archivos editados",
+  "Searched {} time": "{} búsqueda",
+  "Searched {} times": "{} búsquedas",
+  "Launched {} agent": "{} agente iniciado",
+  "Launched {} agents": "{} agentes iniciados",
+  "Used {} tool": "{} herramienta usada",
+  "Used {} tools": "{} herramientas usadas",
+  "{} failed": "Errores: {}",
+  "Earlier: {}": "Anteriores: {}",
+  ", ": ", ",
+  "Agent": "Agente"
 }

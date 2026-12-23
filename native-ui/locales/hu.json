@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Ez a téma csak sötét színeket tartalmaz. A világos mód megtartja a jelenlegi színeit.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Ez a téma csak világos színeket tartalmaz. A sötét mód megtartja a jelenlegi színeit.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Ez a formátum csak egy színmódot tárol. A GladTerm a Beállításokban megjelenítettet exportálja.",
-  "GladTerm found no colors it can use in this file.": "A GladTerm nem talált használható színeket ebben a fájlban."
+  "GladTerm found no colors it can use in this file.": "A GladTerm nem talált használható színeket ebben a fájlban.",
+  "Ran {} command": "{} parancs lefuttatva",
+  "Ran {} commands": "{} parancs lefuttatva",
+  "Read {} file": "{} fájl beolvasva",
+  "Read {} files": "{} fájl beolvasva",
+  "Edited {} file": "{} fájl szerkesztve",
+  "Edited {} files": "{} fájl szerkesztve",
+  "Searched {} time": "{} keresés",
+  "Searched {} times": "{} keresés",
+  "Launched {} agent": "{} ügynök elindítva",
+  "Launched {} agents": "{} ügynök elindítva",
+  "Used {} tool": "{} eszköz használva",
+  "Used {} tools": "{} eszköz használva",
+  "{} failed": "{} sikertelen",
+  "Earlier: {}": "Korábbiak: {}",
+  ", ": ", ",
+  "Agent": "Ügynök"
 }

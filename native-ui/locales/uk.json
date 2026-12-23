@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Ця тема має лише темні кольори. Світлий режим збереже поточні кольори.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Ця тема має лише світлі кольори. Темний режим збереже поточні кольори.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Цей формат вміщує лише один колірний режим. GladTerm експортує той, що показано в налаштуваннях.",
-  "GladTerm found no colors it can use in this file.": "GladTerm не знайшов у цьому файлі кольорів, які можна використати."
+  "GladTerm found no colors it can use in this file.": "GladTerm не знайшов у цьому файлі кольорів, які можна використати.",
+  "Ran {} command": "Виконано команд: {}",
+  "Ran {} commands": "Виконано команд: {}",
+  "Read {} file": "Прочитано файлів: {}",
+  "Read {} files": "Прочитано файлів: {}",
+  "Edited {} file": "Змінено файлів: {}",
+  "Edited {} files": "Змінено файлів: {}",
+  "Searched {} time": "Пошуків: {}",
+  "Searched {} times": "Пошуків: {}",
+  "Launched {} agent": "Запущено агентів: {}",
+  "Launched {} agents": "Запущено агентів: {}",
+  "Used {} tool": "Використано інструментів: {}",
+  "Used {} tools": "Використано інструментів: {}",
+  "{} failed": "Помилок: {}",
+  "Earlier: {}": "Раніше: {}",
+  ", ": ", ",
+  "Agent": "Агент"
 }

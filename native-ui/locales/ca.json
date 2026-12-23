@@ -1398,5 +1398,21 @@
   "This theme has only dark colors. Light mode keeps its current colors.": "Aquest tema només té colors foscos. El mode clar conserva els colors actuals.",
   "This theme has only light colors. Dark mode keeps its current colors.": "Aquest tema només té colors clars. El mode fosc conserva els colors actuals.",
   "This format holds one color mode. GladTerm exports the one shown in Settings.": "Aquest format només admet un mode de color. GladTerm exporta el que es mostra a Configuració.",
-  "GladTerm found no colors it can use in this file.": "GladTerm no ha trobat en aquest fitxer cap color que pugui utilitzar."
+  "GladTerm found no colors it can use in this file.": "GladTerm no ha trobat en aquest fitxer cap color que pugui utilitzar.",
+  "Ran {} command": "{} ordre executada",
+  "Ran {} commands": "{} ordres executades",
+  "Read {} file": "{} fitxer llegit",
+  "Read {} files": "{} fitxers llegits",
+  "Edited {} file": "{} fitxer editat",
+  "Edited {} files": "{} fitxers editats",
+  "Searched {} time": "{} cerca",
+  "Searched {} times": "{} cerques",
+  "Launched {} agent": "{} agent iniciat",
+  "Launched {} agents": "{} agents iniciats",
+  "Used {} tool": "{} eina utilitzada",
+  "Used {} tools": "{} eines utilitzades",
+  "{} failed": "Errors: {}",
+  "Earlier: {}": "Anteriors: {}",
+  ", ": ", ",
+  "Agent": "Agent"
 }

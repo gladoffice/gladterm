@@ -3,7 +3,7 @@
 pub mod acp;
 #[path = "agent.rs"]
 mod agent;
-pub(crate) use agent::{notice, summary};
+pub(crate) use agent::{PLAN, calls, notice, summary};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -20,6 +20,8 @@ pub use gladterm_plugin::{Block, Screen};
 pub struct Request {
     pub initial: bool,
     pub records: Vec<serde_json::Value>,
+    /// What the calls in these or other records do, by call ID.
+    pub details: Vec<(String, calls::Detail)>,
 }
 
 use std::{
@@ -97,16 +99,27 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
 
 fn validate(document: &Screen) -> Result<(), String> {
     let blocks = &document.blocks;
-    if blocks.len() > MAX_BLOCKS {
+    validate_layout(document)?;
+    // Listed calls have their own limits. See EventLog::work.
+    let mut calls = vec![false; blocks.len()];
+    for section in &document.sections {
+        if section.id.starts_with(calls::ID) {
+            calls[section.start..section.start + section.count].fill(true);
+        }
+    }
+    let listed = calls.iter().filter(|call| **call).count();
+    if blocks.len() - listed > MAX_BLOCKS || listed > 2 * MAX_BLOCKS {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
-    validate_layout(document)?;
     let mut size = 0;
     let mut buttons = 0;
-    for block in blocks {
+    for (block, call) in blocks.iter().zip(calls) {
         let n = block.text.chars().count();
-        size += n;
+        if !call {
+            size += n;
+        }
         if size > 65536
+            || call && n > calls::LINE
             || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
             || !rules::valid_style(&block.style)
         {
@@ -140,7 +153,10 @@ fn validate(document: &Screen) -> Result<(), String> {
 }
 
 pub enum Direct {
-    Transcript(Vec<gladterm_plugin::harness::Event>),
+    Transcript(
+        Vec<gladterm_plugin::harness::Event>,
+        Vec<(String, calls::Detail)>,
+    ),
     Viewport(String),
 }
 
@@ -245,7 +261,7 @@ impl Worker {
                         let request = match job {
                             Job::Direct(batch,initial) => {
                                 direct=Some(batch);
-                                Request {initial,records:Vec::new()}
+                                Request {initial,records:Vec::new(),details:Vec::new()}
                             }
                             Job::History { mut records, checkpoint, done } => {
                                 // Do not render or inspect an intermediate permission.
@@ -271,7 +287,10 @@ impl Worker {
                                 let _ = reply.try_send(result);
                                 continue;
                             }
-                            Job::Project(request) => request,
+                            Job::Project(mut request) => {
+                                agent.describe(std::mem::take(&mut request.details));
+                                request
+                            }
                         };
                         if first_projection {
                             first_projection = false;

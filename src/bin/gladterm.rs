@@ -239,14 +239,13 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
     let scripts = shell_scripts(bin);
     let bashrc = scripts.join("gladterm-bashrc");
     let zsh = scripts.join("gladterm-zsh");
-    cmd.env_remove("GLADTERM_SHELL_MARKS");
-    if shell_marks() {
-        cmd.env("GLADTERM_SHELL_MARKS", "1");
-    }
+    // Only the scripts below read it, and they do not export it.
+    let marks = || if shell_marks() { "1" } else { "0" };
     match Path::new(&shell).file_name().and_then(|s| s.to_str()) {
         Some("bash") if bashrc.is_file() => {
             cmd.env("GLADTERM_CHAT_CLI", executable)
                 .env("GLADTERM_FOLDER_WIDGET", "1")
+                .env("GLADTERM_SHELL_MARKS", marks())
                 .arg("--rcfile")
                 .arg(bashrc)
                 .arg("-i");
@@ -258,6 +257,7 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
             }
             cmd.env("GLADTERM_CHAT_CLI", executable)
                 .env("GLADTERM_FOLDER_WIDGET", "1")
+                .env("GLADTERM_SHELL_MARKS", marks())
                 .env("ZDOTDIR", zsh)
                 .arg("-i");
             // macOS sets PATH only in login shells. Bash ignores --rcfile in

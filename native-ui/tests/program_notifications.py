@@ -27,6 +27,7 @@ def exercise(cli):
     pane, session = tab["pane"], tab["session"]
     received = HOME / "received"
     wait("the program", received.exists)
+    cli.text("cli", "activate-pane", "--pane-id", pane)
 
     def send(*commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)

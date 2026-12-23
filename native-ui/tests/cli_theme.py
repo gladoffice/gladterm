@@ -2,7 +2,7 @@
 
 import json
 
-from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import (
     child_window,
     count,
@@ -47,15 +47,22 @@ def read(cli):
 
 
 def change(cli):
+    agent = Agent(cli.api)
+    rules(manage="deny")
     before = (CONFIG / "settings.json").read_bytes()
-    code, _, error = Agent(cli.api).run("theme", "use", "github")
-    assert code == DENIED and "permission" in error
+    code, _, error = agent.run("theme", "use", "github")
+    assert code == DENIED, error
+    assert agent.run("theme", "list")[0] == 0
     cli.fails(MISSING, "theme", "use", "Nothing")
     cli.fails(USAGE, "theme", "use", "sky", "--for", "terminal")
     cli.fails(USAGE, "theme", "use", "follow_terminal")
     assert (CONFIG / "settings.json").read_bytes() == before
 
     pane, window = cli.active(), focused()
+    rules(manage="allow")
+    code, _, error = agent.run("theme", "mode", "light")
+    assert code == 0 and saved()["appearance"] == "light", error
+    cli.text("theme", "mode", "dark")
     assert cli.json("theme", "use", "github")["used_by"] == ["terminal"]
     assert saved()["editor_theme"] == "follow_terminal"
     cli.text("theme", "use", "catppuccin", "--for", "editor")

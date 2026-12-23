@@ -2,7 +2,7 @@
 
 import json
 
-from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from file_icons import extension
 from flow import focused, return_to_main, settings_window, title, x
 
@@ -21,8 +21,9 @@ def exercise(cli):
     assert [t for t in themes if themes[t]["active"]] == ["material"]
     assert "material*" in cli.text("icons", "list")
 
+    rules(manage="deny")
     code, _, error = Agent(cli.api).run("icons", "use", "seti")
-    assert code == DENIED and "permission" in error
+    assert code == DENIED, error
     cli.fails(MISSING, "icons", "use", "Nothing")
     assert active() in (None, "material")
     assert cli.json("icons", "use", "seti")["active"]

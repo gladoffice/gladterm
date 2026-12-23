@@ -87,8 +87,13 @@ pub fn open_beneath(directory: &File, relative: &Path) -> io::Result<File> {
         | OFlags::NONBLOCK
         | OFlags::from_bits_retain(O_NOFOLLOW_ANY);
     let file = File::from(openat(directory, relative, flags, Mode::empty())?);
-    if file.metadata()?.dev() != directory.metadata()?.dev() {
+    let info = file.metadata()?;
+    if info.dev() != directory.metadata()?.dev() {
         return Err(io::Error::from_raw_os_error(libc::EXDEV));
+    }
+    // A search or an index must not download every file of iCloud Drive.
+    if dataless(&info) {
+        return Err(io::ErrorKind::WouldBlock.into());
     }
     Ok(file)
 }
@@ -232,10 +237,13 @@ pub fn mount_points() -> Vec<(PathBuf, bool)> {
 
 /// Whether iCloud or another provider has the contents and would fetch them.
 pub fn downloads(path: &Path) -> bool {
+    path.metadata().is_ok_and(|info| dataless(&info))
+}
+
+fn dataless(info: &std::fs::Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     const SF_DATALESS: u32 = 0x4000_0000;
-    path.metadata()
-        .is_ok_and(|info| info.st_flags() & SF_DATALESS != 0)
+    info.st_flags() & SF_DATALESS != 0
 }
 
 /// The tags of a file and the address it came from, as Finder shows them.

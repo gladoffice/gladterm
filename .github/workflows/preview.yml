@@ -187,6 +187,10 @@ jobs:
                  "gladterm-${version/-/}-1-"{x86_64,aarch64}.pkg.tar.zst)
           images=("gladterm-$version-macos-"{x86_64,aarch64}.dmg)
           sha256sum -c "${files[@]/%/.sha256}" "${images[@]/%/.sha256}"
+          # A previous attempt can succeed even if its response was lost.
+          published=$(gh release view "$tag" --json isDraft,assets \
+            --jq 'select(.isDraft | not) | .assets | length' || true)
+          if [[ $published == $((${#files[@]} + 2 * ${#images[@]})) ]]; then exit 0; fi
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           **Linux x64 and ARM64** · **macOS early preview** · $tag ($stage)
 

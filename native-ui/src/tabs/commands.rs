@@ -152,15 +152,16 @@ impl Tabs {
         }
         // Editor and Files keep their own keys even when they occupy a split.
         let redo = k.key == "z" && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift();
-        let own_d =
-            cfg!(target_os = "macos") && k.key == "d" && k.modifiers == Modifiers::command();
+        let command = cfg!(target_os = "macos") && k.modifiers == Modifiers::command();
         let shown = self
             .groups
             .get(self.group)
             .and_then(|g| self.tools.get(&g.selected));
         if match shown {
-            Some(Item::Builtin(Kind::Editor, _)) => redo || own_d,
-            Some(Item::Builtin(Kind::Files, _)) => own_d,
+            Some(Item::Builtin(Kind::Editor, _)) => redo || command && k.key == "d",
+            Some(Item::Builtin(Kind::Files, _)) => {
+                command && matches!(k.key.as_str(), "d" | "[" | "]")
+            }
             _ => false,
         } {
             return false;

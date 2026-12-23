@@ -515,11 +515,12 @@ impl SettingsWindow {
         let Some(f) = self.current_acp() else {
             return false;
         };
+        let main = mods.secondary(cx);
         match key {
             "escape" => self.close(w, cx),
-            "s" if mods.control => self.save_acp(w, cx),
-            "enter" if mods.control => self.check_acp(cx),
-            "n" if mods.control => self.open_acp(None, w, cx),
+            "s" if main => self.save_acp(w, cx),
+            "enter" if main => self.check_acp(cx),
+            "n" if main => self.open_acp(None, w, cx),
             "tab" => {
                 let at = f
                     .fields

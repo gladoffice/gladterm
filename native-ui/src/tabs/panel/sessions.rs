@@ -625,6 +625,8 @@ impl Tabs {
             w.focus(&self.sessions.focus, cx);
             cx.notify();
         } else if !e.is_held
+            // Option+Delete deletes a word in a text field of macOS.
+            && !(cfg!(target_os = "macos") && focused && key == "delete")
             && let Some(keys) = ["Alt+A", "Alt+Delete"]
                 .into_iter()
                 .find(|keys| matches_shortcut(e, keys))

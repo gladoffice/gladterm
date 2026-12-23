@@ -212,7 +212,7 @@ impl Frame {
     }
 
     fn key(&self, stroke: &Keystroke) -> Option<Vec<u8>> {
-        keyboard::key(stroke).plain(self.mode("app_cursor"))
+        keyboard::key(stroke).plain(self.input_modes())
     }
 }
 

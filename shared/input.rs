@@ -156,7 +156,7 @@ impl Key<'_> {
     }
 
     /// The bytes every terminal sends. `None` for a key that types plain text.
-    pub fn plain(&self, app_cursor: bool) -> Option<Vec<u8>> {
+    pub fn plain(&self, modes: Modes) -> Option<Vec<u8>> {
         let modifier = self.modifiers();
         let suffix = match self.name {
             "up" => "A",
@@ -174,7 +174,7 @@ impl Key<'_> {
         if !suffix.is_empty() {
             let prefix = if modifier != 1 {
                 format!("[1;{modifier}")
-            } else if self.name.starts_with('f') || app_cursor {
+            } else if self.name.starts_with('f') || modes.app_cursor {
                 "O".to_owned()
             } else {
                 "[".to_owned()

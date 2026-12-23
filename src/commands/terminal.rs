@@ -36,8 +36,11 @@ const MAX_INPUT: usize = 128 * 1024;
 const MAX_OUTPUT: usize = 256 * 1024;
 const LINES: usize = 1000;
 const MATCHES: usize = 100;
-/// A shell needs a moment between its prompt and waiting for input.
+/// A shell needs a moment between its prompt and waiting for input. Look after
+/// this time and a few times more with twice the pause, then not until it
+/// prints something.
 const SETTLE: Duration = Duration::from_millis(100);
+const LOOKS: u32 = 5;
 
 /// What to type.
 pub enum Typed<'a> {
@@ -223,7 +226,7 @@ fn find_lower(typed: &'static str, upper: &str) -> &'static str {
 fn press(key: Key, modes: Modes) -> Option<Vec<u8>> {
     let mut data = key
         .enhanced(modes, Event::Press)
-        .or_else(|| key.plain(modes.app_cursor))
+        .or_else(|| key.plain(modes))
         .or_else(|| {
             let text = key.text.filter(|_| !key.control && !key.platform)?;
             Some(text.as_bytes().to_vec())
@@ -619,7 +622,7 @@ impl Server {
         };
         let mut gap = false;
         let mut quiet_since = Instant::now();
-        let mut settled = false;
+        let mut looks = 0;
         loop {
             let revision = session.revision();
             let mut met = None;
@@ -631,7 +634,7 @@ impl Server {
             if met.is_none() {
                 met = until
                     .command
-                    .and_then(|running| session.ended(running, settled))
+                    .and_then(|running| session.ended(running, looks > 0))
                     .map(Reason::Command);
             }
             if met.is_none()
@@ -666,12 +669,11 @@ impl Server {
                     gap,
                 });
             }
-            // The next output ends this pause. A shell without marks needs one
-            // look after its prompt, then nothing until the next output.
+            // The next output ends this pause.
             let pause = [
                 until.silence.map(|time| quiet_since + time),
-                (matches!(until.command, Some(Running::Process(_))) && !settled)
-                    .then(|| quiet_since + SETTLE),
+                (matches!(until.command, Some(Running::Process(_))) && looks < LOOKS)
+                    .then(|| quiet_since + SETTLE * 2_u32.pow(looks)),
             ];
             let next = next_change(&session, revision);
             let change = match pause.into_iter().flatten().min() {
@@ -684,7 +686,7 @@ impl Server {
             match change {
                 Some(Ok(_)) => {
                     quiet_since = Instant::now();
-                    settled = false;
+                    looks = 0;
                 }
                 // Closing a session ends it too.
                 Some(Err(e)) if e.code == Code::Missing && until.end => {
@@ -695,7 +697,8 @@ impl Server {
                     });
                 }
                 Some(Err(e)) => return Err(e),
-                None => settled = quiet_since.elapsed() >= SETTLE,
+                None if quiet_since.elapsed() >= SETTLE => looks += 1,
+                None => {}
             }
         }
     }

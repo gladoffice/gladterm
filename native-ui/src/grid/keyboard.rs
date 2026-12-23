@@ -18,13 +18,16 @@ pub(super) fn key(k: &Keystroke) -> Key<'_> {
 }
 
 impl Frame {
-    pub(super) fn enhanced(&self, k: &Keystroke, event: Event) -> Option<Vec<u8>> {
-        let modes = Modes {
+    pub(super) fn input_modes(&self) -> Modes {
+        Modes {
             app_cursor: self.mode("app_cursor"),
             keyboard: self.terminal.keyboard,
             modify_keys: self.terminal.modify_keys,
-        };
-        key(k).enhanced(modes, event)
+        }
+    }
+
+    pub(super) fn enhanced(&self, k: &Keystroke, event: Event) -> Option<Vec<u8>> {
+        key(k).enhanced(self.input_modes(), event)
     }
 }
 

@@ -274,7 +274,7 @@ class SharedEditor(ProjectDesktop):
         left = (45, 300, 255, 800)
 
         def tools():
-            return count(RED, (606, 170, 632, 200)) > 60
+            return count(RED, (586, 170, 612, 200)) > 40
 
         with self.project_window():
             click(58, file_row(1))

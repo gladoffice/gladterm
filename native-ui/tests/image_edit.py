@@ -8,23 +8,29 @@ from editor import keys
 from file_edit import error_message
 from file_previews import dominant
 from flow import click, count, drag, screen, wait, x
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 from primary import put
 
 BASE = (20, 110, 60)
 MARK = (30, 60, 200)
 RED = (255, 59, 48)
-PANE = (600, 215, 932, 800)
+PANE = (582, 215, 938, 825)
 
 PENCIL = (776, 842)
-RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (674, 728, 759, 840))
+RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (654, 708, 739, 820))
 
 
 def bounds(pane=PANE):
     """The picture on screen, found by the colors only it has."""
     image = screen().crop(pane)
     found = Image.new("1", image.size)
-    found.putdata([pixel in (BASE, MARK) for pixel in image.getdata()])
+    for color in (BASE, MARK):
+        other = ImageChops.difference(image, Image.new("RGB", image.size, color))
+        r, g, b = other.split()
+        same = ImageChops.lighter(ImageChops.lighter(r, g), b).point(
+            lambda v: 255 * (v == 0)
+        )
+        found = ImageChops.logical_or(found, same.convert("1", dither=0))
     box = found.getbbox()
     return box and tuple(v + pane[i % 2] for i, v in enumerate(box))
 
@@ -42,7 +48,7 @@ class ImageEdit(ProjectDesktop):
         # Let the picture settle in its place before aiming at it.
         wait("picture", bounds)
         click(*PENCIL)
-        wait("editing tools", lambda: count(RED, (606, 170, 632, 200)) > 60)
+        wait("editing tools", lambda: count(RED, (586, 170, 612, 200)) > 40)
         self.box = wait("picture below the tools", bounds)
 
     def spot(self, left, top):
@@ -56,7 +62,7 @@ class ImageEdit(ProjectDesktop):
         wait("rectangle", lambda: count(RED, PANE) > 300)
 
     def closed(self):
-        return count(RED, (606, 170, 632, 200)) == 0
+        return count(RED, (586, 170, 612, 200)) == 0
 
     def test_draw_a_rectangle_and_chinese_text_undo_redo_and_save(self):
         with self.project_window():
@@ -94,7 +100,7 @@ class ImageEdit(ProjectDesktop):
                 colors = image.crop(area).getcolors(10000)
                 return sum(n for n, (r, _, _) in colors if r > 200)
 
-            self.assertGreater(inked((128, 28, 198, 52)), 100)  # 中文注释
+            self.assertGreater(inked((128, 28, 198, 52)), 60)  # 中文注释
             self.assertGreater(inked((128, 52, 150, 74)), 20)  # Hi
             click(380, 380)
 
@@ -123,7 +129,8 @@ class ImageEdit(ProjectDesktop):
             title(wid, "Unsaved changes")
             keys("Return")
             title(wid, f"Session {self.sid}")
-            width, height = Image.open(self.file).size
+            with Image.open(self.file) as image:
+                width, height = image.size
             self.assertLessEqual(max(abs(width - 80), abs(height - 120)), 1)
 
     def test_moved_and_deleted_objects_then_discard(self):

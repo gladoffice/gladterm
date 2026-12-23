@@ -82,6 +82,10 @@ fn bounds(rect: usvg::Rect) -> Area {
     )
 }
 
+/// Clear pixels around the pixels of a text. A scaled picture is blended with
+/// whatever lies next to it in the texture, so its outermost pixels are not shown.
+pub(super) const MARGIN: f32 = 2.;
+
 /// Text ready to paint, relative to the corner where it starts.
 struct Tile {
     /// The text at the origin.
@@ -115,12 +119,16 @@ fn draw_text(text: &Object, typefaces: &Typefaces) -> Option<(Area, Arc<RenderIm
         area.origin.map(f32::floor),
         area.bottom_right().map(f32::ceil),
     );
-    let (width, height) = (area.size.width, area.size.height);
-    if width < 1. || height < 1. || width * height * 4. > MAX_DECODED as f32 {
+    if area.is_empty() {
+        return None;
+    }
+    let padded = area.dilate(MARGIN);
+    let (width, height) = (padded.size.width, padded.size.height);
+    if width * height * 4. > MAX_DECODED as f32 {
         return None;
     }
     let mut map = Pixmap::new(width as u32, height as u32)?;
-    let place = Transform::from_translate(-area.origin.x, -area.origin.y);
+    let place = Transform::from_translate(-padded.origin.x, -padded.origin.y);
     resvg::render(&tree, place, &mut map.as_mut());
     let image = RgbaImage::from_raw(map.width(), map.height(), map.take_demultiplied())?;
     let mut frames = vec![Frame::new(image)];
@@ -156,6 +164,7 @@ impl Tiles {
     }
 
     /// The place and pixels of a text object, if anything of it is visible.
+    /// The pixels include the margin.
     pub(super) fn get(&self, object: &Object) -> Option<(Area, Arc<RenderImage>)> {
         let (text, at) = at_origin(object)?;
         let tile = self.0.iter().find(|tile| tile.text == text)?;
@@ -427,7 +436,7 @@ mod tests {
                 let tile = pixels(&tile, &[]);
                 let mut inked = 0;
                 for (x, y, pixel) in tile.enumerate_pixels() {
-                    let at = area.origin + point(x as f32, y as f32);
+                    let at = area.dilate(MARGIN).origin + point(x as f32, y as f32);
                     if at.x < 0. || at.y < 0. || at.x >= 200. || at.y >= 200. {
                         continue;
                     }

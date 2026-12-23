@@ -6,7 +6,7 @@ use super::{
         pull,
     },
     frame,
-    render::{Snapshot, Tiles, Typefaces},
+    render::{MARGIN, Snapshot, Tiles, Typefaces},
     within_limits,
 };
 use crate::{
@@ -205,8 +205,8 @@ impl ImageEditor {
             tool: Tool::Select,
             color: Color(INKS[0].1),
             // Readable when the whole picture fits in the pane.
-            line: (longest / 400.).round().clamp(3., 24.),
-            text: (longest / 48.).round().clamp(16., 160.),
+            line: (longest / 320.).round().clamp(3., 24.),
+            text: (longest / 36.).round().clamp(16., 160.),
             panel: None,
             picker: None,
             typing: None,
@@ -883,8 +883,9 @@ impl ImageEditor {
                         match mark {
                             Mark::Line(object) => paint_line(&object, at, w),
                             Mark::Text(area, image) => {
-                                let area = at.area(area);
-                                let _ = w.paint_image(area, area, none, image, 0, false);
+                                let shown = at.area(area.dilate(1.));
+                                let whole = at.area(area.dilate(MARGIN));
+                                let _ = w.paint_image(shown, whole, none, image, 0, false);
                             }
                         }
                     }
@@ -1070,14 +1071,15 @@ impl ImageEditor {
             ))
     }
 
-    /// The second row always has the same height, so the picture never moves
-    /// under the pointer.
+    /// The second row keeps its height unless the pane is very narrow, so the
+    /// picture does not move under the pointer.
     fn options(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let row = div()
             .flex()
             .items_center()
             .gap(px(5.))
-            .h(Draft::field_height(cx).max(px(28.)));
+            .flex_wrap()
+            .min_h(Draft::field_height(cx).max(px(28.)));
         let row = match &self.panel {
             None => return self.style(row, ui, cx),
             Some(Panel::Crop(area)) => row.child(
@@ -1136,7 +1138,7 @@ impl ImageEditor {
                 .aria_toggled(current.into())
                 .flex_none()
                 .size(px(20.))
-                .p(px(2.))
+                .p(px(1.))
                 .rounded_full()
                 .border_2()
                 .border_color(if current {
@@ -1151,7 +1153,7 @@ impl ImageEditor {
                         .size_full()
                         .rounded_full()
                         .border_1()
-                        .border_color(rgb(ui.border))
+                        .border_color(rgb(ui.muted))
                         .bg(rgb(ink)),
                 )
         };
@@ -1190,39 +1192,45 @@ impl ImageEditor {
                 )
                 .children(self.picker.as_ref().map(|picker| picker.render(ui, cx))),
         )
-        .child(div().flex_1())
-        .child(Self::action(
-            "Smaller",
-            crate::icon!("minus", 16.),
-            ui,
-            cx,
-            |editor, _, cx| editor.enlarge(false, cx),
-        ))
         .child(
             div()
-                .id("ink-size")
-                .flex_none()
-                .min_w(px(20.))
-                .text_center()
-                .tooltip(tip(tr(if text { "Text size" } else { "Line width" })))
-                .child(size.round().to_string()),
-        )
-        .child(Self::action(
-            "Larger",
-            crate::icon!("plus", 16.),
-            ui,
-            cx,
-            |editor, _, cx| editor.enlarge(true, cx),
-        ))
-        .child(
-            Self::action(
-                "Delete",
-                crate::icon!("trash", 16.),
-                ui,
-                cx,
-                |editor, _, cx| editor.remove(cx),
-            )
-            .when(!chosen, |button| button.opacity(0.35).cursor_default()),
+                .ml_auto()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .child(Self::action(
+                    "Smaller",
+                    crate::icon!("minus", 16.),
+                    ui,
+                    cx,
+                    |editor, _, cx| editor.enlarge(false, cx),
+                ))
+                .child(
+                    div()
+                        .id("ink-size")
+                        .flex_none()
+                        .min_w(px(20.))
+                        .text_center()
+                        .tooltip(tip(tr(if text { "Text size" } else { "Line width" })))
+                        .child(size.round().to_string()),
+                )
+                .child(Self::action(
+                    "Larger",
+                    crate::icon!("plus", 16.),
+                    ui,
+                    cx,
+                    |editor, _, cx| editor.enlarge(true, cx),
+                ))
+                .child(
+                    Self::action(
+                        "Delete",
+                        crate::icon!("trash", 16.),
+                        ui,
+                        cx,
+                        |editor, _, cx| editor.remove(cx),
+                    )
+                    .when(!chosen, |button| button.opacity(0.35).cursor_default()),
+                ),
         )
     }
 

@@ -89,7 +89,7 @@
 6 native-ui/tests/run.sh native-ui/tests/file_structure.py
 42 native-ui/tests/run.sh native-ui/tests/shared_editor.py
 63 native-ui/tests/run.sh native-ui/tests/file_browser.py
-18 native-ui/tests/run.sh native-ui/tests/file_views.py
+32 native-ui/tests/run.sh native-ui/tests/file_views.py
 3 native-ui/tests/run.sh native-ui/tests/remote_files.py
 47 native-ui/tests/run.sh native-ui/tests/file_moves.py
 17 native-ui/tests/run.sh native-ui/tests/file_index.py

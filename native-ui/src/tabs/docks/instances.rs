@@ -313,11 +313,13 @@ impl Tabs {
                 }
             },
         ));
+        let focus = cx.focus_handle();
+        view.update(cx, |view, _| view.pane_focus = Some(focus.clone()));
         self.docks.panes.insert(
             item,
             Pane {
                 view,
-                focus: cx.focus_handle(),
+                focus,
                 following: None,
                 _subscriptions: subscriptions,
             },

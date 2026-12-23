@@ -46,13 +46,7 @@ impl<'a> Known<'a> {
         use Column::*;
         let entry = self.entry;
         match column {
-            Size if entry.is_dir => self.items.map(|n| {
-                if n == 1 {
-                    tr("1 item").into()
-                } else {
-                    msg("{} items", &[&n])
-                }
-            }),
+            Size if entry.is_dir => self.items.map(items_text),
             Size => self.row()?.details.size(),
             SizeOnDisk => self.row().map(|r| byte_size(r.on_disk)),
             Modified | Created | Accessed | Changed => self.time(column).map(show_time),
@@ -104,6 +98,24 @@ impl<'a> Known<'a> {
                 .map(|r| Value::Number(u64::from(r.details.mode & 0o7777))),
             _ => self.text(column).map(|t| Value::Text(t.to_lowercase())),
         }
+    }
+}
+
+pub(super) fn items_text(n: u64) -> String {
+    if n == 1 {
+        tr("1 item").into()
+    } else {
+        msg("{} items", &[&n])
+    }
+}
+
+/// With the number of bytes, if the short form rounds it.
+pub(super) fn exact_size(bytes: u64) -> String {
+    let size = byte_size(bytes);
+    if bytes < 1024 {
+        size
+    } else {
+        format!("{size} ({bytes} B)")
     }
 }
 

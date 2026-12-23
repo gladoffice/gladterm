@@ -42,6 +42,19 @@ pub struct Entry {
     pub link: bool,
 }
 
+impl Entry {
+    pub(super) fn read(path: &Path) -> io::Result<Self> {
+        let meta = path.symlink_metadata()?;
+        Ok(Self {
+            inode: meta.ino(),
+            details: Some(Details::new(&meta)),
+            path: path.to_owned(),
+            is_dir: meta.is_dir(),
+            link: meta.is_symlink(),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
     Code,

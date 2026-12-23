@@ -1,5 +1,6 @@
 //! Local project views. Selection belongs to the window, not a PTY.
 mod archive;
+mod band;
 mod browser;
 mod capture;
 mod columns;
@@ -9,6 +10,7 @@ mod dropdown;
 mod edit;
 mod explorer;
 mod facts;
+mod find;
 mod git;
 mod hex;
 pub(crate) mod icons;
@@ -26,6 +28,7 @@ mod multi;
 mod navigation;
 mod order;
 mod outline;
+mod properties;
 mod stats;
 mod thumbnails;
 mod transfer;
@@ -178,6 +181,12 @@ pub(crate) struct Views {
     /// The list as it was last drawn: its width, and its rows or lines of icons.
     width: Rc<Cell<Pixels>>,
     lines: usize,
+    band: Option<band::Band>,
+    filter: Option<find::Filter>,
+    typed: find::Typed,
+    space: Option<explorer::Space>,
+    /// Has the keyboard while the tree is in use.
+    pub(crate) pane_focus: Option<gpui::FocusHandle>,
     kind: Kind,
     visible: bool,
     page: Option<Load<Page>>,
@@ -231,6 +240,11 @@ impl Views {
             saving: None,
             width: Default::default(),
             lines: 0,
+            band: None,
+            filter: None,
+            typed: Default::default(),
+            space: None,
+            pane_focus: None,
             kind,
             visible: false,
             page: None,

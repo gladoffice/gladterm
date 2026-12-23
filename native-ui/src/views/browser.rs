@@ -39,6 +39,9 @@ pub(super) enum Action {
     Hidden,
     Column(Column),
     DefaultColumns,
+    Filter,
+    Duplicate,
+    Properties,
 }
 
 type Binding = (&'static str, &'static str, Action);
@@ -73,15 +76,25 @@ const CUT: Binding = ("Cut", "Ctrl+X", Action::Store(Transfer::Move));
 const COPY: Binding = ("Copy", "Ctrl+C", Action::Store(Transfer::Copy));
 const CLIPBOARD: &[Binding] = &[CUT, COPY, PASTE];
 const MOVE: Binding = ("Move to…", "Ctrl+M", Action::Move);
-const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), MOVE];
+const DUPLICATE: Binding = ("Duplicate", "Ctrl+D", Action::Duplicate);
+const ORGANIZE: &[Binding] = &[("Rename…", "F2", Action::Rename), DUPLICATE, MOVE];
 const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
+const PROPERTIES: &[Binding] = &[("Properties", "Alt+Enter", Action::Properties)];
 
 fn groups(entries: &[Entry]) -> &'static [&'static [Binding]] {
     match entries {
-        [_, _, ..] => &[PATHS, &[CUT, COPY], &[MOVE], TRASH],
-        [e] if e.is_dir => &[FOLDER, FOLDER_PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
-        [_] => &[FILE, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
-        [] => &[CREATE, &[PASTE]],
+        [_, _, ..] => &[PATHS, &[CUT, COPY], &[DUPLICATE, MOVE], TRASH],
+        [e] if e.is_dir => &[
+            FOLDER,
+            FOLDER_PATHS,
+            CREATE,
+            CLIPBOARD,
+            ORGANIZE,
+            TRASH,
+            PROPERTIES,
+        ],
+        [_] => &[FILE, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH, PROPERTIES],
+        [] => &[CREATE, &[PASTE], PROPERTIES],
     }
 }
 
@@ -363,6 +376,10 @@ impl Views {
             }
             return true;
         }
+        if matches_shortcut(e, "Ctrl+F", cx) {
+            self.open_filter(w, cx);
+            return true;
+        }
         if e.keystroke.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
             self.step(key, cx);
             return true;
@@ -483,6 +500,18 @@ impl Views {
             (Action::Column(column), _) => self.change_look(|look| look.toggle(column), cx),
             (Action::DefaultColumns, _) => {
                 self.change_look(|look| look.columns = Look::columns(), cx)
+            }
+            (Action::Filter, _) => self.open_filter(w, cx),
+            (Action::Properties, target) => {
+                let (path, is_dir) = target.map_or_else(
+                    || (self.root.clone(), true),
+                    |item| (item.path, item.is_dir),
+                );
+                self.show_properties(path, is_dir, w, cx);
+            }
+            (Action::Duplicate, Some(_)) => {
+                let entries = super::multi::roots(&entries);
+                self.change_entries(entries, Change::Duplicate, None, cx);
             }
             (Action::Default(path), _) => self.open_external(path, cx),
             (Action::Show(path), _) => cx.emit(ShowInFiles(path)),

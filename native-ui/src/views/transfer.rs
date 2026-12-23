@@ -77,6 +77,8 @@ pub(super) type Relocation<'a> = (&'a Path, Option<&'a Path>);
 pub(super) enum Change {
     Transfer(Transfer, PathBuf),
     Rename(PathBuf),
+    /// Copy each entry beside itself under a free name.
+    Duplicate,
     Trash,
 }
 
@@ -103,7 +105,30 @@ struct Progress {
     error: Option<String>,
 }
 
+/// "name copy.ext", then "name copy 2.ext". A folder has no extension.
+fn copy_name(path: &Path, is_dir: bool, n: usize) -> PathBuf {
+    let (stem, extension) = if is_dir {
+        (path.file_name(), None)
+    } else {
+        (path.file_stem(), path.extension())
+    };
+    let mut name = stem.unwrap_or_default().to_owned();
+    name.push(" copy");
+    if n > 1 {
+        name.push(format!(" {n}"));
+    }
+    if let Some(extension) = extension {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
+}
+
 impl Change {
+    fn copies(&self) -> bool {
+        matches!(self, Self::Transfer(Transfer::Copy, _) | Self::Duplicate)
+    }
+
     // Refuse the whole selection before writing if a name is taken, two
     // sources would collide, or a destination lies inside any selected tree.
     // run() rechecks identity and publishes without overwriting on each step.
@@ -203,6 +228,10 @@ impl Change {
         let dest = match self {
             Self::Trash => None,
             Self::Rename(path) => Some(path.clone()),
+            // The copy below still refuses a name that is taken in between.
+            Self::Duplicate => (1..)
+                .map(|n| copy_name(path, item.is_dir, n))
+                .find(|path| path.symlink_metadata().is_err()),
             Self::Transfer(_, folder) => {
                 let folder = folder.canonicalize().map_err(error)?;
                 if item.is_dir && folder.starts_with(path) {
@@ -227,7 +256,7 @@ impl Change {
             }
             if let Some(target) = &dest {
                 files::with_project_file(root, target.strip_prefix(root).unwrap(), |new| {
-                    if matches!(self, Self::Transfer(Transfer::Copy, _)) {
+                    if self.copies() {
                         files::copy_into(source, new, canceled)
                     } else {
                         files::rename_new(source, new).map(|()| None)
@@ -327,7 +356,7 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let rename = matches!(change, Change::Rename(_));
-        let remove = !matches!(change, Change::Transfer(Transfer::Copy, _));
+        let remove = !change.copies();
         if self.changing.is_some() || remove && !self.can_change(&entries, rename, cx) {
             return;
         }

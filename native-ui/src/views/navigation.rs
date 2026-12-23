@@ -176,7 +176,7 @@ fn locate(root: &Path, file: &Path) -> Result<(Option<PathBuf>, PathBuf), String
 
 impl Views {
     pub(crate) fn address_composing(&self, cx: &App) -> bool {
-        self.nav.address.read(cx).canceling_composition()
+        self.nav.address.read(cx).canceling_composition() || self.filter_composing(cx)
     }
 
     pub(crate) fn address_focused(&self, w: &Window, cx: &App) -> bool {
@@ -628,6 +628,7 @@ impl Views {
         if self.root != root {
             self.root = root;
             self.selection = None;
+            self.filter = None;
             self.restore_file_address(cx);
         }
         self.restore_address(cx);

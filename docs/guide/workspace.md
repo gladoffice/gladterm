@@ -147,6 +147,14 @@ Click the view button to the right of the terminal menu above the address. It sh
 
 The size of a folder is its number of direct entries, for example **12 items**. Numbers in names sort by value, so `file2` comes before `file10`. **Sort by** orders all three views and keeps **Folders first** unless you turn it off. **Ctrl+H** hides or shows names that start with a dot. Each pane keeps its own view. New panes start with the last choice.
 
+#### Find, duplicate and inspect entries
+
+- Type the start of a name to jump to it. Repeat a letter to go on to the next name with it. Input methods work here too.
+- Press **Ctrl+F** for **Filter names**. Only names that contain the text stay, with the folders that lead to them. The filter covers the folders that are open. **Enter** or **Down** returns to the tree, **Esc** removes the filter. Opening another root removes it too.
+- **Duplicate**, or **Ctrl+D**, copies the selected entries beside themselves as `name copy.ext`, then `name copy 2.ext`. It never overwrites a file.
+- **Properties**, or **Alt+Enter**, shows the type, full path, link target, size, dates, owner, group and permissions of an entry. For a folder, click **Calculate** to add up everything in it. **Cancel** or closing the dialog stops the count.
+- Click an empty place to select nothing. The footer then shows the free space of the file system. In the icon view, drag from an empty place to select with a rectangle. Hold **Ctrl** to add to the selection.
+
 #### Copy a file tree
 
 Point at the menu button at the right end of the Files toolbar, click it or press **Alt+M** in Files. **Copy file tree** copies the root folder. **Collapse all folders** appears while a subfolder is expanded. To copy another folder, right-click it and choose **Copy file tree**.
@@ -177,6 +185,9 @@ Use **Up** and **Down** to select an entry without opening it. **Right** opens a
 | Show the containing folder | **Alt+R** |
 | Go back, forward or to the parent folder | **Alt+Left**, **Alt+Right** or **Alt+Up** |
 | Show or hide hidden files | **Ctrl+H** |
+| Filter names | **Ctrl+F** |
+| Duplicate | **Ctrl+D** |
+| Show properties | **Alt+Enter** |
 | Find AI conversations related to one file | **Alt+H** |
 | Copy the full path, relative path or name | **Ctrl+Shift+C**, **Ctrl+Alt+C** or **Alt+C** |
 | New file or folder | **Ctrl+N** or **Ctrl+Shift+N** |

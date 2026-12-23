@@ -399,13 +399,22 @@ impl Views {
             path: &Path,
             depth: usize,
             nested: bool,
+            filter: &str,
             rows: &mut Vec<(usize, Arc<Entry>)>,
         ) {
             if let Some(dir) = dirs.get(path) {
                 for entry in dir.contents.shown() {
+                    let start = rows.len();
                     rows.push((depth, entry.clone()));
                     if entry.is_dir && nested {
-                        append(dirs, &entry.path, depth + 1, nested, rows);
+                        append(dirs, &entry.path, depth + 1, nested, filter, rows);
+                    }
+                    // A folder also stays for the names it contains.
+                    if !filter.is_empty()
+                        && rows.len() == start + 1
+                        && !super::filename(&entry.path).to_lowercase().contains(filter)
+                    {
+                        rows.pop();
                     }
                 }
             }
@@ -423,9 +432,10 @@ impl Views {
             let y = offset.y + height * previous as f32;
             (y >= gpui::px(0.) && y < base.bounds().size.height).then_some((path, height, previous))
         });
-        self.tree.clear();
         let nested = self.look.mode != Mode::Icons;
-        append(&self.dirs, &self.root, 0, nested, &mut self.tree);
+        let filter = self.filter.as_ref().map_or("", |f| f.text());
+        self.tree.clear();
+        append(&self.dirs, &self.root, 0, nested, filter, &mut self.tree);
         if let Some((path, height, previous)) = anchor
             && let Some(index) = self.tree.iter().position(|(_, e)| &e.path == path)
             && let index = index / lanes

@@ -154,7 +154,7 @@ impl Views {
         self.multi._load = Some((task, cancel));
     }
 
-    fn set_selection(
+    pub(super) fn set_selection(
         &mut self,
         rows: Vec<Entry>,
         focus: PathBuf,

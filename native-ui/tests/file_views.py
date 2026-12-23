@@ -139,6 +139,67 @@ class FileViews(ProjectDesktop):
             listed("target opened", ["main.rs", "z.bin"])
             click(370, 340)
 
+    def test_typing_jumps_to_names_and_a_filter_hides_the_rest(self):
+        Path("other").mkdir()
+        Path("other/deep.txt").touch()
+        with self.project_window():
+            x("type", "--delay", "40", "file1")
+            keys("alt+c")
+            wait("typed name", lambda: clipboard() == "file10.txt")
+            sleep(1.1)
+            x("type", "f")
+            sleep(0.1)
+            keys("alt+c")
+            wait("next name with this letter", lambda: clipboard() == "file0.txt")
+            keys("ctrl+f")
+            x("type", "--delay", "40", "MAIN")
+            wait("field", lambda: text_at((40, 172, 90, 190)))
+            capture("files-filter")
+            keys("Return")
+            listed("match in its folder", ["src", "main.rs"])
+            keys("ctrl+f", "Escape")
+            files = ["file0.txt", "file5.txt", "file10.txt"]
+            listed("all names", ["other", "src", "main.rs", "z.bin", *files])
+            click(370, 340)
+
+    def test_duplicate_and_properties(self):
+        with self.project_window():
+            keys("End", "Up", "Up", "ctrl+d")
+            copy = Path("file0 copy.txt")
+            wait("copy", copy.exists)
+            self.assertEqual(copy.read_bytes(), Path("file0.txt").read_bytes())
+            sleep(0.4)
+            keys("ctrl+d")
+            wait("second copy", Path("file0 copy 2.txt").exists)
+            keys("Home", "alt+Return")
+            # The dialog has a light border and rows with titles.
+            wait("properties", lambda: text_at((240, 400, 300, 440)))
+            sleep(0.5)
+            capture("files-properties")
+            keys("Return")
+            x("mousemove", 100, 600, "click", 1)
+            wait("free space", lambda: text_at((5, 837, 116, 862)))
+            capture("files-free-space")
+            click(370, 340)
+
+    def test_a_rectangle_selects_icons(self):
+        with self.project_window():
+            view(1)
+            listed("icons", ["src", "file0.txt", "file5.txt", "file10.txt"])
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
+            x("mousemove", 90, 420, "mousemove", 60, 350)
+            sleep(0.3)
+            capture("files-band")
+            x("mouseup", 1)
+            keys("alt+c")
+            wait("one icon", lambda: clipboard() == "file5.txt")
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
+            x("mousemove", 200, 420, "mousemove", 60, 200, "mouseup", 1)
+            keys("alt+c")
+            everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
+            wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
+            click(370, 340)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

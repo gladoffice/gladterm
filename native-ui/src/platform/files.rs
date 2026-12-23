@@ -141,6 +141,22 @@ pub fn group_name(id: u32) -> Option<String> {
     account(id, libc::getgrgid_r, |entry: &libc::group| entry.gr_name)
 }
 
+/// The space on a file system that this user can still fill.
+pub fn free_space(path: &Path) -> io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: The path ends with a zero byte and the call fills the structure.
+    let info = unsafe {
+        if libc::statvfs(path.as_ptr(), info.as_mut_ptr()) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        info.assume_init()
+    };
+    #[allow(clippy::unnecessary_cast)] // The types differ between systems.
+    Ok(info.f_bavail as u64 * info.f_frsize as u64)
+}
+
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)

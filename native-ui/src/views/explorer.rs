@@ -11,12 +11,22 @@ use super::{
 };
 use crate::{context_menu::Actions, theme::pane_text};
 use gpui::{DragMoveEvent, ObjectFit, Point, ScrollStrategy, Window, img};
-use std::ops::Range;
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
 
 /// The dragged edge of a column title.
 struct Resize(Column);
 /// A column title on its way to another place.
 struct Moved(Column);
+
+pub(super) struct Space {
+    root: PathBuf,
+    free: Option<u64>,
+    at: Instant,
+    _task: Task<()>,
+}
 
 const TILE_GAP: f32 = 4.;
 
@@ -392,19 +402,26 @@ impl Views {
         if let Some(text) = &self.notice {
             pane = pane.child(note(ui, text));
         }
-        pane = pane.children(self.transfer_status(ui, cx));
+        pane = pane
+            .children(self.transfer_status(ui, cx))
+            .children(self.filter_bar(ui, cx))
+            .children(self.name_input(cx));
         if self.look.mode == Mode::Details {
             pane = pane.child(self.header(ui, cx));
         }
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
-                Some(dir) if dir.complete => dir
-                    .message
-                    .as_deref()
-                    .unwrap_or_else(|| tr("This folder is empty.")),
+                Some(dir) if dir.complete => dir.message.as_deref().unwrap_or_else(|| {
+                    if self.filter_text().is_empty() {
+                        tr("This folder is empty.")
+                    } else {
+                        tr("No matching names.")
+                    }
+                }),
                 _ => tr("Opening folder…"),
             };
-            return pane.child(note(ui, text));
+            pane = pane.child(note(ui, text).flex_1());
+            return pane.child(self.details_bar(ui, cx));
         }
         self.lines = self.tree.len().div_ceil(self.lanes());
         let mut list = uniform_list(
@@ -419,10 +436,13 @@ impl Views {
         let width = self.width.clone();
         pane = pane.child(
             div()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_col()
+                .on_mouse_down(MouseButton::Left, cx.listener(Self::press_blank))
+                .children(self.draw_band(ui))
                 .child(list.track_scroll(&self.tree_scroll).flex_1().min_h_0())
                 .when(self.look.mode != Mode::List, |d| {
                     // The room for columns and icons is only known after a layout.
@@ -436,7 +456,7 @@ impl Views {
                 }),
         );
         if self.look.mode == Mode::Icons {
-            pane = pane.child(self.zoom(cx));
+            pane = pane.child(self.pointer(cx));
         }
         pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
         if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
@@ -445,10 +465,17 @@ impl Views {
         if self.multi.active() {
             return pane.child(self.multi.footer(ui, cx));
         }
+        pane.child(self.details_bar(ui, cx))
+    }
+
+    fn details_bar(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Stateful<Div> {
         // Keep the bar without details too. Showing it later would cover the row
         // that a click or a reveal has just brought to the end of the list.
         let mut bar = status_bar(ui, cx).id("file-details").justify_between();
-        if let Some(info) = self.file_details(cx)
+        if self.selection.is_none() {
+            let free = self.free_space(cx).map(data::byte_size);
+            bar = bar.children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))));
+        } else if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
         {
             let mode = info.permissions();
@@ -461,16 +488,68 @@ impl Views {
                 .child(div().truncate().child(mode))
                 .children(info.size().map(|size| div().flex_none().child(size)));
         }
-        pane.child(bar)
+        bar
     }
 
-    /// Ctrl and the wheel change the size of the icons instead of scrolling.
-    fn zoom(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    /// The free space beside the listed folder. It loads again after a while,
+    /// but only when the pane is drawn anyway.
+    fn free_space(&mut self, cx: &mut Context<Self>) -> Option<u64> {
+        let old = |space: &Space| space.root != self.root;
+        let late = |space: &Space| space.at.elapsed() > Duration::from_secs(5);
+        if self.space.as_ref().is_none_or(|s| old(s) || late(s)) {
+            let free = self.space.take().filter(|s| !old(s)).and_then(|s| s.free);
+            let root = self.root.clone();
+            let job =
+                cx.background_spawn(async move { crate::platform::files::free_space(&root).ok() });
+            self.space = Some(Space {
+                root: self.root.clone(),
+                free,
+                at: Instant::now(),
+                _task: cx.spawn(async move |this, cx| {
+                    let free = job.await;
+                    let _ = this.update(cx, |v, cx| {
+                        if let Some(space) = &mut v.space {
+                            space.free = free;
+                            space.at = Instant::now();
+                            cx.notify();
+                        }
+                    });
+                }),
+            });
+        }
+        self.space.as_ref()?.free
+    }
+
+    /// Ctrl and the wheel change the size of the icons instead of scrolling. A
+    /// drag from an empty place selects.
+    fn pointer(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let views = cx.weak_entity();
         let scroll = self.tree_scroll.0.borrow().base_handle.clone();
+        let band = self.band.is_some();
         gpui::canvas(
             |_, _, _| (),
             move |_, _, w, _| {
+                if band {
+                    let moved = views.clone();
+                    w.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                        if phase == gpui::DispatchPhase::Capture {
+                            let _ = moved.update(cx, |v, cx| {
+                                if e.pressed_button == Some(MouseButton::Left) {
+                                    v.drag_band(e.position, cx);
+                                }
+                            });
+                        }
+                    });
+                    let released = views.clone();
+                    w.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
+                        if phase == gpui::DispatchPhase::Capture {
+                            let _ = released.update(cx, |v, cx| {
+                                v.band = None;
+                                cx.notify();
+                            });
+                        }
+                    });
+                }
                 w.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
                     if phase != gpui::DispatchPhase::Capture
                         || !e.modifiers.control
@@ -665,6 +744,7 @@ impl Views {
         row.checked = self.look.folders_first;
         row.divider = true;
         actions.submenu(tr("Sort by"), order).divider = true;
+        actions.push(tr("Filter names"), "Ctrl+F", Some(Action::Filter));
         actions
             .push(tr("Show hidden files"), "Ctrl+H", Some(Action::Hidden))
             .checked = self.look.hidden;

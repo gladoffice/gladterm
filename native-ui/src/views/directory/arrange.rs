@@ -272,13 +272,7 @@ impl Views {
             }
             self.tree_scroll = Default::default();
             self.rebuild_tree();
-            if let Some(i) = self
-                .tree
-                .iter()
-                .position(|(_, item)| Some(&item.path) == self.selection.as_ref())
-            {
-                self.scroll_to(i, gpui::ScrollStrategy::Center);
-            }
+            self.show_selection();
         }
         let facts = |look: &Look| {
             let shown = look.columns.iter().map(|(c, _)| *c);

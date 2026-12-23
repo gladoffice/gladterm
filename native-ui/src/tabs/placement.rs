@@ -110,6 +110,18 @@ impl Tabs {
                 return;
             }
         }
+        if let Some(key) = self.relocate(source, dest, target) {
+            self.select_view(key, w, cx);
+        }
+    }
+
+    /// Change the tabs only. The caller selects a pane or refreshes the layout.
+    pub(super) fn relocate(
+        &mut self,
+        source: Source,
+        dest: Option<u64>,
+        target: Option<(Axis, bool)>,
+    ) -> Option<u64> {
         let key = match source {
             Source::Pinned(item) => {
                 if let Some(side) = self.docks.edge(&item) {
@@ -120,16 +132,14 @@ impl Tabs {
                 self.next_key
             }
             Source::View(key) => {
-                let Some(i) = self.groups.iter().position(|g| g.tree.contains(key)) else {
-                    return;
-                };
+                let i = self.tab_with(key)?;
                 let group = &mut self.groups[i];
                 if dest == Some(key)
                     || target.is_none()
                         && dest.is_some_and(|to| group.tree.members(to).contains(&key))
                     || (dest.is_none() && matches!(group.tree, super::layout::Tile::Pane(_)))
                 {
-                    return self.select_view(key, w, cx);
+                    return Some(key);
                 }
                 if !group.tree.remove(key) {
                     self.groups.remove(i);
@@ -161,6 +171,7 @@ impl Tabs {
             self.groups.push(Group::new(key));
         }
         self.zoomed = None;
-        self.select_view(key, w, cx);
+        self.changed("pane.moved", || serde_json::json!({"pane": key}));
+        Some(key)
     }
 }

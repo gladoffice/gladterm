@@ -1,0 +1,363 @@
+//! Close a pane without a question. What the interface would ask needs an option.
+use super::{Answer, Order, queue::Turn, when_free};
+use crate::{
+    tabs::{Mode, Tabs},
+    theme::{ClosePolicy, Preferences},
+    views::Views,
+    wire::End,
+};
+use anyhow::{Result, anyhow, bail, ensure};
+use futures_lite::future;
+use gladterm_control::{commands::Failure, permission::Level};
+use gpui::{App, AsyncWindowContext, Context, Entity, WeakEntity, Window};
+use std::{collections::HashSet, time::Duration};
+
+#[derive(Clone, Copy)]
+pub(super) struct How {
+    pub keep: bool,
+    pub end: bool,
+    pub force: bool,
+    pub save: bool,
+    pub discard: bool,
+}
+
+impl How {
+    fn check(self) -> Result<(), Failure> {
+        if self.keep && self.end {
+            return Err(Failure::usage("Use --keep or --end."));
+        }
+        if self.save && self.discard {
+            return Err(Failure::usage("Use --save or --discard."));
+        }
+        if self.force && self.keep {
+            return Err(Failure::usage("--force belongs to --end."));
+        }
+        Ok(())
+    }
+
+    /// Whether to end the session. `finished` sessions have no program.
+    fn ends(self, finished: bool, policy: ClosePolicy) -> Result<bool, Failure> {
+        if self.keep || self.end {
+            return Ok(self.end);
+        }
+        if finished {
+            return Ok(false);
+        }
+        match policy {
+            ClosePolicy::Keep => Ok(false),
+            ClosePolicy::End => Ok(true),
+            ClosePolicy::Ask => Err(Failure::usage(
+                "Use --keep to leave the session in the background or --end to end it.",
+            )),
+        }
+    }
+}
+
+/// What has to happen before the pane can close.
+enum Step {
+    Save(Entity<Views>),
+    Detach { keep_draft: bool },
+    End,
+}
+
+impl Tabs {
+    pub(super) fn close_command(
+        &mut self,
+        pane: u64,
+        how: How,
+        mut turn: Turn,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        how.check()?;
+        let order = order.clone();
+        Answer::later(
+            cx.spawn_in(w, async move |this, cx| {
+                turn.wait().await;
+                let mut step =
+                    when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
+                if let Step::Save(view) = step {
+                    save(&this, &view, cx).await?;
+                    step =
+                        when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
+                }
+                let ends = matches!(step, Step::End);
+                if ends {
+                    // The user can take a minute to answer. Others go first.
+                    drop(turn);
+                    this.update_in(cx, |tabs, w, cx| {
+                        tabs.permit(&order, Level::Manage, Some(pane), w, cx)
+                    })??
+                    .await?;
+                    turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
+                    turn.wait().await;
+                    if !how.force {
+                        // Typed at the prompt of this pane, the command itself is
+                        // the program in the foreground.
+                        let own = (order.caller == Some(pane)).then_some(order.pid);
+                        idle(&this, pane, own, cx).await?;
+                    }
+                }
+                // Look again. The user can have typed a draft while this waited.
+                when_free(&this, cx, move |tabs, w, cx| {
+                    let step = tabs.close_step(pane, how, cx)?;
+                    ensure!(
+                        ends || !matches!(step, Step::End),
+                        "The setting for closing changed. Use --keep or --end."
+                    );
+                    tabs.close_now(pane, step, turn, w, cx)
+                })
+                .await?
+                .await
+            }),
+            cx,
+        )
+    }
+
+    fn close_step(&self, pane: u64, how: How, cx: &Context<Self>) -> Result<Step> {
+        self.movable(pane, cx)?;
+        let Some(client) = self.terminal_in(pane) else {
+            let editor = self.tools.get(&pane).and_then(|item| self.editor(item));
+            if let Some(view) = editor
+                && !how.discard
+                && self.needs_save(std::slice::from_ref(&view), cx)
+            {
+                ensure!(
+                    how.save,
+                    "A file in this pane has unsaved changes. Use --save or --discard."
+                );
+                return Ok(Step::Save(view));
+            }
+            return Ok(Step::Detach { keep_draft: false });
+        };
+        let page = client.read(cx);
+        ensure!(
+            !page.composing(cx),
+            "The user is entering text in this pane. Try again."
+        );
+        let end = how.ends(
+            page.frame.exit.is_some(),
+            cx.global::<Preferences>().close_tab,
+        )?;
+        if end {
+            ensure!(
+                !page.view.watching(),
+                "This pane only watches the session. Use --keep or take control first."
+            );
+            ensure!(
+                !matches!(page.mode, Mode::Disconnected),
+                "This pane is offline. Use --keep or reconnect first."
+            );
+        }
+        let draft = page.conversation.has_draft(cx);
+        // An earlier pane of this session can have left a draft in the window.
+        let lost = draft || end && self.kept_draft(&page.view.instance, page.view.id);
+        if lost && !how.discard {
+            if end {
+                bail!(
+                    "The user wrote a message here and has not sent it. Use --keep --save to keep it or --discard to lose it."
+                );
+            }
+            ensure!(
+                how.save,
+                "The user wrote a message here and has not sent it. Use --save to keep it for later or --discard to lose it."
+            );
+            ensure!(
+                self.can_keep_drafts(&HashSet::from([pane]), cx),
+                "This draft cannot be kept. Send it or use --discard."
+            );
+        }
+        Ok(if end {
+            Step::End
+        } else {
+            Step::Detach {
+                keep_draft: draft && !how.discard,
+            }
+        })
+    }
+
+    /// The last step. It finishes even if it closes the caller's own terminal.
+    fn close_now(
+        &mut self,
+        pane: u64,
+        step: Step,
+        turn: Turn,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<gpui::Task<Result<()>>> {
+        let keys = HashSet::from([pane]);
+        let requests = match step {
+            Step::Save(_) => bail!("The file changed again. Try again."),
+            Step::Detach { keep_draft } => {
+                if keep_draft {
+                    self.keep_drafts(&keys, cx);
+                }
+                self.close_pane(&keys, w, cx);
+                return Ok(gpui::Task::ready(Ok(())));
+            }
+            Step::End => self.end_panes(&keys, End::Explicit, cx),
+        };
+        let work = cx.spawn_in(w, async move |this, cx| {
+            let _turn = turn;
+            let (ended, failed) = requests.await;
+            ensure!(failed.is_empty(), failed.join("\n"));
+            this.update_in(cx, |tabs, w, cx| {
+                tabs.forget_ended(&ended, cx);
+                tabs.close_pane(&ended, w, cx);
+            })?;
+            Ok(())
+        });
+        Ok(Self::settle(work, cx))
+    }
+
+    fn close_pane(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        let before = self.before(w, cx);
+        self.remove_pages(keys, w, cx);
+        // The pane is gone, so there is none to select in its place.
+        self.restore(before, 0, false, w, cx);
+    }
+}
+
+/// Save every changed file in an editor pane, as Save in its question does.
+async fn save(
+    this: &WeakEntity<Tabs>,
+    view: &Entity<Views>,
+    cx: &mut AsyncWindowContext,
+) -> Result<()> {
+    let (tx, changes) = async_channel::bounded(1);
+    let _watch = this.update(cx, |_, cx| {
+        cx.observe(view, move |_, _, _| {
+            let _ = tx.try_send(());
+        })
+    })?;
+    let editors = [view.clone()];
+    let pending = this.update(cx, |_, cx| view.read(cx).documents_to_confirm(&editors, cx))?;
+    for document in pending {
+        this.update_in(cx, |_, w, cx| {
+            view.update(cx, |view, cx| {
+                view.select_buffer(&document, cx);
+                ensure!(
+                    view.file().is_some(),
+                    "A new file in this pane has no name yet. Save it in the editor or use --discard."
+                );
+                view.save(w, cx);
+                Ok(())
+            })
+        })??;
+        let saved = async {
+            loop {
+                let (saving, dirty) = this.update(cx, |_, cx| {
+                    let view = view.read(cx);
+                    (view.current_saving(), view.current_protected(cx))
+                })?;
+                if !saving {
+                    if !dirty {
+                        return Ok(());
+                    }
+                    let reason = this.update(cx, |_, cx: &mut Context<Tabs>| {
+                        view.read(cx).editor_error().map(str::to_owned)
+                    })?;
+                    bail!(
+                        "The file was not saved. {}",
+                        reason.as_deref().unwrap_or("Finish editing it first.")
+                    );
+                }
+                changes.recv().await?;
+            }
+        };
+        saved.await?;
+    }
+    Ok(())
+}
+
+/// Only an idle shell or a finished program can end without --force.
+async fn idle(
+    this: &WeakEntity<Tabs>,
+    pane: u64,
+    own: Option<u32>,
+    cx: &mut AsyncWindowContext,
+) -> Result<()> {
+    let check = this.update(cx, |tabs, cx: &mut Context<Tabs>| {
+        let cx: &App = cx;
+        let client = tabs.terminal_in(pane).ok_or_else(super::closed)?;
+        client
+            .read(cx)
+            .view
+            .check_idle()
+            .map_err(anyhow::Error::msg)
+    })??;
+    let reply = future::or(
+        async { check.recv().await.ok().and_then(Result::ok) },
+        async {
+            async_io::Timer::after(Duration::from_secs(5)).await;
+            None
+        },
+    )
+    .await;
+    let reply = reply.ok_or_else(|| {
+        anyhow!("Cannot tell whether a program runs in this pane. Use --force to end it anyway.")
+    })?;
+    if reply.idle_shell || reply.exit.is_some() {
+        return Ok(());
+    }
+    if own.is_some() && reply.target.as_ref().map(|target| target.group) == own {
+        return Ok(());
+    }
+    let program = reply
+        .target
+        .map_or("A program".into(), |target| target.program);
+    bail!(
+        "{program} is running in this pane. Use --keep to leave it running or --end --force to stop it."
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NONE: How = How {
+        keep: false,
+        end: false,
+        force: false,
+        save: false,
+        discard: false,
+    };
+
+    #[test]
+    fn the_setting_decides_only_without_an_option() {
+        use ClosePolicy::*;
+        for policy in ClosePolicy::ALL {
+            assert_eq!(How { keep: true, ..NONE }.ends(false, policy), Ok(false));
+            assert_eq!(How { end: true, ..NONE }.ends(true, policy), Ok(true));
+            assert_eq!(NONE.ends(true, policy), Ok(false));
+        }
+        assert_eq!(NONE.ends(false, Keep), Ok(false));
+        assert_eq!(NONE.ends(false, End), Ok(true));
+        assert!(NONE.ends(false, Ask).is_err());
+    }
+
+    #[test]
+    fn contradictions_are_refused() {
+        assert!(NONE.check().is_ok());
+        for wrong in [
+            How {
+                keep: true,
+                end: true,
+                ..NONE
+            },
+            How {
+                save: true,
+                discard: true,
+                ..NONE
+            },
+            How {
+                keep: true,
+                force: true,
+                ..NONE
+            },
+        ] {
+            assert!(wrong.check().is_err());
+        }
+    }
+}

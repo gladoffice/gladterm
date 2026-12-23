@@ -246,6 +246,20 @@ def agents(cli, first):
     rules(input="deny", manage="deny")
     agent = Agent(cli.api)
     before = sessions(cli)
+    # No window shows this agent. It uses the only one, but never the active pane
+    # without naming it.
+    old = set(panes(cli))
+    for args in (
+        ("pane", "split", "down"),
+        ("pane", "close", "--keep"),
+        ("pane", "balance"),
+        ("tab", "close", "--keep"),
+    ):
+        code, _, err = agent.run(*args)
+        assert code == USAGE and "--pane" in err, (args, code, err)
+    assert set(panes(cli)) == old and sessions(cli) == before
+    code, out, err = agent.run("pane", "list", "--json")
+    assert code == 0 and json.loads(out)["window"] == cli.window, err
     for args in (
         ("--", "/bin/sleep", "1000"),
         ("--env", "PROMPT_COMMAND=date"),

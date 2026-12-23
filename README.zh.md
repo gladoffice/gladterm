@@ -244,6 +244,8 @@ print("Starting " .. argv[1])
 
 ### 更新与卸载
 
+GladTerm每天向GitHub查询一次是否有新版本，有则在标题栏右侧显示图标。点击图标可查看发布说明和适合你安装方式的更新步骤。GladTerm不会自行下载或安装更新，请求也不包含你的信息和当前版本。可在[设置→关于](docs/guide/README.md#update-notices)中关闭检查。
+
 请保留旧版安装器并备份设置。更换预览版本时，请按[升级与回滚说明](docs/linux-release.md#upgrade-without-interrupting-work)先移除旧版独有的辅助文件，再安装新版。
 
 重新安装同一版本时，运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。切换服务版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。

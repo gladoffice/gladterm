@@ -244,6 +244,8 @@ If the service is busy, choose **Detach pane** in the command palette and retry.
 
 ### Update or uninstall
 
+GladTerm asks GitHub once a day whether a newer release exists and shows an icon at the right of the title bar when it does. Click it for the release notes and the steps for your kind of installation. GladTerm never downloads or installs an update itself. The request says nothing about you or your version. To turn the checks off, use [Settings → About](docs/guide/README.md#update-notices).
+
 Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
 
 To reinstall the same build, run `./scripts/install.sh`. Open windows and the service keep their loaded versions. To switch the service, check `gladterm list`, save your work and remove each unneeded session with `gladterm close ID` (for example, `./gladterm close 1`). **Closing a session can terminate the program and discards its history.** Even an exited program retains its final screen. Once the list is empty, run `gladterm stop`. The next launch uses the new build.

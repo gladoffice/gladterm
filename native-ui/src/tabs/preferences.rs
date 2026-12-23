@@ -19,6 +19,7 @@ use crate::{
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
     theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
+    update::Updates,
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
@@ -92,6 +93,8 @@ pub(super) enum Control {
     Bindings,
     Indexes,
     About,
+    CheckUpdates,
+    CheckNow,
     Face,
     Font,
     FontList,
@@ -440,6 +443,7 @@ impl Editor {
             Control::CtrlVPaste => (p.ctrl_v_paste.into(), 2),
             Control::CtrlCCopy => (p.ctrl_c_copy.into(), 2),
             Control::ProgramCopy => (p.program_copy.into(), 2),
+            Control::CheckUpdates => (p.check_updates.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
@@ -486,6 +490,7 @@ impl Editor {
             Control::CtrlVPaste => self.options.ctrl_v_paste = i == 1,
             Control::CtrlCCopy => self.options.ctrl_c_copy = i == 1,
             Control::ProgramCopy => self.options.program_copy = i == 1,
+            Control::CheckUpdates => self.options.check_updates = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
@@ -730,7 +735,12 @@ impl SettingsWindow {
         let p = &mut self.editor;
         if matches!(
             page,
-            Page::Appearance | Page::Language | Page::Terminal | Page::Tools | Page::Fonts
+            Page::Appearance
+                | Page::Language
+                | Page::Terminal
+                | Page::Tools
+                | Page::Fonts
+                | Page::About
         ) && p.face.is_some() != (page == Page::Fonts)
         {
             if let Err(e) = p.sync(cx) {
@@ -876,6 +886,9 @@ impl SettingsWindow {
                 self.ask_reset_layout(self.editor.options.default_sidebar, w, cx)
             }
             Control::ScreenshotFolder => self.choose_screenshot_folder(w, cx),
+            Control::CheckNow if !cx.global::<Updates>().checking() => {
+                crate::update::check(cx).detach()
+            }
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::CloseTab | Control::CloseWindow => {
@@ -902,8 +915,8 @@ impl SettingsWindow {
                     p.reset_page(page);
                     p.error = None;
                     match page {
-                        Page::Language | Page::Terminal | Page::Tools => {
-                            p.cursor = page.section().fields().next().map(|(id, _)| id);
+                        Page::Language | Page::Terminal | Page::Tools | Page::About => {
+                            p.cursor = page.section().tab_order().first().map(|&(id, _)| id);
                             w.focus(&focus, cx);
                         }
                         Page::Appearance => {
@@ -1767,6 +1780,28 @@ impl Editor {
                         )))
                     })
             }
+            Widget::Button if c == Control::CheckNow => {
+                let updates = cx.global::<Updates>();
+                row()
+                    .flex_wrap()
+                    .child(self.command(c, button(cx, ui, name), cx))
+                    .when_some(updates.message(), |s, text| {
+                        s.child(
+                            label(cx, ui, text.clone())
+                                .id("update-status")
+                                .role(Role::Status)
+                                .aria_label(text)
+                                .min_w_0(),
+                        )
+                    })
+                    .when_some(updates.newer(), |s, release| {
+                        let page = release.page();
+                        s.child(
+                            button(cx, ui, tr("Open release page"))
+                                .on_click(move |_, _, cx| cx.open_url(&page)),
+                        )
+                    })
+            }
             Widget::Button => div().child(self.command(c, button(cx, ui, name), cx)),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
@@ -1838,6 +1873,8 @@ impl Editor {
                     .child(row().flex_wrap().gap_1().children(roles))
                     .children((0..3).map(|i| self.font_dropdown(i, cx)))
             }
+            // The window draws the logo and links above the form.
+            Widget::About => div(),
             _ => unreachable!("dedicated settings editor"),
         }
     }
@@ -1847,13 +1884,14 @@ impl Editor {
         card: Div,
         page: Page,
         help: bool,
+        header: Option<Div>,
         cx: &Context<SettingsWindow>,
     ) -> Div {
         let ui = self.options.colors().ui();
         if page == Page::Acp {
             return self.acp.as_ref().unwrap().render(card, ui, cx);
         }
-        let mut body = self.scroll_page();
+        let mut body = self.scroll_page().children(header);
         for group in &page.section().rows {
             let content = if group.preview {
                 div()

@@ -203,7 +203,7 @@ impl Tabs {
             Sessions | Hosts | Plugins | Inbox | Search | FileSearch | HistorySearch | Files
             | Editor | Git | Palette | Keys | Help | Settings | Minimize | Maximize
             | Fullscreen | Tools | ScreenshotArea | ScreenshotAll | ScreenshotScroll
-            | PickColor => return None,
+            | PickColor | CheckUpdates => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -403,6 +403,7 @@ impl Tabs {
             ScreenshotScroll if self.scroll_shot_active() => self.stop_scroll_shot(cx),
             ScreenshotScroll => self.start_scroll_shot(w, cx),
             PickColor => self.pick_color(cx),
+            CheckUpdates => self.check_updates(cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
                 self.terminal()

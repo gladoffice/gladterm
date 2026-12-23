@@ -35,6 +35,7 @@ mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
 mod theme;
+mod update;
 mod views;
 mod wire;
 mod worker;
@@ -906,6 +907,7 @@ fn main() -> Result<()> {
             cx.set_global(theme::LoadNotice(message));
         }
         views::icons::Icons::install(cx);
+        update::start(cx);
         let bounds = saved
             .as_ref()
             .ok()

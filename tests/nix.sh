@@ -25,7 +25,7 @@ version=$(jq -r .version packaging/linux.json)
 desktop-file-validate "$profile/share/applications/gladterm.desktop"
 test -s "$profile/share/icons/hicolor/scalable/apps/gladterm.svg"
 
-export HOME="$work/home" SHELL=/bin/bash XDG_RUNTIME_DIR="$work/runtime"
+export HOME="$work/home" SHELL=/bin/bash XDG_RUNTIME_DIR="$work/runtime" GLADTERM_UPDATE_PORT=0
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
 mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
 printf 'echo gladterm-shell-ready\n' > "$HOME/.bashrc"

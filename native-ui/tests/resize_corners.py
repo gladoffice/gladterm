@@ -22,12 +22,27 @@ class Cursor(c.Structure):
     ]
 
 
+x11 = c.CDLL("libX11.so.6")
+fixes = c.CDLL("libXfixes.so.3")
+x11.XOpenDisplay.restype = c.c_void_p
+fixes.XFixesGetCursorImage.restype = c.POINTER(Cursor)
+
+
+def open_display():
+    return c.c_void_p(x11.XOpenDisplay(None))
+
+
+def cursor(display):
+    """The pixels of the cursor on screen."""
+    image = fixes.XFixesGetCursorImage(display)
+    info = image.contents
+    pixels = info.pixels[: info.width * info.height]
+    x11.XFree(image)
+    return pixels
+
+
 def exercise():
-    x11 = c.CDLL("libX11.so.6")
-    fixes = c.CDLL("libXfixes.so.3")
-    x11.XOpenDisplay.restype = c.c_void_p
-    fixes.XFixesGetCursorImage.restype = c.POINTER(Cursor)
-    display = c.c_void_p(x11.XOpenDisplay(None))
+    display = open_display()
     root = x11.XDefaultRootWindow(display)
 
     def atom(name):
@@ -62,23 +77,19 @@ def exercise():
                 return event[9]
         return None
 
-    def cursor():
-        image = fixes.XFixesGetCursorImage(display)
-        info = image.contents
-        pixels = info.pixels[: info.width * info.height]
-        x11.XFree(image)
-        return pixels
-
     with window(1):
         wait("terminal painted", terminal_active)
         arrows = []
         for edge, (left, top) in enumerate([(5, 5), (935, 5), (935, 861), (5, 861)]):
             x("mousemove", 460, 420)
             sleep(0.1)
-            center = cursor()
+            center = cursor(display)
             x("mousemove", left, top)
-            wait("diagonal resize cursor", lambda previous=center: cursor() != previous)
-            arrows.append(cursor())
+            wait(
+                "diagonal resize cursor",
+                lambda previous=center: cursor(display) != previous,
+            )
+            arrows.append(cursor(display))
             x("click", 1)
             wait(
                 f"corner resize direction {edge * 2}",

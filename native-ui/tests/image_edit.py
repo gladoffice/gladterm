@@ -1,6 +1,7 @@
 """Draw on real pictures in the Editor and check the pixels of the saved files."""
 
 import unittest
+from time import sleep
 
 from builtin_views import ProjectDesktop, capture_view, file_row
 from crash import title
@@ -10,6 +11,7 @@ from file_previews import dominant
 from flow import click, count, drag, screen, wait, x
 from PIL import Image, ImageChops, ImageDraw
 from primary import put
+from resize_corners import cursor, open_display, x11
 
 BASE = (20, 110, 60)
 MARK = (30, 60, 200)
@@ -102,6 +104,57 @@ class ImageEdit(ProjectDesktop):
 
             self.assertGreater(inked((128, 28, 198, 52)), 60)  # 中文注释
             self.assertGreater(inked((128, 52, 150, 74)), 20)  # Hi
+            click(380, 380)
+
+    def test_grips_show_where_they_can_go(self):
+        display = open_display()
+        self.addCleanup(x11.XCloseDisplay, display)
+
+        def arrows(area, away):
+            """The cursor over each grip, by its place around the area."""
+            (x0, y0), (x1, y1) = area
+            columns, rows = (x0, (x0 + x1) // 2, x1), (y0, (y0 + y1) // 2, y1)
+            x("mousemove", *away)
+            sleep(0.2)
+            idle = cursor(display)
+            shown = {}
+            for column, left in enumerate(columns):
+                for row, top in enumerate(rows):
+                    if column == row == 1:
+                        continue
+                    x("mousemove", left, top)
+                    wait("arrows over a grip", lambda: cursor(display) != idle)
+                    shown[column, row] = tuple(cursor(display))
+                    x("mousemove", *away)
+                    wait("cursor of the tool", lambda: cursor(display) == idle)
+            return shown
+
+        def check(shown):
+            pairs = [((0, 0), (2, 2)), ((2, 0), (0, 2)), ((0, 1), (2, 1))]
+            pairs.append(((1, 0), (1, 2)))
+            for one, other in pairs:
+                self.assertEqual(shown[one], shown[other], (one, other))
+            self.assertEqual(len(set(shown.values())), 4)
+
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            self.draw_rectangle()
+            area = self.spot(20, 20), self.spot(120, 100)
+            shape = arrows(area, self.spot(160, 130))
+            check(shape)
+            # The arrows stay while a side is pulled away from the pointer's row.
+            x("mousemove", area[1][0], (area[0][1] + area[1][1]) // 2, "mousedown", 1)
+            x("mousemove", *self.spot(150, 140))
+            sleep(0.2)
+            held = tuple(cursor(display))
+            x("mouseup", 1)
+            self.assertEqual(held, shape[2, 1])
+            click(*CROP)
+            drag(*self.spot(60, 40), *self.spot(180, 120))
+            crop = arrows((self.spot(60, 40), self.spot(180, 120)), self.spot(20, 140))
+            self.assertEqual(crop, shape)
+            keys("Escape")
             click(380, 380)
 
     def test_crop_then_turn_and_save_from_the_close_prompt(self):

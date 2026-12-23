@@ -680,6 +680,14 @@ impl ImageEditor {
             .map(|(grip, _)| grip)
     }
 
+    /// The held side or corner while a selection is being resized.
+    fn held_grip(&self) -> Option<Grip> {
+        match self.drag {
+            Some(Drag::Fit(grip, ..) | Drag::FitCrop(grip, _)) => Some(grip),
+            _ => None,
+        }
+    }
+
     fn press(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.focus, cx);
         cx.notify();
@@ -907,8 +915,25 @@ impl ImageEditor {
                     w.paint_quad(outline(at.area(area), gpui::white(), BorderStyle::Solid));
                     paint_grips(area, at, ui.accent, w);
                 }
-                w.set_cursor_style(cursor, &hitbox);
                 let id = hitbox.id;
+                let gripped = crop.or_else(|| held.filter(|_| grips_shown).map(|(area, _)| area));
+                let under = move |mouse, w: &Window| {
+                    let area = gripped.filter(|_| id.is_hovered(w))?;
+                    Self::grip(area, at.spot(mouse), REACH / at.scale)
+                };
+                let shown = under(w.mouse_position(), w);
+                if let Some(grip) = editor.read(cx).held_grip() {
+                    // Keep the arrows when the pointer leaves the picture.
+                    w.set_window_cursor_style(arrows(grip));
+                } else {
+                    w.set_cursor_style(shown.map_or(cursor, arrows), &hitbox);
+                }
+                let hover = editor.clone();
+                w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                    if phase.capture() && under(e.position, w) != shown {
+                        hover.update(cx, |_, cx| cx.notify());
+                    }
+                });
                 let press = editor.clone();
                 w.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
                     if phase.bubble() && e.button == MouseButton::Left && id.is_hovered(w) {
@@ -1348,6 +1373,16 @@ fn paint_line(object: &Object, at: Placement, w: &mut Window) {
     }
     if let Ok(path) = path.build() {
         w.paint_path(path, rgb(object.color.0));
+    }
+}
+
+/// The cursor that shows where a grip can go.
+fn arrows(grip: Grip) -> CursorStyle {
+    match grip {
+        (_, 0) => CursorStyle::ResizeLeftRight,
+        (0, _) => CursorStyle::ResizeUpDown,
+        (x, y) if x == y => CursorStyle::ResizeUpLeftDownRight,
+        _ => CursorStyle::ResizeUpRightDownLeft,
     }
 }
 

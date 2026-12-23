@@ -178,8 +178,9 @@ If the original session is still running, the window attaches to it. GladTerm do
 
 An agent can switch to another conversation in its own list, so its command line is not enough. On Linux, GladTerm looks at these signs:
 
-- **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list.
+- **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list, for example an older version.
 - **Codex** keeps the files of its open conversations open. Plain Codex terminals can share one background server, which keeps them open even after a terminal closes or switches. GladTerm asks if this server has the conversation open while a plain Codex terminal runs, or if the saved pane used the GladTerm launcher, which starts its own server. It also asks if a Codex in the same folder shows no sign of its conversation.
+- **ACP agents** are known if GladTerm started them. GladTerm asks if the original program of the agent runs in the same folder, because it does not tell which conversation it shows.
 - **Programs that report how to resume them** tell the service their current conversation. GladTerm asks if the same program runs in the same folder without a report, for example in another terminal app.
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.

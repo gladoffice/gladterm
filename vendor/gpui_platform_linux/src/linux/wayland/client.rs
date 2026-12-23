@@ -818,10 +818,15 @@ impl WaylandClientStatePtr {
         let client = self.get_client();
         let mut state = client.borrow_mut();
         let closed_window = state.windows.remove(surface_id).unwrap();
-        if let Some(window) = state.mouse_focused_window.take()
-            && !window.ptr_eq(&closed_window)
-        {
-            state.mouse_focused_window = Some(window);
+        if let Some(window) = state.mouse_focused_window.take() {
+            if window.ptr_eq(&closed_window) {
+                // No Leave can name this surface anymore. The next window to become
+                // active would otherwise show a hover at the old position.
+                state.mouse_location = None;
+                state.button_pressed = None;
+            } else {
+                state.mouse_focused_window = Some(window);
+            }
         }
         if let Some(window) = state.keyboard_focused_window.take()
             && !window.ptr_eq(&closed_window)

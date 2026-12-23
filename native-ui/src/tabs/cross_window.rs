@@ -11,6 +11,9 @@ use gpui::{
     App, Context, Div, ExternalDragPayload, ExternalPaths, Window, WindowHandle, prelude::*, rgba,
 };
 
+/// The whole window, so that a highlight need not be under the pointer.
+pub(super) const GROUP: &str = "cross-window";
+
 #[derive(Clone)]
 struct Transfer {
     owner: WindowHandle<Tabs>,
@@ -155,9 +158,11 @@ impl Tabs {
         let drag = cx.try_global::<Transfer>()?;
         let (_, area) = self.landing(drag, w, cx)?;
         let accent = crate::theme::Theme::get(cx).accent.0;
+        // The mark between two tabs is narrow and seldom under the pointer.
+        // Show every highlight while the pointer is anywhere in this window.
         Some(
             area.element()
-                .drag_over::<ExternalPaths>(move |s, _, _, _| {
+                .group_drag_over::<ExternalPaths>(GROUP, move |s| {
                     s.bg(rgba((accent << 8) | 0x48))
                         .border_2()
                         .border_color(gpui::rgb(accent))

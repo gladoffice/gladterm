@@ -873,6 +873,8 @@ impl Tabs {
     // A disconnected tab retains only its local state. Re-open both sockets
     // against the original service and never replay pending input.
     fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The answer belongs to this tab, whichever is active by then.
+        let page = self.terminal().1.downgrade();
         let client = self.terminal().1.read(cx);
         let id = client.view.id;
         let access = client.view.access;
@@ -886,7 +888,7 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
-                tabs.terminal().1.update(cx, |client, cx| match result {
+                let _ = page.update(cx, |client, cx| match result {
                     Ok(session) => {
                         let (view, frame, updates) = session.start(cx.background_executor());
                         client.view = view;
@@ -923,6 +925,7 @@ impl Tabs {
 
     // Keep input suspended until the service processes all preceding commands.
     fn change_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.terminal().1.downgrade();
         let view = &self.terminal().1.read(cx).view;
         let next = if view.watching() {
             Access::Control
@@ -944,7 +947,9 @@ impl Tabs {
                     Ok(answer) => answer,
                     Err(e) => return tabs.finish_pending(Some(Panel::Error(e)), window, cx),
                 };
-                let client = tabs.terminal().1.clone();
+                let Some(client) = page.upgrade() else {
+                    return tabs.finish_pending(None, window, cx);
+                };
                 client.update(cx, |page, cx| {
                     page.view.access = next;
                     // A local watcher first learns about managed events on claim.

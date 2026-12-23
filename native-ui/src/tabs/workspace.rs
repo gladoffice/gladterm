@@ -204,22 +204,24 @@ fn mapped_groups(
 
 impl Tabs {
     fn layout(&self, instance: &str, window: Option<WindowPlacement>, cx: &App) -> Workspace {
+        let resume = self.can_resume(cx);
+        // A replaced service leaves its tabs behind. The new one uses the same
+        // numbers for other sessions, so keep only agents that can continue.
         let local: Vec<_> = self
             .pages
             .iter()
             .filter_map(|(key, page)| {
                 let page = page.read(cx);
-                (page.route == self.primary).then_some((*key, page))
+                let known =
+                    page.view.instance == instance || resume && page.agent.conversation().is_some();
+                (page.route == self.primary && known).then_some((*key, page))
             })
             .collect();
-        let resume = self.can_resume(cx);
         let mut asleep = SLEEPING..;
         let mut ids = local
             .iter()
             .map(|(key, page)| {
-                // The number belongs to a service that has been replaced.
-                let lost =
-                    page.view.instance != instance && resume && page.agent.conversation().is_some();
+                let lost = page.view.instance != instance;
                 let id = asleep.by_ref().take(lost.into()).next();
                 (*key, id.unwrap_or(page.view.id))
             })

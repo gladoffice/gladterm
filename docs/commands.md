@@ -430,6 +430,8 @@ Move a tab within its window, to another window or to a new one.
 
 Sessions, drafts and open files move with it. Pane numbers change in another
 window. Both windows must belong to the same running desktop.
+The visible tab needs --focus to leave its window if typed text would reach
+another tab.
 
 Arguments
   --position N             New position from 1.

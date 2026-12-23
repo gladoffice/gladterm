@@ -104,6 +104,11 @@ def exercise(cli):
     # Two windows.
     other = cli.json("window", "new")
     assert other["window"] != cli.window
+    # Typed text must not reach the next tab when the visible one leaves.
+    for place in (("--to-window", other["window"]), ("--new-window",)):
+        message = cli.fails(USAGE, "tab", "move", "--pane", home, *place)
+        assert "--focus" in message
+    assert visible() == home
     away = cli.json(
         *("tab", "move", "--pane", made["pane"], "--to-window", other["window"]),
         *("--position", 1),

@@ -1,6 +1,6 @@
 //! `gladterm tab`. Nothing here opens a dialog, and only `--focus` and the
 //! commands that show a tab change the selection.
-use super::{Answer, Order, custom_title};
+use super::{Answer, Order, custom_title, pane::needs_focus};
 use crate::{
     Access, Mode,
     tabs::{
@@ -449,13 +449,12 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         self.check_free(cx)?;
-        let group = &self.groups[self.tab_with(pane).ok_or_else(gone)?];
-        self.check_movable(group, cx)?;
         let target = self.find_window(number, w, cx).ok_or_else(|| {
             Failure::missing(format!(
                 "No window {number} in the same desktop. See window list. Separately started desktops cannot exchange tabs."
             ))
         })?;
+        self.check_leaves(pane, order.focus, cx)?;
         let source = w.window_handle().downcast::<Tabs>().unwrap();
         let focus = order.focus;
         let work = cx.spawn(async move |_, cx| {
@@ -495,7 +494,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
         self.check_free(cx)?;
-        self.check_movable(&self.groups[self.tab_with(pane).ok_or_else(gone)?], cx)?;
+        self.check_leaves(pane, order.focus, cx)?;
         let open = Open::Move(Source::View(pane), true);
         let opened = self.new_desktop(open, order.focus, w, cx);
         let work = cx.spawn(async move |_, cx| {
@@ -512,6 +511,17 @@ impl Tabs {
             .window_number()
             .ok_or_else(|| anyhow::anyhow!("The new window has no number. See window list."))?;
         self.place_of(group.selected, number, cx)
+    }
+
+    /// Whether the tab with this pane can go to another window. The visible one
+    /// must not leave typed text to another tab, as for `pane move`.
+    fn check_leaves(&self, pane: u64, focus: bool, cx: &App) -> Result<()> {
+        let index = self.tab_with(pane).ok_or_else(gone)?;
+        ensure!(
+            focus || index != self.group || self.groups.len() == 1,
+            needs_focus()
+        );
+        self.check_movable(&self.groups[index], cx)
     }
 
     /// The interface shows a dialog for this. Find it before anything moves.

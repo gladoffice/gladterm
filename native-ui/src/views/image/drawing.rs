@@ -142,6 +142,8 @@ pub(super) enum Shape {
     /// Text starts at a corner and can have clockwise quarter turns.
     Text {
         text: SharedString,
+        /// The family. Other ones fill in for characters it does not have.
+        font: SharedString,
         at: Spot,
         turns: u8,
     },
@@ -174,6 +176,16 @@ pub(super) fn grips(area: Area) -> impl Iterator<Item = (Grip, Spot)> {
 
 pub(super) fn corners(a: Spot, b: Spot) -> Area {
     Area::from_corners(a.min(&b), a.max(&b))
+}
+
+/// Clockwise quarter turns around the origin. Exact, unlike sine and cosine.
+pub(super) fn turned(p: Spot, turns: u8) -> Spot {
+    match turns % 4 {
+        0 => p,
+        1 => point(-p.y, p.x),
+        2 => point(-p.x, -p.y),
+        _ => point(p.y, -p.x),
+    }
 }
 
 /// Move the held side or corner of an area.
@@ -225,8 +237,14 @@ impl Object {
             }
             Shape::Rectangle(a) => Shape::Rectangle(area(a)),
             Shape::Ellipse(a) => Shape::Ellipse(area(a)),
-            Shape::Text { text, at, turns: t } => Shape::Text {
+            Shape::Text {
+                text,
+                font,
+                at,
+                turns: t,
+            } => Shape::Text {
                 text: text.clone(),
+                font: font.clone(),
                 // Whole pixels keep the glyphs identical on screen and in the file.
                 at: to(*at).map(f32::round),
                 turns: (t + turns) % 4,
@@ -365,60 +383,29 @@ impl Object {
     }
 }
 
-/// An SVG with these objects at their places in the picture.
-pub(super) fn svg(objects: &[Object]) -> String {
-    let mut out = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">"#);
-    for object in objects {
-        let (color, size) = (String::from(object.color), object.size);
-        if let Shape::Text { text, at, turns } = &object.shape {
-            // Exact, unlike the sine and cosine of an angle.
-            let turn = ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"][usize::from(*turns)];
-            write!(
-                out,
-                r#"<g transform="matrix({turn} {} {})" font-size="{size}" fill="{color}">"#,
-                at.x, at.y
-            )
-            .unwrap();
-            for (i, line) in text.lines().enumerate() {
-                let base = size * (1. + 1.3 * i as f32);
-                write!(out, r#"<text xml:space="preserve" y="{base}">"#).unwrap();
-                for ch in line.chars() {
-                    match ch {
-                        '&' => out.push_str("&amp;"),
-                        '<' => out.push_str("&lt;"),
-                        '>' => out.push_str("&gt;"),
-                        '\t' => out.push_str("    "),
-                        // XML has no way to write these.
-                        '\u{fffe}' | '\u{ffff}' => {}
-                        ch if ch.is_control() => {}
-                        ch => out.push(ch),
-                    }
-                }
-                out.push_str("</text>");
+pub(super) const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">"#;
+
+/// An SVG with a shape at its place in the picture.
+pub(super) fn svg(object: &Object) -> String {
+    let mut out = format!(r#"{SVG}<path d=""#);
+    for segment in object.outline() {
+        match segment {
+            Segment::Move(p) => write!(out, "M{} {}", p.x, p.y),
+            Segment::Line(p) => write!(out, "L{} {}", p.x, p.y),
+            Segment::Quad(a, p) => write!(out, "Q{} {} {} {}", a.x, a.y, p.x, p.y),
+            Segment::Cubic(a, b, p) => {
+                write!(out, "C{} {} {} {} {} {}", a.x, a.y, b.x, b.y, p.x, p.y)
             }
-            out.push_str("</g>");
-            continue;
+            Segment::Close => write!(out, "Z"),
         }
-        out.push_str(r#"<path d=""#);
-        for segment in object.outline() {
-            match segment {
-                Segment::Move(p) => write!(out, "M{} {}", p.x, p.y),
-                Segment::Line(p) => write!(out, "L{} {}", p.x, p.y),
-                Segment::Quad(a, p) => write!(out, "Q{} {} {} {}", a.x, a.y, p.x, p.y),
-                Segment::Cubic(a, b, p) => {
-                    write!(out, "C{} {} {} {} {} {}", a.x, a.y, b.x, b.y, p.x, p.y)
-                }
-                Segment::Close => write!(out, "Z"),
-            }
-            .unwrap();
-        }
-        write!(
-            out,
-            r#"" fill="none" stroke="{color}" stroke-width="{size}" stroke-linecap="round" stroke-linejoin="round"/>"#
-        )
         .unwrap();
     }
-    out.push_str("</svg>");
+    let (color, size) = (String::from(object.color), object.size);
+    write!(
+        out,
+        r#"" fill="none" stroke="{color}" stroke-width="{size}" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
+    )
+    .unwrap();
     out
 }
 
@@ -604,6 +591,7 @@ mod tests {
         let text = |at, turns| {
             shape(Shape::Text {
                 text: "A".into(),
+                font: "Inter".into(),
                 at,
                 turns,
             })
@@ -711,6 +699,7 @@ mod tests {
             size: 10.,
             ..shape(Shape::Text {
                 text: "A".into(),
+                font: "Inter".into(),
                 at: point(10., 10.),
                 turns: 0,
             })

@@ -1,11 +1,12 @@
 //! A local editor. Nothing here knows how to send data to a terminal.
 use crate::{fonts::Face, i18n::tr};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
-    HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px, rgb, size,
+    App, Bounds, ClipboardItem, Context, Edges, ElementInputHandler, EntityInputHandler,
+    FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
+    Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px,
+    rgb, size,
 };
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::selection_highlight;
@@ -19,6 +20,8 @@ mod fold;
 mod multi;
 #[path = "editor/navigation.rs"]
 mod navigation;
+#[path = "editor/stage.rs"]
+mod stage;
 #[path = "editor/storage.rs"]
 mod storage;
 #[path = "editor/suggestions.rs"]
@@ -30,6 +33,7 @@ mod viewport;
 #[path = "editor/wrap.rs"]
 mod wrap;
 pub(crate) use code::Snapshot;
+pub(crate) use stage::Stage;
 use storage::Text;
 use suggestions::Suggestions;
 
@@ -186,6 +190,17 @@ impl Buffer {
         }
     }
 
+    fn settled(&self) -> Cow<'_, str> {
+        let text = self.text.input();
+        match &self.mark {
+            None => text.into(),
+            Some(mark) => {
+                let (before, after) = (&text[..mark.range.start], &text[mark.range.end..]);
+                [before, &mark.replaced, after].concat().into()
+            }
+        }
+    }
+
     fn reset_selection(&mut self) {
         self.history.typing = None;
         self.cancel_composition();
@@ -230,6 +245,8 @@ pub(crate) struct Draft {
     unmarked_since_render: bool,
     layout: Option<TextLayout>,
     viewport: Option<Box<viewport::Viewport>>,
+    /// Set while something else draws the text.
+    stage: Option<stage::Staged>,
     top: Option<gpui::ListOffset>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
@@ -301,6 +318,7 @@ impl Draft {
             unmarked_since_render: false,
             layout: None,
             viewport: None,
+            stage: None,
             top: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
@@ -317,6 +335,11 @@ impl Draft {
     pub fn text(&self) -> &str {
         let draft = self.suggestions.original.as_ref().unwrap_or(&self.buffer);
         draft.text.input()
+    }
+
+    /// The text without what an input method is still composing.
+    pub(crate) fn settled(&self) -> Cow<'_, str> {
+        self.buffer.settled()
     }
 
     pub fn searching(&self) -> bool {
@@ -434,6 +457,9 @@ impl Draft {
         if let Some(viewport) = &mut self.viewport {
             viewport.edited(&self.buffer);
         }
+        if let Some(stage) = &mut self.stage {
+            stage.glyphs = None;
+        }
         self.reveal = true;
         cx.notify();
     }
@@ -453,6 +479,9 @@ impl Draft {
     }
 
     fn hit(&self, p: Point<Pixels>) -> Option<usize> {
+        if let Some(stage) = &self.stage {
+            return Some(stage.glyphs.as_ref()?.hit(p));
+        }
         let (base, layout, len) = self.layout_at(p)?;
         let index = base + layout.index_for_position(p).unwrap_or_else(|i| i).min(len);
         Some(self.caret_boundary(self.buffer.text.floor_char_boundary(index)))
@@ -468,6 +497,15 @@ impl Draft {
             self.suggestions.dismiss();
         }
         self.selection_changed(window, cx);
+    }
+
+    fn select_to(&mut self, p: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        if self.focus.is_focused(window)
+            && self.buffer.mark.is_none()
+            && let Some(index) = self.hit(p)
+        {
+            self.move_to(index, true, window, cx);
+        }
     }
 
     pub(crate) fn has_selection(&self) -> bool {
@@ -635,7 +673,10 @@ impl Draft {
             }
             _ => return, // Ordinary text comes exclusively through EntityInputHandler.
         }
-        if self.layout.is_none() && self.viewport.as_ref().is_none_or(|v| v.needs_layout()) {
+        let laid_out = self.layout.is_some()
+            || self.viewport.as_ref().is_some_and(|v| !v.needs_layout())
+            || self.stage.as_ref().is_some_and(|s| s.glyphs.is_some());
+        if !laid_out {
             window.notify_text_input_changed(&self.focus);
         }
         cx.stop_propagation();
@@ -746,6 +787,9 @@ impl EntityInputHandler for Draft {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let index = self.buffer.text.bytes_for_utf16(r).start;
+        if let Some(glyphs) = self.stage.as_ref().and_then(|stage| stage.glyphs.as_ref()) {
+            return Some(glyphs.caret(index));
+        }
         if let Some((origin, height)) = self.position(index) {
             return Some(Bounds::new(origin, size(px(2.), height)));
         }
@@ -831,7 +875,7 @@ impl Draft {
                         } else if this.code.is_some() && event.modifiers.alt {
                             this.buffer.toggle_cursor(index);
                             this.selection_changed(window, cx);
-                        } else if this.code.is_some()
+                        } else if (this.code.is_some() || this.stage.is_some())
                             && event.click_count == 2
                             && !event.modifiers.shift
                         {
@@ -845,13 +889,8 @@ impl Draft {
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                if event.dragging()
-                    && !(event.modifiers.alt && this.code.is_some())
-                    && this.focus.is_focused(window)
-                    && this.buffer.mark.is_none()
-                    && let Some(index) = this.hit(event.position)
-                {
-                    this.move_to(index, true, window, cx);
+                if event.dragging() && !(event.modifiers.alt && this.code.is_some()) {
+                    this.select_to(event.position, window, cx);
                 }
             }))
     }
@@ -860,6 +899,9 @@ impl Draft {
 impl Render for Draft {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.unmarked_since_render = false;
+        if self.stage.is_some() {
+            return self.render_stage(cx);
+        }
         let theme = *crate::theme::Theme::get(cx);
         let light = theme.input.is_light();
         let marker = if light && theme.accent.is_light() {
@@ -968,7 +1010,6 @@ impl Render for Draft {
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
                     let view = scroll.bounds();
-                    let left = view.left() + px(6.);
                     if active {
                         window.paint_quad(fill(caret, rgb(marker)));
                     }
@@ -988,19 +1029,20 @@ impl Render for Draft {
                             window.request_animation_frame();
                         }
                     } else if reveal {
-                        let delta = (view.top() - caret.top()).max(px(0.))
-                            + (view.bottom() - caret.bottom()).min(px(0.));
-                        let dx = if single {
-                            (left - caret.left()).max(px(0.))
-                                + (view.right() - px(6.) - caret.right()).min(px(0.))
-                        } else {
-                            px(0.)
-                        };
-                        if delta != px(0.) || dx != px(0.) {
-                            let mut offset = scroll.offset();
-                            offset.y += delta;
-                            offset.x += dx;
-                            scroll.set_offset(offset);
+                        let beside = if single { px(6.) } else { px(0.) };
+                        let mut by = stage::nudge(
+                            view,
+                            caret.extend(Edges {
+                                left: beside,
+                                right: beside,
+                                ..Default::default()
+                            }),
+                        );
+                        if !single {
+                            by.x = px(0.);
+                        }
+                        if by != Point::default() {
+                            scroll.set_offset(scroll.offset() + by);
                             window.request_animation_frame();
                         }
                     }
@@ -1175,6 +1217,18 @@ mod tests {
         assert_eq!(b.text.input(), "台🙂你好!");
         assert_eq!(b.utf16(b.selection()), 5..5);
         assert!(b.mark.is_none());
+    }
+
+    #[test]
+    fn preedit_is_not_part_of_the_settled_text() {
+        let mut b = Buffer::default();
+        b.replace(None, "A🙂Z");
+        b.set_selection(1..5);
+        b.preedit(None, "ni", None);
+        b.preedit(None, "nihao", None);
+        assert_eq!((b.text.input(), &*b.settled()), ("AnihaoZ", "A🙂Z"));
+        b.replace(None, "你好");
+        assert_eq!(b.settled(), "A你好Z");
     }
 
     #[test]

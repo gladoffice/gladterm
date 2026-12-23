@@ -343,6 +343,7 @@ class FileBrowser(ProjectDesktop):
             wait("end of the list", lambda: not src_folder())
             sleep(0.3)
             click(68, 829)
+            x("mousemove", 450, 470)  # The row under the pointer has another color.
             wait("last file selected", lambda: selected() >= 180)
             capture_view("last-file")
             x("mousemove", 100, 500, "click", "--repeat", 40, "4")

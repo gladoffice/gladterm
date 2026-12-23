@@ -8,10 +8,10 @@ Take the commit from the newest full review below.
 
 ```sh
 # Files changed since that review, most changed first
-git diff --numstat 2f08586d -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
+git diff --numstat 5c1f26fe -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
 
 # The new lines in one file
-git diff 2f08586d -- native-ui/src/chat.rs
+git diff 5c1f26fe -- native-ui/src/chat.rs
 ```
 
 `git blame` shows the commit behind each line. A line from an unreviewed commit has not been reviewed.
@@ -25,6 +25,19 @@ git diff 2f08586d -- native-ui/src/chat.rs
 - Keep session text, credentials and private paths out of this file.
 
 ## Reviews
+
+### 2026-12-23 · The last commits and the release workflow
+
+| | |
+|---|---|
+| Code read | Changes from `2f08586d` to `5c1f26fe`. The release path: `preview.yml`, `macos-package.yml`, `macos.yml`, `installers.yml`, `site.yml`, `scripts/package-macos.sh` and `scripts/version.py`. |
+| Models | Claude Opus 5.6 at medium effort, one reviewer. |
+| Not reviewed | Release notes of dev.7 and earlier, `ci.yml` and `docs/linux-release.md` were only sampled. |
+| Findings | No P0 or P1, 2 P2. The publishing scripts ran locally with a stand-in for `gh`. |
+| Outcome | A rerun now accepts a release that GitHub created although the reply was lost (`9e246390`). |
+
+- A failed macOS package keeps the Linux files of the same tag from being published. This is intended.
+- `CONTRIBUTING.md` told maintainers to rerun every failed release. It now says that this helps only with failures outside the code.
 
 ### 2026-12-23 · The macOS port and the command line together
 

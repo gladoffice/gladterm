@@ -113,7 +113,9 @@ impl Memory {
     }
 
     fn learn(&mut self, found: Option<Conversation>, closing: bool) {
-        if self.ended {
+        // An agent that is still starting has not reported its conversation yet.
+        let starting = self.resumed.is_some_and(|at| at.elapsed() < SETTLED);
+        if self.ended || starting && found.is_none() {
             return;
         }
         if found.is_none() && self.known.is_some() && !self.missed && !closing {
@@ -490,6 +492,8 @@ impl Tabs {
             || self.primary_instance.is_none()
             || !self.can_resume(cx)
             || !self.settled()
+            // A window that is still loading would be saved without its tabs.
+            || self.other_windows(cx).any(|tabs| !tabs.settled())
         {
             return None;
         }
@@ -741,6 +745,8 @@ impl Tabs {
             None if started.elapsed() < SETTLED => return,
             None => false,
         };
+        // Replacing the pane would drop a message the user has begun.
+        let failed = failed && !client.conversation.has_draft(cx);
         let index = self.pages.iter().position(|(k, p)| *k == key && p == page);
         let Some(index) = index.filter(|_| failed) else {
             return page.update(cx, |page, _| page.agent.resumed = None);
@@ -942,6 +948,14 @@ mod tests {
         memory.learn(None, false);
         assert_eq!(memory.conversation(), None);
         memory.learn(Some(one.clone()), false);
+        memory.learn(None, true);
+        assert_eq!(memory.conversation(), None);
+        // Closing the window at once must not lose what was just continued.
+        memory.known = Some(one.clone());
+        memory.resumed = Some(Instant::now());
+        memory.learn(None, true);
+        assert_eq!(memory.conversation(), Some(&one));
+        memory.resumed = Instant::now().checked_sub(SETTLED);
         memory.learn(None, true);
         assert_eq!(memory.conversation(), None);
         memory.learn(Some(one.clone()), false);

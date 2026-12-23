@@ -69,7 +69,11 @@ start
 gladterm update check
 command=$(gladterm update notes --json | tee /dev/stderr | jq -r .command)
 [[ $command == 'brew update && brew upgrade --cask gladterm' ]]
+import -window root "$pictures/homebrew-icon.png"
+xdotool mousemove 973 73 click 1
+sleep 1
 import -window root "$pictures/homebrew-notice.png"
+if cmp -s "$pictures/homebrew-icon.png" "$pictures/homebrew-notice.png"; then exit 1; fi
 session=$(gladterm list | cut -d' ' -f1)
 offer "$new" next here
 bash -euc "$command"

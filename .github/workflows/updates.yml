@@ -120,7 +120,7 @@ jobs:
       - name: Install, update and remove the Cask
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb imagemagick desktop-file-utils \
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick desktop-file-utils \
             mesa-vulkan-drivers libxkbcommon-x11-0 fonts-dejavu-core
           mkdir pictures
           tests/linux-homebrew.sh files pictures

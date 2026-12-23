@@ -129,9 +129,13 @@ sleep 7 # The first automatic check follows after five seconds.
 known=$(user "$program" update status --json | jq -r .release.version)
 check 'the release found without a question' "$known" "$new"
 picture icon
-DISPLAY=:7 xdotool mousemove "${ICON_X:-936}" "${ICON_Y:-32}" click 1
+DISPLAY=:7 xdotool mousemove "${ICON_X:-973}" "${ICON_Y:-73}" click 1
 sleep 1
 picture notice
+if cmp -s "$pictures/$kind-icon.png" "$pictures/$kind-notice.png"; then
+    echo "::error::$kind: the click opened no notice" >&2
+    exit 1
+fi
 user "$program" update notes --json > /tmp/notes.json
 jq . /tmp/notes.json
 command=$(jq -r '.command // empty' /tmp/notes.json)
@@ -140,7 +144,7 @@ session=$(user "$program" list | cut -d' ' -f1)
 
 # Answer the question of a package manager as a person would.
 echo "Running: $command"
-yes 2> /dev/null | user bash -c "$command"
+user bash -c "$command" < <(yes 2> /dev/null)
 if [[ $kind == appimage ]]; then mv "$home/downloads"/*.AppImage "$program"; fi
 
 check 'the installed version' "$(user "$program" --version | cut -d' ' -f2)" "$new"

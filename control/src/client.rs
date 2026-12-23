@@ -1,6 +1,6 @@
 //! Local desktop control. Each request uses a fresh connection to the selected window.
 
-use crate::Action;
+use crate::{Action, platform::Node};
 use rustix::{
     fs::{Access, Mode, OFlags, access, open},
     process::getuid,
@@ -363,17 +363,12 @@ fn bind(path: PathBuf) -> io::Result<(UnixListener, WindowGuard)> {
 #[derive(Debug)]
 pub struct Client {
     path: PathBuf,
-    node: fs::File,
+    node: Node,
 }
 
 impl Client {
     fn pin(path: PathBuf) -> io::Result<Self> {
-        // Holding the socket inode open prevents its reuse after unlink.
-        let node = fs::File::from(open(
-            &path,
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )?);
+        let node = Node::open(&path)?;
         let meta = node.metadata()?;
         if !meta.file_type().is_socket() || meta.uid() != getuid().as_raw() {
             return Err(io::Error::new(

@@ -104,8 +104,8 @@ export const sections = [
     [
       [
         'customize',
-        'Customize GladTerm Daily on Linux',
-        'Try three hands-on examples in GladTerm Daily. Script a three-pane layout, build a command panel and launch a Chat adapter.',
+        'Customize GladTerm on Linux',
+        'Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.',
       ],
       [
         'theme',
@@ -135,7 +135,7 @@ export const sections = [
       [
         'agents',
         'Chat and agents',
-        'Run Claude Code or Codex in a terminal, switch to Chat, inspect tool calls and search conversations. Learn when ACP needs a separate session.',
+        'Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.',
       ],
       [
         'acp-agents',

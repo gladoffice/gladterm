@@ -845,6 +845,8 @@
   "Open containing folder": "เปิดโฟลเดอร์ที่เก็บรายการนี้",
   "Open folder": "เปิดโฟลเดอร์",
   "Open in Editor": "เปิดในโปรแกรมแก้ไข",
+  "Open in Terminal": "เปิดในเทอร์มินัล",
+  "Open in Chat (ACP)": "เปิดในแชต (ACP)",
   "Open multiple tabs?": "เปิดหลายแท็บหรือไม่",
   "Open tabs": "เปิดแท็บ",
   "Open the Tools menu with screenshots and a color picker.": "เปิดเมนูเครื่องมือที่มีการจับภาพหน้าจอและตัวเลือกสี",

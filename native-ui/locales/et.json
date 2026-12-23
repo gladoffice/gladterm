@@ -845,6 +845,8 @@
   "Open containing folder": "Ava faili asukohakaust",
   "Open folder": "Ava kaust",
   "Open in Editor": "Ava redaktoris",
+  "Open in Terminal": "Ava terminalis",
+  "Open in Chat (ACP)": "Ava vestluses (ACP)",
   "Open multiple tabs?": "Kas avada mitu kaarti?",
   "Open tabs": "Avatud kaardid",
   "Open the Tools menu with screenshots and a color picker.": "Ava menüü Tööriistad, kus on ekraanipildid ja värvivalija.",

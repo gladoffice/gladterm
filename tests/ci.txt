@@ -82,6 +82,7 @@
 9 native-ui/tests/run.sh native-ui/tests/startup.py
 7 native-ui/tests/run.sh native-ui/tests/launch_menu.py
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py
+4 native-ui/tests/run.sh native-ui/tests/launch_acp.py --terminal
 2 native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
 1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi

@@ -845,6 +845,8 @@
   "Open containing folder": "Ouvrir le dossier parent",
   "Open folder": "Ouvrir le dossier",
   "Open in Editor": "Ouvrir dans l’éditeur",
+  "Open in Terminal": "Ouvrir dans le terminal",
+  "Open in Chat (ACP)": "Ouvrir dans le chat (ACP)",
   "Open multiple tabs?": "Ouvrir plusieurs onglets ?",
   "Open tabs": "Ouvrir les onglets",
   "Open the Tools menu with screenshots and a color picker.": "Ouvrir le menu Outils avec les captures d’écran et une pipette à couleurs.",

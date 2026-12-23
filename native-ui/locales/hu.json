@@ -845,6 +845,8 @@
   "Open containing folder": "Tartalmazó mappa megnyitása",
   "Open folder": "Mappa megnyitása",
   "Open in Editor": "Megnyitás a Szerkesztőben",
+  "Open in Terminal": "Megnyitás a terminálban",
+  "Open in Chat (ACP)": "Megnyitás a csevegésben (ACP)",
   "Open multiple tabs?": "Megnyit több lapot?",
   "Open tabs": "Nyitott lapok",
   "Open the Tools menu with screenshots and a color picker.": "Az Eszközök menü megnyitása képernyőképekkel és színválasztóval.",

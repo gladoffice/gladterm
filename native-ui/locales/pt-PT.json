@@ -845,6 +845,8 @@
   "Open containing folder": "Abrir a pasta que contém o item",
   "Open folder": "Abrir pasta",
   "Open in Editor": "Abrir no editor",
+  "Open in Terminal": "Abrir no terminal",
+  "Open in Chat (ACP)": "Abrir na conversa (ACP)",
   "Open multiple tabs?": "Abrir vários separadores?",
   "Open tabs": "Abrir separadores",
   "Open the Tools menu with screenshots and a color picker.": "Abra o menu Ferramentas com capturas de ecrã e um seletor de cores.",

@@ -486,6 +486,8 @@ pub struct Session {
     pub remote_chat: Option<crate::chat::Harness>,
     pub directory: Option<String>,
     pub events: Option<(PathBuf, String)>,
+    /// The agent whose original program this window started here.
+    pub launched: Option<&'static str>,
     access: Access,
     frame: Frame,
     control: Connection,
@@ -1043,6 +1045,7 @@ impl Session {
             access,
             events: response.local_events(path),
             directory: response.directory,
+            launched: None,
             remote_chat: response
                 .chat
                 .as_deref()
@@ -1059,6 +1062,7 @@ impl Session {
             id,
             instance,
             remote_chat: _,
+            launched: _,
             directory: _,
             events: _,
             access,

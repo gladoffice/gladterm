@@ -1975,7 +1975,9 @@ Usage: gladterm agent start NAME [--message TEXT] [--cwd DIR] [--split SIDE] [--
 Start an agent in a new tab, a split or without a pane.
 
 With --message, wait until the agent takes input and send the message. If that
-fails, the agent keeps running and the error names its session.
+fails, the agent keeps running and the error names its session. An agent with
+both ACP and a terminal program starts over ACP. For the terminal program use
+tab new, such as gladterm tab new -- opencode.
 
 Arguments
   NAME                     Name from agent installed, such as claude or codex.

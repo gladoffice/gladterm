@@ -845,6 +845,8 @@
   "Open containing folder": "상위 폴더 열기",
   "Open folder": "폴더 열기",
   "Open in Editor": "편집기에서 열기",
+  "Open in Terminal": "터미널에서 열기",
+  "Open in Chat (ACP)": "채팅에서 열기(ACP)",
   "Open multiple tabs?": "여러 탭을 열까요?",
   "Open tabs": "열린 탭",
   "Open the Tools menu with screenshots and a color picker.": "스크린샷과 색상 선택 도구가 있는 도구 메뉴를 엽니다.",

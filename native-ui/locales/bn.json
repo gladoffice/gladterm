@@ -845,6 +845,8 @@
   "Open containing folder": "যে ফোল্ডারে আছে তা খুলুন",
   "Open folder": "ফোল্ডার খুলুন",
   "Open in Editor": "সম্পাদকে খুলুন",
+  "Open in Terminal": "টার্মিনালে খুলুন",
+  "Open in Chat (ACP)": "চ্যাটে খুলুন (ACP)",
   "Open multiple tabs?": "একাধিক ট্যাব খুলবেন?",
   "Open tabs": "ট্যাব খুলুন",
   "Open the Tools menu with screenshots and a color picker.": "স্ক্রিনশট ও কালার পিকারসহ টুল মেনু খুলুন।",

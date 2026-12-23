@@ -165,11 +165,13 @@ impl Tabs {
         Answer::later(task, cx)
     }
 
-    /// As `change_files`, after looking up paths in the background.
+    /// As `change_files`, after looking up paths in the background. `folders`
+    /// refuses files and links.
     fn change_paths(
         &mut self,
         view: Option<u64>,
         paths: Vec<FilePath>,
+        folders: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Views, &[PathBuf], &mut Context<Views>) -> Result<()> + 'static,
@@ -182,7 +184,14 @@ impl Tabs {
                 .background_spawn(async move {
                     let paths = paths.into_iter().map(local);
                     paths
-                        .map(|path| control::in_view(&folder, &path))
+                        .map(|path| {
+                            let path = control::in_view(&folder, &path)?;
+                            if folders && !path.symlink_metadata()?.is_dir() {
+                                let name = path.display();
+                                return Err(Failure::usage(format!("{name} is not a folder.")));
+                            }
+                            Ok(path)
+                        })
                         .collect::<Result<Vec<_>, _>>()
                 })
                 .await?;
@@ -522,22 +531,27 @@ impl Tabs {
                 Answer::later(task, cx)
             }
             InWindow::Expand { path, view } => {
-                self.change_paths(view, vec![path], w, cx, |v, paths, cx| {
+                self.change_paths(view, vec![path], true, w, cx, |v, paths, cx| {
                     v.expand_folder(&paths[0], cx)
                 })
             }
-            InWindow::Collapse { path, view } => {
-                self.change_paths(view, path.into_iter().collect(), w, cx, |v, paths, cx| {
+            InWindow::Collapse { path, view } => self.change_paths(
+                view,
+                path.into_iter().collect(),
+                false,
+                w,
+                cx,
+                |v, paths, cx| {
                     v.collapse_folder(paths.first().map(PathBuf::as_path), cx);
                     Ok(())
-                })
-            }
+                },
+            ),
             InWindow::Select { all, view, paths } => {
                 ensure!(
                     !all || paths.is_empty(),
                     Failure::usage("Use paths or --all.")
                 );
-                self.change_paths(view, paths, w, cx, move |v, paths, cx| {
+                self.change_paths(view, paths, false, w, cx, move |v, paths, cx| {
                     if all {
                         v.select_all(cx);
                         return Ok(());

@@ -405,7 +405,7 @@ pub(crate) fn plan(
     change: FileChange,
     standard: bool,
 ) -> Result<Planned, Failure> {
-    let entries = paths
+    let mut entries = paths
         .iter()
         .map(|path| {
             let real = listed(path)?;
@@ -418,6 +418,9 @@ pub(crate) fn plan(
     if entries.is_empty() {
         return Err(Failure::usage("Name a file or folder."));
     }
+    // A folder comes right before its contents, so that nothing is changed twice.
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    entries.dedup_by(|a, b| a.path == b.path);
     let keeps = matches!(change, FileChange::Copy(_) | FileChange::Duplicate);
     if !keeps && !standard {
         let folders = files::standard_folders();
@@ -838,6 +841,20 @@ mod tests {
             false,
         );
         assert_eq!(into.err().unwrap().code, Code::Usage);
+    }
+
+    #[test]
+    fn a_plan_names_each_item_once_in_any_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("a")).unwrap();
+        for file in ["a/c", "b"] {
+            std::fs::write(root.join(file), "").unwrap();
+        }
+        let paths = ["a/c", "b", "a", "b"].map(|name| root.join(name));
+        let planned = plan(&paths, FileChange::Trash, true).ok().unwrap();
+        let left: Vec<_> = planned.entries.iter().map(|e| e.path.clone()).collect();
+        assert_eq!(left, [root.join("a"), root.join("b")]);
     }
 
     #[test]

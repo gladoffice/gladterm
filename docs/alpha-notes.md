@@ -23,7 +23,6 @@ The first section lists what is new in dev.8. The sections after it cover the de
 - Claude Code Chat shows Claude’s short progress summaries and lists the messages it has not read yet as **Queued**.
 - You can send a follow-up while Claude Code is working. Chat checks the original prompt again right before sending and never repeats a write with an unknown result.
 - Chat cleans pasted text before sending, removing color codes, invisible characters and trailing newlines. Drafts can contain up to 64 KiB.
-- The **JSON**, **SDK** and **RPC** launchers in the **+** menu [start a Claude Code or Codex conversation](agents.md#start-a-structured-chat) without a terminal interface.
 
 ### Files, Editor and Git
 

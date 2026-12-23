@@ -290,7 +290,7 @@ impl Server {
             let executable = process::executable(process.pid);
             let name = executable
                 .as_deref()
-                .and_then(|path| path.file_name()?.to_str())
+                .and_then(process::program)
                 .unwrap_or_default();
             agent = agent.or_else(|| {
                 agents::identify(

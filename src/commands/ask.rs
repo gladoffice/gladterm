@@ -8,6 +8,7 @@ use serde::Deserialize;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
+    hash::{BuildHasher, Hasher, RandomState},
     io,
     time::{Duration, Instant},
 };
@@ -16,12 +17,17 @@ use tokio::net::UnixStream;
 /// Longer than a window waits for the user.
 const KEEP: Duration = Duration::from_secs(300);
 
+/// Nobody answers this many. The oldest expire first.
+const MOST: usize = 256;
+
 /// A permitted program starts at once.
 const START: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
 pub struct Questions {
-    last: Cell<u64>,
+    /// The first number is random, so that the window of another service cannot
+    /// take a question for one of its own.
+    last: Cell<Option<u64>>,
     open: RefCell<Vec<(u64, Instant, Question)>>,
     /// Allowed once, for the command that comes again.
     once: RefCell<Vec<(Instant, Question)>>,
@@ -37,10 +43,16 @@ pub struct Questions {
 
 impl Questions {
     pub fn open(&self, question: Question) -> u64 {
-        let number = self.last.get() + 1;
-        self.last.set(number);
+        let number = self.last.get().map_or_else(
+            || RandomState::new().build_hasher().finish() >> 12,
+            |last| last + 1,
+        );
+        self.last.set(Some(number));
         let mut open = self.open.borrow_mut();
         open.retain(|(_, since, _)| since.elapsed() < KEEP);
+        if open.len() >= MOST {
+            open.remove(0);
+        }
         open.push((number, Instant::now(), question));
         number
     }
@@ -51,7 +63,11 @@ impl Questions {
             .iter()
             .find(|(id, ..)| *id == number)
             .map(|(.., question)| question.clone())
-            .ok_or_else(|| io::Error::other("This question has expired."))
+            .ok_or_else(|| {
+                io::Error::other(
+                    "This question has expired or belongs to another GladTerm service.",
+                )
+            })
     }
 
     pub fn answer(&self, number: u64, reply: Reply) -> io::Result<()> {
@@ -91,7 +107,8 @@ impl Questions {
             return;
         };
         if let Some(session) = session {
-            if caller.session != Some(session) {
+            // Copying the selection writes nothing to the terminal.
+            if caller.session != Some(session) && call.command != "terminal copy" {
                 self.driven.borrow_mut().insert(session, agent.clone());
             }
             return;
@@ -112,7 +129,13 @@ impl Questions {
     pub fn starter(&self, argv: &[String]) -> Option<String> {
         let mut starting = self.starting.borrow_mut();
         let at = starting.iter().position(|(since, _, words)| {
-            since.elapsed() < START && !argv.is_empty() && words.ends_with(argv)
+            // The launcher takes options before the program. A window puts
+            // `env` and the variables of --env before it.
+            let same = words.ends_with(argv)
+                || argv.split_first().is_some_and(|(first, rest)| {
+                    first == "/usr/bin/env" && (rest.starts_with(words) || rest.ends_with(words))
+                });
+            since.elapsed() < START && !argv.is_empty() && same
         })?;
         Some(starting.remove(at).1)
     }
@@ -202,6 +225,9 @@ mod tests {
         assert_eq!(questions.driver(1), None, "its own terminal");
         questions.drives(&asked.caller, Some(2), &asked.call);
         assert_eq!(questions.driver(2).as_deref(), Some("claude"));
+        let copy = Call::new(gladterm_control::commands::find("terminal copy").unwrap());
+        questions.drives(&asked.caller, Some(5), &copy);
+        assert_eq!(questions.driver(5), None, "only read");
         questions.drives(&Caller::default(), Some(3), &asked.call);
         assert_eq!(questions.driver(3), None, "a person");
 
@@ -216,6 +242,20 @@ mod tests {
         questions.started(4, questions.starter(&words("sh -c x")));
         assert_eq!(questions.driver(4).as_deref(), Some("claude"));
         assert_eq!(questions.starter(&words("sh -c x")), None, "only once");
+
+        // Variables alone can make a shell run something.
+        asked.call.args = [("env".to_owned(), words("A=1").into())]
+            .into_iter()
+            .collect();
+        questions.drives(&asked.caller, None, &asked.call);
+        let started = questions.starter(&words("/usr/bin/env A=1 bash"));
+        assert_eq!(started.as_deref(), Some("claude"));
+        asked.call.args = [("argv".to_owned(), words("make x").into())]
+            .into_iter()
+            .collect();
+        questions.drives(&asked.caller, None, &asked.call);
+        let started = questions.starter(&words("/usr/bin/env A=1 make x"));
+        assert_eq!(started.as_deref(), Some("claude"));
     }
 
     #[test]

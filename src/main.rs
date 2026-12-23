@@ -459,18 +459,31 @@ impl Server {
                 }
                 return Ok(serde_json::to_vec(&reply)?);
             }
-            Request::Authorize(query) => {
+            Request::Authorize(mut query) => {
+                // A window asks about the process that called it. Others can only
+                // ask about themselves, also from a sandbox with its own numbers.
+                if !commands::from_window(peer) {
+                    if query.approved {
+                        return Err(io::Error::other("Only a GladTerm window can approve."));
+                    }
+                    query.pid = peer
+                        .peer_cred()?
+                        .pid()
+                        .and_then(|pid| pid.try_into().ok())
+                        .ok_or_else(|| io::Error::other("Cannot identify the calling process."))?;
+                }
                 // For a launcher that comes again after an answer.
                 let approved = self.questions.approved(&query.call);
-                let trusted = !query.approved || commands::from_window(peer);
-                if !trusted {
-                    return Err(io::Error::other("Only a GladTerm window can approve."));
-                }
                 return Ok(serde_json::to_vec(
                     &self.authorize(query, &approved).await?,
                 )?);
             }
             Request::Question { question } => {
+                if !commands::from_window(peer) {
+                    return Err(io::Error::other(
+                        "Only a GladTerm window can show a question.",
+                    ));
+                }
                 let question = self.questions.get(question)?;
                 return Ok(serde_json::to_vec(&question)?);
             }

@@ -17,6 +17,15 @@ fn find_variable<'a>(
     })
 }
 
+/// The name of a program by its file.
+pub fn program(executable: &std::path::Path) -> Option<&str> {
+    let name = executable.file_name()?.to_str()?;
+    // Claude's standalone installer symlinks to claude/versions/<version>.
+    let versioned = executable.parent()?.ends_with("claude/versions")
+        && name.starts_with(|c: char| c.is_ascii_digit());
+    Some(if versioned { "claude" } else { name })
+}
+
 /// A process that cannot be mistaken for a later one with the same number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identity {

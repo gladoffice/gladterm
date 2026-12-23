@@ -523,7 +523,7 @@ commands! {
         ///
         /// Never replaces another file. Refused while a moved file has unsaved edits,
         /// and for a standard folder without --standard-folders. A shown Files view
-        /// offers Undo.
+        /// offers Undo, unless it still offers to undo an earlier move.
         Move "move" Input on Window -> Changes, covers ["menu.files.Move"] {
             /// Also change standard folders of the home directory, such as Documents or .config.
             standard_folders: bool = "--standard-folders",

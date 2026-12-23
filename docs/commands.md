@@ -2795,7 +2795,7 @@ Move files and folders into a folder. Open documents follow.
 
 Never replaces another file. Refused while a moved file has unsaved edits,
 and for a standard folder without --standard-folders. A shown Files view
-offers Undo.
+offers Undo, unless it still offers to undo an earlier move.
 
 Arguments
   --standard-folders       Also change standard folders of the home directory, such as Documents or .config.
@@ -3235,6 +3235,8 @@ Permission: input
 ```text
 Usage: gladterm editor set [PATH] [--wrap ON] [--preview ON] [--language NAME] [--zoom SIZE] [--fold LINE] [--unfold LINE] [--page PAGE] [--untitled] [--view N] [OPTIONS]
 Change how a document is shown. --wrap applies to all Editors.
+
+While somebody works in that Editor, --preview, --page and --fold are refused.
 
 Arguments
   PATH                     Open document. Without it, the one that the view shows.

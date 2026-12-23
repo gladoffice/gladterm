@@ -105,7 +105,7 @@ impl Part {
     }
 
     /// Read `NAME=COLOR`. Returns the position of the color and its value.
-    pub fn assignment<'a>(self, text: &'a str) -> Result<(usize, &'a str), Failure> {
+    pub fn assignment(self, text: &str) -> Result<(usize, &str), Failure> {
         let (name, color) = text
             .split_once('=')
             .ok_or_else(|| Failure::usage(format!("Use NAME=#RRGGBB, not {text:?}.")))?;

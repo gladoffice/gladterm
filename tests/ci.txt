@@ -39,6 +39,7 @@
 50 native-ui/tests/run.sh native-ui/tests/resume_agents.py
 94 native-ui/tests/run.sh native-ui/tests/panes.py
 2 native-ui/tests/run.sh native-ui/tests/session_panes.py
+39 native-ui/tests/run.sh native-ui/tests/board.py
 6 native-ui/tests/run.sh native-ui/tests/dock_splits.py
 6 native-ui/tests/run.sh native-ui/tests/automation.py
 3 native-ui/tests/run.sh native-ui/tests/cli_window.py

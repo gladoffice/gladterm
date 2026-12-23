@@ -6,7 +6,6 @@ from pathlib import Path
 from time import sleep
 
 import classic
-import numpy as np
 from crash import serve, shell, window
 from flow import CLI, click, count, screen, terminal_active, wait, x
 from workspace import send, title
@@ -23,10 +22,16 @@ LOGO = (0, 0, 55, 52)
 
 def dot():
     """The bounds of the mark for unread alerts. Those in tabs are lower."""
-    strip = np.asarray(screen().crop((54, 8, 820, 24)).convert("RGB"))
-    ys, xs = np.where((strip == APPROVAL).all(axis=2))
-    if len(xs) > 30:
-        return xs.min() + 54, ys.min() + 8, xs.max() + 55, ys.max() + 9
+    image = screen()
+    spots = [
+        (left, top)
+        for left in range(54, 820)
+        for top in range(8, 24)
+        if image.getpixel((left, top)) == APPROVAL
+    ]
+    if len(spots) > 30:
+        xs, ys = zip(*spots, strict=True)
+        return min(xs), min(ys), max(xs) + 1, max(ys) + 1
     return None
 
 
@@ -180,6 +185,7 @@ def exercise(api):
             assert right - left < 14 and bottom - top < 14, "one dot"
             button = (left + right) // 2 - 10
             click(button, 26)
+            x("mousemove", 700, 500)  # Leave the button inside the window.
             wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, alerts) > 8
             wait("dot gone", lambda: not dot())

@@ -122,7 +122,7 @@ def exercise(api, wid):
         "five tools centered over the dock and split rows",
         lambda: icons(200, 240, 280, 320, 360),
     )
-    assert not icons(160) and not icons(400)
+    assert not icons(166) and not icons(394)
     click(200, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1

@@ -786,7 +786,7 @@ mod tests {
     use std::path::Path;
 
     fn style(prefs: &Preferences) -> Style {
-        let raster = gpui_platform::current_platform(true).text_system();
+        let raster = crate::platform::text::rasterizer();
         let text = Arc::new(TextSystem::new(raster.clone()));
         crate::fonts::register(&text).unwrap();
         let font = px(Face::Editor.size(prefs));

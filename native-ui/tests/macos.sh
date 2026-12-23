@@ -7,7 +7,7 @@ out=$(mkdir -p "$1" && cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d /private/tmp/gt.XXXXXX)
 mkdir -p "$work/home" "$work/run" "$work/project/src"
-printf 'fn main() {\n    println!("Grüße, 你好, 🎉");\n}\n' > "$work/project/src/main.rs"
+printf 'fn main() {\n    println!("Grüße, 你好, 🎉 \xee\x82\xb0 \xef\x84\x93 ✓ │├─┤█");\n}\n' > "$work/project/src/main.rs"
 printf '# Project\n\n- One\n- Two\n' > "$work/project/README.md"
 printf 'PROMPT="%%1~ %%# "\n' > "$work/home/.zshrc"
 gt=(env -i HOME="$work/home" XDG_RUNTIME_DIR="$work/run" PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -51,6 +51,10 @@ keys 'keystroke "echo after$?"'
 keys 'key code 36'
 wait_for shows after130
 picture terminal
+if grep -q 'Cannot load' "$work/desktop.log"; then
+    echo '::error::The desktop could not load a resource'
+    exit 1
+fi
 keys 'keystroke "t" using command down'
 wait_for panes "$((rows + 1))"
 "${gt[@]}" cli perform view.files

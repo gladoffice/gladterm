@@ -98,11 +98,16 @@ gpui_platform = { version = "=0.3.0", default-features = false, features = ["fon
 libc = "0.2"
 rustix = { version = "1", features = ["event", "fs", "process"] }
 core-foundation = "0.10"
+core-graphics = "0.24"
+foreign-types = "0.5"
 core-text = "21"
 block2 = "0.6"
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2", "objc2"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSFileManager", "NSLocale", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSColor", "NSColorSampler", "NSColorSpace"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { version = "=0.3.0", default-features = false }
 
 [profile.dev]
 debug = 0

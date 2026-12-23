@@ -286,6 +286,11 @@ mod tests {
 
         for source in [&file, &folder] {
             for taken in [&file, &folder, &link, &empty, &full] {
+                // macOS accepts a new name for the same file, for example in
+                // other letter case. Nothing is replaced.
+                if cfg!(target_os = "macos") && source == taken {
+                    continue;
+                }
                 let error = rename_new(source, taken).unwrap_err();
                 assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
             }

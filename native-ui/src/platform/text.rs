@@ -24,6 +24,16 @@ pub fn application() -> (Application, Rasterizer) {
     )
 }
 
+/// Shape and draw text without a window.
+#[cfg(test)]
+pub fn rasterizer() -> Arc<dyn PlatformTextSystem> {
+    // The macOS platform belongs to the main thread, which tests do not have.
+    #[cfg(target_os = "macos")]
+    return Arc::new(gpui_platform_apple::AppleTextSystem::new());
+    #[cfg(not(target_os = "macos"))]
+    gpui_platform::current_platform(true).text_system()
+}
+
 struct Desktop(Rc<dyn Platform>);
 struct Text {
     inner: Arc<dyn PlatformTextSystem>,

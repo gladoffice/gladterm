@@ -76,7 +76,7 @@ pub(crate) fn sensitive(path: &Path) -> bool {
             && parts.nth(1).is_some_and(|dir| dir == "Library")
     };
     if cfg!(target_os = "macos")
-        && (library() || path.starts_with("/System/Volumes") || path.starts_with("/private/var"))
+        && (library() || path.starts_with("/System/Volumes") || path.starts_with("/private/var/db"))
     {
         return true;
     }

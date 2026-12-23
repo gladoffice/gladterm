@@ -247,7 +247,13 @@ mod tests {
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();
             assert!(supports(mime));
             let rows = list(&File::open(&path).unwrap(), mime).unwrap();
-            assert_eq!(rows, ["           5 B  项目 = �文件.txt"]);
+            // The tar of macOS escapes parts of an invisible character itself.
+            let mark = if cfg!(target_os = "macos") {
+                "�\\200�"
+            } else {
+                "�"
+            };
+            assert_eq!(rows, [format!("           5 B  项目 = {mark}文件.txt")]);
             assert!(!root.join(name).exists());
         }
     }

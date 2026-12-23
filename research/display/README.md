@@ -52,6 +52,26 @@ taskset -c 0,2,4,6 research/display/run.py wayland intel \
 
 We put labwc, its development packages, and the runtime libraries in a temporary directory without installing system packages. If you unpack them yourself, make sure `lib/x86_64-linux-gnu` under the `GLADTERM_WLR` prefix contains the wlroots libraries the dynamic linker needs.
 
+## Trying the desktop on GNOME
+
+[gnome.py](gnome.py) starts GNOME Shell without a monitor in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. The sandbox has its own home folder, D-Bus, processes and network, and no access to your GPU, keyboard or mouse. GNOME draws in software, so use this to check behavior and not speed. It needs `gnome-shell`, `bubblewrap`, PyGObject, Mesa's `lvp` Vulkan ICD and release builds of the service and the desktop. We used GNOME Shell 50.1.
+
+```sh
+mkdir /tmp/home /tmp/shots
+cat > /tmp/check.py <<'EOF'
+sp.Popen(["gladterm", "open", "--", "/bin/bash", "--norc"])
+wait("window", windows)
+sleep(2)
+write('echo "$((6*7))"\n')
+sleep(1)
+shot("typed")
+print(gladterm("terminal", "read", "--session", 1))
+EOF
+research/display/gnome.py /tmp/home /tmp/shots /tmp/check.py
+```
+
+The script can press keys, click, drag, take pictures and list window titles. Coordinates refer to the 1600 × 1100 screen. Look at the pictures. For Chinese text, start `fcitx5` in the script. It takes the place of IBus on the private bus, and GNOME passes the text on to the window.
+
 ## What the tests measure
 
 - [run.py](run.py) starts a fresh daemon, PTY, and client for each run. The same real process used by [bench/gui.py](../../bench/gui.py) writes to the PTY at 20 or 120 Hz for 4 seconds. Its output includes two URLs, Chinese text, a multicolor progress bar, synchronized update control sequences, and a 9-bit frame number. This repeatable synthetic workload cannot capture the bursts of redraws a real agent produces. The grid exercises the standard rendering path. The retired Reader mode exercised free-form layout with a lens enabled.

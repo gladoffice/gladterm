@@ -587,3 +587,31 @@ fn codex_sessions_have_names_and_leave_subagents_out() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].session, "child");
 }
+
+#[test]
+fn finds_a_message_again_by_its_position() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| json!({"type":"user","message":{"content":text}});
+    log(
+        home,
+        ".claude/projects/demo/c.jsonl",
+        &[
+            said("one needle"),
+            json!({"type":"summary"}),
+            said("two needle"),
+        ],
+    );
+    let hits = find(home, "needle", None);
+    let Transcript::Saved(source) = &hits[0].transcript else {
+        panic!("not saved");
+    };
+    for hit in &hits {
+        let again = locate::read(source, "c", Some(hit.at())).unwrap();
+        assert_eq!(read(&again).unwrap(), read(hit).unwrap());
+    }
+    let last = locate::read(source, "c", None).unwrap();
+    assert_eq!(read(&last).unwrap(), "two needle");
+    assert!(locate::read(source, "c", Some(3)).is_err());
+    assert!(locate::read(source, "c", Some(1 << 40)).is_err());
+}

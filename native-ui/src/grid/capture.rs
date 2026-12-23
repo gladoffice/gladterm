@@ -3,7 +3,7 @@
 use super::{Client, Frame, Metrics, Preferences, Run, blocks::Symbol, layout};
 use crate::{
     capture::{Glyphs, Png, blend, color},
-    platform::text::Rasterizer,
+    platform::{files::Place, text::Rasterizer},
     theme::library::Terminal,
     wire::Capture,
 };
@@ -22,10 +22,11 @@ impl Client {
         !matches!(self.mode, crate::Mode::Disconnected)
     }
 
-    /// Save all retained rows and the live screen, even of a background tab.
+    /// Save the screen, even of a background tab. `all` adds every retained row.
     pub(crate) fn capture(
         &mut self,
-        folder: String,
+        place: Place,
+        all: bool,
         cx: &mut Context<Self>,
     ) -> Task<Result<PathBuf>> {
         let prefs = cx.global::<Preferences>();
@@ -46,12 +47,12 @@ impl Client {
                 Some(frame) => frame,
                 None => crate::wire::screen(&socket, &instance, id).await?,
             };
-            let history = if frame.history > 0 {
+            let history = if all && frame.history > 0 {
                 Some(Capture::open(&socket, instance, id, frame.seq).await?)
             } else {
                 None
             };
-            style.save(&folder, frame, history).await.map_err(|e| {
+            style.save(&place, frame, history).await.map_err(|e| {
                 if e.to_string().starts_with("unknown variant `capture`") {
                     anyhow::Error::msg(OLD_SERVICE)
                 } else {
@@ -73,7 +74,7 @@ struct Style {
 impl Style {
     async fn save(
         &self,
-        folder: &str,
+        place: &Place,
         frame: Frame,
         mut history: Option<Capture>,
     ) -> Result<PathBuf> {
@@ -102,7 +103,7 @@ impl Style {
         if history.is_none() {
             pages.push(frame);
         }
-        let mut file = Png::create(folder)?;
+        let mut file = Png::create(place)?;
         let mut writer = file.writer(width, height)?;
         let mut stream = writer.stream_writer()?;
         for page in &pages {

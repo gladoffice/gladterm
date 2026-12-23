@@ -2069,10 +2069,12 @@ impl PlatformWindow for WaylandWindow {
         let mut state = self.borrow_mut();
         let state = &mut *state;
         let Some(renderer) = &mut state.renderer else {
+            gpui_renderer_wgpu::discard_capture();
             return;
         };
 
         if renderer.device_lost() {
+            gpui_renderer_wgpu::discard_capture();
             let raw_window = RawWindow {
                 window: state.surface.id().as_ptr().cast::<std::ffi::c_void>(),
                 display: state

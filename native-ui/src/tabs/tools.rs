@@ -4,7 +4,7 @@ use super::{Action, Tabs, launcher::Launcher, toolbar::Content};
 use crate::{
     context_menu::{Flyout, MENU_MARGIN, Panel, heading_to, menu_row, popup},
     i18n::tr,
-    platform::portal,
+    platform::{files::Place, portal},
     theme::{Preferences, Theme, ui_width},
 };
 use gladterm_control::Action as Cmd;
@@ -16,7 +16,7 @@ use gpui::{
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 const LEVELS: usize = 3;
-const BUSY: &str = "Another screenshot is in progress. Finish or cancel it first.";
+pub(super) const BUSY: &str = "Another screenshot is in progress. Finish or cancel it first.";
 
 #[derive(Default)]
 pub(super) struct Button {
@@ -24,7 +24,7 @@ pub(super) struct Button {
     // A click that closed the menu must not hover it open again.
     dismissed: bool,
     // One dialog from the desktop, or one export, at a time.
-    busy: bool,
+    pub(super) busy: bool,
 }
 
 /// The menu while it is only a preview.
@@ -174,6 +174,11 @@ impl Menu {
     }
 }
 
+/// The folder for screenshots from Settings.
+pub(super) fn usual_place(cx: &App) -> Place {
+    Place::Folder(cx.global::<Preferences>().screenshot_folder.clone())
+}
+
 impl Tabs {
     fn tools_rows(&self, w: &Window, cx: &App) -> Vec<Row> {
         let command = |label, cmd: Cmd| {
@@ -282,7 +287,7 @@ impl Tabs {
         Ok(())
     }
 
-    fn can_capture(&self, id: EntityId, cx: &App) -> bool {
+    pub(super) fn can_capture(&self, id: EntityId, cx: &App) -> bool {
         self.pages
             .iter()
             .any(|(_, page)| page.entity_id() == id && page.read(cx).can_capture())
@@ -301,16 +306,16 @@ impl Tabs {
         if self.tools_button.busy {
             return self.finish_screenshot(Err(anyhow::Error::msg(BUSY)), cx);
         }
-        let folder = cx.global::<Preferences>().screenshot_folder.clone();
+        let place = usual_place(cx);
         let page = self.pages.iter().find(|(_, page)| page.entity_id() == id);
         let job = if let Some((_, page)) = page {
-            page.update(cx, |page, cx| page.capture(folder, cx))
+            page.update(cx, |page, cx| page.capture(place, true, cx))
         } else {
             let view = self.docks.panes.values().find(|p| p.view.entity_id() == id);
             view.unwrap()
                 .view
                 .clone()
-                .update(cx, |view, cx| view.capture(folder, cx))
+                .update(cx, |view, cx| view.capture(place, cx))
         };
         self.tools_button.busy = true;
         self.show_progress("Saving screenshot…", cx);
@@ -351,8 +356,8 @@ impl Tabs {
     }
 
     pub(super) fn screenshot_area(&mut self, cx: &mut Context<Self>) {
-        let folder = cx.global::<Preferences>().screenshot_folder.clone();
-        let job = async move { portal::screenshot(&folder).await };
+        let place = usual_place(cx);
+        let job = async move { portal::screenshot(&place).await };
         self.ask_desktop(job, Self::finish_screenshot, cx);
     }
 

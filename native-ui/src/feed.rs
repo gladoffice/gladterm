@@ -3,7 +3,7 @@
 use crate::platform::transcript::{Calls, Claude, Queue};
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
-    worker::{Request, Update, Worker, acp},
+    worker::{Request, Update, Worker, acp, profile::acp_name},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
@@ -623,6 +623,82 @@ mod log {
         pub async fn changed(&mut self) -> Result<()> {
             self.file.changed().await
         }
+    }
+}
+
+/// The event log of an agent as Chat reads it, without a Chat.
+pub(crate) struct Log {
+    documents: async_channel::Receiver<Result<Document, String>>,
+    pub state: crate::worker::Conversation,
+    pub running: bool,
+    /// Missing while the end of the log is not a complete record.
+    pub revision: Option<Review>,
+    pub channel: Option<crate::worker::ChatChannel>,
+    pub profile: Option<crate::chat::Profile>,
+    _task: gpui::Task<()>,
+}
+
+impl Log {
+    /// Read the log up to its end.
+    pub async fn open(
+        path: PathBuf,
+        plugin: String,
+        executor: &gpui::BackgroundExecutor,
+    ) -> Result<Self> {
+        let (sender, documents) = async_channel::bounded(1);
+        let managed =
+            crate::chat::Harness::lookup(&plugin).is_some() || acp_name(&plugin).is_some();
+        let source = Source {
+            location: Location::Local(path),
+            plugin,
+            draft: false,
+        };
+        let task = executor.spawn(async move {
+            if let Err(e) = source.follow(None, managed, None, &sender).await {
+                let _ = sender.send(Err(format!("{e:#}"))).await;
+            }
+        });
+        let mut log = Self {
+            documents,
+            state: Default::default(),
+            running: false,
+            revision: None,
+            channel: None,
+            profile: None,
+            _task: task,
+        };
+        log.next().await?;
+        Ok(log)
+    }
+
+    /// Wait for the next change.
+    pub async fn next(&mut self) -> Result<()> {
+        let document = self.documents.recv().await?;
+        self.take(document)
+    }
+
+    /// Take the changes that are already here.
+    pub fn catch_up(&mut self) -> Result<()> {
+        while let Ok(document) = self.documents.try_recv() {
+            self.take(document)?;
+        }
+        Ok(())
+    }
+
+    fn take(&mut self, document: Result<Document, String>) -> Result<()> {
+        let (update, revision, channel, _) = document.map_err(anyhow::Error::msg)?;
+        self.state = update.conversation.context("Select a Chat adapter")?;
+        self.running = update.live.is_some_and(|live| live.running);
+        self.revision = revision;
+        self.channel = self.channel.take().or(channel);
+        self.profile = self.profile.take().or(update.profile);
+        Ok(())
+    }
+
+    /// The messages in the log. It has no text for prompts.
+    pub async fn held(&self) -> Result<crate::history::Held> {
+        let channel = self.channel.as_ref().context(crate::worker::BUSY)?;
+        Ok(channel.held().map_err(anyhow::Error::msg)?.recv().await?)
     }
 }
 

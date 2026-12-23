@@ -23,7 +23,7 @@ use panes::Pane;
 use picker::Picker;
 use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
-const CHANGED: &str = "Output changed. Search again with Ctrl Shift F.";
+pub(super) const CHANGED: &str = "Output changed. Search again with Ctrl Shift F.";
 
 #[derive(Clone, Copy, Default)]
 struct Options {
@@ -46,9 +46,9 @@ enum Notice {
 // Keep byte ranges in the original logical line. A case fold can change the
 // byte length of a character. Only repeated matches need a separate allocation.
 #[derive(Debug, PartialEq, Eq)]
-struct Hit {
-    line: usize,
-    first: Range<usize>,
+pub(super) struct Hit {
+    pub(super) line: usize,
+    pub(super) first: Range<usize>,
     more: Vec<Range<u32>>,
 }
 
@@ -108,7 +108,7 @@ fn hits_fit(hits: &[(usize, Hit)], index: usize, old: &Transcript, new: &Transcr
         })
 }
 
-fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
+pub(super) fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
         if line.is_empty() {
@@ -131,17 +131,17 @@ fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
 }
 
 /// A service instance and a session number. Tabs come and go around it.
-type Id = (String, u64);
+pub(super) type Id = (String, u64);
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Source {
-    id: Id,
+    pub(super) id: Id,
     /// The pane showing this session. Sessions outside this window have none.
-    key: Option<u64>,
+    pub(super) key: Option<u64>,
     label: String,
     metadata: String,
-    host: Option<String>,
-    path: String,
+    pub(super) host: Option<String>,
+    pub(super) path: String,
     current: bool,
     checked: bool,
     watching: bool,
@@ -661,6 +661,34 @@ impl Find {
         Some(crate::grid::Search::new(self.pattern.clone()?, selected))
     }
 
+    /// Fill in a search from the command line.
+    pub(super) fn preset(
+        &mut self,
+        query: Option<String>,
+        case: bool,
+        regex: bool,
+        all: bool,
+        cx: &mut Context<SearchWindow>,
+    ) {
+        self.options = Options {
+            ignore_case: !case,
+            regex,
+        };
+        if let Some(query) = query {
+            self.input.update(cx, |field, cx| field.set_text(query, cx));
+        }
+        if all && !self.all_checked() {
+            let before = self.checked();
+            for source in &mut self.sources {
+                source.checked = true;
+            }
+            self.recheck(&before, cx);
+        }
+        self.every |= all;
+        self.filter(cx);
+        cx.notify();
+    }
+
     fn toggle(&mut self, toggle: Toggle, cx: &mut Context<SearchWindow>) {
         if self.input.read(cx).composing() {
             return;
@@ -1132,7 +1160,7 @@ impl Tabs {
     }
 
     /// Bring a view forward without taking the keyboard from Search.
-    fn reveal(&mut self, key: u64, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reveal(&mut self, key: u64, w: &mut Window, cx: &mut Context<Self>) {
         if let Some((_, page)) = self.pages.iter().find(|(k, _)| *k == key) {
             page.update(cx, |page, cx| {
                 if matches!(page.mode, Mode::Sleeping | Mode::Chat(_)) {
@@ -1150,7 +1178,7 @@ impl Tabs {
     }
 
     /// Switching must not drop a paste under review or a composition.
-    fn cannot_show(&self, cx: &App) -> Option<&'static str> {
+    pub(super) fn cannot_show(&self, cx: &App) -> Option<&'static str> {
         self.blocked(cx).or_else(|| {
             (!self.can_move_view(cx))
                 .then_some("Finish the current operation in the main window first.")

@@ -15,7 +15,10 @@ use crate::{
     },
     theme::{Preferences, Theme, ui_text},
 };
-use gladterm_control::{AgentPath, Conversation, Note};
+use gladterm_control::{
+    AgentPath, Conversation, Note,
+    commands::{Code, Failure},
+};
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, Window,
     WindowId, div, prelude::*, px, rgb,
@@ -127,7 +130,7 @@ impl Memory {
     }
 }
 
-enum Check {
+pub(super) enum Check {
     /// Out of reach. Believe what was known.
     Keep,
     Gone,
@@ -137,7 +140,7 @@ enum Check {
 
 impl Check {
     // None keeps the known conversation.
-    fn read(self) -> Option<Option<Conversation>> {
+    pub fn read(self) -> Option<Option<Conversation>> {
         let found = match self {
             Self::Keep => return None,
             Self::Gone => None,
@@ -432,6 +435,66 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
     Ok(argv)
 }
 
+/// Start the program of a conversation unless another program has it open.
+async fn open(
+    conversation: &Conversation,
+    confirmed: bool,
+    launchers: &Path,
+    socket: &str,
+    instance: Option<&str>,
+    dims: (usize, usize),
+) -> Result<wire::Session, Refusal> {
+    let directory = conversation.directory.to_string_lossy();
+    if !conversation.directory.is_dir() {
+        return Err(msg("The folder {} no longer exists.", &[&directory]).into());
+    }
+    let argv = command(conversation, launchers)?;
+    // The arguments of a running program can differ from those that
+    // resume it. The service knows what each one reported.
+    let reported = if conversation.argv.is_empty() {
+        None
+    } else {
+        Some(wire::programs(socket).await.map_err(|e| e.to_string())?)
+    };
+    let reported: Vec<_> = reported
+        .iter()
+        .flat_map(|list| list.programs.values())
+        .collect();
+    let elsewhere = reported
+        .iter()
+        .filter_map(|program| conversation_of(program))
+        .any(|other| other.same(conversation));
+    let known: Vec<_> = reported.iter().filter_map(|program| program.pid).collect();
+    let mut running = conversation::running(conversation, &known);
+    // A launcher that just started writes its note in a moment.
+    for _ in 0..10 {
+        if elsewhere || confirmed || running != Running::Unknown {
+            break;
+        }
+        async_io::Timer::after(Duration::from_millis(100)).await;
+        running = conversation::running(conversation, &known);
+    }
+    match running {
+        _ if elsewhere => return Err(already_running().into()),
+        Running::Elsewhere => return Err(already_running().into()),
+        Running::Unknown if !confirmed => return Err(Refusal::Unsure),
+        Running::Unknown | Running::No => {}
+    }
+    let argv: Vec<_> = argv.iter().map(String::as_str).collect();
+    let events = conversation.launcher.then_some(conversation.agent.as_str());
+    wire::Session::spawn(
+        socket,
+        dims,
+        instance,
+        None,
+        &argv,
+        events,
+        Some(&directory),
+    )
+    .await
+    .map_err(|e| e.to_string().into())
+}
+
 /// The last lines on the screen, where a program explains why it stopped.
 fn last_lines(frame: &wire::Frame) -> Vec<String> {
     let mut lines: Vec<_> = frame
@@ -554,6 +617,42 @@ impl Tabs {
         shows(self) || self.other_windows(cx).any(shows)
     }
 
+    /// Continue a saved conversation for a command. The caller decides where to
+    /// show it. The same checks apply as for a saved pane.
+    pub(super) fn continue_conversation(
+        &self,
+        conversation: Conversation,
+        confirmed: bool,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Task<Result<wire::Session, Failure>>> {
+        let launchers = self.launchers.clone().ok_or_else(|| {
+            Failure::denied("This window cannot start agents. Use an installed GladTerm.")
+        })?;
+        let claim = (!self.conversation_open(&conversation, cx))
+            .then(|| Claim::take(&conversation))
+            .flatten()
+            .ok_or_else(|| Failure::denied(already_running()))?;
+        let socket = self.command_service()?;
+        let instance = self
+            .primary_instance
+            .clone()
+            .filter(|_| self.primary.host().is_none());
+        let dims = grid::Metrics::configured(cx, None).dimensions(w.viewport_size(), cx);
+        Ok(cx.background_spawn(async move {
+            let _claim = claim;
+            open(&conversation, confirmed, &launchers, &socket, instance.as_deref(), dims)
+                .await
+                .map_err(|refusal| match refusal {
+                    Refusal::Reason(reason) => Failure::denied(reason),
+                    Refusal::Unsure => Failure::new(
+                        Code::Unknown,
+                        "GladTerm cannot check whether this conversation is open in another program. Make sure that it is closed everywhere else and add --closed-elsewhere.",
+                    ),
+                })
+        }))
+    }
+
     fn waiting_agents(&self) -> impl Iterator<Item = (u64, &Arc<Sleeping>)> {
         self.local_visible().filter_map(|item| match item {
             Item::Agent(id, saved) if !self.resume.states.contains_key(id) => Some((*id, saved)),
@@ -614,55 +713,15 @@ impl Tabs {
         let dims = metrics.dimensions(w.viewport_size(), cx);
         let socket = path.clone();
         let job = cx.background_spawn(async move {
-            let directory = conversation.directory.to_string_lossy();
-            if !conversation.directory.is_dir() {
-                return Err(msg("The folder {} no longer exists.", &[&directory]).into());
-            }
-            let argv = command(&conversation, &launchers)?;
-            // The arguments of a running program can differ from those that
-            // resume it. The service knows what each one reported.
-            let reported = if conversation.argv.is_empty() {
-                None
-            } else {
-                Some(wire::programs(&socket).await.map_err(|e| e.to_string())?)
-            };
-            let reported: Vec<_> = reported
-                .iter()
-                .flat_map(|list| list.programs.values())
-                .collect();
-            let elsewhere = reported
-                .iter()
-                .filter_map(|program| conversation_of(program))
-                .any(|other| other.same(&conversation));
-            let known: Vec<_> = reported.iter().filter_map(|program| program.pid).collect();
-            let mut running = conversation::running(&conversation, &known);
-            // A launcher that just started writes its note in a moment.
-            for _ in 0..10 {
-                if elsewhere || confirmed || running != Running::Unknown {
-                    break;
-                }
-                async_io::Timer::after(Duration::from_millis(100)).await;
-                running = conversation::running(&conversation, &known);
-            }
-            match running {
-                _ if elsewhere => return Err(already_running().into()),
-                Running::Elsewhere => return Err(already_running().into()),
-                Running::Unknown if !confirmed => return Err(Refusal::Unsure),
-                Running::Unknown | Running::No => {}
-            }
-            let argv: Vec<_> = argv.iter().map(String::as_str).collect();
-            let events = conversation.launcher.then_some(conversation.agent.as_str());
-            wire::Session::spawn(
+            open(
+                &conversation,
+                confirmed,
+                &launchers,
                 &socket,
-                dims,
                 instance.as_deref(),
-                None,
-                &argv,
-                events,
-                Some(&directory),
+                dims,
             )
             .await
-            .map_err(|e| e.to_string().into())
         });
         cx.spawn_in(w, async move |this, cx| {
             let result = job.await;
@@ -721,6 +780,30 @@ impl Tabs {
             metrics: grid::Metrics::configured(cx, Some(saved.font.into())),
         };
         self.push(key, self.primary.clone(), session, settings, w, cx);
+        if self
+            .groups
+            .get(self.group)
+            .is_some_and(|g| g.selected == key)
+        {
+            self.select_view(key, w, cx);
+            if let Some(focus) = focus {
+                w.focus(&focus, cx);
+            }
+        } else {
+            self.refresh_layout(w, cx);
+        }
+        self.watch_resumed(key, saved, w, cx);
+    }
+
+    /// The last page continues this conversation. Keep it, and offer it again if
+    /// the program stops at once.
+    pub(super) fn watch_resumed(
+        &mut self,
+        key: u64,
+        saved: Arc<Sleeping>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let page = self.pages.last().unwrap().1.clone();
         let watched = saved.clone();
         let watch = cx.observe_in(&page, w, move |tabs, page, w, cx| {
@@ -739,18 +822,6 @@ impl Tabs {
                 chat.open_when_ready = false;
             }
         });
-        if self
-            .groups
-            .get(self.group)
-            .is_some_and(|g| g.selected == key)
-        {
-            self.select_view(key, w, cx);
-            if let Some(focus) = focus {
-                w.focus(&focus, cx);
-            }
-        } else {
-            self.refresh_layout(w, cx);
-        }
         self.check_resumed(key, &saved, &page, w, cx);
     }
 

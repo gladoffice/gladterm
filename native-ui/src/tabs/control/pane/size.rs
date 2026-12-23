@@ -12,7 +12,7 @@ use gladterm_control::commands::pane::Size;
 use gpui::{App, px, size};
 
 /// A pane that does not exist yet, to try a division.
-pub(super) const NEW: u64 = u64::MAX;
+pub(in crate::tabs::control) const NEW: u64 = u64::MAX;
 
 type Divided = (Vec<(u64, Rect)>, Vec<Divider>);
 

@@ -281,6 +281,14 @@ pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
 }
 
 impl Job {
+    pub fn source(&self) -> &'static str {
+        match &self.source {
+            Source::Summary(name) => name,
+            Source::Events(_) => "events",
+            Source::Screen(_) => "screen",
+        }
+    }
+
     /// Read logs and match rules. This can take a moment.
     pub fn finish(mut self) -> Summary {
         let status = match &self.source {
@@ -298,12 +306,7 @@ impl Job {
             Source::Screen(check) => check.explain(screen),
             _ => serde_json::json!({}),
         };
-        reply["source"] = match &self.source {
-            Source::Summary(name) => name,
-            Source::Events(_) => "events",
-            Source::Screen(_) => "screen",
-        }
-        .into();
+        reply["source"] = self.source().into();
         let summary = self.finish();
         if reply["source"] == "none"
             && let Some(agent) = summary.agent.as_deref()
@@ -315,6 +318,8 @@ impl Job {
         reply["program"] = summary.program.into();
         reply["agent"] = summary.agent.into();
         reply["state"] = serde_json::json!(summary.state);
+        reply["notice"] = serde_json::json!(summary.notice);
+        reply["directory"] = summary.directory.into();
         reply
     }
 }

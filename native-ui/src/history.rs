@@ -20,8 +20,11 @@ use std::{
     time::SystemTime,
 };
 mod edits;
+mod locate;
+pub mod saved;
 mod session;
 mod transcript;
+pub use locate::locate;
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Transcript};
 

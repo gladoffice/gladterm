@@ -10,6 +10,7 @@ const INFO_BYTES: u64 = 16 * 1024 * 1024;
 pub struct Reader {
     transcript: Transcript,
     needle: Option<Regex>,
+    time: fn(&str) -> String,
 }
 
 pub struct Entry {
@@ -93,6 +94,7 @@ impl Reader {
         let reader = Self {
             transcript: hit.transcript.clone(),
             needle,
+            time: local_time,
         };
         let page = match &hit.transcript {
             Transcript::Saved(source) => {
@@ -108,6 +110,15 @@ impl Reader {
             },
         };
         Ok((reader, page))
+    }
+
+    /// Read a whole conversation, with the times as they were saved.
+    pub fn whole(transcript: Transcript) -> Self {
+        Self {
+            transcript,
+            needle: None,
+            time: str::to_owned,
+        }
     }
 
     /// Chat keeps few enough messages to show them all.
@@ -132,7 +143,7 @@ impl Reader {
                 .filter(|range| !range.is_empty())
                 .collect(),
             text: text.into(),
-            time: local_time(timestamp),
+            time: (self.time)(timestamp),
         }
     }
 
@@ -203,7 +214,7 @@ impl Reader {
             Transcript::Held(held) => {
                 let mut times = held.messages.iter().filter_map(|m| m.time);
                 let started = times.next();
-                let show = |time: jiff::Timestamp| local_time(&time.to_string());
+                let show = |time: jiff::Timestamp| (self.time)(&time.to_string());
                 return Ok(Info {
                     updated: times.next_back().or(started).map(show),
                     started: started.map(show),
@@ -224,7 +235,7 @@ impl Reader {
                     .as_str()
                     .and_then(|id| source.codex_title(id));
             }
-            info.started = row["timestamp"].as_str().map(local_time);
+            info.started = row["timestamp"].as_str().map(self.time);
             if info.started.is_some() || cancelled.load(Ordering::Relaxed) {
                 break;
             }
@@ -252,7 +263,7 @@ impl Reader {
                     .or_else(|| text(&row["customTitle"]))
                     .or_else(|| text(&row["aiTitle"]));
                 if info.updated.is_none() {
-                    info.updated = row["timestamp"].as_str().map(local_time);
+                    info.updated = row["timestamp"].as_str().map(self.time);
                 }
             }
             let found = info.updated.is_some() && info.model.is_some();

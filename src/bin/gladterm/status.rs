@@ -1,5 +1,6 @@
 //! Explain or await the status of a session. Neither command sends input.
 use crate::{Result, call, session_id};
+use gladterm_control::commands::agent::Until;
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -30,18 +31,6 @@ pub fn explain(socket: &Path, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// The overview states that a requested state stands for.
-fn accepts(name: &str) -> Option<&'static [&'static str]> {
-    Some(match name {
-        "approval" => &["approval", "blocked"],
-        "ready" => &["ready", "completed"],
-        "working" => &["working"],
-        "failed" => &["failed", "interrupted"],
-        "exited" => &["exited"],
-        _ => return None,
-    })
-}
-
 struct Wait {
     id: u64,
     until: Vec<&'static str>,
@@ -57,7 +46,7 @@ impl Wait {
             match flag.as_str() {
                 "--until" => {
                     for name in value.split(',') {
-                        until.extend(accepts(name)?);
+                        until.extend(Until::named(name)?.states());
                     }
                 }
                 "--timeout" if timeout.is_none() => {

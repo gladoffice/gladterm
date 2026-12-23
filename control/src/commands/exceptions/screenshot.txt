@@ -1,5 +1,1 @@
-tools.open = pending
-screenshot.area = pending
-screenshot.all = pending
-screenshot.scroll = pending
-tools.color = pending
+tools.open = Opens a menu. Each of its entries has a command.

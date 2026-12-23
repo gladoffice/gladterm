@@ -51,6 +51,8 @@ pub(crate) struct Hit {
     pub line: Option<usize>,
     /// UTF-8 byte column in the original line, before clipping the preview.
     pub column: usize,
+    /// The same column in characters.
+    pub character: usize,
     pub text: String,
     /// Byte range in the preview.
     pub matched: Range<usize>,
@@ -190,6 +192,7 @@ impl Query {
             directory,
             line: None,
             column: 0,
+            character: 0,
             text: text.into_owned(),
             matched,
         })
@@ -246,6 +249,7 @@ fn line_hit(path: &Path, number: u64, line: &str, matcher: &RegexMatcher) -> Opt
         directory: false,
         line: Some(number as usize),
         column,
+        character: line[..column].chars().count(),
         text: line[start..end].to_owned(),
         matched: column - start..line.ceil_char_boundary(m.end()).min(end) - start,
     })

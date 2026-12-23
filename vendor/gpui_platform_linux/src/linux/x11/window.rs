@@ -1783,10 +1783,12 @@ impl PlatformWindow for X11Window {
         let mut inner = self.0.state.borrow_mut();
         let inner = &mut *inner;
         let Some(renderer) = &mut inner.renderer else {
+            gpui_renderer_wgpu::discard_capture();
             return;
         };
 
         if renderer.device_lost() {
+            gpui_renderer_wgpu::discard_capture();
             let raw_window = RawWindow {
                 connection: as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(
                     &*self.0.xcb,

@@ -147,6 +147,7 @@ def exercise(cli):
         ("pane", "--pane", str(cli.active())),
         ("color", "1", "1"),
         ("screen",),
+        ("pane", HOME / "agent.png", "--replace", "--pane", str(cli.active())),
     ):
         code, *_ = agent.run("screenshot", *command, "--window", cli.window)
         assert code == DENIED, command

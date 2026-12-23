@@ -262,10 +262,14 @@ impl Call {
                     .and_then(Json::as_array)
                     .is_some_and(|argv| !argv.is_empty())
         });
-        // Screenshots check this next to their own level.
-        let export = (spec.command == "export" || spec.name() == "layout save")
-            && self.args.get("file").is_some_and(Json::is_string);
-        if program || export || self.args.get("replace") == Some(&Json::Bool(true)) {
+        // One rule for every file that a command writes. Screenshots check theirs
+        // next to their own level: raising it here would skip the question whether
+        // the agent may read the target.
+        let text = |key| self.args.get(key).is_some_and(Json::is_string);
+        let export = (spec.command == "export" || spec.name() == "layout save") && text("file");
+        let replace =
+            spec.level != Level::Read && self.args.get("replace") == Some(&Json::Bool(true));
+        if program || export || replace {
             spec.level.max(Level::Input)
         } else {
             spec.level
@@ -499,6 +503,19 @@ mod tests {
             call.args.insert("file".into(), "/tmp/new.json".into());
             assert_eq!(call.level(spec), Level::Input);
         }
+    }
+
+    #[test]
+    fn replacing_a_file_never_skips_the_permission_to_read() {
+        let level = |name| {
+            let spec = find(name).unwrap();
+            let mut call = Call::new(spec);
+            call.args.insert("replace".into(), true.into());
+            call.level(spec)
+        };
+        assert_eq!(level("screenshot pane"), Level::Read);
+        assert_eq!(level("settings export"), Level::Input);
+        assert_eq!(level("theme export"), Level::Manage);
     }
 
     #[test]

@@ -289,7 +289,7 @@ class Desktop(unittest.TestCase):
             "prompt",
             60,
         )
-        self.addCleanup(self.run_cli, "terminal", "close", "--force", "--session", sid)
+        self.addCleanup(self.cli, "tab", "close", "--end")
         return sid
 
     def wait_text(self, sid, text):

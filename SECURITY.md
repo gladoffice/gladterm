@@ -21,6 +21,7 @@ Closing a tab normally detaches it. End the session explicitly to stop the progr
 
 - Treat processes running as your user as trusted. [Window automation](docs/automation.md) can read visible terminal data and send input. Even a single printable character can confirm an action. MCP restrictions apply only to calls through MCP.
 - Review startup scripts, [plugins](docs/worker.md) and custom ACP commands before enabling them. Restricted Lua hooks and external executables have different permissions. Checking a custom adapter runs it as your user. Keep secrets out of its arguments and tooltips.
+- After a restart, the desktop runs the resume command of [saved agent conversations](docs/agents.md#continuing-after-a-restart) when you show their tabs. A local program can [report such a command](docs/agents.md#programs-that-report-how-to-resume-them) if it signs the report with the token of its terminal. GladTerm runs it only for known agents and never through a shell. To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 - Clipboard actions in window automation require desktop interaction. A program in the focused pane can replace the clipboard with OSC 52, also over SSH. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. GladTerm never answers OSC 52 queries, so programs cannot read the clipboard. Check the destination and the text before pasting, especially at an interactive prompt.
 
 ### What stays on the host?

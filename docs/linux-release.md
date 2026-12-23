@@ -137,7 +137,7 @@ tar -xzf "$bundle.tar.gz" &&
 
 After installation, open a shell with **Ctrl+Shift+T** and type `pwd`. Close its tab and choose **Keep running**. Press **Ctrl+Shift+O** to open Sessions, select that shell and press **Enter** to return to the same process.
 
-Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The installer also puts the license and third-party notices in `~/.local/lib/gladterm/` or `~/.local/lib/gladterm-daily/`. Source and development guide links in these documents refer to the full repository.
+Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. The installer also puts the license and third-party notices in `~/.local/lib/gladterm/` or the [folder of Daily](daily.md#what-stays-separate). Source and development guide links in these documents refer to the full repository.
 
 ## Build a preview archive
 
@@ -231,7 +231,7 @@ Once you have removed the newer version, run `"./$bundle/scripts/install.sh"` as
 
 ## Known limits
 
-- A session survives closing the window only while its daemon runs. Rebooting ends sessions, and signing out may stop them.
+- A session survives closing the window only while its daemon runs. Rebooting ends sessions, and signing out may stop them. Supported agents can [continue their conversations](agents.md#continuing-after-a-restart).
 - Use matching desktop and host builds. After a network interruption, inspect the live terminal before sending anything again. A previous submission may have reached the program.
 - Agent features depend on the program and launch method. Return to Terminal to review an unfamiliar prompt or approval.
 - Screen reader coverage is incomplete, especially terminal text and Chat. See the [release checklist](../TODO.md) and [troubleshooting guide](guide/troubleshooting.md).

@@ -26,6 +26,50 @@ git diff 02d5c68 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-23 · The command line, moves in Files and resuming
+
+| | |
+|---|---|
+| Code read | Changes from `d4f33027` to `37fa3245`, that is the whole new command line. For Files, changes from `4e0ac5e5` to `d4f33027`. For resuming agent conversations, `aa93bfbd` and the commits after `35080d82` that no other entry names. |
+| Models | Claude Opus 5.6 at medium effort: six reviewers, one for each area below. Claude Opus 5.6 coordinated and merged. |
+| Read in full | See the list below. |
+| Not reviewed | Translation quality. `close/background.rs`, `docks/follow.rs`, `mcp.rs`, `launch.rs`, `mobile.rs` and `share.rs`. Most changes of older desktop tests. |
+| Findings | No P0, 23 P1 and more than 50 P2. All come from reading the code. |
+| Outcome | All P1 and most P2 findings were fixed. Clippy passed for the desktop and the service, and so did 80 unit tests of the control package. The window tests of the command line had not run when this entry was written. |
+
+Areas and what was read in full:
+
+- **Core:** the catalog, parsing, help, dispatch in the program, service and window, and the groups window, tab, host, plugin, update, status and skill on all layers.
+- **Permissions:** the rules, the questions, how a caller is recognized as an agent, and the level of every command. The handlers of agent, editor, git, theme and icons were read by the reviewers of those areas.
+- **Terminal and events:** the terminal, events and notification groups, rows and marks of the screen, and the shared encoding of keys and pastes, which was compared case by case with the old one. Sessions and the service were read as a diff.
+- **Panes, docks and layouts:** the three groups on all layers, placement, docks, workspace and saved layout files.
+- **Files, Editor and Git:** the three groups, file operations, drops and Undo.
+- **Settings, search and agents:** the groups agent, settings, shortcut, theme, icons, search and screenshot, and the guarded write to an agent. Preferences, history and the vendored renderer were read as a diff.
+
+The most important P1 findings:
+
+- An agent that ran behind a script or in a terminal it had started could count as the user.
+- A failed permission check counted as a permission for older commands.
+- `pane close --discard`, exports of settings and screenshots with `--replace` went around a question.
+- `plugin install` read the file again after the answer.
+- The question did not name the tab, pane or session.
+- A reused session number, or a pane of another service, could send input to the wrong terminal.
+- Two messages to one agent could be written before it had read the first one.
+- A confirmation in Files waited forever if a command changed files in the same pane.
+- Pane commands could move tabs while a tab menu was open, so that it closed the wrong one.
+- After `gladterm events` ended, the window kept comparing its layout.
+- `agent installed` printed keys from the arguments of agents.
+- Two ways to resume a conversation that another program still had open.
+
+Known and not fixed:
+
+- The permission rules are no boundary against a hostile program of the same user. Programs of one GladTerm service count as the user in another. The [guide](cli.md) says so.
+- `terminal run` cannot see text that someone typed at the prompt if the cursor stands at its start.
+- `terminal new --wait --close` leaves the session if the caller stops waiting.
+- A program that starts in the instant between the idle check and the end of a session is ended.
+- A preview from Files can bring a hidden Editor of another window to the front.
+- An ACP adapter with another name than its program is found only by the conversation ID in a command line.
+
 ### 2026-12-23 · Everything for alpha.1 before the new CLI
 
 | | |

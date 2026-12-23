@@ -88,10 +88,20 @@ fn is_open(state: ActivityState) -> bool {
 pub struct Conversation {
     pub status: &'static str,
     pub prompts: usize,
+    /// Turns that Claude started by itself, such as for a background task.
+    pub notices: usize,
     pub permission: bool,
     /// A new request arrived since the previous projection.
     pub asked: bool,
     pub idle: bool,
+}
+
+impl Conversation {
+    /// Whether the program took a text that was sent when it had reported this
+    /// many prompts and notices. A pasted notice is reported as one.
+    pub fn took(&self, text: &str, prompts: usize, notices: usize) -> bool {
+        self.prompts > prompts || self.notices > notices && notice::submitted(text)
+    }
 }
 
 #[derive(Default, Debug, Clone)]
@@ -120,6 +130,10 @@ pub(super) struct EventLog {
     // The Codex turn is over, and the last message in it that the user wrote.
     ended: bool,
     written: Option<String>,
+    // Another message in this Codex turn only steers it.
+    numbered: bool,
+    // Where the last Claude turn began, also one without a prompt.
+    began: Option<usize>,
     // Calls of the running Claude batch start at this absolute number.
     batch: usize,
     entries: Vec<Entry>,
@@ -216,6 +230,7 @@ impl EventLog {
             expected: self.expected,
             conversation: Conversation {
                 prompts,
+                notices: self.conversation.notices,
                 ..Default::default()
             },
             ..Default::default()
@@ -328,18 +343,21 @@ impl EventLog {
             .extend(later.into_iter().map(|(i, t)| (i + 1, t)));
         self.timed += usize::from(i < self.timed);
         self.batch += usize::from(i < self.batch);
+        self.began = self.began.map(|n| n + usize::from(i < n));
     }
 
     /// Show the plan that Claude proposes below its call.
     fn show_plans(&mut self) {
         for at in (0..self.entries.len()).rev() {
             if let Entry::Tool { id, .. } = &self.entries[at]
-                && let Some(detail) = self.details.get_mut(id)
+                && let Some(detail) = self.details.get(id)
                 && !detail.plan.is_empty()
+                && !matches!(self.entries.get(at + 1), Some(Entry::Message { id: next, .. })
+                    if next.strip_prefix(PLAN) == Some(id))
             {
                 let entry = Entry::Message {
                     id: format!("{PLAN}{id}"),
-                    body: std::mem::take(&mut detail.plan),
+                    body: detail.plan.clone(),
                     display: None,
                     next: None,
                 };
@@ -768,7 +786,7 @@ impl EventLog {
         // through its own input box. Never enable a pending approval.
         let can_queue = self.expected == Some(Source::Claude)
             && self.source == Some(Source::Claude)
-            && self.conversation.prompts > 0;
+            && (self.conversation.prompts > 0 || self.began.is_some());
         let mut screen = Screen {
             readonly: self.conversation.permission || !(self.conversation.idle || can_queue),
             ..Screen::default()
@@ -1167,6 +1185,56 @@ mod tests {
             Some("example/test")
         );
         assert_eq!(reader.conversation.prompts, 1);
+    }
+
+    #[test]
+    fn a_steering_message_after_much_work_has_no_number() {
+        let mut reader = EventLog::default();
+        let row = |event: &str, item: &str, id: String| json!({"event":event,"threadId":"s","turnId":"1","item":item,"itemId":id});
+        let mut rows = vec![row("turn/started", "", "".into())];
+        rows.push(row("item/completed", "userMessage", "first".into()));
+        let work = |n: usize| row("item/completed", "commandExecution", n.to_string());
+        rows.extend((0..MAX_ENTRIES + 100).map(work));
+        rows.push(row("item/completed", "userMessage", "second".into()));
+        reader.consume(rows).unwrap();
+        assert!(matches!(reader.entries.last(), Some(Entry::User(None, _))));
+    }
+
+    #[test]
+    fn a_plan_stays_after_the_journal_rolls() {
+        let row = json!({"event":"tool","session_id":"s","phase":"PermissionRequest",
+            "name":"ExitPlanMode","id":"p"});
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        reader.consume(vec![row.clone()]).unwrap();
+        let mut plan = calls::Detail::default();
+        plan.plan = "Step one".into();
+        reader.describe(vec![("p".into(), plan)]);
+        let plans = |reader: &mut EventLog| {
+            let screen = reader.render().unwrap();
+            let blocks = screen.blocks.iter();
+            blocks.filter(|b| b.text.contains("Step one")).count()
+        };
+        assert_eq!(plans(&mut reader), 1);
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":0}))
+            .unwrap();
+        reader.update(vec![row]).unwrap();
+        assert_eq!(plans(&mut reader), 1);
+        reader.update(vec![]).unwrap();
+        assert_eq!(plans(&mut reader), 1);
+    }
+
+    #[test]
+    fn a_pasted_notice_confirms_only_its_own_draft() {
+        let mut reader = EventLog::default();
+        let row = json!({"event":"submitted","session_id":"s","notice":"Done"});
+        reader.consume(vec![row]).unwrap();
+        let state = reader.conversation;
+        assert_eq!((state.prompts, state.notices), (0, 1));
+        assert!(state.took("<task-notification>x</task-notification>", 0, 0));
+        assert!(!state.took("<task-notification>x</task-notification>", 0, 1));
+        assert!(!state.took("Continue", 0, 0));
     }
 
     #[test]
@@ -1843,6 +1911,13 @@ mod tests {
         ])
         .unwrap();
         assert!(r.conversation.permission && !r.conversation.idle);
+        // A turn can end before its request is resolved.
+        let end = json!({"event":"turn/completed","status":"failed","threadId":"t","turnId":"b"});
+        r.update(vec![end]).unwrap();
+        assert!(r.conversation.permission && !r.conversation.idle);
+        let resolved = json!({"event":"serverRequest/resolved","threadId":"t","requestId":"req"});
+        r.update(vec![resolved]).unwrap();
+        assert!(r.conversation.idle);
     }
 
     #[test]

@@ -585,6 +585,7 @@ impl Chat {
             text,
             bookmark: None,
             withdrawn: false,
+            notices: self.state.notices,
         });
     }
 
@@ -794,10 +795,14 @@ impl Client {
         if chat.sending
             && chat.pending.is_none()
             && let Some(sent) = chat.sent.back()
-            && chat.state.prompts > sent.index
+            && chat.state.took(&sent.text, sent.index, sent.notices)
         {
             chat.sending = false;
             self.conversation.clear_sent_draft(&sent.text, cx);
+            // The next prompt gets the number that a notice did not use.
+            if chat.state.prompts <= sent.index {
+                chat.sent.pop_back();
+            }
             let notice = if chat.harness.is_acp() {
                 "Sent   ·   F6   Diagnostics"
             } else {
@@ -1283,6 +1288,7 @@ impl Client {
         }
         let chat = self.chat.as_mut().unwrap();
         let index = chat.state.prompts;
+        let notices = chat.state.notices;
         chat.sending = true;
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
@@ -1305,7 +1311,9 @@ impl Client {
                 }
                 match chat.record_pty_write(received, index, text) {
                     Ok(()) => {
-                        chat.sent.back_mut().unwrap().bookmark = bookmark;
+                        let sent = chat.sent.back_mut().unwrap();
+                        sent.bookmark = bookmark;
+                        sent.notices = notices;
                         this.finish_send(cx);
                     }
                     Err(reason) => this.status(reason, cx),

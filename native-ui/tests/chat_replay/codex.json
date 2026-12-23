@@ -65,8 +65,8 @@
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u1", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEone"}]}, "turnId": "1"}}},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "commandExecution", "id": "a", "command": "/bin/bash -lc 'sleep 8'", "cwd": "/work/app", "source": "unifiedExecStartup", "status": "inProgress", "commandActions": [{"type": "unknown", "command": "sleep 8"}], "aggregatedOutput": null}, "turnId": "1"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
-  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "interrupted", "error": null}}}},
-  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}},
+  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "interrupted", "error": null}}}, "idle": true},
+  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}, "idle": false},
   {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "inProgress", "error": null}}}},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEtwo"}]}, "turnId": "2"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEtwo"}]}, "turnId": "2"}}},
@@ -122,7 +122,7 @@
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEtwo"}]}, "turnId": "2"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "systemError"}}}},
   {"in": {"method": "error", "params": {"threadId": "t", "turnId": "2", "willRetry": false, "error": {"message": "You've hit your usage limit."}}}},
-  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "failed", "error": null}}}}
+  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "failed", "error": null}}}, "idle": true}
  ],
  "chat": [
   "You",
@@ -184,9 +184,9 @@
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r1", "text": "Hi."}, "turnId": "1"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true},
-  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "check it"}, "turnId": "2"}}},
-  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "check it"}, "turnId": "2"}}},
-  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}},
+  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "PRIVATEcheck it"}, "turnId": "2"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "enteredReviewMode", "id": "v1", "review": "PRIVATEcheck it"}, "turnId": "2"}}},
+  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}, "idle": false},
   {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "2b", "rootTurnId": "2", "items": [], "status": "inProgress"}}}, "idle": false},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": null, "content": [{"type": "text", "text": "PRIVATEcheck it"}]}, "turnId": "2"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": null, "content": [{"type": "text", "text": "PRIVATEcheck it"}]}, "turnId": "2"}}},
@@ -209,7 +209,7 @@
  "chat": [
   "You",
   "Codex: Hi.",
-  "Note: Code review started · check it",
+  "Note: Code review started",
   "Codex: Looks fine.",
   "You",
   "Codex: Ok."
@@ -278,6 +278,23 @@
  ],
  "chat": [
   "You"
+ ]},
+{"name": "Esc while a request waits",
+ "steps": [
+  {"log": {"event": "observer/listening"}, "idle": true},
+  {"log": {"event": "observer/ready", "threadId": "t", "status": "active"}, "idle": false},
+  {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "inProgress", "error": null}}}, "idle": false},
+  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u1", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEgo"}]}, "turnId": "1"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u1", "clientId": "c", "content": [{"type": "text", "text": "PRIVATEgo"}]}, "turnId": "1"}}},
+  {"in": {"method": "item/commandExecution/requestApproval", "params": {"threadId": "t", "turnId": "1", "itemId": "a"}, "id": 0}, "waits": true},
+  {"in": {"method": "serverRequest/resolved", "params": {"threadId": "t", "requestId": 0}}, "waits": false},
+  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}},
+  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
+  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "interrupted", "error": null}}}, "idle": true}
+ ],
+ "chat": [
+  "You",
+  "Note: Interrupted"
  ]},
 {"name": "pictures, tools, agents and plans",
  "steps": [

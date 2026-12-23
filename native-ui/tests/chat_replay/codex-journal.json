@@ -136,8 +136,8 @@
   [{"event":"item/completed","item":"agentMessage","itemId":"r1","text":"Hi.","threadId":"t","turnId":"1"}],
   [{"event":"thread/status/changed","status":"idle","threadId":"t"}],
   [{"event":"turn/completed","status":"completed","threadId":"t","turnId":"1"}],
-  [{"event":"item/started","item":"enteredReviewMode","itemId":"v1","line":"check it","threadId":"t","turnId":"2"}],
-  [{"event":"item/completed","item":"enteredReviewMode","itemId":"v1","line":"check it","threadId":"t","turnId":"2"}],
+  [{"event":"item/started","item":"enteredReviewMode","itemId":"v1","threadId":"t","turnId":"2"}],
+  [{"event":"item/completed","item":"enteredReviewMode","itemId":"v1","threadId":"t","turnId":"2"}],
   [{"event":"thread/status/changed","status":"active","threadId":"t"}],
   [{"event":"turn/started","status":"inProgress","threadId":"t","turnId":"2"}],
   [{"automatic":true,"event":"item/started","item":"userMessage","itemId":"u2","threadId":"t","turnId":"2"}],
@@ -207,6 +207,18 @@
   [{"event":"item/permissions/requestApproval","requestId":"p","threadId":"t"}],
   [{"event":"serverRequest/resolved","requestId":0,"threadId":"t"}],
   [{"event":"serverRequest/resolved","requestId":"p","threadId":"t"}]
+ ],
+ "Esc while a request waits": [
+  [{"event":"observer/listening"}],
+  [{"event":"observer/ready","status":"active","threadId":"t"}],
+  [{"event":"turn/started","status":"inProgress","threadId":"t","turnId":"1"}],
+  [{"event":"item/started","item":"userMessage","itemId":"u1","threadId":"t","turnId":"1"}],
+  [{"event":"item/completed","item":"userMessage","itemId":"u1","threadId":"t","turnId":"1"}],
+  [{"event":"item/commandExecution/requestApproval","requestId":0,"threadId":"t"}],
+  [{"event":"serverRequest/resolved","requestId":0,"threadId":"t"}],
+  [{"event":"thread/status/changed","status":"active","threadId":"t"}],
+  [{"event":"thread/status/changed","status":"idle","threadId":"t"}],
+  [{"event":"turn/completed","status":"interrupted","threadId":"t","turnId":"1"}]
  ],
  "pictures, tools, agents and plans": [
   [{"event":"observer/listening"}],

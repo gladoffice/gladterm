@@ -125,7 +125,7 @@ fn chat_shows_what_the_program_showed_and_never_allows_more() {
     for case in cases() {
         let mut live = case.reader();
         live.describe(case.details());
-        let (mut waits, mut idle) = (false, false);
+        let (mut waits, mut idle, mut submitted) = (false, false, false);
         for (n, (rows, asks, free)) in case.steps.iter().enumerate() {
             waits = asks.unwrap_or(waits);
             idle = free.unwrap_or(idle);
@@ -137,8 +137,12 @@ fn chat_shows_what_the_program_showed_and_never_allows_more() {
                     Err(e) => panic!("{}, step {n}: {e}", case.name),
                 };
             }
+            submitted |= rows.iter().any(|row| row["event"] == "submitted");
             let state = live.conversation;
-            let wrong = waits && !(state.permission && screen.readonly)
+            // Claude queues a message in any turn, but a dialog blocks it.
+            let blocked = submitted && !state.permission && screen.readonly;
+            let wrong = blocked
+                || waits && !(state.permission && screen.readonly)
                 || *asks == Some(false) && state.permission
                 || !idle && state.idle
                 || *free == Some(true) && !state.idle

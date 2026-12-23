@@ -217,7 +217,6 @@ fn describe(item: &Value, fields: &mut Value) {
         "imageView" => short(text("path")).to_owned(),
         "imageGeneration" => short(text("savedPath")).to_owned(),
         "dynamicToolCall" => text("tool").to_owned(),
-        "enteredReviewMode" => text("review").to_owned(),
         "subAgentActivity" if item["kind"] == "started" => text("agentPath").to_owned(),
         _ => return,
     };

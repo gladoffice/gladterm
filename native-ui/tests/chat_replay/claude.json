@@ -313,6 +313,29 @@
   "Note: Agent \"Look around\" finished",
   "Claude: Agent reported."
  ]},
+{"name": "a background task reports before the first prompt, and a subagent is stopped while it asks",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "resume"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n<result>ok</result>\n</task-notification>"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "Build is done."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEBuild is done."}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "stop it"}, "idle": false},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Write", "tool_input": {"x": "PRIVATE"}, "agent_id": "k1", "agent_type": "general-purpose"}, "waits": true},
+  {"in": {"hook_event_name": "PreToolUse", "tool_name": "TaskStop", "tool_input": {"x": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolUse", "tool_name": "TaskStop", "tool_input": {"x": "PRIVATE"}, "tool_response": {"stdout": "PRIVATE"}, "tool_use_id": "a"}},
+  {"in": {"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_input": "PRIVATE", "tool_response": "PRIVATE"}]}},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>k1</task-id>\n<status>completed</status>\n<summary>Agent \"Writer\" was stopped by Claude</summary>\n<result>ok</result>\n</task-notification>"}, "idle": false, "waits": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": true, "delta": "Stopped."}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "PRIVATEStopped."}, "idle": true}
+ ],
+ "chat": [
+  "Note: Background command \"Build\" completed (exit code 0)",
+  "Claude: Build is done.",
+  "You",
+  "Work: TaskStop",
+  "Note: Agent \"Writer\" was stopped by Claude",
+  "Claude: Stopped."
+ ]},
 {"name": "a failed request",
  "steps": [
   {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},

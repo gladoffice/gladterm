@@ -141,8 +141,12 @@ fn project(h: Hook) -> Result<Option<Value>> {
             let mut event = json!({"event":"submitted"});
             // Claude submits the result of a background task the same way.
             // Nobody wrote it, so record the line that Claude shows for it.
-            if let Some(text) = h.prompt.as_str().filter(|text| notice::internal(text)) {
+            if let Some(text) = h.prompt.as_str().filter(|text| notice::submitted(text)) {
                 event["notice"] = notice::title(text).unwrap_or_default().into();
+                // For a subagent this is its ID.
+                if let Some(task) = notice::inside(text, "task-id") {
+                    event["task"] = task.into();
+                }
             }
             event
         }
@@ -402,9 +406,15 @@ mod tests {
         assert_eq!(submit("What does <task-notification> mean?".into()), own);
         // Never end the feed because of a field that Chat hardly needs.
         assert_eq!(submit(json!([{"type":"text"}])), own);
-        let task = "<task-notification>\n<summary>Build\n done</summary><result>private</result>";
+        let task = "<task-notification>\n<task-id>k1</task-id><summary>Build\n done</summary>\
+            <result>private</result></task-notification>\n";
         assert_eq!(submit(task.into())["notice"], "Build done");
-        assert_eq!(submit("<agent-message>private".into())["notice"], "");
+        assert_eq!(submit(task.into())["task"], "k1");
+        let mail = "<agent-message from=\"a\">private</agent-message>";
+        assert_eq!(submit(mail.into())["notice"], "");
+        // The user can paste a log that only begins like one.
+        assert_eq!(submit(format!("{task}\nWhy did this fail?").into()), own);
+        assert_eq!(submit("<bash-stdout>hi</bash-stdout>".into()), own);
     }
 
     #[test]
@@ -415,8 +425,13 @@ mod tests {
             record(file.path(), hook.to_string().as_bytes()).unwrap();
         };
         write(json!({"hook_event_name":"UserPromptSubmit"}));
+        // Esc can end a reply without its final batch.
+        write(
+            json!({"hook_event_name":"MessageDisplay","message_id":"lost","index":0,
+            "delta":"a","final":false}),
+        );
         for n in 0..40 {
-            let task = "<task-notification><summary>Build done</summary>";
+            let task = "<task-notification><summary>Done</summary></task-notification>";
             write(json!({"hook_event_name":"UserPromptSubmit","prompt":task}));
             write(
                 json!({"hook_event_name":"MessageDisplay","message_id":n.to_string(),
@@ -424,6 +439,9 @@ mod tests {
             );
             write(json!({"hook_event_name":"Stop"}));
             assert!(file.as_file().metadata().unwrap().len() < 3 * 1024 * 1024);
+            // Rolling keeps the latest replies.
+            let text = fs::read_to_string(file.path()).unwrap();
+            assert!(text.matches(r#""name":"Stop""#).count() >= 3.min(n + 1));
         }
         write(json!({"hook_event_name":"UserPromptSubmit"}));
         let text = fs::read_to_string(file.path()).unwrap();
@@ -433,6 +451,36 @@ mod tests {
             .lines()
             .filter(|line| *line == r#"{"event":"submitted","session_id":"one"}"#);
         assert_eq!(header["prompts"].as_u64().unwrap() + kept.count() as u64, 2);
+    }
+
+    #[test]
+    fn a_background_task_never_rolls_away_a_waiting_request() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |mut hook: Value| {
+            hook["session_id"] = "one".into();
+            record(file.path(), hook.to_string().as_bytes()).unwrap();
+        };
+        let report = |id: &str| {
+            let task = format!("<task-notification><task-id>{id}</task-id></task-notification>");
+            write(json!({"hook_event_name":"UserPromptSubmit","prompt":task}));
+        };
+        let waits = || {
+            let text = fs::read_to_string(file.path()).unwrap();
+            text.contains("PermissionRequest")
+        };
+        write(json!({"hook_event_name":"UserPromptSubmit"}));
+        write(json!({"hook_event_name":"PermissionRequest","tool_name":"Write","agent_id":"kid"}));
+        for n in 0..12 {
+            report("build");
+            write(
+                json!({"hook_event_name":"MessageDisplay","message_id":n.to_string(),
+                "index":0,"delta":"a".repeat(256 * 1024),"final":true}),
+            );
+            assert!(waits(), "{n}");
+        }
+        // The report about the subagent itself ends its request.
+        report("kid");
+        assert!(!waits());
     }
 
     #[test]

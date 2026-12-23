@@ -86,6 +86,7 @@ impl EventLog {
                 self.status = "Thinking";
                 self.turn = Some(id.into());
                 self.ended = false;
+                self.numbered = false;
             }
             // Its message is lost, unless this is the message or work that
             // starts without one.
@@ -96,8 +97,7 @@ impl EventLog {
                     Some("userMessage" | "enteredReviewMode" | "contextCompaction")
                 )
             {
-                self.entries
-                    .push(Entry::User(Some(self.conversation.prompts - 1), None));
+                self.codex_message();
             }
             let current = self.turn.as_deref() == Some(id);
             if !current && !name.starts_with("item/") {
@@ -118,26 +118,20 @@ impl EventLog {
 
     /// A turn can hold several messages, or none when it runs a command such as
     /// /compact. Only the first has the number that a sending tab knows.
-    fn codex_message(&mut self, id: &str) {
-        if self.written.as_deref() == Some(id) {
-            return;
-        }
-        self.written = Some(id.into());
-        let n = self.conversation.prompts - 1;
-        let numbered = self
-            .entries
-            .iter()
-            .any(|entry| matches!(entry, Entry::User(Some(other), _) if *other == n));
-        self.entries
-            .push(Entry::User((!numbered).then_some(n), None));
+    fn codex_message(&mut self) {
+        let first = !std::mem::replace(&mut self.numbered, true);
+        let n = first.then(|| self.conversation.prompts - 1);
+        self.entries.push(Entry::User(n, None));
     }
 
     fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
         // A new activity, including an approval, withdraws the review hint.
         // Never derive it from a message or the displayed status label.
+        // The prompt is free after every turn, however it ended.
+        let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
-            "turn/completed" => r["status"] == "completed" && self.approvals.is_empty(),
-            "thread/status/changed" => self.conversation.idle && r["status"] == "idle",
+            "turn/completed" | "error" => over,
+            "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };
         match name {
@@ -161,21 +155,17 @@ impl EventLog {
                 })?;
             }
             "item/started" | "item/completed" if r["item"] == "userMessage" => {
-                if r["automatic"] != true {
-                    self.codex_message(id(r, "itemId")?);
+                let id = Some(id(r, "itemId")?);
+                if r["automatic"] != true && self.written.as_deref() != id {
+                    self.written = id.map(str::to_owned);
+                    self.codex_message();
                 }
             }
             "item/completed" if r["item"] == "contextCompaction" => {
                 self.event_line(tr("Context compacted"));
             }
             "item/completed" if r["item"] == "enteredReviewMode" => {
-                let review = calls::clip(r["line"].as_str().unwrap_or_default(), 80);
-                let title = tr("Code review started");
-                self.event_line(&if review.is_empty() {
-                    title.to_owned()
-                } else {
-                    format!("{title} · {review}")
-                });
+                self.event_line(tr("Code review started"));
             }
             "item/started" | "item/completed"
                 if matches!(
@@ -271,6 +261,7 @@ impl EventLog {
                 } else {
                     Event::Permission { id }
                 })?;
+                self.conversation.idle = self.ended && self.approvals.is_empty();
             }
             "error" => {
                 if let Some(text) = r["text"].as_str() {
@@ -304,7 +295,9 @@ impl EventLog {
             }
             // Claude submits the results of background tasks by itself.
             "submitted" if r["notice"].is_string() => {
+                self.begin_claude();
                 self.trim_history();
+                self.conversation.notices += 1;
                 let text = field(r, "notice")?;
                 self.event_line(if text.is_empty() { tr("Message") } else { text });
                 self.conversation.idle = false;
@@ -312,13 +305,7 @@ impl EventLog {
                 self.batch = self.end();
             }
             "submitted" => {
-                // A hook can be lost, and Esc ends a reply without its final
-                // batch. Like the journal, accept late batches for one more turn.
-                let previous = self
-                    .entries
-                    .iter()
-                    .rposition(|entry| matches!(entry, Entry::User(..)));
-                self.close_messages(previous.unwrap_or(0));
+                self.begin_claude();
                 self.apply(Event::Submitted { text: None })?;
                 self.batch = self.end();
             }
@@ -411,6 +398,13 @@ impl EventLog {
             _ => unreachable!(),
         }
         Ok(())
+    }
+
+    // A hook can be lost, and Esc ends a reply without its final batch. Like
+    // the journal, accept late batches for one more turn.
+    fn begin_claude(&mut self) {
+        let previous = self.began.replace(self.end()).unwrap_or(0);
+        self.close_messages(previous.saturating_sub(self.first_entry));
     }
 
     // A permission request carries no call ID, and neither did any event of an

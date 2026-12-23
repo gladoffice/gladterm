@@ -172,6 +172,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/preferences.py
           native-ui/tests/run.sh native-ui/tests/settings_search.py
           native-ui/tests/run.sh native-ui/tests/settings_files.py
+          native-ui/tests/run.sh native-ui/tests/updates.py
           native-ui/tests/run.sh native-ui/tests/reset_all.py
           native-ui/tests/run.sh native-ui/tests/font_selection.py
           native-ui/tests/run.sh native-ui/tests/palette.py

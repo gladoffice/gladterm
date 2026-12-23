@@ -259,5 +259,6 @@ if __name__ == "__main__":
                     "LANG": "C.UTF-8",
                     "PATH": os.environ["PATH"],
                     "GDK_BACKEND": "x11",
+                    "GLADTERM_UPDATE_PORT": "0",
                 },
             )

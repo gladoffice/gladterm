@@ -491,13 +491,13 @@ impl Tabs {
                     let mut pages = CATALOG.pages.iter().map(|section| section.id);
                     pages.find(|id| page_name(*id) == page)
                 });
-                self.settings(page, None, order.focus, w, cx);
-                // The window opens after this update.
+                let opened = self.settings(page, None, order.focus, w, cx);
                 let task = cx.spawn_in(w, async move |_, cx| {
+                    opened.recv().await??;
                     cx.update(|_, cx| {
                         let shown = SettingsWindow::find(cx)
                             .and_then(|s| s.read(cx).ok().map(|s| s.page))
-                            .context("The Settings window did not open.")?;
+                            .context("The Settings window closed.")?;
                         ensure!(
                             page.is_none_or(|page| page == shown),
                             "Settings has an unfinished edit or question. Finish it there first."

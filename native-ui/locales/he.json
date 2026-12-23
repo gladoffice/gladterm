@@ -492,6 +492,7 @@
   "First page": "העמוד הראשון",
   "Fit to pane": "התאמה לחלונית",
   "Fit width": "התאמה לרוחב",
+  "Original size": "גודל מקורי",
   "Fix JSON in keys.json": "יש לתקן את ה־JSON בקובץ keys.json",
   "Fix JSON in {}": "יש לתקן את ה־JSON בתוך {}",
   "Fix the Lua syntax before installing. {}": "יש לתקן את תחביר Lua לפני ההתקנה. {}",

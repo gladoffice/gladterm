@@ -492,6 +492,7 @@
   "First page": "首頁",
   "Fit to pane": "適應窗格",
   "Fit width": "適應寬度",
+  "Original size": "原圖大小",
   "Fix JSON in keys.json": "請修正keys.json中的JSON",
   "Fix JSON in {}": "請修正{}中的JSON",
   "Fix the Lua syntax before installing. {}": "請先修正Lua語法再安裝。{}",

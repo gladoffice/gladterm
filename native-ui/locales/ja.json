@@ -492,6 +492,7 @@
   "First page": "最初のページ",
   "Fit to pane": "ペインに合わせる",
   "Fit width": "幅に合わせる",
+  "Original size": "元のサイズ",
   "Fix JSON in keys.json": "keys.jsonのJSONを修正",
   "Fix JSON in {}": "{}のJSONを修正",
   "Fix the Lua syntax before installing. {}": "インストールする前にLuaの構文を修正してください。{}",

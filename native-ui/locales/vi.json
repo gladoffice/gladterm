@@ -492,6 +492,7 @@
   "First page": "Trang đầu",
   "Fit to pane": "Vừa ngăn",
   "Fit width": "Vừa chiều rộng",
+  "Original size": "Kích thước gốc",
   "Fix JSON in keys.json": "Sửa JSON trong keys.json",
   "Fix JSON in {}": "Sửa JSON trong {}",
   "Fix the Lua syntax before installing. {}": "Sửa cú pháp Lua trước khi cài. {}",

@@ -492,6 +492,7 @@
   "First page": "Ensimmäinen sivu",
   "Fit to pane": "Sovita ruutuun",
   "Fit width": "Sovita leveyteen",
+  "Original size": "Alkuperäinen koko",
   "Fix JSON in keys.json": "Korjaa tiedoston keys.json JSON",
   "Fix JSON in {}": "Korjaa tiedoston {} JSON",
   "Fix the Lua syntax before installing. {}": "Korjaa Lua-syntaksi ennen asennusta. {}",

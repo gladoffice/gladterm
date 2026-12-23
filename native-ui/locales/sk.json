@@ -492,6 +492,7 @@
   "First page": "Prvá strana",
   "Fit to pane": "Prispôsobiť panelu",
   "Fit width": "Prispôsobiť šírke",
+  "Original size": "Pôvodná veľkosť",
   "Fix JSON in keys.json": "Opravte JSON v keys.json",
   "Fix JSON in {}": "Opravte JSON v {}",
   "Fix the Lua syntax before installing. {}": "Pred inštaláciou opravte syntax Lua. {}",

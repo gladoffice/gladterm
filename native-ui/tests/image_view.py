@@ -62,15 +62,40 @@ class ImageView(ProjectDesktop):
             wait("top of image", lambda: count((255, 0, 0), area) > 25000)
             x("mousemove", 760, 440, "click", "--repeat", 35, "--delay", 40, 5)
             wait("bottom of image", lambda: count((0, 0, 255), area) > 25000)
-            x("keydown", "ctrl", "click", 5, "keyup", "ctrl")
+            x("keydown", "ctrl", "click", "--repeat", 12, 5, "keyup", "ctrl")
             wait(
                 "fit whole image",
                 lambda: (
                     count((255, 0, 0), area) > 1000 and count((0, 0, 255), area) > 1000
                 ),
             )
-            x("keydown", "ctrl", "click", 4, "keyup", "ctrl")
-            wait("fit width again", lambda: count((255, 0, 0), area) > 25000)
+            x("keydown", "ctrl", "click", "--repeat", 12, 4, "keyup", "ctrl")
+            wait("larger again", lambda: count((255, 0, 0), area) > 25000)
+            click(380, 380)
+
+    def test_small_image_shows_at_its_original_size_and_smaller(self):
+        Image.new("RGB", (60, 40), "red").save(self.source.with_name("a.png"))
+        pane = (600, 130, 930, 820)
+
+        def pixels():
+            return count((255, 0, 0), pane)
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("fit width", lambda: pixels() > 40000)
+            x("mousemove", 760, 440, "keydown", "ctrl")
+            x("click", "--repeat", 20, "--delay", 30, 5)
+            wait("smaller than the original", lambda: 0 < pixels() < 1200)
+            seen = set()
+            for _ in range(12):
+                x("click", 4, "sleep", 0.1)
+                seen.add(pixels())
+            x("keyup", "ctrl")
+            # Smoothing can blend the outermost pixels.
+            self.assertTrue(any(58 * 38 <= n <= 60 * 40 for n in seen), seen)
+            click(860, 816)  # Original size
+            wait("original size", lambda: 58 * 38 <= pixels() <= 60 * 40)
+            capture_view("image-original")
             click(380, 380)
 
     def test_opening_gif_plays_frames_and_selecting_svg_replaces_it(self):

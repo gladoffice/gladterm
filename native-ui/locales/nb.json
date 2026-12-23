@@ -492,6 +492,7 @@
   "First page": "Første side",
   "Fit to pane": "Tilpass til ruten",
   "Fit width": "Tilpass til bredden",
+  "Original size": "Original størrelse",
   "Fix JSON in keys.json": "Rett JSON i keys.json",
   "Fix JSON in {}": "Rett JSON i {}",
   "Fix the Lua syntax before installing. {}": "Rett Lua-syntaksen før installasjon. {}",

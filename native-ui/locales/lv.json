@@ -492,6 +492,7 @@
   "First page": "Pirmā lapa",
   "Fit to pane": "Ietilpināt rūtī",
   "Fit width": "Pielāgot platumam",
+  "Original size": "Sākotnējais izmērs",
   "Fix JSON in keys.json": "Labot JSON datnē keys.json",
   "Fix JSON in {}": "Labot JSON datnē {}",
   "Fix the Lua syntax before installing. {}": "Pirms instalēšanas izlabojiet Lua sintaksi. {}",

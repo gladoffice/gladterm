@@ -492,6 +492,7 @@
   "First page": "Первая страница",
   "Fit to pane": "По размеру панели",
   "Fit width": "По ширине",
+  "Original size": "Исходный размер",
   "Fix JSON in keys.json": "Исправьте JSON в keys.json",
   "Fix JSON in {}": "Исправьте JSON в {}",
   "Fix the Lua syntax before installing. {}": "Перед установкой исправьте синтаксис Lua. {}",

@@ -492,6 +492,7 @@
   "First page": "Halaman pertama",
   "Fit to pane": "Paskan ke panel",
   "Fit width": "Paskan lebar",
+  "Original size": "Ukuran asli",
   "Fix JSON in keys.json": "Perbaiki JSON di keys.json",
   "Fix JSON in {}": "Perbaiki JSON di {}",
   "Fix the Lua syntax before installing. {}": "Perbaiki sintaks Lua sebelum memasangnya. {}",

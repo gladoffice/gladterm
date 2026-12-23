@@ -492,6 +492,7 @@
   "First page": "Erste Seite",
   "Fit to pane": "An Bereich anpassen",
   "Fit width": "An Breite anpassen",
+  "Original size": "Originalgröße",
   "Fix JSON in keys.json": "JSON in keys.json korrigieren",
   "Fix JSON in {}": "JSON in {} korrigieren",
   "Fix the Lua syntax before installing. {}": "Korrigiere vor der Installation die Lua-Syntax. {}",

@@ -252,6 +252,29 @@ impl Tile {
             };
         }
     }
+    /// Move a tab within its stack. A position after the end means the end.
+    pub fn reorder(&mut self, id: u64, position: usize) {
+        if let Some(Self::Stack { tabs, .. }) = self.leaf_mut(id) {
+            tabs.retain(|tab| *tab != id);
+            tabs.insert(position.min(tabs.len()), id);
+        }
+    }
+    /// Give the stack of `id` a share of the closest split. Returns false
+    /// without a split.
+    pub fn share(&mut self, id: u64, share: f32) -> bool {
+        let Self::Split {
+            fraction, panes, ..
+        } = self
+        else {
+            return false;
+        };
+        let second = panes[1].contains(id);
+        if !panes[usize::from(second)].share(id, share) {
+            let first = if second { 1. - share } else { share };
+            *fraction = first.clamp(0.05, 0.95);
+        }
+        true
+    }
     /// Exchange two panes. Either can be missing here.
     pub fn swap(&mut self, a: u64, b: u64) {
         let change = |id: &mut u64| {
@@ -404,6 +427,30 @@ mod tests {
         assert!(tree.remove(1));
         assert!(matches!(tree, Tile::Pane(3)));
         assert!(!tree.remove(3));
+    }
+
+    #[test]
+    fn a_tab_moves_in_its_stack_and_a_stack_gets_a_share_of_its_split() {
+        let mut tree = Tile::Pane(1);
+        assert!(!tree.share(1, 0.3));
+        tree.stack(1, 2);
+        tree.stack(2, 3);
+        tree.split(3, 4, Axis::Across, false);
+        tree.split(4, 5, Axis::Down, false);
+        tree.reorder(3, 0);
+        assert_eq!(tree.members(1), [3, 1, 2]);
+        tree.reorder(3, 9);
+        assert_eq!(tree.members(1), [1, 2, 3]);
+        assert_eq!(visible(&tree), [3, 4, 5]);
+        assert!(tree.share(5, 0.3) && tree.share(2, 0.2));
+        let Tile::Split {
+            fraction, panes, ..
+        } = &tree
+        else {
+            panic!()
+        };
+        assert_eq!(*fraction, 0.2);
+        assert!(matches!(panes[1], Tile::Split { fraction, .. } if fraction == 0.7));
     }
 
     #[test]

@@ -92,6 +92,11 @@ fn open(
             format!("Cannot start {program:?}. Check the program, working directory and permissions. {e}"),
         )
     })?;
+    // The command still holds the slave. If a short program has already ended,
+    // this is the last close. On macOS that waits up to 0.6 s for the output to
+    // be read and then discards it, so never do it on the thread that reads.
+    #[cfg(target_os = "macos")]
+    task::spawn_blocking(move || drop(cmd));
     Ok((master, child))
 }
 

@@ -53,12 +53,9 @@ pub fn working_directory(pid: u32) -> io::Result<PathBuf> {
     fs::read_link(format!("/proc/{pid}/cwd"))
 }
 
-/// The first arguments including the program name.
+/// Every argument including the program name.
 pub fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
-    use io::Read;
-    let mut line = Vec::new();
-    let file = fs::File::open(format!("/proc/{pid}/cmdline")).ok()?;
-    file.take(8192).read_to_end(&mut line).ok()?;
+    let line = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     let line = line.strip_suffix(&[0]).unwrap_or(&line);
     Some(line.split(|b| *b == 0).map(<[u8]>::to_vec).collect())
 }

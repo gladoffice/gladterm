@@ -87,8 +87,13 @@ pub fn open_beneath(directory: &File, relative: &Path) -> io::Result<File> {
         | OFlags::NONBLOCK
         | OFlags::from_bits_retain(O_NOFOLLOW_ANY);
     let file = File::from(openat(directory, relative, flags, Mode::empty())?);
-    if file.metadata()?.dev() != directory.metadata()?.dev() {
+    let info = file.metadata()?;
+    if info.dev() != directory.metadata()?.dev() {
         return Err(io::Error::from_raw_os_error(libc::EXDEV));
+    }
+    // A search or an index must not download every file of iCloud Drive.
+    if dataless(&info) {
+        return Err(io::ErrorKind::WouldBlock.into());
     }
     Ok(file)
 }
@@ -158,16 +163,15 @@ pub fn trash(source: &Path) -> io::Result<()> {
 /// Copy ACLs and extended attributes such as Finder tags to the replacement.
 /// False means that some of them would be lost.
 pub fn keep_extended_attributes(original: &File, replacement: &File) -> io::Result<bool> {
-    // SAFETY: both descriptors stay open and a null state is allowed.
-    let copied = unsafe {
-        libc::fcopyfile(
-            original.as_raw_fd(),
-            replacement.as_raw_fd(),
-            std::ptr::null_mut(),
-            libc::COPYFILE_ACL | libc::COPYFILE_XATTR,
-        )
+    let copy = |what| {
+        let (from, to) = (original.as_raw_fd(), replacement.as_raw_fd());
+        // SAFETY: both descriptors stay open and a null state is allowed.
+        unsafe { libc::fcopyfile(from, to, std::ptr::null_mut(), what) == 0 }
     };
-    if copied != 0 {
+    // This copies the others when the system refuses one. The comparison finds
+    // what is missing.
+    copy(libc::COPYFILE_XATTR);
+    if !copy(libc::COPYFILE_ACL) {
         return Err(io::Error::last_os_error());
     }
     Ok(extended_attributes(original)? == extended_attributes(replacement)?)
@@ -180,8 +184,9 @@ fn extended_attributes(file: &File) -> io::Result<BTreeMap<CString, Vec<u8>>> {
     let mut attributes = BTreeMap::new();
     for name in names.split_inclusive(|&b| b == 0) {
         let name = CStr::from_bytes_with_nul(name).map_err(io::Error::other)?;
-        // The system records which app wrote a file and refuses changes to it.
-        if name == c"com.apple.provenance" {
+        // The system records which app wrote a file and which apps the user
+        // opened it with. It can refuse changes to both, and neither is user data.
+        if name == c"com.apple.provenance" || name == c"com.apple.macl" {
             continue;
         }
         // SAFETY: the name is NUL-terminated and the buffer is live or null.
@@ -232,10 +237,13 @@ pub fn mount_points() -> Vec<(PathBuf, bool)> {
 
 /// Whether iCloud or another provider has the contents and would fetch them.
 pub fn downloads(path: &Path) -> bool {
+    path.metadata().is_ok_and(|info| dataless(&info))
+}
+
+fn dataless(info: &std::fs::Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     const SF_DATALESS: u32 = 0x4000_0000;
-    path.metadata()
-        .is_ok_and(|info| info.st_flags() & SF_DATALESS != 0)
+    info.st_flags() & SF_DATALESS != 0
 }
 
 /// The tags of a file and the address it came from, as Finder shows them.

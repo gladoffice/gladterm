@@ -198,6 +198,7 @@ impl Processes {
     /// Claude Code installs its program under the name of the version. It can
     /// also run behind an interpreter.
     pub fn is_claude(&self, pid: u32) -> io::Result<bool> {
+        let version = |path: &[u8]| path.windows(17).any(|part| part == b"/claude/versions/");
         let command = self.command(pid)?;
         let mut words = command.split(|b| *b == 0).take(2);
         if words.any(|word| word.rsplit(|b| *b == b'/').next() == Some(b"claude")) {
@@ -209,10 +210,16 @@ impl Processes {
             libc::proc_pidpath(pid as c_int, path.as_mut_ptr().cast(), path.len() as u32)
         };
         if len <= 0 {
-            return Err(io::Error::last_os_error());
+            return match io::Error::last_os_error() {
+                // An update deleted the program while it runs. Only the name
+                // it was started with is left.
+                e if e.raw_os_error() == Some(libc::ENOENT) => {
+                    Ok(command.split(|b| *b == 0).next().is_some_and(version))
+                }
+                e => Err(e),
+            };
         }
-        let path = &path[..len as usize];
-        Ok(path.windows(17).any(|part| part == b"/claude/versions/"))
+        Ok(version(&path[..len as usize]))
     }
 
     /// Each argument with a zero byte.

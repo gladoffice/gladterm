@@ -61,6 +61,68 @@ function run([pid, reason]) {
 }
 JS
 }
+# Click a button by its label, click a point, or drag between two points. Print
+# where a button is instead with "find".
+mouse() {
+    perl -e 'alarm 60; exec @ARGV' osascript -l JavaScript - "$desktop" "$@" <<'JS'
+ObjC.import("Cocoa");
+function run([pid, kind, ...args]) {
+    const send = (type, [x, y]) => {
+        $.CGEventPost($.kCGHIDEventTap,
+            $.CGEventCreateMouseEvent(null, type, $.CGPointMake(x, y), $.kCGMouseButtonLeft));
+        delay(0.05);
+    };
+    const click = (at) => [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]
+        .forEach((type) => send(type, at));
+    const button = (label) => {
+        const seen = [];
+        for (let i = 0; i < 20; i++) {
+            const program = Application("System Events").processes.whose({ unixId: +pid })[0];
+            for (const item of program.windows[0].entireContents()) {
+                try {
+                    const names = [item.description(), item.title()];
+                    if (names.includes(label)) {
+                        const [x, y] = item.position(), [w, h] = item.size();
+                        return [x + w / 2, y + h / 2];
+                    }
+                    seen.push(names.join("/"));
+                } catch (error) {}
+            }
+            delay(0.5);
+        }
+        throw new Error(`No button "${label}" among ${[...new Set(seen)].join(", ")}`);
+    };
+    const [x, y, endX, endY] = args.map(Number);
+    if (kind === "find") return button(args[0]).map(Math.round).join(" ");
+    if (kind === "button") return click(button(args[0]));
+    if (kind === "point") return click([x, y]);
+    send($.kCGEventMouseMoved, [x, y]);
+    send($.kCGEventLeftMouseDown, [x, y]);
+    for (let i = 1; i <= 8; i++)
+        send($.kCGEventLeftMouseDragged, [x + (endX - x) * i / 8, y + (endY - y) * i / 8]);
+    send($.kCGEventLeftMouseUp, [endX, endY]);
+}
+JS
+}
+# Count the red pixels around the middle of the picture that is being edited.
+red() {
+    screencapture -x -R "$((middle - 90)),$((center - 70)),180,140" "$work/area.png"
+    sips -s format bmp "$work/area.png" --out "$work/area.bmp" > /dev/null
+    perl -e '
+        binmode STDIN; local $/; my $file = <STDIN>;
+        my ($start, $width, $height, $bits) = unpack "x10 V x4 l< l< x2 v", $file;
+        my ($step, $red) = ($bits / 8, 0);
+        my $row = int(($width * $step + 3) / 4) * 4;
+        for my $y (0 .. abs($height) - 1) {
+            for my $x (0 .. $width - 1) {
+                my ($b, $g, $r) = unpack "x" . ($start + $y * $row + $x * $step) . " C3", $file;
+                $red++ if $r > 200 && $g < 120 && $b < 120;
+            }
+        }
+        print $red;' < "$work/area.bmp"
+}
+drawn() { [[ $(red) -gt ${1:-100} ]]; }
+empty() { [[ $(red) -eq 0 ]]; }
 picture() { sleep 1; screencapture -x "$out/$1.png"; }
 
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
@@ -178,6 +240,57 @@ picture home
 measure 'Files on the home folder, idle' ''
 measure 'Files on the home folder, writes in Library' "$work/home/Library/noise"
 quit "$desktop" logo
+wait_for gone "$desktop"
+
+# Edit a picture with the keys of a Mac.
+mkdir "$work/pictures"
+perl -e '
+    my ($w, $h) = (400, 300);
+    print "BM", pack("V v2 V", 54 + $w * $h * 3, 0, 0, 54),
+        pack("V l< l< v2 V6", 40, $w, $h, 1, 24, 0, 0, 0, 0, 0, 0), pack("C3", 60, 110, 20) x ($w * $h);
+' > "$work/pictures/a.bmp"
+cp "$work/pictures/a.bmp" "$work/original.bmp"
+start 'Fourth start' pictures
+"${gt[@]}" cli perform view.files
+sleep 2
+mouse point 580 255 # The only file
+sleep 2
+read -r right bottom < <(mouse find 'Fit to pane')
+picture image
+mouse button 'Edit picture'
+read -r left top < <(mouse find Select)
+middle=$(((left + right) / 2)) center=$(((top + bottom) / 2))
+mouse button Rectangle
+mouse drag "$((middle - 60))" "$((center - 40))" "$((middle + 60))" "$((center + 40))"
+wait_for drawn
+keys 'keystroke "z" using command down'
+wait_for empty
+keys 'keystroke "z" using {command down, shift down}'
+wait_for drawn
+mouse button Select
+for key in 51 117; do # Backspace and Delete
+    mouse point "$((middle - 60))" "$((center - 15))"
+    press "$key"
+    wait_for empty
+    keys 'keystroke "z" using command down'
+    wait_for drawn
+done
+outline=$(red)
+mouse button Text
+mouse point "$((middle - 40))" "$((center - 15))"
+printf '中文注释' | LC_ALL=en_US.UTF-8 pbcopy
+keys 'keystroke "v" using command down'
+wait_for drawn "$((outline + 40))"
+picture drawing
+press 53
+cmp "$work/pictures/a.bmp" "$work/original.bmp"
+keys 'keystroke "s" using command down'
+changed() { ! cmp -s "$work/pictures/a.bmp" "$work/original.bmp"; }
+wait_for changed
+picture saved
+quit "$desktop"
+sleep 1
+press 36 # Keep the sessions.
 wait_for gone "$desktop"
 
 # Start as the Finder does, without a locale or a terminal.

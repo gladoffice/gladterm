@@ -96,6 +96,7 @@ rm -r ~/.config/gladterm
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew.
 - Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
+- Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean instead of the fonts of macOS.
 
 ## Build an image
 

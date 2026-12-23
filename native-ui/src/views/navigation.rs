@@ -128,7 +128,7 @@ impl Navigation {
     }
 }
 
-fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
+pub(super) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
     if input.as_os_str().is_empty() {
         return Err(tr("Enter a folder path.").into());
     }
@@ -262,11 +262,7 @@ impl Views {
                 "escape" => {
                     self.cancel_navigation();
                     self.restore_file_address(cx);
-                    if self.file.is_some() {
-                        w.focus(&self.editor_focus, cx);
-                    } else {
-                        cx.emit(ReturnFocus);
-                    }
+                    w.focus(&self.editor_focus, cx);
                 }
                 "enter" if event.is_held => {}
                 "enter" => {

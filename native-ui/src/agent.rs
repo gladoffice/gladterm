@@ -9,6 +9,8 @@ use serde_json::Value;
 mod adapters;
 #[path = "../../shared/approvals.rs"]
 mod approvals;
+#[path = "../../shared/claude_notice.rs"]
+pub(crate) mod notice;
 #[path = "../../shared/claude_summary.rs"]
 pub(crate) mod summary;
 
@@ -432,9 +434,15 @@ impl EventLog {
         let mut lines = Vec::new();
         let mut remaining = super::LIMIT;
         for entry in self.entries.iter().rev() {
-            let Entry::Message { body, display, .. } = entry else {
+            let Entry::Message {
+                id, body, display, ..
+            } = entry
+            else {
                 continue;
             };
+            if id.starts_with(notice::ID) {
+                continue;
+            }
             let text = match display {
                 Some(text) => text,
                 None if self.hooks.is_none() => body,
@@ -525,8 +533,13 @@ impl EventLog {
                 Entry::Message {
                     id, body, display, ..
                 } if !body.is_empty() => {
-                    let update = id.starts_with(summary::ID);
+                    let kind = [summary::ID, notice::ID]
+                        .into_iter()
+                        .find(|kind| id.starts_with(kind))
+                        .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
+                    let title = notice::title(body).filter(|_| kind == notice::ID);
+                    let reply = kind == "message-";
                     let start = room.take().map_or(0, |(rows, bytes)| {
                         let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
                         let tail = &body[start..];
@@ -552,15 +565,19 @@ impl EventLog {
                         screen.blocks.push(paragraph(self.reply_line(line), style));
                     }
                     screen.sections.push(Section {
-                        id: format!("{}{i}", if update { summary::ID } else { "message-" }),
-                        title: tr(if update {
-                            "Summary"
-                        } else if self.source == Some(Source::Acp) {
-                            "Agent stream"
-                        } else {
-                            "Assistant"
-                        })
-                        .into(),
+                        id: format!("{kind}{i}"),
+                        title: title.unwrap_or_else(|| {
+                            tr(if kind == notice::ID && notice::internal(body) {
+                                "Message"
+                            } else if !reply {
+                                "Summary"
+                            } else if self.source == Some(Source::Acp) {
+                                "Agent stream"
+                            } else {
+                                "Assistant"
+                            })
+                            .into()
+                        }),
                         kind: SectionKind::Card,
                         start,
                         count: screen.blocks.len() - start,

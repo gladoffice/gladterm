@@ -10,7 +10,7 @@ use crate::{
     i18n::tr,
     platform::process,
     theme::UiColors,
-    views::{CloseDocument, View, display_path, filename, icons, image, tip},
+    views::{CloseDocument, View, display_path, document_name, filename, icons, image, tip},
 };
 use gpui::{App, Context, Div, FocusHandle, MouseButton, ScrollHandle, div, prelude::*, px, rgb};
 use std::{
@@ -34,7 +34,8 @@ pub(in crate::views) struct Documents {
 }
 
 struct Parked {
-    path: PathBuf,
+    /// None for a new document.
+    path: Option<PathBuf>,
     root: PathBuf,
     page: Option<Page>,
     focus: FocusHandle,
@@ -76,38 +77,44 @@ impl Views {
                 files.insert(path.to_owned(), code.read(cx).file().clone());
             }
         };
-        if let Some(path) = &self.file
-            && let Some(Load::Ready(Page::Editor(edit))) = self.page.as_ref()
-        {
-            add(path, edit);
-        }
-        for parked in &self.documents.others {
-            if let Some(edit) = parked.edit() {
-                add(&parked.path, edit);
+        for (path, edit, _) in self.dirty_edits(cx) {
+            if let Some(path) = path {
+                add(path, edit);
             }
         }
         files
     }
 
+    pub(super) fn current_edit(&self) -> Option<&Edit> {
+        match self.page.as_ref() {
+            Some(Load::Ready(Page::Editor(edit))) => Some(edit),
+            _ => None,
+        }
+    }
+
+    pub(super) fn dirty_edits<'a>(
+        &'a self,
+        cx: &'a App,
+    ) -> impl Iterator<Item = (Option<&'a Path>, &'a Edit, &'a FocusHandle)> {
+        let parked = self.documents.others.iter();
+        self.current_edit()
+            .map(|edit| (self.file.as_deref(), edit, &self.editor_focus))
+            .into_iter()
+            .chain(parked.filter_map(|p| Some((p.path.as_deref(), p.edit()?, &p.focus))))
+            .filter(move |(_, edit, _)| edit.protected(cx))
+    }
+
+    /// Files with unsaved edits. A new document has no file.
     pub(crate) fn dirty_documents<'a>(
         &'a self,
         cx: &'a App,
     ) -> impl Iterator<Item = (&'a Path, &'a FocusHandle)> {
-        self.file
-            .iter()
-            .filter(move |_| self.current_protected(cx))
-            .map(move |path| (path.as_path(), &self.editor_focus))
-            .chain(
-                self.documents
-                    .others
-                    .iter()
-                    .filter(move |p| p.protected(cx))
-                    .map(|p| (p.path.as_path(), &p.focus)),
-            )
+        self.dirty_edits(cx)
+            .filter_map(|(path, _, focus)| Some((path?, focus)))
     }
 
     pub(crate) fn editor_protected(&self, cx: &App) -> bool {
-        self.dirty_documents(cx).next().is_some()
+        self.dirty_edits(cx).next().is_some()
     }
 
     pub(crate) fn editor_saving(&self) -> bool {
@@ -294,15 +301,12 @@ impl Views {
 
     pub(super) fn document_at(&self, path: &Path) -> Option<&Edit> {
         if self.file.as_deref() == Some(path) {
-            match self.page.as_ref() {
-                Some(Load::Ready(Page::Editor(edit))) => Some(edit),
-                _ => None,
-            }
+            self.current_edit()
         } else {
             self.documents
                 .others
                 .iter()
-                .find(|p| p.path == path)?
+                .find(|p| p.path.as_deref() == Some(path))?
                 .edit()
         }
     }
@@ -319,7 +323,11 @@ impl Views {
         if self.current_protected(cx) {
             self.keep_document(cx);
         }
-        let Some(path) = self.file.take() else { return };
+        // An empty new document gives its place to the file being opened.
+        if self.file.is_none() && self.documents.others.is_empty() && !self.current_protected(cx) {
+            self.page = None;
+            return;
+        }
         // A pending load belongs to the active editor. It restarts on demand.
         let page = match self.page.take() {
             Some(Load::Ready(mut page)) => {
@@ -333,7 +341,7 @@ impl Views {
         self.documents.others.insert(
             self.documents.active,
             Parked {
-                path,
+                path: self.file.take(),
                 root: std::mem::take(&mut self.documents.root),
                 page,
                 focus: std::mem::replace(&mut self.editor_focus, cx.focus_handle()),
@@ -346,7 +354,7 @@ impl Views {
     fn activate_parked(&mut self, index: usize) {
         let tab = self.documents.others.remove(index);
         self.documents.active = index;
-        self.file = Some(tab.path);
+        self.file = tab.path;
         self.documents.root = tab.root;
         self.editor_focus = tab.focus;
         self.show_preview = tab.show_preview;
@@ -365,9 +373,14 @@ impl Views {
         self.load_visible(cx);
     }
 
-    fn select_document(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if self.file.as_deref() != Some(path)
-            && let Some(i) = self.documents.others.iter().position(|p| p.path == path)
+    /// No path means the new document. An Editor has at most one.
+    fn select_document(&mut self, path: Option<&Path>, cx: &mut Context<Self>) {
+        if self.file.as_deref() != path
+            && let Some(i) = self
+                .documents
+                .others
+                .iter()
+                .position(|p| p.path.as_deref() == path)
         {
             self.select_parked(i, cx);
         }
@@ -403,14 +416,14 @@ impl Views {
         self.documents.closed.retain(|(_, closed)| *closed != path);
         self.selection = Some(path.clone());
         self.multi.clear();
-        self.select_document(&path, cx);
+        self.select_document(Some(&path), cx);
         if self.file.as_ref() != Some(&path) {
             self.park(cx);
             let docs = &mut self.documents;
             docs.active = if let Some(i) = docs
                 .others
                 .iter()
-                .position(|p| Some(&p.path) == docs.preview.as_ref() && !p.protected(cx))
+                .position(|p| p.path.is_some() && p.path == docs.preview && !p.protected(cx))
             {
                 docs.others.remove(i);
                 i
@@ -443,8 +456,8 @@ impl Views {
                 self.keep_document(cx);
                 w.focus(&self.editor_focus, cx);
             }
-        } else if let Some(path) = self.file.clone() {
-            self.request_document_close(&path, w, cx);
+        } else {
+            self.request_document_close(self.file.clone().as_deref(), w, cx);
         }
     }
 
@@ -459,7 +472,7 @@ impl Views {
 
     fn request_document_close(
         &mut self,
-        path: &Path,
+        path: Option<&Path>,
         w: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
@@ -470,12 +483,14 @@ impl Views {
             .documents
             .others
             .iter()
-            .position(|p| p.path == path && !p.protected(cx))
+            .position(|p| p.path.as_deref() == path && !p.protected(cx))
         {
             let removed = self.documents.others.remove(i);
-            self.remember_closed(removed.root, removed.path);
+            if let Some(path) = removed.path {
+                self.remember_closed(removed.root, path);
+            }
             self.documents.active -= usize::from(i < self.documents.active);
-            if self.documents.preview.as_deref() == Some(path) {
+            if self.documents.preview.as_deref() == path {
                 self.documents.preview = None;
             }
             cx.notify();
@@ -511,6 +526,41 @@ impl Views {
         self.refresh_git_changes(cx);
     }
 
+    /// A new document was saved for the first time.
+    pub(super) fn name_document(
+        &mut self,
+        focus: &FocusHandle,
+        root: PathBuf,
+        path: PathBuf,
+        source: data::Source,
+        revision: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(edit) = self.edit_for_focus(focus) else {
+            return;
+        };
+        let document = edit.document.clone();
+        if let Buffer::Code(draft) = &edit.buffer {
+            draft.update(cx, |draft, cx| draft.rename_code(filename(&path), cx));
+        }
+        if self.editor_focus == *focus {
+            self.documents.root = root;
+            self.file = Some(path.clone());
+            self.restore_file_address(cx);
+        } else if let Some(tab) = self.documents.others.iter_mut().find(|p| p.focus == *focus) {
+            tab.root = root;
+            tab.path = Some(path.clone());
+        }
+        let inspection = data::inspection(&source).map(Arc::new);
+        let (inode, details) = (source.inode(), source.details());
+        document.original.replace(Arc::new(source));
+        document.saved_revision.set(revision);
+        document.saving.set(false);
+        document.emit(Update::Saved(inspection), cx);
+        // Other views borrow this one while they refresh.
+        cx.defer(move |cx| Self::update_saved_entry(&path, inode, inode, details, cx));
+    }
+
     pub(in crate::views) fn move_documents(
         &mut self,
         from: &Path,
@@ -542,7 +592,7 @@ impl Views {
                 .documents
                 .others
                 .iter()
-                .any(|d| d.path.starts_with(from))
+                .any(|d| d.path.as_ref().is_some_and(|p| p.starts_with(from)))
         {
             return;
         }
@@ -561,9 +611,9 @@ impl Views {
         self.documents.others.retain_mut(|tab| {
             let before = i < old_index;
             i += 1;
-            if !tab.path.starts_with(from) {
+            let Some(path) = tab.path.as_mut().filter(|p| p.starts_with(from)) else {
                 return true;
-            }
+            };
             if to.is_none() {
                 if tab.protected(cx) {
                     if let Some(Page::Editor(edit)) = &mut tab.page {
@@ -574,18 +624,18 @@ impl Views {
                 self.documents.active -= usize::from(before);
                 return false;
             }
-            relocate(&mut tab.path);
+            relocate(path);
             relocate(&mut tab.root);
+            if !path.starts_with(&tab.root) {
+                tab.root = path.parent().unwrap().to_owned();
+            }
+            let name = filename(path);
             if let Some(Edit {
                 buffer: Buffer::Code(draft),
                 ..
             }) = tab.edit()
             {
-                let name = filename(&tab.path);
                 draft.update(cx, |draft, cx| draft.rename_code(name, cx));
-            }
-            if !tab.path.starts_with(&tab.root) {
-                tab.root = tab.path.parent().unwrap().to_owned();
             }
             true
         });
@@ -611,13 +661,15 @@ impl Views {
         if docs.others.is_empty() {
             return None;
         }
-        let file = self.file.as_ref()?;
         let (before, after) = docs.others.split_at(docs.active);
         let parked = |p: &Parked| (p.path.clone(), p.protected(cx));
         let tabs = before
             .iter()
             .map(parked)
-            .chain(std::iter::once((file.clone(), self.current_protected(cx))))
+            .chain(std::iter::once((
+                self.file.clone(),
+                self.current_protected(cx),
+            )))
             .chain(after.iter().map(parked));
         let light = crate::theme::Color(ui.panel).is_light();
         Some(
@@ -633,10 +685,10 @@ impl Views {
                 .bg(rgb(ui.panel))
                 .children(tabs.enumerate().map(|(i, (path, dirty))| {
                     let active = i == docs.active;
-                    let label = filename(&path);
+                    let label = document_name(path.as_deref());
                     let close = path.clone();
                     let middle = path.clone();
-                    let preview = !dirty && docs.preview.as_ref() == Some(&path);
+                    let preview = !dirty && path.is_some() && docs.preview == path;
                     div()
                         .id(("document", i))
                         .role(gpui::Role::Tab)
@@ -655,8 +707,16 @@ impl Views {
                         .text_color(rgb(if active { ui.link } else { ui.muted }))
                         .hover(move |tab| tab.bg(rgb(ui.hover)))
                         .when(active, |tab| tab.bg(rgb(ui.selected)))
-                        .tooltip(tip(display_path(&path)))
-                        .child(icons::entry(&path, false, false, light, cx))
+                        .when_some(path.as_deref(), |tab, path| {
+                            tab.tooltip(tip(display_path(path)))
+                        })
+                        .child(icons::entry(
+                            path.as_deref().unwrap_or(Path::new("")),
+                            false,
+                            false,
+                            light,
+                            cx,
+                        ))
                         .child(
                             div()
                                 .min_w_0()
@@ -682,7 +742,7 @@ impl Views {
                                 .child(crate::icon!("x", 13.))
                                 .on_click(cx.listener(move |v, _, w, cx| {
                                     cx.stop_propagation();
-                                    v.request_document_close(&close, w, cx);
+                                    v.request_document_close(close.as_deref(), w, cx);
                                 })),
                         )
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -690,12 +750,12 @@ impl Views {
                             MouseButton::Middle,
                             cx.listener(move |v, _, w, cx| {
                                 cx.stop_propagation();
-                                v.request_document_close(&middle, w, cx);
+                                v.request_document_close(middle.as_deref(), w, cx);
                             }),
                         )
                         .on_click(cx.listener(move |v, e: &gpui::ClickEvent, w, cx| {
                             if !v.editor_composing(cx) {
-                                v.select_document(&path, cx);
+                                v.select_document(path.as_deref(), cx);
                                 if e.click_count() == 2 {
                                     v.keep_document(cx);
                                 }

@@ -219,6 +219,8 @@ File searches stay on the selected filesystem. Choose a mounted folder directly 
 
 Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the editor’s working folder. Initially this comes from Files or the workspace. **Enter** opens the file and sets its parent as the editor’s working folder. Files keeps its own location. **Esc** restores the previous address.
 
+Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
+
 Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
 
 Click a document tab to return to it. Middle-click a tab or press **Ctrl+F4** in Editor to close a document. **Ctrl+Shift+F4** reopens the last closed file from disk. Press **Ctrl+S** or click **Save** to write the current document. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.

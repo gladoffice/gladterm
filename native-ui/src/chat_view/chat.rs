@@ -166,7 +166,8 @@ impl ChatView {
         let source = self.layout.clone();
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
-        let summary = section.id.starts_with(crate::worker::summary::ID);
+        let notice = section.id.starts_with(crate::worker::notice::ID);
+        let summary = notice || section.id.starts_with(crate::worker::summary::ID);
         let queued = user && !self.queue.is_empty() && self.split_queue().0.contains(&index);
         let theme = Theme::get(cx);
         let badge = match section.kind {
@@ -442,7 +443,9 @@ impl ChatView {
                 .py_2()
                 .px_4();
         }
-        if s.id.starts_with(crate::worker::summary::ID) {
+        if s.id.starts_with(crate::worker::summary::ID)
+            || s.id.starts_with(crate::worker::notice::ID)
+        {
             return row.text_color(rgb(theme.chat.ink(0xa9bbd1)));
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {

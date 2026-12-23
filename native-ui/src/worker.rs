@@ -3,7 +3,7 @@
 pub mod acp;
 #[path = "agent.rs"]
 mod agent;
-pub(crate) use agent::summary;
+pub(crate) use agent::{notice, summary};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]

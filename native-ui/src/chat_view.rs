@@ -266,23 +266,44 @@ impl Selection {
         local(self.anchor.min(self.head))..local(self.anchor.max(self.head))
     }
 
-    fn text(&self, blocks: &[Block], layout: &Layout) -> String {
+    /// Name the speakers when the selection covers more than one message.
+    /// Text from a single message stays exact, such as a command or code.
+    fn text(&self, blocks: &[Block], layout: &Layout, agent: Option<&str>) -> String {
         if self.anchor == self.head {
             return String::new();
         }
         let start = self.anchor.0.min(self.head.0);
         let end = self.anchor.0.max(self.head.0);
-        (start..=end)
-            .filter_map(|row| {
-                let block = layout.visible(blocks, row)?;
-                if block.style == "separator" {
-                    return None;
-                }
-                let text = &block.text;
-                Some(&text[self.within(row, 0..text.len())])
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+        let mut parts: Vec<(Option<usize>, Vec<&str>)> = Vec::new();
+        for row in start..=end {
+            let Row::Text { section, .. } = layout.row(row) else {
+                continue;
+            };
+            let block = layout.visible(blocks, row).unwrap();
+            let range = self.within(row, 0..block.text.len());
+            // A drag can end at the very start of the next message.
+            let outside = range.is_empty() && !block.text.is_empty();
+            if block.style == "separator" || outside {
+                continue;
+            }
+            let line = &block.text[range];
+            match parts.last_mut() {
+                Some((last, lines)) if *last == section => lines.push(line),
+                _ => parts.push((section, vec![line])),
+            }
+        }
+        let agent = agent.filter(|_| parts.len() > 1);
+        let texts = parts.iter().map(|(section, lines)| {
+            let text = lines.join("\n");
+            let id = section.map_or("", |i| layout.sections[i].id.as_str());
+            match agent {
+                Some(_) if id.starts_with("user-") => format!("{}: {text}", tr("You")),
+                Some(agent) if id.starts_with("message-") => format!("{agent}: {text}"),
+                _ => text,
+            }
+        });
+        let gap = if agent.is_some() { "\n\n" } else { "\n" };
+        texts.collect::<Vec<_>>().join(gap)
     }
 }
 
@@ -490,10 +511,10 @@ impl ChatView {
         }
     }
 
-    pub(crate) fn selection_text(&self) -> String {
+    pub(crate) fn selection_text(&self, agent: Option<&str>) -> String {
         self.selection
             .as_ref()
-            .map(|s| s.text(&self.blocks, &self.layout))
+            .map(|s| s.text(&self.blocks, &self.layout, agent))
             .unwrap_or_default()
     }
 
@@ -501,7 +522,7 @@ impl ChatView {
         if self.composing(cx) {
             return Err("Finish composing or press Escape first.");
         }
-        let text = self.selection_text();
+        let text = self.selection_text(None);
         if text.is_empty() {
             return Err("Write a prompt or quote text above. Enter adds a line.");
         }
@@ -766,7 +787,7 @@ impl ChatView {
             .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
                 if k.key == "c" && k.modifiers.secondary(cx) {
-                    let text = client.conversation.selection_text();
+                    let text = client.selected_chat_text();
                     if !text.is_empty() {
                         cx.write_to_clipboard(ClipboardItem::new_string(text));
                         client.status("Copied selected text.", cx);
@@ -777,6 +798,12 @@ impl ChatView {
     }
 }
 impl Client {
+    pub(crate) fn selected_chat_text(&self) -> String {
+        let agent = self.chat.as_ref().filter(|_| self.in_chat());
+        self.conversation
+            .selection_text(agent.map(|chat| chat.harness.title.as_str()))
+    }
+
     pub(super) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
@@ -867,6 +894,41 @@ mod tests {
     }
 
     #[test]
+    fn copying_several_messages_names_the_speakers() {
+        use gladterm_plugin::SectionKind;
+        let blocks = ["Hello", "Hi", "there", "ls", "raw notice"].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let sections = [
+            ("user-0", 0, 1),
+            ("message-1", 1, 2),
+            ("user-1", 3, 1),
+            ("notice-3", 4, 1),
+        ]
+        .map(|(id, start, count)| Section {
+            id: id.into(),
+            title: "Title".into(),
+            kind: SectionKind::Card,
+            start,
+            count,
+        });
+        let lines = blocks.iter().map(|_| Line::default()).collect();
+        // Rows: header, Hello, header, Hi, there, header, ls, folded notice.
+        let layout = Layout::default().project(&[], &blocks, sections.into(), lines);
+        assert_eq!(layout.len(blocks.len()), 8);
+        let copy =
+            |anchor, head| Selection { anchor, head }.text(&blocks, &layout, Some("Claude Code"));
+        assert_eq!(
+            copy((1, 0), (7, 0)),
+            "You: Hello\n\nClaude Code: Hi\nthere\n\nYou: ls"
+        );
+        assert_eq!(copy((4, 5), (3, 0)), "Hi\nthere");
+        assert_eq!(copy((3, 0), (6, 0)), "Hi\nthere");
+    }
+
+    #[test]
     fn copying_a_table_skips_the_divider_but_keeps_blank_paragraphs() {
         let block = |text: &str, style: &str| Block {
             text: text.into(),
@@ -890,11 +952,11 @@ mod tests {
             head: (0, 0),
         };
         assert_eq!(
-            selected.text(&blocks, &layout),
+            selected.text(&blocks, &layout, None),
             "名称\t状态\nPTY\t已连接\n\n备注"
         );
         assert_eq!(
-            selected.text(&blocks, &Layout::default()),
+            selected.text(&blocks, &Layout::default(), None),
             "名称 | 状态\n--- | ---\nPTY | 已连接\n\n备注"
         );
     }
@@ -929,6 +991,9 @@ mod tests {
             head: (0, 3),
             anchor: (1, 3),
         };
-        assert_eq!(selected.text(&blocks, &Layout::default()), "🙂abcd\n后");
+        assert_eq!(
+            selected.text(&blocks, &Layout::default(), None),
+            "🙂abcd\n后"
+        );
     }
 }

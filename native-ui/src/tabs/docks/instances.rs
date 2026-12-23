@@ -258,12 +258,8 @@ impl Tabs {
                 if tabs.panel.is_some() {
                     return;
                 }
-                let target = if *k == Kind::Editor {
-                    tabs.editor_item(view)
-                } else {
-                    None
-                };
-                tabs.open_tool(target.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
+                let editor = tabs.editor_item(view);
+                tabs.open_tool(editor.unwrap_or_else(|| tabs.builtin(*k)), w, cx);
             }),
         ];
         if kind == Kind::Files {

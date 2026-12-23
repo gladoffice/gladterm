@@ -20,12 +20,16 @@ use super::{
 };
 use crate::context_menu::Actions as Menu;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
-use crate::{chat_view::Draft, i18n::tr, theme::UiColors};
+use crate::{
+    chat_view::Draft,
+    i18n::{msg, tr},
+    theme::UiColors,
+};
 use gpui::{
     App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Window, div,
     prelude::*, px, rgb,
 };
-use std::{rc::Rc, sync::Arc};
+use std::{path::Path, rc::Rc, sync::Arc};
 
 #[derive(Clone)]
 enum Buffer {
@@ -69,6 +73,9 @@ impl Edit {
 
     fn dirty(&self, cx: &App) -> bool {
         match &self.buffer {
+            Buffer::Code(e) if self.document.original.borrow().is_new() => {
+                self.composing(cx) || !e.read(cx).file().is_empty()
+            }
             Buffer::Code(e) => {
                 self.composing(cx)
                     || self.document.encoding.get() != self.document.original.borrow().encoding
@@ -95,18 +102,19 @@ impl Edit {
         if self.document.saving.get() {
             return bar.child(tr("Saving…"));
         }
-        bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, _, cx| v.save(cx))))
+        bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, w, cx| v.save(w, cx))))
             .child(
                 button(ui, "Discard", false).on_click(cx.listener(move |v, _, w, cx| {
-                    let Some(path) = v.file.clone() else {
-                        return;
-                    };
+                    let path = v.file.clone();
                     let Some(edit) = v.editor_mut() else { return };
                     let document = Rc::downgrade(&edit.document);
                     let parent = cx.weak_entity();
                     Dialog::open(
                         tr("Discard edits"),
-                        path.display().to_string(),
+                        path.as_deref().map_or_else(
+                            || tr("Untitled").to_owned(),
+                            |path| path.display().to_string(),
+                        ),
                         Prompt::Confirm {
                             action: tr("Discard"),
                             warning: Some(
@@ -119,7 +127,7 @@ impl Edit {
                             // Another window can switch or replace the document
                             // while this prompt is open.
                             parent.update(cx, |v, cx| {
-                                let named = v.file.as_ref() == Some(&path)
+                                let named = v.file == path
                                     && v.editor_mut().is_some_and(|edit| {
                                         !edit.document.saving.get()
                                             && document
@@ -159,7 +167,7 @@ impl Edit {
                         }
                     } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
                         cx.stop_propagation();
-                        v.save(cx);
+                        v.save(w, cx);
                     }
                 }));
         let pane = match &self.buffer {
@@ -242,14 +250,7 @@ impl Views {
 
     // Reuse the pending page's focus so a late disk read cannot steal focus back.
     pub(crate) fn editor_focus(&self) -> Option<FocusHandle> {
-        if self.kind != Kind::Editor {
-            return None;
-        }
-        Some(if self.file.is_some() {
-            self.editor_focus.clone()
-        } else {
-            self.nav.file_focus.clone()
-        })
+        (self.kind == Kind::Editor).then(|| self.editor_focus.clone())
     }
 
     pub(super) fn editor_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -304,6 +305,9 @@ impl Views {
             {
                 return edit.toolbar(bar, ui, cx);
             }
+        }
+        if self.file.is_none() {
+            return bar;
         }
         bar.child(
             tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
@@ -360,11 +364,11 @@ impl Views {
         self.edit_command(Some(context::Command::Prompt(navigate::Mode::Find)), w, cx);
     }
 
-    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn save(&mut self, w: &Window, cx: &mut Context<Self>) {
         self.keep_document(cx);
         let root = self.documents.root.clone();
         let Some(path) = self.file.clone() else {
-            return;
+            return self.save_new(w, cx);
         };
         let moving = Self::moving(&path, cx);
         let Some(edit) = self.editor_mut() else {
@@ -429,5 +433,95 @@ impl Views {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Ask where to save a document that has no file yet.
+    fn save_new(&mut self, w: &Window, cx: &mut Context<Self>) {
+        if self
+            .editor_mut()
+            .is_none_or(|edit| edit.composing(cx) || !edit.dirty(cx))
+        {
+            return;
+        }
+        let focus = self.editor_focus.clone();
+        let views = cx.weak_entity();
+        Dialog::open(
+            tr("Save as"),
+            super::display_path(&self.root),
+            Prompt::Input {
+                action: tr("Save"),
+                label: tr("File path"),
+                value: String::new(),
+                select: 0,
+            },
+            w,
+            cx,
+            move |input, dialog, _, cx| {
+                views.update(cx, |v, cx| {
+                    v.create_file(&focus, &input.unwrap(), dialog, cx)
+                        .map_err(anyhow::Error::msg)
+                })?
+            },
+        );
+    }
+
+    fn create_file(
+        &mut self,
+        focus: &FocusHandle,
+        input: &str,
+        dialog: gpui::WeakEntity<Dialog>,
+        cx: &mut Context<Self>,
+    ) -> Result<Outcome, String> {
+        if input.is_empty() {
+            return Err(tr("Enter a file path.").into());
+        }
+        let path = super::navigation::resolve(&self.root, Path::new(input))?;
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(tr("Enter a file path.").into());
+        };
+        let (folder, name) = (folder.to_owned(), name.to_owned());
+        let Some(Edit {
+            buffer: Buffer::Code(code),
+            document,
+            ..
+        }) = self.edit_for_focus(focus)
+        else {
+            return Ok(Outcome::Done);
+        };
+        if document.saving.replace(true) {
+            return Ok(Outcome::Done);
+        }
+        let draft = code.read(cx);
+        let (text, revision) = (draft.file().clone(), draft.revision());
+        let original = document.original.borrow().clone();
+        let encoding = document.encoding.get();
+        document.emit(shared::Update::Saving, cx);
+        let job = cx.background_spawn(async move {
+            let folder = folder
+                .canonicalize()
+                .map_err(|e| msg("Cannot save {}. {}", &[&path.display(), &e]))?;
+            let path = folder.join(name);
+            let source = data::save_text(&folder, &path, &original, text, encoding)?;
+            Ok::<_, String>((folder, path, source))
+        });
+        let focus = focus.clone();
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                let result = result.map(|(root, path, source)| {
+                    v.name_document(&focus, root, path, source, revision, cx);
+                });
+                if result.is_err()
+                    && let Some(edit) = v.edit_for_focus(&focus)
+                {
+                    edit.document.saving.set(false);
+                }
+                // Close the dialog before anything that waits for this save.
+                Dialog::finish(dialog, result, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        Ok(Outcome::Pending)
     }
 }

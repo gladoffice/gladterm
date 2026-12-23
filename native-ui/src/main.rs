@@ -99,6 +99,9 @@ enum Mode {
     // must not reach a changed prompt while the sequence check is pending.
     Sending {
         _reply: Task<()>,
+        // Keys typed after the user's own paste. They follow it once the
+        // daemon accepts it. None ignores them.
+        typed: Option<Vec<u8>>,
     },
 }
 
@@ -515,6 +518,9 @@ impl Client {
                 return self.pause(&error, window, cx);
             }
         };
+        // An automation client can paste text the user has not seen. With an IME
+        // under review the user resumes typing by hand.
+        let keep = completion.is_none() && !self.ime.review_paste();
         let reply = cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
             let lost = received.is_err();
@@ -530,15 +536,27 @@ impl Client {
                         this.pause("Check terminal input before pressing Enter.", window, cx)
                     }
                     Ok(_) => {
+                        let typed = match &mut this.mode {
+                            Mode::Sending { typed, .. } => typed.take().unwrap_or_default(),
+                            _ => Vec::new(),
+                        };
                         this.switch(Mode::Terminal, window, cx);
                         this.status("Check terminal input before pressing Enter.", cx);
                         this.resize(window, cx);
+                        this.write_keys(typed, window, cx);
                     }
                     Err(error) => this.pause(&error, window, cx),
                 }
             });
         });
-        self.switch(Mode::Sending { _reply: reply }, window, cx);
+        self.switch(
+            Mode::Sending {
+                _reply: reply,
+                typed: keep.then(Vec::new),
+            },
+            window,
+            cx,
+        );
         self.status("Waiting for the terminal to accept the paste…", cx);
     }
 
@@ -549,6 +567,10 @@ impl Client {
         // Later input supersedes a pending automatic handoff.
         if self.ime_check.take().is_some() {
             cx.notify();
+        }
+        if self.keeps_keys() && window.is_window_active() && self.shortcut(e, window, cx).is_none()
+        {
+            return self.terminal_key(e, window, cx);
         }
         let k = &e.keystroke;
         if !self.active || !window.is_window_active() || matches!(self.mode, Mode::Sending { .. }) {

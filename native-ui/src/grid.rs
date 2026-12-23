@@ -542,7 +542,7 @@ impl Client {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
-        let input = self.accepts_grid_input().then(|| cx.entity());
+        let input = (self.accepts_grid_input() || self.keeps_keys()).then(|| cx.entity());
         let origin = self
             .in_chat()
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
@@ -658,10 +658,34 @@ impl Client {
             && self.handoff.is_none()
     }
 
+    /// The user can type on while the daemon checks a paste.
+    pub(super) fn keeps_keys(&self) -> bool {
+        self.active
+            && self.menu.is_none()
+            && matches!(self.mode, Mode::Sending { typed: Some(_), .. })
+    }
+
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.keeps_keys()
+            && let Mode::Sending {
+                typed: Some(typed), ..
+            } = &mut self.mode
+        {
+            typed.extend(data);
+        } else if self.accepts_grid_input()
+            || (self.frame.inline.is_some() && data == [3] && self.can_type())
+        {
+            self.write_keys(data, window, cx);
+        }
+    }
+
+    pub(super) fn write_keys(
+        &mut self,
+        data: Vec<u8>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !data.is_empty()
-            && (self.accepts_grid_input()
-                || (self.frame.inline.is_some() && data == [3] && self.can_type()))
             && self.frame.exit.is_none()
             && let Err(e) = self.view.input(data, self.native_target().cloned())
         {
@@ -1066,7 +1090,10 @@ impl EntityInputHandler for Client {
         if !self.grid.mark.is_empty() {
             self.unmark_text(window, cx);
         }
-        if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
+        if (self.accepts_grid_input() || self.keeps_keys())
+            && self.focus.is_focused(window)
+            && window.is_window_active()
+        {
             if text.chars().any(char::is_control) {
                 return self.status(
                     "Input contains control characters. Use Ctrl Shift V to paste.",

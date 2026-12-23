@@ -101,6 +101,23 @@ class MarkdownPreview(ProjectDesktop):
             )
             click(380, 380)
 
+    def test_lists_inside_table_cells(self):
+        self.document.write_text(
+            "# Title\n\n<table><tr><td>\n\n- one\n- two\n\n1. three\n\n2. four\n\n"
+            "</td></tr></table>\n\n- after\n"
+        )
+        with self.project_window():
+            self.open_document()
+            drag(604, 172, 900, 600)
+            press("ctrl+c")
+            x("sleep", 0.2)
+            lines = [line.strip() for line in clipboard().splitlines() if line.strip()]
+            cell = ["• one", "• two", "1. three", "2. four"]
+            self.assertEqual(lines[:5], ["Title", *cell])
+            self.assertIn("after", lines[5])
+            self.assertEqual(len(lines), 6)
+            click(380, 380)
+
     def test_follow_edits_and_changes_on_disk(self):
         with self.project_window():
             self.open_document()

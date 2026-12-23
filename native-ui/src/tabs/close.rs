@@ -401,7 +401,7 @@ impl Tabs {
         if self.groups.is_empty() {
             self.current = None;
             self.group = 0;
-            self.board = None;
+            self.sync_board(cx);
             self.reflow(w, cx);
             return;
         }

@@ -3,8 +3,10 @@
 import json
 import subprocess as sp
 from pathlib import Path
+from time import sleep
 
 import classic
+import numpy as np
 from crash import serve, shell, window
 from flow import CLI, click, count, screen, terminal_active, wait, x
 from workspace import send, title
@@ -16,6 +18,16 @@ READY = (147, 212, 255)
 ROWS = (0, FIRST_ROW, 375, 540)
 APPROVAL = (255, 187, 101)
 COMPLETED = (112, 222, 186)
+LOGO = (0, 0, 55, 52)
+
+
+def dot():
+    """The bounds of the mark for unread alerts. Those in tabs are lower."""
+    strip = np.asarray(screen().crop((54, 8, 820, 24)).convert("RGB"))
+    ys, xs = np.where((strip == APPROVAL).all(axis=2))
+    if len(xs) > 30:
+        return xs.min() + 54, ys.min() + 8, xs.max() + 55, ys.max() + 9
+    return None
 
 
 def exercise(api):
@@ -93,7 +105,7 @@ def exercise(api):
             title(wid, "Session 1")
             assert len(sessions()) == 3
 
-            # Keep Inbox monitoring the host after switching back to Sessions.
+            # Keep an Inbox behind Sessions.
             x("key", "ctrl+shift+m")
             wait("Inbox open", lambda: count(classic.SELECTED, ROWS) == 0)
             x("key", "ctrl+shift+o")
@@ -114,14 +126,11 @@ def exercise(api):
                 "completed after closing Sessions",
                 lambda: sessions()[2]["state"] == "ready",
             )
-            wait(
-                "alert badge after completion",
-                lambda: count(APPROVAL, (0, 0, 55, 52)) > 30,
-            )
             # Closing the Sessions view reveals the Inbox tab in the same dock.
             alerts = (0, 116, 375, 300)
             wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, alerts) > 8
+            assert count(APPROVAL, LOGO) == 0
             screen().save("native-ui/target/board-inbox.png")
             click(92, 150)
             title(wid, "Session 3")
@@ -130,6 +139,39 @@ def exercise(api):
             click(347, 100)
             wait("Inbox cleared", lambda: count(COMPLETED, alerts) == 0)
             assert "submitted" not in text(3)
+
+            # Alerts arrive while neither Sessions nor Inbox is open. Then the
+            # window looks every five seconds.
+            x("key", "ctrl+shift+m")
+            title(wid, "Session 3")
+            for fields in (
+                {"event": "submitted"},
+                {
+                    "event": "tool",
+                    "phase": "PermissionRequest",
+                    "name": "AskUserQuestion",
+                },
+                {"event": "hook", "name": "Stop"},
+            ):
+                event(**fields)
+                sleep(6)
+            assert count(APPROVAL, LOGO) == 0
+            marked = screen()
+            left, top, right, bottom = wait("dot on the Inbox button", dot)
+            assert right - left < 14 and bottom - top < 14, "one dot"
+            button = (left + right) // 2 - 10
+            click(button, 26)
+            wait("collected completion", lambda: count(COMPLETED, alerts) > 8)
+            assert count(APPROVAL, alerts) > 8
+            wait("dot gone", lambda: not dot())
+            icon = (button - 12, 24, button + 12, 40)
+            same = screen().crop(icon).tobytes() == marked.crop(icon).tobytes()
+            assert same, "the icon stays in place"
+
+            # The button shows an open Inbox and never closes it.
+            click(button, 26)
+            x("sleep", 0.3)
+            assert count(COMPLETED, alerts) > 8
             print("Session groups, type filters, Watch, alerts and Inbox attach passed")
         except Exception:
             screen().save("native-ui/target/board-error.png")

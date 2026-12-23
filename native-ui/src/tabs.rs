@@ -58,6 +58,7 @@ pub enum Action {
     ChatPath(PathBuf, usize, usize),
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
+    OpenInbox,
     ZoomPane,
     Capture(gpui::EntityId),
     Open,
@@ -172,6 +173,10 @@ pub struct Tabs {
     vacant: bool,
     /// Panes came from another window, and this one has not drawn them yet.
     arriving: bool,
+    /// Whether the window has drawn once. Nothing watches the service before.
+    drawn: bool,
+    /// Whether this is the active window.
+    focused: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -195,6 +200,8 @@ pub struct Tabs {
     keys: Rc<palette::Bindings>,
     docks: Docks,
     board: Option<board::Board>,
+    /// The alerts of the other hosts that this window watched before.
+    feeds: std::collections::HashMap<String, board::Activity>,
     messages: board::Messages,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
@@ -266,6 +273,8 @@ impl Tabs {
             temporary,
             vacant: true,
             arriving: false,
+            drawn: false,
+            focused: false,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
@@ -285,6 +294,7 @@ impl Tabs {
             keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
             board: None,
+            feeds: Default::default(),
             messages: Default::default(),
             geometry: Geometry::default(),
             zoomed: None,
@@ -325,6 +335,9 @@ impl Tabs {
         cx.observe_window_activation(window, |tabs, w, cx| {
             tabs.update_window_events(w, cx);
             let focused = w.is_window_active();
+            tabs.focused = focused;
+            tabs.note_inbox(w, cx);
+            tabs.read_visible(cx);
             tabs.changed(
                 "window.focused",
                 || serde_json::json!({ "focused": focused }),
@@ -338,6 +351,8 @@ impl Tabs {
             }
         })
         .detach();
+        cx.observe_global::<board::ReadAlerts>(Self::sync_read)
+            .detach();
         let owner = cx.weak_entity();
         window.on_window_should_close(cx, move |w, cx| {
             owner
@@ -639,6 +654,7 @@ impl Tabs {
             }
             Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
+            Action::OpenInbox => self.open_inbox(window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::Capture(view) => self.capture_view(view, cx),
             Action::NewWindow(reader) => self.new_program_window(reader, window, cx),

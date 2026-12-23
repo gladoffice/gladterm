@@ -543,17 +543,8 @@ impl Tabs {
         let open = self.launcher.tools.menu.is_some()
             || matches!(&self.view_menu, Some(menu) if matches!(menu.content, Content::Tools(_)));
         let bounds = self.tools_button.bounds.clone();
-        crate::button::button("tools", label)
+        super::toolbar::strip_button("tools", label, cx)
             .relative()
-            .flex_none()
-            .size(px(32.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_md()
-            .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
-            .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
-            .on_any_mouse_down(|_, w, _| w.prevent_default())
             .child(
                 gpui::canvas(move |area, _, _| bounds.set(area), |_, _, _, _| ())
                     .absolute()

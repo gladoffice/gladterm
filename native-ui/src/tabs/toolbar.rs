@@ -111,6 +111,25 @@ pub(crate) fn tip(
     move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
+/// A square icon button after the tabs.
+pub(super) fn strip_button(id: &'static str, label: &'static str, cx: &gpui::App) -> Stateful<Div> {
+    let theme = Theme::get(cx);
+    let (hover, active) = (
+        theme.toolbar.mix(theme.accent, 17),
+        theme.toolbar.mix(theme.accent, 28),
+    );
+    crate::button::button(id, label)
+        .flex_none()
+        .size(px(32.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .hover(move |s| s.bg(rgb(hover.0)))
+        .active(move |s| s.bg(rgb(active.0)))
+        .on_any_mouse_down(|_, w, _| w.prevent_default())
+}
+
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     button_frame(cx, label, width, selected).child(tr(label))
 }
@@ -212,23 +231,7 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(hover.0)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(cx.listener(|this, _, w, cx| this.open_settings(Cmd::Settings, w, cx)))
-                .relative()
                 .child(mark)
-                .when(self.unread_notifications(), |b| {
-                    b.child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .right_0()
-                            .size(px(12.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(rgb(strip.0))
-                            .child(crate::icon!("circle-fill", 10.).text_color(rgb(0xffbb65))),
-                    )
-                })
         };
         let bar = {
             let client = self.active_page().map(|(_, client)| client);
@@ -573,20 +576,11 @@ impl Tabs {
             );
         }
         let tab_button = |cmd: Cmd, icon: gpui::Svg, action: Action| {
-            crate::button::button(cmd.id(), command_title(cmd))
+            strip_button(cmd.id(), command_title(cmd), cx)
                 .when(window.is_a11y_active(), |s| {
                     let shortcut = self.keys.label(cmd);
                     s.when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
                 })
-                .size(px(32.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
-                .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
-                .on_any_mouse_down(|_, w, _| w.prevent_default())
                 .on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.choose_action(action.clone(), w, cx)),
                 )
@@ -654,20 +648,11 @@ impl Tabs {
                         })),
                 )
                 .child(
-                    crate::button::button("new-pane", tr("New pane"))
-                        .flex_none()
-                        .size(px(32.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
-                        .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
+                    strip_button("new-pane", tr("New pane"), cx)
                         .child(
                             crate::icon!("panel-left", 22.)
                                 .text_color(rgb(theme.toolbar.ink(0xc5d5e9))),
                         )
-                        .on_any_mouse_down(|_, w, _| w.prevent_default())
                         .on_hover(cx.listener(|tabs, over, w, cx| {
                             tabs.hover_launcher(true, false, over, w, cx)
                         }))
@@ -686,8 +671,46 @@ impl Tabs {
                     ),
                 )
                 .child(self.tools_button(window, cx))
+                .child(self.inbox_button(window, cx))
             })
             .child(div().flex_none().w(px(12.)))
+    }
+
+    /// The dot lies over the corner, so that the icon keeps its place.
+    fn inbox_button(&self, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
+        let theme = Theme::get(cx);
+        let unread = self.unread_notifications();
+        let label = tr(if unread { "Unread alerts" } else { "Inbox" });
+        strip_button("inbox", label, cx)
+            .relative()
+            .when(window.is_a11y_active(), |s| {
+                let shortcut = self.keys.label(Cmd::Inbox);
+                s.when(!shortcut.is_empty(), |s| s.aria_keyshortcuts(shortcut))
+            })
+            .when(self.view_menu.is_none(), |s| {
+                s.tooltip(tip(if unread {
+                    label.to_owned()
+                } else {
+                    self.command_hint(Cmd::Inbox)
+                }))
+            })
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::OpenInbox, w, cx)))
+            .child(crate::icon!("inbox", 20.).text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
+            .when(unread, |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .size(px(12.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(theme.toolbar.0))
+                        .child(crate::icon!("circle-fill", 10.).text_color(rgb(0xffbb65))),
+                )
+            })
     }
 
     pub(super) fn choose_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {

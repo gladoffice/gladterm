@@ -451,8 +451,9 @@ impl Session {
                     let mut queue = self.replies.queue.borrow_mut();
                     match result {
                         Ok(n) => drop(queue.drain(..n)),
-                        // The Chat program has gone. See the end of input below.
-                        Err(_) if inline.is_some() => queue.clear(),
+                        // The program has gone. Its last output and the end
+                        // of input come below.
+                        Err(e) if inline.is_some() || pty::ended(&e) => queue.clear(),
                         Err(e) => return Err(e),
                     }
                 }
@@ -754,6 +755,16 @@ impl Session {
     }
 
     pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
+        // PowerShell runs its own commands and scripts without another process.
+        let busy = cfg!(windows)
+            && self
+                .text(|vt| vt.runs_command())
+                .is_ok_and(|runs| runs == Some(true));
+        !busy && self.only_shell(target)
+    }
+
+    /// Whether an interactive shell has no other programs.
+    pub fn only_shell(&self, target: Option<&Foreground>) -> bool {
         target.is_some_and(|target| {
             self.events.borrow().is_none()
                 && crate::process::is_idle_shell(self.pid, target.group, &target.program)

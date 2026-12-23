@@ -441,6 +441,11 @@ impl Session {
     fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
+            Signal::Terminate | Signal::Kill if self.only_shell(self.foreground().as_ref()) => {
+                Err(io::Error::other(
+                    "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
+                ))
+            }
             Signal::Terminate | Signal::Kill => {
                 process::kill_tree(group);
                 Ok(())

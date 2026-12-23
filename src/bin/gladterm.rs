@@ -177,6 +177,12 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Windows does not let anybody delete the working directory of a program.
+    if cfg!(windows)
+        && let Some(home) = env::home_dir()
+    {
+        command.current_dir(home);
+    }
     if cfg!(target_os = "macos") {
         // Finder gives the application only the system directories.
         command.env("PATH", gladterm_control::AgentPath::detect().joined()?);

@@ -11,7 +11,7 @@ use crate::{
         image::{Opened, Typefaces},
     },
 };
-use gpui::{Context, Window};
+use gpui::{AppContext, Context, Window};
 use std::sync::Arc;
 
 impl Edit {

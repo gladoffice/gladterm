@@ -575,7 +575,7 @@ fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
     Ok((frame, label))
 }
 
-fn fonts() -> Arc<usvg::fontdb::Database> {
+pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();

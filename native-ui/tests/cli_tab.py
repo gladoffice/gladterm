@@ -4,7 +4,8 @@ import json
 import os
 import subprocess as sp
 
-from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main
+import cli as setup
+from cli import APP, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
 
 
@@ -132,6 +133,7 @@ def exercise(cli):
     assert visible() == home
 
     # An agent may arrange tabs, but not run programs or end sessions here.
+    rules(input="deny", manage="deny")
     agent = Agent(cli.api)
     code, out, err = agent.run("tab", "new", "--window", cli.window, "--json")
     assert code == 0, err
@@ -175,5 +177,13 @@ def exercise(cli):
     assert [tab["pane"] for tab in tabs()] == [home]
 
 
+def ask_before_closing():
+    """The default policy. The shared setup would keep sessions without asking."""
+    settings = HOME / ".config/gladterm/settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text("{}")
+
+
 if __name__ == "__main__":
+    setup.keep_sessions = ask_before_closing
     main(exercise)

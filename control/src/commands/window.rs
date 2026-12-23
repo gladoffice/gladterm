@@ -318,8 +318,3 @@ mod tests {
         assert!(text.ends_with("42*     -     3      a\\nb"), "{text}");
     }
 }
-
-/// Commands that need no window or several of them, also in other processes.
-pub fn launch(request: InLauncher) -> Result<serde_json::Value, super::Failure> {
-    match request {}
-}

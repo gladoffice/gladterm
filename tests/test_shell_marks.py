@@ -105,7 +105,11 @@ class Bash(Shell):
 class Zsh(Shell):
     def zsh(self, rc, prompt, **env):
         folder = str(ROOT / "shell/gladterm-zsh")
-        files = {".zshrc": "unsetopt global_rcs\n" + rc, ".zshenv": ""}
+        # Debian and Ubuntu would ask about the owner of completion folders.
+        files = {
+            ".zshrc": "unsetopt global_rcs\n" + rc,
+            ".zshenv": "skip_global_compinit=1\n",
+        }
         self.start([shutil.which("zsh"), "-i"], files, ZDOTDIR=folder, **env)
         return self.until(prompt)
 

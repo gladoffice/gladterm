@@ -26,6 +26,18 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · The last changes before alpha.1
+
+| | |
+|---|---|
+| Code read | Changes from `47eb0c8e` to `90f90cef`: the token for agents, `gladterm open` during a stop, drags over text, the website demo, signing and Homebrew |
+| Models | One Claude Opus 5.6 reviewer at high effort. Claude Opus 5.6 coordinated and read the release workflows and scripts. |
+| Not reviewed | Translations, `tests/macos-icon.sh`, parts of the update tests, real notarization and Apple silicon |
+| Findings | No P0 or P1, 6 P2, all from reading the code. |
+| Outcome | A failed update of the Homebrew tap is now visible, and the macOS guide explains the change from a disk image to Homebrew. Open: the tap must exist before the release, the signing identity should arrive after the build, narrow demo tabs can overlap, and Fedora with zypper gets the openSUSE command. |
+
+The later fix `a2d78d1a` for selections in Chat was not part of this review.
+
 ### 2026-12-23 · Chat replay, stability and dropped files
 
 | | |

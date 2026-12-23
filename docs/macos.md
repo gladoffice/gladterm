@@ -12,6 +12,8 @@ With [Homebrew](https://brew.sh), one command installs the application for your 
 brew install --cask gladoffice/tap/gladterm
 ```
 
+If you installed GladTerm from a disk image before, first move it to the Trash and remove a link that you made at `/usr/local/bin/gladterm`. Settings stay.
+
 Without Homebrew, use a disk image.
 
 1. Run `uname -m`. Choose the `x86_64` image on Intel and `aarch64` if the command prints `arm64`.

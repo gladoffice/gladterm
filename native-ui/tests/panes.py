@@ -935,6 +935,7 @@ class Panes(unittest.TestCase):
                 ),
             )
             # There is one Inbox in a window. Choosing it again moves it.
+            x("mousemove", 700, 500)  # The pointer is still on the button.
             hover_panes()
             click(260, 122)
             click(360, 73)

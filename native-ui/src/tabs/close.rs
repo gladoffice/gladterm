@@ -402,6 +402,8 @@ impl Tabs {
             self.current = None;
             self.group = 0;
             self.sync_board(cx);
+            // Sessions must not wait to show that they are free.
+            self.look_now(cx);
             self.reflow(w, cx);
             return;
         }

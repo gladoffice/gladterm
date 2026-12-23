@@ -377,10 +377,11 @@ impl Tabs {
             && b.instance == *instance
         {
             // Show the present state at once. A hidden board only waits longer.
-            if visible && !b.visible {
-                b._job = Self::watch(path.clone(), instance.clone(), cx);
-            }
+            let appeared = visible && !b.visible;
             b.visible = visible;
+            if appeared {
+                self.look_now(cx);
+            }
             self.read_visible(cx);
             return;
         }
@@ -399,6 +400,13 @@ impl Tabs {
         });
         self.sync_read(cx);
         self.read_visible(cx);
+    }
+
+    /// Ask the watched service now instead of after the pause.
+    pub(super) fn look_now(&mut self, cx: &mut Context<Self>) {
+        if let Some(b) = &mut self.board {
+            b._job = Self::watch(b.path.clone(), b.instance.clone(), cx);
+        }
     }
 
     /// Ask one service again and again. This holds a path and no route, because

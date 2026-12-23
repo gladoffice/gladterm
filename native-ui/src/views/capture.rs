@@ -7,7 +7,7 @@ use super::{
     filename, git, mark_directions,
 };
 use crate::{
-    capture::{Glyphs, Png, blend, color},
+    capture::{Glyphs, Png, Scale, blend, color, fits},
     chat_view::{Draft, Snapshot},
     fonts::Face,
     i18n::tr,
@@ -23,18 +23,15 @@ use gpui::{
 use image::RgbImage;
 use std::{fmt::Write as _, io::Write, ops::Range, path::PathBuf, sync::Arc};
 
-// A viewer needs up to four bytes per pixel, here 640 MB. Common decoders
-// refuse much larger pictures. Exporting itself needs only a few rows.
 const MAX_ROWS: usize = 10_000;
-const MAX_PIXELS: u64 = 160_000_000;
 /// More text than this cannot fit, and coloring it would take too long.
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// Longer lines wrap even if the view scrolls sideways.
 const MAX_COLUMN: Pixels = px(2400.);
 /// Colors depend on earlier lines, such as the start of a comment.
 const CONTEXT: usize = 128 * 1024;
-const PADDING: u32 = 12;
-const MARGIN: u32 = 8;
+const PADDING: f32 = 12.;
+const MARGIN: f32 = 8.;
 
 enum Subject<'a> {
     Code(&'a Draft),
@@ -95,12 +92,14 @@ impl Views {
         Some(title.into())
     }
 
-    /// Save the open file or diff in the screenshot folder.
+    /// Save the open file or diff in the screenshot folder. Also returns the
+    /// factor of the picture, `scale` or less.
     pub(crate) fn capture(
         &mut self,
         place: Place,
+        scale: Scale,
         cx: &mut Context<Self>,
-    ) -> Task<Result<PathBuf>> {
+    ) -> Task<Result<(PathBuf, f32)>> {
         let prefs = cx.global::<Preferences>();
         let font = px(Face::Editor.size(prefs));
         let style = Style {
@@ -120,11 +119,11 @@ impl Views {
                     wrap: prefs.editor_wrap,
                     colors: prefs.code(),
                 };
-                cx.background_spawn(async move { code.save(&place) })
+                cx.background_spawn(async move { code.save(&place, scale) })
             }
             Some(Subject::Diff(page)) => {
                 let diff = Diff::new(style, page, self.git_panel.split, prefs);
-                cx.background_spawn(async move { diff.save(&place) })
+                cx.background_spawn(async move { diff.save(&place, scale) })
             }
             None => Task::ready(Err(anyhow!(tr("There is nothing to save here right now.")))),
         }
@@ -154,10 +153,6 @@ fn ink(color: Hsla) -> u32 {
         .fold(0, |rgb, v| rgb << 8 | (v * 255.).round() as u32)
 }
 
-fn fits(width: u32, height: u32, rows: usize) -> bool {
-    rows <= MAX_ROWS && u64::from(width) * u64::from(height) <= MAX_PIXELS
-}
-
 fn fill(picture: &mut RgbImage, x: Range<u32>, y: Range<u32>, rgb: u32, alpha: u8) {
     for y in y.start..y.end.min(picture.height()) {
         for x in x.start..x.end.min(picture.width()) {
@@ -169,21 +164,22 @@ fn fill(picture: &mut RgbImage, x: Range<u32>, y: Range<u32>, rgb: u32, alpha: u
 /// Stream a picture. `paint` writes the rows between the top and bottom margins.
 fn save(
     place: &Place,
-    width: u32,
-    height: u32,
+    (width, height): (u32, u32),
+    scale: Scale,
     background: u32,
     paint: impl FnOnce(&mut dyn Write) -> Result<()>,
-) -> Result<PathBuf> {
+) -> Result<(PathBuf, f32)> {
+    let margin = scale.pixels(MARGIN);
     let mut file = Png::create(place)?;
-    let mut writer = file.writer(width, height + 2 * MARGIN)?;
+    let mut writer = file.writer(width, height + 2 * margin)?;
     let mut stream = writer.stream_writer()?;
-    let margin = RgbImage::from_pixel(width, MARGIN, color(background));
+    let margin = RgbImage::from_pixel(width, margin, color(background));
     stream.write_all(margin.as_raw())?;
     paint(&mut stream)?;
     stream.write_all(margin.as_raw())?;
     stream.finish()?;
     writer.finish()?;
-    file.save()
+    Ok((file.save()?, scale.factor()))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,7 +272,7 @@ impl Line {
         self.spans.get(i).filter(|s| s.range.contains(&index))
     }
 
-    /// Paint with the top left corner of the text at `x` and `y`.
+    /// Paint with the top left corner of the text at the pixels `x` and `y`.
     fn paint(
         &self,
         style: &Style,
@@ -285,22 +281,25 @@ impl Line {
         clip: Range<u32>,
         (x, y): (f32, f32),
     ) -> Result<()> {
+        let factor = glyphs.scale.factor();
+        let row = px(glyphs.scale.snap(f32::from(style.line)));
         if self.spans.iter().any(|s| s.background.is_some()) {
-            self.glyphs(style.line, |index, xs, ys, _, _, _| {
+            self.glyphs(row, |index, xs, ys, _, _, _| {
                 if let Some(rgb) = self.span(index).and_then(|s| s.background) {
                     let at = |v: f32| v.round().max(0.) as u32;
-                    let xs = at(x + xs.start)..at(x + xs.end).min(clip.end);
-                    fill(picture, xs, at(y + ys.start)..at(y + ys.end), rgb, 255);
+                    let xs = at(x + xs.start * factor)..at(x + xs.end * factor).min(clip.end);
+                    let ys = at(y + ys.start * factor)..at(y + ys.end * factor);
+                    fill(picture, xs, ys, rgb, 255);
                 }
                 Ok(())
             })?;
         }
-        self.glyphs(style.line, |index, xs, _, font, glyph, baseline| {
+        self.glyphs(row, |index, xs, _, font, glyph, baseline| {
             let rgb = self.span(index).map_or(self.ink, |s| s.ink);
             glyphs.paint(
                 picture,
                 clip.clone(),
-                (x + xs.start, y + baseline),
+                (x + xs.start * factor, y + baseline * factor),
                 font,
                 style.font,
                 glyph,
@@ -406,7 +405,7 @@ struct Syntax {
 }
 
 impl Code {
-    fn save(&self, place: &Place) -> Result<PathBuf> {
+    fn save(&self, place: &Place, scale: Scale) -> Result<(PathBuf, f32)> {
         let ranges = self.ranges();
         let too_large = || {
             anyhow!(tr(
@@ -435,21 +434,34 @@ impl Code {
             }
             ensure!(rows <= MAX_ROWS, too_large());
         }
-        let left = PADDING as f32 + f32::from(self.file.gutter);
-        let width = (left + f32::from(width)).ceil() as u32 + PADDING;
-        let height = rows as u32 * f32::from(self.style.line) as u32;
-        ensure!(fits(width, height, rows), too_large());
-        save(place, width, height, self.colors.background.0, |out| {
-            let mut glyphs = Glyphs::new(self.style.raster.clone());
-            for block in ranges.iter().flat_map(|r| self.file.blocks(r.clone())) {
-                let numbers = WindowTextSystem::new(self.style.text.clone());
-                for line in self.lines(block, &syntax, column)? {
-                    let picture = self.paint(&line, &numbers, &mut glyphs, left, width)?;
-                    out.write_all(picture.as_raw())?;
+        let left = PADDING + f32::from(self.file.gutter);
+        let size = |scale: Scale| {
+            let width = ((left + f32::from(width)) * scale.factor()).ceil() as u32;
+            (
+                width + scale.pixels(PADDING),
+                rows as u32 * scale.pixels(f32::from(self.style.line)),
+            )
+        };
+        let scale = scale.fit(size);
+        let (width, height) = size(scale);
+        ensure!(fits((width, height)), too_large());
+        save(
+            place,
+            (width, height),
+            scale,
+            self.colors.background.0,
+            |out| {
+                let mut glyphs = Glyphs::new(self.style.raster.clone(), scale);
+                for block in ranges.iter().flat_map(|r| self.file.blocks(r.clone())) {
+                    let numbers = WindowTextSystem::new(self.style.text.clone());
+                    for line in self.lines(block, &syntax, column)? {
+                        let picture = self.paint(&line, &numbers, &mut glyphs, left, width)?;
+                        out.write_all(picture.as_raw())?;
+                    }
                 }
-            }
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn ranges(&self) -> Vec<Range<usize>> {
@@ -550,7 +562,10 @@ impl Code {
             number,
             first,
         } = line;
-        let row = f32::from(self.style.line) as u32;
+        let scale = glyphs.scale;
+        let factor = scale.factor();
+        let stroke = scale.pixels(1.);
+        let row = scale.pixels(f32::from(self.style.line));
         let height = line.rows() as u32 * row;
         let foreground = self.colors.foreground.0;
         let mut picture = RgbImage::from_pixel(width, height, color(self.colors.background.0));
@@ -558,13 +573,13 @@ impl Code {
             &self.style,
             glyphs,
             &mut picture,
-            left as u32..width,
-            (left, 0.),
+            scale.pixels(left)..width,
+            (left * factor, 0.),
         )?;
-        let divider = left as u32 - 8;
+        let divider = scale.pixels(left - 8.);
         fill(
             &mut picture,
-            divider..divider + 1,
+            divider..divider + stroke,
             0..height,
             foreground,
             41,
@@ -577,22 +592,22 @@ impl Code {
             });
             for index in self.file.guides(text).take_while(|&i| i < stop) {
                 let x = layout.unwrapped_layout.x_for_index(index);
-                let x = (left + f32::from(x)).ceil() as u32;
-                fill(&mut picture, x..x + 1, 0..row, foreground, 36);
+                let x = ((left + f32::from(x)) * factor).ceil() as u32;
+                fill(&mut picture, x..x + stroke, 0..row, foreground, 36);
             }
             let label = (number + 1).to_string();
             let ink = self.colors.line_number.0;
             let label = self.style.shape(system, &label, vec![], ink, Pixels::MAX)?;
-            let x = left - 30. - f32::from(label.width());
+            let x = (left - 30. - f32::from(label.width())) * factor;
             label.paint(&self.style, glyphs, &mut picture, 0..divider, (x, 0.))?;
         }
         let strip = Bounds::new(
             point(px(left - 9.), px(0.)),
-            size(px(3.), px(height as f32)),
+            size(px(3.), px(height as f32 / factor)),
         );
         let light = self.colors.background.is_light();
         if let Some((mark, rgb)) = self.file.change_mark(*number, strip, light) {
-            let at = |v: Pixels| f32::from(v) as u32;
+            let at = |v: Pixels| scale.pixels(f32::from(v));
             let xs = at(mark.left())..at(mark.right());
             fill(
                 &mut picture,
@@ -701,19 +716,22 @@ impl Diff {
             .chain(self.note.as_ref().map(Item::Full))
     }
 
-    fn save(&self, place: &Place) -> Result<PathBuf> {
+    fn save(&self, place: &Place, scale: Scale) -> Result<(PathBuf, f32)> {
         // A diff is at most 256 KiB, so keep its layouts between both passes.
         let system = WindowTextSystem::new(self.style.text.clone());
         let shape = |row: &DiffRow, wrap| {
             let (spans, text) = (row.spans.clone(), &row.text);
             self.style.shape(&system, text, spans, self.ui.text, wrap)
         };
-        let line = f32::from(self.style.line) as u32;
-        let pad = git::row_height(f32::from(self.style.font)) as u32 - line;
-        let height = |rows: usize| rows as u32 * line + pad;
+        // One row is as high as in the view. Its text is in the middle.
+        let heights = |scale: Scale| {
+            let line = scale.pixels(f32::from(self.style.line));
+            let row = scale.pixels(git::row_height(f32::from(self.style.font)));
+            (line, row - line)
+        };
         let half_column = MAX_COLUMN / 2.;
         let (mut full, mut side) = (px(0.), px(0.));
-        let (mut rows, mut total) = (0, 0);
+        let (mut rows, mut items) = (0, 0);
         for item in self.items() {
             let count = match item {
                 Item::Full(row) => {
@@ -732,28 +750,39 @@ impl Diff {
                 }
             };
             rows += count;
-            total += height(count);
+            items += 1;
         }
-        let text = |width: Pixels| f32::from(width).ceil() as u32 + 2 * MARGIN;
-        // The left side ends with a one pixel border.
-        let half = (text(side) + 1).max(text(full).div_ceil(2));
-        let width = if self.split.is_some() {
-            2 * half
-        } else {
-            text(full)
+        let size = |scale: Scale| {
+            let text = |width: Pixels| {
+                (f32::from(width) * scale.factor()).ceil() as u32 + 2 * scale.pixels(MARGIN)
+            };
+            // The left side ends with a border.
+            let half = (text(side) + scale.pixels(1.)).max(text(full).div_ceil(2));
+            let width = if self.split.is_some() {
+                2 * half
+            } else {
+                text(full)
+            };
+            let (line, pad) = heights(scale);
+            (width, rows as u32 * line + items * pad)
         };
+        let scale = scale.fit(size);
+        let (width, total) = size(scale);
+        let half = width / 2;
+        let (line, pad) = heights(scale);
+        let (margin, border) = (scale.pixels(MARGIN), scale.pixels(1.));
         ensure!(
-            fits(width, total, rows),
+            rows <= MAX_ROWS && fits((width, total)),
             tr("This diff is too large for one picture. Open a single file instead.")
         );
         let field = self.ui.field;
-        save(place, width, total, field, |out| {
-            let mut glyphs = Glyphs::new(self.style.raster.clone());
+        save(place, (width, total), scale, field, |out| {
+            let mut glyphs = Glyphs::new(self.style.raster.clone(), scale);
             let y = pad as f32 / 2.;
             for item in self.items() {
                 let cells = match item {
                     Item::Full(row) => vec![(0..width, row, shape(row, MAX_COLUMN)?)],
-                    Item::Sides(pair) => [0..half - 1, half..width]
+                    Item::Sides(pair) => [0..half - border, half..width]
                         .into_iter()
                         .zip(pair)
                         .filter_map(|(cell, row)| Some((cell, row?)))
@@ -761,17 +790,19 @@ impl Diff {
                         .collect::<Result<_>>()?,
                 };
                 let count = cells.iter().map(|c| c.2.rows()).max().unwrap_or(1);
-                let mut picture = RgbImage::from_pixel(width, height(count), color(field));
+                let mut picture =
+                    RgbImage::from_pixel(width, count as u32 * line + pad, color(field));
                 let bottom = picture.height();
                 for (cell, row, line) in cells {
                     if let Some(rgb) = row.background {
                         fill(&mut picture, cell.clone(), 0..bottom, rgb, 255);
                     }
-                    let at = ((cell.start + MARGIN) as f32, y);
+                    let at = ((cell.start + margin) as f32, y);
                     line.paint(&self.style, &mut glyphs, &mut picture, cell, at)?;
                 }
                 if let Item::Sides(_) = item {
-                    fill(&mut picture, half - 1..half, 0..bottom, self.ui.border, 255);
+                    let edge = half - border..half;
+                    fill(&mut picture, edge, 0..bottom, self.ui.border, 255);
                 }
                 out.write_all(picture.as_raw())?;
             }
@@ -791,7 +822,8 @@ enum Item<'a> {
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
-    use std::path::Path;
+
+    const MARGIN: u32 = super::MARGIN as u32;
 
     fn style(prefs: &Preferences) -> Style {
         let raster = crate::platform::text::rasterizer();
@@ -818,7 +850,7 @@ mod tests {
         }
     }
 
-    fn open(path: &Path) -> RgbImage {
+    fn open((path, _): (PathBuf, f32)) -> RgbImage {
         assert_eq!(path.extension().unwrap(), "png");
         image::open(path).unwrap().into_rgb8()
     }
@@ -841,10 +873,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let place = Place::Folder(dir.path().to_str().unwrap().into());
         let text = "/* 你好\n   comment 😀 */\nfn main() {\n\tlet x = 1; // é\n}\n";
-        let whole = open(&code(&prefs, text, None, &[]).save(&place).unwrap());
+        let whole = open(
+            code(&prefs, text, None, &[])
+                .save(&place, Scale::new(1.))
+                .unwrap(),
+        );
         let part = open(
-            &code(&prefs, text, None, &[1..2, 3..5])
-                .save(&place)
+            code(&prefs, text, None, &[1..2, 3..5])
+                .save(&place, Scale::new(1.))
                 .unwrap(),
         );
         // The whole file also shows the empty line after its last line break.
@@ -865,6 +901,30 @@ mod tests {
         same(3, 1);
         same(4, 2);
         assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_sharper_picture_has_the_same_layout() {
+        let prefs = Preferences::default();
+        let dir = tempfile::tempdir().unwrap();
+        let place = Place::Folder(dir.path().to_str().unwrap().into());
+        let code = code(&prefs, "fn main() {\n    let x = 1;\n}\n", None, &[]);
+        let one = open(code.save(&place, Scale::new(1.)).unwrap());
+        let (path, factor) = code.save(&place, Scale::new(2.)).unwrap();
+        assert_eq!(factor, 2.);
+        let two = open((path, factor));
+        assert_eq!(two.height(), 2 * one.height());
+        assert!(two.width().abs_diff(2 * one.width()) <= 1);
+        // The line between the numbers and the text keeps its place.
+        let divider = PADDING as u32 + 50 - 8;
+        let at = |picture: &RgbImage, x| *picture.get_pixel(x, picture.height() / 2);
+        let ink = at(&one, divider);
+        assert_ne!(ink, at(&one, divider - 1));
+        assert_eq!([0, 1].map(|x| at(&two, 2 * divider + x)), [ink; 2]);
+        // At 1.25 every row still has the same whole number of pixels.
+        let row = Scale::new(1.25).pixels(f32::from(code.style.line));
+        let quarter = open(code.save(&place, Scale::new(1.25)).unwrap());
+        assert_eq!(quarter.height(), 4 * row + 2 * 10);
     }
 
     #[test]
@@ -903,14 +963,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let place = Place::Folder(dir.path().to_str().unwrap().into());
         let text = "x\n".repeat(MAX_ROWS);
-        let error = code(&prefs, &text, None, &[]).save(&place).unwrap_err();
+        let error = code(&prefs, &text, None, &[])
+            .save(&place, Scale::new(1.))
+            .unwrap_err();
         assert!(error.to_string().contains("Select fewer lines"));
         code(&prefs, &text, None, &[9_000..9_010])
-            .save(&place)
+            .save(&place, Scale::new(1.))
             .unwrap();
         // One long line makes every row wide.
         let wide = "y".repeat(400) + "\n" + &"x\n".repeat(9_000);
-        assert!(code(&prefs, &wide, None, &[]).save(&place).is_err());
+        assert!(
+            code(&prefs, &wide, None, &[])
+                .save(&place, Scale::new(1.))
+                .is_err()
+        );
         assert_eq!(dir.path().read_dir().unwrap().count(), 1);
     }
 
@@ -932,8 +998,11 @@ mod tests {
             }
             let shaped = start.elapsed() - colored;
             let start = std::time::Instant::now();
-            let path = code
-                .save(&Place::Folder(dir.path().to_str().unwrap().into()))
+            let (path, _) = code
+                .save(
+                    &Place::Folder(dir.path().to_str().unwrap().into()),
+                    Scale::new(1.),
+                )
                 .unwrap();
             let total = start.elapsed();
             let size = image::image_dimensions(&path).unwrap();
@@ -962,9 +1031,9 @@ mod tests {
             note: None,
             ui: prefs.colors().ui(),
         };
-        let unified = open(&diff(None).save(&place).unwrap());
+        let unified = open(diff(None).save(&place, Scale::new(1.)).unwrap());
         let sides = vec![SplitLine::Header(0), SplitLine::Sides([Some(1), Some(2)])];
-        let split = open(&diff(Some(sides)).save(&place).unwrap());
+        let split = open(diff(Some(sides)).save(&place, Scale::new(1.)).unwrap());
         let height = git::row_height(prefs.editor_size.into()) as u32;
         assert_eq!(unified.height(), 3 * height + 2 * MARGIN);
         assert_eq!(split.height(), 2 * height + 2 * MARGIN);

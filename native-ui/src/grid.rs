@@ -608,6 +608,9 @@ impl Client {
     }
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(speech) = &mut self.speech {
+            speech.typed = Some(std::time::Instant::now());
+        }
         if !data.is_empty()
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))

@@ -43,6 +43,7 @@ pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
 
 impl Edit {
     pub(super) fn code_area(&self, code: &Entity<Draft>, cx: &Context<Views>) -> Div {
+        code.read(cx).menu.set(self.menu.is_some());
         // Draft handles the click first, keeping a selection or placing the caret.
         div()
             .flex()

@@ -22,6 +22,8 @@ use unicode_segmentation::UnicodeSegmentation;
 /// Output is read once it pauses. A program that never pauses is read now and then.
 const PAUSE: Duration = Duration::from_millis(100);
 const LONGEST: Duration = Duration::from_secs(5);
+/// How long the echo of a key can take, also over a network.
+const ECHO: Duration = Duration::from_secs(1);
 /// Orca reads text that a terminal inserts. Announcing it as well would repeat
 /// every line. VoiceOver and NVDA do not know that this text is a terminal.
 const ANNOUNCE_OUTPUT: bool = !cfg!(target_os = "linux");
@@ -380,8 +382,15 @@ struct Reader {
 }
 
 impl Reader {
-    /// Follow the terminal. Returns when to look again.
-    fn follow(&mut self, next: Screen, fresh: bool, now: Instant) -> Option<Duration> {
+    /// Follow the terminal. `typing` shortly after a key, when a small change
+    /// is its echo and not a spinner. Returns when to look again.
+    fn follow(
+        &mut self,
+        next: Screen,
+        fresh: bool,
+        typing: bool,
+        now: Instant,
+    ) -> Option<Duration> {
         if self.latest.is_none() {
             if self.spoken == 0 {
                 self.spoken = next.top + next.caret_row() + 1;
@@ -394,7 +403,7 @@ impl Reader {
             }
             let quiet = now - self.latest.unwrap();
             let waited = now - *self.changed.get_or_insert(now);
-            if quiet < PAUSE && waited < LONGEST && !self.shown.typed(&next) {
+            if quiet < PAUSE && waited < LONGEST && !(typing && self.shown.typed(&next)) {
                 return Some((PAUSE - quiet).min(LONGEST - waited));
             }
             // AT-SPI reports the difference between two texts by their shared
@@ -464,6 +473,8 @@ impl Reader {
 pub struct Speech {
     reader: Reader,
     frame: Option<Rc<Frame>>,
+    /// When the user last sent something to the terminal.
+    pub typed: Option<Instant>,
     /// The terminal reads a line that it does not show.
     secret: bool,
     cells: Rc<Cell<Cells>>,
@@ -558,8 +569,10 @@ impl Client {
                 .as_ref()
                 .is_some_and(|frame| Rc::ptr_eq(frame, &self.frame));
             speech.frame = Some(self.frame.clone());
+            let now = Instant::now();
+            let typing = speech.typed.is_some_and(|at| now - at < ECHO);
             let screen = Screen::new(&self.frame, |row| self.grid.range(&self.frame, row));
-            if let Some(wait) = speech.reader.follow(screen, fresh, Instant::now()) {
+            if let Some(wait) = speech.reader.follow(screen, fresh, typing, now) {
                 speech.timer = Some(cx.spawn(async move |page, cx| {
                     async_io::Timer::after(wait).await;
                     let _ = page.update(cx, |_, cx| cx.notify());
@@ -616,6 +629,7 @@ impl Client {
 
     /// Give the terminal a node with its text while one is wanted.
     pub fn speaking_grid(&self, grid: Div) -> Div {
+        let menu = self.menu.is_some();
         let Some(speech) = &self.speech else {
             return grid;
         };
@@ -625,7 +639,7 @@ impl Client {
                 .when(!speech.secret, |s| {
                     s.aria_label(format!("PTY {}", self.view.id))
                 })
-                .track_focus(&self.focus)
+                .when(!menu, |s| s.track_focus(&self.focus))
                 .flex()
                 .flex_col()
                 .flex_1()
@@ -701,30 +715,53 @@ mod tests {
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
         let mut reader = Reader::default();
-        assert!(reader.follow(screen(0, &["$ "]), true, at(0)).is_none());
-        assert!(reader.follow(screen(0, &["$ l"]), true, at(1)).is_none());
+        assert!(
+            reader
+                .follow(screen(0, &["$ "]), true, true, at(0))
+                .is_none()
+        );
+        assert!(
+            reader
+                .follow(screen(0, &["$ l"]), true, true, at(1))
+                .is_none()
+        );
         assert_eq!(
             (texts(&reader.shown), reader.news.take()),
             (vec!["$ l"], None)
         );
         let done = screen(0, &["$ ls", "one", "two", "$ "]);
-        assert_eq!(reader.follow(done.clone(), true, at(2)), Some(PAUSE));
+        assert_eq!(reader.follow(done.clone(), true, true, at(2)), Some(PAUSE));
         assert_eq!(texts(&reader.shown), ["$ l"]);
-        assert!(reader.follow(done, false, at(102)).is_none());
+        assert!(reader.follow(done, false, true, at(102)).is_none());
         assert_eq!(reader.news.take().unwrap(), "one\ntwo\n$");
+    }
+
+    #[test]
+    fn a_spinner_does_not_count_as_typing() {
+        let start = Instant::now();
+        let mut reader = Reader::default();
+        reader.follow(screen(0, &["10%"]), true, false, start);
+        let mut shown = 0;
+        for step in 1..=60 {
+            let row = format!("{}%", 10 + step);
+            let now = start + Duration::from_millis(80 * step);
+            let wait = reader.follow(screen(0, &[&row]), true, false, now);
+            shown += usize::from(wait.is_none());
+        }
+        assert_eq!(shown, 0);
     }
 
     #[test]
     fn a_flood_is_read_now_and_then_and_never_whole() {
         let start = Instant::now();
         let mut reader = Reader::default();
-        reader.follow(screen(0, &["$ "]), true, start);
+        reader.follow(screen(0, &["$ "]), true, false, start);
         let mut shown = 0;
         for step in 1..=1200 {
             let rows: Vec<_> = (0..40).map(|i| format!("line {}", step * 40 + i)).collect();
             let rows: Vec<_> = rows.iter().map(String::as_str).collect();
             let now = start + Duration::from_millis(10 * step as u64);
-            reader.follow(screen(step * 40, &rows), true, now);
+            reader.follow(screen(step * 40, &rows), true, false, now);
             if let Some(news) = reader.news.take() {
                 shown += 1;
                 assert_eq!(news.lines().count(), SPOKEN_LINES + 1, "{news}");

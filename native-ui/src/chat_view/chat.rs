@@ -526,7 +526,12 @@ impl Client {
         cx.notify();
     }
 
-    pub(crate) fn render_chat(&mut self, cx: &mut Context<Self>) -> Div {
+    /// `menu` is the focus that an open menu has taken over.
+    pub(crate) fn render_chat(
+        &mut self,
+        menu: Option<&gpui::FocusHandle>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let chat = self.chat.as_ref().unwrap();
         let h = &chat.harness;
         let s = chat.state;
@@ -817,7 +822,12 @@ impl Client {
                     }),
                 ))
         } else {
-            messages.child(self.conversation.scroller(side, cx))
+            messages.child(self.conversation.scroller(
+                side,
+                self.speech.is_some(),
+                menu == Some(self.conversation.focus()),
+                cx,
+            ))
         });
         root = root.children(self.conversation.queued(pad + side, cx));
         let terminal_colors = cx.global::<Preferences>().terminal();

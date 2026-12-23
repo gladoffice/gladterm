@@ -52,7 +52,7 @@ GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or N
 - Chat offers each message below a heading with its author. A reply is read once it is complete, up to 1,000 characters. Permission requests are read at once. Tool calls are not read aloud.
 - Tabs and panes that you cannot see offer nothing.
 
-GladTerm cannot detect a password prompt inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. Typed characters stay hidden there as well, but the text around them remains readable. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).
+GladTerm cannot detect a password prompt inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. GladTerm gives out no characters that the program does not show, but the text around the prompt remains readable. A screen reader that speaks keys itself, such as NVDA or VoiceOver, can still speak what you type there. Turn off its key echo first. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).
 
 ## Save a screenshot
 

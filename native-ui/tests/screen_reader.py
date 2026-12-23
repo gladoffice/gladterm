@@ -31,7 +31,7 @@ for text in {REPLY!r}:
         "sessionUpdate": "agent_message_chunk",
         "content": {{"type": "text", "text": text}}
     }}}})
-    time.sleep(0.05)
+    time.sleep(0.1)
 send(id=9, method="session/request_permission", params={{"sessionId": "active",
     "toolCall": {{"toolCallId": "t", "rawInput": {{"command": "make check"}}}},
     "options": [{{"optionId": "a", "name": "Allow once", "kind": "allow_once"}},
@@ -260,6 +260,7 @@ def chat():
     x("key", "End")
     with recording("object:announcement") as events:
         x("key", "Return")
+        own = wait("own message", lambda: find(Atspi.Role.HEADING, "You"))
         card = wait(
             "permission card",
             lambda: find(Atspi.Role.ALERT, "Tool permission requested"),
@@ -272,6 +273,8 @@ def chat():
         assert said.count("Tool permission requested") == 1, said
         # Each token arrives in the tree. The reader hears none of them.
         assert not any("word1 " in value for value in said[:-1]), said
+        # The document stayed the same object for all these updates.
+        assert find(Atspi.Role.HEADING, "You") == own
         reject = next(n for n in descendants(card) if n.get_name() == "Reject")
         reject.do_action(0)
         wait(
@@ -284,10 +287,21 @@ def chat():
         assert replies[0].split(": ")[1].startswith("word0 word1 "), replies
     speaker = replies[0].split(": ")[0]
     wait("speaker", lambda: find(Atspi.Role.HEADING, speaker))
-    wait("own message", lambda: find(Atspi.Role.HEADING, "You"))
     log = wait("conversation", lambda: find(Atspi.Role.LOG, "Chat"))
     rows = [n.get_name() for n in descendants(log) if n.get_role_name() == "label"]
     assert any(row.startswith("word0 word1") for row in rows), rows
+
+    # The menu of the messages takes the focus of the document.
+    row = next(n for n in descendants(log) if n.get_name() == "first line\nsecond")
+    box = Atspi.Component.get_extents(row, Atspi.CoordType.SCREEN)
+    y = box.y + 10
+    x("mousemove", box.x + 5, y, "mousedown", 1, "mousemove", box.x + 70, y)
+    x("mouseup", 1, "mousemove", box.x + 40, y, "click", 3)
+    item = wait("menu", lambda: find(Atspi.Role.MENU_ITEM, "Copy"))
+    x("key", "Home")
+    wait("focus in the menu", lambda: focused(item))
+    x("key", "Escape")
+    wait("menu closed", lambda: find(Atspi.Role.MENU_ITEM, "Copy") is None)
 
 
 if __name__ == "__main__":

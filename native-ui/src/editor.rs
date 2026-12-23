@@ -237,6 +237,8 @@ fn text_pasted_into_a_one_row_field_stays_on_one_line() {
 
 pub(crate) struct Draft {
     pub focus: FocusHandle,
+    /// An open menu has the keys. Only one element may claim the focus.
+    pub menu: std::cell::Cell<bool>,
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
     suggestions: Suggestions,
@@ -310,6 +312,7 @@ impl Draft {
     pub fn new(cx: &App) -> Self {
         Self {
             focus: cx.focus_handle(),
+            menu: Default::default(),
             composer: None,
             buffer: Buffer::default(),
             suggestions: Suggestions::default(),
@@ -1073,7 +1076,7 @@ impl Render for Draft {
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
                     .when_some(editor, |s, c| s.aria_placeholder(c.placeholder.clone()))
             })
-            .track_focus(&self.focus)
+            .when(!self.menu.get(), |s| s.track_focus(&self.focus))
             .track_scroll(&self.scroll)
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())
             .when(!side && !self.searching(), |s| {

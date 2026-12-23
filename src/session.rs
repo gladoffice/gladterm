@@ -214,6 +214,8 @@ pub struct Session {
     replies: Replies,
     seq: Cell<u64>,
     published_seq: Cell<u64>,
+    /// Whether the last frame reported hidden input.
+    hidden: Cell<bool>,
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
@@ -271,6 +273,7 @@ impl Session {
             replies,
             seq: Cell::new(1),
             published_seq: Cell::new(1),
+            hidden: Cell::default(),
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
@@ -794,6 +797,11 @@ impl Session {
         if self.closed.get() {
             return Err(io::Error::other("session closed"));
         }
+        // A program can turn echo off or on without any output. Look while
+        // somebody waits for this screen anyway.
+        if wait > 0 && self.seq.get() == after && self.hides_input() != self.hidden.get() {
+            self.bump();
+        }
         let seq = self.seq.get();
         if seq == after {
             return Ok(None);
@@ -809,7 +817,8 @@ impl Session {
             .screen
             .borrow_mut()
             .frame(seq, self.exit.borrow().clone())?;
-        if self.hides_input() {
+        self.hidden.set(self.hides_input());
+        if self.hidden.get() {
             frame.modes.push("hidden_input");
         }
         let frame = Rc::new(frame);

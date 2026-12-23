@@ -308,11 +308,10 @@ impl Client {
 impl Menu {
     pub(crate) fn render(
         &self,
-        focus: &FocusHandle,
+        focus: Option<&FocusHandle>,
         cx: &Context<Client>,
     ) -> impl IntoElement + use<> {
-        self.actions
-            .render_focused(Some(focus), cx, Client::menu_command)
+        self.actions.render_focused(focus, cx, Client::menu_command)
     }
 }
 

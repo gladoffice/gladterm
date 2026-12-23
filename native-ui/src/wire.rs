@@ -195,6 +195,9 @@ impl WireFrame {
         if !(1..=400).contains(&self.cols)
             || !(1..=200).contains(&self.rows)
             || self.lines.len() != self.rows
+            || self
+                .cursor
+                .is_some_and(|(x, y)| x >= self.cols || y >= self.rows)
         {
             return Err(invalid());
         }
@@ -1705,6 +1708,23 @@ mod tests {
         assert!(Arc::ptr_eq(&row, &frame.lines[1]));
         assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
         assert_eq!(frame.logical_lines(), ["ok", "ok", "", ""]);
+    }
+
+    #[test]
+    fn a_cursor_outside_the_grid_is_rejected() {
+        let apply = |x: usize, y: usize| {
+            let packet = format!(
+                r##"{{"seq":1,"cols":8,"rows":1,"offset":0,"history":0,"cursor":[{x},{y}],
+                    "modes":[],"lines":[[]],"wraps":[],"exit":null}}"##
+            );
+            serde_json::from_str::<WireFrame>(&packet)
+                .unwrap()
+                .apply(&[], &Vec::new())
+        };
+        assert_eq!(apply(7, 0).unwrap().cursor, Some((7, 0)));
+        for (x, y) in [(8, 0), (0, 1), (usize::MAX, 0), (0, usize::MAX)] {
+            assert!(apply(x, y).is_err(), "{x},{y}");
+        }
     }
 
     #[test]

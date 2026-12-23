@@ -317,6 +317,8 @@ enum EditorMode {
 pub struct ChatView {
     blocks: Vec<Block>,
     layout: Rc<Layout>,
+    /// Changes when a row can mean another message than before.
+    document: usize,
     rows: ListState,
     mode: EditorMode,
     selection: Option<Selection>,
@@ -328,11 +330,19 @@ pub struct ChatView {
     queue_listed: bool,
 }
 
+/// Whether every message keeps its place and new ones only follow.
+fn continues(old: &[Section], new: &[Section]) -> bool {
+    !old.is_empty()
+        && old.len() <= new.len()
+        && old.iter().zip(new).all(|(old, new)| old.id == new.id)
+}
+
 impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             blocks: vec![],
             layout: Rc::default(),
+            document: 0,
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             mode: EditorMode::Hidden,
             selection: None,
@@ -346,6 +356,9 @@ impl ChatView {
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
         if blocks == self.blocks && sections == self.layout.sections {
             return;
+        }
+        if !continues(&self.layout.sections, &sections) {
+            self.document += 1;
         }
         let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         let count = layout.len(blocks.len());
@@ -424,6 +437,7 @@ impl ChatView {
     pub fn reset(&mut self, cx: &mut Context<Client>) {
         self.blocks = Vec::new();
         self.layout = Rc::default();
+        self.document += 1;
         if self.editor.read(cx).composer.is_some() {
             self.editor
                 .update(cx, |draft, cx| draft.configure(None, cx));
@@ -467,6 +481,10 @@ impl ChatView {
             &self.focus
         };
         window.focus(&target.clone(), cx);
+    }
+    /// The focus of the messages. The composer has its own.
+    pub(crate) fn focus(&self) -> &FocusHandle {
+        &self.focus
     }
     pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
         self.editor.read(cx).focus.is_focused(window)
@@ -828,18 +846,31 @@ impl ChatView {
             .into_any()
     }
 
-    fn scroller(&self, margin: Pixels, cx: &Context<Client>) -> gpui::Stateful<Div> {
+    /// `speaking` while assistive technology is active, `menu` if an open menu
+    /// has the keys of the document.
+    fn scroller(
+        &self,
+        margin: Pixels,
+        speaking: bool,
+        menu: bool,
+        cx: &Context<Client>,
+    ) -> gpui::Stateful<Div> {
         // GPUI borrows the list while it asks for rows.
         let top = self.rows.logical_scroll_top().item_ix;
         div()
             // GPUI retains a press by element ID until release. A replacement
-            // document can reuse every row and button index.
-            .id(("document", Rc::as_ptr(&self.layout) as usize))
+            // document can reuse every row and button index. For a screen
+            // reader, a growing document must remain the same one.
+            .id(if speaking {
+                ("spoken-document", self.document)
+            } else {
+                ("document", Rc::as_ptr(&self.layout) as usize)
+            })
             .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
             .role(gpui::Role::Log)
             .aria_label(tr("Chat"))
             .line_height(px(20.))
-            .track_focus(&self.focus)
+            .when(!menu, |s| s.track_focus(&self.focus))
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -971,6 +1002,27 @@ mod tests {
         assert_eq!(clean_paste(&hidden), "🏴");
         assert!(check_paste(&hidden, true).is_err());
         assert!(check_paste("a\u{202e}b", true).is_err());
+    }
+
+    #[test]
+    fn a_document_continues_only_while_its_messages_keep_their_places() {
+        let sections = |ids: &[&str]| {
+            let section = |id: &&str| Section {
+                id: (*id).into(),
+                title: String::new(),
+                kind: SectionKind::Card,
+                start: 0,
+                count: 1,
+            };
+            ids.iter().map(section).collect::<Vec<_>>()
+        };
+        let old = sections(&["user-0", "message-1"]);
+        assert!(continues(&old, &old));
+        assert!(continues(&old, &sections(&["user-0", "message-1", "x"])));
+        for new in [&["user-0"][..], &["user-0", "x", "message-1"], &["x"], &[]] {
+            assert!(!continues(&old, &sections(new)), "{new:?}");
+        }
+        assert!(!continues(&[], &old));
     }
 
     #[test]

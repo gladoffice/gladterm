@@ -744,9 +744,16 @@ impl Render for Client {
             .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
+        // An open menu claims the focus in place of the element that has it.
+        let draft = self.conversation.editor.read(cx);
+        let menu_focus = window.focused(cx).filter(|focus| {
+            self.menu.is_some()
+                && [&self.focus, &draft.focus, self.conversation.focus()].contains(&focus)
+        });
+        draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
         let root = if self.in_chat() {
             root.when_some(self.attachments(cx), |root, items| root.child(items))
-                .child(self.render_chat(cx))
+                .child(self.render_chat(menu_focus.as_ref(), cx))
         } else if matches!(self.mode, Mode::Chat(_)) {
             root
         } else {
@@ -799,7 +806,7 @@ impl Render for Client {
         let grip = self.footer_grip(cx);
         let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
-            root.child(menu.render(&self.focus, cx))
+            root.child(menu.render(menu_focus.as_ref(), cx))
         })
         .child(
             prefs

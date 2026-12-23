@@ -510,7 +510,7 @@ impl Draft {
                 let text = self.spoken_lines();
                 s.a11y_synthetic_children(move |tree| text.expose(tree))
             })
-            .track_focus(&self.focus)
+            .when(!self.menu.get(), |s| s.track_focus(&self.focus))
             .relative()
             .flex_1()
             .min_h_0()

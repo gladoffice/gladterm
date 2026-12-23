@@ -1,5 +1,5 @@
 //! Paired themes. Only the settings window enumerates the user's library.
-use super::{Color, Preferences, Theme, syntax::Palette};
+use super::{Appearance, Color, Preferences, Theme, syntax::Palette};
 use crate::i18n::{msg, tr};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -174,7 +174,9 @@ pub(super) fn check_name(name: &str) -> Result<()> {
             && name.trim() == name
             && !name.starts_with('.')
             && !name.contains(['/', '\\'])
-            && !name.contains(char::is_control),
+            && !name.contains(char::is_control)
+            // Leave room for the suffix in a file name of 255 bytes.
+            && name.len() <= 240,
         tr("Enter a different theme name.")
     );
     Ok(())
@@ -184,8 +186,12 @@ pub(super) fn clean_name(name: &str) -> String {
     let name: String = name
         .chars()
         .filter(|c| !c.is_control())
-        .map(|c| if matches!(c, '/' | '\\') { '-' } else { c })
-        .take(80)
+        .map(|c| match c {
+            '/' | '\\' => '-',
+            ':' | '*' | '?' | '"' | '<' | '>' | '|' if cfg!(windows) => '-',
+            c => c,
+        })
+        .take(60)
         .collect();
     let name = name.trim_start_matches('.').trim();
     if name.is_empty() { "Theme" } else { name }.to_owned()
@@ -380,11 +386,152 @@ impl Library {
         self.users.push((id.clone(), f));
         Ok(id)
     }
+    /// A theme by its ID or its name. Names are unique.
+    pub fn find(&self, theme: &str) -> Option<&(String, Family)> {
+        let all = || BUILTINS.iter().chain(&self.users);
+        all()
+            .find(|(id, _)| id == theme)
+            .or_else(|| all().find(|(_, f)| f.name == theme))
+    }
+    /// The theme behind the colors of a layer.
+    pub fn base(&self, options: &Preferences, l: Layer) -> &Family {
+        let id = options.id(l);
+        let id = if id == FOLLOW {
+            &options.terminal_theme
+        } else {
+            id
+        };
+        self.get(id)
+            .filter(|f| f.has(l))
+            .unwrap_or_else(|| l.default_family())
+    }
+    pub fn modified(&self, options: &Preferences, l: Layer) -> bool {
+        let f = self.base(options, l);
+        [false, true].into_iter().any(|light| {
+            let p = options.paint[usize::from(light)];
+            let b = f.parts(light);
+            match l {
+                Layer::Ui => p.ui != b.ui,
+                Layer::Terminal => p.terminal != b.terminal,
+                Layer::Editor => p.editor != b.editor,
+            }
+        })
+    }
+    /// Save the colors of a layer as a new theme and use it.
+    pub fn save_copy(&mut self, options: &mut Preferences, l: Layer, name: String) -> Result<()> {
+        let mut f = options.export(name, Some(l));
+        if l == Layer::Terminal {
+            let base = self.base(options, l);
+            f.light.editor = base.light.editor;
+            f.dark.editor = base.dark.editor;
+        }
+        let id = self.add(f)?;
+        options.set_id(l, id);
+        Ok(())
+    }
+    /// Keep edited editor colors when the terminal theme they follow changes.
+    pub fn preserve_editor(&mut self, options: &mut Preferences) -> Result<()> {
+        if options.editor_theme == FOLLOW && self.modified(options, Layer::Editor) {
+            let name = self.unique(&self.base(options, Layer::Editor).name);
+            self.save_copy(options, Layer::Editor, name)?;
+        }
+        Ok(())
+    }
+    /// Edited colors become new themes.
+    pub fn stage(&mut self, options: &mut Preferences) -> Result<()> {
+        for l in [Layer::Editor, Layer::Terminal, Layer::Ui] {
+            if self.modified(options, l) {
+                let name = self.unique(&self.base(options, l).name);
+                self.save_copy(options, l, name)?;
+            }
+        }
+        Ok(())
+    }
+    /// Go back to the default theme of a layer.
+    pub fn reset(&mut self, options: &mut Preferences, l: Layer) -> Result<()> {
+        if l == Layer::Terminal {
+            self.preserve_editor(options)?;
+        }
+        options.select_family(l, l.default_id(), self)
+    }
+    /// Add an imported theme and use the included layers. A theme with one
+    /// mode also switches to that mode, to show the colors that changed.
+    pub fn import(
+        &mut self,
+        options: &mut Preferences,
+        mut family: Family,
+        included: [bool; 3],
+        only_light: Option<bool>,
+    ) -> Result<String> {
+        for l in Layer::ALL {
+            if !included[l as usize] {
+                family.clear(l);
+            }
+        }
+        let id = self.add(family)?;
+        if included[Layer::Terminal as usize] && !included[Layer::Editor as usize] {
+            self.preserve_editor(options)?;
+        }
+        for l in Layer::ALL {
+            if included[l as usize] {
+                options.select_family(l, &id, self)?;
+            }
+        }
+        if let Some(light) = only_light {
+            options.appearance = if light {
+                Appearance::Light
+            } else {
+                Appearance::Dark
+            };
+        }
+        Ok(id)
+    }
+    pub fn rename(&mut self, options: &mut Preferences, old: &str, name: String) -> Result<String> {
+        let mut f = self
+            .users
+            .iter()
+            .find(|(id, _)| id == old)
+            .ok_or_else(|| anyhow::anyhow!(msg("Theme not found: {}", &[&old])))?
+            .1
+            .clone();
+        f.name = name;
+        let new = self.add(f)?;
+        self.users.retain(|(id, _)| id != old);
+        for l in Layer::ALL {
+            if options.id(l) == old {
+                options.set_id(l, new.clone());
+            }
+        }
+        Ok(new)
+    }
+    /// Delete a theme. Layers that use it get their default theme.
+    pub fn remove(&mut self, options: &mut Preferences, id: &str) -> Result<()> {
+        if options.id(Layer::Terminal) == id {
+            self.preserve_editor(options)?;
+        }
+        self.users.retain(|(key, _)| key != id);
+        for l in Layer::ALL {
+            if options.id(l) == id {
+                options.select_family(l, l.default_id(), self)?;
+            }
+        }
+        Ok(())
+    }
+    /// Whether `save` has files to write or delete.
+    pub fn changed(&self) -> bool {
+        self.users != self.original
+    }
     pub fn save(&mut self, settings: &Preferences) -> Result<()> {
         // Write the referenced files before changing settings, then retire unused files.
         for (id, f) in &self.users {
-            if let Some((_, prior)) = self.original.iter().find(|(key, _)| key == id) {
-                ensure!(prior == f, tr("Enter a different theme name."));
+            if let Some((_, prior)) = self.original.iter_mut().find(|(key, _)| key == id) {
+                // Another theme took the name of a deleted one.
+                if prior != f {
+                    let file = path(&f.name)?;
+                    let unchanged = Family::read(&file).is_ok_and(|saved| saved == *prior);
+                    f.write(&file, unchanged)?;
+                    *prior = f.clone();
+                }
             } else {
                 f.write(&path(&f.name)?, false)?;
                 self.original.push((id.clone(), f.clone()));

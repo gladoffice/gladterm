@@ -799,10 +799,14 @@ impl EventLog {
                         .unwrap_or("message-");
                     let body = display.as_ref().unwrap_or(body);
                     let title = if id.starts_with(notice::STATUS) {
-                        Some(calls::clip(body, 119)).filter(|title| !title.is_empty())
+                        Some(body.clone())
                     } else {
                         notice::title(body).filter(|_| kind == notice::ID)
                     };
+                    // One invisible control in a title would reject the document.
+                    let title = title
+                        .map(|title| calls::clip(&title, 119))
+                        .filter(|title| !title.is_empty());
                     let plan = kind == PLAN;
                     let reply = kind == "message-";
                     let start = room.take().map_or(0, |(rows, bytes)| {
@@ -976,6 +980,23 @@ mod tests {
             super::super::validate(&screen).unwrap();
             let shown = screen.blocks[0].text.strip_suffix(" …").unwrap();
             assert_eq!(shown, unit.repeat(MAX_TEXT / unit.len()));
+        }
+    }
+
+    #[test]
+    fn controls_in_the_title_of_a_notice_do_not_stop_chat() {
+        for (summary, title) in [
+            ("Build \u{1b}[1m\u{202e}done", "Build [1mdone"),
+            ("\u{202e}", "Message"),
+        ] {
+            let text = format!("<task-notification><summary>{summary}</summary>");
+            let id = format!("{}1", notice::ID);
+            let events = vec![Event::Message { id, text }];
+            let screen = EventLog::default()
+                .direct(super::super::Direct::Transcript(events, vec![]))
+                .unwrap();
+            super::super::validate(&screen).unwrap();
+            assert_eq!(screen.sections[0].title, title);
         }
     }
 

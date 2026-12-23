@@ -73,11 +73,7 @@ impl EventListener for Replies {
         let Size(num_cols, num_lines) = self.size.get();
         let data = match event {
             Event::PtyWrite(s) => s,
-            Event::Title(mut title) => {
-                if title.len() > MAX_TITLE {
-                    title.truncate(title.floor_char_boundary(MAX_TITLE));
-                    title.shrink_to_fit();
-                }
+            Event::Title(title) => {
                 self.title.replace(title);
                 return;
             }
@@ -107,7 +103,6 @@ impl Replies {
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
-const MAX_TITLE: usize = 512;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
     #[default]
@@ -267,6 +262,8 @@ struct Alacritty {
     graphics: graphics::Graphics,
     /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
     progress: String,
+    /// How many keyboard modes the primary and the alternate screen keep.
+    keyboards: [usize; 2],
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
@@ -299,6 +296,7 @@ impl Alacritty {
             programs: Default::default(),
             graphics: Default::default(),
             progress: String::new(),
+            keyboards: Default::default(),
             primary: Default::default(),
             evicted: 0,
             parser: Processor::new(),

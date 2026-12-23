@@ -386,7 +386,9 @@ impl Claude {
                     break;
                 }
                 *offset += buf.len() as u64;
-                let row: serde_json::Value = serde_json::from_slice(&buf)?;
+                // A process that was killed can leave half a row, to which the
+                // next one appends. Claude Code skips such a row too.
+                let row = serde_json::from_slice(&buf).unwrap_or(serde_json::Value::Null);
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
                     queued.extend(row["content"].as_str().map(str::to_owned));
                 } else if let Some(text) = summary::text(&row) {
@@ -594,6 +596,32 @@ mod tests {
             Event::Message { id, .. },
             Event::Idle,
         ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));
+    }
+
+    #[test]
+    fn a_damaged_row_hides_only_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("f00.jsonl");
+        let mut file = File::create(&log).unwrap();
+        let row = |text: &str| serde_json::json!({"type":"user","message":{"content":text}});
+        writeln!(file, "{}", row("before")).unwrap();
+        writeln!(file, "{{\"type\":\"assis{}", row("lost")).unwrap();
+        file.write_all(b"\xff\n").unwrap();
+        writeln!(file, "{}", row("after")).unwrap();
+        let stamp = Revision::new(&file.metadata().unwrap());
+        let claude = Claude {
+            session: log.clone(),
+            stamp,
+            log,
+            revision: Some(stamp),
+            status: "idle".into(),
+        };
+        let (events, ..) = claude.events(&mut 0).unwrap();
+        assert!(matches!(&events[..], [
+            Event::Submitted { text: Some(before) },
+            Event::Submitted { text: Some(after) },
+            Event::Idle,
+        ] if before == "before" && after == "after"));
     }
 
     #[test]

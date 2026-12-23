@@ -397,6 +397,11 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A replacement can start while a question about closing is open.
+        if self.search_saving(cx) {
+            self.show(window, cx);
+            return false;
+        }
         self.read_agents_now(cx);
         if let Err(e) = self.save_workspace(window, cx) {
             self.present(Panel::SaveFailed(e.to_string()), window, cx);

@@ -4,7 +4,7 @@ use crate::i18n::tr;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
@@ -14,15 +14,29 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 /// Protects against archives that expand without end.
 const FILE_LIMIT: u64 = 16 * 1024 * 1024;
+/// For all files together. A manifest can name one large file many times.
+const TOTAL_LIMIT: u64 = 256 * 1024 * 1024;
 
-pub enum Package {
+enum Files {
     Folder(PathBuf),
     Archive(RefCell<ZipArchive<fs::File>>),
 }
 
+pub struct Package {
+    files: Files,
+    left: Cell<u64>,
+}
+
 impl Package {
+    fn new(files: Files) -> Self {
+        Self {
+            files,
+            left: TOTAL_LIMIT.into(),
+        }
+    }
+
     pub fn folder(path: &Path) -> Result<Self> {
-        Ok(Self::Folder(path.canonicalize()?))
+        Ok(Self::new(Files::Folder(path.canonicalize()?)))
     }
 
     pub fn archive(file: fs::File) -> Result<Self> {
@@ -31,7 +45,7 @@ impl Package {
             archive.index_for_name("extension/package.json").is_some(),
             tr("Choose a .vsix file or an extension folder with package.json.")
         );
-        Ok(Self::Archive(archive.into()))
+        Ok(Self::new(Files::Archive(archive.into())))
     }
 
     /// Read a file named relative to another one. Links cannot leave the package.
@@ -51,33 +65,36 @@ impl Package {
         }
         let name = path.to_string_lossy().replace('\\', "/");
         let mut bytes = Vec::new();
-        match self {
-            Self::Folder(root) => {
+        let limit = self.left.get().min(FILE_LIMIT);
+        match &self.files {
+            Files::Folder(root) => {
                 let file = root
                     .join(&path)
                     .canonicalize()
                     .with_context(|| name.clone())?;
                 ensure!(file.starts_with(root), "{name}");
                 fs::File::open(file)?
-                    .take(FILE_LIMIT + 1)
+                    .take(limit + 1)
                     .read_to_end(&mut bytes)?;
             }
-            Self::Archive(archive) => {
+            Files::Archive(archive) => {
                 archive
                     .borrow_mut()
                     .by_name(&format!("extension/{name}"))
                     .with_context(|| name.clone())?
-                    .take(FILE_LIMIT + 1)
+                    .take(limit + 1)
                     .read_to_end(&mut bytes)?;
             }
         }
-        ensure!(bytes.len() as u64 <= FILE_LIMIT, "{name}");
+        let size = bytes.len() as u64;
+        self.left.set(self.left.get().saturating_sub(size));
+        ensure!(size <= limit, "{name}");
         Ok((name, bytes))
     }
 
     /// The name of a file in an unpacked extension.
     pub fn relative(&self, path: &Path) -> Option<String> {
-        let Self::Folder(root) = self else {
+        let Files::Folder(root) = &self.files else {
             return None;
         };
         let path = path.canonicalize().ok()?;
@@ -99,6 +116,7 @@ impl Package {
         };
         Ok(list
             .iter()
+            .take(super::THEMES)
             .filter_map(|theme| {
                 let path = theme["path"].as_str()?;
                 let label = theme["label"].as_str().or_else(|| theme["id"].as_str())?;
@@ -177,5 +195,20 @@ pub fn open(path: &Path) -> Result<Package> {
         None => bail!(tr(
             "Choose a .vsix file or an extension folder with package.json."
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_reads_of_one_file_have_a_limit() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let icons = BTreeMap::from([("a.svg".to_owned(), " ".repeat(FILE_LIMIT as usize))]);
+        fs::write(&file, vsix("A", Value::Null, &icons).unwrap()).unwrap();
+        let package = open(file.path()).unwrap();
+        let reads = (0..100).filter(|_| package.read("", "a.svg").is_ok());
+        assert_eq!(reads.count() as u64, TOTAL_LIMIT / FILE_LIMIT);
     }
 }

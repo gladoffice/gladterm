@@ -9,9 +9,16 @@ use gpui::{Context, Task, Window, WindowBounds, WindowHandle, prelude::*};
 use std::collections::{HashMap, HashSet};
 
 pub(super) enum Open {
-    Program(Option<String>),
+    Program(Option<String>, Launch),
     Tool(Item),
     Move(Source, bool),
+}
+
+/// A new window. `pane` is the selected pane of what moved there.
+#[allow(dead_code)]
+pub(super) struct Desktop {
+    pub window: WindowHandle<Tabs>,
+    pub pane: Option<u64>,
 }
 
 type Contents = (
@@ -26,7 +33,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_desktop(Open::Program(reader), w, cx);
+        self.open_desktop(Open::Program(reader, Launch::default()), w, cx);
     }
     pub(super) fn new_tool_window(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
         self.open_desktop(Open::Tool(item), w, cx);
@@ -47,7 +54,7 @@ impl Tabs {
         if !self.can_move_view(cx) {
             return;
         }
-        let task = self.desktop(action, true, w, cx);
+        let task = self.new_desktop(action, true, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             if let Err(e) = task.await {
                 let _ = this.update_in(cx, |t, w, cx| {
@@ -58,15 +65,16 @@ impl Tabs {
         .detach();
     }
 
-    /// Open a window for this. Without `front` it leaves the keyboard alone.
-    /// The result is None if the other window refused to give up its contents.
-    pub(super) fn desktop(
+    /// Open a window and fill it. The result is `None` if a view could not move
+    /// or the user closed the new window at once. The window is gone then.
+    /// Dropping the task can leave it empty.
+    pub(super) fn new_desktop(
         &mut self,
-        action: Open,
-        front: bool,
+        mut action: Open,
+        focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Task<anyhow::Result<Option<WindowHandle<Tabs>>>> {
+    ) -> Task<anyhow::Result<Option<Desktop>>> {
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
         let bounds = centered(crate::grid::initial_size(), w, cx);
         let app_id = match gladterm_control::app_id() {
@@ -76,26 +84,28 @@ impl Tabs {
         let project = self.project_root(cx);
         // The new desktop has no active page. Capture the selected session
         // before opening it so the host can inherit the directory and workspace.
-        let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
-        let route = origin.as_ref().map_or(&self.primary, |o| &o.route).clone();
+        let route = if let Open::Program(_, launch) = &mut action {
+            let origin = launch.origin.get_or_insert_with(|| self.launch_origin(cx));
+            origin.route.clone()
+        } else {
+            self.primary.clone()
+        };
         let follow = matches!(action, Open::Tool(Item::Builtin(Kind::Files, _)))
             .then(|| self.files_folder(cx).unwrap_or_default());
         let mut options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
-        options.focus = front;
+        options.focus = focus;
         let task = cx.open_window(options, move |w, cx| {
             cx.new(|cx| Self::blank(route, project, true, w, cx))
         });
-        cx.spawn_in(w, async move |_, cx| {
+        cx.spawn(async move |_, cx| {
             let child = task.await?;
             let opened = child.update(cx, |dest, w, cx| {
+                let mut pane = None;
                 match action {
-                    Open::Program(reader) => dest.connect_with(
+                    Open::Program(reader, launch) => dest.connect_with(
                         None,
                         reader.map_or(Placement::Tab, Placement::Chat),
-                        Some(Launch {
-                            origin,
-                            ..Default::default()
-                        }),
+                        Some(launch),
                         w,
                         cx,
                     ),
@@ -104,20 +114,24 @@ impl Tabs {
                         dest.launch_tool(item, None, w, cx);
                     }
                     Open::Move(src, whole) => {
-                        if dest.receive_group(owner, src, whole, w, cx).is_none() {
+                        pane = dest.receive_group(owner, src, whole, w, cx);
+                        if pane.is_none() {
                             w.remove_window();
-                            return false;
+                            return None;
                         }
                         dest.select_view(dest.groups[0].selected, w, cx);
                     }
                 }
-                if front {
+                if focus {
                     w.activate_window();
                 }
-                true
+                Some(Desktop {
+                    window: child,
+                    pane,
+                })
             });
             // The user can close the new window at once.
-            Ok(opened.unwrap_or(false).then_some(child))
+            Ok(opened.unwrap_or(None))
         })
     }
 
@@ -132,7 +146,20 @@ impl Tabs {
             || self.panel.is_some()
             || self.dialog.is_some()
             || !self.kept_drafts.is_empty()
+            || self.resume.starting()
         {
+            return;
+        }
+        // Files goes on copying after its pane closes. Closing would cancel that.
+        let busy = |pane: &&super::docks::Pane| pane.view.read(cx).busy();
+        if let Some(pane) = self.docks.panes.values().find(busy) {
+            let view = pane.view.clone();
+            cx.observe_in(&view, w, |tabs, view, w, cx| {
+                if !view.read(cx).busy() {
+                    tabs.close_vacant(w, cx);
+                }
+            })
+            .detach();
             return;
         }
         let this = w.window_handle().window_id();
@@ -147,7 +174,7 @@ impl Tabs {
         }
         if !self.temporary {
             // Another window of the same service now saves its layout on closing.
-            self.temporary = true;
+            // Without one, this window still has to replace the old layout.
             for other in others {
                 let heir = other.update(cx, |tabs, _, _| {
                     let same = tabs.primary == self.primary;
@@ -160,6 +187,7 @@ impl Tabs {
                     same
                 });
                 if heir.unwrap_or(false) {
+                    self.temporary = true;
                     break;
                 }
             }

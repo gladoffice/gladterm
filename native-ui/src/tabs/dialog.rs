@@ -128,6 +128,8 @@ pub(crate) enum Prompt {
         value: String,
         select: usize,
     },
+    /// Something to read, with a button to close it.
+    View(gpui::AnyView),
     Shortcut {
         current: String,
         os: OperatingSystem,
@@ -322,6 +324,10 @@ impl Dialog {
                 return;
             }
             self.accept(None, w, cx);
+        } else if let Prompt::View(_) = self.prompt {
+            if plain && matches!(k.key.as_str(), "enter" | "space") {
+                self.close(w, cx);
+            }
         } else if plain || k.key == "tab" && k.modifiers == Modifiers::shift() {
             match k.key.as_str() {
                 "tab" | "left" | "right" => {
@@ -434,6 +440,11 @@ impl Render for Dialog {
                         .on_click(cx.listener(|d, _, w, cx| d.accept(None, w, cx))),
                 )
                 .child(cancel);
+        } else if let Prompt::View(view) = &self.prompt {
+            content = content.child(div().mt_3().child(view.clone()));
+            buttons = buttons.child(
+                button(cx, ui, tr("Close")).on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
+            );
         } else {
             let action = match &self.prompt {
                 Prompt::Confirm {
@@ -453,7 +464,7 @@ impl Render for Dialog {
                     content = content.child(div().mt_3().child(self.input.clone().unwrap()));
                     action
                 }
-                Prompt::Shortcut { .. } => unreachable!(),
+                Prompt::View(_) | Prompt::Shortcut { .. } => unreachable!(),
             };
             buttons = buttons.child(cancel).child(
                 button(cx, ui, action)

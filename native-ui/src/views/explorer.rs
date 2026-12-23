@@ -1,0 +1,788 @@
+//! The entries of a folder as a tree, a table or a grid of icons. All three
+//! draw the same rows and share their behavior.
+use super::{
+    directory::fact_time,
+    dropdown::Place,
+    facts::Facts,
+    loader::State,
+    look::{Column, Look, Mode, Source},
+    thumbnails::Thumbnails,
+    *,
+};
+use crate::{context_menu::Actions, theme::pane_text};
+use gpui::{DragMoveEvent, ObjectFit, Point, ScrollStrategy, Window, img};
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
+
+/// The dragged edge of a column title.
+struct Resize(gpui::EntityId, Column);
+/// A column title on its way to another place.
+struct Moved(Column);
+
+pub(super) struct Space {
+    root: PathBuf,
+    free: Option<u64>,
+    at: Instant,
+    task: Option<Task<()>>,
+}
+
+const TILE_GAP: f32 = 4.;
+
+fn row_height(cx: &gpui::App) -> Pixels {
+    pane_text(cx).max(px(17.)) + px(4.)
+}
+
+impl Views {
+    /// Icons in one line. A tree or a table has one entry in each row.
+    pub(super) fn lanes(&self) -> usize {
+        if self.look.mode != Mode::Icons {
+            return 1;
+        }
+        let tile = f32::from(self.look.icon_size) + 32.;
+        ((f32::from(self.width.get()) - 2. * TILE_GAP) / tile).max(1.) as usize
+    }
+
+    pub(super) fn scroll_to(&self, index: usize, strategy: ScrollStrategy) {
+        self.tree_scroll
+            .scroll_to_item(index / self.lanes(), strategy);
+    }
+
+    /// The entry that a movement key leads to.
+    pub(super) fn step_to(&self, key: &str, selected: Option<usize>) -> Option<usize> {
+        let last = self.tree.len() - 1;
+        let lanes = self.lanes();
+        let page = || {
+            let scroll = self.tree_scroll.0.borrow();
+            let height = scroll
+                .last_item_size
+                .map_or(px(0.), |size| size.contents.height);
+            let line = height / self.lines.max(1) as f32;
+            let visible = scroll.base_handle.bounds().size.height / line.max(px(1.));
+            (visible as usize).saturating_sub(1).max(1) * lanes
+        };
+        let back = |n: usize| selected.map_or(last, |i| i.saturating_sub(n));
+        let ahead = |n: usize| selected.map_or(0, |i| (i + n).min(last));
+        Some(match key {
+            // Stay in the column of icons.
+            "up" => match selected {
+                Some(i) if i < lanes => i,
+                _ => back(lanes),
+            },
+            "down" => match selected {
+                Some(i) if i / lanes == last / lanes => i,
+                _ => ahead(lanes),
+            },
+            "left" if lanes > 1 => back(1),
+            "right" if lanes > 1 => ahead(1),
+            "pageup" => back(page()),
+            "pagedown" => ahead(page()),
+            "home" => 0,
+            "end" => last,
+            _ => return None,
+        })
+    }
+
+    /// Right opens a folder in the tree. Left closes it or selects its parent.
+    pub(super) fn fold(&mut self, index: usize, open: bool, cx: &mut Context<Self>) {
+        if self.look.mode == Mode::Icons {
+            return;
+        }
+        let (depth, entry) = self.tree[index].clone();
+        if entry.is_dir && self.dirs.contains_key(&entry.path) != open {
+            self.choose(entry.as_ref().clone(), cx);
+        } else if !open
+            && let Some(parent) = self.tree[..index].iter().rposition(|(d, _)| *d < depth)
+        {
+            self.multi.clear();
+            self.selection = Some(self.tree[parent].1.path.clone());
+            self.scroll_to(parent, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
+    /// Everything a click, a drag or a drop does with one entry.
+    fn entry(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let entry = &self.tree[index].1;
+        let selected = self.selection.as_ref() == Some(&entry.path) || self.multi.contains(entry);
+        let item = entry.clone();
+        div()
+            .id(("entry", index))
+            .map(|r| {
+                let items = self.multi.batch(entry);
+                let label = if items.len() > 1 {
+                    msg("{} selected", &[&items.len()])
+                } else {
+                    filename(&entry.path)
+                };
+                crate::tabs::draggable(r, items, label)
+            })
+            .when(entry.is_dir, |r| {
+                Self::drop_folder(r, entry.path.clone(), ui, cx)
+            })
+            .when(
+                transfer::Clip::get(cx).is_some_and(|clip| clip.is_cut(entry)),
+                |r| r.opacity(0.55),
+            )
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .when(selected, |s| {
+                s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener({
+                    let item = item.clone();
+                    move |v, e: &gpui::MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        v.entry_menu(Some(item.as_ref().clone()), e.position, cx);
+                    }
+                }),
+            )
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
+    }
+
+    /// A row of the tree up to the name. `room` is the width for its text.
+    fn tree_row(
+        &self,
+        index: usize,
+        room: Option<f32>,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let (depth, entry) = &self.tree[index];
+        let selected = self.selection.as_ref() == Some(&entry.path) || self.multi.contains(entry);
+        let expanded = self.dirs.contains_key(&entry.path);
+        let mut label = filename(&entry.path);
+        if let Some(dir) = self.dirs.get(&entry.path)
+            && dir.complete
+            && dir.message.is_none()
+            && dir.contents.entries.is_empty()
+        {
+            label.push_str(tr("  (empty)"));
+        }
+        let relative = entry.path.strip_prefix(&self.root).unwrap_or(&entry.path);
+        let name = div()
+            .map(|d| match room {
+                Some(width) => d.w(px(width)).flex_none(),
+                None => d.w_full(),
+            })
+            .h_full()
+            .flex()
+            .items_center()
+            .pl(px(10. + *depth as f32 * 14.))
+            .pr_2()
+            .child(
+                div()
+                    .w(px(16.))
+                    .flex_none()
+                    .when(entry.is_dir, |d| d.child(chevron(expanded, ui.muted))),
+            )
+            .child(div().mr(px(6.)).flex_none().child(icons::entry(
+                &entry.path,
+                entry.is_dir,
+                expanded,
+                Color(ui.panel).is_light(),
+                cx,
+            )))
+            .child(
+                div()
+                    .min_w_0()
+                    .when(!entry.link, |d| d.flex_1())
+                    .truncate()
+                    .child(label.clone()),
+            )
+            .when(entry.link, |d| {
+                let mark = crate::icon!("link", 12.).text_color(rgb(ui.muted));
+                d.child(mark.ml_1()).child(div().flex_1())
+            })
+            .children(self.file_status.badge(&entry.path, ui));
+        self.entry(index, ui, cx)
+            .when(label.width() + depth * 2 > 18, |row| {
+                row.tooltip(tip(display_path(relative)))
+            })
+            .h(row_height(cx))
+            .w_full()
+            .flex()
+            .items_center()
+            .when(selected, |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .w(px(2.))
+                        .h_full()
+                        .bg(rgb(ui.accent)),
+                )
+            })
+            .child(name)
+    }
+
+    fn cell(&mut self, entry: &Entry, column: Column, cx: &mut Context<Self>) -> String {
+        if let Source::Facts(groups) = column.source() {
+            let Some(stat) = self.known(entry).row().cloned() else {
+                return String::new();
+            };
+            if entry.is_dir || entry.link {
+                return String::new();
+            }
+            return groups
+                .iter()
+                .find_map(|&group| {
+                    match Facts::get(&entry.path, fact_time(&stat, group), group, cx) {
+                        State::Ready(facts) => columns::fact_text(column, &facts),
+                        State::Loading | State::None => None,
+                    }
+                })
+                .unwrap_or_default();
+        }
+        if column == Column::Size && entry.is_dir {
+            self.want_count(&entry.path);
+        }
+        self.known(entry).text(column).unwrap_or_default()
+    }
+
+    /// The name takes the room that the other columns leave.
+    fn name_width(&self) -> f32 {
+        let others: u32 = self.look.columns.iter().map(|(_, w)| u32::from(*w)).sum();
+        f32::from(self.look.name_width).max(f32::from(self.width.get()) - others as f32)
+    }
+
+    fn details_row(&mut self, index: usize, ui: UiColors, cx: &mut Context<Self>) -> Stateful<Div> {
+        let entry = self.tree[index].1.clone();
+        let mut row = self.tree_row(index, Some(self.name_width()), ui, cx);
+        for (column, width) in self.look.columns.clone() {
+            let text = self.cell(&entry, column, cx);
+            row = row.child(
+                div()
+                    .w(px(width.into()))
+                    .flex_none()
+                    .px_2()
+                    .truncate()
+                    .when(column.right(), |d| d.text_right())
+                    .child(text),
+            );
+        }
+        // The list is wider than its columns while it is scrolled sideways.
+        row.w(self.table_width())
+    }
+
+    fn table_width(&self) -> Pixels {
+        let others: u32 = self.look.columns.iter().map(|(_, w)| u32::from(*w)).sum();
+        px(self.name_width() + others as f32)
+    }
+
+    fn tile(
+        &mut self,
+        index: usize,
+        width: Pixels,
+        scale: f32,
+        ui: UiColors,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let entry = self.tree[index].1.clone();
+        let size = self.look.icon_size;
+        let side = px(size.into());
+        let modified = self.known(&entry).row().map(|stat| stat.modified);
+        let preview = match modified.filter(|_| !entry.is_dir && !entry.link) {
+            Some(modified) => {
+                let pixels = (f32::from(size) * scale) as u32;
+                Thumbnails::get(&entry.path, modified, pixels, cx)
+            }
+            None => State::None,
+        };
+        let picture = match preview {
+            State::Ready(image) => img(image)
+                .size(side)
+                .object_fit(ObjectFit::ScaleDown)
+                .into_any_element(),
+            State::Loading | State::None => icons::large(
+                &entry.path,
+                entry.is_dir,
+                Color(ui.panel).is_light(),
+                size,
+                cx,
+            ),
+        };
+        let name = filename(&entry.path);
+        let text = pane_text(cx) + px(4.);
+        self.entry(index, ui, cx)
+            .w(width)
+            .flex_none()
+            .h(side + text * 2. + px(16.))
+            .p(px(6.))
+            .rounded_md()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(4.))
+            .tooltip(tip(name.clone()))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .size(side)
+                    .child(picture)
+                    .when(entry.link, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .bottom_0()
+                                .p(px(2.))
+                                .rounded_sm()
+                                .bg(rgb(ui.panel))
+                                .child(crate::icon!("link", 12.).text_color(rgb(ui.muted))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(name),
+            )
+            .children(
+                self.file_status
+                    .badge(&entry.path, ui)
+                    .map(|badge| badge.absolute().top(px(4.)).right(px(6.))),
+            )
+    }
+
+    fn draw_lines(
+        &mut self,
+        range: Range<usize>,
+        ui: UiColors,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
+        match self.look.mode {
+            Mode::List => range
+                .map(|index| self.tree_row(index, None, ui, cx))
+                .collect(),
+            Mode::Details => {
+                let rows = range.map(|index| self.details_row(index, ui, cx)).collect();
+                self.load_counts(cx);
+                rows
+            }
+            Mode::Icons => {
+                let lanes = self.lanes();
+                let width = (self.width.get() - px(2. * TILE_GAP)) / lanes as f32;
+                range
+                    .map(|line| {
+                        let start = line * lanes;
+                        let end = (start + lanes).min(self.tree.len());
+                        let tiles: Vec<_> = (start..end)
+                            .map(|index| self.tile(index, width, w.scale_factor(), ui, cx))
+                            .collect();
+                        div()
+                            .id(("line", line))
+                            .flex()
+                            .px(px(TILE_GAP))
+                            .children(tiles)
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    pub(super) fn files(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Div {
+        let mut pane = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::root_menu));
+        if let Some(text) = &self.notice {
+            pane = pane.child(note(ui, text));
+        }
+        pane = pane
+            .children(self.transfer_status(ui, cx))
+            .children(self.filter_bar(ui, cx))
+            .children(self.name_input(cx));
+        if self.look.mode == Mode::Details {
+            pane = pane.child(self.header(ui, cx));
+        }
+        if self.tree.is_empty() {
+            let text = match self.dirs.get(&self.root) {
+                Some(dir) if dir.complete => dir.message.as_deref().unwrap_or_else(|| {
+                    if self.filter_text().is_empty() {
+                        tr("This folder is empty.")
+                    } else {
+                        tr("No matching names.")
+                    }
+                }),
+                _ => tr("Opening folder…"),
+            };
+            pane = pane.child(note(ui, text).flex_1());
+            return pane.child(self.details_bar(ui, cx));
+        }
+        self.lines = self.tree.len().div_ceil(self.lanes());
+        let mut list = uniform_list(
+            "tree",
+            self.lines,
+            cx.processor(move |views, range, w, cx| views.draw_lines(range, ui, w, cx)),
+        );
+        if self.look.mode == Mode::Details {
+            list =
+                list.with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained);
+        }
+        let width = self.width.clone();
+        let list_view = self.look.mode == Mode::List;
+        pane = pane.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .on_mouse_down(MouseButton::Left, cx.listener(Self::press_blank))
+                .child(list.track_scroll(&self.tree_scroll).flex_1().min_h_0())
+                .children(self.draw_band(ui))
+                // The room for columns and icons is only known after a layout. A
+                // list measures it too, for the first look at another view.
+                .on_children_prepainted(move |children, w, _| {
+                    if let Some(list) = children.first()
+                        && width.replace(list.size.width) != list.size.width
+                        && !list_view
+                    {
+                        w.request_animation_frame();
+                    }
+                }),
+        );
+        if self.look.mode == Mode::Icons {
+            pane = pane.child(self.pointer(cx));
+        }
+        pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
+        if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
+            pane = pane.child(note(ui, error));
+        }
+        if self.multi.active() {
+            return pane.child(self.multi.footer(ui, cx));
+        }
+        pane.child(self.details_bar(ui, cx))
+    }
+
+    fn details_bar(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Stateful<Div> {
+        // Keep the bar without details too. Showing it later would cover the row
+        // that a click or a reveal has just brought to the end of the list.
+        let mut bar = status_bar(ui, cx).id("file-details").justify_between();
+        if self.selection.is_none() {
+            let free = self.free_space(cx).map(data::byte_size);
+            bar = bar.children(free.map(|size| div().truncate().child(msg("{} free", &[&size]))));
+        } else if let Some(info) = self.file_details(cx)
+            && let Some(path) = &self.selection
+        {
+            let mode = info.permissions();
+            let mut label = format!("{}   {mode}", filename(path));
+            if let Some(bytes) = info.bytes {
+                label.push_str(&format!("   {bytes} B"));
+            }
+            bar = bar
+                .tooltip(tip(label))
+                .child(div().truncate().child(mode))
+                .children(info.size().map(|size| div().flex_none().child(size)));
+        }
+        bar
+    }
+
+    /// The free space beside the listed folder. It loads again after a while,
+    /// but only when the pane is drawn anyway.
+    fn free_space(&mut self, cx: &mut Context<Self>) -> Option<u64> {
+        let old = |space: &Space| space.root != self.root;
+        // A lost server can block a request for minutes. Never add another one.
+        let late =
+            |space: &Space| space.task.is_none() && space.at.elapsed() > Duration::from_secs(5);
+        if self.space.as_ref().is_none_or(|s| old(s) || late(s)) {
+            let free = self.space.take().filter(|s| !old(s)).and_then(|s| s.free);
+            let root = self.root.clone();
+            let job =
+                cx.background_spawn(async move { crate::platform::files::free_space(&root).ok() });
+            self.space = Some(Space {
+                root: self.root.clone(),
+                free,
+                at: Instant::now(),
+                task: Some(cx.spawn(async move |this, cx| {
+                    let free = job.await;
+                    let _ = this.update(cx, |v, cx| {
+                        if let Some(space) = &mut v.space {
+                            space.free = free;
+                            space.at = Instant::now();
+                            space.task = None;
+                            cx.notify();
+                        }
+                    });
+                })),
+            });
+        }
+        self.space.as_ref()?.free
+    }
+
+    /// Ctrl and the wheel change the size of the icons instead of scrolling. A
+    /// drag from an empty place selects.
+    fn pointer(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let views = cx.weak_entity();
+        let scroll = self.tree_scroll.0.borrow().base_handle.clone();
+        gpui::canvas(
+            |_, _, _| (),
+            move |_, _, w, _| {
+                // Always listen. The pointer can move before the next frame.
+                let moved = views.clone();
+                w.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        let _ = moved.update(cx, |v, cx| {
+                            if e.pressed_button == Some(MouseButton::Left) {
+                                v.drag_band(e.position, cx);
+                            } else if v.band.take().is_some() {
+                                // The button was released while no icons were drawn.
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+                let released = views.clone();
+                w.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        let _ = released.update(cx, |v, cx| {
+                            if v.band.take().is_some() {
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+                w.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture
+                        || !e.modifiers.control
+                        || !scroll.bounds().contains(&e.position)
+                    {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    let up = match e.delta.pixel_delta(px(1.)).y {
+                        y if y == px(0.) => return,
+                        y => y > px(0.),
+                    };
+                    let _ = views.update(cx, |v, cx| v.change_look(|look| look.zoom(up), cx));
+                });
+            },
+        )
+        .absolute()
+        .size_0()
+    }
+
+    /// The column titles follow the rows when those scroll sideways.
+    fn header(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let room = self.width.get() - self.table_width();
+        let offset = self.tree_scroll.0.borrow().base_handle.offset().x;
+        let offset = offset.max(room).min(px(0.));
+        let mut titles = div()
+            .absolute()
+            .top_0()
+            .left(offset)
+            .h_full()
+            .w(self.table_width())
+            .flex();
+        titles = titles.child(self.title(Column::Name, self.name_width(), ui, cx));
+        for &(column, width) in &self.look.columns {
+            titles = titles.child(self.title(column, width.into(), ui, cx));
+        }
+        div()
+            .relative()
+            .flex_none()
+            .overflow_hidden()
+            .h(row_height(cx) + px(4.))
+            .bg(rgb(ui.panel))
+            .border_b_1()
+            .border_color(rgb(ui.border))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    v.column_menu(e.position, cx);
+                }),
+            )
+            .on_drag_move(cx.listener(move |v, e: &DragMoveEvent<Resize>, _, cx| {
+                // Every table in the window hears of this drag.
+                let &Resize(view, column) = e.drag(cx);
+                if view != cx.entity_id() {
+                    return;
+                }
+                let mut left = f32::from(e.bounds.left() + offset);
+                if column != Column::Name {
+                    let before = v.look.columns.iter().take_while(|(c, _)| *c != column);
+                    left += v.name_width() + before.map(|(_, w)| f32::from(*w)).sum::<f32>();
+                }
+                let width = (f32::from(e.event.position.x) - left).max(0.) as u16;
+                v.change_look(|look| look.resize(column, width), cx);
+            }))
+            .child(titles)
+    }
+
+    fn title(&self, column: Column, width: f32, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let label = tr(column.title());
+        let sorted = self.look.sort == column;
+        let arrow = if self.look.descending {
+            crate::icon!(own "sort-down", 9.)
+        } else {
+            crate::icon!(own "sort-up", 9.)
+        };
+        div()
+            .id(("column", column as usize))
+            .role(gpui::Role::ColumnHeader)
+            .aria_label(label)
+            .relative()
+            .w(px(width))
+            .h_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .when(column.right(), |d| d.justify_end())
+            .border_r_1()
+            .border_color(rgb(ui.border))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(ui.hover)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |v, _, _, cx| {
+                v.change_look(|look| look.sort_by(column), cx);
+            }))
+            .when(column != Column::Name, |d| {
+                crate::tabs::draggable(d, Moved(column), label.into())
+            })
+            .drag_over::<Moved>(move |s, _, _, _| s.bg(rgb(ui.selected)))
+            .on_drop(cx.listener(move |v, moved: &Moved, _, cx| {
+                v.change_look(|look| look.move_before(moved.0, column), cx);
+            }))
+            .child(div().min_w_0().truncate().child(label))
+            .when(sorted, |d| d.child(arrow))
+            .child(
+                div()
+                    .id("edge")
+                    .absolute()
+                    .right_0()
+                    .top_0()
+                    .w(px(7.))
+                    .h_full()
+                    .cursor_col_resize()
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_drag(Resize(cx.entity_id(), column), |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.new(|_| gpui::Empty)
+                    }),
+            )
+    }
+
+    fn column_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let mut actions = Actions::new(position, vec![]);
+        for (group, columns) in Column::GROUPS {
+            let mut rows = Actions::new(position, vec![]);
+            for &column in columns.iter().filter(|c| **c != Column::Name) {
+                rows.push(
+                    tr(column.title()),
+                    "",
+                    Some(browser::Action::Column(column)),
+                )
+                .checked = self.look.shows(column);
+            }
+            actions.submenu(tr(group), rows);
+        }
+        let usual = self.look.columns == Look::columns();
+        actions
+            .push(
+                tr("Default columns"),
+                "",
+                (!usual).then_some(browser::Action::DefaultColumns),
+            )
+            .divider = true;
+        self.show_menu(actions, cx);
+    }
+
+    fn show_menu(&mut self, actions: Actions<browser::Action>, cx: &mut Context<Self>) {
+        self.menu = Some(browser::Menu {
+            entries: Default::default(),
+            actions,
+            place: Place::Pointer,
+            _loading: None,
+        });
+        cx.notify();
+    }
+
+    /// The choices of the view button. They end the Files menu too.
+    pub(super) fn look_rows(&self, actions: &mut Actions<browser::Action>) {
+        use browser::Action;
+        let first = actions.is_empty();
+        for mode in Mode::ALL {
+            let row = actions.push(tr(mode.label()), "", Some(Action::Mode(mode)));
+            row.checked = self.look.mode == mode;
+            row.divider = mode == Mode::ALL[0] && !first;
+        }
+        let mut order = Actions::new(Default::default(), vec![]);
+        let mut keys = vec![
+            Column::Name,
+            Column::Size,
+            Column::Modified,
+            Column::Created,
+            Column::Accessed,
+            Column::Type,
+            Column::Extension,
+            Column::Permissions,
+            Column::Owner,
+            Column::Git,
+        ];
+        if !keys.contains(&self.look.sort) {
+            keys.push(self.look.sort);
+        }
+        for column in keys {
+            order
+                .push(tr(column.title()), "", Some(Action::Sort(column)))
+                .checked = self.look.sort == column;
+        }
+        for (label, descending) in [("Ascending", false), ("Descending", true)] {
+            let row = order.push(tr(label), "", Some(Action::Descending(descending)));
+            row.checked = self.look.descending == descending;
+            row.divider = !descending;
+        }
+        let row = order.push(tr("Folders first"), "", Some(Action::FoldersFirst));
+        row.checked = self.look.folders_first;
+        row.divider = true;
+        actions.submenu(tr("Sort by"), order).divider = true;
+        actions.push(tr("Filter names"), "Ctrl+F", Some(Action::Filter));
+        actions
+            .push(tr("Show hidden files"), "Ctrl+H", Some(Action::Hidden))
+            .checked = self.look.hidden;
+    }
+
+    /// The button of the current view mode.
+    pub(super) fn look_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let button = browser::tool_icon("Change the view", self.look.mode.icon(), ui)
+            .when(self.menu.is_none(), |s| {
+                s.tooltip(tip(tr("Change the view")))
+            });
+        button.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                w.prevent_default();
+                cx.stop_propagation();
+                let mut actions = Actions::new(e.position, vec![]);
+                v.look_rows(&mut actions);
+                v.show_menu(actions, cx);
+            }),
+        )
+    }
+
+    pub(crate) fn toggle_hidden(&mut self, cx: &mut Context<Self>) {
+        self.change_look(|look| look.hidden = !look.hidden, cx);
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        self.change_look(|look| look.mode = mode, cx);
+    }
+}

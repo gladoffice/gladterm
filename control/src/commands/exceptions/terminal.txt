@@ -14,6 +14,3 @@ scroll.end = pending
 menu.terminal.Copy = pending
 menu.terminal.Quote = pending
 menu.terminal.Paste = pending
-font.increase = pending
-font.decrease = pending
-font.reset = pending

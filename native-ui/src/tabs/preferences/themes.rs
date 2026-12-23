@@ -16,7 +16,7 @@ impl Layer {
             Self::Editor => Control::EditorTheme,
         }
     }
-    pub(super) fn len(self) -> usize {
+    pub(in crate::tabs) fn len(self) -> usize {
         match self {
             Self::Ui => 10,
             Self::Terminal => 22,
@@ -30,7 +30,7 @@ impl Layer {
             _ => Preview::Terminal,
         }
     }
-    pub(super) fn slot(self, p: &mut Parts, index: usize) -> (String, &mut Color) {
+    pub(in crate::tabs) fn slot(self, p: &mut Parts, index: usize) -> (String, &mut Color) {
         let (label, color) = match self {
             Self::Ui => {
                 let t = p.ui.as_mut().unwrap();
@@ -109,28 +109,10 @@ impl Editor {
             .clone()
     }
     fn base(&self, l: Layer) -> &Family {
-        let id = self.options.id(l);
-        let id = if id == FOLLOW {
-            &self.options.terminal_theme
-        } else {
-            id
-        };
-        self.library
-            .get(id)
-            .filter(|f| f.has(l))
-            .unwrap_or_else(|| l.default_family())
+        self.library.base(&self.options, l)
     }
     pub(super) fn modified(&self, l: Layer) -> bool {
-        let f = self.base(l);
-        [false, true].into_iter().any(|light| {
-            let p = self.options.paint[usize::from(light)];
-            let b = f.parts(light);
-            match l {
-                Layer::Ui => p.ui != b.ui,
-                Layer::Terminal => p.terminal != b.terminal,
-                Layer::Editor => p.editor != b.editor,
-            }
-        })
+        self.library.modified(&self.options, l)
     }
     pub(super) fn theme_option(&self, l: Layer, index: usize) -> (String, Color) {
         let id = self.theme_id(l, index);
@@ -219,34 +201,6 @@ impl Editor {
                         || (!id.starts_with("user:") && tr(&f.name).to_lowercase().contains(q))
                 })
         })
-    }
-    fn save_copy(&mut self, l: Layer, name: String) -> Result<()> {
-        let mut f = self.options.export(name, Some(l));
-        if l == Layer::Terminal {
-            let base = self.base(l);
-            f.light.editor = base.light.editor;
-            f.dark.editor = base.dark.editor;
-        }
-        let id = self.library.add(f)?;
-        self.options.set_id(l, id);
-        Ok(())
-    }
-    pub(super) fn preserve_editor(&mut self) -> Result<()> {
-        if self.options.editor_theme == FOLLOW && self.modified(Layer::Editor) {
-            self.save_copy(
-                Layer::Editor,
-                self.library.unique(&self.base(Layer::Editor).name),
-            )?;
-        }
-        Ok(())
-    }
-    pub(super) fn stage_colors(&mut self) -> Result<()> {
-        for l in [Layer::Editor, Layer::Terminal, Layer::Ui] {
-            if self.modified(l) {
-                self.save_copy(l, self.library.unique(&self.base(l).name))?;
-            }
-        }
-        Ok(())
     }
     pub(super) fn theme_field(&self, c: Control, cx: &Context<SettingsWindow>) -> Div {
         let layer = match c {
@@ -456,14 +410,7 @@ impl SettingsWindow {
     ) {
         let p = &mut self.editor;
         if let (Action::Reset, Some(l)) = (a, layer) {
-            let kept = if l == Layer::Terminal {
-                p.preserve_editor()
-            } else {
-                Ok(())
-            };
-            if let Err(e) =
-                kept.and_then(|_| p.options.select_family(l, l.default_id(), &p.library))
-            {
+            if let Err(e) = p.library.reset(&mut p.options, l) {
                 p.error = Some(e.to_string());
             }
             self.close_themes(w, cx);
@@ -544,34 +491,11 @@ impl SettingsWindow {
                 return p.icon_action(&mut d, text);
             };
             match a {
-                Action::Save => p.save_copy(l, text)?,
+                Action::Save => p.library.save_copy(&mut p.options, l, text)?,
                 Action::Import => {
                     if let Some(f) = &d.import {
-                        let mut file = f.clone();
-                        for k in Layer::ALL {
-                            if !d.included[k as usize] {
-                                file.clear(k);
-                            }
-                        }
-                        let id = p.library.add(file)?;
-                        if d.included[Layer::Terminal as usize]
-                            && !d.included[Layer::Editor as usize]
-                        {
-                            p.preserve_editor()?;
-                        }
-                        for k in Layer::ALL {
-                            if d.included[k as usize] {
-                                p.options.select_family(k, &id, &p.library)?;
-                            }
-                        }
-                        // Show the colors that changed.
-                        if let Some(light) = d.only_light {
-                            p.options.appearance = if light {
-                                Appearance::Light
-                            } else {
-                                Appearance::Dark
-                            };
-                        }
+                        p.library
+                            .import(&mut p.options, f.clone(), d.included, d.only_light)?;
                     } else {
                         if d.themes.is_empty() {
                             d.themes = exchange::read_colors(Path::new(&text))?;
@@ -581,11 +505,7 @@ impl SettingsWindow {
                         }
                         let theme = d.themes.swap_remove(d.index);
                         d.themes.clear();
-                        d.only_light = match theme.modes {
-                            [Some(_), None] => Some(false),
-                            [None, Some(_)] => Some(true),
-                            _ => None,
-                        };
+                        d.only_light = theme.only_light();
                         let name = p.library.unique(&theme.name);
                         let f = Family::complete(name, theme.modes, &p.options.paint);
                         d.included = Layer::ALL.map(|k| f.has(k));
@@ -603,32 +523,13 @@ impl SettingsWindow {
                     let replace = d.confirmed.as_deref() == Some(path);
                     format.write(&family, p.options.is_light(), path, replace)?;
                 }
-                Action::Rename | Action::Delete => {
+                Action::Rename => {
                     let old = p.options.id(l).to_owned();
-                    let new = if a == Action::Rename {
-                        let mut f = p
-                            .library
-                            .get(&old)
-                            .ok_or_else(|| anyhow::anyhow!(msg("Theme not found: {}", &[&old])))?
-                            .clone();
-                        f.name = text;
-                        Some(p.library.add(f)?)
-                    } else {
-                        if p.options.id(Layer::Terminal) == old {
-                            p.preserve_editor()?;
-                        }
-                        None
-                    };
-                    p.library.users.retain(|(id, _)| id != &old);
-                    for k in Layer::ALL {
-                        if p.options.id(k) == old {
-                            if let Some(id) = &new {
-                                p.options.set_id(k, id.clone())
-                            } else {
-                                p.options.select_family(k, k.default_id(), &p.library)?;
-                            }
-                        }
-                    }
+                    p.library.rename(&mut p.options, &old, text)?;
+                }
+                Action::Delete => {
+                    let old = p.options.id(l).to_owned();
+                    p.library.remove(&mut p.options, &old)?;
                 }
                 _ => unreachable!(),
             }
@@ -968,9 +869,7 @@ impl Editor {
                 return Ok(false);
             }
             Action::Import => {
-                let set = d.icons[d.index].set();
-                let set = set.renamed(&self.icon_library.unique(&set.name));
-                let id = self.icon_library.add(set)?;
+                let id = self.icon_library.import(d.icons[d.index].set(), None)?;
                 self.select_icons(id);
             }
             Action::Export => exchange::write_icons(
@@ -979,9 +878,7 @@ impl Editor {
                 d.confirmed.as_deref() == Some(Path::new(&text)),
             )?,
             Action::Rename => {
-                let set = self.icon_library.get(&old)?.renamed(&text);
-                let id = self.icon_library.add(set)?;
-                self.icon_library.remove(&old);
+                let id = self.icon_library.rename(&old, &text)?;
                 self.select_icons(id);
             }
             Action::Delete => {

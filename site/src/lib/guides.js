@@ -23,6 +23,11 @@ export const sections = [
         'Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.',
       ],
       [
+        'macos',
+        'GladTerm on macOS',
+        'Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.',
+      ],
+      [
         'alpha-notes',
         'Preview notes',
         'Check the current GladTerm Linux release, try the main terminal and Chat workflows and review known limitations before upgrading.',
@@ -50,7 +55,7 @@ export const sections = [
       [
         'guide/workspace',
         'Tabs, panes and workspaces',
-        'Split and merge tabs, pin tool docks, edit local files, inspect Git changes and restore a GladTerm workspace with running shells.',
+        'Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.',
       ],
       [
         'guide/index',
@@ -99,13 +104,13 @@ export const sections = [
     [
       [
         'customize',
-        'Customize GladTerm Daily on Linux',
-        'Try three hands-on examples in GladTerm Daily. Script a three-pane layout, build a command panel and launch a Chat adapter.',
+        'Customize GladTerm on Linux',
+        'Try three hands-on examples in GladTerm. Script a three-pane layout, build a command panel and launch a Chat adapter.',
       ],
       [
         'theme',
         'Appearance and themes',
-        'Combine window, terminal and editor colors, import or export themes and configure font fallbacks, ligatures and regional CJK forms.',
+        'Combine window, terminal and editor colors, exchange themes with other apps, choose file icons and set up fonts, ligatures and regional CJK forms.',
       ],
       [
         'languages',
@@ -130,7 +135,7 @@ export const sections = [
       [
         'agents',
         'Chat and agents',
-        'Run Claude Code or Codex in a terminal, switch to Chat, inspect tool calls and search conversations. Learn when ACP needs a separate session.',
+        'Run Claude Code or Codex in a terminal, switch to Chat, follow its tool calls and status, search conversations and continue them after a restart.',
       ],
       [
         'acp-agents',

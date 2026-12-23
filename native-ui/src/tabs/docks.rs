@@ -293,6 +293,8 @@ struct SavedPane {
     root: PathBuf,
     file: Option<PathBuf>,
     editor: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<crate::views::Look>,
 }
 
 pub(super) struct Pane {
@@ -393,6 +395,7 @@ impl Docks {
                                     self.panes
                                         .contains_key(&Item::Builtin(Kind::Editor, *target))
                                 }),
+                            look: (*kind == Kind::Files).then(|| v.look.clone()),
                         },
                     ))
                 })
@@ -417,6 +420,7 @@ impl Tabs {
                     root: self.docks.project.clone(),
                     file: Some(file),
                     editor: None,
+                    look: None,
                 },
             );
         }
@@ -1070,7 +1074,13 @@ impl Tabs {
                 }
                 async_io::Timer::after(std::time::Duration::from_millis(50)).await;
             }
-            let _ = this.update_in(cx, |_, w, _| w.remove_window());
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                if tabs.search_saving(cx) {
+                    tabs.show(w, cx);
+                } else {
+                    w.remove_window();
+                }
+            });
         })
         .detach();
         true

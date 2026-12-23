@@ -4,7 +4,7 @@ use crate::tabs::{
     Placement, Tabs,
     docks::{EDGES, Item, Side, Spot},
     layout::Axis,
-    windows::Open,
+    windows::{Desktop, Open},
 };
 use anyhow::{Result, bail, ensure};
 use gladterm_control::{
@@ -402,9 +402,9 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        let window = self.desktop(open, order.focus, w, cx);
+        let window = self.new_desktop(open, order.focus, w, cx);
         let work = cx.spawn(async move |_, cx| {
-            let Some(window) = window.await? else {
+            let Some(Desktop { window, .. }) = window.await? else {
                 bail!("The view did not move. Finish what is open in its window and try again.");
             };
             window.update(cx, |tabs, _, cx| {

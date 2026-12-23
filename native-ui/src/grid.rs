@@ -74,6 +74,15 @@ impl Metrics {
         )
     }
 
+    /// The room that this many columns and lines need, without the bar above.
+    /// Half a cell more, so that rounding a divider cannot cost one.
+    pub fn room(self, cols: f32, rows: f32, cx: &App) -> (f32, f32) {
+        (
+            (cols + 0.5) * self.cw + 2. * X,
+            (rows + 0.5) * self.ch + 2. * Y + cx.global::<Preferences>().bar_height(),
+        )
+    }
+
     fn cell(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
         let row = ((f32::from(pos.y) - Y) / self.ch) as usize;
         let col = ((f32::from(pos.x) - X) / self.cw) as usize;
@@ -716,6 +725,22 @@ impl Client {
         cx.notify();
     }
 
+    /// Without a size, use the one in Settings.
+    pub(super) fn set_font(
+        &mut self,
+        size: Option<f32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.grid.metrics = Metrics::configured(cx, size);
+        self.status(
+            crate::i18n::msg("Font size {} px", &[&self.grid.metrics.font]),
+            cx,
+        );
+        self.resize(window, cx);
+        window.invalidate_character_coordinates();
+    }
+
     pub(super) fn terminal_command(
         &mut self,
         cmd: gladterm_control::Action,
@@ -731,13 +756,7 @@ impl Client {
                     FontDown => Some(self.grid.metrics.font - 1.),
                     _ => None,
                 };
-                self.grid.metrics = Metrics::configured(cx, size);
-                self.status(
-                    crate::i18n::msg("Font size {} px", &[&self.grid.metrics.font]),
-                    cx,
-                );
-                self.resize(window, cx);
-                window.invalidate_character_coordinates();
+                self.set_font(size, window, cx);
             }
             Copy => self.copy_selection(Destination::Clipboard, cx),
             _ if self.view.watching() => {

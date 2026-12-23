@@ -103,7 +103,7 @@ impl SessionState {
         }
     }
 
-    fn release(&mut self) {
+    pub(super) fn release(&mut self) {
         self.view = None;
         self.load = None;
     }
@@ -275,6 +275,8 @@ impl Tabs {
             self.panel = None;
             if self.should_close(window, cx) {
                 window.remove_window();
+            } else if self.panel.is_none() && self.dialog.is_none() {
+                self.show(window, cx);
             }
         } else if let Some(panel) = panel {
             self.present(panel, window, cx);
@@ -502,7 +504,7 @@ impl Tabs {
         }
     }
 
-    fn new_sessions(
+    pub(super) fn new_sessions(
         &mut self,
         route: Route,
         mut list: wire::SessionList,
@@ -570,7 +572,7 @@ impl Tabs {
     }
 
     // A replaced service reuses session numbers at the same path.
-    fn session_index(
+    pub(super) fn session_index(
         &self,
         route: &Route,
         instance: &str,
@@ -809,7 +811,7 @@ impl Tabs {
                 .child(
                     actions().child(button("Close without saving").on_click(cx.listener(
                         |this, _, w, cx| {
-                            if !this.stop_transfer(w, cx) {
+                            if !this.search_saving(cx) && !this.stop_transfer(w, cx) {
                                 w.remove_window();
                             }
                         },

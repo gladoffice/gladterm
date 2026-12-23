@@ -63,7 +63,7 @@ jobs:
       - run: bun run build
       - run: bun run playwright install --with-deps --only-shell chromium
       - run: bun run test
-      - name: Check that the Linux downloads are public
+      - name: Check that the downloads are public
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         id: downloads
         env:

@@ -96,6 +96,10 @@ impl Device {
         }
     }
 
+    pub fn joined(&self) -> bool {
+        self.content.is_some()
+    }
+
     fn connect(&mut self, cx: &mut Context<Self>) {
         let code = cx
             .read_from_clipboard()

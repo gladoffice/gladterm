@@ -26,6 +26,52 @@ git diff 02d5c68 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-23 · Everything for alpha.1 before the new CLI
+
+| | |
+|---|---|
+| Code read | Changes from `76b17cd` to `01102a4d`. For the Files icon, list and detail views, changes from `8346e056` to `f74e4bce`. |
+| Models | Claude Opus 5.6 at medium effort: seven reviewers, one for each area below. Claude Opus 5.6 coordinated. |
+| Read in full | See the list below. |
+| Not reviewed | Translation quality, artwork, lock files, upstream crates and usvg. The new CLI and the macOS desktop, which were not finished. |
+| Findings | No P0, 12 P1 and 52 P2. Reproduced: the crash by the keyboard sequence, the pile-up of combining marks and long titles, the crash by a theme file, three other theme faults and the failed installation from source. All others come from reading the code. |
+| Outcome | All P1 and most P2 findings were fixed. Clippy passed for the desktop and the service. Unit tests of the terminal screen, agents, rules, resume and themes passed. The desktop tests had not run when this entry was written. |
+
+Areas and what was read in full:
+
+- **Service:** agent status and rules, activity, resume, sessions, startup, processes and the Codex launcher. The terminal screen was read as a diff.
+- **Chat:** resume, saved layout, transcripts, history and agent events. `chat.rs`, `chat_view.rs` and the worker were read as a diff.
+- **Search and Sessions:** the search window, Find and the project panel. The palette, the panel, Sessions and the launcher were read as a diff.
+- **Pictures:** the picture editor and document handling.
+- **Themes, settings and updates:** themes, all import and export formats, file icons, fonts and the update check. Preferences and Settings were read as a diff.
+- **Windows, scripts and workflows:** window and dialog handling, installation and packaging scripts, workflows. The remaining desktop code was read as a diff.
+- **Files views:** all new files of the icon, list and detail views, previews and file operations.
+
+An eighth reviewer then read the remaining changed files, all changed desktop tests and the fixes from `01102a4d` to `35080d82`. It found one P2, a test that could write to the real home directory, and no fault in the fixes. Chinese documentation and translations remain unread.
+
+The P1 findings:
+
+- A short sequence for the keyboard mode, repeated 4,097 times, ended a terminal session. The fault is older than `76b17cd`.
+- A combining mark with a large repeat count could exhaust the memory of the service. Also older than `76b17cd`.
+- One damaged row in a transcript stopped Chat for a Claude Code started directly.
+- A control character in a task summary stopped Chat.
+- Changing the query during a jump could end the desktop process.
+- Closing a pane after its title was clicked in Find could do the same.
+- A theme file with deeply nested brackets ended the desktop process.
+- A failed load of the picture editor dropped unsaved hex edits.
+- Installation from a source checkout failed because two licenses had the same file name.
+- With a filter in Files, **Select all** and **Delete** also took hidden files inside matching folders.
+- Files on an unresponsive server blocked more background threads with every redraw. A second fault let a sort by file facts wait forever.
+
+Known and not fixed:
+
+- An import of a very large theme package runs on the UI thread and can pause the window.
+- Printed combining marks have no limit per cell. Filling the memory takes gigabytes of output.
+- Saved messages of several megabytes are laid out as one item.
+- Two separate GladTerm processes that check at the same instant could both continue one conversation.
+- A prompt with several lines is shown as one line in Chat for a Claude Code started directly.
+- Picture text with characters that no installed font has can take seconds to lay out.
+
 ### 2026-12-22 · Tools menu, screenshots, pane menus and Markdown preview
 
 | | |

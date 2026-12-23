@@ -32,6 +32,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
+- [ ] Answer the permission question of an agent with the keyboard. A shortcut that never reaches the terminal moves the focus into the card, with **Deny** selected first.
 
 ## Before beta
 

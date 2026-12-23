@@ -70,7 +70,7 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 | Change settings and end sessions | `agent_manage` | `"ask"` (default), `"allow"`, `"deny"` |
 | Always allowed | `agent_permissions` | A list of `{"agent": NAME, "level": LEVEL}` |
 
-**Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. Nothing allows an agent to answer the approval request of another agent. These rules prevent mistakes, but a program that runs as your user can bypass them.
+An invalid value in the file counts as `"ask"` and leaves the other rules alone. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. Nothing allows an agent to answer the approval request of another agent. These rules prevent mistakes, but a program that runs as your user can bypass them.
 
 ## ACP agents
 

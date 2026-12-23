@@ -855,7 +855,7 @@ impl Tabs {
                         }
                     };
                     let argv: Vec<_> = argv.iter().map(String::as_str).collect();
-                    wire::Session::spawn(
+                    let mut session = wire::Session::spawn(
                         &path,
                         dims,
                         instance.as_deref(),
@@ -864,7 +864,12 @@ impl Tabs {
                         events.as_deref(),
                         cwd.as_deref(),
                     )
-                    .await
+                    .await?;
+                    session.launched = reader
+                        .as_deref()
+                        .and_then(launcher::terminal::resolve)
+                        .map(|(program, _)| program);
+                    Ok(session)
                 }
             }
         })
@@ -1205,6 +1210,7 @@ impl Client {
                 .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
         };
         let directory = session.directory.take();
+        let launched = session.launched;
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         cx.on_release(|this, cx| {
@@ -1234,6 +1240,7 @@ impl Client {
             frame: frame.into(),
             chat: None,
             acp_offer: None,
+            launched,
             menu: None,
             feed: None,
             mode: if restore_chat {

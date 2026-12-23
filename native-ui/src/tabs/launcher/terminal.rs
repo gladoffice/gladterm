@@ -55,9 +55,13 @@ pub(super) fn reader(program: &str) -> String {
 }
 
 /// The program and name of a `reader` that needs no Chat.
-pub(super) fn resolve(reader: &str) -> Option<(&str, &'static str)> {
+pub fn resolve(reader: &str) -> Option<(&'static str, &'static str)> {
     let program = reader.strip_prefix("tui:")?;
-    Some((program, place(program)?.1))
+    PROGRAMS.iter().copied().find(|(id, _)| *id == program)
+}
+
+pub fn title(program: &str) -> Option<&'static str> {
+    Some(place(program)?.1)
 }
 
 /// One agent of the New menu with everything that is installed of it.

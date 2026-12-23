@@ -79,9 +79,10 @@ def terminal(api, wid):
     wait("original program", lambda: output(2).strip() == "original qwen")
     wait("recognized", lambda: sessions()[-1].get("agent") == "qwen")
     assert len(sessions()) == 2 and terminal_active()
+    wait("logo in the tab", lambda: colored_mark((217, 18, 241, 42)))
     screen().save(ROOT / "native-ui/target/launch-terminal.png")
     send("quit")
-    wait("ended", lambda: api.call("list")["sessions"][-1]["exit"] == 0)
+    wait("ended", lambda: api.call("list")["sessions"][-1]["exit"] == "exit status: 0")
     title(wid, "Session 2")  # The pane stays, as for Claude Code and Codex.
 
     def palette(text):

@@ -122,6 +122,7 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
+#[derive(Clone)]
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     opaque_quads: wgpu::RenderPipeline,
@@ -170,12 +171,21 @@ struct InstanceBindings {
     polychrome_sprites: InstanceBinding,
 }
 
+#[derive(Clone)]
 struct WgpuBindGroupLayouts {
     globals: wgpu::BindGroupLayout,
     instances: wgpu::BindGroupLayout,
     path_tiles: wgpu::BindGroupLayout,
     texture: wgpu::BindGroupLayout,
     surfaces: wgpu::BindGroupLayout,
+}
+
+/// Compiling pipelines dominates the time to open a window. They depend only on
+/// the device, this format and the blending, so windows share them.
+pub(crate) struct SharedPipelines {
+    format: wgpu::TextureFormat,
+    layouts: WgpuBindGroupLayouts,
+    pipelines: WgpuPipelines,
 }
 
 /// Shared GPU context reference, used to coordinate device recovery across multiple windows.
@@ -1188,16 +1198,8 @@ impl WgpuRendererCore {
         let rendering_params = RenderingParameters::new();
         let uses_texture_instance_data = context.uses_texture_instance_data();
         let dual_source_blending = context.supports_dual_source_blending();
-        let bind_group_layouts =
-            Self::create_bind_group_layouts(&device, uses_texture_instance_data);
-        let pipelines = Self::create_pipelines(
-            &device,
-            &bind_group_layouts,
-            target_format,
-            alpha_mode,
-            dual_source_blending,
-            uses_texture_instance_data,
-        );
+        let (bind_group_layouts, pipelines) =
+            Self::shared_pipelines(context, target_format, alpha_mode);
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -1308,6 +1310,36 @@ impl WgpuRendererCore {
             target_format,
             max_texture_size,
         }
+    }
+
+    fn shared_pipelines(
+        context: &WgpuContext,
+        format: wgpu::TextureFormat,
+        alpha_mode: wgpu::CompositeAlphaMode,
+    ) -> (WgpuBindGroupLayouts, WgpuPipelines) {
+        let premultiplied = alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
+        let mut shared = context.pipelines.lock();
+        if let Some(found) = shared.iter().find(|shared| {
+            shared.format == format && shared.pipelines.premultiplied_alpha == premultiplied
+        }) {
+            return (found.layouts.clone(), found.pipelines.clone());
+        }
+        let uses_texture_instance_data = context.uses_texture_instance_data();
+        let layouts = Self::create_bind_group_layouts(&context.device, uses_texture_instance_data);
+        let pipelines = Self::create_pipelines(
+            &context.device,
+            &layouts,
+            format,
+            alpha_mode,
+            context.supports_dual_source_blending(),
+            uses_texture_instance_data,
+        );
+        shared.push(SharedPipelines {
+            format,
+            layouts: layouts.clone(),
+            pipelines: pipelines.clone(),
+        });
+        (layouts, pipelines)
     }
 
     fn resources(&self) -> &WgpuResources {

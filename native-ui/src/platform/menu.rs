@@ -116,6 +116,11 @@ pub fn install(cx: &mut App, settings: fn(&mut App), quit: fn(&mut App), may_qui
         KeyBinding::new("cmd-v", Paste, DIALOG),
         KeyBinding::new("cmd-a", SelectAll, DIALOG),
     ]);
+    translate(cx);
+}
+
+/// Show the menus in the current language.
+pub fn translate(cx: &App) {
     cx.set_menus([
         Menu::new("GladTerm").items([
             MenuItem::action(tr("Settings"), Settings),

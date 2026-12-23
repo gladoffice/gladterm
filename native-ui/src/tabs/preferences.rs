@@ -600,6 +600,10 @@ impl super::Tabs {
         let background = (old.window_background() != options.window_background())
             .then(|| options.window_background());
         set_language(options.language);
+        #[cfg(target_os = "macos")]
+        if old.language != options.language {
+            crate::platform::menu::translate(cx);
+        }
         cx.set_global(options);
         if icons {
             Icons::install(cx);

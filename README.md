@@ -166,9 +166,6 @@ In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. 
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
-| [Claude Code · Stream JSON](docs/agents.md#start-a-structured-chat) | Hover over **+** → **JSON** | `./gladterm run claude --headless` |
-| [Claude Agent SDK](docs/agents.md#start-a-structured-chat) | Hover over **+** → **SDK** | `./gladterm run claude --sdk` |
-| [Codex · App Server](docs/agents.md#start-a-structured-chat) | Hover over **+** → **RPC** | `./gladterm run codex --headless` |
 | [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.

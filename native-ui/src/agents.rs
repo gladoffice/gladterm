@@ -36,8 +36,7 @@ impl Agent {
     pub fn validate(&mut self) -> Result<()> {
         ensure!(
             crate::worker::profile::acp_name(&format!("acp:{}", self.id)).is_some()
-                && !matches!(self.id.as_str(), "codex" | "claude")
-                && gladterm_control::Structured::from_id(&self.id).is_none(),
+                && !matches!(self.id.as_str(), "codex" | "claude"),
             "ID · a–z 0–9 . _ -"
         );
         ensure!(

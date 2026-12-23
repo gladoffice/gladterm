@@ -1,15 +1,13 @@
-"""Render a streamed GFM table in ACP, Claude Code, Agent SDK and Codex RPC."""
+"""Render a streamed GFM table in an ACP Chat."""
 
 import os
-import sys
 
-from automation import APP, HOME
+from automation import APP
 from chat_links import agent
 from crash import window
 from editor import clipboard, keys
 from flow import ROOT, chat_active, click, drag, screen, wait
 from hosts import local_service
-from managed_shell import local_agent
 from workspace import send
 
 from tests.opencode_acp import ready
@@ -26,7 +24,7 @@ TABLE = """| 名称 | URL | 分类 |
 | OpenAI | https://openai.com | 人工智能 |"""
 
 
-def exercise(name):
+def exercise():
     wait("Chat open", lambda: chat_active() and ready(), timeout=55)
     send("show links")
 
@@ -62,29 +60,17 @@ def exercise(name):
         click(end + 15, first - 7)
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
         if os.getenv("GLADTERM_CAPTURE"):
-            image.save(ROOT / f"native-ui/target/chat-table-{name}.png")
+            image.save(ROOT / "native-ui/target/chat-table-acp.png")
     except Exception:
-        screen().save(ROOT / f"native-ui/target/failed-chat-table-{name}.png")
+        screen().save(ROOT / "native-ui/target/failed-chat-table-acp.png")
         raise
 
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    if len(sys.argv) == 1:
-        with (
-            local_service(),
-            window(cli=[APP, "run", "python3", "--acp", "--", "-c", agent(TABLE)]),
-        ):
-            exercise("acp")
-    else:
-        name, binary, mode, *options = sys.argv[1:]
-        if mode == "--sdk":
-            sdk = HOME / ".local/share/gladterm/claude-sdk"
-            sdk.parent.mkdir(parents=True)
-            sdk.symlink_to(options[0])
-        os.environ["PATH"] = f"{HOME}/bin:{ROOT}/target/x11/usr/bin:/usr/bin:/bin"
-        with local_agent(name, binary) as (_, _, project, fixture):
-            fixture.RESPONSE = TABLE
-            with window(cli=[APP, "run", name, mode, "--cd", project]):
-                exercise(name + mode)
+    with (
+        local_service(),
+        window(cli=[APP, "run", "python3", "--acp", "--", "-c", agent(TABLE)]),
+    ):
+        exercise()

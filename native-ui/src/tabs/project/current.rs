@@ -74,7 +74,7 @@ impl Search {
 }
 
 impl SearchWindow {
-    pub(super) fn active_chat(&self, cx: &App) -> Option<(Entity<Client>, String)> {
+    pub(in crate::tabs) fn active_chat(&self, cx: &App) -> Option<(Entity<Client>, String)> {
         let page = self.main.read(cx).ok()?.active_chat(cx)?;
         let client = page.read(cx);
         let title = &client.chat.as_ref()?.harness.title;

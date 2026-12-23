@@ -434,7 +434,7 @@ class Panes(unittest.TestCase):
             wait("current directory", lambda: "\ncwd=src\n" in self.output(1))
             hover_panes()
             click(340, 164)  # New tab
-            click(260, 73)  # Files now has focus on a separate tab.
+            click(240, 73)  # Files now has focus on a separate tab.
             title(wid, "Files")
             keys("ctrl+shift+t")
             title(wid, "Session 2")
@@ -476,7 +476,7 @@ class Panes(unittest.TestCase):
             x("windowfocus", wid)
             hover_panes()
             click(380, 164)
-            click(220, 73)
+            click(200, 73)
             child = child_window(wid, "Sessions")
             self.assertEqual(len(self.api.call("list")["sessions"]), 3)
             keys("ctrl+shift+t")
@@ -621,7 +621,7 @@ class Panes(unittest.TestCase):
             drag(265, 26, 160, 370)  # A terminal cannot become a pinned tool.
             click(30, 68)
             title(wid, "Sessions")
-            click(136, 68)  # Files returned after Sessions and Git.
+            click(188, 68)  # Files returned after Sessions, Git and Inbox.
             wait("Files still beside Sessions", src_folder)
             self.assertEqual(self.size(2), before)
             click(490, 400)
@@ -703,7 +703,7 @@ class Panes(unittest.TestCase):
             drag(25, 68, 510, 27)
             title(wid, "Files")
             wait("Files on a top-level tab", lambda: src_folder(386))
-            drag(270, 27, 150, 68)
+            drag(270, 27, 250, 68)
             wait("Files docked from the title bar", src_folder)
             click(470, 450)
             keys("ctrl+shift+w")
@@ -711,7 +711,7 @@ class Panes(unittest.TestCase):
                 "empty workspace keeps Files selected",
                 lambda: x("getwindowname", wid) == "GladTerm" and src_folder(),
             )
-            drag(136, 68, 665, 420)
+            drag(188, 68, 665, 420)
             title(wid, "Files")
             wait("Files in the empty workspace", lambda: src_folder(386))
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
@@ -748,7 +748,7 @@ class Panes(unittest.TestCase):
             wait("Files in left dock", src_folder)
             hover_panes()
             click(220, 164)  # Split right
-            click(220, 73)  # Sessions
+            click(200, 73)  # Sessions
             title(wid, "Sessions")
             drag(30, 68, 765, 455)
             wait("Files stacked beside Sessions", lambda: src_folder(473))
@@ -770,17 +770,17 @@ class Panes(unittest.TestCase):
             hover_panes()
             capture("new-pane")
             click(220, 122)
-            click(260, 73)
+            click(240, 73)
             wait("right dock", lambda: src_folder(580))
             hover_panes()
             click(260, 122)
-            click(260, 73)
+            click(240, 73)
             wait(
                 "bottom added alongside right",
                 lambda: src_folder(580) and self.size(1)[1] < 30,
             )
             hover_panes()
-            click(260, 73)
+            click(240, 73)
             wait(
                 "left added without removing right or bottom",
                 lambda: src_folder() and src_folder(580) and self.size(1)[1] < 30,
@@ -819,7 +819,7 @@ class Panes(unittest.TestCase):
             check_draft("# GladTerm\n")
             hover_panes()
             click(260, 122)
-            click(300, 73)
+            click(280, 73)
             wait("second editor below", lambda: self.size(1)[1] < 30)
             click(150, 103)
             click(186, 152)  # Keep opening files on the right.
@@ -842,7 +842,7 @@ class Panes(unittest.TestCase):
             check_draft("# GladTerm\n")
             hover_panes()
             click(380, 164)
-            click(300, 73)
+            click(280, 73)
             child = child_window(wid, "Editor")
             x("windowraise", wid, "windowfocus", wid)
             click(150, 103)
@@ -869,7 +869,7 @@ class Panes(unittest.TestCase):
             wait("shell ready", lambda: "\n42\n" in self.output(1))
             hover_panes()
             click(180, 164)  # Split left
-            click(260, 73)  # Files
+            click(240, 73)  # Files
             wait(
                 "Files beside full-height shell",
                 lambda: src_folder() and self.size(1) == (42, 38),
@@ -924,15 +924,24 @@ class Panes(unittest.TestCase):
             click(24, 68)
             wait("back to Files", src_folder)
             x("mousemove", 145, 68, "click", 2)
-            wait("Git removed", lambda: screen().crop((131, 57, 160, 80)).getcolors(1))
+            # Inbox takes the place of Git, and Git returns after it.
+            fourth = (180, 57, 205, 80)
+            wait("Git removed", lambda: screen().crop(fourth).getcolors(1))
             click(260, 26)
             wait(
                 "Git restored behind Files",
                 lambda: (
-                    src_folder()
-                    and screen().crop((131, 57, 160, 80)).getextrema()[1][1] > 120
+                    src_folder() and screen().crop(fourth).getextrema()[1][1] > 120
                 ),
             )
+            # There is one Inbox in a window. Choosing it again moves it.
+            hover_panes()
+            click(260, 122)
+            click(360, 73)
+            wait("Inbox below", lambda: self.size(1)[1] < 30)
+            wait("one Inbox", lambda: screen().crop(fourth).getcolors(1))
+            click(260, 26)
+            self.assertTrue(screen().crop(fourth).getcolors(1))
             x("mousemove", 90, 68, "click", 2)  # Close Sessions
             wait("Files still open", src_folder)
             click(260, 26)
@@ -992,12 +1001,12 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(220, 164)
-            click(260, 73)
+            click(240, 73)
             title(wid, "Files")
             wait("tree beside shell", lambda: src_folder(473))
             hover_panes()
             click(260, 164)
-            click(300, 73)
+            click(280, 73)
             title(wid, "Editor")
             path = Path("README.md")
             open_row(525, 1)
@@ -1025,7 +1034,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(220, 164)  # Split right
-            click(260, 73)
+            click(240, 73)
             title(wid, "Files")
             self.daemon.terminate()
             self.daemon.wait(timeout=5)
@@ -1047,7 +1056,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(340, 164)  # New tab
-            click(260, 73)
+            click(240, 73)
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 2)
             wait(
@@ -1129,7 +1138,7 @@ class Panes(unittest.TestCase):
 
             hover_panes()
             click(340, 164)  # New tab
-            click(260, 73)
+            click(240, 73)
             title(wid, "Files")
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
@@ -1152,7 +1161,7 @@ class Panes(unittest.TestCase):
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
             hover_panes()
             click(220, 164)  # Split right
-            click(260, 73)  # Files
+            click(240, 73)  # Files
             wait(
                 "Files to the right of Bash",
                 lambda: self.size(1)[0] == 42 and src_folder(473),

@@ -107,7 +107,7 @@ class SourceControl(ProjectDesktop):
             wait("project commit", lambda: text_at((49, 685, 95, 716)))
             hover_panes()
             click(380, 164)
-            click(260, 73)
+            click(240, 73)
             child = child_window(wid, "Files")
             enter_path(other)
 
@@ -148,7 +148,7 @@ class SourceControl(ProjectDesktop):
             self.assertEqual(repository_path(), str(Path.cwd()))
             hover_panes()
             click(220, 122)
-            click(260, 73)
+            click(240, 73)
             enter_path(other)
             wait("second Files pane", lambda: repository_path() == str(other))
             click(135, 141)

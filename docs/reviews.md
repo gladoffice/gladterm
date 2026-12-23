@@ -26,6 +26,26 @@ git diff 37fa3245 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-23 · The macOS port
+
+| | |
+|---|---|
+| Code read | Changes from `d4f33027` to `e04d7aca` on the macOS branch. |
+| Models | Claude Opus 5.6 at medium effort: one reviewer for the interface, one for the platform code. Claude Opus 5.6 coordinated and merged. |
+| Not reviewed | `src/process/linux.rs`, `src/bound_child/linux.rs`, the rest of `src/`, the tests of the file index and `Cargo.lock`. The merge with the command line and the code after it. |
+| Findings | No P0, 2 P1 and 11 P2. All come from reading the code. |
+| Outcome | All were fixed in the commits below. When this entry was written, no Mac had run the fixed code. |
+
+- **P1, output of short programs:** macOS dropped the last output of a program that ended while it was being started (`2e1f6e0c`).
+- **P1, watching files:** a stream of file events could be freed while its callback ran (`0c15893f`).
+- **P2, platform:** programs deleted by an update of Claude Code (`2eca0eb1`), downloads from iCloud during a search (`84aab701`) and saving a file that another app may open (`856cb2d8`).
+- **P2, interface and packaging:** key names in texts, shortcuts of the views, the language of the menu bar, deleting words and incomplete signing secrets (`45da47c2`, `8095300c`, `8d27693c`, `4400a4fc`, `c8fa79b5`).
+
+Open points:
+
+- Activity in `~/Library` can wake the desktop up to 20 times per second.
+- Shortcuts with Option on a German keyboard and Chinese input with Option were not tried on a Mac.
+
 ### 2026-12-23 · The command line, moves in Files and resuming
 
 | | |

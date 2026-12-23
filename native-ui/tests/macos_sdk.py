@@ -36,18 +36,20 @@ def names(declaration):
         text = text[method.start():]
         while (flat := re.sub(r"\([^()]*\)", " ", text)) != text:
             text = flat
-        return {"".join(re.findall(r"\w+:", text)) or re.findall(r"\w+", text)[0]}
+        return {"".join(re.findall(r"\w+:", text)) or "".join(re.findall(r"\w+", text)[:1])}
     if "@property" in text:
         found = set(re.findall(r"[gs]etter\s*=\s*(\w+:?)", text))
         name = re.findall(r"\w+", re.sub(r"\([^()]*\)", " ", text))[-1]
         return found | {name, f"set{name[0].upper()}{name[1:]}:"}
-    return set(re.findall(r"\w+", text)) & imports
+    # A function's name comes before its parameters, a constant's comes last.
+    function = re.search(r"(\w+)\s*\(", text)
+    return {function[1]} if function else set(re.findall(r"\w+", text)[-1:])
 
 
-missing, dynamic = set(), set()
+missing, dynamic, older = set(), {}, set()
 for header in headers:
     text = header.read_text(errors="replace")
-    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
     inside = False
     for declaration in re.split(r";|(?=@end)", text):
         if "@end" in declaration:
@@ -55,16 +57,20 @@ for header in headers:
         if at := re.search(r"@(?:interface|protocol)\s+(\w+)", declaration):
             inside = newer(declaration[: at.start()])
             if inside and at[1] in words:
-                dynamic.add(f"{at[1]} ({header.name})")
+                dynamic[at[1]] = header.name
         if not (inside or newer(declaration)):
+            older |= names(declaration)
             continue
+        method = re.search(r"@property|(?:^|\n)\s*[-+]\s*\(", declaration)
         for name in names(declaration):
-            if name in imports:
+            if name in imports and not method:
                 missing.add(f"{name} ({header.name})")
             elif name in words:
-                dynamic.add(f"{name} ({header.name})")
+                dynamic[name] = header.name
 
-print(f"Looked up at run time and newer than macOS {oldest}:", *sorted(dynamic), sep="\n  ")
+# Many names are common. Leave out those that an older declaration has too.
+found = [f"{name} ({dynamic[name]})" for name in sorted(dynamic.keys() - older)]
+print(f"Looked up at run time and newer than macOS {oldest}:", *found, sep="\n  ")
 if missing:
     print("::error::Missing on the oldest macOS:", *sorted(missing), sep="\n  ")
     sys.exit(1)

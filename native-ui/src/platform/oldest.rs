@@ -37,7 +37,7 @@ unsafe extern "C" {
 static NSProcessInfoPowerStateDidChangeNotification: &Text =
     &Text::new("NSProcessInfoPowerStateDidChangeNotification\0");
 #[unsafe(no_mangle)]
-static NSAccessibilityTextAlignmentAttribute: &Text = &Text::new("AXTextAlignment\0");
+static NSAccessibilityTextAlignmentAttribute: &Text = &Text::new("AXATextAlignmentValue\0");
 
 #[test]
 fn the_constants_equal_those_of_newer_systems() {

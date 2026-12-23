@@ -170,6 +170,7 @@ jobs:
         working-directory: dist
         env:
           PHASE: ${{ needs.preview.outputs.phase }}
+          NOTARIZED: ${{ needs.macos.outputs.notarized }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -191,6 +192,11 @@ jobs:
           published=$(gh release view "$tag" --json isDraft,assets \
             --jq 'select(.isDraft | not) | .assets | length' || true)
           if [[ $published == $((${#files[@]} + 2 * ${#images[@]})) ]]; then exit 0; fi
+          if [[ $NOTARIZED == true ]]; then
+            macos='**The macOS application is an early preview** for macOS 11 or later. It is signed and notarized by Apple. Read [how to install it, and its limitations]'
+          else
+            macos='**macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations]'
+          fi
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           **Linux x64 and ARM64** · **macOS early preview** · $tag ($stage)
 
@@ -208,7 +214,7 @@ jobs:
           | .AppImage | Make executable and run as a regular user |
           | .tar.gz | Per-user installation without sudo |
 
-          **macOS is an unsigned early preview** for macOS 11 or later. Apple has not notarized it, so macOS blocks the first launch. Read [how to install and open it, and its limitations](https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
+          $macos(https://github.com/$GH_REPO/blob/$tag/docs/macos.md) first. Use the **x86_64** .dmg on Intel or the **aarch64** .dmg on Apple silicon.
 
           Verify the downloaded package with [GitHub CLI](https://cli.github.com/). Substitute your filename for your architecture and format.
 

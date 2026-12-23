@@ -1,0 +1,103 @@
+# Build two test versions, install the older one in a container for each package
+# format and update it with the steps that its notice of a new version shows.
+# The versions exist only here. Nothing is published.
+name: Linux update notices
+on:
+  push:
+    branches: ['**']
+    paths:
+      - .github/workflows/updates.yml
+      - native-ui/src/platform/install.rs
+      - native-ui/src/tabs/updates.rs
+      - native-ui/src/update.rs
+      - scripts/install*.sh
+      - scripts/package-*.sh
+      - tests/linux-update.sh
+      - '!scripts/package-macos.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig1-dev libfreetype-dev dpkg-dev rpm squashfs-tools \
+            pacman-package-manager makepkg fakeroot libarchive-tools zstd gettext
+      - name: Build and package both versions
+        run: |
+          git config user.name Test
+          git config user.email test@example.com
+          for name in current next; do
+            case $name in current) version=98.0.0-beta.1 ;; next) version=98.0.0-beta.2 ;; esac
+            python3 scripts/version.py --set "$version"
+            git commit -qam "Test version $version"
+            scripts/package-linux.sh
+            scripts/package-formats.sh "target/dist/gladterm-$version-linux-x86_64.tar.gz"
+            mkdir -p "$RUNNER_TEMP/files/$name"
+            mv target/dist/* "$RUNNER_TEMP/files/$name/"
+            echo "$version" > "$RUNNER_TEMP/files/$name/version"
+          done
+          # The website offers the published version. Let it offer the newer one.
+          next=$RUNNER_TEMP/files/next
+          digest=$(cut -d' ' -f1 "$next"/*.tar.gz.sha256)
+          jq -n --arg digest "$digest" --arg version "$(cat "$next/version")" \
+            '{version: $version, sha256: {x86_64: $digest, aarch64: $digest}}' > packaging/linux.json
+          (cd site && node --input-type=module -e 'import { GET } from "./src/pages/install.sh.js"; process.stdout.write(await GET().text())') > "$next/install.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-test-versions
+          path: ${{ runner.temp }}/files
+          compression-level: 0
+          retention-days: 2
+
+  update:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: deb, image: 'ubuntu:24.04'}
+          - {kind: rpm, image: 'fedora:latest'}
+          - {kind: zypper, image: 'opensuse/tumbleweed'}
+          - {kind: arch, image: 'archlinux:latest'}
+          - {kind: appimage, image: 'ubuntu:24.04'}
+          - {kind: targz, image: 'ubuntu:24.04'}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-test-versions
+          path: files
+      - name: Update with the steps of the notice
+        run: |
+          mkdir pictures
+          docker run --rm --add-host gladterm.com:127.0.0.1 --add-host github.com:127.0.0.1 \
+            -v "$PWD:/work" -w /work '${{ matrix.image }}' \
+            bash tests/linux-update.sh '${{ matrix.kind }}' files pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: update-notice-${{ matrix.kind }}
+          path: pictures
+          retention-days: 7

@@ -94,6 +94,14 @@ sudo apt install ./gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb
 sudo dnf install ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
 ```
 
+### openSUSE
+
+```bash
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.rpm
+```
+
+GitHub provides a build attestation instead of an RPM signature. Without the option, zypper stops and asks about the missing signature.
+
 ### Arch Linux and Arch Linux ARM
 
 ```bash

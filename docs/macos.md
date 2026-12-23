@@ -128,7 +128,7 @@ gladterm list
 gladterm stop
 ```
 
-To update, replace the application in **Applications**. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
+To update, replace the application in **Applications**. With Homebrew, run `brew update && brew upgrade --cask gladterm`. To uninstall, move it to the Trash and remove the link. Settings stay until you delete them.
 
 ```bash
 sudo rm /usr/local/bin/gladterm
@@ -161,4 +161,70 @@ tests/macos-app.sh target/dist/gladterm-*-macos-x86_64.dmg
 
 Either CPU can build for both after `rustup target add`. To test the service and command line alone, pass `--without-desktop` before the CPU. The tests run only an image for the current CPU.
 
-`GLADTERM_SIGN_IDENTITY` selects a Developer ID in the keychain and turns on the hardened runtime. `GLADTERM_NOTARY_PROFILE` names a `notarytool` profile and also notarizes the image. The workflow sets both from repository secrets. No such secrets exist, and this path has never run.
+The package script signs with [macos-image.sh](../scripts/macos-image.sh). It signs every program in the application, then the application, and turns on the hardened runtime. Without the variables below it signs ad hoc and says so.
+
+| Variable | Meaning |
+| --- | --- |
+| `GLADTERM_SIGN_IDENTITY` | Developer ID Application certificate in a keychain, by name or SHA-1 |
+| `GLADTERM_NOTARY_KEY` | Path of the `.p8` file of an App Store Connect API key |
+| `GLADTERM_NOTARY_KEY_ID`, `GLADTERM_NOTARY_ISSUER` | IDs of that key |
+
+With an API key the script sends the application and then the image to Apple, waits for the answers, staples both tickets and asks Gatekeeper. A refusal prints Apple's log and stops the build. Tests cover this path with a certificate made on the runner and a stand-in for Apple's service. It has never run with a real account.
+
+Three programs have [entitlements](../packaging/macos/entitlements.plist): the launcher, the service and the desktop. They let a program in a terminal ask to control other applications and to use the microphone and camera. macOS puts these questions to GladTerm, and the hardened runtime would refuse without asking. The other programs have none. No program may load foreign libraries, create executable memory or be debugged.
+
+To test signing without another build, run the workflow **GladTerm macOS** with the part `window` and the number of an earlier run.
+
+### Sign and notarize releases
+
+The release workflow signs and notarizes as soon as five repository secrets exist. With none of them it builds as before, and the summary of the run says that the images are not signed. With only some of them it stops and names the others.
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/) with an Apple Account that uses two-factor authentication. It costs 99 USD a year. The signature shows the name of the account. That is your legal name for an individual, or the name of an organization, which needs a D-U-N-S number.
+2. On a Mac, open **Keychain Access → Certificate Assistant → Request a Certificate From a Certificate Authority**. Enter your email address, choose **Saved to disk** and save the request.
+3. As the Account Holder, open [Certificates](https://developer.apple.com/account/resources/certificates/add), choose **Developer ID Application** with the **G2 Sub-CA** and upload the request. Do not choose Apple Development, Apple Distribution or Developer ID Installer. Download the certificate and open it, so that it joins its private key in the keychain **login**.
+4. In Keychain Access under **My Certificates**, select the certificate with its private key and export both as `certificate.p12` with a new, long password. Keep a copy of the file and the password offline.
+5. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), open **Users and Access → Integrations → App Store Connect API → Team Keys**. Request access if asked, then generate a key with the access **Developer**. Download the `.p8` file, which Apple offers only once. Note the **Key ID** in the list and the **Issuer ID** above it.
+6. Add the secrets with [GitHub CLI](https://cli.github.com/), or under **Settings → Secrets and variables → Actions**. The last three commands ask for the value.
+
+   ```bash
+   base64 -i certificate.p12 | gh secret set MACOS_CERTIFICATE --repo gladoffice/gladterm
+   gh secret set MACOS_NOTARY_KEY --repo gladoffice/gladterm < AuthKey_KEYID.p8
+   gh secret set MACOS_CERTIFICATE_PASSWORD --repo gladoffice/gladterm
+   gh secret set MACOS_NOTARY_KEY_ID --repo gladoffice/gladterm
+   gh secret set MACOS_NOTARY_ISSUER --repo gladoffice/gladterm
+   ```
+
+   | Secret | Content |
+   | --- | --- |
+   | `MACOS_CERTIFICATE` | `certificate.p12` in Base64 |
+   | `MACOS_CERTIFICATE_PASSWORD` | Its password |
+   | `MACOS_NOTARY_KEY` | The whole text of the `.p8` file |
+   | `MACOS_NOTARY_KEY_ID` | Key ID, 10 characters |
+   | `MACOS_NOTARY_ISSUER` | Issuer ID, a UUID |
+
+7. Try it without a release. Run **Linux preview packages** by hand on `main` and look for **signed and notarized** in the summary. Apple can take hours for the first submissions of a new account. Download an image from the run in a browser, open it and start GladTerm. macOS should ask only whether to open a file from the internet.
+8. Then remove [the steps for an application that is not notarized](#open-an-application-that-is-not-notarized) from this guide, and the word unsigned from the READMEs, the website and the release checklist. The release notes change by themselves.
+
+Everybody who can push a branch can use repository secrets. Give write access only to people you trust with the certificate. Only the release workflow reads these secrets, on version tags and on `main`. The workflow for branches never gets them. If the key or certificate leaks, revoke it on the pages of steps 3 and 5. After a certificate is revoked, macOS can also refuse the images published with it. Developer ID certificates are valid for five years.
+
+### Homebrew
+
+[gladterm.rb.in](../packaging/homebrew/gladterm.rb.in) is the template of a Homebrew Cask. Nothing has been submitted or published. This command fills in the version and the checksums of a release and prints the Cask.
+
+```bash
+scripts/homebrew_cask.py 1.0.0-alpha.1 > gladterm.rb
+```
+
+There are two places for it.
+
+| | Own tap | Official homebrew/cask |
+| --- | --- | --- |
+| Where | A repository `gladoffice/homebrew-tap` with `Casks/gladterm.rb` | A pull request to `Homebrew/homebrew-cask` |
+| Install | `brew install --cask gladoffice/tap/gladterm` | `brew install --cask gladterm` |
+| Rules | None but valid syntax | Review by Homebrew. At least 75 stars, 30 forks or 30 watchers, three times as many if the author submits it, and a repository older than 30 days |
+| Unsigned application | Installs, but macOS blocks the first launch. The user follows [the steps above](#open-an-application-that-is-not-notarized) after each update | Refused. Applications must pass Gatekeeper |
+| New versions | Commit the output of the script after each release | A bot follows `livecheck`, or `brew bump-cask-pr` |
+
+Homebrew marks every download for Gatekeeper and has deprecated the option that avoided it, so a Cask does not make an unsigned application easier to open. Start with an own tap and offer the Cask to the official repository after notarization and a stable release. Homebrew asks users to trust an own tap, and the full name in the install command does that for GladTerm alone.
+
+GladTerm recognizes an installation with Homebrew and shows `brew update && brew upgrade --cask gladterm` when a new release exists.

@@ -1,0 +1,161 @@
+#!/bin/bash
+# Update GladTerm from a disk image and with the Homebrew Cask, as its notice of
+# a new version says. Uses the images of a workflow run. Works only on a hosted
+# runner, because both install into /Applications.
+set -euo pipefail
+[[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || { echo 'Run this on a hosted runner.' >&2; exit 1; }
+dist=$(cd "${1:?Pass the folder with both images and their checksums}" && pwd)
+cd "$(dirname "$0")/.."
+out=$(mkdir -p "${2:?Pass a folder for pictures}" && cd "$2" && pwd)
+work=$(mktemp -d /private/tmp/gb.XXXXXX)
+image=$(ls "$dist"/*-macos-x86_64.dmg)
+version=${image##*/gladterm-}
+version=${version%-macos-x86_64.dmg}
+next=99.0.0-beta.1
+failed=0
+app=/Applications/GladTerm.app
+mkdir "$work/run" "$work/disk"
+
+# Ask the installed application about a newer release on a server here.
+cat > "$work/releases.py" <<PY
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Release(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps({"tag_name": "v$next", "body": "- Faster."}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+HTTPServer(("127.0.0.1", 8766), Release).serve_forever()
+PY
+python3 "$work/releases.py" 2> /dev/null &
+releases=$!
+trap 'kill "$releases"' EXIT
+gt=(env XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state"
+    GLADTERM_UPDATE_PORT=8766 GLADTERM_GPU=1 "$app/Contents/MacOS/gladterm")
+start() {
+    : > "$work/log"
+    "${gt[@]}" open > "$work/log" 2>&1 &
+    desktop=$!
+    for _ in {1..300}; do
+        if grep -q '^GPU' "$work/log"; then sleep 1; return; fi
+        sleep 0.1
+    done
+    cat "$work/log"
+    exit 1
+}
+stop() {
+    kill "$desktop"
+    wait "$desktop" || true
+    for id in $("${gt[@]}" list | cut -d' ' -f1); do "${gt[@]}" close "$id"; done
+    "${gt[@]}" stop || true
+}
+# The notice must contain the given steps.
+notice() {
+    "${gt[@]}" update check
+    "${gt[@]}" update notes --json | tee "$work/notes"
+    if ! grep -qF -- "$1" "$work/notes"; then
+        echo "::error::The notice does not say: $1"
+        failed=1
+    fi
+    screencapture -x "$out/notice-$2.png"
+}
+# Finder replaces the application, as after dragging it from the image.
+hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/disk" "$image"
+drag() {
+    osascript - "$work/disk/GladTerm.app" <<'APPLESCRIPT'
+on run {source}
+    set old to POSIX file source as alias
+    with timeout of 60 seconds
+        tell application "Finder" to duplicate old to (path to applications folder) with replacing
+    end timeout
+end run
+APPLESCRIPT
+}
+drag
+start
+notice 'replace GladTerm in Applications' dmg
+inode=$(stat -f %i "$app/Contents/MacOS/gladtermd")
+if drag; then
+    echo 'Finder replaces the application while it is open.'
+else
+    echo 'Finder does not replace the application while it is open.'
+fi
+screencapture -x "$out/finder-replace.png"
+"${gt[@]}" list # The service goes on.
+stop
+drag
+[[ $(stat -f %i "$app/Contents/MacOS/gladtermd") != "$inode" ]]
+"$app/Contents/MacOS/gladterm" --version
+hdiutil detach -quiet "$work/disk"
+rm -rf "$app"
+
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+brew --version
+git -c init.defaultBranch=main init -q "$work/homebrew-tap"
+mkdir "$work/homebrew-tap/Casks"
+cask=$work/homebrew-tap/Casks/gladterm.rb
+save() {
+    git -C "$work/homebrew-tap" add .
+    git -C "$work/homebrew-tap" -c user.name=Test -c user.email=test@example.com commit -qm "$1"
+}
+scripts/homebrew_cask.py "$version" --dist "$dist" > "$cask"
+cat "$cask"
+save "gladterm $version"
+brew tap gladterm-test/tap "$work/homebrew-tap"
+name=gladterm-test/tap/gladterm
+trust() { if brew trust --help > /dev/null 2>&1; then brew trust --cask "$name"; fi; }
+trust
+# The published cask as it is, with the real addresses.
+brew style --cask "$name"
+brew audit --cask --strict "$name"
+# The latest release on GitHub, whatever it is, keeps its suffix.
+latest=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName)
+brew livecheck --cask --json "$name" | tee "$work/livecheck"
+grep -qF "\"latest\": \"${latest#v}\"" "$work/livecheck"
+
+# From here on the images come from this computer. The second version is the
+# same image under the name of a newer release.
+mkdir -p "$work/files/v$version" "$work/files/v$next"
+cp "$dist"/*.dmg "$work/files/v$version/"
+for file in "$work/files/v$version"/*; do
+    other=${file##*/}
+    cp "$file" "$work/files/v$next/${other/$version/$next}"
+done
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$work/files" > "$work/server.log" 2>&1 &
+server=$!
+trap 'kill "$server" "$releases"' EXIT
+local_cask() {
+    (cd "$work/files/v$1" && for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done)
+    scripts/homebrew_cask.py "$1" --dist "$work/files/v$1" |
+        sed -e 's|"https://github.com/gladoffice/gladterm/releases/download/|"http://127.0.0.1:8765/|' \
+            -e 's|\.dmg",$|.dmg"|' -e '/^ *verified:/d' > "$cask"
+    save "gladterm $1"
+}
+local_cask "$version"
+brew update
+trust
+brew install --cask "$name"
+[[ $(command -v gladterm) -ef /Applications/GladTerm.app/Contents/MacOS/gladterm ]]
+gladterm --version | grep -F "$version"
+xattr -p com.apple.quarantine /Applications/GladTerm.app
+spctl --assess --type execute --verbose=2 /Applications/GladTerm.app || echo 'Gatekeeper blocks the first launch.'
+# What the notice in GladTerm shows for an installation with Homebrew.
+command='brew update && brew upgrade --cask gladterm'
+start
+notice "$command" homebrew
+stop
+local_cask "$next"
+bash -euc "$command"
+brew list --cask --versions gladterm | grep -F "$next"
+gladterm --version
+# An uninstallation keeps settings.
+mkdir -p ~/.config/gladterm
+touch ~/.config/gladterm/kept
+brew uninstall --cask gladterm
+[[ ! -e /Applications/GladTerm.app && -e ~/.config/gladterm/kept ]]
+if command -v gladterm; then exit 1; fi
+brew untap gladterm-test/tap
+if ((failed)); then exit 1; fi
+echo 'The disk image and the Cask passed style, audit, livecheck, installation, update and removal.'

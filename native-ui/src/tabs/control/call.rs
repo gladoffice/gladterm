@@ -519,7 +519,7 @@ impl Tabs {
             if caller.is_none()
                 && call.caller.is_some()
                 && call.target == Target::default()
-                && matches!(spec.group, "pane" | "tab")
+                && (matches!(spec.group, "pane" | "tab") || spec.level == Level::Manage)
                 && matches!(spec.object, Object::Pane | Object::Tab)
             {
                 return Err(Failure::usage(

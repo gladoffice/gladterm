@@ -254,6 +254,7 @@ def agents(cli, first):
         ("pane", "close", "--keep"),
         ("pane", "balance"),
         ("tab", "close", "--keep"),
+        ("notification", "mute"),
     ):
         code, _, err = agent.run(*args)
         assert code == USAGE and "--pane" in err, (args, code, err)

@@ -112,10 +112,12 @@ class Cli:
         return next(p["pane"] for p in self.json("pane", "list")["panes"] if p["active"])
 
 
-def main(exercise):
+def main(exercise, keep=True):
+    """`keep=False` leaves the default question before a tab closes."""
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    keep_sessions()
+    if keep:
+        keep_sessions()
     control = HOME / f"gladterm-{os.getuid()}/control"
     env = os.environ | {
         "SHELL": "/bin/bash",

@@ -1,4 +1,13 @@
 # Source in Bash with the built or installed gladterm on PATH.
+# Groups such as pane and terminal. Only read the offline catalog from PATH,
+# never run the path being completed.
+_gladterm_catalog() {
+    local found=()
+    mapfile -t found < <(command gladterm complete "$@" 2>/dev/null)
+    if [[ ${found[0]-} == :files ]]; then compopt -o default; found=("${found[@]:1}"); fi
+    options+=("${found[@]}")
+}
+
 _gladterm() {
     COMPREPLY=()
     local cur=${COMP_WORDS[COMP_CWORD]} cmd choice remote=0 options=()
@@ -30,7 +39,8 @@ _gladterm() {
     case $cmd in
         '')
             options=(open attach list close explain wait codex claude run serve mobile --help)
-            if (( ! remote )); then options+=(--socket stop plugin cli actions lua mcp); fi ;;
+            if (( ! remote )); then options+=(--socket stop plugin cli actions lua mcp); fi
+            _gladterm_catalog "$cur" ;;
         list) options=(--details --json) ;;
         mobile) options=(--control) ;;
         explain)
@@ -48,7 +58,9 @@ _gladterm() {
         serve)
             if [[ ${1-} == --engine ]]; then options=(alacritty ghostty); shift
             else options=(--engine); fi ;;
-        plugin) options=(list install remove replay) ;;
+        plugin)
+            options=(list install remove replay)
+            _gladterm_catalog plugin "$cur" ;;
         'plugin install')
             if (( ! $# )); then compopt -o default; fi ;;
         'plugin replay')
@@ -133,6 +145,9 @@ _gladterm() {
                 shift
             done
             options+=("${modes[@]}") ;;
+        *)
+            _gladterm_catalog $cmd "$@" "$cur"
+            set -- ;;
     esac
 
     (( ! $# )) || return 0

@@ -283,6 +283,7 @@ impl Server {
             argv = startup::default_shell();
         }
         let id = self.next.get() + 1;
+        let agent = self.questions.starter(&argv);
         let s = Session::start(
             size,
             argv,
@@ -297,6 +298,7 @@ impl Server {
         let _ = s.changes.set((id, self.changes.clone()));
         s.report("session.opened", || json!({"directory":s.cwd}));
         self.sessions.borrow_mut().insert(id, s);
+        self.questions.started(id, agent);
         Ok((id, pid))
     }
 
@@ -448,11 +450,15 @@ impl Server {
                 return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Authorize(query) => {
+                // For a launcher that comes again after an answer.
+                let approved = self.questions.approved(&query.call);
                 let trusted = !query.approved || commands::from_window(peer);
                 if !trusted {
                     return Err(io::Error::other("Only a GladTerm window can approve."));
                 }
-                return Ok(serde_json::to_vec(&self.authorize(query, &[]).await?)?);
+                return Ok(serde_json::to_vec(
+                    &self.authorize(query, &approved).await?,
+                )?);
             }
             Request::Question { question } => {
                 let question = self.questions.get(question)?;

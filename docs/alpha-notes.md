@@ -2,9 +2,47 @@
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-The first section lists what is new in dev.8. The sections after it cover the dev.4 to dev.7 previews, with instructions updated for the current version.
+The first alpha is made for Linux first. The same release has an [early macOS preview](#first-macos-preview) with much less testing.
 
-## What changed in dev.8
+The first section lists what is new in alpha.1, the first public alpha. The sections after it cover the dev.4 to dev.8 previews, with instructions updated for the current version.
+
+## What changed in alpha.1
+
+### Terminal and windows
+
+- **Search in its own window.** Terminal, File, AI conversations, Commands and Help now open in one window that you can move aside. While you search terminal output, the terminals highlight every match. Pick the [sessions to search](guide/terminal.md#choose-sessions) in one list with checkboxes. It replaces the four search scopes. A terminal search starts with the current terminal, ignores case and stays open when you jump to a match.
+- **Open windows faster.** New windows, including Search and Settings, reuse the graphics pipelines of open ones instead of compiling them again.
+- **Paste while a program redraws.** Earlier versions often refused a paste while Claude Code was working. A paste now arrives in order with the keys you type.
+- **Paste a picture with Ctrl+V.** With **Ctrl+V to paste** turned on, a clipboard that holds only a picture sends Ctrl+V to the program, so Claude Code can attach it.
+- **See when a new release is out.** GladTerm asks GitHub for the latest release once a day and shows an icon in the title bar when there is a newer one. Click it for the release notes and the update steps. GladTerm never downloads or installs an update. The request does not contain your version or an identifier, but GitHub sees your IP address, as with any request. Turn the [check](guide/README.md#update-notices) off in **Settings → About**.
+- Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
+
+### Chat and saved conversations
+
+- **Follow what the agent is doing.** In Claude Code and Codex Chat, a run of tool calls takes one line. It shows the current step, then a count such as *Ran 3 commands, read 2 files*. Click it to [list the calls](agents.md#follow-what-the-agent-is-doing). Chat marks failed calls and interrupted turns and shows Codex plans as a checklist. For Codex, the event file on disk now also holds one shortened line for each call, such as the command. That line can contain sensitive text. The file is normally removed with the session.
+- **Find in conversation.** It replaces **Find replies** and also covers your own messages. Press **Ctrl+Shift+F** in Chat to open it in **AI conversations**. For Claude Code and Codex on this computer, it searches the whole session that the CLI saved. ACP agents and sessions over SSH have only the [messages that Chat still holds](agents.md#long-conversations-and-search).
+- **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. The page shows the project, activity times, Git branch and model where the CLI recorded them. The separate sessions of Codex subagents no longer appear in the results. See [Search saved messages](agents.md#search-saved-claude-code-and-codex-messages).
+- Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
+- Copying text from several messages starts each one with its speaker.
+
+### Files and Editor
+
+- **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
+- **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
+- **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
+- Lists inside Markdown tables stay in their cell in Preview.
+
+### Themes and icons
+
+- **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
+- **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
+- The dark Graphite Gray background is slightly darker.
+
+### First macOS preview
+
+The release has a disk image for Intel and one for Apple silicon, for macOS 11 or later. Both contain the desktop, the background service and the command line. **Command** takes the place of **Ctrl** in shortcuts, except **Ctrl+Tab** and **Ctrl+Shift+Tab**, so other Ctrl keys still reach the program. The application is not notarized, so macOS blocks its first launch. Read [GladTerm on macOS](macos.md) before you install it and see the [known limits](#known-limits).
+
+## Changes in dev.8
 
 - **Copying from Claude Code and other programs works reliably.** Earlier versions ignored OSC 52, the terminal's own way to copy. Claude Code could show **copied** although its `wl-copy` helper had failed. The program in the focused pane now copies through GladTerm, also over SSH. Programs can never read your clipboard. See [Select, copy and paste](guide/terminal.md#select-copy-and-paste) to turn this off. After an upgrade, this needs a [restarted service](linux-release.md#switch-the-daemon).
 
@@ -53,9 +91,9 @@ Open a text file and drag the **Editor** header to the right edge of **Files**. 
 
 ### Search tabs, output and commands
 
-Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. With **All** selected, one query finds tabs, panes and retained output across this window. Press **Ctrl+Shift+F** to start with the current terminal. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. Inside the panel, **Ctrl+Tab** cycles through the sections.
+Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. The search starts with the current terminal. Press **Alt+A** to include all sessions and find tabs, panes and retained output with one query. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. In the search window, **Ctrl+Tab** cycles through the sections.
 
-In narrow windows the tabs shrink to icons. Hover for the title or press **Ctrl+Alt+P** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
+In narrow windows the tabs shrink to icons. Hover for the title, or press **Ctrl+Alt+P** and then **Alt+A** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
 
 ### Type Chinese after opening an X11 window
 
@@ -110,9 +148,13 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 
 ## Known limits
 
+- LAN pairing, disconnecting and revoking a device were tested only between isolated network namespaces on one Linux computer. They have not been tested between two real devices, and neither has a Cloudflare Tunnel.
+- **Scroll select** screenshots are experimental. Check the joined picture before you rely on it.
+- The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on macOS 15 with Intel and used stand-ins for the agent programs. macOS 11 to 14 are untested. The Apple silicon version was built but has never been run. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
+- Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
 - In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.
 - A session survives only while its daemon runs. Rebooting ends sessions. The layout file cannot restart an exited program or recover unsaved drafts.
-- Built-in agent launchers show each agent’s own mark. Files uses the Material Icon Theme. Packages through dev.8 show generic file icons instead. Install shells and agent CLIs separately. Additional scripts may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
+- Built-in agent launchers show each agent’s own mark. Install shells and agent CLIs separately. Additional scripts may require system fonts. The preview excludes a mobile client and a hosted connection service. See [remote setup](remote.md) for SSH and temporary sharing.
 
 For feedback, include your distribution, desktop, display server, the output of `gladterm --version`, steps and expected result. Remove private terminal contents, hostnames and file paths from examples. [Report possible vulnerabilities privately](https://github.com/gladoffice/gladterm/security/advisories/new). See the included SECURITY.md for guidance.

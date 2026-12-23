@@ -1,6 +1,6 @@
 # Release checklist
 
-GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first planned Linux alpha release is `v1.0.0-alpha.1`. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
+GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is planned as `v1.0.0-alpha.1` for Linux, with a first macOS preview. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
 Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. All planned desktop formats cover both x64 and ARM64. On macOS these correspond to Intel and Apple silicon.
 
@@ -21,12 +21,15 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
 - [x] Verify installation, live upgrades and removal for all five [Linux formats](docs/linux-release.md#choose-a-package) on x64 and ARM64, including AppImage reconnection and pacman removal.
 - [x] Run `python3 scripts/update_fonts.py --check` and update the bundled icon and emoji fonts. Repeat this before every release.
+- [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include pasting while a program redraws, the empty Editor document, saved conversations, theme and icon imports, tool activity and Find in conversation in Chat, the search window, update notices, and picture zoom and editing.
+- [ ] Publish the disk images for Intel and Apple silicon in the same release. No tag has run this part of the release workflow yet. Download the Intel image and open a window from the installed application. If the images are not ready, remove macOS from the release notes, READMEs and homepage and from the release workflow.
 - [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## After alpha
 
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
-- [ ] Port the desktop and host service to macOS on Intel and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
+- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
+- [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
 
 ## Before beta

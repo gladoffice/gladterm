@@ -1,0 +1,110 @@
+name: GladTerm macOS
+on:
+  push:
+    # Remove the feature branches here and below after merging them.
+    branches: [main, feature/macos, feature/macos-service]
+    # Mac runners are scarce. Skip changes that cannot affect macOS.
+    paths:
+      - .github/workflows/macos*.yml
+      - Cargo.*
+      - gladterm
+      - assets/**
+      - control/**
+      - examples/**
+      - licenses/**
+      - native-ui/**
+      - packaging/macos/**
+      - pair/**
+      - plugins/**
+      - scripts/install.sh
+      - scripts/license_texts.py
+      - scripts/package-macos.sh
+      - scripts/version.py
+      - shared/**
+      - shell/**
+      - src/**
+      - tests/*.py
+      - tests/chat-shell.sh
+      - tests/completion-zsh.zsh
+      - tests/macos-app.sh
+      - tests/run.sh
+      - '!native-ui/tests/**'
+      - native-ui/tests/macos*
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            control
+            pair
+      - name: Build and test the service and CLI
+        run: |
+          set +e
+          trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
+          cargo build --release --locked --keep-going
+          cargo clippy --release --locked --all-targets --keep-going -- -D warnings
+          cargo test --release --locked --no-fail-fast
+          cargo build --release --locked --example startup
+          for manifest in control/Cargo.toml pair/Cargo.toml; do
+            cargo test --locked --manifest-path "$manifest"
+            cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
+          done
+          exit "${failed:-0}"
+
+      - name: Test real shells and programs
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
+          ./gladterm --version
+          tests/run.sh tests.test_daemon tests.test_acp tests.test_startup tests.test_launcher
+          tests/chat-shell.sh
+          zsh -f tests/completion-zsh.zsh
+          exit "${failed:-0}"
+
+  package:
+    uses: ./.github/workflows/macos-package.yml
+    with:
+      # Remove once the desktop builds on macOS.
+      without-desktop: true
+    secrets: inherit
+
+  desktop:
+    # Developed on feature/macos. Drop this condition after merging both.
+    if: github.ref != 'refs/heads/feature/macos-service'
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native-ui
+          cache-on-failure: true
+      - name: Check the desktop
+        working-directory: native-ui
+        run: cargo check --release --locked

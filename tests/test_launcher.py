@@ -1,5 +1,7 @@
 """Run ./gladterm from an unrelated directory with a private runtime directory."""
 
+import contextlib
+import fcntl
 import json
 import os
 import pty
@@ -8,6 +10,7 @@ import resource
 import select
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
 import unittest
@@ -15,12 +18,90 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from pathlib import Path
 
+from tests.processes import LINUX, PATH, alive, descriptors, directory
 from tests.test_daemon import visible
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
+needs_desktop = unittest.skipUnless(
+    LINUX or (ROOT / "native-ui/target/release/gladterm-ui").exists(),
+    "the desktop manages plugins, so build native-ui",
+)
 
 
+# Codex with one app-server connection and a terminal program that reads a line.
+CODEX = r"""
+import base64, hashlib, json, os, socket, sys
+
+if sys.argv[1] == "app-server":
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(sys.argv[3].removeprefix("unix://"))
+    listener.listen()
+    with open("server", "w") as file:
+        file.write(str(os.getpid()))
+    connection, _ = listener.accept()
+    wire = connection.makefile("rwb")
+
+    headers = {}
+    while line := wire.readline().strip():
+        name, _, value = line.decode().partition(": ")
+        headers[name.lower()] = value
+    key = headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    accept = base64.b64encode(hashlib.sha1(key.encode()).digest()).decode()
+    wire.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {accept}\r\n\r\n".encode()
+    )
+    wire.flush()
+
+    def read():
+        size = wire.read(2)[1] & 127
+        if size == 126:
+            size = int.from_bytes(wire.read(2), "big")
+        mask = wire.read(4)
+        data = wire.read(size)
+        return json.loads(bytes(byte ^ mask[i % 4] for i, byte in enumerate(data)))
+
+    def send(**message):
+        data = json.dumps(message).encode()
+        size = bytes([len(data)]) if len(data) < 126 else b"\x7e" + len(data).to_bytes(2, "big")
+        wire.write(b"\x81" + size + data)
+        wire.flush()
+
+    assert read()["method"] == "initialize"
+    send(id=1, result={})
+    assert read()["method"] == "initialized"
+    send(method="thread/status/changed", params={"threadId": "t", "status": {"type": "active"}})
+    request = read()
+    assert request["method"] == "thread/read"
+    send(id=request["id"], result={"thread": {"id": "t", "ephemeral": False}})
+    request = read()
+    assert request["method"] == "thread/resume"
+    send(id=request["id"], result={"thread": {"id": "t", "status": {"type": "active"}}})
+    item = {"id": "a", "type": "agentMessage", "text": "Reply from the server"}
+    send(method="item/completed", params={"threadId": "t", "turnId": "1", "item": item})
+    wire.read()
+    listener.accept()
+
+assert sys.argv[1] == "--remote"
+assert os.tcgetpgrp(0) == os.getpgrp()
+print("Read", input("Text>"), flush=True)
+"""
+# Claude Code that calls its first hook and reads a line.
+CLAUDE = r"""
+import json, subprocess, sys
+
+assert sys.argv[1] == "--settings"
+with open(sys.argv[2]) as file:
+    hooks = json.load(file)["hooks"]
+command = hooks["SessionStart"][0]["hooks"][0]["command"]
+event = {"hook_event_name": "SessionStart", "session_id": "test", "source": "startup"}
+subprocess.run(command, shell=True, check=True, text=True, input=json.dumps(event))
+print("Read", input("Text>"), flush=True)
+"""
+
+
+@unittest.skipUnless(LINUX, "the Bash 3.2 of macOS cannot rebuild a prompt from a key")
 class FolderKeyTests(unittest.TestCase):
     """The private key that Files sends to change the folder of a Bash prompt."""
 
@@ -59,7 +140,7 @@ class FolderKeyTests(unittest.TestCase):
         path = "".join(f"\\x{byte:02x}" for byte in os.fsencode(self.folder))
         os.write(self.tty, b"\x1b[998~" + path.encode() + b"~")
         deadline = time.monotonic() + 5
-        while Path(f"/proc/{self.pid}/cwd").resolve() != self.folder.resolve():
+        while directory(self.pid) != self.folder.resolve():
             self.assertLess(time.monotonic(), deadline, "folder change")
             time.sleep(0.01)
 
@@ -101,16 +182,17 @@ class LauncherTests(unittest.TestCase):
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
             "XDG_RUNTIME_DIR": str(self.home),
-            "PATH": "/usr/bin:/bin",
+            "PATH": f"{self.home}/.local/bin:{PATH}",
         }
         self.socket = self.home / f"gladterm-{os.getuid()}/control"
         self.daemon = self.start_server()
 
-    def start_server(self):
+    def start_server(self, **options):
         daemon = sp.Popen(
             [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "alacritty")],
             cwd=self.home,
             env=self.env,
+            **options,
         )
         self.addCleanup(daemon.wait, timeout=5)
         self.addCleanup(daemon.terminate)
@@ -133,6 +215,14 @@ class LauncherTests(unittest.TestCase):
         )
 
     def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
+        limit = 48
+        self.cli("stop")
+        self.daemon.wait(timeout=5)
+        self.daemon = self.start_server(
+            preexec_fn=lambda: resource.setrlimit(
+                resource.RLIMIT_NOFILE, (limit, resource.getrlimit(resource.RLIMIT_NOFILE)[1])
+            )
+        )
         sid = self.cli(
             "open", "--detach", "--", "/bin/sh", "-c",
             'read n; echo "result $((n*2))"; read line',
@@ -140,16 +230,13 @@ class LauncherTests(unittest.TestCase):
         with closing(Connection(str(self.socket))) as owner:
             owner.call("claim", id=int(sid))
             pid = self.daemon.pid
-            limit = 48
-            _, hard = resource.prlimit(pid, resource.RLIMIT_NOFILE)
-            resource.prlimit(pid, resource.RLIMIT_NOFILE, (limit, hard))
             with ExitStack() as stack:
                 for _ in range(limit):
                     conn = stack.enter_context(socket.socket(socket.AF_UNIX))
                     conn.settimeout(1)
                     conn.connect(str(self.socket))
                 deadline = time.monotonic() + 2
-                while len(list(Path(f"/proc/{pid}/fd").iterdir())) < limit:
+                while descriptors(pid) < limit:
                     self.assertIsNone(self.daemon.poll())
                     self.assertLess(time.monotonic(), deadline, "descriptor pressure")
                     time.sleep(0.01)
@@ -162,10 +249,18 @@ class LauncherTests(unittest.TestCase):
 
     def test_saturated_socket_reports_busy_without_starting_another_service(self):
         path = self.home / "queue"
-        with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as pending:
+        with ExitStack() as stack:
+            server = stack.enter_context(socket.socket(socket.AF_UNIX))
             server.bind(str(path))
-            server.listen(0)
-            pending.connect(str(path))
+            server.listen(1)
+            # A listener on macOS also marks itself. See control/src/platform/macos.rs.
+            mark = stack.enter_context(open(f"{path}.lock", "w"))
+            fcntl.flock(mark, fcntl.LOCK_EX)
+            with contextlib.suppress(BlockingIOError, ConnectionRefusedError):
+                while True:
+                    pending = stack.enter_context(socket.socket(socket.AF_UNIX))
+                    pending.setblocking(False)
+                    pending.connect(str(path))
             result = self.cli("--socket", path, "open", "--detach", check=False)
             self.assertIn("busy", result.stderr)
             self.assertEqual(self.cli("list").stdout, "")
@@ -354,6 +449,46 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(list(private.glob("events-*")), [])
         self.cli("close", shell)
 
+    def fake_agent(self, name, code):
+        agent = self.home / ".local/bin" / name
+        agent.parent.mkdir(parents=True, exist_ok=True)
+        agent.write_text(f"#!{sys.executable}\n{code}")
+        agent.chmod(0o700)
+
+    def check_agent_terminal(self, name, *events):
+        """Type into the agent and wait for its events."""
+        sid = self.cli(name, "--cd", self.home, "--detach").stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            directory = self.socket.parent / control.call("claim", id=int(sid))["events"]
+            self.wait_for_screen(control, sid, "Text>")
+            deadline = time.monotonic() + 5
+            while True:
+                log = (directory / "events.jsonl").read_text()
+                if all(event in log for event in events):
+                    break
+                self.assertLess(time.monotonic(), deadline, log)
+                time.sleep(0.01)
+            control.call("input", id=int(sid), data=list("你好\r".encode()))
+            self.wait_for_screen(control, sid, "Read 你好")
+        self.cli("close", sid)
+
+    def test_codex_shares_its_server_and_reads_the_terminal(self):
+        self.fake_agent("codex", CODEX)
+        self.check_agent_terminal(
+            "codex", "observer/listening", "observer/ready", "Reply from the server"
+        )
+        # The server ends with the terminal program.
+        server = int((self.home / "server").read_text())
+        deadline = time.monotonic() + 5
+        while alive(server):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+
+    def test_claude_reports_hooks_and_reads_the_terminal(self):
+        self.fake_agent("claude", CLAUDE)
+        self.check_agent_terminal("claude", '"event":"ready"', '"session_id":"test"')
+
+    @needs_desktop
     def test_chat_replay_never_starts_a_program_and_reports_bad_input(self):
         self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
         log = self.home / "sample.jsonl"
@@ -371,6 +506,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.cli("list").stdout, "")
 
 
+    @needs_desktop
     def test_native_mode_selects_builtin_or_installed_adapter(self):
         self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
         for app in ("codex", "claude", "length"):
@@ -386,9 +522,10 @@ class LauncherTests(unittest.TestCase):
                     self.assertEqual(reader, app)
                 self.cli("close", sid)
 
+    @needs_desktop
     def test_invalid_modes_and_missing_acp_bridges_never_spawn(self):
         self.env["PATH"] = "."
-        (self.home / "sample").symlink_to("/bin/true")
+        (self.home / "sample").symlink_to("/usr/bin/true")
         cases = [
             (("run", "sample", "--acp"), "absolute directory"),
             (("run", "../sample", "--acp"), "executable name"),
@@ -426,6 +563,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(output.read_text(), f"{project}|{text}|--native")
         self.cli("close", sid)
 
+    @needs_desktop
     def test_adapter_receives_literal_args_project_and_private_log(self):
         project = self.home / "sample 项目"
         project.mkdir()
@@ -456,6 +594,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(log.read_text(), '{"seen":true}\n')
         self.cli("close", sid)
 
+    @needs_desktop
     def test_launch_requires_an_installed_regular_file_and_stops_a_busy_script(self):
         source = self.home / "busy.chat.lua"
         source.write_text("function launch(ctx) while true do end end")

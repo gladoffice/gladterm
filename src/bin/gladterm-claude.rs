@@ -56,7 +56,7 @@ fn launch(project: &Path, program: &Path) -> Result<()> {
     );
     env::set_current_dir(project).map_err(|e| format!("Check the project passed to --cd. {e}"))?;
     let path = dir.join("settings.json");
-    let config = settings(&env::current_exe()?, &dir.join("events.jsonl"))?;
+    let config = settings(&gladterm_control::executable()?, &dir.join("events.jsonl"))?;
     let file = File::options()
         .write(true)
         .create_new(true)

@@ -50,7 +50,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 ### Reproduce a report
 
 1. Identify the entry point. The checkout launcher and the standard installation normally connect to the same daemon. [Daily](docs/daily.md) has its own files, socket and layout. A version printed by a launcher identifies that executable. An already running daemon or window may still use earlier code.
-2. Reproduce in a test profile with synthetic input. For layout issues distinguish a normal launch from `open`, and closing a window from ending a session. For Chat record the launcher badge, whether the program started inside a shell and what F6 showed. For search record the section, scope, folder source and whether an index was enabled.
+2. Reproduce in a test profile with synthetic input. For layout issues distinguish a normal launch from `open`, and closing a window from ending a session. For Chat record the launcher, whether the program started inside a shell and what F6 showed. For search record the section, scope, folder source and whether an index was enabled.
 3. Exercise the reported action and check the visible result. For input changes also check the bytes received by a test PTY. When testing protocol changes, build both ends and start a fresh private service. Never stop someone’s running sessions to pick up a new binary.
 4. In a handoff, name the affected code, the smallest reproducer, what passed and what still needs a device, account or decision. Keep private data and test artifacts out of reports.
 

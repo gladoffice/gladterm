@@ -110,7 +110,6 @@ pub const AGENTS: &[Preset] = &[
 pub(super) struct Installed {
     pub programs: Vec<Action>,
     pub featured: Vec<Agent>,
-    pub structured: Vec<gladterm_control::Structured>,
     pub agents: Vec<Agent>,
     pub error: Option<String>,
 }
@@ -135,15 +134,10 @@ fn discover(paths: &AgentPath) -> Installed {
             Some(agents.remove(index))
         })
         .collect();
-    let structured = gladterm_control::Structured::ALL
-        .into_iter()
-        .filter(|m| m.program(paths).is_some())
-        .collect();
     Installed {
         programs,
         featured,
         agents,
-        structured,
         error,
     }
 }

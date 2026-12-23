@@ -43,11 +43,10 @@ pub fn default_shell() -> Vec<String> {
     shell.map_or_else(|| vec!["cmd.exe".into()], |shell| shell.argv)
 }
 
-/// The same shell with our additions. Without a separate launcher no other
-/// process waits for it.
+/// Add marks to the prompt of PowerShell. Without a separate launcher no other
+/// process waits for the shell.
 #[cfg(windows)]
-fn internal_shell() -> Vec<String> {
-    let mut argv = default_shell();
+fn with_marks(mut argv: Vec<String>) -> Vec<String> {
     let name = Path::new(&argv[0])
         .file_stem()
         .and_then(|name| name.to_str());
@@ -85,10 +84,26 @@ pub fn default_shell() -> Vec<String> {
     argv
 }
 
-/// Whether the desktop asks for the default shell with its additions.
-fn wants_shell(argv: &[String]) -> bool {
-    matches!(argv, [bin, flag] if flag == "--internal-shell"
-        && Path::new(bin).ends_with(gladterm_control::program_name("gladterm")))
+/// The shell that the desktop asks for with its additions: the default one or,
+/// on Windows, one with a name from `gladterm_control::shells`.
+fn requested(argv: &[String]) -> Option<Vec<String>> {
+    let [bin, flag, name @ ..] = argv else {
+        return None;
+    };
+    if flag != "--internal-shell"
+        || !Path::new(bin).ends_with(gladterm_control::program_name("gladterm"))
+    {
+        return None;
+    }
+    match name {
+        [] => Some(default_shell()),
+        #[cfg(windows)]
+        [name] => gladterm_control::shells()
+            .into_iter()
+            .find(|shell| shell.name == *name)
+            .map(|shell| shell.argv),
+        _ => None,
+    }
 }
 
 pub fn command(argv: &[String]) -> io::Result<Command> {
@@ -111,7 +126,7 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
         cmd
     } else {
         #[cfg(windows)]
-        let shell = wants_shell(argv).then(internal_shell);
+        let shell = requested(argv).map(with_marks);
         #[cfg(windows)]
         let argv = shell.as_deref().unwrap_or(argv);
         let mut cmd = Command::new(&argv[0]);
@@ -121,11 +136,10 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
 
     // A desktop may not see the service's custom startup configuration.
     // Give that startup program the requested shell, never the desktop helper.
-    if wants_shell(argv) {
-        cmd.args(default_shell());
-    } else {
-        cmd.args(argv);
-    }
+    match requested(argv) {
+        Some(shell) => cmd.args(shell),
+        None => cmd.args(argv),
+    };
     Ok(cmd)
 }
 

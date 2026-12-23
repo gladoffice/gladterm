@@ -213,14 +213,14 @@ class Service(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Cannot start", done.stderr)
 
-    def test_the_default_shell_marks_commands_and_tells_its_folder(self):
-        # The desktop asks for its shell like this.
-        sid, _ = self.new(self.program, "--internal-shell")
+    def check_powershell(self, name, program):
+        # The desktop asks for a shell like this.
+        sid, _ = self.new(self.program, "--internal-shell", *name)
         try:
             until(lambda: self.get(sid).get("shell") == "prompt", "first prompt", 60)
         except AssertionError:
             self.fail(self.text(sid) + str(self.get(sid)))
-        self.assertIn(self.get(sid)["program"], ("pwsh", "powershell"))
+        self.assertEqual(self.get(sid)["program"], program)
         done = self.cli("terminal", "run", "cmd /c exit 5", "--session", sid)
         self.assertEqual((done["exit_code"], done["source"]), (5, "shell"))
         done = self.cli("terminal", "run", "echo one; echo 声音", "--session", sid)
@@ -229,6 +229,62 @@ class Service(unittest.TestCase):
         self.cli("terminal", "run", "cd $env:SystemRoot", "--session", sid)
         place = self.get(sid)["current_directory"]
         self.assertEqual(place.lower(), os.environ["SystemRoot"].lower())
+
+    def test_the_default_shell_is_the_new_powershell(self):
+        self.check_powershell([], "pwsh")
+
+    def test_windows_powershell(self):
+        self.check_powershell(["Windows PowerShell"], "powershell")
+
+    def test_chinese_text_and_emoji_reach_programs_and_the_screen(self):
+        sid, _ = self.new("cmd.exe")
+        self.wait_text(sid, "folder>")
+        self.type(sid, "echo 你好，世界 é ü")
+        until(lambda: self.text(sid).count("你好，世界 é ü") == 2, "Chinese in cmd")
+        source = "x=input('ask '); print('got', x, len(x))"
+        sid, _ = self.new(PYTHON, "-X", "utf8", "-c", source)
+        self.wait_text(sid, "ask")
+        self.type(sid, "中文输入，é")
+        self.wait_text(sid, "got 中文输入，é 6")
+
+    def test_the_service_stops_and_starts_after_an_upgrade(self):
+        home = self.home / "second"
+        bin = home / "bin"
+        shutil.copytree(self.bin, bin)
+        env = self.env | {
+            "XDG_RUNTIME_DIR": str(home / "run"),
+            "XDG_CONFIG_HOME": str(home / "config"),
+        }
+
+        def run(*args):
+            return subprocess.run(
+                [bin / "gladterm.exe", *map(str, args)],
+                env=env, capture_output=True, encoding="utf-8", timeout=60,
+            )
+
+        self.assertEqual(run().returncode, 0)
+        made = run("terminal", "new", "--json", "--", "cmd.exe")
+        sid = json.loads(made.stdout)["session"]
+        # A service with sessions does not stop.
+        self.assertNotEqual(run("stop").returncode, 0)
+        self.assertIn(f"{sid} pid", run("list").stdout)
+        self.assertEqual(run("close", sid).returncode, 0)
+        stopped = run("stop")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+
+        def replaced():
+            try:
+                for file in self.bin.glob("*.exe"):
+                    shutil.copy(file, bin)
+                return True
+            except PermissionError:
+                return False
+
+        until(replaced, "programs that nobody uses", 10)
+        again = run()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(run("list").stdout.strip(), "")
+        self.assertEqual(run("stop").returncode, 0)
 
     def test_cmd_and_git_bash(self):
         sid, _ = self.new("cmd.exe")
@@ -249,6 +305,10 @@ class Service(unittest.TestCase):
         self.wait_text(sid, "Msys", 60)
         self.assertIn("42", self.text(sid))
         self.assertEqual(self.get(sid)["program"], "bash")
+        self.type(sid, "echo 你好 && cd /c/Windows && pwd")
+        until(lambda: self.text(sid).count("你好") == 2, "Chinese in Bash")
+        self.wait_text(sid, "\n/c/Windows")
+        self.assertEqual(self.get(sid)["current_directory"].lower(), "c:\\windows")
 
     def test_resize_reaches_the_program(self):
         source = (

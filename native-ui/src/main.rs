@@ -845,7 +845,9 @@ impl Render for Client {
                             s.text_color(rgb(theme.ui().warning))
                         })
                         .id("status")
-                        .when(self.speech.is_some(), |s| s.spoken(tr(notice).to_owned()))
+                        .when(self.speech.is_some() && !notice.is_empty(), |s| {
+                            s.spoken(tr(notice).to_owned())
+                        })
                         .child(tr(notice).to_owned()),
                 )
                 .when_some(self.report_hint(width, cx), |footer, hint| {

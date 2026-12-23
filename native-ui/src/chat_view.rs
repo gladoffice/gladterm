@@ -723,10 +723,11 @@ impl ChatView {
         )
     }
 
+    /// `speaking` is the row at the top while assistive technology is active.
     fn render_row(
         &self,
         row: usize,
-        speaking: bool,
+        speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
@@ -747,7 +748,9 @@ impl ChatView {
         {
             return self
                 .table_row(row, block, marks, columns, widths, cx)
-                .when(speaking, |s| s.spoken(block.text.replace('\t', " · ")))
+                .when(speaking.is_some(), |s| {
+                    s.spoken(block.text.replace('\t', " · "))
+                })
                 .into_any();
         }
         let theme = crate::theme::Theme::get(cx);
@@ -812,9 +815,9 @@ impl ChatView {
         }
         let line = self.selectable(row, line, spans, cx);
         line.id(("row", row))
-            .when(speaking && !block.text.trim().is_empty(), |s| {
+            .when(speaking.is_some() && !block.text.trim().is_empty(), |s| {
                 // Only the text at the top can hide the name above it.
-                let cut = row == self.rows.logical_scroll_top().item_ix;
+                let cut = speaking == Some(row);
                 let speaker = chat
                     .zip(section)
                     .filter(|_| cut)
@@ -826,6 +829,8 @@ impl ChatView {
     }
 
     fn scroller(&self, margin: Pixels, cx: &Context<Client>) -> gpui::Stateful<Div> {
+        // GPUI borrows the list while it asks for rows.
+        let top = self.rows.logical_scroll_top().item_ix;
         div()
             // GPUI retains a press by element ID until release. A replacement
             // document can reuse every row and button index.
@@ -843,10 +848,10 @@ impl ChatView {
             .child(
                 list(
                     self.rows.clone(),
-                    cx.processor(|client, row, window: &mut Window, cx| {
+                    cx.processor(move |client, row, window: &mut Window, cx| {
                         client.conversation.render_row(
                             row,
-                            window.is_a11y_active(),
+                            window.is_a11y_active().then_some(top),
                             client
                                 .in_chat()
                                 .then(|| &client.chat.as_ref().unwrap().harness),

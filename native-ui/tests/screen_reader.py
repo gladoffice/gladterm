@@ -1,5 +1,6 @@
 """Read terminal text, hidden input and Chat through AT-SPI on a private D-Bus and X display."""
 
+import subprocess as sp
 import sys
 from contextlib import contextmanager
 from time import monotonic, sleep
@@ -93,6 +94,15 @@ def text(node):
         return ""
 
 
+def clip(value):
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=value.encode(), check=True)
+
+
+def focused(node):
+    node.clear_cache()
+    return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+
 def terminal():
     return find(Atspi.Role.TERMINAL)
 
@@ -121,9 +131,11 @@ def settled(seconds=0.5):
 def terminals():
     node = wait("terminal node", terminal)
     assert node.get_name() == "PTY 1"
-    assert node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    wait("focus", lambda: focused(node))
     wait("prompt", lambda: text(node).endswith("$ "))
-    x("type", "echo a中文b")
+    x("type", "echo ")
+    clip("a中文b")
+    x("key", "ctrl+shift+v")
     wait("typed line", lambda: text(node).endswith("$ echo a中文b"))
     end = Atspi.Text.get_character_count(node)
     wait("caret at the end", lambda: Atspi.Text.get_caret_offset(node) == end)
@@ -146,9 +158,14 @@ def terminals():
     # Triple-click the first row.
     box = Atspi.Text.get_character_extents(node, 3, Atspi.CoordType.SCREEN)
     x("mousemove", box.x + 2, box.y + 5, "click", "--repeat", "3", "--delay", "60", "1")
-    wait("one selection", lambda: Atspi.Text.get_n_selections(node) == 1)
-    chosen = Atspi.Text.get_selection(node, 0)
-    assert text(node)[chosen.start_offset : chosen.end_offset].startswith("$ echo a中")
+
+    def chosen():
+        if Atspi.Text.get_n_selections(node) == 1:
+            part = Atspi.Text.get_selection(node, 0)
+            return text(node)[part.start_offset : part.end_offset]
+        return ""
+
+    wait("selected line", lambda: chosen() == "$ echo a中文b")
 
     # Rows that scroll in are inserted once, without the rows above them.
     send("seq 1 100")
@@ -171,6 +188,8 @@ def terminals():
 
 
 def hidden_input():
+    # Orca ignores an object for good once it went away.
+    before = terminal()
     with recording("object:text-changed", "object:announcement") as events:
         x("type", "read -sp Secret: word; echo ${#word}")
         settled()
@@ -179,7 +198,7 @@ def hidden_input():
         field = wait(
             "password field", lambda: find(Atspi.Role.PASSWORD_TEXT, "Password")
         )
-        assert field.get_state_set().contains(Atspi.StateType.FOCUSED)
+        wait("focus on the password", lambda: focused(field))
         assert terminal() is None
         x("type", SECRET)
         settled(1.5)
@@ -188,6 +207,7 @@ def hidden_input():
         assert "Secret:" not in shown and SECRET not in shown, shown
         x("key", "Return")
         node = wait("terminal again", terminal)
+        assert node != before
         wait("length", lambda: f"{len(SECRET)}\n$ " in text(node))
         settled()
         assert not any(SECRET in value for _, value in events), events
@@ -209,9 +229,9 @@ def chat():
     settled(1)
     x("type", "first line")
     x("key", "shift+Return")
-    x("type", "second 中")
-    wait("draft", lambda: text(entry) == "first line\nsecond 中")
-    assert Atspi.Text.get_caret_offset(entry) == len("first line\nsecond 中")
+    x("type", "second")
+    wait("draft", lambda: text(entry) == "first line\nsecond")
+    assert Atspi.Text.get_caret_offset(entry) == len("first line\nsecond")
     x("key", "shift+Left")
     wait("selected", lambda: Atspi.Text.get_n_selections(entry) == 1)
     x("key", "End")

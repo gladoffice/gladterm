@@ -1876,6 +1876,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_platform_apple",
+ "gpui_platform_windows",
  "gpui_renderer_wgpu",
  "grep-matcher",
  "grep-regex",

@@ -78,7 +78,7 @@ struct FontInfo {
     font_collection: IDWriteFontCollection1,
 }
 
-pub(crate) struct DirectWriteTextSystem {
+pub struct DirectWriteTextSystem {
     components: DirectWriteComponents,
     state: RwLock<DirectWriteState>,
 }
@@ -117,7 +117,7 @@ struct DirectWriteState {
 }
 
 impl DirectWriteTextSystem {
-    pub(crate) fn new() -> Result<Self> {
+    pub fn new() -> Result<Self> {
         let factory: IDWriteFactory5 = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
         // The `IDWriteInMemoryFontFileLoader` here is supported starting from
         // Windows 10 Creators Update, which consequently requires the entire
@@ -877,21 +877,6 @@ impl DirectWriteState {
     /// The picture of a glyph in a font with bitmaps, such as Noto Color Emoji.
     fn glyph_image(&self, params: &RenderGlyphParams) -> Option<GlyphImage> {
         let size = params.font_size.as_f32() * params.scale_factor;
-        #[cfg(debug_assertions)]
-        {
-            let info = &self.fonts[params.font_id.0];
-            let face = &info.font_face;
-            let head = |tag| FontTable::new(face, tag).map(|t| (t.data.len(), t.data[..24.min(t.data.len())].to_vec()));
-            eprintln!(
-                "PROBE {} glyphs {} CBLC {:?} CBDT {:?} COLR {:?} picture {:?}",
-                info.font_family_h,
-                unsafe { face.GetGlyphCount() },
-                head(b"CBLC"),
-                head(b"CBDT"),
-                head(b"COLR"),
-                Pictures::new(face).map(|p| p.get(params.glyph_id, 14).map(|i| (i.width, i.height, i.format)))
-            );
-        }
         let pictures = Pictures::new(&self.fonts[params.font_id.0].font_face)?;
         let picture = pictures.get(params.glyph_id, size.ceil() as u16)?;
         let scale = size / picture.pixels_per_em as f32;

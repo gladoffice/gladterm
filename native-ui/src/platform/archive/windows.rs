@@ -20,7 +20,7 @@ pub fn list(file: &File, program: &str, max_bytes: usize) -> io::Result<Vec<u8>>
     let options = "hdrcharset=UTF-8";
     let args = ["--numeric-owner", "--options", options, "-tvf", "-"];
     let rows = preview::run(file, program, &args, max_bytes)?;
-    Ok(decode(CP_ACP, &rows).into_bytes())
+    Ok(decode(CP_ACP, &rows).replace("\r\n", "\n").into_bytes())
 }
 
 /// Rows like those of tar.

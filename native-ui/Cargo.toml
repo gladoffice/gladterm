@@ -159,6 +159,9 @@ embed-resource = "3"
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = { version = "=0.3.0", default-features = false }
 
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = "=0.3.0"
+
 [profile.dev]
 debug = 0
 

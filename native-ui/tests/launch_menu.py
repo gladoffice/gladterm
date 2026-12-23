@@ -122,7 +122,8 @@ def exercise(api, wid):
         "five tools centered over the dock and split rows",
         lambda: icons(200, 240, 280, 320, 360),
     )
-    assert not icons(160) and not icons(400)
+    # Stay inside the popup. The terminal's text is visible left of x=150.
+    assert not icons(164) and not icons(396)
     click(200, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1

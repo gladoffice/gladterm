@@ -75,12 +75,9 @@ if [[ $desktop ]]; then
         --example syntax_notices >> "$res/licenses/THIRD-PARTY-LICENSES.txt"
 fi
 
-# Fill the open middle of the logo.
 icon=$work/GladTerm.iconset
 mkdir "$icon"
-sed 's|</title>|&<rect x="1" y="1" width="14" height="14" fill="#0C1320"/>|' \
-    assets/gladterm.svg > "$work/icon.svg"
-osascript -l JavaScript packaging/macos/icon.js "$work/icon.svg" "$icon"
+osascript -l JavaScript packaging/macos/icon.js assets/gladterm.svg "$icon"
 iconutil -c icns -o "$res/GladTerm.icns" "$icon"
 
 plist=$app/Contents/Info.plist

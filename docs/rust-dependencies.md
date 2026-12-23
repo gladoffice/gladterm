@@ -641,7 +641,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [serde_path_to_error](https://crates.io/crates/serde_path_to_error/0.1.20) | 0.1.20 | `MIT OR Apache-2.0` | `native-ui` |
 | [serde_repr](https://crates.io/crates/serde_repr/0.1.21) | 0.1.21 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [serde_spanned](https://crates.io/crates/serde_spanned/0.6.9) | 0.6.9 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
-| [serde_spanned](https://crates.io/crates/serde_spanned/1.1.3) | 1.1.3 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
+| [serde_spanned](https://crates.io/crates/serde_spanned/1.1.3) | 1.1.3 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [serde_urlencoded](https://crates.io/crates/serde_urlencoded/0.7.1) | 0.7.1 | `MIT/Apache-2.0` | `native-ui`, `research/gui` |
 | [serdect](https://crates.io/crates/serdect/0.4.3) | 0.4.3 | `Apache-2.0 OR MIT` | `.`, `mobile/core`, `pair` |
 | [sha1](https://crates.io/crates/sha1/0.10.7) | 0.10.7 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `pair` |
@@ -728,12 +728,12 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [tokio-macros](https://crates.io/crates/tokio-macros/2.7.2) | 2.7.2 | `MIT` | `.`, `mobile/core` |
 | [tokio-tungstenite](https://crates.io/crates/tokio-tungstenite/0.29.0) | 0.29.0 | `MIT` | `.` |
 | [toml](https://crates.io/crates/toml/0.8.23) | 0.8.23 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
-| [toml](https://crates.io/crates/toml/1.2.3+spec-1.1.0) | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
+| [toml](https://crates.io/crates/toml/1.2.3+spec-1.1.0) | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [toml_datetime](https://crates.io/crates/toml_datetime/0.6.11) | 0.6.11 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
-| [toml_datetime](https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0) | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
+| [toml_datetime](https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0) | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [toml_edit](https://crates.io/crates/toml_edit/0.22.27) | 0.22.27 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [toml_edit](https://crates.io/crates/toml_edit/0.25.21+spec-1.1.0) | 0.25.21+spec-1.1.0 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
-| [toml_parser](https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0) | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
+| [toml_parser](https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0) | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [toml_write](https://crates.io/crates/toml_write/0.1.2) | 0.1.2 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [toml_writer](https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0) | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
 | [tracing](https://crates.io/crates/tracing/0.1.44) | 0.1.44 | `MIT` | `native-ui`, `research/gui` |
@@ -884,7 +884,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [windows_x86_64_gnullvm](https://crates.io/crates/windows_x86_64_gnullvm/0.52.6) | 0.52.6 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui` |
 | [windows_x86_64_msvc](https://crates.io/crates/windows_x86_64_msvc/0.52.6) | 0.52.6 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui` |
 | [winnow](https://crates.io/crates/winnow/0.7.15) | 0.7.15 | `MIT` | `native-ui`, `research/gui` |
-| [winnow](https://crates.io/crates/winnow/1.0.5) | 1.0.5 | `MIT` | `mobile/core`, `native-ui`, `research/gui` |
+| [winnow](https://crates.io/crates/winnow/1.0.5) | 1.0.5 | `MIT` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [winreg](https://crates.io/crates/winreg/0.56.0) | 0.56.0 | `MIT` | `native-ui`, `research/gui` |
 | [wio](https://crates.io/crates/wio/0.2.2) | 0.2.2 | `MIT/Apache-2.0` | `native-ui`, `research/gui` |
 | [wit-bindgen](https://crates.io/crates/wit-bindgen/0.57.1) | 0.57.1 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui` |

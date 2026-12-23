@@ -382,7 +382,7 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 
 ### Start or find an agent
 
-Press **T** in the list and choose **Agents**. Linux checks the foreground executable. A wrapper may show its interpreter. A recognized CLI started in a regular shell can have **Unknown** status. Managed event sources supply turn status.
+Press **T** in the list and choose **Agents**. GladTerm checks the foreground program and the script that Node.js, Bun, Python or a shell runs. For [22 agents](../agents.md#status-of-agents-without-events) started in a regular shell, it reads the status from the screen. The status is **Unknown** when the screen shows nothing it knows. **Needs input** means the agent asks for approval or an answer. Managed event sources supply exact turn status.
 
 Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can generate a **Completed** alert in Inbox. Chat shows input conditions such as **Input paused** separately. **Ready** describes the agent and never grants permission to send. **Needs approval** also covers requests from Claude Code subagents, even after the main conversation has stopped. For parallel Claude Code calls, the badge can stay until the requesting agent finishes the whole group of tools. If the agent sends no batch event, the badge can stay until the turn or subagent ends. You can open Chat and read in the meantime. Sending stays paused. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
 

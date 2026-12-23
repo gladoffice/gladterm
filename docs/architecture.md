@@ -24,13 +24,18 @@ Replacing the installed files does not update a running service or window. A new
 4. A session number is only valid together with the service instance that issued it.
 5. The grid owns the cursor, selection and mouse coordinates. Chat has a separate layout built from events, never from screen text.
 6. The original program decides about sign-in, approvals and submission. After a lost reply, GladTerm never repeats a write.
-7. The host that runs a session resolves its paths and programs, also over [SSH](remote.md).
+7. The status of an agent in Sessions comes from its events, then its own OSC 7501 report, then [screen rules](agents.md#status-of-agents-without-events), or it is unknown. It is for display and alerts. Chat decides about sending from its own events and never reads it.
+8. The host that runs a session resolves its paths and programs, also over [SSH](remote.md).
 
 ## A key press and its frame
 
 1. The desktop sends `input` on the controlling connection. The service queues the bytes in the same first-in, first-out queue as terminal replies.
 2. The program writes output. The session task parses it and raises the sequence number.
 3. The desktop's pending `poll` returns the changed rows. Hidden tabs stop polling, and the service then drops their delta base.
+
+## Status from the screen
+
+An `overview` request identifies the foreground program of each session. The service does this only when somebody asks: every two seconds while Sessions or Inbox is open, and for `gladterm list --details`, `wait` or a phone. For an agent without events, the service copies the live screen if it changed since the last look and at least one second passed. A separate thread then [matches the rules](../src/agents.rs). No timer runs and nothing is added to the path of PTY output apart from storing the window title. The rules of an agent are compiled when a session first runs it and freed after the last one ends.
 
 ## Local protocol
 

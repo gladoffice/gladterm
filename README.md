@@ -156,6 +156,8 @@ In a local tab, hover over **+** or use a shortcut to open Chat in the terminalâ
 
 The first row starts with Terminal, followed by Claude Code, Codex, Google Antigravity (`agy`) and OpenCode. The launcher shows only installed agents, including the other [ACP agents](docs/acp-agents.md) in the rows below. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
+[Sessions](docs/guide/workspace.md#sessions-and-inbox) shows whether an agent works, waits for you or is ready, also for [22 agents started in a plain shell](docs/agents.md#status-of-agents-without-events). Use [`gladterm wait`](docs/cli.md#wait-for-a-status) to wait for a status in a script.
+
 In **Settings â†’ ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 
 When the CLI needs input, use [**Original prompt**](docs/agents.md#use-the-original-prompt-inside-chat) inside Claude Code or Codex Chat. Choose **Show composer** to return to your draft. Press **F6** for the full terminal at any time.

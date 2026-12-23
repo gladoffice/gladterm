@@ -37,6 +37,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Change | Source entry points | Focused checks |
 |---|---|---|
 | PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
+| Agent status in Sessions | [precedence](src/activity.rs), [agents](src/agents.rs), [rule engine](src/rules.rs), [own rules](src/rules/), [upstream rules](vendor/herdr) | `cargo test --release --locked`, `tests/run.sh tests.test_agents` |
 | macOS and Linux differences of the service | [processes](src/process/), [bound helpers](src/bound_child/), [sockets and paths](control/src/platform/) | `tests/run.sh tests.test_daemon tests.test_acp` on both, [macOS guide](docs/macos.md) |
 | Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |

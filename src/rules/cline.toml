@@ -1,0 +1,10 @@
+# GladTerm additions. Upstream reports every unmatched Cline screen as working.
+# Here a screen without evidence is unknown.
+id = "cline"
+
+[[rules]]
+id = "default_cline_working"
+state = "unknown"
+priority = -10
+region = "whole_recent"
+regex = ['(?s).+']

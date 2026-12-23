@@ -195,6 +195,8 @@ Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the 
 | `list --json` | Print the service overview including its instance and sessions. |
 | `open [OPTIONS] [-- PROGRAM ARG ...]` | Start a new session. Defaults to a shell. Prints the ID before launching the desktop. |
 | `attach ID [--watch] [VIEW OPTIONS]` | Open a retained session. Use `--watch` for a read-only tab. |
+| `explain ID [--screen]` | Print which event source or [screen rule](agents.md#status-of-agents-without-events) gives an agent its status. `--screen` adds the text, title and progress that the rules read. |
+| `wait ID --until STATE[,STATE...] [--timeout SECONDS]` | [Wait for a status](#wait-for-a-status). Never sends input. |
 | `close ID` | End and remove the host session. Save work and check the service and ID first. |
 | `mobile [--control]` | SSH forced command for the phone client. Read-only unless control is explicitly enabled. |
 
@@ -207,6 +209,32 @@ gladterm attach "$id"
 ```
 
 Use `--ui gpui` for the desktop or `--ui gtk` for the reference grid. Use `--watch` to observe a session without taking control.
+
+### Wait for a status
+
+`gladterm wait` returns as soon as a session has one of the given states and prints the state.
+
+```sh
+gladterm wait 5 --until ready,approval --timeout 600
+```
+
+| State | Meaning |
+|---|---|
+| `approval` | The agent asks for approval or an answer. Prints `approval` or `blocked`. |
+| `ready` | The agent waits for a message. Prints `ready` or `completed`. |
+| `working` | The agent works. |
+| `failed` | A turn failed or was interrupted, for agents that report it. Prints `failed` or `interrupted`. |
+| `exited` | The program ended. The session still exists. |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The session reached a state. |
+| 1 | Invalid arguments or no connection to the service. |
+| 2 | The timeout passed. |
+| 3 | The session is closed or unknown, or it exited while you waited for something else. |
+| 4 | No status for five seconds, for example because the program is not a known agent or shows nothing the rules know. This check is off when you also wait for `exited`. |
+
+The command asks the service twice a second and costs nothing while nobody waits. A state shorter than about a second can pass unseen. **A `ready` that comes from the screen shows a prompt, not that the work is done or correct.** Check the result itself.
 
 ### Agents and plugins
 

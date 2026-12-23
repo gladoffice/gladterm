@@ -144,7 +144,7 @@ mod brands {
             }};
         }
         Some(match program {
-            "amp-acp" => icon!("amp-acp"),
+            "amp-acp" | "amp" => icon!("amp-acp"),
             "agy" => icon!("antigravity-acp"),
             "auggie" => icon!("auggie"),
             "autohand" => icon!("autohand"),
@@ -180,7 +180,7 @@ mod brands {
             "vibe-acp" => icon!("mistral-vibe"),
             "muse" => icon!("muse-code"),
             "nova" => icon!("nova"),
-            "pi-acp" => icon!("pi-acp"),
+            "pi-acp" | "pi" => icon!("pi-acp"),
             "pool-linux-amd64" => icon!("poolside"),
             "qodercli" => icon!("qoder"),
             "qwen" => icon!("qwen-code"),

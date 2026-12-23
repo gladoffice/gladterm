@@ -156,6 +156,8 @@ cargo build --release --locked
 
 启动菜单首排依次是终端、Claude Code、Codex、Google Antigravity（`agy`）和OpenCode。其他[ACP智能体](docs/acp-agents.md)排在下方。菜单只显示能找到可执行文件的智能体。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
+[会话列表](docs/guide/workspace.md#sessions-and-inbox)会显示智能体是在工作、等你处理还是已就绪，[直接在普通终端中启动的22种智能体](docs/agents.md#status-of-agents-without-events)也能识别。脚本可以用[`gladterm wait`](docs/cli.md#wait-for-a-status)等待某个状态。
+
 在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
 
 Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](docs/agents.md#use-the-original-prompt-inside-chat)。点**显示输入区**即可回到草稿，随时可按**F6**切回完整终端。

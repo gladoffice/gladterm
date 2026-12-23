@@ -100,7 +100,7 @@ async fn sync_timer(deadline: Option<Instant>) {
 // neither proof of identity nor evidence that a program is accepting text.
 #[derive(serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
-    group: u32,
+    pub group: u32,
     pub program: String,
 }
 
@@ -174,6 +174,7 @@ pub struct Session {
     inline: RefCell<Option<task::AbortHandle>>,
     inline_pty: RefCell<Option<InlinePty>>,
     pub exit: RefCell<Option<String>>,
+    pub watch: RefCell<Option<crate::agents::Watch>>,
 }
 
 impl Session {
@@ -214,6 +215,7 @@ impl Session {
             inline: RefCell::default(),
             inline_pty: RefCell::default(),
             exit: RefCell::new(None),
+            watch: RefCell::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -472,14 +474,24 @@ impl Session {
             .ok_or_else(|| io::Error::other("process ended"))
     }
 
-    pub fn reported_activity(
-        &self,
-    ) -> (
-        Option<crate::overview::State>,
-        Option<(u64, crate::overview::State)>,
-    ) {
+    pub fn reported_activity(&self) -> crate::screen::Reported {
         self.screen.borrow().activity()
     }
+
+    pub fn revision(&self) -> u64 {
+        self.seq.get()
+    }
+
+    pub fn look(&self) -> Option<crate::rules::Look> {
+        let mut look = self.screen.borrow().look()?;
+        look.seq = self.seq.get();
+        Some(look)
+    }
+
+    pub fn forget_title(&self) {
+        self.screen.borrow_mut().forget_title();
+    }
+
     pub fn inherited_directory(&self) -> Option<PathBuf> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.

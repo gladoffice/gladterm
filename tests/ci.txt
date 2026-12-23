@@ -9,6 +9,7 @@
 14 research/ime/native.sh --on-the-spot windows
 13 research/ime/native.sh --on-the-spot inline-switch
 4 tests/run.sh tests.test_launcher
+24 tests/run.sh tests.test_agents
 3 native-ui/tests/run.sh native-ui/tests/grid.py
 14 native-ui/tests/run.sh native-ui/tests/tools.py
 22 native-ui/tests/run.sh native-ui/tests/scroll_select.py

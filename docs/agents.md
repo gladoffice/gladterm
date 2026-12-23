@@ -55,6 +55,42 @@ For a managed Claude Code session on another computer, Chat shows the names and 
 
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
+### Status of agents without events
+
+Sessions, Inbox and `gladterm list --details` show whether an agent works, waits for you or is ready. The first source with an answer wins.
+
+1. Events from Claude Code hooks, Codex, ACP or a Lua adapter. A session with such a source never uses the screen, even while its status is unknown.
+2. A status that the program reports itself with OSC 7501.
+3. Rules that recognize what the agent shows on its screen, in its window title or as progress.
+4. Otherwise the status is **Unknown**.
+
+The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droid, Gemini, GitHub Copilot, Grok, Hermes, Kilo, Kimi, Kiro, Letta, Maki, Muse, OpenCode, Pi, Qoder and Qwen Code. They come from [herdr](https://github.com/herdrdev/herdr) with a few [additions](../src/rules). GladTerm reads the rows at the live end of the terminal, also while you scroll back.
+
+- The status is only for display and alerts. It never sends, approves or allows anything, and Chat ignores it.
+- **Ready** from the screen means that a prompt is visible. It does not prove that the work is finished.
+- Rules can miss a new version of an agent. Some agents, including OpenCode, Kilo, Pi, Qoder, Droid, Kimi, Cursor and GitHub Copilot, have no rule for an idle prompt. They return to **Unknown** after a turn and give no completion alert.
+- Claude Code and Codex were tested with recorded prompts of versions 2.1.353 and 0.179.0. All other agents were tested only with screens written from the texts in the rules. None was tested live.
+- The optional Ghostty engine has no screen rules.
+
+**Find out why.** Run `gladterm explain ID` to see the agent, the source and the rule with its file. Add `--screen` to print the text the rules read. That can include your conversation, so check it before sharing.
+
+**Use your own rules.** Create `~/.config/gladterm/agent-rules/NAME.toml` on the host that runs the session. `explain` prints the exact path as `user_file`. The format is the one of the [bundled files](../vendor/herdr). A rule with the ID of an existing rule replaces it. A new ID adds a rule. The rule with the highest priority that matches decides.
+
+```toml
+id = "opencode"
+
+[[rules]]
+id = "my_idle_prompt"
+state = "idle"
+priority = 10
+region = "bottom_non_empty_lines(5)"
+contains = ["ask anything"]
+```
+
+States are `working`, `blocked`, `idle` and `unknown`. Saving the file takes effect at the next change on screen. An invalid file is ignored as a whole, and `explain` shows the error as `warning`. A file can hold up to 128 rules, counting the bundled ones.
+
+**Update the bundled rules.** A [weekly workflow](../.github/workflows/agent-rules.yml) runs [update_agent_rules.py](../scripts/update_agent_rules.py), tests the new files and offers them as a pull request. It fails if they need a newer engine.
+
 ### Read and copy tables
 
 Chat lays out Markdown tables with up to eight columns. Plain web addresses, inline links, file references and inline code can appear in the same row. Columns share the available width based on their contents. An inline link shows its destination beside its label so you can check where it leads.

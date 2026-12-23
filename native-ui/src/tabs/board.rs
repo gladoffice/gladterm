@@ -91,7 +91,7 @@ pub(super) fn status_label(state: State) -> &'static str {
     use State::*;
     tr(match state {
         Approval => "Needs approval",
-        Blocked => "Prompt",
+        Blocked => "Needs input",
         Failed => "Failed",
         Working => "Working",
         Completed => "Completed",

@@ -3,6 +3,7 @@ mod protocol;
 mod reports;
 use crate::{
     overview::State,
+    rules::Look,
     terminal::{Link, Terminal, underline},
 };
 use alacritty_terminal::{
@@ -59,6 +60,8 @@ impl Dimensions for Size {
 
 #[derive(Clone)]
 pub struct Replies {
+    /// The window title, which agents use to show what they do.
+    pub title: Rc<RefCell<String>>,
     pub queue: Rc<RefCell<VecDeque<u8>>>,
     pub size: Rc<Cell<Size>>,
     pub overflow: Rc<Cell<bool>>,
@@ -69,6 +72,15 @@ impl EventListener for Replies {
         let Size(num_cols, num_lines) = self.size.get();
         let data = match event {
             Event::PtyWrite(s) => s,
+            Event::Title(mut title) => {
+                if title.len() > MAX_TITLE {
+                    title.truncate(title.floor_char_boundary(MAX_TITLE));
+                    title.shrink_to_fit();
+                }
+                self.title.replace(title);
+                return;
+            }
+            Event::ResetTitle => return self.title.borrow_mut().clear(),
             Event::TextAreaSizeRequest(f) => f(WindowSize {
                 num_cols,
                 num_lines,
@@ -94,6 +106,7 @@ impl Replies {
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
+const MAX_TITLE: usize = 512;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
     #[default]
@@ -106,6 +119,7 @@ impl Engine {
     pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
+            title: Default::default(),
             queue: Default::default(),
             overflow: Default::default(),
         };
@@ -134,12 +148,26 @@ pub struct Copied {
     pub text: String,
 }
 
+#[derive(Default)]
+pub struct Reported {
+    /// The status a program reported about itself.
+    pub program: Option<State>,
+    /// Whether a shell with OSC 133 runs a command.
+    pub shell: Option<State>,
+    pub notice: Option<(u64, State)>,
+}
+
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
-    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
-        (None, None)
+    fn activity(&self) -> Reported {
+        Reported::default()
     }
+    /// Text for the rules that recognize what an agent does.
+    fn look(&self) -> Option<Look> {
+        None
+    }
+    fn forget_title(&mut self) {}
     fn compact_if_idle(&mut self, _seq: u64) -> bool {
         false
     }
@@ -231,6 +259,8 @@ struct Alacritty {
     replies: Replies,
     reports: reports::Reports,
     graphics: graphics::Graphics,
+    /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
+    progress: String,
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
@@ -261,6 +291,7 @@ impl Alacritty {
             copy: None,
             reports: Default::default(),
             graphics: Default::default(),
+            progress: String::new(),
             primary: Default::default(),
             evicted: 0,
             parser: Processor::new(),
@@ -322,6 +353,15 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
         (c.c, c.zerowidth().unwrap_or_default())
     };
     Some((ch, marks, if wide { 2 } else { 1 }))
+}
+
+fn push_row(text: &mut String, row: &Row<Glyph>, cols: usize) {
+    for x in 0..cols {
+        if let Some((ch, marks, _)) = glyph(row, x, cols) {
+            text.push(ch);
+            text.extend(marks);
+        }
+    }
 }
 
 // Alacritty grows an empty ring by 1,000 rows on the first scroll. Shrink
@@ -389,12 +429,7 @@ impl Screen for Alacritty {
         let mut bytes = 0;
         for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
             let row = &grid[Line(y)];
-            for x in 0..cols {
-                if let Some((ch, marks, _)) = glyph(row, x, cols) {
-                    text.push(ch);
-                    text.extend(marks);
-                }
-            }
+            push_row(&mut text, row, cols);
             if bytes + text.len() > 4 * 1024 * 1024 {
                 return Err(io::Error::other(
                     "History exceeds 4 MiB. Clear scrollback before searching.",
@@ -484,17 +519,41 @@ impl Screen for Alacritty {
         }
         self.parse(data);
     }
-    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
-        let state = self.info.report.as_ref().map(|r| r.state).or_else(|| {
-            if self.info.phase == Some('C') {
-                Some(State::Working)
-            } else if self.info.phase.is_some() {
-                Some(State::Ready)
-            } else {
-                None
-            }
-        });
-        (state, self.reports.notice)
+    fn activity(&self) -> Reported {
+        Reported {
+            program: self.info.report.as_ref().map(|r| r.state),
+            shell: self.info.phase.map(|phase| {
+                if phase == 'C' {
+                    State::Working
+                } else {
+                    State::Ready
+                }
+            }),
+            notice: self.reports.notice,
+        }
+    }
+
+    fn look(&self) -> Option<Look> {
+        // The live screen, even while the view shows earlier output.
+        let grid = self.vt.grid();
+        let mut text = String::new();
+        for y in 0..grid.screen_lines() as i32 {
+            push_row(&mut text, &grid[Line(y)], grid.columns());
+            text.truncate(text.trim_end_matches(' ').len());
+            text.push('\n');
+        }
+        text.truncate(text.trim_end_matches('\n').len());
+        Some(Look {
+            seq: 0,
+            text,
+            title: self.replies.title.borrow().clone(),
+            progress: self.progress.clone(),
+        })
+    }
+
+    fn forget_title(&mut self) {
+        self.replies.title.borrow_mut().clear();
+        self.progress.clear();
     }
 
     fn sync_deadline(&self) -> Option<std::time::Instant> {

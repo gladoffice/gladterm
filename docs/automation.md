@@ -47,6 +47,16 @@ gladterm list --details
 gladterm list --json
 ```
 
+To act when an agent needs you, wait for its [status](cli.md#wait-for-a-status). This never sends input.
+
+```bash
+if state=$(gladterm wait "$id" --until ready,approval --timeout 900); then
+  notify-send "Session $id" "$state"
+fi
+```
+
+`ready` can come from [what the agent shows](agents.md#status-of-agents-without-events) and does not prove that a job succeeded. The [MCP server](mcp.md) does not offer this, because it gives no access to sessions.
+
 ## Choose a trigger
 
 | Trigger | Where code runs | Use it for |

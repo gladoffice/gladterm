@@ -185,17 +185,31 @@ impl Reader {
     }
 }
 
-use crate::{overview::Summary, session::Session};
+use crate::{agents::Check, overview::Summary, session::Session};
 
-type Report = (Summary, Option<Arc<Activity>>);
+/// Where the state of a session comes from. The first source that applies
+/// wins: our own events, a report by the program, then rules for its screen.
+enum Source {
+    Summary(&'static str),
+    Events(Arc<Activity>),
+    Screen(Check),
+}
 
-pub fn summary(id: u64, session: &Session) -> Report {
+pub struct Job {
+    summary: Summary,
+    source: Source,
+}
+
+pub fn summary(id: u64, session: &Session) -> Summary {
+    job(id, session, None).summary
+}
+
+/// Collect what needs the session. `look` permits reading the screen and says
+/// whether to do that at once.
+pub fn job(id: u64, session: &Session, look: Option<bool>) -> Job {
     let exited = session.exit.borrow().is_some();
-    let program = if exited {
-        None
-    } else {
-        session.foreground().map(|f| f.program)
-    };
+    let foreground = if exited { None } else { session.foreground() };
+    let program = foreground.as_ref().map(|f| f.program.clone());
     let events = session.events.borrow();
     let reader = events
         .as_ref()
@@ -205,30 +219,45 @@ pub fn summary(id: u64, session: &Session) -> Report {
         "claude" | "codex" => Some(reader),
         _ => reader.strip_prefix("acp:"),
     };
+    let recognized = foreground.and_then(|job| session.agent(job));
+    if exited {
+        // Compiled rules live as long as a session needs them.
+        session.watch.take();
+    }
     let agent = managed
         .or_else(|| reader.strip_suffix(".chat.lua"))
-        .or_else(|| {
-            program
-                .as_deref()
-                .filter(|name| matches!(*name, "claude" | "codex" | "opencode"))
-        })
+        .or_else(|| recognized.map(|agent| agent.name))
         .map(str::to_owned);
-    let tracker = events
-        .as_ref()
-        .filter(|_| managed.is_some() && !exited)
-        .map(|e| e.activity.clone());
-    let (reported, notice) = session.reported_activity();
-    let state = if exited {
-        State::Exited
-    } else if let Some(state) = reported {
-        state
-    } else if agent.is_some() || program.is_none() {
-        State::Unknown
+    let reported = session.reported_activity();
+    // A shell knows that a command runs, not what an agent in it does.
+    let shell = reported
+        .shell
+        .filter(|_| events.is_some() || agent.is_none());
+    let mut state = State::Unknown;
+    let source = if exited {
+        state = State::Exited;
+        Source::Summary("exit")
+    } else if let Some(events) = events.as_ref().filter(|_| managed.is_some()) {
+        Source::Events(events.activity.clone())
+    } else if let Some(known) = reported.program {
+        state = known;
+        Source::Summary("program")
+    } else if let Some(known) = shell {
+        state = known;
+        Source::Summary("shell")
+    } else if let Some(check) = look
+        .filter(|_| events.is_none())
+        .and_then(|now| session.check(now, reported.notice))
+    {
+        Source::Screen(check)
     } else {
-        State::Running
+        if agent.is_none() && program.is_some() {
+            state = State::Running;
+        }
+        Source::Summary("none")
     };
-    (
-        Summary {
+    Job {
+        summary: Summary {
             id,
             pid: session.pid,
             controlled: session.controlled(),
@@ -245,22 +274,47 @@ pub fn summary(id: u64, session: &Session) -> Report {
             program,
             agent,
             state,
-            notice: if exited { None } else { notice },
+            notice: if exited { None } else { reported.notice },
         },
-        tracker,
-    )
+        source,
+    }
 }
 
-pub fn collect(jobs: Vec<Report>) -> Vec<Summary> {
-    let mut sessions: Vec<_> = jobs
-        .into_iter()
-        .map(|(mut entry, tracker)| {
-            if let Some(tracker) = tracker {
-                (entry.state, entry.notice) = tracker.read();
-            }
-            entry
-        })
-        .collect();
+impl Job {
+    /// Read logs and match rules. This can take a moment.
+    pub fn finish(mut self) -> Summary {
+        let status = match &self.source {
+            Source::Summary(_) => return self.summary,
+            Source::Events(tracker) => tracker.read(),
+            Source::Screen(check) => check.run(),
+        };
+        (self.summary.state, self.summary.notice) = status;
+        self.summary
+    }
+
+    /// Say why the session has its state, with the screen text only on request.
+    pub fn explain(self, screen: bool) -> Value {
+        let mut reply = match &self.source {
+            Source::Screen(check) => check.explain(screen),
+            _ => serde_json::json!({}),
+        };
+        reply["source"] = match &self.source {
+            Source::Summary(name) => name,
+            Source::Events(_) => "events",
+            Source::Screen(_) => "screen",
+        }
+        .into();
+        let summary = self.finish();
+        reply["id"] = summary.id.into();
+        reply["program"] = summary.program.into();
+        reply["agent"] = summary.agent.into();
+        reply["state"] = serde_json::json!(summary.state);
+        reply
+    }
+}
+
+pub fn collect(jobs: Vec<Job>) -> Vec<Summary> {
+    let mut sessions: Vec<_> = jobs.into_iter().map(Job::finish).collect();
     sessions.sort_by_key(|s| s.id);
     sessions
 }

@@ -16,7 +16,6 @@ use gpui::{App, Context, Task, Window, prelude::*};
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     path::Path,
-    sync::Arc,
 };
 
 const LIMIT: usize = 10;
@@ -588,7 +587,7 @@ mod tests {
             chat: false,
             launcher: None,
             conversation: None,
-            folder: Arc::default(),
+            folder: wire::LastFolder::default(),
         }
     }
 

@@ -71,12 +71,17 @@ impl Conversation {
                 });
             }),
         };
+        let list = ListState::new(page.entries.len(), ListAlignment::Top, px(400.));
+        list.scroll_to(ListOffset {
+            item_ix: page.selected,
+            offset_in_item: px(0.),
+        });
         Self {
-            older: Some(hit.offset()),
+            older: page.before,
             newer: page.next,
-            list: ListState::new(page.entries.len(), ListAlignment::Top, px(400.)),
+            list,
             entries: page.entries,
-            selected: 0,
+            selected: page.selected,
             loading: None,
             info: Info::default(),
             hit,
@@ -229,8 +234,8 @@ impl Conversation {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ui.link))
                             .child(match entry.role {
-                                Author::User => tr("User"),
-                                Author::Assistant => self.hit.agent,
+                                Author::User => tr("User").to_owned(),
+                                Author::Assistant => self.hit.agent.to_string(),
                             }),
                     )
                     .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
@@ -251,10 +256,14 @@ impl Conversation {
         let ui = Theme::get(cx).ui();
         let info = &self.info;
         let project = self.hit.cwd.as_deref();
-        let title = info.title.clone().or_else(|| {
-            let name = project?.file_name()?;
-            Some(name.to_string_lossy().into_owned())
-        });
+        let title = info
+            .title
+            .clone()
+            .or_else(|| {
+                let name = project?.file_name()?;
+                Some(name.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| self.hit.agent.to_string());
         let fact = |icon: Div, text: String| {
             div()
                 .flex()
@@ -288,20 +297,26 @@ impl Conversation {
             .child(
                 fact(
                     crate::icon!("bot", 15.),
-                    format!("{} · {} {session}", self.hit.agent, tr("Session ID")),
+                    if session.is_empty() {
+                        self.hit.agent.to_string()
+                    } else {
+                        format!("{} · {} {session}", self.hit.agent, tr("Session ID"))
+                    },
                 )
-                .child(
-                    crate::button::button("copy-session-id", tr("Session ID"))
-                        .p_1()
-                        .rounded_md()
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .tooltip(tip(tr("Copy")))
-                        .child(crate::icon!("copy", 14.))
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
-                        }),
-                ),
+                .when(!session.is_empty(), |s| {
+                    s.child(
+                        crate::button::button("copy-session-id", tr("Session ID"))
+                            .p_1()
+                            .rounded_md()
+                            .hover(|s| s.bg(rgb(ui.hover)))
+                            .tooltip(tip(tr("Copy")))
+                            .child(crate::icon!("copy", 14.))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(session.clone()));
+                            }),
+                    )
+                }),
             )
             .when(!times.is_empty(), |s| {
                 s.child(fact(crate::icon!("clock", 15.), times))
@@ -331,11 +346,11 @@ impl Conversation {
                         .flex_1()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title.unwrap_or_default()),
+                        .child(title),
                 )
                 .child(
                     picker::button(ui, "Copy").on_click(cx.listener(|search, _, _, cx| {
-                        if let Section::Project(p) = &search.section {
+                        if let Section::Project(p) = &mut search.section {
                             p.copy(cx);
                         }
                     })),
@@ -372,15 +387,14 @@ impl Search {
         w: &mut Window,
         cx: &mut Context<SearchWindow>,
     ) {
-        let query = if self.related.is_none() {
-            self.terms[0].clone()
-        } else {
-            String::new()
-        };
+        let query = self.query();
+        let needle = (self.related.is_none() && !query.text.is_empty())
+            .then(|| query.pattern().ok())
+            .flatten();
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
         let opened = hit.clone();
-        let read = cx.background_spawn(async move { Reader::open(&opened, &query, &stopped) });
+        let read = cx.background_spawn(async move { Reader::open(&opened, needle, &stopped) });
         self.reading = Some(Job {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {

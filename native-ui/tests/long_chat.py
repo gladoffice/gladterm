@@ -15,14 +15,15 @@ from editor import check_draft, clipboard
 from flow import (
     CLI,
     ROOT,
+    capture,
     chat_active,
     count,
-    highlighted,
     keep_sessions,
     screen,
     wait,
     x,
 )
+from history_search import copied_result, transcript
 from scrollbars import drag
 from sessions import close_window
 from workspace import title
@@ -193,16 +194,19 @@ end
         title(wid, "Session 1")
         answer("Replay Answer 1")
         check_draft(draft)
-        # This answer is outside the visible 200 blocks. The only searchable
-        # form must be the one returned by the display hook.
-        # Type immediately so a pending reply snapshot cannot absorb the
-        # search text into the Chat draft.
+        # This answer is outside the visible 200 blocks. No transcript is saved
+        # yet, so search reads what Chat holds after its display hook.
+        # Type immediately so the search text cannot reach the Chat draft.
         x("key", "ctrl+shift+f")
         x("type", "archived reply")
-        title(wid, "Find")
-        wait("earlier reply highlighted", highlighted)
+        title(wid, "AI conversations")
+        copied_result("archived reply 1234")
+        capture("current-conversation")
         x("key", "Return")
-        wait("filtered reply copied", lambda: clipboard() == "archived reply 1234")
+        copied_result("archived reply 1234")
+        x("key", "Escape", "ctrl+a")
+        x("type", "compact now")
+        copied_result("Compact now")
         assert received.read_bytes() == expected
         x("key", "Escape")
         title(wid, "Session 1")
@@ -210,13 +214,40 @@ end
         check_draft(draft)
         x("key", "ctrl+shift+p")
         title(wid, "Command palette")
-        x("type", "Find replies")
+        x("type", "Find in conversation")
         x("key", "Return")
-        title(wid, "Find")
+        title(wid, "AI conversations")
         x("type", "Replay Answer 1")
-        wait("palette searched replies", highlighted)
+        copied_result("Replay Answer 1")
+
+        # The saved transcript of this session has the text before the hook.
+        saved = home / ".claude/projects/demo/test.jsonl"
+        reply = "First line\nredacted source\nLast line"
+        transcript(
+            saved,
+            {
+                "type": "assistant",
+                "timestamp": "2026-01-03T11:00:00Z",
+                "message": {"content": [{"type": "text", "text": reply}]},
+            },
+        )
+        transcript(
+            saved.with_name("newer.jsonl"),
+            {"type": "user", "message": {"content": "redacted source elsewhere"}},
+        )
+        x("key", "71", "ctrl+a")
+        x("type", "redacted source")
+        copied_result("redacted source")
         x("key", "Return")
-        wait("palette copied the reply", lambda: clipboard() == "Replay Answer 1")
+        copied_result(reply)
+        capture("saved-conversation")
+        x("key", "Escape", "alt+a")
+        copied_result("redacted source elsewhere")
+        x("key", "alt+Down")
+        sleep(0.5)
+        capture("conversation-places")
+        x("key", "Home", "Return")
+        copied_result("redacted source")
         x("key", "Escape")
         title(wid, "Session 1")
         wait("draft restored from palette", ready)

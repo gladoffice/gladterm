@@ -13,7 +13,7 @@ pub mod profile;
 #[path = "worker/rich/mod.rs"]
 pub mod rich;
 
-use crate::rules;
+use crate::{history::Held, rules};
 pub use agent::{Conversation, Live};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, Screen};
@@ -35,6 +35,7 @@ use std::{
 const LIMIT: usize = 1024 * 1024;
 const MAX_BLOCKS: usize = 200;
 const MAX_LINKS: usize = 64;
+pub(crate) const BUSY: &str = "Chat busy. Check the latest message and try again.";
 
 use gladterm_plugin::Link;
 mod links;
@@ -153,7 +154,7 @@ enum Job {
         done: async_channel::Sender<Result<(), String>>,
     },
     Prompt(String, async_channel::Sender<Result<String, String>>),
-    Replies(async_channel::Sender<Vec<String>>),
+    Held(async_channel::Sender<Held>),
 }
 
 #[derive(Clone, Debug)]
@@ -163,11 +164,10 @@ pub struct ChatChannel {
 }
 
 impl ChatChannel {
-    pub fn replies(&self) -> Result<Receiver<Vec<String>>, &'static str> {
+    /// The messages in memory, for search.
+    pub fn held(&self) -> Result<Receiver<Held>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
-        self.send
-            .try_send(Job::Replies(reply))
-            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+        self.send.try_send(Job::Held(reply)).map_err(|_| BUSY)?;
         Ok(result)
     }
 
@@ -175,7 +175,7 @@ impl ChatChannel {
         let (reply, result) = async_channel::bounded(1);
         self.send
             .try_send(Job::Prompt(text, reply))
-            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+            .map_err(|_| BUSY)?;
         Ok(result)
     }
 }
@@ -257,8 +257,8 @@ impl Worker {
                                 let _ = done.try_send(result.and_then(|_| agent.consume(records)));
                                 continue;
                             }
-                            Job::Replies(reply) => {
-                                let _ = reply.try_send(agent.recent_replies());
+                            Job::Held(reply) => {
+                                let _ = reply.try_send(agent.held());
                                 continue;
                             }
                             Job::Prompt(text, reply) => {

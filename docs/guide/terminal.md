@@ -97,7 +97,7 @@ Enter some text from terminal output, a tab title or a PTY number. The search st
 4. **Ctrl+Shift+C** copies the entire line. A watcher can search and copy but not scroll. **Esc** closes the window, removes the highlights and returns to the terminal.
 5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 
-Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run. To search the underlying grid while in Chat, press **Ctrl+Alt+P**.
+Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [the current conversation](../agents.md#long-conversations-and-search), your messages and the replies. To search the underlying grid while in Chat, press **Ctrl+Alt+P**.
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
@@ -112,7 +112,7 @@ Click the button below the query, or press **Alt+Down**, to list every session i
 
 When several sessions are checked, each result names its source. Press **Enter** on a tab or pane to focus it. Sessions of other windows and detached sessions can be searched and copied from, but not scrolled. Search never attaches a session or takes control. If some sessions are unavailable, hover over the count for details. Use **F5** to retry or refresh changed output.
 
-Terminal search reads the original grid and retained output. Chat display hooks only affect [reply search](../agents.md#long-conversations-and-search), which opens with **Ctrl+Shift+F** in Chat. Text hidden by a Chat hook may still appear in terminal search.
+Terminal search reads the original grid and retained output. Text hidden by a Chat display hook may still appear in it.
 
 ## Input methods
 

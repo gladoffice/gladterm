@@ -43,8 +43,6 @@ enum Notice {
     Error(String),
 }
 
-pub(super) type Replies = Result<async_channel::Receiver<Vec<String>>, &'static str>;
-
 // Keep byte ranges in the original logical line. A case fold can change the
 // byte length of a character. Only repeated matches need a separate allocation.
 #[derive(Debug, PartialEq, Eq)]
@@ -84,6 +82,19 @@ fn compile_query(query: &str, options: Options) -> Result<regex::Regex, regex::E
     regex::RegexBuilder::new(pattern)
         .case_insensitive(options.ignore_case)
         .build()
+}
+
+pub(super) fn invalid_pattern(error: regex::Error) -> String {
+    match error {
+        regex::Error::Syntax(error) => {
+            let reason = error.lines().last().unwrap_or("Invalid pattern");
+            msg(
+                "Regex {}. Edit the pattern or press Alt+R for text.",
+                &[&tr(reason)],
+            )
+        }
+        _ => tr("Query too complex. Try a shorter search.").into(),
+    }
 }
 
 fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
@@ -243,7 +254,6 @@ impl Jump {
 }
 
 pub(super) struct Find {
-    pub(super) chat: bool,
     pub(super) input: Entity<Draft>,
     sources: Vec<Source>,
     /// Every session was checked on purpose, so new ones join.
@@ -275,25 +285,13 @@ pub(super) struct Find {
 }
 
 impl Find {
-    pub(super) fn new(
-        replies: Option<Replies>,
-        tabs: &Entity<Tabs>,
-        cx: &mut Context<SearchWindow>,
-    ) -> Self {
-        let chat = replies.is_some();
+    pub(super) fn new(tabs: &Entity<Tabs>, cx: &mut Context<SearchWindow>) -> Self {
         let (mut sources, panes) = tabs.read(cx).find_sources(cx);
-        if chat {
-            sources.retain(|s| s.current);
-        }
         for source in &mut sources {
             source.checked = source.current;
         }
         let input = cx.new(|cx| {
-            let placeholder = tr(if chat {
-                "Search recent replies"
-            } else {
-                "Search tabs and terminal output"
-            });
+            let placeholder = tr("Search tabs and terminal output");
             Draft::field(tr("Find"), placeholder, cx)
         });
         let subscription = cx.observe(&input, |search, input, cx| {
@@ -305,7 +303,6 @@ impl Find {
             }
         });
         let mut find = Self {
-            chat,
             input,
             sources,
             every: false,
@@ -335,50 +332,8 @@ impl Find {
             scroll: Default::default(),
             notice: Notice::Shortcuts,
         };
-        if let Some(replies) = replies {
-            find.load_replies(replies, cx);
-        } else {
-            find.reload(cx);
-        }
+        find.reload(cx);
         find
-    }
-
-    fn load_replies(&mut self, replies: Replies, cx: &mut Context<SearchWindow>) {
-        self.notice = Notice::Status(tr("Loading…"));
-        self.load = Some(cx.spawn(async move |this, cx| {
-            let result = match replies {
-                Ok(rx) => rx
-                    .recv()
-                    .await
-                    .map_err(|_| "Chat busy. Check the latest message and try again."),
-                Err(e) => Err(e),
-            };
-            let _ = this.update(cx, |search, cx| {
-                let Section::Find(f) = &mut search.section else {
-                    return;
-                };
-                match result {
-                    Ok(lines) => {
-                        f.snapshots.push(Loaded::new(
-                            0,
-                            Snapshot {
-                                id: Id::default(),
-                                transcript: Transcript {
-                                    seq: 0,
-                                    offset: 0,
-                                    wraps: vec![],
-                                    lines: lines.into_iter().map(|s| (0, s)).collect(),
-                                },
-                                evicted: 0,
-                            },
-                        ));
-                        f.filter(cx);
-                    }
-                    Err(e) => f.notice = Notice::Error(tr(e).to_owned()),
-                }
-                cx.notify();
-            });
-        }));
     }
 
     fn source(&self, id: &Id) -> Option<&Source> {
@@ -409,9 +364,6 @@ impl Find {
         (mut sources, panes): (Vec<Source>, Vec<Pane>),
         cx: &mut Context<SearchWindow>,
     ) {
-        if self.chat {
-            return;
-        }
         let first = self.sources.is_empty();
         let mut known = self.sources.clone();
         let mut opened = false;
@@ -629,7 +581,7 @@ impl Find {
     /// What the grid of this terminal should mark.
     pub(super) fn highlight(&self, page: &Client) -> Option<crate::grid::Search> {
         let id = (page.view.instance.clone(), page.view.id);
-        if self.chat || self.query.is_empty() || !self.source(&id)?.checked {
+        if self.query.is_empty() || !self.source(&id)?.checked {
             return None;
         }
         let selected = self
@@ -660,16 +612,7 @@ impl Find {
     }
 
     fn invalid(&mut self, error: regex::Error) {
-        self.notice = Notice::Error(match error {
-            regex::Error::Syntax(error) => {
-                let reason = error.lines().last().unwrap_or("Invalid pattern");
-                msg(
-                    "Regex {}. Edit the pattern or press Alt+R for text.",
-                    &[&tr(reason)],
-                )
-            }
-            _ => tr("Query too complex. Try a shorter search.").into(),
-        });
+        self.notice = Notice::Error(invalid_pattern(error));
     }
 
     fn filter(&mut self, cx: &mut Context<SearchWindow>) {
@@ -687,7 +630,7 @@ impl Find {
         let query = self.query.clone();
         // Keep the reason why nothing could be read.
         let empty = self.snapshots.is_empty() && !self.loading;
-        if !empty || options.regex || !self.chat && self.unavailable.is_empty() {
+        if !empty || options.regex || self.unavailable.is_empty() {
             self.notice = Notice::Shortcuts;
         }
         if !options.regex {
@@ -979,9 +922,7 @@ impl Find {
             } else {
                 "Searching…"
             })),
-            Notice::Shortcuts => footer.child(tr(if self.chat {
-                "Recent replies   ·   Up/Down   Select     Enter   Copy line     Esc   Return to Chat"
-            } else if watching {
+            Notice::Shortcuts => footer.child(tr(if watching {
                 "Read only   ·   Up/Down   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
             } else {
                 "Up/Down   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
@@ -1070,7 +1011,7 @@ impl Find {
                 .flex_wrap()
                 .gap_2()
                 .items_center()
-                .when(!self.chat && !self.sources.is_empty(), |row| {
+                .when(!self.sources.is_empty(), |row| {
                     row.child(self.source_picker(cx))
                 })
                 .child(toggle(
@@ -1113,22 +1054,11 @@ impl Find {
 
 impl Tabs {
     pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let replies = self.active_page().and_then(|(_, client)| {
-            let client = client.read(cx);
-            match &client.mode {
-                Mode::Chat(crate::Projection::Events { channel, .. }) if client.in_chat() => Some(
-                    channel
-                        .as_ref()
-                        .ok_or("Wait for Chat to finish loading.")
-                        .and_then(|c| c.replies()),
-                ),
-                _ => None,
-            }
-        });
-        let request = replies.map_or(
-            Request::Section(gladterm_control::Action::Search),
-            Request::Replies,
-        );
+        let request = if self.active_chat(cx).is_some() {
+            Request::Conversation
+        } else {
+            Request::Section(gladterm_control::Action::Search)
+        };
         self.open_search(request, window, cx);
     }
 
@@ -1217,7 +1147,7 @@ impl SearchWindow {
             return;
         };
         f.jump_again = true;
-        if f.chat || f.jumping.is_some() {
+        if f.jumping.is_some() {
             return;
         }
         f.jumping = Some(cx.spawn(async move |this, cx| {
@@ -1384,7 +1314,7 @@ impl SearchWindow {
         if event.prefer_character_input || f.input.read(cx).composing() {
             return;
         }
-        if !f.chat && f.picker_key(event, cx) {
+        if f.picker_key(event, cx) {
             cx.stop_propagation();
             return;
         }
@@ -1420,13 +1350,12 @@ impl SearchWindow {
         }
         match k.key.as_str() {
             "escape" => self.close(window, cx),
-            "f5" if !f.chat && !event.is_held => f.reload(cx),
+            "f5" if !event.is_held => f.reload(cx),
             "up" | "down" if f.len() > 0 => {
                 f.step(k.key == "up", false);
                 cx.notify();
             }
             "enter" if event.is_held => {}
-            "enter" if f.chat => f.copy(cx),
             "enter" => self.jump(cx),
             _ => return,
         }

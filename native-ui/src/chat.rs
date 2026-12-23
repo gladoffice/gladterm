@@ -2,8 +2,9 @@
 //! the event stream and the original program still owns every dialog.
 mod queue;
 use crate::feed::Review;
+use crate::history::{Held, Transcript};
 use crate::i18n::{msg, tr};
-use crate::platform::transcript::QueueBookmark;
+use crate::platform::transcript::{Claude, QueueBookmark};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
@@ -17,7 +18,7 @@ use std::{
 const PATIENCE: Duration = Duration::from_secs(3);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
-use crate::worker::{Live, acp, profile::Detector};
+use crate::worker::{BUSY, Live, acp, profile::Detector};
 
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
@@ -587,6 +588,21 @@ impl Chat {
         });
     }
 
+    /// Only this tab knows the text of the prompts it sent.
+    fn name_held(&self, held: &mut Held) {
+        held.agent.clone_from(&self.harness.title);
+        for message in &mut held.messages {
+            if let Some(sent) = self
+                .sent
+                .iter()
+                .find(|s| Some(s.index) == message.prompt && !s.withdrawn)
+            {
+                message.text.clone_from(&sent.text);
+            }
+        }
+        held.messages.retain(|m| !m.text.trim().is_empty());
+    }
+
     fn populate(&self, doc: &mut Screen) {
         for section in &doc.sections {
             if let Some(i) = section
@@ -627,6 +643,39 @@ impl Client {
 
     pub(crate) fn in_chat(&self) -> bool {
         self.chat.is_some() && matches!(self.mode, Mode::Chat(Projection::Events { .. }))
+    }
+
+    /// Find what a search of this conversation can read.
+    pub(crate) fn transcript(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Result<Transcript, &'static str>>, &'static str> {
+        const LOADING: &str = "Wait for Chat to finish loading.";
+        let Mode::Chat(Projection::Events { channel, .. }) = &self.mode else {
+            return Err(LOADING);
+        };
+        let reply = channel.as_ref().ok_or(LOADING)?.held()?;
+        let group = self.direct_group();
+        let remote = self.route.host().is_some();
+        Ok(cx.spawn(async move |this, cx| {
+            let mut held = reply.recv().await.map_err(|_| BUSY)?;
+            let _ = this.update(cx, |page, _| {
+                if let Some(chat) = &page.chat {
+                    chat.name_held(&mut held);
+                }
+            });
+            let find = cx.background_spawn(async move {
+                if let Some(claude) = group.and_then(Claude::locate) {
+                    held.native = Some(Harness::Claude);
+                    claude.id().clone_into(&mut held.session);
+                }
+                if remote {
+                    held.native = None;
+                }
+                Transcript::find(held)
+            });
+            Ok(find.await)
+        }))
     }
 
     pub(crate) fn live_activity(&self) -> Option<crate::overview::State> {

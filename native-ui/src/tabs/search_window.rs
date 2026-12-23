@@ -2,7 +2,7 @@
 //! It reads sessions and never attaches or takes control of one.
 use super::{
     Tabs,
-    find::{Find, Replies},
+    find::Find,
     input_menu::{Host as _, InputMenu},
     palette::Palette,
     project,
@@ -37,7 +37,8 @@ pub(super) fn section_command(cmd: Cmd) -> bool {
 
 pub(super) enum Request {
     Section(Cmd),
-    Replies(Replies),
+    /// The conversation in the active Chat.
+    Conversation,
     Related(PathBuf),
 }
 
@@ -92,14 +93,14 @@ impl Section {
                 Self::Commands(Box::new(Palette::new(Cmd::Palette, main, cx)))
             }
             (Some(Request::Section(Cmd::Search)), Ok(tabs)) => {
-                Self::Find(Box::new(Find::new(None, &tabs, cx)))
-            }
-            (Some(Request::Replies(replies)), Ok(tabs)) => {
-                Self::Find(Box::new(Find::new(Some(replies), &tabs, cx)))
+                Self::Find(Box::new(Find::new(&tabs, cx)))
             }
             (Some(Request::Section(mode @ (Cmd::FileSearch | Cmd::HistorySearch))), Ok(tabs)) => {
                 Self::Project(Box::new(project::Search::new(mode, None, &tabs, cx)))
             }
+            (Some(Request::Conversation), Ok(tabs)) => Self::Project(Box::new(
+                project::Search::new(Cmd::HistorySearch, None, &tabs, cx),
+            )),
             (Some(Request::Related(path)), Ok(tabs)) => Self::Project(Box::new(
                 project::Search::new(Cmd::HistorySearch, Some(path), &tabs, cx),
             )),
@@ -108,10 +109,10 @@ impl Section {
         }
     }
 
-    /// The place in the Ctrl+Tab cycle. Replies and reviews are not part of it.
+    /// The place in the Ctrl+Tab cycle. A review is not part of it.
     fn mode(&self) -> Option<Cmd> {
         match self {
-            Self::Find(f) => (!f.chat).then_some(Cmd::Search),
+            Self::Find(_) => Some(Cmd::Search),
             Self::Project(p) => p.can_switch().then(|| p.action()),
             Self::Commands(p) => Some(p.mode),
         }
@@ -358,6 +359,7 @@ impl SearchWindow {
                 .read_with(cx, |search, _| !search.section.saving())
                 .unwrap_or(true)
         });
+        let current = matches!(request, Some(Request::Conversation));
         let mut search = Self {
             main,
             section: Section::new(request, main, cx),
@@ -365,6 +367,9 @@ impl SearchWindow {
             input_menu: None,
             drag: TitleDrag::Idle,
         };
+        if current {
+            search.search_current(cx);
+        }
         search.present(w, cx);
         w.activate_window();
         cx.defer(move |cx| {
@@ -397,7 +402,13 @@ impl SearchWindow {
                 return self.present(w, cx);
             }
         }
-        self.section = Section::new(Some(request), self.main, cx);
+        let current = matches!(request, Request::Conversation);
+        if !current || !matches!(self.section, Section::Project(_)) {
+            self.section = Section::new(Some(request), self.main, cx);
+        }
+        if current && !self.search_current(cx) {
+            return;
+        }
         self.present(w, cx);
     }
 
@@ -510,10 +521,10 @@ impl SearchWindow {
         if e.is_held {
             return true;
         }
-        if cmd != Cmd::Find {
-            self.open(Request::Section(cmd), w, cx);
-        } else if !matches!(self.section, Section::Find(_)) {
+        if cmd == Cmd::Find {
             self.choose(Choice::Command(cmd), w, cx);
+        } else {
+            self.open(Request::Section(cmd), w, cx);
         }
         true
     }
@@ -548,17 +559,12 @@ impl SearchWindow {
                     .children(SECTIONS.map(|(mode, label)| self.tab(mode, label, current, cx))),
             )
         } else {
-            let label = match &self.section {
-                Section::Find(_) => "Find in Chat replies",
-                Section::Project(_) => "File",
-                Section::Commands(_) => "Commands",
-            };
             bar.child(
                 div()
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr(label)),
+                    .child(tr("File")),
             )
         };
         let bar = bar.child(

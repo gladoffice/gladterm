@@ -1,5 +1,6 @@
 //! An explicit local scope. Searching terminal scrollback never opens an agent log.
 mod conversation;
+mod current;
 mod location;
 use super::{
     Tabs,
@@ -16,12 +17,14 @@ use crate::{
     theme::{Theme, ui_text},
     views::{Kind, editor_views},
 };
+use current::Current;
 use gladterm_control::Action as Cmd;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, HighlightStyle, KeyDownEvent, Modifiers, MouseButton,
     Role, ScrollStrategy, Stateful, StyledText, Subscription, Task, UniformListScrollHandle,
     Window, div, prelude::*, px, rgb, uniform_list,
 };
+use location::Location;
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -33,6 +36,8 @@ use std::{
 };
 
 const LIMIT: usize = 2000;
+// A conversation lists every line, so it needs more.
+const LINES: usize = 10_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
@@ -87,7 +92,9 @@ impl Drop for Job {
 pub(super) struct Search {
     pub(super) input: Entity<Draft>,
     folder: Entity<Draft>,
-    location: location::Location,
+    location: Location,
+    /// The conversation being searched instead of a folder.
+    current: Option<Current>,
     glob: Entity<Draft>,
     replacement: Entity<Draft>,
     replace: bool,
@@ -107,6 +114,7 @@ pub(super) struct Search {
     selected: usize,
     scroll: UniformListScrollHandle,
     status: String,
+    copied: bool,
     detail: Option<conversation::Conversation>,
     reading: Option<Job>,
 }
@@ -535,6 +543,22 @@ impl Search {
         self.related.is_some()
     }
 
+    fn query(&self) -> history::Query {
+        history::Query {
+            text: self.terms[0].clone(),
+            case_sensitive: self.flags.case,
+            whole_word: self.flags.word,
+            regex: self.flags.regex,
+        }
+    }
+
+    /// Leave the current conversation for all projects or for a folder.
+    fn search_all(&mut self, all: bool, cx: &mut Context<SearchWindow>) {
+        self.flags.all = all;
+        self.current = None;
+        self.refresh(true, cx);
+    }
+
     fn refresh(&mut self, force: bool, cx: &mut Context<SearchWindow>) {
         if self.composing(cx) {
             return;
@@ -559,7 +583,17 @@ impl Search {
         self.scroll = Default::default();
         self.rows.clear();
         self.status.clear();
+        self.copied = false;
         cx.notify();
+        let transcript = match &self.current {
+            Some(current) if current.transcript.is_none() => {
+                self.status = tr(current.notice).into();
+                return;
+            }
+            Some(current) => current.transcript.clone(),
+            None => None,
+        };
+        let messages = self.query();
         let [query, folder, glob] = &self.terms;
         let scope = self.scope;
         let flags = self.flags;
@@ -574,11 +608,11 @@ impl Search {
             PathBuf::from(folder)
         };
         let root = self.root.clone();
-        if !root.is_absolute() && !flags.all {
+        if !root.is_absolute() && self.in_folder() {
             self.status = tr("Enter a local folder path.").into();
             return;
         }
-        if query.is_empty() && self.related.is_none() {
+        if query.is_empty() && self.related.is_none() && self.current.is_none() {
             return;
         }
         if self.indexing.is_none() {
@@ -593,6 +627,7 @@ impl Search {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
+        let limit = if transcript.is_some() { LINES } else { LIMIT };
         self.status = tr("Searching…").into();
         let reader = cx.spawn(async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(130)).await;
@@ -604,7 +639,7 @@ impl Search {
                 let mut last = Instant::now();
                 let mut publish = |row| {
                     count += 1;
-                    if count > LIMIT {
+                    if count > limit {
                         return false;
                     }
                     batch.push(row);
@@ -622,16 +657,16 @@ impl Search {
                 let result = if scope == Scope::History {
                     let emit = |hit| publish(Row::Message(hit));
                     let report = if let Some(path) = related {
-                        history::related_file(&path, &stopped, emit)
+                        Ok(history::related_file(&path, &stopped, emit))
+                    } else if let Some(transcript) = transcript {
+                        transcript.search(&messages, &stopped, emit)
                     } else {
-                        history::search(
-                            &query,
-                            (!flags.all).then_some(root.as_path()),
-                            &stopped,
-                            emit,
-                        )
+                        let root = (!flags.all).then_some(root.as_path());
+                        history::search(&messages, root, &stopped, emit)
                     };
-                    Ok((report.skipped,false))
+                    report
+                        .map(|report| (report.skipped, false))
+                        .map_err(super::find::invalid_pattern)
                 } else {
                     let options = Options {
                         root,
@@ -653,7 +688,7 @@ impl Search {
                 if !batch.is_empty() {
                     let _ = send.send_blocking(Update::Rows(batch));
                 }
-                let _ = send.send_blocking(if count > LIMIT {
+                let _ = send.send_blocking(if count > limit {
                     Update::Limited
                 } else {
                     Update::End(result)
@@ -670,7 +705,7 @@ impl Search {
                             Update::Limited => {
                                 panel.status = msg(
                                     "Showing the first {} matches. Refine your search.",
-                                    &[&LIMIT],
+                                    &[&limit],
                                 )
                             }
                             Update::End(Ok((skipped, indexed))) => {
@@ -715,17 +750,31 @@ impl Search {
         cx.notify();
     }
 
-    fn copy(&self, cx: &mut Context<SearchWindow>) {
+    fn step(&mut self, back: bool) {
+        self.reading = None;
+        self.copied = false;
+        let n = self.rows.len();
+        self.selected = (self.selected + if back { n - 1 } else { 1 }) % n;
+        self.scroll
+            .scroll_to_item(self.selected, ScrollStrategy::Center);
+    }
+
+    fn copy(&mut self, cx: &mut Context<SearchWindow>) {
         let text = if let Some(detail) = &self.detail {
             detail.text()
         } else {
             match self.rows.get(self.selected) {
                 Some(Row::File(hit)) => hit.path.display().to_string(),
-                Some(Row::Message(hit)) => hit.preview.clone(),
+                Some(Row::Message(hit)) => {
+                    self.copied = hit.excerpt.line.is_some();
+                    let shown = hit.excerpt.line.as_ref();
+                    shown.unwrap_or(&hit.excerpt.text).clone()
+                }
                 None => return,
             }
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.notify();
     }
 }
 
@@ -734,6 +783,7 @@ impl Search {
     pub(super) fn switch(&mut self, mode: Cmd, cx: &mut Context<SearchWindow>) {
         self.scope = Scope::opening(mode);
         self.related = None;
+        self.current = None;
         self.flags = Flags::default();
         self.replace = false;
         self.reset_index();
@@ -765,6 +815,7 @@ impl Search {
             input,
             folder,
             location: Default::default(),
+            current: None,
             glob,
             replacement: cx.new(|cx| {
                 let mut field = Draft::field(tr("Replace"), tr("Replace"), cx);
@@ -788,6 +839,7 @@ impl Search {
             scroll: Default::default(),
             rows: Vec::new(),
             status: String::new(),
+            copied: false,
             detail: None,
             reading: None,
         };
@@ -839,11 +891,12 @@ impl SearchWindow {
             }
             "a" if p.related.is_none() && p.indexing.is_none() => {
                 p.flags.all ^= true;
+                p.current = None;
                 p.replace = false;
             }
-            "c" if p.scope != Scope::History => p.flags.case ^= true,
-            "r" if p.scope != Scope::History => p.flags.regex ^= true,
-            "w" if p.scope != Scope::History => p.flags.word ^= true,
+            "c" if p.related.is_none() => p.flags.case ^= true,
+            "r" if p.related.is_none() => p.flags.regex ^= true,
+            "w" if p.related.is_none() => p.flags.word ^= true,
             "h" if p.scope != Scope::History => p.flags.hidden ^= true,
             "i" if p.scope != Scope::History => p.flags.ignored ^= true,
             _ => return false,
@@ -966,11 +1019,17 @@ impl SearchWindow {
         }
         if m == Modifiers::control() | Modifiers::shift() && key == "c" {
             p.copy(cx);
+        } else if key == "f3"
+            && (m == Modifiers::default() || m == Modifiers::shift())
+            && p.detail.is_none()
+            && !p.rows.is_empty()
+        {
+            p.step(m.shift);
         } else if m == Modifiers::control()
             && key == "l"
             && p.detail.is_none()
             && p.related.is_none()
-            && !p.flags.all
+            && p.in_folder()
         {
             w.focus(&p.folder.read(cx).focus.clone(), cx);
             p.folder
@@ -985,7 +1044,7 @@ impl SearchWindow {
                 "escape" => self.close(w, cx),
                 "f5" if !e.is_held => {
                     p.back(w, cx);
-                    p.refresh(true, cx);
+                    p.read_current(cx);
                 }
                 "tab" if p.detail.is_none() && p.related.is_none() => {
                     let field = if p.folder.read(cx).focus.is_focused(w) {
@@ -1000,20 +1059,14 @@ impl SearchWindow {
                             || p.replacement.read(cx).focus.is_focused(w))
                     {
                         &p.glob
-                    } else if p.flags.all {
+                    } else if !p.in_folder() {
                         &p.input
                     } else {
                         &p.folder
                     };
                     w.focus(&field.read(cx).focus.clone(), cx);
                 }
-                "up" | "down" if !p.rows.is_empty() => {
-                    p.reading = None;
-                    let n = p.rows.len();
-                    let index = (p.selected + if key == "up" { n - 1 } else { 1 }) % n;
-                    p.selected = index;
-                    p.scroll.scroll_to_item(index, ScrollStrategy::Center);
-                }
+                "up" | "down" if !p.rows.is_empty() => p.step(key == "up"),
                 "enter" if !e.is_held && p.replacement.read(cx).focus.is_focused(w) => {
                     p.preview(w, cx);
                 }
@@ -1106,6 +1159,10 @@ impl Search {
                     history::Role::User => "User",
                     history::Role::Assistant => "Assistant",
                 });
+                let title = |lines: [&str; 3]| {
+                    let lines = lines.into_iter().filter(|line| !line.is_empty());
+                    lines.collect::<Vec<_>>().join("\n")
+                };
                 let cwd = hit
                     .cwd
                     .as_deref()
@@ -1114,10 +1171,16 @@ impl Search {
                 let time = history::local_time(&hit.timestamp);
                 (
                     crate::icon!("bot", 17.),
-                    format!("{} · {who} · {time} · {short}", hit.agent),
-                    format!("{cwd}\n{time}\n{}", hit.session),
-                    &hit.preview,
-                    hit.matched.clone(),
+                    if self.current.is_none() {
+                        format!("{} · {who} · {time} · {short}", hit.agent)
+                    } else if time.is_empty() {
+                        who.to_owned()
+                    } else {
+                        format!("{who} · {time}")
+                    },
+                    title([&cwd, &time, &hit.session]),
+                    &hit.excerpt.text,
+                    hit.excerpt.matched.clone(),
                 )
             }
         };
@@ -1244,14 +1307,10 @@ impl Search {
                 cx,
             ));
         }
-        if self.related.is_none() {
+        if !history {
             scopes = scopes.child(div().flex_1()).child(self.option(
                 "a",
-                if history {
-                    "Search all projects"
-                } else {
-                    "All indexed folders"
-                },
+                "All indexed folders",
                 self.flags.all,
                 Some(crate::icons::checkbox(self.flags.all, ui)),
                 cx,
@@ -1260,7 +1319,7 @@ impl Search {
         if self.scope == Scope::Contents && !self.flags.all {
             scopes = scopes.child(self.option("e", "Replace", self.replace, None, cx));
         }
-        let mut card = card.child(scopes);
+        let mut card = card.when(!history, |card| card.child(scopes));
         if let Some(path) = &self.related {
             card = card.child(div().truncate().text_color(rgb(ui.link)).child(format!(
                 "{} · {}",
@@ -1268,36 +1327,33 @@ impl Search {
                 path.display()
             )));
         } else {
-            let mut query = div()
+            let query = div()
                 .flex()
                 .items_center()
                 .flex_none()
                 .gap_1()
-                .child(div().min_w_0().flex_1().child(self.input.clone()));
-            if !history {
-                query = query
-                    .child(self.option(
-                        "c",
-                        "Match case",
-                        self.flags.case,
-                        Some(crate::icon!("case-sensitive", 17.)),
-                        cx,
-                    ))
-                    .child(self.option(
-                        "w",
-                        "Whole word",
-                        self.flags.word,
-                        Some(crate::icon!("whole-word", 17.)),
-                        cx,
-                    ))
-                    .child(self.option(
-                        "r",
-                        "Regex",
-                        self.flags.regex,
-                        Some(crate::icon!("regex", 17.)),
-                        cx,
-                    ));
-            }
+                .child(div().min_w_0().flex_1().child(self.input.clone()))
+                .child(self.option(
+                    "c",
+                    "Match case",
+                    self.flags.case,
+                    Some(crate::icon!("case-sensitive", 17.)),
+                    cx,
+                ))
+                .child(self.option(
+                    "w",
+                    "Whole word",
+                    self.flags.word,
+                    Some(crate::icon!("whole-word", 17.)),
+                    cx,
+                ))
+                .child(self.option(
+                    "r",
+                    "Regex",
+                    self.flags.regex,
+                    Some(crate::icon!("regex", 17.)),
+                    cx,
+                ));
             card = card.child(query);
             if self.scope == Scope::Contents && self.replace {
                 let ready = self.complete && !self.rows.is_empty();
@@ -1322,35 +1378,33 @@ impl Search {
                         .child(button),
                 );
             }
-            if !history || !self.flags.all {
-                let mut filters = div()
-                    .flex()
-                    .flex_none()
-                    .gap_1()
-                    .items_center()
-                    .when(!self.flags.all, |row| {
-                        row.child(self.location_row(cx).flex_1().min_w_0())
-                    });
-                if !history {
-                    filters = filters
-                        .child(div().w(px(144.)).min_w_0().child(self.glob.clone()))
-                        .child(self.option(
-                            "h",
-                            "Include hidden files",
-                            self.flags.hidden,
-                            Some(crate::icon!("eye", 17.)),
-                            cx,
-                        ))
-                        .child(self.option(
-                            "i",
-                            "Include ignored files",
-                            self.flags.ignored,
-                            Some(crate::icon!("list-collapse", 17.)),
-                            cx,
-                        ));
-                }
-                card = card.child(filters);
+            let mut filters = div()
+                .flex()
+                .flex_none()
+                .gap_1()
+                .items_center()
+                .when(history || !self.flags.all, |row| {
+                    row.child(self.location_row(cx).flex_1().min_w_0())
+                });
+            if !history {
+                filters = filters
+                    .child(div().w(px(144.)).min_w_0().child(self.glob.clone()))
+                    .child(self.option(
+                        "h",
+                        "Include hidden files",
+                        self.flags.hidden,
+                        Some(crate::icon!("eye", 17.)),
+                        cx,
+                    ))
+                    .child(self.option(
+                        "i",
+                        "Include ignored files",
+                        self.flags.ignored,
+                        Some(crate::icon!("list-collapse", 17.)),
+                        cx,
+                    ));
             }
+            card = card.child(filters);
             if !history && !self.flags.all {
                 card = card.child(
                     div()
@@ -1397,7 +1451,7 @@ impl Search {
                         ),
                 );
             }
-            if history && self.terms[0].is_empty() {
+            if history && self.current.is_none() && self.terms[0].is_empty() {
                 card = card.child(div().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. No index is saved.")));
             }
         }
@@ -1411,7 +1465,9 @@ impl Search {
                 range.map(|index| p.result(index, cx)).collect::<Vec<_>>()
             }),
         );
-        let footer = if self.status.is_empty() {
+        let footer = if self.copied {
+            tr("Copied full line").to_owned()
+        } else if self.status.is_empty() {
             tr("Up/Down   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back").to_owned()
         } else {
             self.status.clone()

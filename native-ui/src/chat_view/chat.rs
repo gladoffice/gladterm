@@ -726,7 +726,7 @@ impl Client {
             })
             .when(px(pane.w) >= crate::theme::ui_width(cx, 590.), |row| {
                 row.child(
-                    action(cx, "Find replies")
+                    action(cx, "Find in conversation")
                         .text_color(rgb(theme.chat.ink(0xb6c9df)))
                         .on_click(cx.listener(|client, _, w, cx| {
                             client.request(

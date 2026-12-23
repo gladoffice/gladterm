@@ -333,18 +333,14 @@ impl Palette {
         }
     }
 
-    fn searches_replies(&self, cmd: Cmd) -> bool {
+    /// The search command follows the tab it acts on.
+    fn searches_chat(&self, cmd: Cmd) -> bool {
         self.chat_commands && cmd == Cmd::Find
     }
 
     fn labels(&self, spec: &Spec) -> (&'static str, &'static str) {
-        if self.searches_replies(spec.action) {
-            let title = if spec.action == Cmd::Find {
-                "Find replies"
-            } else {
-                spec.title
-            };
-            (tr(title), tr("Chat"))
+        if self.searches_chat(spec.action) {
+            (tr("Find in conversation"), tr("Chat"))
         } else {
             (tr(spec.title), tr(spec.group))
         }
@@ -717,13 +713,8 @@ impl Palette {
             footer = footer.child(tr("Up/Down   Select      Enter   Run      Esc   Close"));
         } else if let Some(&Row::Command(cmd)) = p.rows.get(p.selected) {
             let s = cmd.spec();
-            let message: gpui::SharedString = if p.searches_replies(s.action) {
-                let copy = if s.action == Cmd::Find {
-                    "Copy line"
-                } else {
-                    "Copy match"
-                };
-                format!("{} · {}", tr("Search recent replies"), tr(copy)).into()
+            let message: gpui::SharedString = if p.searches_chat(s.action) {
+                tr(Cmd::HistorySearch.spec().detail).into()
             } else if p.mode == Cmd::Keys {
                 tr(s.detail).into()
             } else {

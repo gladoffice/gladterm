@@ -82,7 +82,7 @@ def exercise():
 
         keys("ctrl+alt+a")
         title(wid, "AI conversations")
-        keys("alt+Down", "Home", "Down", "Down", "Down", "Return")
+        keys("alt+Down", "Home", "Down", "Down", "Down", "Down", "Return")
         wait("session folder with no tabs", lambda: at(moved))
         keys("ctrl+a")
         paste("conversation in")

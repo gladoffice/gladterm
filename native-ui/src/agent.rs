@@ -1,7 +1,10 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
-use super::{MAX_BLOCKS, Screen, paragraph};
-use crate::i18n::{msg, tr};
+use super::{MAX_BLOCKS, Screen, paragraph, profile::Harness};
+use crate::{
+    history::{self, Held},
+    i18n::{msg, tr},
+};
 use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
@@ -22,9 +25,8 @@ pub(super) enum Source {
     Adapter,
 }
 
-impl From<super::profile::Harness> for Source {
-    fn from(h: super::profile::Harness) -> Self {
-        use super::profile::Harness;
+impl From<Harness> for Source {
+    fn from(h: Harness) -> Self {
         match h {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
@@ -101,6 +103,10 @@ pub(super) struct EventLog {
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
+    // When entries arrived, by the same absolute numbers. All below `timed`
+    // were looked at.
+    times: std::collections::BTreeMap<usize, jiff::Timestamp>,
+    timed: usize,
     status: &'static str,
     approvals: std::collections::HashSet<String>,
     requests: approvals::Approvals,
@@ -259,6 +265,7 @@ impl EventLog {
         self.close_messages(count);
         self.entries.drain(..count);
         self.first_entry += count;
+        self.times = self.times.split_off(&self.first_entry);
     }
 
     // An attached window can outlive many journal rotations. Reclaim old
@@ -332,6 +339,7 @@ impl EventLog {
     }
 
     pub(super) fn render(&mut self) -> Result<Screen, String> {
+        self.note_times();
         if let Some(hooks) = &self.hooks {
             // One projection per changed message and batch, including replay.
             // Raw deltas still assemble against the untouched original body.
@@ -428,38 +436,52 @@ impl EventLog {
         line.replace(['\0', '\r', '\u{2029}'], "�")
     }
 
-    // Build this only on explicit search. Never substitute unfiltered text
-    // while an older batch is being folded or a display hook is pending.
-    pub(super) fn recent_replies(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        let mut remaining = super::LIMIT;
-        for entry in self.entries.iter().rev() {
-            let Entry::Message {
-                id, body, display, ..
-            } = entry
-            else {
-                continue;
-            };
-            if id.starts_with(notice::ID) {
-                continue;
-            }
-            let text = match display {
-                Some(text) => text,
-                None if self.hooks.is_none() => body,
-                None => continue,
-            };
-            for line in text.lines().rev().filter(|s| !s.is_empty()) {
-                let line = self.reply_line(line);
-                if lines.len() == 10_000 || line.len() > remaining {
-                    lines.reverse();
-                    return lines;
+    /// What can be searched here. Never substitute unfiltered text while an
+    /// older batch is being folded or a display hook is pending.
+    pub(super) fn held(&self) -> Held {
+        let messages = self.entries.iter().enumerate().filter_map(|(i, entry)| {
+            let (prompt, text) = match entry {
+                Entry::User(n, text) => (Some(*n), text.clone().unwrap_or_default()),
+                Entry::Message {
+                    id, body, display, ..
+                } if !id.starts_with(notice::ID) => {
+                    let text = match display {
+                        Some(text) => text,
+                        None if self.hooks.is_none() => body,
+                        None => return None,
+                    };
+                    let lines: Vec<_> = text.lines().map(|line| self.reply_line(line)).collect();
+                    (None, lines.join("\n"))
                 }
-                remaining -= line.len();
-                lines.push(line);
-            }
+                _ => return None,
+            };
+            Some(history::Message {
+                prompt,
+                text,
+                time: self.times.get(&(self.first_entry + i)).copied(),
+            })
+        });
+        Held {
+            messages: messages.collect(),
+            native: match self.source {
+                Some(Source::Claude) => Some(Harness::Claude),
+                Some(Source::Codex) => Some(Harness::Codex),
+                _ => None,
+            },
+            session: self.session.clone().unwrap_or_default(),
+            ..Held::default()
         }
-        lines.reverse();
-        lines
+    }
+
+    // Events carry no time of their own. A replay cannot tell when it was.
+    fn note_times(&mut self) {
+        let end = self.first_entry + self.entries.len();
+        if !self.initial {
+            let now = jiff::Timestamp::now();
+            let first = self.timed.max(self.first_entry);
+            self.times.extend((first..end).map(|i| (i, now)));
+        }
+        self.timed = end;
     }
 
     fn screen(&self) -> Result<Screen, String> {
@@ -608,6 +630,14 @@ impl EventLog {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn replies(reader: &EventLog) -> Vec<String> {
+        let messages = reader.held().messages;
+        let replies = messages.iter().filter(|m| m.prompt.is_none());
+        replies
+            .flat_map(|m| m.text.lines().map(str::to_owned))
+            .collect()
+    }
 
     fn activity(state: ActivityState) -> SectionKind {
         SectionKind::Activity { state }
@@ -760,7 +790,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(screen.blocks.last().unwrap().text, "Earlier response");
-        assert_eq!(reader.recent_replies(), ["Earlier response"]);
+        assert_eq!(replies(&reader), ["Earlier response"]);
         assert_eq!(reader.conversation.prompts, 0);
         assert!(reader.conversation.idle && !screen.readonly);
     }
@@ -791,7 +821,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(partial.blocks.last().unwrap().text, "line one�");
-        assert_eq!(reader.recent_replies(), ["line one�"]);
+        assert_eq!(replies(&reader), ["line one�"]);
         let done = reader
             .update(vec![
                 delta("\nline two"),
@@ -802,7 +832,12 @@ mod tests {
             .unwrap();
         assert_eq!(done.blocks[1].text, "line one");
         assert_eq!(done.blocks[2].text, "line two");
-        assert_eq!(reader.recent_replies(), ["line one", "line two"]);
+        assert_eq!(replies(&reader), ["line one", "line two"]);
+        // A prompt from another tab has a number and no text.
+        let held = reader.held();
+        assert_eq!(held.messages[0].prompt, Some(0));
+        assert_eq!(held.messages[0].text, "");
+        assert!(held.native.is_none() && held.messages.iter().all(|m| m.time.is_some()));
         assert!(reader.conversation.idle && !reader.conversation.permission);
         let live = reader.live.as_ref().unwrap();
         assert!(live.review.is_none());
@@ -1209,7 +1244,7 @@ mod tests {
             let n = doc.blocks.len();
             assert_eq!(doc.blocks[n - 2].text, "a�b�c�d");
             assert_eq!(doc.blocks[n - 1].text, "next");
-            assert_eq!(reader.recent_replies(), ["a�b�c�d", "next"]);
+            assert_eq!(replies(&reader), ["a�b�c�d", "next"]);
             super::super::validate(&doc).unwrap();
         }
     }

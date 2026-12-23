@@ -1,5 +1,6 @@
-//! Search a fixed directory or the working folder of a running local PTY.
-use super::{Search, SearchWindow, Section};
+//! What to search: the conversation in Chat, every project, a fixed folder or
+//! the working folder of a running local PTY.
+use super::{Scope, Search, SearchWindow, Section};
 use crate::{
     context_menu::Actions,
     i18n::tr,
@@ -24,8 +25,15 @@ pub(super) struct Location {
     error: Option<String>,
 }
 
+#[derive(Clone)]
+enum Place {
+    Conversation,
+    All,
+    Folder(Follow),
+}
+
 struct Menu {
-    actions: Actions<Follow>,
+    actions: Actions<Place>,
     _load: Option<Task<()>>,
 }
 
@@ -40,8 +48,16 @@ impl Location {
 }
 
 impl Search {
+    pub(super) fn in_folder(&self) -> bool {
+        !self.flags.all && self.current.is_none()
+    }
+
     fn accepts_location(&self) -> bool {
-        !self.flags.all
+        self.in_folder() && self.can_choose_place()
+    }
+
+    fn can_choose_place(&self) -> bool {
+        (self.scope == Scope::History || !self.flags.all)
             && self.related.is_none()
             && self.detail.is_none()
             && self.review.is_none()
@@ -102,7 +118,18 @@ impl Search {
     pub(super) fn location_row(&self, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let source = &self.location.source;
-        let label = Views::mode_label(source);
+        let (icon, label) = if let Some(current) = &self.current {
+            (crate::icon!("bot", 16.), current.label.clone())
+        } else if self.flags.all {
+            (crate::icon!("folder", 16.), tr("All projects").into())
+        } else if *source == Follow::Fixed {
+            (crate::icon!("pin", 16.), Views::mode_label(source))
+        } else {
+            (crate::icon!("terminal", 16.), Views::mode_label(source))
+        };
+        let folder = self.in_folder();
+        // One dropdown covers everything a conversation search can read.
+        let named = self.scope == Scope::History;
         let button = |id: &'static str, text: String| {
             crate::button::button(id, text.clone())
                 .flex()
@@ -119,28 +146,33 @@ impl Search {
             .flex()
             .gap_1()
             .items_center()
+            .when(folder, |row| {
+                row.child(
+                    button("pick-project-folder", tr("Open folder").into())
+                        .child(crate::icon!("folder-open", 16.))
+                        .on_click(cx.listener(|search, _, w, cx| {
+                            if let Section::Project(p) = &mut search.section
+                                && !p.composing(cx)
+                            {
+                                p.pick_location(w, cx);
+                            }
+                        })),
+                )
+            })
             .child(
-                button("pick-project-folder", tr("Open folder").into())
-                    .child(crate::icon!("folder-open", 16.))
-                    .on_click(cx.listener(|search, _, w, cx| {
-                        if let Section::Project(p) = &mut search.section
-                            && !p.composing(cx)
-                        {
-                            p.pick_location(w, cx);
-                        }
-                    })),
-            )
-            .child(
-                button("project-folder-source", label)
+                button("project-folder-source", label.clone())
                     .bg(rgb(ui.control))
-                    .child(if *source == Follow::Fixed {
-                        crate::icon!("pin", 16.)
-                    } else {
-                        crate::icon!("terminal", 16.)
+                    .child(icon)
+                    .when(named, |s| {
+                        s.min_w_0()
+                            .px_2()
+                            .gap_1()
+                            .text_color(rgb(ui.text))
+                            .child(div().truncate().child(label))
                     })
                     .when_some(
                         match source {
-                            Follow::Session { id, .. } => Some(id.to_string()),
+                            Follow::Session { id, .. } if !named => Some(id.to_string()),
                             _ => None,
                         },
                         |s, id| s.child(id),
@@ -155,7 +187,9 @@ impl Search {
                         }),
                     ),
             )
-            .child(div().min_w_0().flex_1().child(self.folder.clone()));
+            .when(folder, |row| {
+                row.child(div().min_w_0().flex_1().child(self.folder.clone()))
+            });
         div()
             .flex()
             .flex_col()
@@ -178,18 +212,34 @@ impl SearchWindow {
 
     fn location_menu(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
         let socket = self.search_socket(cx);
+        let chat = self.active_chat(cx);
         let Section::Project(p) = &mut self.section else {
             return;
         };
-        if !p.accepts_location() || p.composing(cx) {
+        if !p.can_choose_place() || p.composing(cx) {
             return;
         }
         let mut actions = Actions::wide(pos);
-        for source in [Follow::Fixed, Follow::Active] {
-            let checked = p.location.source == source;
+        let history = p.scope == Scope::History;
+        if history {
+            if let Some((page, _)) = chat {
+                actions
+                    .push(tr("Current conversation"), "", Some(Place::Conversation))
+                    .checked = p.follows(page.entity_id());
+            }
             actions
-                .push(Views::mode_label(&source), "", Some(source))
-                .checked = checked;
+                .push(tr("All projects"), "Alt+A", Some(Place::All))
+                .checked = p.flags.all;
+        }
+        for source in [Follow::Fixed, Follow::Active] {
+            let checked = p.in_folder() && p.location.source == source;
+            let item = actions.push(
+                Views::mode_label(&source),
+                "",
+                Some(Place::Folder(source.clone())),
+            );
+            item.checked = checked;
+            item.divider = history && source == Follow::Fixed;
         }
         let load = socket.map(|socket| {
             let list = cx.background_spawn(async move { SessionList::brief(&socket).await });
@@ -216,7 +266,9 @@ impl SearchWindow {
                                     label.push_str(&name);
                                 }
                                 let checked = p.location.source == mode;
-                                menu.actions.push(label, "", Some(mode)).checked = checked;
+                                menu.actions
+                                    .push(label, "", Some(Place::Folder(mode)))
+                                    .checked = checked;
                             }
                         }
                         Err(_) => {
@@ -257,7 +309,7 @@ impl SearchWindow {
         }
         if e.keystroke.modifiers == Modifiers::alt()
             && e.keystroke.key == "down"
-            && p.accepts_location()
+            && p.can_choose_place()
             && !p.composing(cx)
         {
             let size = w.viewport_size();
@@ -267,7 +319,7 @@ impl SearchWindow {
         false
     }
 
-    fn choose_location(&mut self, mode: Option<Follow>, w: &mut Window, cx: &mut Context<Self>) {
+    fn choose_location(&mut self, place: Option<Place>, w: &mut Window, cx: &mut Context<Self>) {
         let active = self
             .main
             .read(cx)
@@ -282,8 +334,19 @@ impl SearchWindow {
         };
         p.location.menu = None;
         cx.notify();
-        let Some(source) = mode else { return };
+        let Some(place) = place else { return };
         w.focus(&p.input.read(cx).focus.clone(), cx);
+        let source = match place {
+            Place::Conversation => {
+                self.search_current(cx);
+                return;
+            }
+            Place::All => return p.search_all(true, cx),
+            Place::Folder(source) => source,
+        };
+        if !p.in_folder() {
+            p.search_all(false, cx);
+        }
         p.location = Location::default();
         if source == Follow::Fixed {
             return;

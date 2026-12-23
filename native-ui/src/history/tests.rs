@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat::Harness;
 use serde_json::json;
 use std::io::Write;
 
@@ -12,8 +13,24 @@ fn log(home: &Path, path: &str, rows: &[Value]) -> PathBuf {
     path
 }
 
+fn query(text: &str) -> Query {
+    Query {
+        text: text.into(),
+        ..Query::default()
+    }
+}
+
+fn target<'a>(text: &str, root: Option<&'a Path>) -> Target<'a> {
+    Target::text(&query(text), root, false).unwrap()
+}
+
 fn find(home: &Path, query: &str, scope: Option<&Path>) -> Vec<Hit> {
-    Target::text(query, scope).map_or_else(Vec::new, |target| lookup(home, target))
+    lookup(home, target(query, scope))
+}
+
+fn read(hit: &Hit) -> io::Result<String> {
+    let (_, page) = Reader::open(hit, None, &AtomicBool::new(false))?;
+    Ok(page.entries[page.selected].text.to_string())
 }
 
 fn lookup(home: &Path, target: Target) -> Vec<Hit> {
@@ -76,20 +93,19 @@ fn searches_visible_text_across_agents_and_archived_sessions() {
         assert_eq!(claude.role, Role::User);
         assert_eq!(claude.timestamp, "2026-01-03T11:00:00Z");
         assert_eq!(claude.session, "claude-id");
-        assert_eq!(claude.preview, message);
+        assert_eq!(claude.excerpt.text, message);
         assert_eq!(
-            claude.preview[claude.matched.clone().unwrap()].to_lowercase(),
+            claude.excerpt.text[claude.excerpt.matched.clone().unwrap()].to_lowercase(),
             query.to_lowercase()
         );
         let codex = hits.iter().find(|h| h.agent == "Codex").unwrap();
         assert_eq!(codex.role, Role::Assistant);
         assert_eq!(codex.session, "codex-id");
         assert_eq!(codex.cwd.as_deref(), Some(Path::new("/work/project/sub")));
-        assert_eq!(read_message(codex).unwrap(), message);
+        assert_eq!(read(codex).unwrap(), message);
     }
     assert_eq!(find(home, "窗口", None).len(), 3);
     assert!(find(home, "hidden", None).is_empty());
-    assert!(find(home, " ", None).is_empty());
 }
 
 #[test]
@@ -121,7 +137,7 @@ fn finds_human_follow_ups_between_claude_tool_calls_once() {
         let hits = find(home.path(), query, None);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].role, Role::User);
-        assert_eq!(read_message(&hits[0]).unwrap(), query);
+        assert_eq!(read(&hits[0]).unwrap(), query);
     }
     assert!(find(home.path(), "hidden", None).is_empty());
 }
@@ -143,10 +159,10 @@ fn skips_large_records_and_reports_incomplete_results() {
     )
     .unwrap();
     let mut rows = vec![];
-    let report = Target::text("match", None).unwrap().search_roots(
+    let report = target("match", None).search_roots(
         &AtomicBool::new(false),
         |hit| {
-            rows.push(hit.preview);
+            rows.push(hit.excerpt.text);
             true
         },
         Some(&home.path().join(".claude")),
@@ -177,16 +193,16 @@ fn reopens_an_exact_message_across_chunks_but_rejects_an_in_place_rewrite() {
     write!(file, "{{\"type\":\"user\",\"message\":").unwrap();
     let hits = find(home, "example.针", None);
     assert_eq!(hits.len(), 2);
-    assert!(hits[0].preview.contains("example.针"));
-    assert!(hits[0].preview.chars().count() < 200);
+    assert!(hits[0].excerpt.text.contains("example.针"));
+    assert!(hits[0].excerpt.text.chars().count() < 200);
     writeln!(file, "{{\"content\":\"new example.针\"}}}}").unwrap();
-    assert_eq!(read_message(&hits[0]).unwrap(), large);
-    assert_eq!(read_message(&hits[1]).unwrap(), "first example.针");
+    assert_eq!(read(&hits[0]).unwrap(), large);
+    assert_eq!(read(&hits[1]).unwrap(), "first example.针");
     let rewritten = fs::read_to_string(&path)
         .unwrap()
         .replace("example.针", "example.线");
     fs::write(&path, rewritten).unwrap();
-    assert!(read_message(&hits[0]).is_err());
+    assert!(read(&hits[0]).is_err());
     assert_eq!(find(home, "example.线", None).len(), 3);
 }
 
@@ -206,7 +222,7 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
     assert_eq!(find(home, "query", None).len(), 2);
     let cancel = AtomicBool::new(false);
     let mut count = 0;
-    Target::text("query", None).unwrap().search_roots(
+    target("query", None).search_roots(
         &cancel,
         |_| {
             count += 1;
@@ -217,7 +233,7 @@ fn does_not_follow_links_and_stops_immediately_when_cancelled() {
         None,
     );
     assert_eq!(count, 1);
-    let report = Target::text("query", None).unwrap().search_roots(
+    let report = target("query", None).search_roots(
         &cancel,
         |_| panic!(),
         Some(&home.join(".claude")),
@@ -255,7 +271,7 @@ fn related_files_show_one_prompt_per_edit_turn_without_tool_output_or_filename_m
         ],
     );
     let hits = lookup(home, Target::Related(Path::new("/work/src/target.rs")));
-    let mut results: Vec<_> = hits.iter().map(|hit| read_message(hit).unwrap()).collect();
+    let mut results: Vec<_> = hits.iter().map(|hit| read(hit).unwrap()).collect();
     results.sort();
     assert_eq!(results, ["Implement the selector", "Rename this file"]);
     assert!(lookup(home, Target::Related(Path::new("/another/src/target.rs"))).is_empty());
@@ -331,7 +347,8 @@ fn pages_through_a_whole_conversation_from_a_result() {
     log(home.path(), ".claude/projects/demo/session.jsonl", &rows);
     let never = AtomicBool::new(false);
     let hit = find(home.path(), "MESSAGE 100.", None).remove(0);
-    let (reader, page) = Reader::open(&hit, "MESSAGE 100.", &never).unwrap();
+    let needle = query("MESSAGE 100.").pattern().ok();
+    let (reader, page) = Reader::open(&hit, needle, &never).unwrap();
     assert_eq!(page.entries[0].matches.len(), 1);
     assert_eq!(page.entries[0].matches[0], 0..12);
     assert_eq!(page.entries.len(), 40);
@@ -343,7 +360,7 @@ fn pages_through_a_whole_conversation_from_a_result() {
         texts.extend(page.entries.iter().map(|e| e.text.to_string()));
         next = page.next;
     }
-    next = Some(hit.offset());
+    next = page.before;
     while let Some(at) = next {
         let page = reader.older(Some(at), &never).unwrap();
         texts.splice(0..0, page.entries.iter().map(|e| e.text.to_string()));
@@ -362,4 +379,146 @@ fn pages_through_a_whole_conversation_from_a_result() {
     assert_eq!(info.started, Some(local_time("2026-01-03T11:00:00Z")));
     assert_eq!(info.updated, Some(local_time("2026-01-03T12:00:00Z")));
     assert_eq!(local_time("unknown"), "unknown");
+}
+
+#[test]
+fn finds_the_transcript_of_exactly_this_session() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let claude = |text: &str| json!({"type":"user","cwd":"/work","message":{"content":text}});
+    // The other session shares the folder and was written later.
+    let mine = ".claude/projects/-work/0a1b.jsonl";
+    log(home, mine, &[claude("shared words")]);
+    log(
+        home,
+        ".claude/projects/-work/ffff.jsonl",
+        &[claude("shared words")],
+    );
+    for (name, id) in [("2026-0a1b", "0a1b"), ("copy-of-0a1b", "ffff")] {
+        log(
+            home,
+            &format!(".codex/sessions/2026/01/03/rollout-{name}.jsonl"),
+            &[
+                json!({"type":"session_meta","payload":{"id":id,"cwd":"/work"}}),
+                json!({"type":"response_item","payload":{"type":"message","role":"assistant",
+                    "content":[{"type":"output_text","text":"shared words"}]}}),
+            ],
+        );
+    }
+    let find = |native, session: &str| {
+        let held = Held {
+            native,
+            session: session.into(),
+            ..Held::default()
+        };
+        let (claude, codex) = (home.join(".claude"), home.join(".codex"));
+        Transcript::find_in(held, Some(&claude), Some(&codex))
+    };
+    for (native, file) in [
+        (Harness::Claude, "-work/0a1b.jsonl"),
+        (Harness::Codex, "2026/01/03/rollout-2026-0a1b.jsonl"),
+    ] {
+        let transcript = find(Some(native), "0a1b");
+        let Transcript::Saved(source) = &transcript else {
+            panic!("{native:?}");
+        };
+        assert_eq!(source.file, Path::new(file));
+        assert_eq!(list(&transcript, &query("shared")).len(), 1);
+        for unknown in ["", "0a", "a1b"] {
+            assert!(matches!(find(Some(native), unknown), Transcript::Held(_)));
+        }
+    }
+    assert!(matches!(find(None, "0a1b"), Transcript::Held(_)));
+}
+
+fn list(transcript: &Transcript, query: &Query) -> Vec<Hit> {
+    let mut hits = vec![];
+    let never = AtomicBool::new(false);
+    let report = transcript.search(query, &never, |hit| {
+        hits.push(hit);
+        true
+    });
+    assert_eq!(report.unwrap().skipped, 0);
+    hits
+}
+
+#[test]
+fn lists_every_line_of_a_conversation_newest_first() {
+    let message = |prompt, text: &str| Message {
+        prompt,
+        text: text.into(),
+        time: Some("2026-01-03T11:00:00Z".parse().unwrap()),
+    };
+    let long = format!("{} Target end", "word ".repeat(100));
+    let reply = format!("First\n\n{long}\nLast");
+    let held = Transcript::Held(Arc::new(Held {
+        agent: "Demo".into(),
+        messages: vec![message(Some(0), "Find the target"), message(None, &reply)],
+        ..Held::default()
+    }));
+    let home = tempfile::tempdir().unwrap();
+    log(
+        home.path(),
+        ".claude/projects/demo/session.jsonl",
+        &[
+            json!({"type":"user","timestamp":"2026-01-03T11:00:00Z","message":{"content":"Find the target"}}),
+            json!({"type":"assistant","timestamp":"2026-01-03T11:00:00Z","message":{"content":[{"type":"text","text":reply}]}}),
+        ],
+    );
+    let session = Held {
+        native: Some(Harness::Claude),
+        session: "session".into(),
+        ..Held::default()
+    };
+    let saved = Transcript::find_in(session, Some(&home.path().join(".claude")), None);
+    assert!(matches!(saved, Transcript::Saved(_)));
+    for transcript in [held, saved] {
+        let lines = |query: &Query| -> Vec<_> {
+            let hits = list(&transcript, query).into_iter();
+            hits.map(|hit| hit.excerpt.line.unwrap()).collect()
+        };
+        assert_eq!(
+            lines(&query("")),
+            ["Last", &long, "First", "Find the target"]
+        );
+        assert_eq!(lines(&query("target")), [&*long, "Find the target"]);
+        let exact = Query {
+            case_sensitive: true,
+            ..query("target")
+        };
+        assert_eq!(lines(&exact), ["Find the target"]);
+        let pattern = Query {
+            regex: true,
+            ..query("^(First|Last)$")
+        };
+        assert_eq!(lines(&pattern), ["Last", "First"]);
+        assert!(lines(&query("missing")).is_empty());
+        let broken = Query {
+            regex: true,
+            ..query("(")
+        };
+        let never = AtomicBool::new(false);
+        assert!(transcript.search(&broken, &never, |_| true).is_err());
+
+        let hits = list(&transcript, &query("target"));
+        assert_eq!(hits[0].role, Role::Assistant);
+        assert_eq!(hits[1].role, Role::User);
+        let shown = &hits[0].excerpt;
+        assert!(shown.text.len() < 200);
+        assert_eq!(&shown.text[shown.matched.clone().unwrap()], "Target");
+        assert_eq!(local_time(&hits[0].timestamp).len(), 19);
+
+        let needle = query("target").pattern().ok();
+        let (reader, page) = Reader::open(&hits[0], needle, &never).unwrap();
+        let opened = &page.entries[page.selected];
+        assert_eq!((&*opened.text, opened.matches.len()), (&*reply, 1));
+        // The prompt before it is on the page already or one page up.
+        let before = match page.before {
+            Some(at) => reader.older(Some(at), &never).unwrap().entries,
+            None => reader.newer(0, &never).unwrap().entries,
+        };
+        assert_eq!(&*before[0].text, "Find the target");
+        assert_eq!(before[0].matches.len(), 1);
+        assert!(reader.info(&never).unwrap().started.is_some());
+    }
 }

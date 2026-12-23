@@ -70,6 +70,12 @@ def keyboard(cli, agent, pane):
     assert code == 0 and json.loads(out), err
     typed("allowed")
 
+    # Back from Allow once is Deny, not Always allow.
+    base = ask_again()
+    x("key", "ctrl+alt+g", "shift+Tab", "Right", "sleep", 0.6, "key", "Return")
+    assert agent.finish(base)[0] == DENIED
+    typed("returned")
+
     # An Enter right after the switch or one that is held down allows nothing.
     base = ask_again()
     x(

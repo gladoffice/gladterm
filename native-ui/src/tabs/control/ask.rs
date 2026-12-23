@@ -16,7 +16,7 @@ use gladterm_control::{
 };
 use gpui::{
     Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, ScrollHandle,
-    SharedString, SystemNotification, Window, div, prelude::*, px, relative, rgb,
+    SharedString, Subscription, SystemNotification, Window, div, prelude::*, px, relative, rgb,
 };
 use std::{
     rc::Rc,
@@ -41,8 +41,8 @@ pub(super) enum Choice {
     Deny,
 }
 
-/// The answers from left to right. The one after Deny allows the least.
-const CHOICES: &[(&str, Choice)] = &[
+/// The answers in the order of the keyboard, each allowing more than the last.
+static CHOICES: [(&str, Choice); 4] = [
     ("Deny", Choice::Deny),
     ("Allow once", Choice::Once),
     ("Allow for this session", Choice::Session),
@@ -51,10 +51,18 @@ const CHOICES: &[(&str, Choice)] = &[
 
 fn choices(level: Level) -> &'static [(&'static str, Choice)] {
     if level.can_last() {
-        CHOICES
+        &CHOICES
     } else {
         &CHOICES[..2]
     }
+}
+
+/// The buttons from left to right with their place in [`choices`]. People
+/// expect Deny at the left end and Allow once at the right end.
+fn buttons(level: Level) -> Vec<(usize, &'static (&'static str, Choice))> {
+    let mut buttons: Vec<_> = choices(level).iter().enumerate().collect();
+    buttons[1..].reverse();
+    buttons
 }
 
 /// What a key does in the card.
@@ -76,9 +84,13 @@ fn press(e: &KeyDownEvent, selected: usize, count: usize) -> Press {
     let back = k.key == "tab" && k.modifiers == Modifiers::shift();
     match k.key.as_str() {
         _ if e.is_held => Press::Nothing,
-        "right" | "down" | "tab" if plain => Press::Select((selected + 1) % count),
-        "left" | "up" if plain => Press::Select((selected + count - 1) % count),
-        "tab" if back => Press::Select((selected + count - 1) % count),
+        // From Deny every direction leads to Allow once, never to Always.
+        "left" | "right" | "up" | "down" | "tab" if selected == 0 && (plain || back) => {
+            Press::Select(1)
+        }
+        "left" | "up" | "tab" if plain => Press::Select((selected + 1).min(count - 1)),
+        "right" | "down" if plain => Press::Select(selected - 1),
+        "tab" if back => Press::Select(selected - 1),
         "pageup" if plain => Press::Scroll(1.),
         "pagedown" if plain => Press::Scroll(-1.),
         "enter" if plain => Press::Answer,
@@ -101,6 +113,8 @@ struct Card {
     reply: Sender<Choice>,
     focus: FocusHandle,
     keyboard: Option<Keyboard>,
+    /// Without the focus the selection is gone.
+    _left: Subscription,
 }
 
 /// One card at a time. The next question waits for its turn.
@@ -204,7 +218,7 @@ impl Tabs {
     pub(super) fn show_question(
         &mut self,
         question: Question,
-        w: &Window,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
         let (reply, answer) = async_channel::bounded(1);
@@ -216,14 +230,27 @@ impl Tabs {
                 actions: vec![],
             });
         }
+        let focus = cx.focus_handle();
+        let left = cx.on_focus_out(&focus, w, |tabs, _, w, _| {
+            let Some(card) = &mut tabs.questions.card else {
+                return;
+            };
+            if !card.focus.is_focused(w) {
+                card.keyboard = None;
+            } else if let Some(keyboard) = &mut card.keyboard {
+                // The user looked at another window.
+                keyboard.selected = 0;
+            }
+        });
         self.questions.card = Some(Card {
             command: shortened(question.call.line()),
             scroll: ScrollHandle::new(),
             question,
             since: Instant::now(),
             reply,
-            focus: cx.focus_handle(),
+            focus,
             keyboard: None,
+            _left: left,
         });
         cx.notify();
         answer
@@ -278,14 +305,23 @@ impl Tabs {
         if !card.focus.is_focused(w) {
             return false;
         }
-        match keyboard.and_then(|keyboard| keyboard.previous) {
-            Some(previous) if previous.is_rendered(w) => w.focus(&previous, cx),
-            _ if self.panel.is_some() => w.focus(&self.panel_focus, cx),
-            // Its view is closed by now.
-            _ => self.show(w, cx),
-        }
+        self.refocus(keyboard.and_then(|keyboard| keyboard.previous), w, cx);
         cx.notify();
         true
+    }
+
+    /// Return the keyboard to the view that had it, unless that is closed by now.
+    pub(in crate::tabs) fn refocus(
+        &mut self,
+        previous: Option<FocusHandle>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match previous {
+            Some(previous) if previous.is_rendered(w) => w.focus(&previous, cx),
+            _ if self.panel.is_some() => w.focus(&self.panel_focus, cx),
+            _ => self.show(w, cx),
+        }
     }
 
     /// Whether the question or its shortcut used the key. This runs before
@@ -529,7 +565,7 @@ impl Tabs {
                     .justify_end()
                     .gap_2()
                     .pt_1()
-                    .children(choices(question.level).iter().enumerate().map(answer)),
+                    .children(buttons(question.level).into_iter().map(answer)),
             )
             .when(!key.is_empty(), |card| {
                 let title = tr(Action::Permission.spec().title);
@@ -582,8 +618,8 @@ mod tests {
         for (text, expected) in [
             ("tab", Press::Select(1)),
             ("right", Press::Select(1)),
-            ("shift-tab", Press::Select(3)),
-            ("left", Press::Select(3)),
+            ("shift-tab", Press::Select(1)),
+            ("left", Press::Select(1)),
             ("enter", Press::Answer),
             ("escape", Press::Leave),
             ("y", Press::Leave),
@@ -593,7 +629,26 @@ mod tests {
             assert_eq!(press(&key(text, false), 0, 4), expected, "{text}");
             assert_eq!(press(&key(text, true), 0, 4), Press::Nothing, "{text}");
         }
-        assert_eq!(CHOICES[0].1, Choice::Deny);
+        // The keys follow the buttons and stop before Always meets Deny.
+        for (text, from, to) in [
+            ("tab", 1, 2),
+            ("left", 2, 3),
+            ("tab", 3, 3),
+            ("left", 3, 3),
+            ("right", 3, 2),
+            ("shift-tab", 2, 1),
+            ("right", 1, 0),
+        ] {
+            let expected = Press::Select(to);
+            assert_eq!(press(&key(text, false), from, 4), expected, "{text} {from}");
+        }
+        let order = |level| buttons(level).iter().map(|(i, _)| *i).collect::<Vec<_>>();
+        assert_eq!(CHOICES.map(|(_, choice)| choice), {
+            use Choice::*;
+            [Deny, Once, Session, Always]
+        });
+        assert_eq!(order(Level::Read), [0, 3, 2, 1]);
+        assert_eq!(order(Level::Manage), [0, 1]);
         assert_eq!(choices(Level::Manage).len(), 2);
     }
 

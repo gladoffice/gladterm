@@ -113,7 +113,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `commands.open` | ctrl-shift-p | **Command palette** Search actions by name, identifier or shortcut. |
 | `keys.open` | ctrl-alt-k | **Keyboard shortcuts** Record a key, remove a binding or restore the default. |
 | `help.open` | ctrl-alt-h | **Help and shortcuts** Browse contextual controls and learn about each command. |
-| `launcher.tab` | ctrl-alt-shift-t | **New tab menu** Choose what to open and where. |
+| `launcher.tab` | ctrl-alt-shift-n | **New tab menu** Choose what to open and where. |
 | `launcher.pane` | ctrl-alt-shift-p | **New pane menu** Choose what to open and where. |
 | `permission.focus` | ctrl-alt-g | **Go to permission question** Answer an agent with the keyboard. Deny is selected first. |
 | `updates.check` |  | **Check for updates** Ask GitHub for the latest release. |

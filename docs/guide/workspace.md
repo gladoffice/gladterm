@@ -40,7 +40,7 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
-With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+T** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were.
+With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+N** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were.
 
 To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 

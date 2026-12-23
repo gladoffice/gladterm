@@ -45,21 +45,21 @@ def exercise(api, wid):
     wait("Tab and Shift+Tab", lambda: "$'\\t' $'\\E[Z'" in text(1))
 
     # Escape and the shortcut close the menu of +. Typing continues below.
-    x("key", "ctrl+alt+shift+t")
+    x("key", "ctrl+alt+shift+n")
     keys("Down", "Tab")
     screen().save("native-ui/target/keyboard-launcher.png")
     keys("Escape")
     answers(1, 101)
-    x("key", "ctrl+alt+shift+t")
-    keys("ctrl+alt+shift+t")
+    x("key", "ctrl+alt+shift+n")
+    keys("ctrl+alt+shift+n")
     answers(1, 102)
-    x("key", "ctrl+alt+shift+t")
+    x("key", "ctrl+alt+shift+n")
     keys("Return")
     title(wid, "Session 2")
     answers(2, 103)
 
     # Select Split left in the lower row and Terminal in the upper one.
-    x("key", "ctrl+alt+shift+t")
+    x("key", "ctrl+alt+shift+n")
     keys("Down", "Right", "Return", "Up", "Return")
     title(wid, "Session 3")
     wait("two panes", lambda: frame(2)["cols"] == frame(3)["cols"] < 60)

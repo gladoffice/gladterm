@@ -183,7 +183,13 @@ impl Tabs {
         if same {
             return;
         }
-        let first = cx.focus_handle().tab_stop(true).tab_index(FIRST_ROW);
+        // A disconnected tab offers no programs, only destinations.
+        let start = if panes || self.command_unavailable(Cmd::NewTab, cx).is_none() {
+            FIRST_ROW
+        } else {
+            TARGETS
+        };
+        let first = cx.focus_handle().tab_stop(true).tab_index(start);
         self.launcher = Launcher {
             panes,
             target: Destination::initial(panes),
@@ -217,9 +223,8 @@ impl Tabs {
         }
         if let Some(keyboard) = launcher.keyboard
             && keyboard.focused(w, cx)
-            && let Some(previous) = keyboard.previous
         {
-            w.focus(&previous, cx);
+            self.refocus(keyboard.previous, w, cx);
         }
     }
 
@@ -359,7 +364,7 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .active(|s| s.bg(rgb(ui.selected)))
                 .when(keyboard.is_some() && row != DISABLED, |tile| {
-                    match first.get().filter(|_| row == FIRST_ROW) {
+                    match first.get().filter(|first| row == first.tab_index) {
                         Some(focus) => {
                             first.set(None);
                             first_stop(tile, focus, cx)

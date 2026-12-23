@@ -247,10 +247,14 @@ impl Dialog {
         if self.busy {
             return;
         }
-        if self.focus.contains_focused(w, cx)
-            && let Some(previous) = &self.previous
-        {
-            w.focus(previous, cx);
+        if self.focus.contains_focused(w, cx) {
+            if let Some(previous) = self.previous.as_ref().filter(|f| f.is_rendered(w)) {
+                w.focus(previous, cx);
+            } else if let Some(tabs) = w.root::<Tabs>().flatten() {
+                w.defer(cx, move |w, cx| {
+                    tabs.update(cx, |tabs, cx| tabs.refocus(None, w, cx));
+                });
+            }
         }
         Self::install(None, w, cx);
     }

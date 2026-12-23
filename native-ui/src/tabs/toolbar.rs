@@ -960,7 +960,7 @@ impl Tabs {
     pub(super) fn dismiss_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.view_menu.take() {
             if menu.focus.is_focused(w) {
-                w.focus(&menu.previous_focus, cx);
+                self.refocus(Some(menu.previous_focus), w, cx);
             }
             cx.notify();
         }

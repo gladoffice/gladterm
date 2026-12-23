@@ -215,7 +215,7 @@ pub struct Tabs {
     /// The button of a panel that has the keyboard first.
     panel_first: gpui::FocusHandle,
     /// The dock that had the keyboard before the panel.
-    panel_return: Option<docks::Item>,
+    panel_return: Option<gpui::FocusHandle>,
     scroll_shot: Option<scroll_shot::ScrollShot>,
     search: search_window::Link,
     resume: resume::Resume,

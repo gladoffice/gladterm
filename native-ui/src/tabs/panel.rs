@@ -219,20 +219,26 @@ impl Tabs {
 
     /// Cancel a panel. The keyboard returns to the view that had it.
     pub(super) fn dismiss_panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let item = self.panel_return.take();
+        let previous = self.panel_return.take();
         self.show(w, cx);
-        if let Some(item) = item
-            && self.docks.edge(&item).is_some()
-        {
-            self.focus_tool(&item, w, cx);
+        if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
+            w.focus(&previous, cx);
+            if let Some(item) = self.focused_tool(w, cx) {
+                self.activate_tool(&item, cx);
+            }
+            if self.sessions.focus.contains_focused(w, cx) {
+                w.set_window_title(tr("GladTerm · Sessions"));
+            }
         }
     }
 
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        self.view_menu = None;
+        self.dismiss_menu(window, cx);
         self.close_launcher(window, cx);
         if self.panel.is_none() {
-            self.panel_return = self.focused_tool(window, cx);
+            // The terminal gets the keyboard back without this.
+            let docked = self.focused_tool(window, cx).is_some();
+            self.panel_return = window.focused(cx).filter(|_| docked);
             self.drag = None;
             if let Some((_, page)) = self.active_page() {
                 page.update(cx, |p, cx| p.blur(cx));

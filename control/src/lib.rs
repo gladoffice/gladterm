@@ -133,7 +133,7 @@ catalog! {
         Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];
-        TabMenu "launcher.tab" "New tab menu" "Choose what to open and where." ["ctrl-alt-shift-t"];
+        TabMenu "launcher.tab" "New tab menu" "Choose what to open and where." ["ctrl-alt-shift-n"];
         PaneMenu "launcher.pane" "New pane menu" "Choose what to open and where." ["ctrl-alt-shift-p"];
         Permission "permission.focus" "Go to permission question" "Answer an agent with the keyboard. Deny is selected first." ["ctrl-alt-g"];
         CheckUpdates "updates.check" "Check for updates" "Ask GitHub for the latest release." [];

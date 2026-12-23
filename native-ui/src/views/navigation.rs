@@ -760,7 +760,6 @@ impl Views {
         row.child(
             self.folder_field(cx)
                 .id("files-address")
-                .when(self.menu.is_none(), |s| s.tooltip(tip(self.address_hint())))
                 .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx)),
         )
         .children(self.file_status.badge(&self.root, ui))

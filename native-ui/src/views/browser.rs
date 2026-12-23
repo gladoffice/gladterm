@@ -690,11 +690,7 @@ impl Views {
             .min_w(px(152.))
             .items_center()
             .gap_1()
-            .child(
-                self.folder_field(cx)
-                    .id("git-address")
-                    .when(self.menu.is_none(), |s| s.tooltip(tip(self.address_hint()))),
-            )
+            .child(self.folder_field(cx))
             .child(
                 crate::button::button("git-folder-source", label.clone())
                     .flex_none()

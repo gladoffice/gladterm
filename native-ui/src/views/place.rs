@@ -1,6 +1,6 @@
 //! Which computer the folder of Files or Git is on. A terminal of another host
 //! can be in front, so the panes name their own place.
-use super::{Kind, UiColors, Views, display_path, tr};
+use super::{Kind, UiColors, Views, tr};
 use crate::platform::ssh::mounts::{self, Mount};
 use gpui::{Context, Div, Task, div, prelude::*, px, rgb};
 use std::path::{Path, PathBuf};
@@ -49,11 +49,6 @@ impl Views {
             .as_ref()
             .and_then(|place| place.mount.as_deref())
             .unwrap_or(tr("This computer"))
-    }
-
-    /// The whole folder, which a narrow address field cuts off.
-    pub(super) fn address_hint(&self) -> String {
-        format!("{}  ·  {}", self.place(), display_path(&self.root))
     }
 
     /// At the end of a footer.

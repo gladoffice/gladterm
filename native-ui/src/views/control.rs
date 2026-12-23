@@ -20,6 +20,7 @@ use gladterm_control::commands::{
         Properties, Property, Step, ViewMode,
     },
 };
+use gladterm_control::permission;
 use gpui::{App, AsyncWindowContext, Context, Entity, Window};
 use std::{
     collections::HashSet,
@@ -313,22 +314,6 @@ pub(crate) enum FileChange {
     Trash,
 }
 
-/// Whether this path is in the folder, also through links and for a new file.
-fn protects(config: &Path, path: &Path) -> bool {
-    let real = |path: &Path| {
-        let near = path.ancestors().find(|near| near.exists())?;
-        Some(
-            near.canonicalize()
-                .ok()?
-                .join(path.strip_prefix(near).ok()?),
-        )
-    };
-    path.starts_with(config)
-        || real(config)
-            .zip(real(path))
-            .is_some_and(|(config, path)| path.starts_with(config))
-}
-
 /// What an agent must not change, because the settings with its permissions
 /// are there. A user has no such limit.
 #[derive(Clone)]
@@ -344,7 +329,7 @@ impl Guard {
     /// Change what is at this path. Runs in the background.
     pub(crate) fn check(&self, path: &Path) -> Result<(), Failure> {
         match &self.0 {
-            Some(config) if protects(config, path) => Err(Failure::denied(format!(
+            Some(config) if permission::protects(config, path) => Err(Failure::denied(format!(
                 "{} belongs to the settings of GladTerm. Ask the user to change it.",
                 path.display()
             ))),
@@ -397,6 +382,10 @@ impl Planned {
                     guard.check_whole(&folder.join(path.file_name().unwrap_or_default()))?;
                 }
                 Change::Duplicate => guard.check(path)?,
+                Change::Back(old) => {
+                    guard.check_whole(path)?;
+                    guard.check_whole(&old[path])?;
+                }
                 Change::Trash => guard.check_whole(path)?,
             }
         }

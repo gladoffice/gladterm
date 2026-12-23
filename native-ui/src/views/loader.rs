@@ -158,6 +158,12 @@ impl<K: Key> Loader<K> {
     fn finish(&mut self, key: K, value: Option<Value<K>>) -> (Vec<EntityId>, Vec<Arc<K::Item>>) {
         self.running.remove(&key);
         let Some(value) = value else {
+            // A folder may have asked for the file after the job was canceled.
+            for batch in &mut self.batches {
+                if batch.missing.contains(&key) {
+                    batch.queue.push_back(key.clone());
+                }
+            }
             return Default::default();
         };
         for batch in &mut self.batches {
@@ -486,6 +492,21 @@ mod tests {
         assert_eq!(loader.next(), Some(number(50)));
         drop(all);
         assert_eq!(loader.next(), None);
+
+        // Closing the last view cancels a job that a new folder still needs.
+        let mut loader = Loader::default();
+        draw(&mut loader, 1, 1..2);
+        assert_eq!(loader.next(), Some(number(1)));
+        let canceled = loader.cancel.flag();
+        loader.close(EntityId::from(1));
+        let mut all = loader.batch(vec![number(1), number(2)]);
+        assert_eq!(loader.next(), Some(number(2)));
+        let value = run(&number(2), loader.cancel.flag());
+        loader.finish(number(2), value);
+        assert_eq!(loader.next(), None);
+        loader.finish(number(1), run(&number(1), canceled));
+        assert_eq!(work(&mut loader), [1]);
+        assert_eq!(all.try_recv().unwrap().unwrap().len(), 2);
     }
 
     #[test]

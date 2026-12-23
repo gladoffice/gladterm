@@ -597,6 +597,8 @@ pub struct SessionList {
 /// How a program asked its terminal to start it again.
 #[derive(Deserialize)]
 pub struct Program {
+    /// Missing in the answers of older services.
+    pub pid: Option<u32>,
     pub argv: Vec<String>,
     pub directory: Option<PathBuf>,
 }

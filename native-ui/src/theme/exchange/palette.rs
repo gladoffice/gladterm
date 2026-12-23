@@ -289,21 +289,28 @@ impl Rules {
 /// Join light and dark themes whose names differ only in the mode.
 pub fn pair(halves: Vec<Half>) -> Vec<(String, [Option<Parts>; 2])> {
     let stem = |half: &Half| {
-        let words = if half.light {
-            ["light", "day", "dawn", "latte"]
+        let (mode, others) = if half.light {
+            ("light", ["day", "dawn", "latte"])
         } else {
-            ["dark", "night", "", "mocha"]
+            ("dark", ["night", "mocha", ""])
         };
-        half.name
-            .split([' ', '-', '_', '(', ')'])
-            .filter(|word| !word.is_empty() && !words.contains(&word.to_lowercase().as_str()))
-            .collect::<Vec<_>>()
-            .join(" ")
+        let split = half.name.split([' ', '-', '_', '(', ')']);
+        let mut words: Vec<_> = split.filter(|word| !word.is_empty()).collect();
+        let last = |names: &[&str]| {
+            let named = |word: &&str| names.contains(&word.to_lowercase().as_str());
+            words.iter().rposition(named)
+        };
+        // "Tokyo Night Dark" and "One Dark Pro Dark" name their mode once.
+        if let Some(i) = last(&[mode]).or_else(|| last(&others)) {
+            words.remove(i);
+        }
+        words.join(" ")
     };
+    let stems: Vec<_> = halves.iter().map(stem).collect();
     let mut pairs: Vec<(String, [Option<Parts>; 2])> = Vec::new();
     for (i, half) in halves.iter().enumerate() {
         let twins: Vec<_> = (0..halves.len())
-            .filter(|&j| stem(&halves[j]) == stem(half))
+            .filter(|&j| stems[j] == stems[i])
             .collect();
         let single = twins.len() == 2 && halves[twins[0]].light != halves[twins[1]].light;
         if single && twins[1] == i {
@@ -314,9 +321,8 @@ pub fn pair(halves: Vec<Half>) -> Vec<(String, [Option<Parts>; 2])> {
         let mut name = half.name.clone();
         if single {
             parts[usize::from(!half.light)] = Some(halves[twins[1]].parts);
-            let common = stem(half);
-            if !common.is_empty() {
-                name = common;
+            if !stems[i].is_empty() {
+                name = stems[i].clone();
             }
         }
         pairs.push((name, parts));

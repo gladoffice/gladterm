@@ -80,6 +80,8 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 
 The names come from the packages and documentation of each project. None of these programs was started for a test.
 
+The service reads the screens, so a service started before an upgrade needs a [restart](linux-release.md#switch-the-daemon) first.
+
 **Find out why.** Run `gladterm explain ID` to see the agent, the source and the rule with its file. Add `--screen` to print the text the rules read. That can include your conversation, so check it before sharing.
 
 **Use your own rules.** Create `~/.config/gladterm/agent-rules/NAME.toml` on the host that runs the session. `explain` prints the exact path as `user_file`. The format is the one of the [bundled files](../vendor/herdr). A rule with the ID of an existing rule replaces it. A new ID adds a rule. The rule with the highest priority that matches decides.
@@ -168,7 +170,15 @@ A conversation can be continued after its first message. GladTerm saves the agen
 
 While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
 
-If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot check the other programs on this computer, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
+If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If it cannot tell, it starts nothing by itself. The pane says so and offers **Continue here**. Close the conversation everywhere else first, because two programs can damage it.
+
+An agent can switch to another conversation in its own list, so its command line is not enough. On Linux, GladTerm looks at these signs:
+
+- **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list.
+- **Codex** keeps the files of its open conversations open. Plain Codex terminals can share one background server, which keeps them open even after a terminal closes or switches. GladTerm asks if this server has the conversation open while a plain Codex terminal runs, or if the saved pane used the GladTerm launcher, which starts its own server. It also asks if a Codex in the same folder shows no sign of its conversation.
+- **Programs that report how to resume them** tell the service their current conversation. GladTerm asks if the same program runs in the same folder without a report, for example in another terminal app.
+
+If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
 The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
@@ -176,7 +186,7 @@ To turn this off, clear **Settings → Terminal → Startup → Continue agent c
 
 ### Programs that report how to resume them
 
-A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved.
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved. Terminals of a service started before an upgrade have no token.
 
 The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
 
@@ -364,7 +374,7 @@ GladTerm checks the agent's [session capabilities](https://agentclientprotocol.c
 
 ### Reading live ACP status
 
-To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
+To add OpenCode to an open window, run `gladterm run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In a checkout, use `./gladterm` for both the window and the new session.
 
 Click the Chat status strip for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
 
@@ -392,7 +402,7 @@ The event file stores assistant replies, submission markers, tool IDs and status
 
 Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 90 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
-GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal RPCs are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
+GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, images, model switching, and client file and terminal requests are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
 
 ### Reproducing the tests
 

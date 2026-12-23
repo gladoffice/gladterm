@@ -52,7 +52,7 @@ impl Encoding {
             .find(|e| !e.1.is_empty() && bytes.starts_with(e.1))
     }
 
-    pub(super) fn detect(bytes: &[u8], truncated: bool) -> Option<(Self, String)> {
+    pub(in crate::views) fn detect(bytes: &[u8], truncated: bool) -> Option<(Self, String)> {
         if let Some(encoding) = Self::signature(bytes) {
             return Some((encoding, encoding.decode(bytes, truncated)?));
         }

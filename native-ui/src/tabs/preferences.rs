@@ -280,7 +280,8 @@ fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<
     })
 }
 
-// Close choices, line wrapping and permissions can be remembered while Settings is open.
+// Close choices, line wrapping, permissions and the look of Files can be
+// remembered while Settings is open.
 // Any other change on disk belongs to someone else and must not be overwritten.
 fn merge_saved(
     options: &Preferences,
@@ -300,7 +301,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions);
+    remembered!(editor_wrap close_tab close_window agent_permissions files);
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;

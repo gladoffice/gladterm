@@ -7,6 +7,7 @@ use gpui::{
     canvas, div, fill, point, prelude::*, px, rgb, rgba,
 };
 use std::{ops::Range, rc::Rc};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Places in the window for the bytes of the text.
 pub(crate) trait Stage {
@@ -27,6 +28,24 @@ pub(super) struct Staged {
     color: u32,
     /// A press on the text started to select.
     held: bool,
+}
+
+/// Text is laid out on the UI thread. A full one takes about 60 ms.
+const LINES: usize = 100;
+const CHARACTERS: usize = 2000;
+
+/// The start of `new` that still fits between the parts of a text.
+fn room<'a>(kept: [&str; 2], new: &'a str) -> &'a str {
+    let count = |text: &str| (text.chars().count(), text.matches('\n').count());
+    let [before, after] = kept.map(count);
+    let (mut characters, mut breaks) = (before.0 + after.0, before.1 + after.1);
+    let end = new.grapheme_indices(true).find(|(_, character)| {
+        let more = count(character);
+        characters += more.0;
+        breaks += more.1;
+        characters > CHARACTERS || breaks >= LINES
+    });
+    end.map_or(new, |(end, _)| &new[..end])
 }
 
 /// How far to scroll until `area` is inside `view`.
@@ -65,6 +84,19 @@ impl Draft {
             stage.glyphs = Some(glyphs);
             stage.color = color;
         }
+    }
+
+    /// The part of new text that a text on a stage has room for. Nothing if the
+    /// text has to stay as it is.
+    pub(super) fn admit<'a>(&self, range: Option<&Range<usize>>, new: &'a str) -> Option<&'a str> {
+        if self.stage.is_none() || new.is_empty() {
+            return Some(new);
+        }
+        let mark = self.buffer.mark.as_ref().map(|mark| &mark.range);
+        let target = (mark.or(range).cloned()).unwrap_or_else(|| self.buffer.selection());
+        let text = self.buffer.text.input();
+        let new = room([&text[..target.start], &text[target.end..]], new);
+        (!new.is_empty()).then_some(new)
     }
 
     /// Put the caret at a point of the window.
@@ -163,5 +195,23 @@ impl Draft {
         if let Some(stage) = &mut self.stage {
             stage.held = held;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_on_a_stage_has_a_limit() {
+        assert_eq!(room(["a", "b"], "中文\n🙂"), "中文\n🙂");
+        let full = "中".repeat(CHARACTERS - 2);
+        assert_eq!(room([&full, ""], "abc"), "ab");
+        // A character of several parts is never cut.
+        assert_eq!(room([&full, ""], "e\u{301}e\u{301}"), "e\u{301}");
+        assert_eq!(room([&full, ""], "👩\u{200d}💻"), "");
+        assert_eq!(room([&full, "ab"], "c"), "");
+        assert_eq!(room(["", ""], &"a\n".repeat(5000)).lines().count(), LINES);
+        assert_eq!(room([&"\n".repeat(LINES - 1), ""], "a\nb"), "a");
     }
 }

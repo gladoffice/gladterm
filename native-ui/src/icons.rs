@@ -7,11 +7,16 @@ use gpui::{Div, div, prelude::*, px, rgb};
 #[macro_export]
 macro_rules! icon {
     ("circle-fill", $size:expr) => {
+        $crate::icon!(own "circle-fill", $size)
+    };
+    (own $name:literal, $size:expr) => {
         $crate::icons::symbol(
-            "circle-fill",
+            $name,
             include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../assets/circle-fill.svg"
+                "/../assets/",
+                $name,
+                ".svg"
             )),
             $size,
         )
@@ -168,11 +173,14 @@ mod brands {
             "goose" => icon!("goose"),
             "grok" => icon!("grok-build"),
             "harn" => icon!("harn"),
+            "hermes" => icon!("hermes"),
             "junie" => icon!("junie"),
             "kilo" => icon!("kilo"),
             "kimchi" => icon!("kimchi"),
             "kimi" => icon!("kimi-code"),
             "kiro-cli" => icon!("kiro"),
+            "letta" => icon!("letta"),
+            "maki" => icon!("maki"),
             "code-acp" => icon!("minimax-code"),
             "minion-code" => icon!("minion-code"),
             "vibe-acp" => icon!("mistral-vibe"),

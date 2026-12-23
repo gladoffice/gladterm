@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Hent {}-pakken fra udgivelsessiden, og kør derefter denne kommando i samme mappe.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Hent den nye AppImage fra udgivelsessiden, og brug den i stedet for den gamle.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Hent den nye app fra udgivelsessiden, og erstat GladTerm i Programmer.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Hent det nye installationsprogram fra udgivelsessiden, og kør det. Dine sessioner kan fortsætte.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Afslut dine sessioner, og erstat derefter GladTerm-mappen med mappen i det nye ZIP-arkiv fra udgivelsessiden.",
   "Update your checkout to this release and build it again.": "Opdater din kopi af kildekoden til denne udgivelse, og byg den igen.",
   "Follow the update instructions for your installation.": "Følg opdateringsvejledningen til din installation.",
   "Apply or cancel the crop or resize first.": "Anvend eller annuller først beskæringen eller størrelsesændringen.",

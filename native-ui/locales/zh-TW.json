@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "從釋出頁面下載{}軟體包，然後在同一資料夾中執行以下命令。",
   "Download the new AppImage from the release page and use it instead of the old one.": "從釋出頁面下載新的AppImage，替換舊檔案。",
   "Download the new app from the release page and replace GladTerm in Applications.": "從釋出頁面下載新的應用，替換“應用程式”中的GladTerm。",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "從釋出頁面下載新的安裝程式並執行。會話可以繼續執行。",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "先結束會話，然後用釋出頁面新ZIP壓縮包中的資料夾替換GladTerm資料夾。",
   "Update your checkout to this release and build it again.": "將原始碼檢出更新到此版本，然後重新構建。",
   "Follow the update instructions for your installation.": "請按照你的安裝方式對應的方法更新。",
   "Apply or cancel the crop or resize first.": "請先應用或取消當前的裁剪或大小調整。",

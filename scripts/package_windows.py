@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Build the installer and the portable ZIP for one CPU on Windows.
+
+An x64 computer can build for both CPUs. Install Rust, Visual Studio Build Tools
+with the MSVC libraries for the target, a Windows SDK, Git and Inno Setup 6.7.
+"""
+
+import argparse
+import hashlib
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROGRAMS = ROOT / "packaging/windows/programs"
+DESKTOP = ROOT / "native-ui"
+MACHINES = {"x86_64": 0x8664, "aarch64": 0xAA64}
+
+
+def run(*command, **options):
+    return subprocess.run(command, cwd=ROOT, check=True, **options)
+
+
+def text(*command):
+    return run(*command, stdout=subprocess.PIPE, encoding="utf-8").stdout
+
+
+def cargo(action, manifest, *arguments):
+    run("cargo", action, "--manifest-path", manifest, "--locked", *arguments)
+
+
+def payload():
+    """The Linux payload is the one list of programs, shell files and notices."""
+    # The bash.exe on PATH can belong to WSL.
+    git = Path(text("git", "--exec-path").strip())
+    bash = git.parents[2] / "bin/bash.exe"
+    return text(bash, "scripts/install.sh", "--payload").splitlines()
+
+
+def check_program(path, arch):
+    data = path.read_bytes()
+    header = int.from_bytes(data[0x3C:0x40], "little")
+    if int.from_bytes(data[header + 4 : header + 6], "little") != MACHINES[arch]:
+        raise SystemExit(f"Check the CPU architecture of {path.name}.")
+    if b"vcruntime140" in data.lower():
+        raise SystemExit(f"{path.name} needs the Visual C++ runtime. Link it.")
+    lower = data.lower()
+    for folder in (Path.home(), ROOT):
+        for form in (str(folder), folder.as_posix()):
+            if form.lower().encode() in lower:
+                raise SystemExit(f"Remove the local build path from {path.name}.")
+
+
+def build(target, placeholder):
+    flags = [
+        # Clean installations of Windows lack the Visual C++ runtime.
+        "-Ctarget-feature=+crt-static",
+        "-Clink-arg=/PDBALTPATH:%_PDB%",
+        f"--remap-path-prefix={Path.home()}=/builder",
+        f"--remap-path-prefix={ROOT}=/source",
+    ]
+    os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+    release = ("--release", "--target", target)
+    cargo(
+        "build",
+        PROGRAMS / "Cargo.toml",
+        *release,
+        *(["--features", "placeholder"] if placeholder else []),
+    )
+    # The notices cover the real programs in any case.
+    action = ("fetch", "--target", target) if placeholder else ("build", *release)
+    for project in (ROOT, DESKTOP):
+        cargo(action[0], project / "Cargo.toml", *action[1:])
+
+
+def stage(folder, target, placeholder):
+    licenses = folder / "licenses"
+    licenses.mkdir(parents=True)
+    extra = PROGRAMS / "target" / target / "release"
+    shutil.copy(extra / "gladterm-start.exe", folder)
+    for name in payload():
+        file = ROOT / name
+        if "target/release/" in name:
+            project = DESKTOP if name.startswith("native-ui/") else ROOT
+            release = extra if placeholder else project / "target" / target / "release"
+            shutil.copy(release / f"{file.name}.exe", folder)
+        elif name.startswith("shell/"):
+            path = folder / file.relative_to(ROOT / "shell")
+            path.parent.mkdir(exist_ok=True)
+            shutil.copy(file, path)
+        elif name == "assets/lucide/LICENSE":
+            shutil.copy(file, licenses / "lucide-license")
+        elif name in ("LICENSE", "NOTICE.md", "SECURITY.md") or name.startswith(
+            ("licenses/", "assets/fonts/")
+        ):
+            shutil.copy(file, licenses)
+    texts = licenses / "THIRD-PARTY-LICENSES.txt"
+    run(
+        sys.executable,
+        "-X",
+        "utf8",
+        "scripts/license_texts.py",
+        "--target",
+        target,
+        texts,
+    )
+    if not placeholder:
+        syntax = ("run", "--release", "--locked", "--example", "syntax_notices")
+        with texts.open("ab") as file:
+            run(
+                "cargo", *syntax, "--manifest-path", DESKTOP / "Cargo.toml", stdout=file
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    machine = platform.machine().lower()
+    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine)
+    parser.add_argument("arch", nargs="?", choices=MACHINES, default=arch)
+    parser.add_argument(
+        "--placeholder",
+        action="store_true",
+        help="package small stand-ins to test the installer",
+    )
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        parser.error("Build on Windows.")
+    # Name the commit in --version. Sources without Git must supply it themselves.
+    if (ROOT / ".git").exists():
+        if text("git", "status", "--porcelain"):
+            raise SystemExit("Commit or remove local changes before packaging.")
+        commit = text("git", "rev-parse", "--short=12", "HEAD").strip()
+        os.environ["GLADTERM_BUILD_COMMIT"] = commit
+    elif "GLADTERM_BUILD_COMMIT" not in os.environ:
+        raise SystemExit("Set GLADTERM_BUILD_COMMIT to the source commit.")
+
+    package = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
+    version = package["version"]
+    number = package["metadata"]["gladterm"]["build-number"]
+    name = f"gladterm-{version}-windows-{args.arch}"
+    if args.placeholder:
+        name += "-placeholder"
+    target = f"{args.arch}-pc-windows-msvc"
+    build(target, args.placeholder)
+
+    out = ROOT / "target/dist"
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="build.", dir=out) as work:
+        folder = Path(work) / name
+        stage(folder, target, args.placeholder)
+        for program in folder.glob("*.exe"):
+            check_program(program, args.arch)
+        with zipfile.ZipFile(
+            out / f"{name}.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9
+        ) as archive:
+            for path in sorted(folder.rglob("*")):
+                archive.write(path, path.relative_to(work))
+        compiler = shutil.which("ISCC") or (
+            Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6/ISCC.exe"
+        )
+        definitions = {
+            "Version": version,
+            "Numbers": f"{version.split('-')[0]}.{number}",
+            "Arch": args.arch,
+            "Source": folder,
+            "Output": out,
+            "Name": f"{name}-setup",
+        }
+        run(
+            compiler,
+            "/Qp",
+            *(f"/D{key}={value}" for key, value in definitions.items()),
+            "packaging/windows/gladterm.iss",
+        )
+    for file in (out / f"{name}.zip", out / f"{name}-setup.exe"):
+        digest = hashlib.sha256(file.read_bytes()).hexdigest()
+        # The format of sha256sum.
+        Path(f"{file}.sha256").write_text(f"{digest}  {file.name}\n", newline="\n")
+        print(f"Local preview at {file}")
+
+
+if __name__ == "__main__":
+    main()

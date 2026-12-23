@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Muat turun pakej {} dari halaman keluaran, kemudian jalankan perintah ini dalam folder yang sama.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Muat turun AppImage baharu dari halaman keluaran dan gunakannya sebagai ganti yang lama.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Muat turun aplikasi baharu dari halaman keluaran dan gantikan GladTerm dalam Aplikasi.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Muat turun pemasang baharu dari halaman keluaran dan jalankannya. Sesi anda boleh terus berjalan.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Tamatkan sesi anda, kemudian gantikan folder GladTerm dengan folder dalam arkib ZIP baharu dari halaman keluaran.",
   "Update your checkout to this release and build it again.": "Kemas kini salinan kod sumber anda kepada keluaran ini dan bina semula.",
   "Follow the update instructions for your installation.": "Ikuti arahan kemas kini untuk pemasangan anda.",
   "Apply or cancel the crop or resize first.": "Gunakan atau batalkan pemangkasan atau perubahan saiz dahulu.",

@@ -1,0 +1,2 @@
+# Git for Windows would otherwise add carriage returns to shell scripts.
+* -text

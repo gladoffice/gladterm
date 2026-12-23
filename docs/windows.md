@@ -1,0 +1,138 @@
+# GladTerm on Windows
+
+No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Until the service and the desktop run on Windows, it packages small stand-ins with `placeholder` in the filename. They test the installer only.
+
+The packages are made for Windows 10 version 1809 or later and Windows 11, on x64 and ARM64. Windows 10 has not been tested.
+
+## Choose a package
+
+| File | Use |
+| --- | --- |
+| `gladterm-VERSION-windows-x86_64-setup.exe` | Installer for Intel and AMD |
+| `gladterm-VERSION-windows-aarch64-setup.exe` | Installer for ARM64, such as Snapdragon |
+| `gladterm-VERSION-windows-*.zip` | Portable folder without an installation |
+
+**Settings → System → About** names your processor under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
+
+Compare the checksum of the download with the `.sha256` file beside it.
+
+```powershell
+Get-FileHash .\gladterm-*-setup.exe
+```
+
+## Open an unsigned installer
+
+GladTerm has no code signing certificate yet. Microsoft Defender SmartScreen therefore stops the installer after a download from a browser and shows **Windows protected your PC** with an unknown publisher.
+
+1. Compare the checksum first.
+2. Choose **More info**, then **Run anyway**.
+
+SmartScreen counts downloads of each unsigned file separately, so the warning returns with every version. Your organization can remove **Run anyway**. **Smart App Control** on Windows 11 can block unsigned programs without a way around it. Turning it off affects the whole computer, so do not do that only for GladTerm.
+
+For the ZIP, open **Properties** of the downloaded file, select **Unblock** and extract it afterwards. Otherwise Windows can warn about each program inside. In PowerShell, `Unblock-File` does the same.
+
+## Install
+
+The installer is in English or Chinese and copies GladTerm to `%LOCALAPPDATA%\Programs\GladTerm` for your account. It adds **GladTerm** to the Start menu and offers two options.
+
+- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards.
+- **Add "Open in GladTerm" to the menu of folders** is not selected. On Windows 11 the entry is under **Show more options**.
+
+To use the ZIP, extract its folder to a place you can write to and open `gladterm-start.exe`. `gladterm.exe` is the command line. The portable copy uses the same settings and sessions as an installed one.
+
+## Update
+
+Run the new installer over the old version. If the session service is running, the installer asks what to do.
+
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `*.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch the service, end your sessions and run `gladterm stop`. The next update removes the old files.
+- **End all sessions** also ends the programs in them. If a session does not end, no files change.
+- **Cancel** changes nothing.
+
+Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself.
+
+For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder.
+
+## Uninstall
+
+Use **Settings → Apps → Installed apps**. If sessions are running, the uninstaller asks before it ends them. It waits until you close open windows. It then asks whether to delete your settings and history too. **No** is the default and keeps them in `%APPDATA%\GladTerm` and `%LOCALAPPDATA%\GladTerm`. Files that you added to the program folder always stay.
+
+A portable copy has no uninstaller. Stop the service and delete its folder.
+
+## Install without a window
+
+The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) and accepts its options. These are useful for scripts.
+
+| Option | Effect |
+| --- | --- |
+| `/VERYSILENT /SUPPRESSMSGBOXES` | Ask nothing. Sessions keep running |
+| `/SESSIONS=end` | End all sessions |
+| `/SESSIONS=cancel` | Change nothing while the service runs and exit with code 7 |
+| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it, `!path` leaves PATH alone |
+| `/DIR="D:\GladTerm"` | Install to another folder |
+| `/LOG="setup.log"` | Write a log |
+
+The uninstaller `unins000.exe` accepts `/VERYSILENT /SUPPRESSMSGBOXES`. Without a window it never ends sessions on its own. It changes nothing and exits with an error while GladTerm runs. Add `/SESSIONS=end` to end sessions. Open windows still stop it. `/DELETEDATA` also deletes settings and history.
+
+An update keeps the earlier folder and options.
+
+## Build the packages
+
+Install Rust, Git for Windows, Python 3.11 or later, [Inno Setup 6.7](https://jrsoftware.org/isdl.php), and the Visual Studio Build Tools with a Windows SDK and the C++ libraries for the target CPU. An x64 computer can build for both CPUs after `rustup target add`.
+
+```powershell
+python scripts\package_windows.py x86_64
+python scripts\package_windows.py --placeholder x86_64
+```
+
+The packages appear in `target\dist`. `tests\windows_package.py` installs, updates and removes them. It changes your account and PATH, so run it only on a disposable computer.
+
+- [resources.rs](../packaging/windows/resources.rs) gives each program its icon, version and manifest during a normal `cargo build`. The manifest selects UTF-8, per-monitor scaling and long paths. Do not enable the `windows-manifest` feature of GPUI, because a program can have only one manifest.
+- [gladterm.ico](../packaging/windows/gladterm.ico) comes from `assets/gladterm.svg` with the dark center of the macOS icon, in nine sizes from 16 to 256 pixels.
+- [gladterm-start](../packaging/windows/programs/src/start.rs) opens GladTerm without a console window and shows errors in a dialog. Start menu, folder menu and installer use it.
+- [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop must set the same ID for notifications and taskbar pins.
+- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
+
+### Package the real programs
+
+In [windows-package.yml](../.github/workflows/windows-package.yml), change `OPTIONS` as its comment says. A manual run does the same with `placeholder` turned off. Add any further file, such as a PowerShell integration, to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
+
+The installer relies on this behavior.
+
+- `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
+- `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
+- Settings are in `%APPDATA%\GladTerm`, other data in `%LOCALAPPDATA%\GladTerm`.
+
+### Publish them
+
+[preview.yml](../.github/workflows/preview.yml) does not build Windows packages yet. To add them to a release:
+
+1. Add a job like `macos` that calls `windows-package.yml`. The default packages the real programs.
+2. Add that job to `needs` of `attest` and `publish`. Download the artifacts `gladterm-windows-x86_64` and `gladterm-windows-aarch64` in both.
+3. In `attest`, add `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` to `files`, raise the count from 12 to 16 and add `*.zip *-setup.exe` to the loop that verifies the provenance.
+4. In `publish`, add the four files to `images`, so that they appear with their `.sha256` files. The count of published files follows from the list.
+5. Describe Windows and the SmartScreen warning in the release notes.
+
+### WinGet
+
+[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with both installers, and the workflow validates the result.
+
+```powershell
+python scripts\winget.py target\dist manifests
+winget validate --manifest manifests
+```
+
+Nothing is submitted. After a release with Windows installers, a maintainer can propose these files in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under `manifests/g/GladOffice/GladTerm/VERSION/`. WinGet compares the checksum, so publish the release first and never replace its files. Afterwards the update notice can offer `winget upgrade GladOffice.GladTerm`.
+
+### Code signing
+
+A signature names the publisher and lets SmartScreen carry its trust from one version to the next. It does not remove the first warnings. Since 2024 that is also true for EV certificates. The table follows [Microsoft's comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) and the [terms of SignPath Foundation](https://signpath.org/terms.html), read in December 2026.
+
+| Option | Cost | Needs |
+| --- | --- | --- |
+| Azure Artifact Signing | About $10 a month | A paid Azure subscription and an identity check. Open to organizations in the USA, Canada, the EU and the UK, and to individuals in the USA and Canada. Signs from GitHub Actions |
+| OV certificate | $150 to $300 a year | An identity check. The key stays on a hardware token or in a cloud HSM. Only the latter works with GitHub Actions |
+| EV certificate | $400 a year or more | As above, with a stricter check and no advantage in SmartScreen |
+| SignPath Foundation | Free for accepted open source projects | A public code signing policy, multi-factor authentication and an approval of each release. Windows then names SignPath Foundation as the publisher |
+| Microsoft Store | Free as MSIX | A developer account and another package format. An EXE installer in the Store still needs an own certificate |
+
+To add a signature, sign the programs in `stage` before the ZIP and installer are made. Then pass Inno Setup a `SignTool`, so that it also signs the installer and the uninstaller. Use a timestamp, or the signature ends with the certificate.

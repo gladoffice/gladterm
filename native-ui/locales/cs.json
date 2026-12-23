@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Stáhněte balíček {} ze stránky vydání a potom spusťte tento příkaz ve stejné složce.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Stáhněte nový AppImage ze stránky vydání a používejte ho místo starého.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Stáhněte novou aplikaci ze stránky vydání a nahraďte GladTerm ve složce Aplikace.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Stáhněte nový instalátor ze stránky vydání a spusťte jej. Vaše relace mohou běžet dál.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Ukončete své relace a potom nahraďte složku GladTerm složkou z nového archivu ZIP ze stránky vydání.",
   "Update your checkout to this release and build it again.": "Aktualizujte svou kopii zdrojového kódu na toto vydání a znovu ji sestavte.",
   "Follow the update instructions for your installation.": "Postupujte podle pokynů k aktualizaci pro svůj způsob instalace.",
   "Apply or cancel the crop or resize first.": "Nejprve použijte nebo zrušte oříznutí či změnu velikosti.",

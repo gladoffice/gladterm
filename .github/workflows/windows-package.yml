@@ -1,0 +1,119 @@
+# The one Windows build of the installer and the ZIP. The release workflow can
+# call it once it publishes them, see docs/windows.md.
+name: Package for Windows
+on:
+  push:
+    branches: [feature/win-package]
+  workflow_call:
+    inputs:
+      placeholder:
+        description: Package stand-ins instead of the real programs
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      placeholder:
+        description: Package stand-ins instead of the real programs
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  # Remove "|| github.event_name == 'push'" to package the real programs.
+  OPTIONS: ${{ (inputs.placeholder || github.event_name == 'push') && '--placeholder' || '' }}
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build the installer and the ZIP
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+            --target "${{ matrix.arch }}-pc-windows-msvc"
+          python scripts/version.py --check
+          # shellcheck disable=SC2086 # An empty option is no argument.
+          python scripts/package_windows.py $OPTIONS ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-windows-${{ matrix.arch }}
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-2025
+          - arch: aarch64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-${{ matrix.arch }}
+          path: dist
+      - name: Install, update and remove GladTerm
+        run: python tests/windows_package.py dist pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gladterm-windows-pictures-${{ matrix.arch }}
+          path: pictures
+          retention-days: 7
+
+  winget:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-x86_64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-windows-aarch64
+          path: dist
+      - name: Fill in and validate the WinGet manifests
+        run: |
+          python scripts/winget.py dist manifests
+          winget validate --manifest manifests --disable-interactivity
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gladterm-winget-manifests
+          path: manifests
+          retention-days: 7

@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Transfira o pacote {} da página da versão e execute este comando na mesma pasta.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Transfira a nova AppImage da página da versão e use-a em vez da antiga.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Transfira a nova aplicação da página da versão e substitua o GladTerm em Aplicações.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Transfira o novo instalador da página da versão e execute-o. As suas sessões podem continuar em execução.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Termine as suas sessões e substitua a pasta do GladTerm pela pasta do novo arquivo ZIP da página da versão.",
   "Update your checkout to this release and build it again.": "Atualize a sua cópia do código para esta versão e compile-a novamente.",
   "Follow the update instructions for your installation.": "Siga as instruções de atualização para a sua instalação.",
   "Apply or cancel the crop or resize first.": "Aplique ou cancele primeiro o recorte ou o redimensionamento.",

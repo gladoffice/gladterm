@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Descărcați pachetul {} de pe pagina versiunii, apoi rulați această comandă în același dosar.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Descărcați noul AppImage de pe pagina versiunii și folosiți-l în locul celui vechi.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Descărcați noua aplicație de pe pagina versiunii și înlocuiți GladTerm în Aplicații.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Descărcați noul program de instalare de pe pagina versiunii și rulați-l. Sesiunile pot rămâne active.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Încheiați sesiunile, apoi înlocuiți dosarul GladTerm cu cel din noua arhivă ZIP de pe pagina versiunii.",
   "Update your checkout to this release and build it again.": "Actualizați copia codului sursă la această versiune și compilați-o din nou.",
   "Follow the update instructions for your installation.": "Urmați instrucțiunile de actualizare pentru instalarea dumneavoastră.",
   "Apply or cancel the crop or resize first.": "Mai întâi aplică sau anulează decuparea ori redimensionarea.",

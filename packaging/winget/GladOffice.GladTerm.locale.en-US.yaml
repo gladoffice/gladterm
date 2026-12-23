@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: GladOffice.GladTerm
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: GladTerm contributors
+PublisherUrl: https://gladterm.com
+PublisherSupportUrl: https://github.com/gladoffice/gladterm/issues
+PackageName: GladTerm
+PackageUrl: https://gladterm.com
+License: Apache-2.0
+LicenseUrl: https://github.com/gladoffice/gladterm/blob/v@VERSION@/LICENSE
+ShortDescription: A GPU-accelerated terminal with persistent sessions, split panes, a file browser and an editor
+Moniker: gladterm
+Tags:
+  - cli
+  - shell
+  - terminal
+ReleaseNotesUrl: https://github.com/gladoffice/gladterm/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Prenesite paket {} s strani izdaje in nato zaženite ta ukaz v isti mapi.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Prenesite novi AppImage s strani izdaje in ga uporabljajte namesto starega.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Prenesite novi program s strani izdaje in zamenjajte GladTerm v mapi Aplikacije.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Prenesite nov namestitveni program s strani izdaje in ga zaženite. Vaše seje lahko tečejo naprej.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Končajte svoje seje, nato zamenjajte mapo GladTerm z mapo iz novega arhiva ZIP s strani izdaje.",
   "Update your checkout to this release and build it again.": "Posodobite svojo kopijo izvorne kode na to izdajo in jo znova zgradite.",
   "Follow the update instructions for your installation.": "Sledite navodilom za posodobitev za svoj način namestitve.",
   "Apply or cancel the crop or resize first.": "Najprej uporabite ali prekličite obrezovanje ali spremembo velikosti.",

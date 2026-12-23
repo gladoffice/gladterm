@@ -1552,6 +1552,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "بستهٔ {} را از صفحهٔ انتشار بارگیری کنید و سپس این فرمان را در همان پوشه اجرا کنید.",
   "Download the new AppImage from the release page and use it instead of the old one.": "AppImage جدید را از صفحهٔ انتشار بارگیری کنید و به‌جای پروندهٔ قدیمی به کار ببرید.",
   "Download the new app from the release page and replace GladTerm in Applications.": "برنامهٔ جدید را از صفحهٔ انتشار بارگیری کنید و GladTerm را در پوشهٔ برنامه‌ها جایگزین کنید.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "نصب‌کنندهٔ جدید را از صفحهٔ انتشار بارگیری و اجرا کنید. نشست‌های شما می‌توانند به کار خود ادامه دهند.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "نشست‌های خود را پایان دهید، سپس پوشهٔ GladTerm را با پوشهٔ درون بایگانی ZIP جدید از صفحهٔ انتشار جایگزین کنید.",
   "Update your checkout to this release and build it again.": "نسخهٔ کد منبع خود را به این انتشار به‌روز کنید و دوباره بسازید.",
   "Follow the update instructions for your installation.": "راهنمای به‌روزرسانی مربوط به روش نصب خود را دنبال کنید.",
   "Apply or cancel the crop or resize first.": "ابتدا برش یا تغییر اندازه را اعمال یا لغو کنید.",

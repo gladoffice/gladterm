@@ -72,6 +72,7 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | AppImage | [Replace the file](../linux-release.md#run-an-appimage) with the new one |
 | Nix profile | Run `nix profile upgrade gladterm` |
 | macOS app | Replace GladTerm in Applications |
+| Windows installer or ZIP | [Run the new installer or replace the folder](../windows.md#update) |
 | GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |
 

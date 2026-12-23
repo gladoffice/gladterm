@@ -492,6 +492,7 @@
   "First page": "หน้าแรก",
   "Fit to pane": "พอดีกับช่อง",
   "Fit width": "พอดีความกว้าง",
+  "Original size": "ขนาดเดิม",
   "Fix JSON in keys.json": "แก้ JSON ใน keys.json",
   "Fix JSON in {}": "แก้ JSON ใน {}",
   "Fix the Lua syntax before installing. {}": "แก้ไวยากรณ์ Lua ก่อนติดตั้ง {}",

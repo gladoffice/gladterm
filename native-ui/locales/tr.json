@@ -492,6 +492,7 @@
   "First page": "İlk sayfa",
   "Fit to pane": "Bölmeye sığdır",
   "Fit width": "Genişliğe sığdır",
+  "Original size": "Özgün boyut",
   "Fix JSON in keys.json": "keys.json içindeki JSON’u düzeltin",
   "Fix JSON in {}": "{} içindeki JSON’u düzeltin",
   "Fix the Lua syntax before installing. {}": "Kurulumdan önce Lua söz dizimini düzeltin. {}",

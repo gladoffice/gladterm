@@ -492,6 +492,7 @@
   "First page": "Πρώτη σελίδα",
   "Fit to pane": "Προσαρμογή στο τμήμα",
   "Fit width": "Προσαρμογή στο πλάτος",
+  "Original size": "Αρχικό μέγεθος",
   "Fix JSON in keys.json": "Διορθώστε το JSON στο keys.json",
   "Fix JSON in {}": "Διορθώστε το JSON στο {}",
   "Fix the Lua syntax before installing. {}": "Διορθώστε τη σύνταξη Lua πριν από την εγκατάσταση. {}",

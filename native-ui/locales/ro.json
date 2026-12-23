@@ -492,6 +492,7 @@
   "First page": "Prima pagină",
   "Fit to pane": "Potrivește la panou",
   "Fit width": "Potrivește la lățime",
+  "Original size": "Dimensiune originală",
   "Fix JSON in keys.json": "Corectează JSON în keys.json",
   "Fix JSON in {}": "Corectează JSON în {}",
   "Fix the Lua syntax before installing. {}": "Corectează sintaxa Lua înainte de instalare. {}",

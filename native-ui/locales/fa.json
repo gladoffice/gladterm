@@ -492,6 +492,7 @@
   "First page": "صفحهٔ اول",
   "Fit to pane": "متناسب با قاب",
   "Fit width": "متناسب با پهنا",
+  "Original size": "اندازهٔ اصلی",
   "Fix JSON in keys.json": "JSON را در keys.json اصلاح کنید",
   "Fix JSON in {}": "JSON را در {} اصلاح کنید",
   "Fix the Lua syntax before installing. {}": "پیش از نصب، نحو Lua را اصلاح کنید. {}",

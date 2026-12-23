@@ -492,6 +492,7 @@
   "First page": "첫 페이지",
   "Fit to pane": "창 영역에 맞춤",
   "Fit width": "너비에 맞춤",
+  "Original size": "원본 크기",
   "Fix JSON in keys.json": "keys.json의 JSON 수정",
   "Fix JSON in {}": "{}의 JSON 수정",
   "Fix the Lua syntax before installing. {}": "설치하기 전에 Lua 구문을 수정하세요. {}",

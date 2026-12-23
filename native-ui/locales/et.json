@@ -492,6 +492,7 @@
   "First page": "Esimene leht",
   "Fit to pane": "Mahuta paanile",
   "Fit width": "Mahuta laiusesse",
+  "Original size": "Algsuurus",
   "Fix JSON in keys.json": "Paranda JSON failis keys.json",
   "Fix JSON in {}": "Paranda JSON failis {}",
   "Fix the Lua syntax before installing. {}": "Paranda Lua süntaks enne paigaldamist. {}",

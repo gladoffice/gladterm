@@ -280,7 +280,7 @@ Preview never uses the network. A picture on the web appears as a link with its 
 #### Inspect bytes and images
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
-- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
+- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **1:1** shows the original size, one picture pixel for each screen pixel. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
 - Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
 
 #### Preview other formats

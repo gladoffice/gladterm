@@ -492,6 +492,7 @@
   "First page": "প্রথম পৃষ্ঠা",
   "Fit to pane": "প্যান অনুযায়ী মাপ",
   "Fit width": "প্রস্থ অনুযায়ী মাপ",
+  "Original size": "মূল আকার",
   "Fix JSON in keys.json": "keys.json-এর JSON সংশোধন করুন",
   "Fix JSON in {}": "{}-এর JSON সংশোধন করুন",
   "Fix the Lua syntax before installing. {}": "ইনস্টল করার আগে Lua সিনট্যাক্স ঠিক করুন। {}",

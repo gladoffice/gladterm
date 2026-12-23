@@ -492,6 +492,7 @@
   "First page": "Pirmas puslapis",
   "Fit to pane": "Talpinti į sritį",
   "Fit width": "Pritaikyti prie pločio",
+  "Original size": "Pradinis dydis",
   "Fix JSON in keys.json": "Pataisyti JSON faile keys.json",
   "Fix JSON in {}": "Pataisyti JSON faile {}",
   "Fix the Lua syntax before installing. {}": "Prieš diegdami pataisykite Lua sintaksę. {}",

@@ -671,7 +671,7 @@ impl Server {
             }
             // The next output ends this pause.
             let pause = [
-                until.silence.map(|time| quiet_since + time),
+                until.silence.and_then(|time| quiet_since.checked_add(time)),
                 (matches!(until.command, Some(Running::Process(_))) && looks < LOOKS)
                     .then(|| quiet_since + SETTLE * 2_u32.pow(looks)),
             ];
@@ -958,7 +958,9 @@ impl Server {
                     .or_else(|| process::directory(order.pid));
                 let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
                 let (id, pid) = self.spawn(argv, cwd, workspace, size, None)?;
-                self.find_session(id)?.set_name(&name);
+                if !name.is_empty() {
+                    self.find_session(id)?.set_name(&name);
+                }
                 let mut started = Started {
                     session: id,
                     instance: self.instance.clone(),

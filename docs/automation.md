@@ -1,24 +1,20 @@
 # Automating GladTerm
 
-Use a [window action](actions.md) for a desktop command, a [CLI request](cli.md) for an operation with arguments, or a [plugin](extensions/README.md) to change how content is presented. A window and a host service have different lifetimes. An action that rearranges panes requires a running desktop. A command that starts a detached PTY can run on a headless host.
+Use the [command line](cli.md) to control windows, terminals and agents, a [window action](actions.md) for a key or the command palette, or a [plugin](extensions/README.md) to change how content is presented. A window and a host service have different lifetimes. An action that rearranges panes requires a running desktop. A command that starts a detached PTY can run on a headless host.
 
 ## Start with one window
 
 In a local GladTerm shell, run these commands. In a checkout use the absolute path to the built launcher or `./gladterm` from the repository root.
 
 ```bash
-gladterm cli list
-gladterm cli spawn --cwd "$PWD" -- top
-gladterm cli set-tab-title "Monitor"
-gladterm cli split-pane --right --cwd "$PWD"
-gladterm cli perform pane.balance
+pane=$(gladterm tab new --title Monitor --json -- top | jq .pane)
+gladterm pane split right --pane "$pane"
+gladterm window rename Monitoring
 ```
 
-The first launch starts `top` in a new tab. The split opens a shell on the right. Run `gladterm cli list-windows --json` to see which window owns the new panes. Use `gladterm cli --window ID list` to disambiguate from outside a terminal. The names of actions and their arguments are stable across the desktop's interface languages.
+The first command starts `top` in a new tab in the background. The split opens a shell to its right. The name helps you find the window in the desktop switcher. `gladterm window rename --reset` restores the automatic title. From outside GladTerm, add `--window N` with a number from `gladterm window list` if several windows are open. Names of commands and actions are the same in every interface language.
 
-To recognize this window in the desktop switcher even when you change tabs, run `gladterm cli set-window-title "Monitoring"` or call `gladterm.set_window_title("Monitoring")` in Lua. The window's `title` in `list-windows --json` holds the custom name. Run `gladterm cli set-window-title ""` to restore the automatic session title.
-
-[Lua](cli.md) can retain the returned pane number, choose the next target and build up a whole layout. Try [the three-pane example](../examples/window.lua) in a disposable local window.
+[Lua](cli.md#trusted-lua-scripts) can retain the returned pane number, choose the next target and build up a whole layout. Try [the three-pane example](../examples/window.lua) in a disposable local window.
 
 ```bash
 gladterm lua examples/window.lua "$PWD"
@@ -47,7 +43,9 @@ gladterm list --details
 gladterm list --json
 ```
 
-To act when an agent needs you, wait for its [status](cli.md#wait-for-a-status). This never sends input.
+`gladterm terminal new --wait -- make test` runs one program in a session of its own and returns its output and exit code. See [Terminals](cli.md#terminals) for typing and waiting.
+
+To act when an agent needs you, wait for its [status](cli.md#wait-for-a-status). This never sends input. To follow many changes, use [`gladterm events`](cli.md#events).
 
 ```bash
 if state=$(gladterm wait "$id" --until ready,approval --timeout 900); then
@@ -65,7 +63,8 @@ fi
 | A fresh local window from `gladterm open` or `gladterm` with no layout to restore | [window.lua](cli.md) in a separate launcher process | Create a layout once. Additional tabs, attach, restore, managed Chat and explicitly addressed services skip this hook. |
 | Tab, pane, focus, title and size changes | [Window events](#format-a-running-window-with-lua) on a dedicated Lua worker | Format the active tab, window title and a short toolbar status. |
 | User input | [Keyboard shortcuts and palette](actions.md) | Assign a key or search for a command. Context checks still apply. |
-| Explicit local automation | [CLI and Lua](cli.md) or the Rust client | Focus a pane, run a program, read a grid snapshot or paste a single line. |
+| Explicit local automation | [Command line, Lua](cli.md) or the Rust client | Arrange windows, run programs, read and type in terminals, work with agents and files. |
+| A change in a window or session | [`gladterm events`](cli.md#events) as JSON lines | React in your own program to a finished command, a new agent status or a closed pane. |
 | Chat and docks | [Plugin APIs](extensions/README.md) | Render a document, handle button clicks, transform a local draft or filter a supported Chat event. |
 | An MCP client | [Local standard I/O](mcp.md) | List limited window metadata. Opt in to a fixed set of layout actions for a single window ID. |
 
@@ -125,13 +124,13 @@ Each request uses a short-lived Unix connection to a [window handler](../native-
 ## Identity and trust
 
 - The service owns PTY state. Use its instance identifier together with the session number. The window owns pane numbers and one-based tab positions. Position changes after reordering.
-- An explicit window ID takes priority, then the window script's `GLADTERM_WINDOW`, then the controlling window for the calling PTY's `GLADTERM_SESSION`. Without a hint, a single local window can be selected. Specify a window ID for ambiguous targets. The client pins the socket inode for a script's lifetime.
-- Local desktops publish an endpoint below the user's private runtime directory. A process running as the same user can access this API. Treat CLI callers, local plugins with process access and layout scripts as trusted code. If a recognized agent calls the CLI, Lua or MCP, the [permissions of agents](cli.md#permissions-of-agents) apply. They prevent mistakes and do not stop a hostile program. The MCP process exposes a narrower set of operations. Its restrictions apply only to calls through MCP.
-- Windows launched with explicit `--socket` skip window automation. The local API omits SSH panes from metadata and grid reads. Use an entirely local window for relative actions such as moving to the next tab. In a mixed window, select local panes explicitly. Operate remote services through the [remote workflow](remote.md).
-- Screen reads return terminal text, including potentially sensitive data. Hidden panes can lag. Clipboard actions require desktop interaction. `send-text` requires the active local terminal and refuses control characters, composition and review states. Even one printable key can answer a TUI prompt. Never authorize operations based on screen text, replay or notifications.
+- An explicit window ID takes priority, then the window script's `GLADTERM_WINDOW`, then the controlling window for the calling PTY's `GLADTERM_SESSION`. Without a hint, a single local window can be selected. If there are several, name one. The client pins the socket inode for a script's lifetime.
+- Local desktops publish an endpoint below the user's private runtime directory. A process running as the same user can access this API. Treat CLI callers, local plugins with process access and layout scripts as trusted code. Commands of a recognized agent need the [permissions of agents](cli.md#permissions-of-agents), which are no security boundary. The MCP process exposes a narrower set of operations. Its restrictions apply only to calls through MCP.
+- Windows launched with explicit `--socket` skip window automation. `gladterm cli` and the older Lua calls omit SSH panes from metadata and grid reads. For their relative actions, such as moving to the next tab, use an entirely local window or select local panes explicitly. Operate remote services through the [remote workflow](remote.md).
+- Screen reads return terminal text, including potentially sensitive data. `gladterm cli get-text` can lag for hidden panes, `gladterm terminal read` does not. No command pastes the clipboard. `gladterm cli send-text` requires the active local terminal and refuses control characters, composition and review states. Even one printable key can answer a TUI prompt. Never authorize operations based on screen text, replay or notifications.
 
 ## Current limits
 
-Layout scripts run to completion. The persistent window callback can only return labels. Plugin-specific events, key handling in editors, approval dialogs and some platform actions remain separate. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
+Layout scripts run to completion. The persistent window callback can only return labels. No command answers the approval request of an agent or types into the draft of a Chat. Creating files and copying paths are left to the shell. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
 
 [The window integration test](../native-ui/tests/automation.py) exercises the real CLI, Lua, stdio MCP and two desktop windows. Run it from a built checkout on Linux with `native-ui/tests/run.sh native-ui/tests/automation.py`. Use `native-ui/tests/run.sh native-ui/tests/window_events.py` to exercise focus changes, live labels, reloads and recovery from a looping script.

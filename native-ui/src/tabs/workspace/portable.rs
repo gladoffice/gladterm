@@ -71,6 +71,12 @@ impl Workspace {
         self.docks.check();
         let mut seen = HashSet::new();
         self.tabs.retain(|tab| seen.insert(tab.id));
+        for group in &mut self.groups {
+            group.name = group
+                .name
+                .take()
+                .filter(|name| crate::worker::caption(name, 80));
+        }
         for tab in &mut self.tabs {
             // A program chooses this command itself. It can have a token in it.
             tab.agent = tab
@@ -335,6 +341,10 @@ impl Tabs {
             self.arrangeable(cx)?;
         }
         if wish.replace {
+            ensure!(
+                keep.iter().all(|key| self.terminal_in(*key).is_some()),
+                "A terminal of the layout was closed meanwhile. Try again."
+            );
             self.check_reset(keep, cx)?;
         }
         Ok(())
@@ -456,12 +466,13 @@ impl Tabs {
                 });
                 let (ready, mut started, instance) = ready.await?;
                 let mut windows = vec![];
-                for Ready {
+                let mut ready = ready.into_iter();
+                while let Some(Ready {
                     layout,
                     keys,
                     sessions,
                     mut report,
-                } in ready
+                }) = ready.next()
                 {
                     let new: Vec<_> = report.panes.iter().filter_map(|p| p.session).collect();
                     let opened = if wish.here {
@@ -497,6 +508,8 @@ impl Tabs {
                     match opened {
                         Ok(number) => report.window = number,
                         Err(e) => {
+                            // Release the other sessions first, or they cannot end.
+                            drop(ready);
                             let count = windows.len();
                             cx.background_spawn(discard(path, instance, started)).await;
                             if count > 0 {
@@ -556,11 +569,18 @@ mod tests {
         let program = json!({"agent":"program","argv":["pi","--key=secret"],
             "directory":"/tmp","launcher":false});
         let claude = json!({"agent":"claude","id":ID,"directory":"/tmp","launcher":true});
-        let saved = read(&layout(json!([
+        let mut saved = layout(json!([
             {"id":1,"access":"control","font":14,"agent":program,"directory":"/tmp"},
             {"id":2,"access":"control","font":14,"agent":claude,"directory":"../x"},
             {"id":2,"access":"control","font":14},
-        ])));
+        ]));
+        saved["groups"] = json!([
+            {"name":"Work","selected":1,"tree":{"Pane":1}},
+            {"name":"two\nlines","selected":2,"tree":{"Pane":2}},
+        ]);
+        let saved = read(&saved);
+        let names: Vec<_> = saved.groups.iter().map(|g| g.name.as_deref()).collect();
+        assert_eq!(names, [Some("Work"), None]);
         assert_eq!(saved.tabs.len(), 2);
         assert!(saved.tabs[0].agent.is_none() && saved.tabs[0].directory.is_some());
         assert!(saved.tabs[1].agent.is_some() && saved.tabs[1].directory.is_none());

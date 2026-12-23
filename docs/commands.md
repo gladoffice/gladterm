@@ -594,7 +594,8 @@ Close a pane.
 
 Without --keep or --end, the setting for closing tabs decides about the session. If it is
 "ask", choose one. A running program, a changed file or a message draft is never lost
-without the option for it. --end needs the permission manage.
+without the option for it. --end, and --discard if something gets lost, need the
+permission manage. --save needs input for a file.
 
 Arguments
   --keep                   Leave the session and its program running in the background.
@@ -655,6 +656,7 @@ Usage: gladterm pane move [--beside PANE] [--stack PANE] [--to-tab TAB] [--new-t
 Move a pane with its running program.
 
 Choose one place. In another window the pane gets a new number, see the result.
+The pane with the keyboard needs --focus if typed text would reach another pane.
 Example: gladterm pane move --pane 3 --beside 1 --side down
 
 Arguments
@@ -697,6 +699,7 @@ Usage: gladterm pane swap [TOWARD] [--with PANE] [OPTIONS]
 Exchange the places of two panes.
 
 They can be in different tabs of the window.
+The pane with the keyboard needs --focus if typed text would reach another pane.
 
 Arguments
   TOWARD                   The nearest pane in this direction. One of left, right, up, down, next, previous.
@@ -1040,6 +1043,7 @@ Move a view to a dock, a tab or another window.
 Joins the active stack of a dock. PLACE tab makes a tab of its own, or
 joins or splits a pane with --beside. PLACE window opens a new window.
 A window without any view or terminal left closes, as with the mouse.
+The view with the keyboard needs --focus if typed text would reach another pane.
 
 Arguments
   VIEW                     The view.
@@ -2777,7 +2781,7 @@ Move files and folders into a folder. Open documents follow.
 
 Never replaces another file. Refused while a moved file has unsaved edits,
 and for a standard folder without --standard-folders. A shown Files view
-offers Undo.
+offers Undo, unless it still offers to undo an earlier move.
 
 Arguments
   --standard-folders       Also change standard folders of the home directory, such as Documents or .config.
@@ -3217,6 +3221,8 @@ Permission: input
 ```text
 Usage: gladterm editor set [PATH] [--wrap ON] [--preview ON] [--language NAME] [--zoom SIZE] [--fold LINE] [--unfold LINE] [--page PAGE] [--untitled] [--view N] [OPTIONS]
 Change how a document is shown. --wrap applies to all Editors.
+
+While somebody works in that Editor, --preview, --page and --fold are refused.
 
 Arguments
   PATH                     Open document. Without it, the one that the view shows.

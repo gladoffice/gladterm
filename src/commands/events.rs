@@ -59,6 +59,7 @@ impl Change {
             Self::Finished(_) => "command.finished",
             Self::Directory(_) => "session.directory",
             Self::Notification(_) => "session.notification",
+            Self::Dropped(_) => "events.dropped",
         }
     }
 
@@ -68,6 +69,7 @@ impl Change {
             Self::Finished(code) => json!({"exit_code":code}),
             Self::Directory(path) => json!({"directory":path}),
             Self::Notification(text) => json!({"text":text}),
+            Self::Dropped(count) => json!({"count":count}),
         }
     }
 }

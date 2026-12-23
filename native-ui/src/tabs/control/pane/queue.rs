@@ -73,6 +73,10 @@ impl Tabs {
         if self.panel.is_some() || self.dialog.is_some() {
             return Some(Obstacle::Dialog);
         }
+        // The entries of a tab menu refer to positions of tabs.
+        if self.view_menu.is_some() || self.input_menu.is_some() {
+            return Some(Obstacle::Passing("The window shows a menu."));
+        }
         if self.drag.is_some() || cx.has_active_drag() {
             return Some(Obstacle::Passing("The user is dragging something."));
         }

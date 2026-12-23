@@ -343,7 +343,8 @@ commands! {
         ///
         /// Without --keep or --end, the setting for closing tabs decides about the session. If it is
         /// "ask", choose one. A running program, a changed file or a message draft is never lost
-        /// without the option for it. --end needs the permission manage.
+        /// without the option for it. --end, and --discard if something gets lost, need the
+        /// permission manage. --save needs input for a file.
         Close "close" Layout on Pane -> Nothing, covers ["pane.close", "pane.detach", "menu.close.Pane", "menu.close.Detach"] {
             /// Leave the session and its program running in the background.
             keep: bool = "--keep",
@@ -370,6 +371,7 @@ commands! {
         /// Move a pane with its running program.
         ///
         /// Choose one place. In another window the pane gets a new number, see the result.
+        /// The pane with the keyboard needs --focus if typed text would reach another pane.
         /// Example: gladterm pane move --pane 3 --beside 1 --side down
         Move "move" Layout on Pane focus -> Placed, covers ["pane.to_tab"] {
             /// Beside this pane.
@@ -393,6 +395,7 @@ commands! {
         /// Exchange the places of two panes.
         ///
         /// They can be in different tabs of the window.
+        /// The pane with the keyboard needs --focus if typed text would reach another pane.
         Swap "swap" Layout on Pane focus -> Placed, covers [] {
             /// The nearest pane in this direction.
             toward: Option<Toward> = "TOWARD",

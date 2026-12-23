@@ -39,7 +39,7 @@ record! {
         pub read: bool,
         /// Agent that sent it, "terminal" for another program in a session, null for the user or GladTerm
         pub from: Option<String>,
-        /// Session that it belongs to
+        /// Session that it belongs to, null if it runs on another host
         pub session: Option<u64>,
         /// Pane that a click selects
         pub pane: Option<u64>,

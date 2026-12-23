@@ -261,6 +261,8 @@ commands! {
             view: Option<u64> = "--view N",
         }
         /// Change how a document is shown. --wrap applies to all Editors.
+        ///
+        /// While somebody works in that Editor, --preview, --page and --fold are refused.
         Set "set" Layout on Window -> DocumentInfo, covers ["menu.editor.Wrap"] {
             /// Open document. Without it, the one that the view shows.
             file: Option<FilePath> = "PATH",

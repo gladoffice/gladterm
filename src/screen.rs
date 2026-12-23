@@ -155,7 +155,12 @@ pub enum Change {
     Finished(Option<i32>),
     Directory(String),
     Notification(String),
+    /// More than `CHANGES` came at once, and this many are missing.
+    Dropped(u64),
 }
+
+/// A synchronized update can hold megabytes of marks and ends in one step.
+const CHANGES: usize = 1024;
 
 #[derive(Default)]
 pub struct Reported {

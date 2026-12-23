@@ -43,7 +43,7 @@ impl Tabs {
     }
 
     /// The pane of the same stack that is visible, and its area.
-    fn shown(&self, tree: &Tile, pane: u64) -> Option<(u64, Rect, bool)> {
+    pub(super) fn shown(&self, tree: &Tile, pane: u64) -> Option<(u64, Rect, bool)> {
         let (panes, _) = self.divide(tree);
         let members = tree.members(pane);
         let (key, area) = *panes.iter().find(|(key, _)| members.contains(key))?;

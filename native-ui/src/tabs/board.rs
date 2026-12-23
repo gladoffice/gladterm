@@ -160,6 +160,8 @@ impl Activity {
 pub(super) struct Board {
     instance: String,
     path: String,
+    /// Whether the numbers of its sessions belong to the service of this computer.
+    local: bool,
     feed: Activity,
     error: Option<String>,
     _job: Task<()>,
@@ -307,6 +309,7 @@ impl Tabs {
             return;
         };
         let path = route.path().to_owned();
+        let local = route.host().is_none();
         let instance = instance.to_owned();
         if self
             .board
@@ -370,6 +373,7 @@ impl Tabs {
         self.board = Some(Board {
             instance,
             path,
+            local,
             feed: Activity::default(),
             error: None,
             _job: job,
@@ -579,10 +583,10 @@ impl Tabs {
         let board = self.board.as_ref().unwrap();
         let new = board.feed.alerts.iter().filter(|a| a.number > last);
         for alert in new.collect::<Vec<_>>().into_iter().rev() {
-            self.changed(
-                "notification.added",
-                || json!({"id":alert.number, "session":alert.id, "status":alert.state}),
-            );
+            self.changed("notification.added", || {
+                let session = board.local.then_some(alert.id);
+                json!({"id":alert.number, "session":session, "status":alert.state})
+            });
         }
     }
 
@@ -738,7 +742,7 @@ impl Tabs {
                 time: a.time,
                 read: a.read,
                 from: None,
-                session: Some(a.id),
+                session: board.local.then_some(a.id),
                 pane: self.pages.iter().map(|(key, _)| *key).find(|key| {
                     self.local_terminal(*key, cx)
                         .is_some_and(|(instance, id)| id == a.id && instance == board.instance)

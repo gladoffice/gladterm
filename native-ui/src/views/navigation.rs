@@ -445,6 +445,7 @@ impl Views {
                     Operation::Trash => Change::Trash,
                 };
                 views.update(cx, |v, cx| {
+                    anyhow::ensure!(!v.busy(), tr("Updating files…"));
                     v.pin_directory(cx);
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
@@ -452,15 +453,10 @@ impl Views {
                         && super::transfer::standard_warning(&entries).is_some()
                     {
                         v.review_change(entries.clone(), change, true, w, cx);
-                        return Outcome::Done;
+                        return Ok(Outcome::Done);
                     }
-                    v.change_entries(entries.clone(), change, Some(dialog), cx);
-                    if v.busy() {
-                        Outcome::Pending
-                    } else {
-                        Outcome::Done
-                    }
-                })
+                    v.confirm_change(entries.clone(), change, dialog, cx)
+                })?
             },
         );
     }

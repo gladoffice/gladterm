@@ -56,7 +56,8 @@ def exercise(api):
         title(wid, "Sessions")
         batch(attach=True)
         title(wid, "Attach available")
-        x("key", "Return", "Escape")
+        # Enter presses Cancel, which has the keyboard first.
+        x("key", "Return")
         title(wid, "Sessions")
         assert owners() == {1, 7}
         x("key", "alt+a")
@@ -81,7 +82,7 @@ def exercise(api):
         )
         screen().crop((0, 0, 540, 360)).save("native-ui/target/end-all-compact.png")
         x("windowsize", wid, 940, 866)
-        x("key", "Return", "Escape")
+        x("key", "Escape")
         title(wid, "Sessions")
         assert set(sessions()) == set(range(1, 11))
         x("key", "alt+Delete")

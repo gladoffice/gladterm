@@ -35,11 +35,13 @@ def exercise(api, wid):
     assert set(before) == {1, 2, 3}
 
     end_tab(wid, 260)
-    x("key", "Return")
-    title(wid, "End session")
-    x("key", "Escape")
-    title(wid, "Session 3")
-    assert pids() == before
+    # Enter presses Cancel, which has the keyboard first.
+    for cancel in ("Return", "Escape"):
+        x("key", cancel)
+        title(wid, "Session 3")
+        assert pids() == before
+        if cancel == "Return":
+            end_tab(wid, 260)
     send("echo $((7*9))")
     wait("canceled split still interactive", lambda: "\n63\n" in output(3))
 

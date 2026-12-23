@@ -9,7 +9,7 @@ use std::{
     fs::{self, File},
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
@@ -103,6 +103,60 @@ pub fn private_dir(path: &Path) -> bool {
     meta.is_dir() && meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0
 }
 
+/// The name of a user or group. The directory service may be slow or remote.
+fn account<T>(
+    id: u32,
+    lookup: unsafe extern "C" fn(u32, *mut T, *mut libc::c_char, usize, *mut *mut T) -> libc::c_int,
+    name: fn(&T) -> *mut libc::c_char,
+) -> Option<String> {
+    let mut entry = std::mem::MaybeUninit::<T>::uninit();
+    // Large groups list their members here too.
+    let mut buffer = vec![0; 64 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call. A found entry is initialized
+    // and points into the buffer, which outlives the copy of its name.
+    unsafe {
+        lookup(
+            id,
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if found.is_null() {
+            return None;
+        }
+        CStr::from_ptr(name(&*found))
+            .to_str()
+            .ok()
+            .map(String::from)
+    }
+}
+
+pub fn user_name(id: u32) -> Option<String> {
+    account(id, libc::getpwuid_r, |entry: &libc::passwd| entry.pw_name)
+}
+
+pub fn group_name(id: u32) -> Option<String> {
+    account(id, libc::getgrgid_r, |entry: &libc::group| entry.gr_name)
+}
+
+/// The space on a file system that this user can still fill.
+pub fn free_space(path: &Path) -> io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: The path ends with a zero byte and the call fills the structure.
+    let info = unsafe {
+        if libc::statvfs(path.as_ptr(), info.as_mut_ptr()) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        info.assume_init()
+    };
+    #[allow(clippy::unnecessary_cast)] // The types differ between systems.
+    Ok(info.f_bavail as u64 * info.f_frsize as u64)
+}
+
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -164,6 +218,85 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
+}
+
+/// Whether reading this file may wait for a network or a program. The table of
+/// mounts answers this. Asking the file itself could already wait.
+pub fn slow(path: &Path) -> bool {
+    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
+    slow_in(&String::from_utf8_lossy(&table), path)
+}
+
+fn slow_in(table: &str, path: &Path) -> bool {
+    let mounts: Vec<_> = table
+        .lines()
+        .filter_map(|line| {
+            let (fields, filesystem) = line.split_once(" - ")?;
+            let point = fields.split(' ').nth(4)?;
+            let point = [
+                ("\\040", " "),
+                ("\\011", "\t"),
+                ("\\012", "\n"),
+                ("\\134", "\\"),
+            ]
+            .into_iter()
+            .fold(point.to_owned(), |text, (from, to)| text.replace(from, to));
+            Some((
+                PathBuf::from(point),
+                slow_kind(filesystem.split(' ').next()?),
+            ))
+        })
+        .collect();
+    // Follow links by hand, so that nothing touches a slow folder.
+    let mut real = PathBuf::new();
+    let mut rest = path.to_owned();
+    let mut links = 0;
+    loop {
+        let mut parts = rest.components();
+        let Some(part) = parts.next() else {
+            return false;
+        };
+        let after = parts.as_path().to_owned();
+        if part == Component::ParentDir {
+            real.pop();
+        } else {
+            let next = real.join(part);
+            // The last mount at a place hides the ones below it.
+            let mount = mounts
+                .iter()
+                .filter(|(point, _)| next.starts_with(point))
+                .max_by_key(|(point, _)| point.components().count());
+            if mount.is_some_and(|(_, slow)| *slow) {
+                return true;
+            }
+            if let Ok(target) = fs::read_link(&next) {
+                links += 1;
+                if links > 40 {
+                    return true;
+                }
+                rest = target.join(after);
+                continue;
+            }
+            real = next;
+        }
+        rest = after;
+    }
+}
+
+/// SSHFS and cloud folders use FUSE. NTFS on a local disk has its own kind.
+fn slow_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "ceph" | "afs" | "coda" | "9p" | "autofs"
+    ) || kind.starts_with("fuse") && kind != "fuseblk"
+}
+
+/// An extended attribute that a user program stored with a file.
+pub fn attribute(path: &Path, name: &CStr) -> Option<Vec<u8>> {
+    let mut buf = vec![0; 64 * 1024];
+    let size = rustix::fs::lgetxattr(path, name, &mut buf[..]).ok()?;
+    buf.truncate(size);
+    Some(buf)
 }
 
 type Attributes = BTreeMap<CString, Vec<u8>>;
@@ -313,6 +446,36 @@ mod tests {
         for folder in ["~/x", "x"] {
             assert!(super::screenshot_dir(folder).is_err(), "{folder}");
         }
+    }
+
+    #[test]
+    fn mounts_and_links_tell_which_files_are_slow() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let root = root.path().canonicalize()?;
+        std::os::unix::fs::symlink("net work/a", root.join("link"))?;
+        std::os::unix::fs::symlink("loop", root.join("loop"))?;
+        let at = root.display();
+        let table = format!(
+            "1 0 8:1 / / rw - ext4 /dev/a rw\n\
+             2 1 0:9 / {at}/net\\040work rw shared:1 - nfs4 host:/ rw\n\
+             3 2 8:2 / {at}/net\\040work/disk rw - fuseblk /dev/b rw\n\
+             4 1 0:8 / {at}/twice rw - autofs auto rw\n\
+             5 4 8:3 / {at}/twice rw - ext4 /dev/c rw\n"
+        );
+        for (name, slow) in [
+            ("file", false),
+            ("net work", true),
+            ("net work/a/b", true),
+            ("net work/../file", true),
+            ("net worker", false),
+            ("net work/disk/b", true),
+            ("link/b", true),
+            ("loop", true),
+            ("twice/b", false),
+        ] {
+            assert_eq!(slow_in(&table, &root.join(name)), slow, "{name}");
+        }
+        Ok(())
     }
 
     #[test]

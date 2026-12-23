@@ -35,6 +35,15 @@ pub(super) fn kill_with_parent(cmd: &mut Command) {
     }
 }
 
+/// Return freed memory to the system. Each thread keeps its largest buffers.
+pub fn trim_heap() {
+    // SAFETY: glibc owns the heap and accepts any padding.
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 pub const NULL_DEVICE: &str = "/dev/null";
 
 async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {

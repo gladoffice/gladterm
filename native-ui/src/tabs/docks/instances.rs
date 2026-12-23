@@ -219,6 +219,9 @@ impl Tabs {
             }
             if let Some(saved) = saved {
                 view.editor_target = saved.editor;
+                if let Some(look) = saved.look {
+                    view.look = look;
+                }
                 if kind == Kind::Editor
                     && let Some(path) = saved.file
                 {
@@ -320,11 +323,13 @@ impl Tabs {
                 }
             },
         ));
+        let focus = cx.focus_handle();
+        view.update(cx, |view, _| view.pane_focus = Some(focus.clone()));
         self.docks.panes.insert(
             item,
             Pane {
                 view,
-                focus: cx.focus_handle(),
+                focus,
                 following: None,
                 _subscriptions: subscriptions,
             },

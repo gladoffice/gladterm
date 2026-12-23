@@ -201,7 +201,7 @@ impl Tabs {
             }
             return true;
         }
-        if views.read(cx).address_focused(w, cx) {
+        if views.read(cx).writing(w, cx) {
             return false;
         }
         if !e.prefer_character_input && views.update(cx, |v, cx| v.tree_key(e, w, cx)) {

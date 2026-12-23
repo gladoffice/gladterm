@@ -1,6 +1,6 @@
 use super::{
-    Alacritty, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics,
-    reports,
+    Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
+    graphics, reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -478,6 +478,16 @@ impl Alacritty {
         }
     }
 
+    fn changed(&mut self, change: Change) {
+        let full = self.changes.len() == CHANGES;
+        if let Some(Change::Dropped(count)) = self.changes.last_mut() {
+            *count += 1;
+        } else {
+            let change = if full { Change::Dropped(1) } else { change };
+            self.changes.push(change);
+        }
+    }
+
     fn osc_command(&mut self, buf: &[u8], end: u8) {
         let Ok(body) = std::str::from_utf8(&buf[2..]) else {
             return;
@@ -488,7 +498,7 @@ impl Alacritty {
             "7"=>{
                 let directory=reports::cwd(value);
                 if let Some(dir)=&directory && directory!=self.info.directory{
-                    self.changes.push(Change::Directory(dir.clone()));
+                    self.changed(Change::Directory(dir.clone()));
                 }
                 self.info.directory=directory;
             }
@@ -508,14 +518,13 @@ impl Alacritty {
                         self.info.phase=Some('C');
                         self.info.command_exit=None;
                         self.mark_start();
-                        self.changes.push(Change::Started);
+                        self.changed(Change::Started);
                     }
                     Some("D")=>{
                         self.info.command_exit=fields.next().and_then(|v|v.parse().ok());
-                        self.mark_end(self.info.command_exit);
-                        // An empty line at the prompt also reports an end.
-                        if self.info.phase.replace('D')==Some('C'){
-                            self.changes.push(Change::Finished(self.info.command_exit));
+                        self.info.phase=Some('D');
+                        if self.mark_end(self.info.command_exit){
+                            self.changed(Change::Finished(self.info.command_exit));
                         }
                     }
                     _=>{}
@@ -538,7 +547,7 @@ impl Alacritty {
                     msg.replacen(';'," · ",1)
                 }else{value.to_owned()};
                 if !text.is_empty() && text.len()<=1024 && reports::clean(&text){
-                    self.changes.push(Change::Notification(text.clone()));
+                    self.changed(Change::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
                 }
@@ -603,6 +612,15 @@ mod tests {
         ];
         assert_eq!(screen.take_changes(), changes);
         assert_eq!(screen.take_changes(), []);
+        // A command can reset the terminal before it ends.
+        screen.advance(b"\x1b]133;C\x07\x1bc\x1b]133;D;2\x07");
+        assert_eq!(screen.take_changes(), [Started, Finished(Some(2))]);
+        // A long synchronized update cannot fill the memory.
+        let marks = b"\x1b]133;C\x07".repeat(super::CHANGES + 5);
+        screen.advance(&[b"\x1b[?2026h", &marks[..], b"\x1b[?2026l"].concat());
+        let changes = screen.take_changes();
+        assert_eq!(changes.len(), super::CHANGES + 1);
+        assert_eq!(changes.last(), Some(&Dropped(5)));
     }
 
     #[test]

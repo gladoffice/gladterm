@@ -312,6 +312,12 @@ impl Resume {
         }));
     }
 
+    /// This window ends the program if its pane is gone by the time it runs.
+    pub fn starting(&self) -> bool {
+        let mut states = self.states.values();
+        states.any(|state| matches!(state, State::Starting))
+    }
+
     /// Skip a write that would change nothing.
     pub fn write(
         &mut self,
@@ -664,6 +670,8 @@ impl Tabs {
                         tabs.resume.states.remove(&id);
                     }
                 }
+                // An empty window waited for this program.
+                tabs.close_vacant(w, cx);
                 cx.notify();
             });
         })

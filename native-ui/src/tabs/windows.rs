@@ -115,7 +115,20 @@ impl Tabs {
             || self.panel.is_some()
             || self.dialog.is_some()
             || !self.kept_drafts.is_empty()
+            || self.resume.starting()
         {
+            return;
+        }
+        // Files goes on copying after its pane closes. Closing would cancel that.
+        let busy = |pane: &&super::docks::Pane| pane.view.read(cx).busy();
+        if let Some(pane) = self.docks.panes.values().find(busy) {
+            let view = pane.view.clone();
+            cx.observe_in(&view, w, |tabs, view, w, cx| {
+                if !view.read(cx).busy() {
+                    tabs.close_vacant(w, cx);
+                }
+            })
+            .detach();
             return;
         }
         let this = w.window_handle().window_id();
@@ -130,7 +143,7 @@ impl Tabs {
         }
         if !self.temporary {
             // Another window of the same service now saves its layout on closing.
-            self.temporary = true;
+            // Without one, this window still has to replace the old layout.
             for other in others {
                 let heir = other.update(cx, |tabs, _, _| {
                     let same = tabs.primary == self.primary;
@@ -143,6 +156,7 @@ impl Tabs {
                     same
                 });
                 if heir.unwrap_or(false) {
+                    self.temporary = true;
                     break;
                 }
             }

@@ -58,8 +58,7 @@ use windows_sys::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
             },
             Threading::{
-                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW,
-                GetCurrentProcess, OpenProcessToken,
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken,
             },
         },
     },
@@ -637,9 +636,10 @@ pub fn short_path(path: &Path) -> Option<PathBuf> {
     let path = wide(path).ok()?;
     let mut short = [0u16; 1024];
     // SAFETY: the system writes at most the given number of characters.
-    let len =
-        unsafe { GetShortPathNameW(path.as_ptr(), short.as_mut_ptr(), short.len() as u32) };
-    let short = short.get(..len as usize).filter(|short| !short.is_empty())?;
+    let len = unsafe { GetShortPathNameW(path.as_ptr(), short.as_mut_ptr(), short.len() as u32) };
+    let short = short
+        .get(..len as usize)
+        .filter(|short| !short.is_empty())?;
     Some(OsString::from_wide(short).into())
 }
 
@@ -1241,7 +1241,10 @@ mod tests {
                 .output()?;
             io::Result::Ok(String::from_utf8(output.stdout).unwrap())
         };
-        assert_eq!(run(&["a&echo b", "c\\"]).unwrap(), "\"a&echo b\" \"c\\\\\"\r\n");
+        assert_eq!(
+            run(&["a&echo b", "c\\"]).unwrap(),
+            "\"a&echo b\" \"c\\\\\"\r\n"
+        );
         assert_eq!(run(&["^|>x", ""]).unwrap(), "\"^|>x\" \"\"\r\n");
         for text in ["\"&calc", "%PATH%", "a\nb"] {
             assert_eq!(run(&[text]).unwrap_err().kind(), ErrorKind::InvalidInput);

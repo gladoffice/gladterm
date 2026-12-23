@@ -22,10 +22,22 @@ for program in kimi qwen gemini qodercli cline; do
     ln -s gladterm "$home/$program"
 done
 
+# Start one shell command on a PTY. BSD and Linux order these arguments differently.
+on_pty() {
+    if [[ $(uname -s) == Darwin ]]; then
+        pty=(script -q /dev/null /bin/sh -c "$1")
+    else
+        pty=(script -qec "$1" /dev/null)
+    fi
+}
+
 run() {
-    cat > "$home/check"
+    # Bash 3.2 does not expand aliases in a script, even with -i.
+    if [[ $shell == bash* ]]; then echo 'shopt -s expand_aliases'; fi > "$home/check"
+    cat >> "$home/check"
+    on_pty "exec $shell ${1-} \"\$HOME/check\""
     env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:1 GLADTERM_PROFILE=gladterm \
-        script -qec "exec $shell ${1-} \"\$HOME/check\"" /dev/null </dev/null
+        "${pty[@]}" </dev/null
 }
 
 for shell in 'bash --noprofile --norc' 'zsh -f'; do
@@ -139,6 +151,21 @@ mkdir "$bundle" "$home/project dir" "$home/zsh config"
 cp -R shell/gladterm-{chat.sh,bashrc,zsh} "$bundle/"
 ln -s "$home/gladterm" "$bundle/bound"
 
+# BSD script sends its whole input at once and then the end of input, before
+# the shell has set up its line editor. Type one line at a time instead.
+typed() {
+    if [[ $(uname -s) != Darwin ]]; then
+        cat
+        return
+    fi
+    sleep 2
+    while IFS= read -r line; do
+        printf '%s\n' "$line"
+        sleep 0.4
+    done
+    sleep 1
+}
+
 default_shell() {
     local launch args=()
     if [[ $shell == bash ]]; then
@@ -149,10 +176,15 @@ default_shell() {
         # Ubuntu's global completion setup can prompt before the first command.
         args+=("ZDOTDIR=$bundle/gladterm-zsh" skip_global_compinit=1)
     fi
-    env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
+    on_pty "$launch"
+    typed | env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
         GLADTERM_PROFILE=gladterm-daily GLADTERM_CHAT_CLI="$bundle/bound" BUNDLE="$bundle" \
-        "${args[@]}" "$@" script -qec "$launch" /dev/null > "$home/terminal"
+        ${args[@]+"${args[@]}"} "$@" "${pty[@]}" > "$home/terminal"
 }
+
+# Bash on macOS starts like a login shell and leaves .bashrc to this file.
+# shellcheck disable=SC2016 # The login shell expands HOME.
+echo '. "$HOME/.bashrc"' > "$home/.bash_profile"
 
 cat > "$home/.zshenv" <<'SH'
 [[ -z ${ZDOTDIR+x} && -z ${zshenv_seen-} ]] || exit 1

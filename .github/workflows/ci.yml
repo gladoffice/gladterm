@@ -12,12 +12,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+
 jobs:
-  linux:
+  # Everything that needs no window: static checks, unit tests and Clippy.
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    env:
-      RUSTUP_TOOLCHAIN: 1.100.1
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -41,26 +43,7 @@ jobs:
           python3 scripts/localize.py --check
           python3 scripts/color_study.py --check
 
-      - name: Install desktop and X11 test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
-            libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
-            fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
-            poppler-utils ffmpeg imagemagick fontconfig 7zip \
-            libglib2.0-bin shared-mime-info dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
-            fcitx5 fcitx5-rime rime-data-luna-pinyin x11-utils \
-            xvfb xauth xdotool xclip xcompmgr python3-tk vim-tiny zsh python3-pil python3-dbus pipewire-bin gstreamer1.0-tools gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good python3-gi python3-gi-cairo gir1.2-gtk-3.0
-          # ImageMagick 6 names this tool convert. Without it the font preview test skips.
-          command -v magick || sudo ln -s convert /usr/bin/magick
-
-      - name: Remove the runner's Git LFS filter
-        # Git staging refuses clean filters, including those in user and system settings.
-        run: |
-          sudo git config --system --remove-section filter.lfs
-          git config --global --remove-section filter.lfs || true
-          if git config --get-regexp '^filter\.'; then exit 1; fi
+      - uses: ./.github/actions/linux-tools
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -70,6 +53,9 @@ jobs:
             pair
             mobile/core
             native-ui
+          shared-key: linux
+          # Only main saves, or the caches of a few branches push each other out.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check third-party notices against locked crate sources
         run: |
@@ -82,14 +68,6 @@ jobs:
         run: |
           cargo test --release --locked
           cargo clippy --release --locked --all-targets -- -D warnings
-          cargo build --release --locked
-          cargo build --release --locked --example startup
-          ./gladterm --version
-          tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
-          tests/run.sh tests.test_grid tests.test_window
-          tests/chat-shell.sh
-          tests/completion-bash.sh
-          zsh -f tests/completion-zsh.zsh
 
       - name: Test the control and mobile libraries
         run: |
@@ -99,116 +77,80 @@ jobs:
           done
           python3 mobile/tests/messages.py
 
-      - name: Build and test the desktop and plugin API
+      - name: Test the desktop and plugin API
+        working-directory: native-ui
         run: |
-          ./native-ui/build.sh
-          cd native-ui
           cargo test --release --locked --workspace
           cargo clippy --release --locked --workspace --all-targets --no-deps -- -D warnings
 
-      - name: Type with Rime at launch, across windows and in Chat
-        run: |
-          research/ime/native.sh --on-the-spot startup
-          research/ime/native.sh --on-the-spot windows
-          research/ime/native.sh --on-the-spot inline-switch
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Exercise the terminal, Chat and accessibility in Xvfb
+      - name: Install Rust and OpenCC
         run: |
-          # Run every test, then fail if any of them failed.
-          set +e
-          trap 'failed=1; echo "::error::$BASH_COMMAND"' ERR
-          tests/run.sh tests.test_launcher
-          native-ui/tests/run.sh native-ui/tests/grid.py
-          native-ui/tests/run.sh native-ui/tests/tools.py
-          native-ui/tests/run.sh native-ui/tests/scroll_select.py
-          native-ui/tests/run.sh native-ui/tests/symbols.py
-          native-ui/tests/run.sh native-ui/tests/long_fields.py
-          native-ui/tests/run.sh native-ui/tests/grid_modes.py
-          native-ui/tests/run.sh native-ui/tests/grid_reuse.py
-          native-ui/tests/run.sh native-ui/tests/terminal_locations.py
-          native-ui/tests/run.sh native-ui/tests/chat_links.py
-          native-ui/tests/run.sh native-ui/tests/chat_table.py
-          native-ui/tests/run.sh native-ui/tests/ime_paste.py
-          native-ui/tests/run.sh native-ui/tests/pressure.py
-          native-ui/tests/run.sh native-ui/tests/flow.py
-          native-ui/tests/run.sh native-ui/tests/selection.py
-          native-ui/tests/run.sh native-ui/tests/project_search.py
-          native-ui/tests/run.sh native-ui/tests/history_search.py
-          native-ui/tests/run.sh native-ui/tests/related.py
-          native-ui/tests/run.sh native-ui/tests/tab_titles.py
-          native-ui/tests/run.sh native-ui/tests/search_scope.py
-          native-ui/tests/run.sh native-ui/tests/crash.py
-          native-ui/tests/run.sh native-ui/tests/tabs.py
-          native-ui/tests/run.sh native-ui/tests/tab_close.py
-          native-ui/tests/run.sh native-ui/tests/end_tab.py
-          native-ui/tests/run.sh native-ui/tests/closing.py
-          native-ui/tests/run.sh native-ui/tests/last_window.py
-          native-ui/tests/run.sh native-ui/tests/panes.py
-          native-ui/tests/run.sh native-ui/tests/session_panes.py
-          native-ui/tests/run.sh native-ui/tests/dock_splits.py
-          native-ui/tests/run.sh native-ui/tests/automation.py
-          native-ui/tests/run.sh native-ui/tests/resize_corners.py
-          native-ui/tests/run.sh native-ui/tests/primary.py
-          native-ui/tests/run.sh native-ui/tests/kept_drafts.py
-          native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
-          native-ui/tests/run.sh native-ui/tests/chat_recovery.py
-          native-ui/tests/run.sh native-ui/tests/long_chat.py
-          native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
-          native-ui/tests/run.sh native-ui/tests/workspace.py --failures
-          native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
-          native-ui/tests/run.sh native-ui/tests/session_order.py
-          native-ui/tests/run.sh native-ui/tests/sessions.py
-          native-ui/tests/run.sh native-ui/tests/session_end.py
-          native-ui/tests/run.sh native-ui/tests/end_all.py
-          native-ui/tests/run.sh native-ui/tests/launcher.py
-          native-ui/tests/run.sh native-ui/tests/startup.py
-          native-ui/tests/run.sh native-ui/tests/launch_menu.py
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py --freehand
-          native-ui/tests/run.sh native-ui/tests/launch_acp.py --copilot
-          native-ui/tests/run.sh native-ui/tests/preferences.py
-          native-ui/tests/run.sh native-ui/tests/settings_search.py
-          native-ui/tests/run.sh native-ui/tests/settings_files.py
-          native-ui/tests/run.sh native-ui/tests/updates.py
-          native-ui/tests/run.sh native-ui/tests/reset_all.py
-          native-ui/tests/run.sh native-ui/tests/font_selection.py
-          native-ui/tests/run.sh native-ui/tests/palette.py
-          native-ui/tests/run.sh native-ui/tests/appearance.py
-          native-ui/tests/run.sh native-ui/tests/opacity.py
-          native-ui/tests/run.sh native-ui/tests/drag_tabs.py
-          native-ui/tests/run.sh native-ui/tests/language.py
-          native-ui/tests/run.sh native-ui/tests/builtin_views.py
-          native-ui/tests/run.sh native-ui/tests/file_icons.py
-          native-ui/tests/run.sh native-ui/tests/pane_menus.py
-          native-ui/tests/run.sh native-ui/tests/view_pictures.py
-          native-ui/tests/run.sh native-ui/tests/git_source.py
-          native-ui/tests/run.sh native-ui/tests/image_view.py
-          native-ui/tests/run.sh native-ui/tests/image_edit.py
-          native-ui/tests/run.sh native-ui/tests/file_previews.py
-          native-ui/tests/run.sh native-ui/tests/scrollbars.py
-          native-ui/tests/run.sh native-ui/tests/code_syntax.py
-          native-ui/tests/run.sh native-ui/tests/file_edit.py
-          native-ui/tests/run.sh native-ui/tests/file_folds.py
-          native-ui/tests/run.sh native-ui/tests/file_segments.py
-          native-ui/tests/run.sh native-ui/tests/multicursor.py
-          native-ui/tests/run.sh native-ui/tests/file_gutter.py
-          native-ui/tests/run.sh native-ui/tests/file_structure.py
-          native-ui/tests/run.sh native-ui/tests/shared_editor.py
-          native-ui/tests/run.sh native-ui/tests/file_browser.py
-          native-ui/tests/run.sh native-ui/tests/remote_files.py
-          native-ui/tests/run.sh native-ui/tests/file_moves.py
-          native-ui/tests/run.sh native-ui/tests/file_index.py
-          native-ui/tests/run.sh native-ui/tests/index_settings.py
-          native-ui/tests/run.sh native-ui/tests/project_location.py
-          native-ui/tests/run.sh native-ui/tests/symlink_project.py
-          native-ui/tests/run.sh native-ui/tests/protocols.py
-          native-ui/tests/run.sh native-ui/tests/acp_tui.py
-          native-ui/tests/run.sh native-ui/tests/custom_acp.py
-          native-ui/tests/run.sh native-ui/tests/accessibility.py
-          native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
-          native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
-          native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py
-          exit "${failed:-0}"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          pipx install OpenCC==1.4.1
+
+      - uses: ./.github/actions/linux-tools
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            control
+            pair
+            mobile/core
+            native-ui
+          # The check job saves this cache. It compiles the same dependencies.
+          shared-key: linux
+          save-if: false
+
+      - name: Build the daemon, tools and desktop
+        run: |
+          cargo build --release --locked
+          cargo build --release --locked --example startup
+          ./gladterm --version
+          ./native-ui/build.sh
+          # An archive keeps the executable bits, which artifacts drop.
+          find target/release target/release/examples native-ui/target/release \
+            -maxdepth 1 -type f -executable -print0 |
+            tar --null --files-from=- --zstd -cvf "$RUNNER_TEMP/programs.tar.zst"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs
+          path: ${{ runner.temp }}/programs.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  # Run tests/ci.txt. Tests on one runner never overlap.
+  desktop:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/linux-tools
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: ${{ runner.temp }}
+
+      - name: Exercise the terminal, Chat, Rime and accessibility in Xvfb
+        run: |
+          tar -xf "$RUNNER_TEMP/programs.tar.zst"
+          python3 tests/ci.py ${{ strategy.job-index }} ${{ strategy.job-total }}

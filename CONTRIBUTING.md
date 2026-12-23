@@ -21,7 +21,7 @@ For Android and iOS, see the [mobile build and test guide](mobile/README.md#buil
 
 Start with the [user guide](docs/guide/README.md) for the behavior in this checkout. Check [AGENTS.md](AGENTS.md) for engineering conventions and [TODO.md](TODO.md) for release decisions. A packaged release, a Daily installation and a checkout may all run different builds.
 
-For a first desktop check after building, install the [Linux CI prerequisites](.github/workflows/ci.yml) and run these commands from the repository root.
+For a first desktop check after building, install the [Linux CI prerequisites](.github/actions/linux-tools/action.yml) and run these commands from the repository root.
 
 ```bash
 ./gladterm --version
@@ -37,6 +37,7 @@ The desktop paths below are relative to [native-ui/src/](native-ui/src/). Run a 
 | Change | Source entry points | Focused checks |
 |---|---|---|
 | PTY lifetime, input ordering, working directory | [CLI](src/bin/gladterm.rs), [request dispatch](src/main.rs), [sessions](src/session.rs), desktop `wire.rs` | `tests/run.sh tests.test_daemon`, `launch_menu.py` |
+| macOS and Linux differences of the service | [processes](src/process/), [bound helpers](src/bound_child/), [sockets and paths](control/src/platform/) | `tests/run.sh tests.test_daemon tests.test_acp` on both, [macOS guide](docs/macos.md) |
 | Terminal rendering, selection, screenshots | [screen model](src/screen.rs), `grid.rs`, `grid/{layout,selection,capture}.rs`, `context_menu.rs` | `grid.py`, `selection.py`, `ime_paste.py`, `tools.py` |
 | Windows, tabs, docks and restore | `tabs.rs`, `tabs/{docks,cross_window,workspace,close}.rs` | `panes.py`, `dock_splits.py`, `last_window.py` |
 | Chat launch, live events and display | `tabs/launcher.rs`, `agent.rs`, `chat.rs`, `worker/rich/markdown.rs`, `worker/links.rs`, `chat_view.rs` | `chat_table.py`, `chat_links.py`, [CLI fixtures](native-ui/README.md#agent-sessions) |
@@ -84,7 +85,7 @@ tests/run.sh tests.test_daemon
 
 For the desktop, follow the [GPUI test and Clippy instructions](native-ui/README.md#checks). For example, `native-ui/tests/run.sh native-ui/tests/grid.py` checks keyboard, mouse and clipboard behavior on a private display.
 
-The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
+The [Linux workflow](.github/workflows/ci.yml) runs rustfmt, Clippy, Ruff, ShellCheck, translation and dependency checks, unit tests and isolated desktop tests. The end-to-end tests are listed in [tests/ci.txt](tests/ci.txt), one command per line after its usual seconds. To run a new test on every push, add a line there. [tests/ci.py](tests/ci.py) spreads them over four runners. Run `ruff check .` for Python changes. For Rust dependencies, `cargo machete` can flag unused entries for review. Check feature-specific and build-script use before removing a dependency. Update the [inventory](NOTICE.md#updating-notices) after changing a lockfile. New assets need an origin, rights holder, applicable terms and redistribution review.
 
 Write commits in English. Use three to six lines in the body to explain the change, checks and numerical results. In the pull request, tell reviewers how to try the change and mention any checks you could not run.
 

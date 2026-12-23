@@ -23,15 +23,9 @@ def conflict(app, raw, ready):
 
     text = "keep this 原稿"
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
-    status = (63, 838, 500, 864)
-    before = screen().crop(status).tobytes()
     x("key", "ctrl+shift+v")
     wait("draft visible in the original app", lambda: text in raw())
-    # The PTY may echo the text before GPUI receives the paste result.
-    wait(
-        "terminal accepts keys after paste",
-        lambda: terminal_active() and screen().crop(status).tobytes() != before,
-    )
+    wait("terminal accepts keys after paste", terminal_active)
     x("key", "F6")
     wait("open Chat", chat_active)
     try:

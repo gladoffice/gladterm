@@ -1,0 +1,104 @@
+# Every end-to-end test that CI runs, one command per line after its usual seconds.
+# tests/ci.py spreads the lines over the runners by these times. A rough value is fine.
+13 tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
+4 tests/run.sh tests.test_grid tests.test_window
+2 tests/chat-shell.sh
+1 tests/completion-bash.sh
+13 zsh -f tests/completion-zsh.zsh
+8 research/ime/native.sh --on-the-spot startup
+14 research/ime/native.sh --on-the-spot windows
+13 research/ime/native.sh --on-the-spot inline-switch
+4 tests/run.sh tests.test_launcher
+3 native-ui/tests/run.sh native-ui/tests/grid.py
+14 native-ui/tests/run.sh native-ui/tests/tools.py
+22 native-ui/tests/run.sh native-ui/tests/scroll_select.py
+1 native-ui/tests/run.sh native-ui/tests/symbols.py
+5 native-ui/tests/run.sh native-ui/tests/long_fields.py
+4 native-ui/tests/run.sh native-ui/tests/grid_modes.py
+1 native-ui/tests/run.sh native-ui/tests/grid_reuse.py
+2 native-ui/tests/run.sh native-ui/tests/terminal_locations.py
+3 native-ui/tests/run.sh native-ui/tests/chat_links.py
+2 native-ui/tests/run.sh native-ui/tests/chat_table.py
+7 native-ui/tests/run.sh native-ui/tests/ime_paste.py
+4 native-ui/tests/run.sh native-ui/tests/pressure.py
+3 native-ui/tests/run.sh native-ui/tests/flow.py
+13 native-ui/tests/run.sh native-ui/tests/selection.py
+17 native-ui/tests/run.sh native-ui/tests/project_search.py
+5 native-ui/tests/run.sh native-ui/tests/history_search.py
+3 native-ui/tests/run.sh native-ui/tests/related.py
+6 native-ui/tests/run.sh native-ui/tests/tab_titles.py
+5 native-ui/tests/run.sh native-ui/tests/search_scope.py
+11 native-ui/tests/run.sh native-ui/tests/crash.py
+5 native-ui/tests/run.sh native-ui/tests/tabs.py
+6 native-ui/tests/run.sh native-ui/tests/tab_close.py
+3 native-ui/tests/run.sh native-ui/tests/end_tab.py
+19 native-ui/tests/run.sh native-ui/tests/closing.py
+7 native-ui/tests/run.sh native-ui/tests/last_window.py
+94 native-ui/tests/run.sh native-ui/tests/panes.py
+2 native-ui/tests/run.sh native-ui/tests/session_panes.py
+6 native-ui/tests/run.sh native-ui/tests/dock_splits.py
+6 native-ui/tests/run.sh native-ui/tests/automation.py
+2 native-ui/tests/run.sh native-ui/tests/resize_corners.py
+17 native-ui/tests/run.sh native-ui/tests/primary.py
+14 native-ui/tests/run.sh native-ui/tests/kept_drafts.py
+7 native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
+22 native-ui/tests/run.sh native-ui/tests/chat_recovery.py
+10 native-ui/tests/run.sh native-ui/tests/long_chat.py
+1 native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
+3 native-ui/tests/run.sh native-ui/tests/workspace.py --failures
+4 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
+1 native-ui/tests/run.sh native-ui/tests/session_order.py
+3 native-ui/tests/run.sh native-ui/tests/sessions.py
+2 native-ui/tests/run.sh native-ui/tests/session_end.py
+5 native-ui/tests/run.sh native-ui/tests/end_all.py
+6 native-ui/tests/run.sh native-ui/tests/launcher.py
+9 native-ui/tests/run.sh native-ui/tests/startup.py
+7 native-ui/tests/run.sh native-ui/tests/launch_menu.py
+2 native-ui/tests/run.sh native-ui/tests/launch_acp.py
+2 native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
+1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
+1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
+2 native-ui/tests/run.sh native-ui/tests/launch_acp.py --freehand
+1 native-ui/tests/run.sh native-ui/tests/launch_acp.py --copilot
+15 native-ui/tests/run.sh native-ui/tests/preferences.py
+4 native-ui/tests/run.sh native-ui/tests/settings_search.py
+9 native-ui/tests/run.sh native-ui/tests/settings_files.py
+10 native-ui/tests/run.sh native-ui/tests/updates.py
+3 native-ui/tests/run.sh native-ui/tests/reset_all.py
+12 native-ui/tests/run.sh native-ui/tests/font_selection.py
+5 native-ui/tests/run.sh native-ui/tests/palette.py
+21 native-ui/tests/run.sh native-ui/tests/appearance.py
+6 native-ui/tests/run.sh native-ui/tests/opacity.py
+4 native-ui/tests/run.sh native-ui/tests/drag_tabs.py
+17 native-ui/tests/run.sh native-ui/tests/language.py
+10 native-ui/tests/run.sh native-ui/tests/builtin_views.py
+5 native-ui/tests/run.sh native-ui/tests/file_icons.py
+15 native-ui/tests/run.sh native-ui/tests/pane_menus.py
+6 native-ui/tests/run.sh native-ui/tests/view_pictures.py
+35 native-ui/tests/run.sh native-ui/tests/git_source.py
+9 native-ui/tests/run.sh native-ui/tests/image_view.py
+20 native-ui/tests/run.sh native-ui/tests/image_edit.py
+14 native-ui/tests/run.sh native-ui/tests/file_previews.py
+19 native-ui/tests/run.sh native-ui/tests/scrollbars.py
+5 native-ui/tests/run.sh native-ui/tests/code_syntax.py
+153 native-ui/tests/run.sh native-ui/tests/file_edit.py
+7 native-ui/tests/run.sh native-ui/tests/file_folds.py
+10 native-ui/tests/run.sh native-ui/tests/file_segments.py
+8 native-ui/tests/run.sh native-ui/tests/multicursor.py
+9 native-ui/tests/run.sh native-ui/tests/file_gutter.py
+6 native-ui/tests/run.sh native-ui/tests/file_structure.py
+42 native-ui/tests/run.sh native-ui/tests/shared_editor.py
+63 native-ui/tests/run.sh native-ui/tests/file_browser.py
+3 native-ui/tests/run.sh native-ui/tests/remote_files.py
+47 native-ui/tests/run.sh native-ui/tests/file_moves.py
+17 native-ui/tests/run.sh native-ui/tests/file_index.py
+6 native-ui/tests/run.sh native-ui/tests/index_settings.py
+9 native-ui/tests/run.sh native-ui/tests/project_location.py
+1 native-ui/tests/run.sh native-ui/tests/symlink_project.py
+8 native-ui/tests/run.sh native-ui/tests/protocols.py
+8 native-ui/tests/run.sh native-ui/tests/acp_tui.py
+9 native-ui/tests/run.sh native-ui/tests/custom_acp.py
+4 native-ui/tests/run.sh native-ui/tests/accessibility.py
+4 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
+3 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
+5 native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py

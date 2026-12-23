@@ -1,6 +1,9 @@
 //! Local desktop control. Each request uses a fresh connection to the selected window.
 
-use crate::Action;
+use crate::{
+    Action,
+    platform::{self, Listening, Node},
+};
 use rustix::{
     fs::{Access, Mode, OFlags, access, open},
     process::getuid,
@@ -10,7 +13,7 @@ use serde_json::Value;
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
     env,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs,
     io::{self, BufRead, BufReader, ErrorKind, Write},
     os::unix::{
@@ -64,10 +67,20 @@ impl AgentPath {
                 }
             }
         }
+        for bin in platform::PROGRAM_DIRS.iter().map(PathBuf::from) {
+            if bin.is_dir() && !dirs.contains(&bin) {
+                dirs.push(bin);
+            }
+        }
         Self {
             dirs,
             home: home.map(Path::to_owned),
         }
+    }
+
+    /// The same directories as a PATH value for programs started from here.
+    pub fn joined(&self) -> Result<OsString, env::JoinPathsError> {
+        env::join_paths(&self.dirs)
     }
 
     pub(crate) fn claude_sdk(&self) -> Option<PathBuf> {
@@ -276,7 +289,7 @@ pub fn private_dir(path: &Path) -> io::Result<fs::File> {
 /// The daily install selects its own profile by location. Shell children
 /// inherit normal XDG paths and can still launch the development binary.
 pub fn app_id() -> io::Result<&'static str> {
-    let exe = env::current_exe()?;
+    let exe = platform::executable()?;
     Ok(
         if exe
             .parent()
@@ -294,7 +307,7 @@ pub fn runtime_dir() -> io::Result<PathBuf> {
     Ok(env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .unwrap_or_else(platform::runtime_parent)
         .join(format!("{}-{}", app_id()?, getuid().as_raw())))
 }
 
@@ -311,7 +324,9 @@ pub fn stream(path: &Path) -> io::Result<UnixStream> {
     // queue. SO_RCVTIMEO and SO_SNDTIMEO on an established stream are too late.
     let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
     socket.set_nonblocking(true)?;
-    socket.connect(&SockAddr::unix(path)?)?;
+    socket
+        .connect(&SockAddr::unix(path)?)
+        .map_err(|e| platform::connect_error(path, e))?;
     socket.set_nonblocking(false)?;
     Ok(std::os::fd::OwnedFd::from(socket).into())
 }
@@ -326,18 +341,21 @@ fn clear_stale(path: &Path) -> io::Result<fs::File> {
         .is_ok_and(|m| m.file_type().is_socket() && m.uid() == getuid().as_raw())
         && stream(path).is_err_and(|e| e.kind() == ErrorKind::ConnectionRefused)
     {
-        fs::remove_file(path)?;
+        platform::remove_stale(path)?;
     }
     Ok(dir)
 }
 
 /// Keep this guard alive for the lifetime of the desktop window.
-pub struct WindowGuard(Client);
+pub struct WindowGuard {
+    client: Client,
+    _listening: Listening,
+}
 
 impl Drop for WindowGuard {
     fn drop(&mut self) {
-        if self.0.is_current() {
-            let _ = fs::remove_file(&self.0.path);
+        if self.client.is_current() {
+            let _ = fs::remove_file(&self.client.path);
         }
     }
 }
@@ -356,24 +374,23 @@ pub fn bind_window() -> io::Result<(u64, UnixListener, WindowGuard)> {
 fn bind(path: PathBuf) -> io::Result<(UnixListener, WindowGuard)> {
     let _lock = clear_stale(&path)?;
     let listener = UnixListener::bind(&path)?;
-    Ok((listener, WindowGuard(Client::pin(path)?)))
+    let guard = WindowGuard {
+        _listening: Listening::mark(&path)?,
+        client: Client::pin(path)?,
+    };
+    Ok((listener, guard))
 }
 
 /// A single local window, pinned for the duration of a script or MCP session.
 #[derive(Debug)]
 pub struct Client {
     path: PathBuf,
-    node: fs::File,
+    node: Node,
 }
 
 impl Client {
     fn pin(path: PathBuf) -> io::Result<Self> {
-        // Holding the socket inode open prevents its reuse after unlink.
-        let node = fs::File::from(open(
-            &path,
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )?);
+        let node = Node::open(&path)?;
         let meta = node.metadata()?;
         if !meta.file_type().is_socket() || meta.uid() != getuid().as_raw() {
             return Err(io::Error::new(
@@ -609,6 +626,7 @@ mod tests {
         let (original, old_guard) = bind(path.clone())?;
         let client = Client::pin(path.clone())?;
         drop(original);
+        fs::remove_file(&path)?;
         let (replacement, guard) = bind(path.clone())?;
         drop(old_guard);
         assert!(path.exists());
@@ -711,7 +729,7 @@ fn copilot_skips_the_vscode_shim_and_finds_the_next_executable() {
     let real = home.path().join(".local/bin/copilot");
     fs::create_dir_all(shim.parent().unwrap()).unwrap();
     fs::create_dir_all(real.parent().unwrap()).unwrap();
-    fs::copy("/bin/true", &shim).unwrap();
+    fs::copy("/bin/sh", &shim).unwrap();
     symlink(&shim, home.path().join("copilot")).unwrap();
     let paths = AgentPath::new(home.path().as_os_str(), Some(home.path()), None);
     assert_eq!(paths.find("copilot"), None);

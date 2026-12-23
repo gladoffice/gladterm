@@ -1,7 +1,18 @@
 # Bash already ran the system rc. Give the user's aliases and functions priority.
 # shellcheck disable=SC2034 # GLADTERM_CHAT_CLI is read by gladterm-chat.sh.
 typeset +x GLADTERM_CHAT_CLI GLADTERM_FOLDER_WIDGET
-if [[ -r $HOME/.bashrc ]]; then
+if [[ $OSTYPE == darwin* ]]; then
+    # Terminals on macOS open login shells, but Bash ignores --rcfile in one.
+    # Read the same files. They usually source .bashrc themselves.
+    if [[ -r /etc/profile ]]; then builtin source /etc/profile; fi
+    for _gladterm_profile in "$HOME"/.{bash_profile,bash_login,profile}; do
+        if [[ -r $_gladterm_profile ]]; then
+            builtin source "$_gladterm_profile"
+            break
+        fi
+    done
+    unset _gladterm_profile
+elif [[ -r $HOME/.bashrc ]]; then
     builtin source "$HOME/.bashrc"
 fi
 builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
@@ -17,7 +28,9 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
     # Without these prompts, for example when one is read-only, the folder still
     # changes but the prompt keeps the old name until the next Enter.
     # shellcheck disable=SC2030,SC2031,SC2128,SC2178 # The subshell only probes.
-    if (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
+    # The Bash 3.2 of macOS has no PS0 and cannot edit the line from bind -x.
+    if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) &&
+        (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
         # shellcheck disable=SC2016 # Bash expands this with each prompt, to nothing.
         _gladterm_leave='${_gladterm_leave:$((_gladterm_ready=0)):0}'
         PS0=$_gladterm_leave${PS0-}
@@ -45,7 +58,7 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
         [[ $folder == /* ]] && builtin cd -- "$folder"
     }
     function _gladterm_restore_line {
-        [[ -v _gladterm_line ]] || return
+        [[ ${_gladterm_line+set} ]] || return
         READLINE_LINE=$_gladterm_line
         READLINE_POINT=$_gladterm_point
         READLINE_MARK=$_gladterm_mark

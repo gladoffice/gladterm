@@ -134,10 +134,14 @@ gladterm stop
 | Settings, keys, plugins, `startup.lua` | `%APPDATA%\gladterm\` |
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
 | The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
+| Crashes of the service | `%LOCALAPPDATA%\gladterm\crash.log` |
+| Crashes, errors and warnings of the desktop | `desktop.log` in the directory of the control sockets |
+
+If the service crashes, `crash.log` gets one line with the version, the time, the place in the source code and a fixed message. It never contains text of a terminal, a session or a command line, and it starts again after 64 KB. Windows notes crashes outside of GladTerm's own code in Event Viewer under **Windows Logs → Application**.
 
 The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
 
-An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.
+An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. `crash.log` is then in `$XDG_RUNTIME_DIR\gladterm\`. Windows limits socket paths to 107 bytes.
 
 The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot open, because its terminals have more rights.
 

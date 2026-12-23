@@ -128,17 +128,23 @@ mod tests {
             ("7z", &["a", "items.zip"][..], "items.zip"),
         ] {
             fs::write(root.join(name), "hello").unwrap();
-            let output = Command::new(program)
-                .current_dir(root)
-                .envs(cfg!(unix).then_some(("LC_ALL", archive::UTF8)))
-                .args(args)
-                .arg(name)
-                .output();
-            if matches!(&output, Err(e) if e.kind() == ErrorKind::NotFound) {
-                continue;
+            if cfg!(windows) && archive.ends_with(".gz") {
+                // The tar of Windows cannot add this name, only list it.
+                let made = include_bytes!("../../tests/data/unicode.tar.gz");
+                fs::write(root.join(archive), made).unwrap();
+            } else {
+                let output = Command::new(program)
+                    .current_dir(root)
+                    .env("LC_ALL", archive::UTF8)
+                    .args(args)
+                    .arg(name)
+                    .output();
+                if matches!(&output, Err(e) if e.kind() == ErrorKind::NotFound) {
+                    continue;
+                }
+                let output = output.unwrap();
+                assert!(output.status.success(), "{program}: {output:?}");
             }
-            let output = output.unwrap();
-            assert!(output.status.success(), "{program}: {output:?}");
             fs::rename(root.join(archive), &path).unwrap();
             fs::remove_file(root.join(name)).unwrap();
             let mime = infer::get(&fs::read(&path).unwrap()).unwrap().mime_type();

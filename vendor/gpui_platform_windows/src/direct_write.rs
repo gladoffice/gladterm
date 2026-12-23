@@ -875,52 +875,25 @@ impl DirectWriteState {
     }
 
     /// The picture of a glyph in a font with bitmaps, such as Noto Color Emoji.
-    fn glyph_image(&self, params: &RenderGlyphParams) -> Result<Option<GlyphImage>> {
-        let font_face: IDWriteFontFace4 = self.fonts[params.font_id.0].font_face.cast()?;
+    fn glyph_image(&self, params: &RenderGlyphParams) -> Option<GlyphImage> {
         let size = params.font_size.as_f32() * params.scale_factor;
-        let glyph_id = params.glyph_id.0 as u16;
-        let format = DWRITE_GLYPH_IMAGE_FORMATS_PNG;
-        unsafe {
-            if !has_picture(&font_face, params.glyph_id) {
-                return Ok(None);
-            }
-            let mut data = DWRITE_GLYPH_IMAGE_DATA::default();
-            let mut context = std::ptr::null_mut();
-            font_face.GetGlyphImageData(
-                glyph_id,
-                size.ceil() as u32,
-                format,
-                &mut data,
-                &mut context,
-            )?;
-            anyhow::ensure!(
-                !data.imageData.is_null() && data.pixelsPerEm != 0,
-                "no picture for glyph {glyph_id} of {} bytes",
-                data.imageDataSize
-            );
-            let png = std::slice::from_raw_parts(
-                data.imageData.cast::<u8>(),
-                data.imageDataSize as usize,
-            )
-            .to_vec();
-            // Pictures that DirectWrite did not copy have no context.
-            if !context.is_null() {
-                font_face.ReleaseGlyphImageData(context);
-            }
-            let scale = size / data.pixelsPerEm as f32;
-            let left = params.subpixel_variant.x as f32 / SUBPIXEL_VARIANTS_X as f32
-                - data.horizontalLeftOrigin.x as f32 * scale;
-            let top = params.subpixel_variant.y as f32 / gpui::SUBPIXEL_VARIANTS_Y as f32
-                - data.horizontalLeftOrigin.y as f32 * scale;
-            let side = |pixels: u32| ((pixels as f32 * scale).round() as i32).max(1).into();
-            Ok(Some(GlyphImage {
-                png,
-                bounds: Bounds {
-                    origin: point((left.round() as i32).into(), (top.round() as i32).into()),
-                    size: gpui::size(side(data.pixelSize.width), side(data.pixelSize.height)),
-                },
-            }))
-        }
+        let pictures = Pictures::new(&self.fonts[params.font_id.0].font_face)?;
+        let picture = pictures.get(params.glyph_id, size.ceil() as u16)?;
+        let scale = size / picture.pixels_per_em as f32;
+        // The font measures upwards from the baseline to the lower edge.
+        let above = picture.y as f32 + picture.height as f32;
+        let left = params.subpixel_variant.x as f32 / SUBPIXEL_VARIANTS_X as f32
+            + picture.x as f32 * scale;
+        let top = params.subpixel_variant.y as f32 / gpui::SUBPIXEL_VARIANTS_Y as f32
+            - above * scale;
+        let side = |pixels: u16| ((pixels as f32 * scale).round() as i32).max(1).into();
+        Some(GlyphImage {
+            png: picture.data.to_vec(),
+            bounds: Bounds {
+                origin: point((left.round() as i32).into(), (top.round() as i32).into()),
+                size: gpui::size(side(picture.width), side(picture.height)),
+            },
+        })
     }
 
     fn raster_bounds(
@@ -929,7 +902,7 @@ impl DirectWriteState {
         params: &RenderGlyphParams,
     ) -> Result<Bounds<DevicePixels>> {
         if params.is_emoji
-            && let Some(image) = self.glyph_image(params)?
+            && let Some(image) = self.glyph_image(params)
         {
             return Ok(image.bounds);
         }
@@ -993,7 +966,7 @@ impl DirectWriteState {
         }
 
         let bitmap_data = if params.is_emoji {
-            if let Some(image) = self.glyph_image(params)? {
+            if let Some(image) = self.glyph_image(params) {
                 image.rasterize(glyph_bounds.size)?
             } else if let Ok(color) = self.rasterize_color(components, params, glyph_bounds) {
                 color
@@ -1579,10 +1552,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
-            // Fonts with bitmaps only are not color fonts for DirectWrite.
-            let picture_font = font_face.cast::<IDWriteFontFace4>().ok().filter(|face| {
-                unsafe { face.GetGlyphImageFormats2() }.contains(DWRITE_GLYPH_IMAGE_FORMATS_PNG)
-            });
+            let pictures = Pictures::new(font_face);
 
             let glyph_ids = unsafe {
                 slice_from_nullable(
@@ -1625,7 +1595,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 let id = GlyphId(*glyph_id as u32);
                 let is_emoji =
                     color_font && is_color_glyph(font_face, id, &context.components.factory)
-                        || picture_font.as_ref().is_some_and(|face| has_picture(face, id));
+                        || pictures.as_ref().is_some_and(|p| p.get(id, u16::MAX).is_some());
                 let glyph_advance = glyph_advances[glyph_idx];
                 let offset = glyph_offsets[glyph_idx];
                 let x = if is_rtl {
@@ -2026,9 +1996,69 @@ fn is_color_glyph(
     .is_ok()
 }
 
-fn has_picture(font_face: &IDWriteFontFace4, glyph_id: GlyphId) -> bool {
-    unsafe { font_face.GetGlyphImageFormats(glyph_id.0 as u16, 0, u32::MAX) }
-        .is_ok_and(|formats| formats.contains(DWRITE_GLYPH_IMAGE_FORMATS_PNG))
+/// A table of a font, which stays in memory until this is dropped.
+struct FontTable<'a> {
+    face: &'a IDWriteFontFace3,
+    data: &'a [u8],
+    context: *mut c_void,
+}
+
+impl<'a> FontTable<'a> {
+    fn new(face: &'a IDWriteFontFace3, tag: &[u8; 4]) -> Option<Self> {
+        let mut data = std::ptr::null_mut();
+        let mut size = 0;
+        let mut context = std::ptr::null_mut();
+        let mut exists = BOOL(0);
+        unsafe {
+            face.TryGetFontTable(
+                u32::from_le_bytes(*tag),
+                &mut data,
+                &mut size,
+                &mut context,
+                &mut exists,
+            )
+            .ok()?;
+            if !exists.as_bool() || data.is_null() {
+                return None;
+            }
+            Some(Self {
+                face,
+                data: std::slice::from_raw_parts(data.cast(), size as usize),
+                context,
+            })
+        }
+    }
+}
+
+impl Drop for FontTable<'_> {
+    fn drop(&mut self) {
+        unsafe { self.face.ReleaseFontTable(self.context) }
+    }
+}
+
+/// The bitmaps of a font. DirectWrite reports no pictures for the glyphs of the
+/// bundled emoji font, so read its tables.
+struct Pictures<'a> {
+    places: FontTable<'a>,
+    bitmaps: FontTable<'a>,
+}
+
+impl<'a> Pictures<'a> {
+    fn new(face: &'a IDWriteFontFace3) -> Option<Self> {
+        Some(Self {
+            places: FontTable::new(face, b"CBLC")?,
+            bitmaps: FontTable::new(face, b"CBDT")?,
+        })
+    }
+
+    fn get(&self, glyph: GlyphId, size: u16) -> Option<ttf_parser::RasterGlyphImage<'_>> {
+        let places = ttf_parser::cblc::Table::parse(self.places.data)?;
+        ttf_parser::cbdt::Table::parse(places, self.bitmaps.data)?
+            .get(ttf_parser::GlyphId(glyph.0 as u16), size)
+            .filter(|picture| {
+                picture.format == ttf_parser::RasterImageFormat::PNG && picture.pixels_per_em != 0
+            })
+    }
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");

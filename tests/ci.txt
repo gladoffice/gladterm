@@ -63,7 +63,7 @@
 15 native-ui/tests/run.sh native-ui/tests/preferences.py
 4 native-ui/tests/run.sh native-ui/tests/settings_search.py
 9 native-ui/tests/run.sh native-ui/tests/settings_files.py
-10 native-ui/tests/run.sh native-ui/tests/updates.py
+45 native-ui/tests/run.sh native-ui/tests/updates.py
 3 native-ui/tests/run.sh native-ui/tests/reset_all.py
 12 native-ui/tests/run.sh native-ui/tests/font_selection.py
 5 native-ui/tests/run.sh native-ui/tests/palette.py

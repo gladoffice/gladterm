@@ -168,25 +168,30 @@ pub fn set_language(lang: Language) {
 pub fn tr(key: &str) -> &str {
     let lang = Language::ALL[CURRENT.load(Ordering::Relaxed) as usize];
     match lang.catalog().and_then(|d| d.get(key)) {
-        Some(text) => shortcut(text),
-        None if cfg!(target_os = "macos") => english(key),
-        None => key,
+        // Other words can look like a key in a translation.
+        Some(text) if names_keys(key) => shortcut(text),
+        Some(text) => text,
+        None => english(key),
     }
 }
 
 /// Paths, labels and errors also pass through tr. Rename keys only in texts of
 /// the interface, which every catalog lists.
 fn english(text: &str) -> &str {
-    if !text.contains("Ctrl") {
+    if !names_keys(text) {
         return text;
     }
     let known = Language::De.catalog().and_then(|d| d.get_key_value(text));
     known.map_or(text, |(key, _)| shortcut(key))
 }
 
+fn names_keys(text: &str) -> bool {
+    cfg!(target_os = "macos") && ["Ctrl", "Strg", "Alt"].iter().any(|key| text.contains(key))
+}
+
 /// Name the keys of a shortcut written in the code the way this system does.
 pub fn shortcut(keys: &'static str) -> &'static str {
-    if !cfg!(target_os = "macos") || !(keys.contains("Ctrl") || keys.contains("Strg")) {
+    if !names_keys(keys) {
         return keys;
     }
     // The code and the catalogs hold a few dozen of these, each kept once.
@@ -197,8 +202,9 @@ pub fn shortcut(keys: &'static str) -> &'static str {
         .or_insert_with(|| command_key(keys).leak())
 }
 
-// Catalogs name Ctrl, but on macOS the Command key has its role. Ctrl+Tab
-// stays. So do sentences about Ctrl+C and Ctrl+V, which describe the terminal.
+// Catalogs name Ctrl and Alt. On macOS the Command key has the role of Ctrl,
+// and Alt is called Option. Ctrl+Tab stays. So do sentences about Ctrl+C and
+// Ctrl+V, which describe the terminal.
 fn command_key(text: &str) -> String {
     let mut parts = text.replace("Strg", "Ctrl");
     let mut from = 0;
@@ -211,6 +217,17 @@ fn command_key(text: &str) -> String {
             parts.replace_range(at..at + 4, "Cmd");
         }
         from = at + 3;
+    }
+    let mut from = 0;
+    while let Some(at) = parts[from..].find("Alt").map(|at| from + at) {
+        from = at + 3;
+        // Other words can contain these letters.
+        if !parts[..at].ends_with(|ch: char| ch.is_ascii_alphanumeric())
+            && !parts[from..].starts_with(char::is_lowercase)
+        {
+            parts.replace_range(at..from, "Option");
+            from = at + 6;
+        }
     }
     parts
 }
@@ -229,18 +246,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shortcuts_name_the_command_key_except_where_macos_uses_control() {
+    fn shortcuts_name_the_keys_of_macos_except_where_it_uses_control() {
         for (text, expected) in [
             ("Ctrl+C", "Cmd+C"),
             ("Ctrl+Shift+C", "Cmd+Shift+C"),
-            ("Use Ctrl or Alt with a key.", "Use Cmd or Alt with a key."),
+            (
+                "Use Ctrl or Alt with a key.",
+                "Use Cmd or Option with a key.",
+            ),
+            (
+                "请按住Ctrl或Alt，再按其他键。",
+                "请按住Cmd或Option，再按其他键。",
+            ),
+            ("Ctrl+Alt+1…9", "Cmd+Option+1…9"),
+            ("Alt+A   Alternative", "Option+A   Alternative"),
             ("Mit Strg+Klick", "Mit Cmd+Klick"),
             ("Ctrl+Tab   Switch", "Ctrl+Tab   Switch"),
             ("Ctrl+Shift+V, Ctrl+V pastes", "Cmd+Shift+V, Ctrl+V pastes"),
         ] {
             assert_eq!(command_key(text), expected);
         }
-        for text in ["CtrlPanel.tsx", "Ctrl+K"] {
+        for text in ["CtrlPanel.tsx", "Alt.tsx", "Ctrl+K"] {
             assert_eq!(english(text), text);
         }
         assert_eq!(

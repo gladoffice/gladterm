@@ -292,7 +292,7 @@ impl Editor {
     pub(super) fn color_tools(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let action = button(cx, ui, tr("Edit colors"))
-            .tooltip(tip("Alt+8"))
+            .tooltip(tip(shortcut("Alt+8")))
             .flex()
             .items_center()
             .gap_1()

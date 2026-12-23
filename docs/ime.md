@@ -20,10 +20,13 @@ research/ime/native.sh tab
 research/ime/native.sh --on-the-spot tab
 research/ime/native.sh pane
 research/ime/native.sh --on-the-spot split
+research/ime/native.sh --on-the-spot picture
 native-ui/tests/run.sh native-ui/tests/ime_paste.py
 ```
 
 The startup check pauses the test's private Fcitx5 until the terminal has focus, then requires a confirmed `你好` on the same connection. No test changes your desktop's input method. Chat runs the included [length adapter](../plugins/length.chat.lua) locally. The Send test clicks during composition and checks that only a later, deliberate Enter submits a single message.
+
+The picture case types on a picture in the Editor. The candidate window must follow the caret, and a canceled composition must leave no ink behind.
 
 The [XIM cases](../research/ime/native.md) check committing Chinese, changing tabs without an extra Escape after a commit, keeping a pending candidate in the original pane, and resizing the draft during composition. The Sessions and tab cases check both hidden and inline XIM candidates. Hidden XIM defers the switch until Escape confirms the handoff. Inline XIM refuses the switch while composing so the user can repeat the shortcut after committing the candidate. The separate clipboard case uses a raw PTY with bracketed paste enabled. It expects two Chinese lines with a single LF between them, no implicit Enter and a normal next keystroke. That case runs without XIM.
 

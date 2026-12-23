@@ -2,6 +2,7 @@
 use super::*;
 use crate::{
     context_menu,
+    i18n::shortcut,
     theme::{Theme, ui_text},
 };
 use gpui::{ScrollHandle, anchored, deferred};
@@ -131,7 +132,11 @@ impl Find {
             }))
             .hover(|s| s.bg(rgb(ui.hover)))
             .when(self.picker.is_none(), |s| {
-                s.tooltip(crate::tabs::tip(format!("Alt+{}", tr("Down"))))
+                s.tooltip(crate::tabs::tip(format!(
+                    "{}{}",
+                    shortcut("Alt+"),
+                    tr("Down")
+                )))
             })
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|search, _, _, cx| {
@@ -200,7 +205,7 @@ impl Find {
                     .font_weight(FontWeight::SEMIBOLD)
                     .hover(|s| s.bg(rgb(ui.accent_hover)))
             })
-            .tooltip(crate::tabs::tip("Alt+A"))
+            .tooltip(crate::tabs::tip(shortcut("Alt+A")))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|search, _, _, cx| {
                 if let Section::Find(f) = &mut search.section {

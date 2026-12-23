@@ -40,6 +40,10 @@ shows() { grep -qF -- "$1" < <("${gt[@]}" cli get-text 2>/dev/null); }
 panes() { [[ $("${gt[@]}" cli list 2>/dev/null | wc -l) -eq $1 ]]; }
 keys() { osascript -e "tell application \"System Events\" to $1"; }
 press() { keys "key code $1${2:+ using $2 down}"; }
+windows() {
+    [[ $(osascript -e 'tell application "System Events" to count windows of' \
+        -e "(first process whose unix id is $desktop)") -eq $1 ]]
+}
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # Ask as the Dock does. A reason makes it the request of a logout.
 quit() {
@@ -233,6 +237,29 @@ cat "$work/desktop.log"
 
 # A logout does not ask when nothing would be lost.
 start 'Third start' home
+wait_for shows '~ %'
+wait_for windows 1
+# Only the last window stays open without a tab. Drag a tab to the target for a
+# new window, behind the tabs and the New tab button.
+keys 'keystroke "t" using command down'
+sleep 2
+mouse drag 836 107 1048 107
+sleep 2
+picture windows
+if windows 2; then
+    keys 'keystroke "w" using command down'
+    wait_for windows 1
+else
+    echo '::warning::Dragging a tab did not open a second window'
+    keys 'keystroke "w" using command down'
+fi
+sleep 1
+keys 'keystroke "w" using command down'
+sleep 2
+picture start
+if ! windows 1; then echo '::error::The last window closed with its tab'; exit 1; fi
+keys 'keystroke "t" using command down'
+wait_for shows '~ %'
 "${gt[@]}" cli perform view.files
 mkdir -p "$work/home/Library/noise"
 sleep 3
@@ -281,7 +308,7 @@ mouse point "$((middle - 40))" "$((center - 15))"
 printf '中文注释' | LC_ALL=en_US.UTF-8 pbcopy
 keys 'keystroke "v" using command down'
 sleep 1
-press 53 # Close the text field, which covers a part of the rectangle.
+press 53 # Finish the text.
 wait_for drawn "$((outline + 15))"
 picture drawing
 cmp "$work/pictures/a.bmp" "$work/original.bmp"
@@ -306,3 +333,88 @@ if [[ $app ]]; then
     # Only this window writes to the log.
     kill $(lsof -t "$work/desktop.log") 2>/dev/null || true
 fi
+
+# Pictures to look at: a full window in dark, light and Chinese. They compare
+# nothing, so nothing here can fail the test.
+sample=$work/aurora
+samples() {
+    mkdir -p "$sample/src" "$work/home/.config/gladterm" || return
+    cat > "$sample/src/main.rs" <<'RS'
+//! Print a small forecast for the northern lights.
+use std::{collections::BTreeMap, env};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sky {
+    Clear,
+    Cloudy { cover: u8 },
+}
+
+/// The chance to see an aurora, from 0 to 100.
+fn chance(activity: f32, sky: Sky) -> u8 {
+    let visible = match sky {
+        Sky::Clear => 1.0,
+        Sky::Cloudy { cover } => 1.0 - f32::from(cover) / 100.0,
+    };
+    (activity / 9.0 * visible * 100.0).round() as u8
+}
+
+fn main() {
+    let night = env::args().nth(1).unwrap_or_else(|| "tonight".into());
+    let places = BTreeMap::from([
+        ("Tromsø", Sky::Clear),
+        ("Reykjavík", Sky::Cloudy { cover: 40 }),
+        ("漠河", Sky::Cloudy { cover: 10 }),
+    ]);
+    for (place, sky) in places {
+        println!("{place:<12} {night}: {}%", chance(5.3, sky));
+    }
+}
+RS
+    printf '[package]\nname = "aurora"\nversion = "0.1.0"\nedition = "2024"\n' > "$sample/Cargo.toml"
+    printf '# Aurora\n\nA small forecast for the northern lights.\n' > "$sample/README.md"
+    printf '/target\n' > "$sample/.gitignore"
+    # shellcheck disable=SC2016 # The shell in the terminal expands these.
+    printf '%s\n' 'git --no-pager log --oneline --graph --decorate --color; git -c color.status=always status --short' \
+        'printf "\n\033[1;32m   Compiling\033[0m aurora v0.1.0\n\033[1;33mwarning\033[0m: unused variable\n"' \
+        'printf "\033[1;34m  --> \033[0msrc/main.rs:19:9\n\ntest clear_sky ... \033[32mok\033[0m\ntest clouds ... \033[31mFAILED\033[0m\n\n"' \
+        'for i in 0 1 2 3 4 5 6 7; do printf "\033[4${i}m    "; done; printf "\033[0m\n"' \
+        'for i in 0 1 2 3 4 5 6 7; do printf "\033[10${i}m    "; done; printf "\033[0m\n"' \
+        'exec /bin/zsh' > "$work/paint"
+    (
+        cd "$sample" || return
+        commit() { git -c user.name=Sample -c user.email=sample@example.com commit -qm "$1"; }
+        git init -q -b main . && git add .gitignore Cargo.toml && commit 'Start the project' &&
+            git add src && commit 'Estimate the chance of an aurora' &&
+            git add README.md && commit 'Describe the forecast' &&
+            printf '\nRun `cargo run -- tomorrow` for the next night.\n' >> README.md
+        printf 'Ideas\n' > NOTES.md
+    )
+}
+view() {
+    printf '%s\n' "$2" > "$work/home/.config/gladterm/settings.json"
+    : > "$work/desktop.log"
+    (cd "$sample" && exec "${gt[@]}" open) > "$work/desktop.log" 2>&1 &
+    desktop=$!
+    sleep 6
+    "${gt[@]}" cli perform window.maximize
+    sleep 2
+    "${gt[@]}" cli split-pane --right --cwd "$sample" -- /bin/sh "$work/paint"
+    "${gt[@]}" cli perform view.files
+    "${gt[@]}" cli perform view.git
+    sleep 2
+    "${gt[@]}" cli perform file.search
+    sleep 2
+    keys 'keystroke "main.rs"'
+    sleep 3
+    press 36
+    sleep 3
+    picture "$1"
+    kill "$desktop"
+    wait "$desktop"
+}
+{
+    samples
+    view look-dark '{}'
+    view look-light '{"appearance":"light"}'
+    view look-chinese '{"language":"zh-CN"}'
+} || true

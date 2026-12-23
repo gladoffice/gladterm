@@ -618,7 +618,7 @@ impl Render for SettingsWindow {
         let sidebar = sidebar.child(nav).child(
             div().flex().flex_none().justify_center().child(
                 super::preferences::button(cx, ui, tr("Reset all"))
-                    .tooltip(toolbar::tip("Alt+Shift+R"))
+                    .tooltip(toolbar::tip(shortcut("Alt+Shift+R")))
                     .on_click(cx.listener(|s, _, w, cx| s.ask_reset(w, cx))),
             ),
         );

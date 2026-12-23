@@ -478,8 +478,7 @@ impl Chat {
                     other => other,
                 });
             Profile {
-                title: gladterm_control::Structured::from_id(name)
-                    .map_or_else(|| format!("{title} · ACP"), |m| m.title().into()),
+                title: format!("{title} · ACP"),
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }

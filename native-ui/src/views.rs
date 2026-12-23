@@ -574,6 +574,9 @@ impl Views {
         if self.multi.active() {
             return pane.child(self.multi.footer(ui, cx));
         }
+        // Keep the bar without details too. Showing it later would cover the row
+        // that a click or a reveal has just brought to the end of the list.
+        let mut bar = status_bar(ui, cx).id("file-details").justify_between();
         if let Some(info) = self.file_details(cx)
             && let Some(path) = &self.selection
         {
@@ -582,16 +585,12 @@ impl Views {
             if let Some(bytes) = info.bytes {
                 label.push_str(&format!("   {bytes} B"));
             }
-            pane = pane.child(
-                status_bar(ui, cx)
-                    .id("file-details")
-                    .justify_between()
-                    .tooltip(tip(label))
-                    .child(div().truncate().child(mode))
-                    .children(info.size().map(|size| div().flex_none().child(size))),
-            );
+            bar = bar
+                .tooltip(tip(label))
+                .child(div().truncate().child(mode))
+                .children(info.size().map(|size| div().flex_none().child(size)));
         }
-        pane
+        pane.child(bar)
     }
 
     fn page_row(

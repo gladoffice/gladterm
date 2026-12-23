@@ -1453,7 +1453,6 @@
   "Larger": "大きく",
   "Width": "幅",
   "Height": "高さ",
-  "Enter text…": "テキストを入力…",
   "Only still PNG, JPEG, WebP and BMP pictures can be edited.": "編集できるのは静止画のPNG、JPEG、WebP、BMPだけです。",
   "Choose a name that ends in .png, .jpg, .webp or .bmp.": "末尾が.png、.jpg、.webp、.bmpのいずれかになる名前を指定してください。",
   "The file would be too large to open again. Make the picture smaller or save it as JPEG.": "ファイルが大きすぎて再び開けなくなります。画像を小さくするか、JPEGで保存してください。",

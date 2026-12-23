@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     chat_view::Draft,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
 };
 use futures_util::{
     StreamExt,
@@ -1027,7 +1027,7 @@ impl Find {
                         div()
                             .text_size(crate::theme::ui_text(cx))
                             .opacity(0.8)
-                            .child(binding),
+                            .child(shortcut(binding)),
                     )
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |search, _, _, cx| {

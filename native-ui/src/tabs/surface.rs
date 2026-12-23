@@ -326,6 +326,13 @@ impl Tabs {
 
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.geometry = self.arrange(w, self.zoomed);
+        // A new window is vacant until its first tab opens. Leave it alone.
+        let vacant = self.is_vacant();
+        if vacant && !self.vacant {
+            // A move between a tab and a dock is vacant for a moment.
+            cx.defer_in(w, Self::close_vacant);
+        }
+        self.vacant = vacant;
         for (i, (id, client)) in self.pages.iter().enumerate() {
             let area = self
                 .geometry
@@ -470,6 +477,17 @@ impl Tabs {
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.arriving) {
+            // GPUI runs the tasks of a view in the last window that read it
+            // while drawing. Read hidden panes too, or theirs would stop when
+            // the old window closes.
+            for (_, page) in &self.pages {
+                page.read(cx);
+            }
+            for pane in self.docks.panes.values() {
+                pane.view.read(cx);
+            }
+        }
         let theme = *crate::theme::Theme::get(cx);
         // Each pane paints its own background once. Stacking translucent fills
         // on a tinted window would make the desktop less visible than requested.
@@ -483,19 +501,15 @@ impl Render for Tabs {
                 root.child(
                     rect.element()
                         .bg(prefs.pane_background(theme.background.0))
-                        .when(
-                            self.groups.is_empty()
-                                && self.docks.slots.iter().all(|slot| slot.active().is_none()),
-                            |s| {
-                                s.child(self.wordmark.welcome(
-                                    rect,
-                                    theme.background,
-                                    window,
-                                    cx,
-                                    Some(super::welcome::workspace_actions(cx)),
-                                ))
-                            },
-                        )
+                        .when(self.is_vacant(), |s| {
+                            s.child(self.wordmark.welcome(
+                                rect,
+                                theme.background,
+                                window,
+                                cx,
+                                Some(super::welcome::workspace_actions(cx)),
+                            ))
+                        })
                         .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {
                             s.bg(gpui::rgba(
                                 (crate::theme::Theme::get(cx).accent.0 << 8) | 0x48,

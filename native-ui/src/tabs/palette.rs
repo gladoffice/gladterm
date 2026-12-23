@@ -42,7 +42,7 @@ fn pretty(s: &str) -> String {
     while let Some((modifier, key)) = rest.split_once('-').filter(|(m, _)| !m.is_empty()) {
         label.push_str(match modifier {
             "ctrl" => "Ctrl+",
-            "alt" => "Alt+",
+            "alt" => shortcut("Alt+"),
             "shift" => tr("Shift+"),
             "cmd" => "Cmd+",
             _ => "Super+",
@@ -957,7 +957,7 @@ impl SettingsWindow {
         card.child(
             div().flex().flex_none().child(
                 super::preferences::button(cx, ui, tr("Reset all keys"))
-                    .tooltip(super::toolbar::tip("Alt+R"))
+                    .tooltip(super::toolbar::tip(shortcut("Alt+R")))
                     .on_click(cx.listener(|t, _, w, cx| t.confirm_reset(w, cx))),
             ),
         )

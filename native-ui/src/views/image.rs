@@ -2,6 +2,8 @@
 //! Keep pixels with the page so closing it also releases every animation frame.
 mod drawing;
 mod editor;
+mod fonts;
+mod glyphs;
 mod render;
 pub(super) use editor::{ImageEditor, Opened};
 pub(super) use render::Typefaces;

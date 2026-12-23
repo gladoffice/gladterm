@@ -4,7 +4,6 @@ use super::{
     HELP, Result, acp_arguments, call, client, desktop_shell, local_window, lua_adapter, overview,
     resume_id, session_id, start_local,
 };
-use gladterm_control::Structured;
 use serde_json::{Value, json};
 use std::{
     env,
@@ -18,8 +17,6 @@ use std::{
 enum Mode {
     Native,
     Acp,
-    Headless,
-    Sdk,
 }
 
 struct Launch<'a> {
@@ -44,7 +41,7 @@ pub fn run(bin: &Path, socket: &Path, local: bool, action: &str, args: &[String]
         println!("{HELP}");
         return Ok(());
     };
-    let structured = launch.check(local)?;
+    launch.check(local)?;
     if let Some(query) = launch.list_sessions {
         return launch.list_acp_sessions(bin, query);
     }
@@ -55,7 +52,7 @@ pub fn run(bin: &Path, socket: &Path, local: bool, action: &str, args: &[String]
         Some(client(bin, launch.ui)?)
     };
     let (id, instance) = if launch.opens() {
-        let request = launch.request(bin, local, structured)?;
+        let request = launch.request(bin, local)?;
         let (id, instance) = launch.spawn(bin, socket, local, request)?;
         (id, Some(instance))
     } else {
@@ -123,17 +120,14 @@ impl<'a> Launch<'a> {
                     args = rest;
                 }
                 "-h" | "--help" => return Ok(None),
-                "--acp" | "--native" | "--headless" | "--sdk" if action == "run" => {
-                    let mode = match flag.as_str() {
-                        "--acp" => Mode::Acp,
-                        "--native" => Mode::Native,
-                        "--headless" => Mode::Headless,
-                        _ => Mode::Sdk,
+                "--acp" | "--native" if action == "run" => {
+                    let mode = if flag == "--acp" {
+                        Mode::Acp
+                    } else {
+                        Mode::Native
                     };
                     if launch.mode.replace(mode).is_some() {
-                        return Err(
-                            "Choose one launch mode: --native, --acp, --headless or --sdk.".into(),
-                        );
+                        return Err("Choose one launch mode: --native or --acp.".into());
                     }
                 }
                 "--list-sessions" if action == "run" && launch.list_sessions.is_none() => {
@@ -188,7 +182,7 @@ impl<'a> Launch<'a> {
     }
 
     // Reject unusable combinations before touching the service.
-    fn check(&self, local: bool) -> Result<Option<Structured>> {
+    fn check(&self, local: bool) -> Result<()> {
         match self.ui {
             "gtk" if cfg!(target_os = "macos") => {
                 return Err("The GTK client needs Linux. Use --ui gpui.".into());
@@ -196,21 +190,6 @@ impl<'a> Launch<'a> {
             "gtk" if self.watch => return Err("--watch requires GPUI".into()),
             "gtk" | "gpui" => {}
             _ => return Err("Choose --ui gpui or --ui gtk".into()),
-        }
-        let structured = match (self.name, self.mode) {
-            ("claude", Some(Mode::Headless)) => Some(Structured::Claude),
-            ("claude", Some(Mode::Sdk)) => Some(Structured::ClaudeSdk),
-            ("codex", Some(Mode::Headless)) => Some(Structured::Codex),
-            (_, Some(Mode::Headless | Mode::Sdk)) => {
-                return Err("Use run claude --sdk or run claude|codex --headless.".into());
-            }
-            _ => None,
-        };
-        if structured.is_some() && (!local || !self.args.is_empty()) {
-            return Err(
-                "Use a local structured session without --socket or extra program arguments."
-                    .into(),
-            );
         }
         let acp = self.mode == Some(Mode::Acp);
         if acp && !local {
@@ -224,7 +203,7 @@ impl<'a> Launch<'a> {
         {
             return Err("Use --list-sessions without --resume, --detach or --workspace.".into());
         }
-        Ok(structured)
+        Ok(())
     }
 
     fn list_acp_sessions(&self, bin: &Path, query: &str) -> Result<()> {
@@ -244,14 +223,14 @@ impl<'a> Launch<'a> {
         .into())
     }
 
-    fn request(&self, bin: &Path, local: bool, structured: Option<Structured>) -> Result<Value> {
+    fn request(&self, bin: &Path, local: bool) -> Result<Value> {
         let mut request = json!({"op":"spawn", "cols":100, "rows":40});
         let mut argv = Vec::new();
         if let Some(name) = self.workspace {
             request["workspace"] = json!(name);
         }
         if self.managed() {
-            let (helper, reader, extra) = self.helper(structured)?;
+            let (helper, reader, extra) = self.helper()?;
             let launcher = bin.join(format!("gladterm-{helper}"));
             if !launcher.is_file() {
                 return Err(format!(
@@ -287,21 +266,8 @@ impl<'a> Launch<'a> {
     }
 
     // The gladterm-* helper, its event reader and the arguments after the directory.
-    fn helper(&self, structured: Option<Structured>) -> Result<(&'a str, String, Vec<Value>)> {
+    fn helper(&self) -> Result<(&'a str, String, Vec<Value>)> {
         let name = self.name;
-        if let Some(backend) = structured {
-            let program = backend
-                .program(&gladterm_control::AgentPath::detect())
-                .ok_or_else(|| {
-                    if backend == Structured::ClaudeSdk {
-                        "Install claude-agent-sdk in ~/.local/share/gladterm/claude-sdk. See docs/agents.md.".to_owned()
-                    } else {
-                        format!("Install {name} and add it to PATH.")
-                    }
-                })?;
-            let extra = vec![json!("--structured"), json!(backend.id()), json!(program)];
-            return Ok(("acp", format!("acp:{}", backend.id()), extra));
-        }
         if self.mode == Some(Mode::Acp) {
             let extra = acp_arguments(name)?
                 .into_iter()

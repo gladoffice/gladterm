@@ -87,21 +87,16 @@ See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipbo
 
 Type `claude` or `codex` in a new default Linux Bash or Zsh shell. Switch the managed session to Chat with **F6**. For a recognized local ACP program, **Chat** opens a new conversation in a separate tab. See [agents](../docs/agents.md) and [extensions](../docs/extensions/README.md).
 
-Hover over **+** and use the second row to start a [structured Chat](../docs/agents.md#start-a-structured-chat). **JSON** and **SDK** start separate Claude conversations. **RPC** starts a Codex app-server conversation. F6 opens diagnostics in these sessions.
-
 When a response looks wrong, compare **Source** with **Preview**. Check the message in `agent.rs` and `feed.rs` before changing the layout. The Markdown parser in `worker/rich/markdown.rs` projects source ranges onto displayed text. Keep the link ranges in `worker/links.rs` and selection behavior in `chat_view.rs` consistent with that projection. The full message, a dragged table selection and one copied link have different clipboard formats.
 
-To check the same table with local replies, run the applicable commands below from the repository root. The first uses a fixture alone. The others require the listed CLI and the SDK case also needs the [Python environment](../docs/agents.md#install-the-optional-claude-sdk). These checks exercise the installed clients against a loopback server. They do not verify provider sign-in or a live account.
+To check a table and a queued message with local replies, run these commands from the repository root. The first uses an ACP fixture alone. The second requires Claude Code and runs it against a loopback server. It does not verify provider sign-in or a live account.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/chat_table.py
-native-ui/tests/run.sh native-ui/tests/chat_table.py claude "$(readlink -f "$(command -v claude)")" --headless
-native-ui/tests/run.sh native-ui/tests/chat_table.py claude "$(readlink -f "$(command -v claude)")" --sdk "$HOME/.local/share/gladterm/claude-sdk"
-native-ui/tests/run.sh native-ui/tests/chat_table.py codex "$(readlink -f "$(command -v codex)")" --headless
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_busy.py --withdraw
 ```
 
-The last case queues a follow-up from Chat, withdraws it in the Claude TUI and submits a replacement. For this failure, inspect `chat/queue.rs` and `platform/transcript.rs`. Match the live process and queue events. The newest transcript in a directory may belong to a different conversation.
+The second case queues a follow-up from Chat, withdraws it in the Claude TUI and submits a replacement. For this failure, inspect `chat/queue.rs` and `platform/transcript.rs`. Match the live process and queue events. The newest transcript in a directory may belong to a different conversation.
 
 ## Splits and docks
 
@@ -152,7 +147,7 @@ Press **Ctrl+Shift+W** to close the selected view. Choose **Keep running** to de
 
 To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its terminal sessions and explicit confirmation. It stops the programs and removes their terminal history.
 
-Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
+Closing the last tab keeps your pinned docks. An empty window closes if another one is open. The last one stays as an empty workspace. Press **Ctrl+Shift+O** to open **Sessions**. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
 
 **Attach available** opens a tab for each available running session on the host. A [confirmation](../docs/guide/workspace.md#attach-available-sessions) appears before opening five or more. **End all** asks first, protects local drafts and skips sessions controlled elsewhere or watched in this window. It also deletes eligible finished sessions and their history.
 
@@ -294,9 +289,6 @@ for test in acp_status appearance automation chat_recovery clear_scrollback colo
 done
 # These need stock CLIs or the packages and fixtures noted at the end of the line.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/inline_chat.py
-native-ui/tests/run.sh native-ui/tests/structured.py claude "$(readlink -f "$(command -v claude)")" --headless --menu
-native-ui/tests/run.sh native-ui/tests/structured.py claude "$(readlink -f "$(command -v claude)")" --sdk "$HOME/.local/share/gladterm/claude-sdk" --menu
-native-ui/tests/run.sh native-ui/tests/structured.py codex "$(readlink -f "$(command -v codex)")" --headless --menu
 native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2

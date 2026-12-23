@@ -309,13 +309,19 @@ def detached_workspace(api):
         title(parent, f"Session {sid}")
         pid = int(x("getwindowpid", parent))
         (original,) = panes(pid)
-        drag_to_new_window(106, 26)
+        # An empty window would close by itself.
+        x("key", "ctrl+shift+t")
+        wait("second tab", lambda: len(panes(pid)) == 2)
+        kept = next(p for p in panes(pid) if p["pane"] != original["pane"])
+        title(parent, f"Session {kept['session']}")
+        drag_to_new_window(106, 26, tabs=2)
         child = child_window(parent, f"Session {sid}")
         assert int(x("getwindowpid", child)) == pid
         windows = json.loads(run("cli", "list-windows", "--json"))
         (moved,) = [w for w in windows if w["window"] != pid]
         target = moved["window"]
-        assert not panes(pid) and panes(target)[0]["session"] == sid
+        assert [p["session"] for p in panes(pid)] == [kept["session"]]
+        assert panes(target)[0]["session"] == sid
         listing = run("cli", "list-windows")
         for wid in (pid, target):
             assert f"\n{wid}\t" in listing
@@ -334,7 +340,7 @@ def detached_workspace(api):
             "session selects its new window",
             lambda: x("getwindowname", child) == "Child",
         )
-        assert x("getwindowname", parent) == "GladTerm"
+        assert x("getwindowname", parent) == f"GladTerm · Session {kept['session']}"
         close_window(parent)
         wait("only the child remains", lambda: visible_windows(child) == [child])
         run("cli", "--window", pid, "list", reject=True)

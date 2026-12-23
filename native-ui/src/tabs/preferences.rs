@@ -6,6 +6,7 @@ use catalog::Widget;
 mod colors;
 pub(crate) use colors::{Spectrum, Track};
 mod fonts;
+pub(crate) use fonts::Families;
 mod language;
 mod source;
 mod themes;
@@ -1580,7 +1581,7 @@ impl Editor {
     fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let current = menu.current(self);
-        let (label_text, shortcut) = match menu {
+        let (label_text, keys) = match menu {
             Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
@@ -1655,8 +1656,8 @@ impl Editor {
             .when(open, |s| s.border_color(rgb(ui.accent)))
             .rounded_md()
             .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-            .when(!shortcut.is_empty(), |s| {
-                s.tooltip(tip(format!("{name}    {shortcut}")))
+            .when(!keys.is_empty(), |s| {
+                s.tooltip(tip(format!("{name}    {}", shortcut(keys))))
             })
             .child(item(name, color, current).flex_1().min_w_0())
             .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
@@ -1833,7 +1834,7 @@ impl Editor {
                     row().my_2().children(
                         self.choices(c, ["Off", "On"].map(tr), cx)
                             .into_iter()
-                            .map(|s| s.tooltip(tip("Alt+5"))),
+                            .map(|s| s.tooltip(tip(shortcut("Alt+5")))),
                     ),
                 ),
             Widget::Toggle | Widget::Choice => {
@@ -1846,9 +1847,9 @@ impl Editor {
                     .flex_wrap()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .children(
-                        self.choices(c, names, cx)
-                            .into_iter()
-                            .map(|s| s.when(c == Control::Mode, |s| s.tooltip(tip("Alt+4")))),
+                        self.choices(c, names, cx).into_iter().map(|s| {
+                            s.when(c == Control::Mode, |s| s.tooltip(tip(shortcut("Alt+4"))))
+                        }),
                     )
             }
             Widget::Glyphs => row()
@@ -1870,7 +1871,10 @@ impl Editor {
                     .choices(Control::Face, spec.options.iter().map(|name| tr(name)), cx)
                     .into_iter()
                     .enumerate()
-                    .map(|(i, s)| s.px(px(6.)).tooltip(tip(format!("Alt+{}", i + 1))));
+                    .map(|(i, s)| {
+                        s.px(px(6.))
+                            .tooltip(tip(format!("{}{}", shortcut("Alt+"), i + 1)))
+                    });
                 div()
                     .flex_1()
                     .min_w_0()

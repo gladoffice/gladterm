@@ -1,5 +1,5 @@
 //! The picker edits the same value as Hex. Keep hue while dragging through gray.
-use super::{Color, Control, Editor, SettingsWindow, button, label, row, tip, tr};
+use super::{Color, Control, Editor, SettingsWindow, button, label, row, shortcut, tip, tr};
 use gpui::{
     Anchor, Context, Div, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     Pixels, Point, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
@@ -234,7 +234,11 @@ impl Editor {
             .border_color(rgb(ui.border))
             .bg(rgb(swatch.0))
             .hover(|e| e.border_2().border_color(rgb(ui.text)))
-            .tooltip(tip(format!("{}  ·  Alt+3", tr("Pick a color"))));
+            .tooltip(tip(format!(
+                "{}  ·  {}",
+                tr("Pick a color"),
+                shortcut("Alt+3")
+            )));
         let field = div()
             .relative()
             .flex_none()

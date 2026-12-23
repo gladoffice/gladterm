@@ -79,7 +79,7 @@ Click the magnifying glass or press **Ctrl+Alt+P** to open the **Terminal** sear
 
 Drag a pane header, terminal grip or dock tab to **New tab** in the title bar to give that view its own tab. Drop it on **New window** to [move it to a separate window](docs/guide/workspace.md#move-work-to-another-window). Dragging a top-level tab moves all its splits together. **New tab** puts that group at the end of the tab strip. Shells keep running and editors keep unsaved text. You can also drag directly to another window in the same process. Drop on its tab strip, on a pane edge to split, or in the center to stack a single view. Docks accept tools only. Each window has its own tabs, splits and docks. Enable **Restore additional windows** in [Startup](docs/guide/configuration.md#startup) to include other open local windows when you close the main window.
 
-Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the sessions running or end them. Closing the last tab leaves pinned docks in place. If the window is empty, choose **New terminal** or **Show sidebar**. To reconnect, press **Ctrl+Shift+O** for **Sessions**, select a row and press **Enter**.
+Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the sessions running or end them. Closing the last tab leaves pinned docks in place. An empty window closes if another one is open. In the last window, choose **New terminal** or **Show sidebar**. To reconnect, press **Ctrl+Shift+O** for **Sessions**, select a row and press **Enter**.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
@@ -166,9 +166,6 @@ In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. 
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
-| [Claude Code · Stream JSON](docs/agents.md#start-a-structured-chat) | Hover over **+** → **JSON** | `./gladterm run claude --headless` |
-| [Claude Agent SDK](docs/agents.md#start-a-structured-chat) | Hover over **+** → **SDK** | `./gladterm run claude --sdk` |
-| [Codex · App Server](docs/agents.md#start-a-structured-chat) | Hover over **+** → **RPC** | `./gladterm run codex --headless` |
 | [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.

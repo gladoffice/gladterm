@@ -141,7 +141,7 @@ fn matches_label(e: &KeyDownEvent, shortcut: &str) -> bool {
         modifiers |= match prefix {
             "Ctrl" => gpui::Modifiers::control(),
             "Cmd" => gpui::Modifiers::command(),
-            "Alt" => gpui::Modifiers::alt(),
+            "Alt" | "Option" => gpui::Modifiers::alt(),
             "Shift" => gpui::Modifiers::shift(),
             _ => return false,
         };

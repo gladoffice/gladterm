@@ -101,7 +101,7 @@ impl Edit {
                 Action::Next | Action::Replace => "Enter",
                 Action::Previous => "Shift+Enter",
                 Action::ReplaceAll => shortcut("Ctrl+Alt+Enter"),
-                Action::SelectAll => "Alt+Enter",
+                Action::SelectAll => shortcut("Alt+Enter"),
             };
             tool_icon(label, icon, ui)
                 .tooltip(tip(format!("{}    {key}", tr(label))))
@@ -114,7 +114,7 @@ impl Edit {
             tool_icon(label, icon, ui)
                 .aria_selected(active)
                 .when(active, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
-                .tooltip(tip(format!("{}    {key}", tr(label))))
+                .tooltip(tip(format!("{}    {}", tr(label), shortcut(key))))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(Self::listener(cx, move |edit, _, _, cx| {
                     edit.toggle_find(kind, cx)

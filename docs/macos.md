@@ -53,7 +53,7 @@ Command has the role of Ctrl in every shortcut, except **Ctrl+Tab** and **Ctrl+S
 | Cmd+Q, Cmd+H, Cmd+, | Quit, hide, Settings |
 
 - Every plain Ctrl combination reaches the program in the terminal. Command never does.
-- Option acts as Alt with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`, also in search fields. Use the mouse or a [shortcut of your own](actions.md) for a command with Alt and a letter or digit there.
+- Option is the Alt key of the other guides, and the menus call it Option. It acts as Alt in the terminal with the US and ABC keyboard layouts. With other layouts it types characters such as `@` and `[`, also in search fields. Use the mouse or a [shortcut of your own](actions.md) for a command with Option and a letter or digit there.
 - With the US layout Option+E, I, N, U and the backquote key start an accent.
 - Holding a letter repeats it.
 
@@ -96,7 +96,7 @@ rm -r ~/.config/gladterm
 - macOS hides the environment of its own programs. Folder changes in `/bin/zsh` fall back to a `cd` command that you review.
 - Previews of videos, fonts and PDF files need the same tools as on Linux, for example from Homebrew.
 - Quitting asks about unsaved documents and drafts. This also stops a logout or restart. Choose it again afterwards.
-- Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean instead of the fonts of macOS.
+- Text that you add to a picture uses the bundled Source Han Sans for Chinese, Japanese and Korean by default. Its font menu leaves out fonts that only CoreText can draw, such as PingFang in new versions of macOS.
 
 ## Build an image
 

@@ -79,7 +79,7 @@ cargo build --release --locked
 
 把窗格标题、终端拖柄或固定栏页签拖到顶栏的**新建标签页**，可让该视图独占一个标签页。拖到**新建窗口**可[移到独立窗口](docs/guide/workspace.md#move-work-to-another-window)。拖动顶栏标签页时，其中的分屏会一起移动，拖到**新建标签页**会把整组移到末尾。Shell会继续运行，编辑器会保留未保存的内容。也可以直接拖到同一进程的另一个窗口。拖到顶栏可添加标签页，拖到窗格边缘可分屏，拖动单个视图到窗格中央可叠放。固定栏只接收工具页签。每个窗口都有独立的标签页、分屏和固定栏。在[启动设置](docs/guide/configuration.md#startup)中启用**恢复其他窗口**，关闭主窗口时也会保存仍开着的其他本地窗口布局。
 
-用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。关闭最后一个标签页后，固定栏会保留。窗口为空时，可选择**新建终端**或**显示侧边栏**。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
+用鼠标中键点击标签页，或点标签页上的**×**，可关闭其中的全部窗格。默认会询问是保持会话运行，还是结束会话。关闭最后一个标签页后，固定栏会保留。如果还有其他窗口，标签页和固定栏都关闭或移走后，空窗口会自动关闭。最后一个窗口会保留，可选择**新建终端**或**显示侧边栏**。要接回会话，按**Ctrl+Shift+O**打开**会话**列表，选中一行后按**Enter**。
 
 右键点击标签页可重命名或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
 
@@ -166,9 +166,6 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [Claude Code · Stream JSON](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**JSON** | `./gladterm run claude --headless` |
-| [Claude Agent SDK](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**SDK** | `./gladterm run claude --sdk` |
-| [Codex · App Server](docs/agents.md#start-a-structured-chat) | 将鼠标悬停在＋上→**RPC** | `./gladterm run codex --headless` |
 | [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。

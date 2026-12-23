@@ -2,7 +2,7 @@ use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
 use crate::{
     chat_view::TextEdit,
     context_menu::matches_shortcut,
-    i18n::{msg, tr},
+    i18n::{msg, shortcut, tr},
     theme::Preferences,
     views::Related,
 };
@@ -114,7 +114,7 @@ impl Views {
             ),
         ]);
         menu.group([("Save", "Ctrl+S", can_save.then_some(Command::Save))]);
-        menu.push(tr("Wrap lines"), WRAP, Some(Command::Wrap))
+        menu.push(tr("Wrap lines"), shortcut(WRAP), Some(Command::Wrap))
             .checked = wrapping;
         edit.menu = Some(menu);
         cx.notify();

@@ -104,6 +104,54 @@ impl Tabs {
         .detach();
     }
 
+    pub(super) fn is_vacant(&self) -> bool {
+        self.groups.is_empty() && self.docks.slots.iter().all(|slot| slot.active().is_none())
+    }
+
+    /// Only the last window shows the start page. Another one closes when its
+    /// last tab and dock are gone.
+    pub(super) fn close_vacant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_vacant()
+            || self.panel.is_some()
+            || self.dialog.is_some()
+            || !self.kept_drafts.is_empty()
+        {
+            return;
+        }
+        let this = w.window_handle().window_id();
+        let others: Vec<_> = cx
+            .windows()
+            .iter()
+            .filter(|h| h.window_id() != this)
+            .filter_map(|h| h.downcast::<Self>())
+            .collect();
+        if others.is_empty() {
+            return;
+        }
+        if !self.temporary {
+            // Another window of the same service now saves its layout on closing.
+            self.temporary = true;
+            for other in others {
+                let heir = other.update(cx, |tabs, _, _| {
+                    let same = tabs.primary == self.primary;
+                    if same {
+                        tabs.temporary = false;
+                        if tabs.primary_instance.is_none() {
+                            tabs.primary_instance.clone_from(&self.primary_instance);
+                        }
+                    }
+                    same
+                });
+                if heir.unwrap_or(false) {
+                    break;
+                }
+            }
+        }
+        if self.should_close(w, cx) {
+            w.remove_window();
+        }
+    }
+
     pub(super) fn receive_group(
         &mut self,
         owner: gpui::WindowHandle<Tabs>,
@@ -134,7 +182,22 @@ impl Tabs {
             self.bind_pane(item, view, w, cx);
         }
         let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
+        self.arriving = true;
+        cx.notify();
+        Self::release_source(owner, w, cx);
         Some(self.groups.last().unwrap().selected)
+    }
+
+    /// Close the window the panes came from, but only after they are drawn here.
+    fn release_source(owner: gpui::WindowHandle<Tabs>, w: &mut Window, cx: &mut Context<Self>) {
+        cx.on_next_frame(w, move |tabs, w, cx| {
+            if tabs.arriving {
+                Self::release_source(owner, w, cx);
+            } else {
+                // Later, because the old window hands its duties to this one.
+                let _ = owner.update(cx, |_, old, cx| cx.defer_in(old, Self::close_vacant));
+            }
+        });
     }
 
     fn move_contents(
@@ -236,6 +299,8 @@ impl Tabs {
         }
         group.remap(&ids);
         self.last_terminal = self.last_terminal.filter(|id| !keys.contains(id));
+        // The destination closes this window if nothing is left in it.
+        self.vacant = true;
         self.remove_pages(&keys, old, cx);
         if dest.primary_instance.is_none() && dest.primary == self.primary {
             dest.primary_instance.clone_from(&self.primary_instance);

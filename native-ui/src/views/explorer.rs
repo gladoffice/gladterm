@@ -752,7 +752,11 @@ impl Views {
 
     /// The button of the current view mode.
     pub(super) fn look_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
-        browser::tool("Change the view", self.look.mode.icon(), ui).on_mouse_down(
+        let button = browser::tool_icon("Change the view", self.look.mode.icon(), ui)
+            .when(self.menu.is_none(), |s| {
+                s.tooltip(tip(tr("Change the view")))
+            });
+        button.on_mouse_down(
             MouseButton::Left,
             cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
                 w.prevent_default();

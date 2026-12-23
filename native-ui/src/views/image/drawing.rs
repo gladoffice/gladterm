@@ -515,7 +515,7 @@ mod tests {
         draw(&mut history, vec![a.clone(), b.clone()]);
         assert_ne!(history.revision(), 0);
         history.step(true);
-        assert_eq!(*history.now().objects, [a.clone()]);
+        assert_eq!(*history.now().objects, *std::slice::from_ref(&a));
         history.step(true);
         history.step(true);
         assert_eq!(history.revision(), 0);

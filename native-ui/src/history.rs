@@ -9,10 +9,15 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     ops::Range,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::SystemTime,
 };
 mod edits;
+mod session;
+pub use session::{Entry, Info, Page, Reader, local_time};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -52,6 +57,13 @@ struct Source {
     agent: Agent,
     root: PathBuf,
     file: PathBuf,
+}
+
+impl Hit {
+    /// Where the record starts in its file.
+    pub fn offset(&self) -> u64 {
+        self.offset
+    }
 }
 
 impl Source {
@@ -309,7 +321,8 @@ fn scan(
         }
     }
     let mut pending = false;
-    visit_recent(&mut file, buffer, cancelled, |offset, bytes| {
+    let end = file.metadata()?.len();
+    visit_recent(&mut file, end, buffer, cancelled, |offset, bytes| {
         let Some(bytes) = bytes else {
             // An omitted row may have been the start of this turn.
             pending = false;
@@ -461,7 +474,7 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 
 // A new turn may have been appended. Only require the selected record itself
 // to still match, including its role and all text outside the preview.
-pub fn read_message(hit: &Hit) -> io::Result<String> {
+fn read_message(hit: &Hit) -> io::Result<String> {
     let mut file = hit.source.open()?;
     file.seek(SeekFrom::Start(hit.offset))?;
     let mut bytes = vec![0; hit.length];
@@ -484,11 +497,11 @@ const RECORD_LIMIT: usize = 8 * 1024 * 1024;
 // delimiter. No offsets for unrelated rows need to be retained.
 fn visit_recent(
     file: &mut fs::File,
+    mut offset: u64,
     buffer: &mut [u8],
     cancelled: &AtomicBool,
     mut visit: impl FnMut(u64, Option<&[u8]>) -> bool,
 ) -> io::Result<bool> {
-    let mut offset = file.metadata()?.len();
     let mut tail = Vec::new();
     let mut oversized = false;
     while offset > 0 {

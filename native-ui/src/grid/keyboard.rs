@@ -136,7 +136,18 @@ impl Client {
             let prefs = cx.global::<Preferences>();
             let command = match k.key.as_str() {
                 "c" if prefs.ctrl_c_copy && self.grid.selection.is_some() => Some(Action::Copy),
-                "v" if prefs.ctrl_v_paste => Some(Action::Paste),
+                // A program can read a copied picture itself after Ctrl+V.
+                "v" if prefs.ctrl_v_paste
+                    && !cx.read_from_clipboard().is_some_and(|item| {
+                        item.text().is_none()
+                            && item
+                                .entries()
+                                .iter()
+                                .any(|e| matches!(e, gpui::ClipboardEntry::Image(_)))
+                    }) =>
+                {
+                    Some(Action::Paste)
+                }
                 _ => None,
             };
             if let Some(command) = command {

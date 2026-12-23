@@ -1878,6 +1878,7 @@ dependencies = [
  "image",
  "infer",
  "inotify",
+ "jiff",
  "json5",
  "libc",
  "merman",

@@ -213,7 +213,9 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 
 - Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
 - Press **Alt+A** to search all local projects. Press it again to return to the selected folder.
-- Use **↑** and **↓** to select a result. Press **Enter** to read the full message and **Ctrl+Shift+C** to copy it. From the list, the same shortcut copies just the excerpt. Use **Page Up** and **Page Down** to scroll a long message, **Home** and **End** to jump to its edges, and **Esc** to return to the list.
+- Each result shows its local time and the first part of its session ID. A search of all projects also names the project.
+- Use **↑** and **↓** to select a result and **Ctrl+Shift+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
+- A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message, **Ctrl+Shift+C** copies it and **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 
 The desktop reads local JSONL files on demand from Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions` and `~/.codex/archived_sessions`. It honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Searches start with recently modified files and read newer messages first within each file. GladTerm skips unreadable records and single records over 8 MiB. It searches prompts and replies, excluding tool output and private reasoning. A visible message may still contain sensitive information.

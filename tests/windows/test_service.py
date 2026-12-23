@@ -76,6 +76,17 @@ class Client:
         self.process.stdin.flush()
         return json.loads(self.lines.get(timeout=15))
 
+    def press(self, key):
+        """The service refuses a key for a screen that has changed since."""
+
+        def once():
+            screen = self.call("live")["result"]
+            return "error" not in self.call(
+                "press", key=key, revision=screen["revision"]
+            )
+
+        until(once, f"{key} on the latest screen")
+
     def close(self):
         self.process.stdin.close()
         self.process.wait(10)
@@ -376,8 +387,8 @@ class Service(unittest.TestCase):
         self.assertIn("error", second.call("claim"))
 
         first.call("send", text="echo from %OS%", revision=screen["revision"])
-        latest = until(lambda: first.call("poll")["result"], "typed text")
-        first.call("press", key="enter", revision=latest["revision"])
+        self.wait_text(sid, "echo from %OS%")
+        first.press("enter")
         self.wait_text(sid, "from Windows_NT")
         # The connection ends without a goodbye.
         first.process.kill()
@@ -432,7 +443,12 @@ class Service(unittest.TestCase):
         self.assertEqual(arguments, "['acp']")
         until(lambda: self.get(sid)["agent"] == "opencode", "agent in the terminal")
         self.assertTrue(alive(int(pid)))
-        self.cli("terminal", "key", "ctrl-c", "--session", sid)
+        # Commands leave a Chat alone. A person at the terminal can end it.
+        person = Client(self)
+        person.call("watch", id=sid)
+        person.call("claim")
+        person.press("interrupt")
+        person.close()
         until(lambda: self.get(sid)["program"] == "cmd", "shell after the agent")
         until(lambda: not alive(int(pid)), "end of the agent")
         self.assertIsNone(self.get(sid)["agent"])

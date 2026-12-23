@@ -286,6 +286,8 @@ struct SavedPane {
     root: PathBuf,
     file: Option<PathBuf>,
     editor: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<crate::views::Look>,
 }
 
 pub(super) struct Pane {
@@ -355,6 +357,7 @@ impl Docks {
                                     self.panes
                                         .contains_key(&Item::Builtin(Kind::Editor, *target))
                                 }),
+                            look: (*kind == Kind::Files).then(|| v.look.clone()),
                         },
                     ))
                 })
@@ -374,6 +377,7 @@ impl Tabs {
                     root: self.docks.project.clone(),
                     file: Some(file),
                     editor: None,
+                    look: None,
                 },
             );
         }

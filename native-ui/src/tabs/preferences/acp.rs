@@ -343,6 +343,60 @@ impl Form {
     }
 }
 
+fn program(agent: &Agent) -> Result<std::path::PathBuf> {
+    gladterm_control::AgentPath::detect()
+        .find(&agent.program)
+        .ok_or_else(|| anyhow::anyhow!("{}", tr("Choose an executable program.")))
+}
+
+pub(in crate::tabs) fn save_agent(agent: Agent) -> Result<()> {
+    program(&agent)?;
+    let id = agent.id.clone();
+    agents::update(&id, Some(agent))
+}
+
+/// Start the agent and wait for its first answer. This blocks.
+pub(in crate::tabs) fn check_agent(
+    helper: Option<std::path::PathBuf>,
+    agent: Agent,
+) -> Result<String> {
+    let program = program(&agent)?;
+    let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
+    let out = std::process::Command::new(helper)
+        .arg("--check")
+        .arg(program)
+        .args(agent.args)
+        .output()?;
+    ensure!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    Ok(format!("ACP v1 · {}", tr("Ready")))
+}
+
+impl SettingsWindow {
+    /// Whether the form or the file editor holds unsaved edits of this agent.
+    pub(in crate::tabs) fn edits_agent(&self, id: &str, cx: &App) -> bool {
+        let form = self.editor.acp.as_ref();
+        self.source_open(Page::Acp)
+            || form.is_some_and(|f| f.selected.as_deref() == Some(id) && f.values(cx) != f.saved)
+    }
+
+    /// Show an agent that changed outside this window.
+    pub(in crate::tabs) fn show_agent(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        let form = self.editor.acp.as_ref();
+        if form.is_some_and(|f| f.selected.as_deref() == Some(id)) && !self.edits_agent(id, cx) {
+            if self.page == Page::Acp {
+                self.acp_form(acp::known(id).then(|| id.to_owned()), w, cx);
+            } else {
+                self.editor.acp = None;
+            }
+        }
+        cx.notify();
+    }
+}
+
 impl Editor {
     pub(in crate::tabs) fn reveal_agent(&mut self, i: usize) {
         if let Some(form) = self.acp.as_mut() {
@@ -401,14 +455,7 @@ impl SettingsWindow {
         let Some(f) = self.current_acp() else { return };
         let result = f.agent(cx).and_then(|a| {
             let id = a.id.clone();
-            ensure!(
-                gladterm_control::AgentPath::detect()
-                    .find(&a.program)
-                    .is_some(),
-                "{}",
-                tr("Choose an executable program.")
-            );
-            agents::update(&id, Some(a))?;
+            save_agent(a)?;
             Ok(id)
         });
         match result {
@@ -468,25 +515,7 @@ impl SettingsWindow {
         f.report(Ok(tr("Connecting…").into()));
         f.check = Some(cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move {
-                    let program = gladterm_control::AgentPath::detect()
-                        .find(&a.program)
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("{}", tr("Choose an executable program."))
-                        })?;
-                    let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
-                    let out = std::process::Command::new(helper)
-                        .arg("--check")
-                        .arg(program)
-                        .args(a.args)
-                        .output()?;
-                    ensure!(
-                        out.status.success(),
-                        "{}",
-                        String::from_utf8_lossy(&out.stderr).trim()
-                    );
-                    Ok(format!("ACP v1 · {}", tr("Ready")))
-                })
+                .background_spawn(async move { check_agent(helper, a) })
                 .await;
             let _ = this.update(cx, |t, cx| {
                 if let Some(f) = t.current_acp()

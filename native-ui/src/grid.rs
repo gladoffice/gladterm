@@ -16,6 +16,7 @@ use super::{
     BAR, Client, Mode,
     wire::{Frame, Run},
 };
+pub(super) use crate::input::paste;
 use gpui::{
     App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, EntityInputHandler, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
@@ -71,6 +72,15 @@ impl Metrics {
         (
             columns.clamp(2., 400.) as usize,
             rows.clamp(1., 200.) as usize,
+        )
+    }
+
+    /// The room that this many columns and lines need, without the bar above.
+    /// Half a cell more, so that rounding a divider cannot cost one.
+    pub fn room(self, cols: f32, rows: f32, cx: &App) -> (f32, f32) {
+        (
+            (cols + 0.5) * self.cw + 2. * X,
+            (rows + 0.5) * self.ch + 2. * Y + cx.global::<Preferences>().bar_height(),
         )
     }
 
@@ -211,96 +221,8 @@ impl Frame {
     }
 
     fn key(&self, stroke: &Keystroke) -> Option<Vec<u8>> {
-        let m = stroke.modifiers;
-        let key = stroke.key.as_str();
-        let modifier = 1 + m.shift as u8 + 2 * m.alt as u8 + 4 * m.control as u8;
-        let suffix = match key {
-            "up" => "A",
-            "down" => "B",
-            "right" => "C",
-            "left" => "D",
-            "home" => "H",
-            "end" => "F",
-            "f1" => "P",
-            "f2" => "Q",
-            "f3" => "R",
-            "f4" => "S",
-            _ => "",
-        };
-        if !suffix.is_empty() {
-            let prefix = if modifier != 1 {
-                format!("[1;{modifier}")
-            } else if key.starts_with('f') || self.mode("app_cursor") {
-                "O".to_owned()
-            } else {
-                "[".to_owned()
-            };
-            return Some(format!("\x1b{prefix}{suffix}").into_bytes());
-        }
-        let number = match key {
-            "insert" => 2,
-            "delete" => 3,
-            "pageup" => 5,
-            "pagedown" => 6,
-            "f5" => 15,
-            "f6" => 17,
-            "f7" => 18,
-            "f8" => 19,
-            "f9" => 20,
-            "f10" => 21,
-            "f11" => 23,
-            "f12" => 24,
-            _ => 0,
-        };
-        if number != 0 {
-            let suffix = if modifier == 1 {
-                String::new()
-            } else {
-                format!(";{modifier}")
-            };
-            return Some(format!("\x1b[{number}{suffix}~").into_bytes());
-        }
-        let mut bytes = match key {
-            "enter" => vec![b'\r'],
-            "backspace" => vec![if m.control { 8 } else { 127 }],
-            "escape" => vec![27],
-            "tab" if m.shift => b"\x1b[Z".to_vec(),
-            "tab" => vec![b'\t'],
-            _ if m.control => vec![match key {
-                "space" | "2" => 0,
-                "3" => 27,
-                "4" => 28,
-                "5" => 29,
-                "6" => 30,
-                "/" | "7" => 31,
-                "8" => 127,
-                k if matches!(k.as_bytes(), [b'@'..=b'_' | b'a'..=b'z']) => k.as_bytes()[0] & 31,
-                _ => return None,
-            }],
-            _ if m.alt => stroke.key_char.as_ref()?.as_bytes().to_vec(),
-            // Normal printing keys and IME commits go through EntityInputHandler, once.
-            _ => return None,
-        };
-        if m.alt {
-            bytes.insert(0, 27);
-        }
-        Some(bytes)
+        keyboard::key(stroke).plain(self.input_modes())
     }
-}
-
-pub(super) fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    if text
-        .chars()
-        .any(|c| c.is_control() && !(bracketed && matches!(c, '\n' | '\t')))
-    {
-        return Err("Paste blocked. Remove control characters or paste one line at a time.");
-    }
-    Ok(if bracketed {
-        format!("\x1b[200~{text}\x1b[201~").into_bytes()
-    } else {
-        text.into_bytes()
-    })
 }
 
 impl Grid {
@@ -716,6 +638,26 @@ impl Client {
         cx.notify();
     }
 
+    /// Without a size, use the one in Settings.
+    pub(super) fn set_font(
+        &mut self,
+        size: Option<f32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.grid.metrics = Metrics::configured(cx, size);
+        self.status(
+            crate::i18n::msg("Font size {} px", &[&self.grid.metrics.font]),
+            cx,
+        );
+        self.resize(window, cx);
+        window.invalidate_character_coordinates();
+    }
+
+    pub(crate) fn font_size(&self) -> f32 {
+        self.grid.metrics.font
+    }
+
     pub(super) fn terminal_command(
         &mut self,
         cmd: gladterm_control::Action,
@@ -731,13 +673,7 @@ impl Client {
                     FontDown => Some(self.grid.metrics.font - 1.),
                     _ => None,
                 };
-                self.grid.metrics = Metrics::configured(cx, size);
-                self.status(
-                    crate::i18n::msg("Font size {} px", &[&self.grid.metrics.font]),
-                    cx,
-                );
-                self.resize(window, cx);
-                window.invalidate_character_coordinates();
+                self.set_font(size, window, cx);
             }
             Copy => self.copy_selection(Destination::Clipboard, cx),
             _ if self.view.watching() => {

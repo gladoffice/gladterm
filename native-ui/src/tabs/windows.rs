@@ -5,13 +5,20 @@ use super::{
     settings_window::centered,
 };
 use crate::views::Kind;
-use gpui::{Context, Window, WindowBounds, prelude::*};
+use gpui::{Context, Task, Window, WindowBounds, WindowHandle, prelude::*};
 use std::collections::{HashMap, HashSet};
 
-enum Open {
-    Program(Option<String>),
+pub(super) enum Open {
+    Program(Option<String>, Launch),
     Tool(Item),
     Move(Source, bool),
+}
+
+/// A new window. `pane` is the selected pane of what moved there.
+pub(super) struct Desktop {
+    pub window: WindowHandle<Tabs>,
+    #[allow(dead_code)]
+    pub pane: Option<u64>,
 }
 
 type Contents = (
@@ -26,7 +33,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_desktop(Open::Program(reader), w, cx);
+        self.open_desktop(Open::Program(reader, Launch::default()), w, cx);
     }
     pub(super) fn new_tool_window(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
         self.open_desktop(Open::Tool(item), w, cx);
@@ -47,42 +54,57 @@ impl Tabs {
         if !self.can_move_view(cx) {
             return;
         }
+        let task = self.new_desktop(action, true, w, cx);
+        cx.spawn_in(w, async move |this, cx| {
+            if let Err(e) = task.await {
+                let _ = this.update_in(cx, |t, w, cx| {
+                    t.present(Panel::ViewError(e.to_string()), w, cx)
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Open a window and fill it. The result is `None` if a view could not move,
+    /// and then the new window is gone. Dropping the task can leave it empty.
+    pub(super) fn new_desktop(
+        &mut self,
+        mut action: Open,
+        focus: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<anyhow::Result<Option<Desktop>>> {
         let owner = w.window_handle().downcast::<Tabs>().unwrap();
         let bounds = centered(crate::grid::initial_size(), w, cx);
         let app_id = match gladterm_control::app_id() {
             Ok(id) => id,
-            Err(e) => return self.present(Panel::ViewError(e.to_string()), w, cx),
+            Err(e) => return Task::ready(Err(e.into())),
         };
         let project = self.project_root(cx);
         // The new desktop has no active page. Capture the selected session
         // before opening it so the host can inherit the directory and workspace.
-        let origin = matches!(action, Open::Program(_)).then(|| self.launch_origin(cx));
-        let route = origin.as_ref().map_or(&self.primary, |o| &o.route).clone();
+        let route = if let Open::Program(_, launch) = &mut action {
+            let origin = launch.origin.get_or_insert_with(|| self.launch_origin(cx));
+            origin.route.clone()
+        } else {
+            self.primary.clone()
+        };
         let follow = matches!(action, Open::Tool(Item::Builtin(Kind::Files, _)))
             .then(|| self.files_folder(cx).unwrap_or_default());
-        let options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
+        let mut options = crate::desktop_options(app_id, WindowBounds::Windowed(bounds), cx);
+        options.focus = focus;
         let task = cx.open_window(options, move |w, cx| {
             cx.new(|cx| Self::blank(route, project, true, w, cx))
         });
-        cx.spawn_in(w, async move |this, cx| {
-            let child = match task.await {
-                Ok(child) => child,
-                Err(e) => {
-                    let _ = this.update_in(cx, |t, w, cx| {
-                        t.present(Panel::ViewError(e.to_string()), w, cx)
-                    });
-                    return;
-                }
-            };
-            let _ = child.update(cx, |dest, w, cx| {
+        cx.spawn(async move |_, cx| {
+            let child = task.await?;
+            child.update(cx, |dest, w, cx| {
+                let mut pane = None;
                 match action {
-                    Open::Program(reader) => dest.connect_with(
+                    Open::Program(reader, launch) => dest.connect_with(
                         None,
                         reader.map_or(Placement::Tab, Placement::Chat),
-                        Some(Launch {
-                            origin,
-                            ..Default::default()
-                        }),
+                        Some(launch),
                         w,
                         cx,
                     ),
@@ -91,17 +113,23 @@ impl Tabs {
                         dest.launch_tool(item, None, w, cx);
                     }
                     Open::Move(src, whole) => {
-                        if dest.receive_group(owner, src, whole, w, cx).is_none() {
+                        pane = dest.receive_group(owner, src, whole, w, cx);
+                        if pane.is_none() {
                             w.remove_window();
-                            return;
+                            return None;
                         }
                         dest.select_view(dest.groups[0].selected, w, cx);
                     }
                 }
-                w.activate_window();
-            });
+                if focus {
+                    w.activate_window();
+                }
+                Some(Desktop {
+                    window: child,
+                    pane,
+                })
+            })
         })
-        .detach();
     }
 
     pub(super) fn is_vacant(&self) -> bool {
@@ -197,6 +225,7 @@ impl Tabs {
         }
         let _ = owner.update(cx, |from, old, cx| from.show(old, cx));
         self.arriving = true;
+        self.report_tab("tab.opened", self.groups.len() - 1, cx);
         cx.notify();
         Self::release_source(owner, w, cx);
         Some(self.groups.last().unwrap().selected)

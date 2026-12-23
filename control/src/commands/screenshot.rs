@@ -57,12 +57,13 @@ commands! {
         /// A terminal can be in the background. Files, Editor, Git and Chat must be visible
         /// unless you use --all. For the text of a terminal use gladterm terminal read.
         Pane "pane" Read on Pane -> Picture, covers ["screenshot.all"] {
-            /// PNG file or folder. Default: a new file in the folder of Settings.
+            /// PNG file or folder. Default: a new file in the folder of Settings. An agent needs
+            /// the permission input to choose it.
             file: Option<FilePath> = "FILE",
             /// The whole history of a terminal, or the whole file or diff.
             all: bool = "--all",
             /// Replace FILE.
-            force: bool = "--force",
+            replace: bool = "--replace",
             /// Also copy the picture to the clipboard.
             copy: bool = "--copy",
         }
@@ -72,10 +73,11 @@ commands! {
         /// Needs the permission read for terminals other than the caller's. --focus first
         /// selects a tab in the background.
         Tab "tab" Layout on Tab focus -> Picture, covers [] {
-            /// PNG file or folder. Default: a new file in the folder of Settings.
+            /// PNG file or folder. Default: a new file in the folder of Settings. An agent needs
+            /// the permission input to choose it.
             file: Option<FilePath> = "FILE",
             /// Replace FILE.
-            force: bool = "--force",
+            replace: bool = "--replace",
             /// Also copy the picture to the clipboard.
             copy: bool = "--copy",
         }
@@ -84,12 +86,13 @@ commands! {
         ///
         /// Other windows on top of it do not matter, but it must not be minimized.
         Window "window" Read on Window -> Picture, covers [] {
-            /// PNG file or folder. Default: a new file in the folder of Settings.
+            /// PNG file or folder. Default: a new file in the folder of Settings. An agent needs
+            /// the permission input to choose it.
             file: Option<FilePath> = "FILE",
             /// The window with the tabs, its search window or Settings. Default: main.
             of: Option<Which> = "--of NAME",
             /// Replace FILE.
-            force: bool = "--force",
+            replace: bool = "--replace",
             /// Also copy the picture to the clipboard.
             copy: bool = "--copy",
         }
@@ -99,10 +102,11 @@ commands! {
         /// The only way to a picture of the screen or of other applications. Waits for the
         /// user.
         Screen "screen" Read on Nothing -> Picture, covers ["screenshot.area"] {
-            /// PNG file or folder. Default: a new file in the folder of Settings.
+            /// PNG file or folder. Default: a new file in the folder of Settings. An agent needs
+            /// the permission input to choose it.
             file: Option<FilePath> = "FILE",
             /// Replace FILE.
-            force: bool = "--force",
+            replace: bool = "--replace",
             /// Also copy the picture to the clipboard.
             copy: bool = "--copy",
         }

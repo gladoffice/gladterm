@@ -19,6 +19,8 @@ pub(super) enum Drag {
 
 #[derive(Default)]
 pub(super) struct Geometry {
+    /// The space of a tab, without the docks.
+    pub(super) center: Rect,
     pub(super) empty_center: Option<Rect>,
     pub(super) panes: Vec<(u64, Rect)>,
     pub(super) docks: Vec<(Side, u64, Rect)>,
@@ -122,18 +124,36 @@ impl Tabs {
     }
 
     pub(super) fn room_for_split(&self, key: u64, axis: Axis, w: &Window) -> bool {
-        let members = self.groups[self.group].tree.members(key);
-        self.unzoomed_panes(w).iter().any(|(id, rect)| {
+        let Some(i) = self.tab_with(key) else {
+            return false;
+        };
+        let tree = &self.groups[i].tree;
+        let members = tree.members(key);
+        let panes = if i == self.group {
+            self.unzoomed_panes(w)
+        } else {
+            Cow::Owned(self.divide(tree).0)
+        };
+        panes.iter().any(|(id, rect)| {
             members.contains(id) && rect.length(axis) >= 2. * axis.minimum() + GAP
         })
     }
 
+    /// Divide the space of a tab, visible or not, without zoom.
+    pub(super) fn divide(&self, tree: &Tile) -> (Vec<(u64, Rect)>, Vec<Divider>) {
+        let (mut panes, mut bars) = Default::default();
+        tree.arrange(self.geometry.center, &mut panes, &mut bars);
+        (panes, bars)
+    }
+
     fn has_strip(&self, key: u64) -> bool {
+        self.strip_in(&self.groups[self.group].tree, &self.geometry.panes, key)
+    }
+
+    pub(super) fn strip_in(&self, tree: &Tile, panes: &[(u64, Rect)], key: u64) -> bool {
         self.tools.contains_key(&key)
-            || self.groups[self.group].tree.members(key).len() > 1
-            || self
-                .geometry
-                .panes
+            || tree.members(key).len() > 1
+            || panes
                 .iter()
                 .any(|(other, _)| *other != key && !self.tools.contains_key(other))
     }
@@ -158,6 +178,7 @@ impl Tabs {
         self.select_view(id, w, cx)
     }
     pub(super) fn select_view(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.groups.get(self.group).map(|group| group.selected);
         self.current = self.pages.iter().position(|p| p.0 == id);
         if self.current.is_some() {
             self.last_terminal = Some(id);
@@ -165,10 +186,12 @@ impl Tabs {
         if self.zoomed != Some(id) {
             self.zoomed = None;
         }
+        let mut switched = false;
         if let Some(previous) = self.groups.get(self.group)
             && !previous.tree.contains(id)
         {
             self.last_tab = Some(previous.selected);
+            switched = true;
         }
         self.group = self
             .groups
@@ -177,6 +200,16 @@ impl Tabs {
             .unwrap();
         self.groups[self.group].selected = id;
         self.groups[self.group].tree.activate(id);
+        if previous != Some(id) {
+            let tab = self.group + 1;
+            self.changed(
+                "pane.focused",
+                || serde_json::json!({"pane": id, "tab": tab}),
+            );
+        }
+        if switched {
+            self.report_tab("tab.focused", self.group, cx);
+        }
         self.title(w, cx);
         self.scroll.scroll_to_item(self.group);
         self.refresh_layout(w, cx);
@@ -210,14 +243,22 @@ impl Tabs {
     }
 
     pub(super) fn neighbour(&self, cmd: gladterm_control::Action) -> Option<u64> {
-        use gladterm_control::Action::*;
         let group = &self.groups[self.group];
-        let panes = &self.geometry.panes;
-        let from = panes.iter().find(|p| p.0 == group.selected)?.1;
+        Self::nearest(&group.tree, &self.geometry.panes, group.selected, cmd)
+    }
+
+    pub(super) fn nearest(
+        tree: &Tile,
+        panes: &[(u64, Rect)],
+        from: u64,
+        cmd: gladterm_control::Action,
+    ) -> Option<u64> {
+        use gladterm_control::Action::*;
+        let from = panes.iter().find(|p| p.0 == from)?.1;
         let (x, y) = (from.x + from.w / 2., from.y + from.h / 2.);
         panes
             .iter()
-            .filter(|(k, _)| group.tree.contains(*k))
+            .filter(|(k, _)| tree.contains(*k))
             .filter_map(|(id, r)| {
                 let dx = if cmd == Left {
                     from.x - r.x - r.w
@@ -305,6 +346,7 @@ impl Tabs {
             );
             geo.handles.push((gap, Drag::Dock(side)));
         }
+        geo.center = center;
         let mut bars = vec![];
         if let Some(id) = zoomed {
             geo.panes.push((id, center));

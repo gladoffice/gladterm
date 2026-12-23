@@ -1,7 +1,223 @@
-//! `gladterm plugin`
+//! `gladterm plugin`. `plugin list`, `install`, `remove` and `replay` are older
+//! than the catalog and stay in the launcher.
+use super::{Nothing, Reply, values::table};
+
+choices! {
+    /// Kinds of Lua scripts, by the folder or file in which they are installed.
+    pub enum ScriptKind {
+        View "view",
+        Adapter "adapter",
+        Hook "hook",
+        WindowEvents "window-events",
+        Window "window",
+        Startup "startup",
+    }
+}
+
+record! {
+    pub struct ScriptInfo {
+        /// Name for the other plugin commands
+        pub name: String,
+        /// view, adapter, hook, window-events, window or startup
+        pub kind: ScriptKind,
+        /// open or running, failed, off, or installed (starts when needed)
+        pub state: String,
+        /// Why it failed
+        pub error: Option<String>,
+        /// Lua file
+        pub file: String,
+    }
+}
+
+record! {
+    pub struct ScriptList {
+        /// One entry per script: name, kind, state, error, file
+        pub scripts: Vec<ScriptInfo>,
+    }
+}
+
+impl Reply for ScriptList {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        let row = |s: &ScriptInfo| {
+            let kind = serde_json::to_value(s.kind).unwrap_or_default();
+            [
+                kind.as_str().unwrap_or_default().to_owned(),
+                s.state.clone(),
+                s.name.clone(),
+                s.error.clone().unwrap_or_default(),
+            ]
+        };
+        table(
+            ["KIND", "STATE", "NAME", "ERROR"],
+            self.scripts.iter().map(row),
+        )
+    }
+}
+
+record! {
+    pub struct ScriptPane {
+        /// Pane of the new Chat tab, only for an adapter
+        pub pane: Option<u64>,
+        /// Session of the new Chat tab, only for an adapter
+        pub session: Option<u64>,
+    }
+}
+
+impl Reply for ScriptPane {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        self.pane.map(|pane| pane.to_string()).unwrap_or_default()
+    }
+}
+
+record! {
+    /// One row of a view.
+    pub struct ViewRow {
+        /// heading, text, copy or button
+        pub kind: String,
+        /// Text of the row
+        pub text: String,
+        /// Name of a button for plugin press
+        pub button: Option<String>,
+    }
+}
+
+record! {
+    pub struct ViewPage {
+        /// One entry per row: kind, text, button
+        pub rows: Vec<ViewRow>,
+    }
+}
+
+impl Reply for ViewPage {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        let row = |row: &ViewRow| match &row.button {
+            Some(id) => format!("[{id}] {}", row.text),
+            None => row.text.clone(),
+        };
+        self.rows.iter().map(row).collect::<Vec<_>>().join("\n")
+    }
+}
+
+record! {
+    pub struct Folder {
+        /// Folder of this kind of script. It may not exist yet
+        pub folder: String,
+    }
+}
+
+impl Reply for Folder {
+    const FIELDS: &'static [(&'static str, &'static str)] = Self::FIELDS;
+
+    fn text(&self) -> String {
+        self.folder.clone()
+    }
+}
+
 commands! {
-    "plugin" "Plugins.";
-    window {}
+    "plugin" "Lua views, Chat adapters, hooks and startup scripts.";
+    window {
+        /// List the installed Lua scripts and their state.
+        ///
+        /// A hook runs in every new Chat, window and window-events run in every
+        /// window and startup runs for every new terminal.
+        /// gladterm plugin install, remove and list manage the files of Chat
+        /// adapters and work without a window.
+        Status "status" Layout on Nothing -> ScriptList, covers ["plugins.open"] {}
+
+        /// Open a view, or start a Chat adapter in a new tab.
+        ///
+        /// An adapter runs a program with your rights. Prints its pane.
+        Open "open" Input on Nothing focus -> ScriptPane, covers [] {
+            /// Name of a view or an adapter from plugin status.
+            name: String = "NAME",
+        }
+
+        /// Show the rows of an open view.
+        Show "show" Read on Nothing -> ViewPage, covers [] {
+            /// Name of an open view.
+            name: String = "NAME",
+        }
+
+        /// Press a button in an open view and show the new rows.
+        Press "press" Input on Nothing -> ViewPage, covers [] {
+            /// Name of an open view.
+            name: String = "NAME",
+            /// Button from plugin show.
+            button: String = "BUTTON",
+        }
+
+        /// Read an open view or window-events again from its file.
+        ///
+        /// It starts with a new state. An error in the file is the result.
+        /// Chat hooks and adapters load when a Chat opens or reloads (F5).
+        Reload "reload" Input on Nothing -> Nothing, covers [] {
+            /// Name of an open view, or window-events.
+            name: String = "NAME",
+        }
+
+        /// Replace an installed Chat adapter with another version.
+        ///
+        /// Without --yes it only says what would change. Open tabs keep the old
+        /// version until their Chat reloads.
+        Update "update" Manage on Nothing -> Nothing, covers [] {
+            /// Lua file with the name of the installed adapter.
+            file: super::FilePath = "FILE",
+            /// Replace the installed file.
+            yes: bool = "--yes",
+        }
+
+        /// Print the folder of a kind of script.
+        Folder "folder" Layout on Nothing -> Folder, covers [] {
+            /// Kind of script. Default: adapter.
+            kind: Option<ScriptKind> = "KIND",
+            /// Also create it and show it in the file manager.
+            open: bool = "--open",
+        }
+    }
     service {}
     launcher {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{commands::find, permission::Level};
+
+    #[test]
+    fn the_older_commands_keep_their_names() {
+        for name in ["list", "install", "remove", "replay"] {
+            assert!(find(&format!("plugin {name}")).is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn code_needs_permission_and_installing_needs_the_highest() {
+        for (name, level) in [
+            ("open", Level::Input),
+            ("press", Level::Input),
+            ("reload", Level::Input),
+            ("update", Level::Manage),
+        ] {
+            assert_eq!(find(&format!("plugin {name}")).unwrap().level, level);
+        }
+    }
+
+    #[test]
+    fn buttons_show_the_name_that_press_takes() {
+        let row = |text: &str, button: Option<&str>| ViewRow {
+            kind: "text".into(),
+            text: text.into(),
+            button: button.map(Into::into),
+        };
+        let page = ViewPage {
+            rows: vec![row("Checks", None), row("Undo", Some("check"))],
+        };
+        assert_eq!(page.text(), "Checks\n[check] Undo");
+    }
 }

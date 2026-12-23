@@ -123,6 +123,8 @@ fn run(
 
 pub(super) struct Events {
     pub(super) labels: Labels,
+    /// Why the script stopped. It stays off until the next reload.
+    pub(super) error: Option<String>,
     last: Option<Arc<State>>,
     requests: Sender<Arc<State>>,
     stopped: Arc<AtomicBool>,
@@ -199,7 +201,10 @@ impl Tabs {
                 },
             };
             let _ = this.update_in(cx, |tabs, w, cx| {
-                tabs.events = None;
+                if let Some(events) = &mut tabs.events {
+                    events.labels = Labels::default();
+                    events.error = Some(error.clone());
+                }
                 let message = crate::i18n::msg(
                     "Fix window-events.lua and save Settings to reload. {}",
                     &[&error],
@@ -217,6 +222,7 @@ impl Tabs {
         });
         self.events = Some(Box::new(Events {
             labels: Labels::default(),
+            error: None,
             last: None,
             requests: send,
             stopped,
@@ -225,7 +231,7 @@ impl Tabs {
     }
 
     pub(super) fn update_window_events(&mut self, w: &Window, cx: &App) {
-        let Some(events) = &mut self.events else {
+        let Some(events) = self.events.as_mut().filter(|e| e.error.is_none()) else {
             return;
         };
         if self.panel.is_some() {

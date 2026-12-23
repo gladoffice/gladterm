@@ -12,7 +12,6 @@ use crate::{
 };
 use anyhow::{Context as _, Result, ensure};
 use async_channel::Receiver;
-use futures_lite::future;
 use gladterm_control::{
     commands::{
         Code, Failure, FilePath,
@@ -25,16 +24,14 @@ use gpui::{
     Image, ImageFormat, Task, WeakEntity, Window,
 };
 use image::RgbImage;
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 
-/// A window that is minimized or on another workspace draws no frame.
-const PATIENCE: Duration = Duration::from_secs(5);
 const CANCELED: &str = "The user canceled it.";
 
 /// Where and how to save a picture.
 struct Output {
     file: Option<FilePath>,
-    force: bool,
+    replace: bool,
     copy: bool,
 }
 
@@ -42,7 +39,7 @@ struct Output {
 type Saved = (PathBuf, Option<f32>);
 
 /// Choose the file and refuse early. `NewPicture` checks again when it saves.
-fn place(file: Option<FilePath>, force: bool, usual: Place) -> Result<Place> {
+fn place(file: Option<FilePath>, replace: bool, usual: Place) -> Result<Place> {
     let Some(FilePath(name)) = file else {
         return Ok(usual);
     };
@@ -62,13 +59,13 @@ fn place(file: Option<FilePath>, force: bool, usual: Place) -> Result<Place> {
         return Err(Failure::missing(error).into());
     }
     if let Ok(info) = path.symlink_metadata() {
-        ensure!(force, "{name} exists. Choose another name or add --force.");
+        ensure!(
+            replace,
+            "{name} exists. Choose another name or add --replace."
+        );
         ensure!(info.is_file(), "{name} is not a file.");
     }
-    Ok(Place::File {
-        path,
-        replace: force,
-    })
+    Ok(Place::File { path, replace })
 }
 
 fn save(picture: &RgbImage, place: &Place) -> Result<PathBuf> {
@@ -80,6 +77,7 @@ fn save(picture: &RgbImage, place: &Place) -> Result<PathBuf> {
 }
 
 /// What a window shows now, and the pixels per unit of its layout.
+#[cfg(target_os = "linux")]
 async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(RgbImage, f32)> {
     let (sender, frame) = async_channel::bounded(1);
     window
@@ -98,8 +96,9 @@ async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(R
             w.refresh();
         })
         .map_err(|_| Failure::missing("The window closed."))?;
-    let (frame, scale) = future::or(async { frame.recv().await.ok() }, async {
-        async_io::Timer::after(PATIENCE).await;
+    let (frame, scale) = futures_lite::future::or(async { frame.recv().await.ok() }, async {
+        // A window that is minimized or on another workspace draws no frame.
+        async_io::Timer::after(std::time::Duration::from_secs(5)).await;
         None
     })
     .await
@@ -114,6 +113,13 @@ async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(R
         Ok((picture, scale))
     })
     .await
+}
+
+/// Metal keeps its frames to itself.
+#[cfg(not(target_os = "linux"))]
+async fn window_picture(_: AnyWindowHandle, _: &mut AsyncApp) -> Result<(RgbImage, f32)> {
+    let error = "Pictures of a window are not available on macOS yet. For a terminal use gladterm screenshot pane.";
+    Err(Failure::new(Code::Failed, error).into())
 }
 
 fn crop(picture: &RgbImage, scale: f32, rect: Rect) -> RgbImage {
@@ -188,33 +194,53 @@ impl Tabs {
             InWindow::Pane {
                 file,
                 all,
-                force,
+                replace,
                 copy,
             } => {
                 let pane = order.pane()?;
-                let output = Output { file, force, copy };
+                let output = Output {
+                    file,
+                    replace,
+                    copy,
+                };
                 let terminal = self
                     .terminal_in(pane)
                     .is_some_and(|page| !page.read(cx).in_chat());
                 if all || terminal {
-                    return self.save_picture(output, None, w, cx, async move |tabs, place, cx| {
-                        let saved =
-                            tabs.update(cx, |tabs, cx| tabs.export(pane, all, place, cx))??;
-                        Ok((saved.recv().await??, Some(1.)))
-                    });
+                    return self.save_picture(
+                        output,
+                        order,
+                        None,
+                        w,
+                        cx,
+                        async move |tabs, place, cx| {
+                            let saved =
+                                tabs.update(cx, |tabs, cx| tabs.export(pane, all, place, cx))??;
+                            Ok((saved.recv().await??, Some(1.)))
+                        },
+                    );
                 }
-                self.save_picture(output, None, w, cx, async move |tabs, place, cx| {
+                self.save_picture(output, order, None, w, cx, async move |tabs, place, cx| {
                     let part = part_picture(&tabs, |tabs| tabs.visible_pane(pane), cx).await?;
                     write(part, place, cx).await
                 })
             }
-            InWindow::Tab { file, force, copy } => {
+            InWindow::Tab {
+                file,
+                replace,
+                copy,
+            } => {
                 let pane = order.pane()?;
                 let panes = self.panes_of(self.tab_with(pane).ok_or_else(closed)?);
                 let allowed = self.permit_tab(&panes, order, w, cx)?;
-                let output = Output { file, force, copy };
+                let output = Output {
+                    file,
+                    replace,
+                    copy,
+                };
                 self.save_picture(
                     output,
+                    order,
                     Some(allowed),
                     w,
                     cx,
@@ -241,19 +267,31 @@ impl Tabs {
             InWindow::Window {
                 file,
                 of,
-                force,
+                replace,
                 copy,
             } => {
                 let window = self.picture_window(of, w, cx)?;
-                let output = Output { file, force, copy };
-                self.save_picture(output, None, w, cx, async move |_, place, cx| {
+                let output = Output {
+                    file,
+                    replace,
+                    copy,
+                };
+                self.save_picture(output, order, None, w, cx, async move |_, place, cx| {
                     let picture = window_picture(window, cx).await?;
                     write(picture, place, cx).await
                 })
             }
-            InWindow::Screen { file, force, copy } => {
-                let output = Output { file, force, copy };
-                self.save_picture(output, None, w, cx, async move |tabs, place, cx| {
+            InWindow::Screen {
+                file,
+                replace,
+                copy,
+            } => {
+                let output = Output {
+                    file,
+                    replace,
+                    copy,
+                };
+                self.save_picture(output, order, None, w, cx, async move |tabs, place, cx| {
                     let saved = tabs.update(cx, |tabs, cx| {
                         let ask =
                             cx.background_spawn(async move { portal::screenshot(&place).await });
@@ -328,20 +366,34 @@ impl Tabs {
     fn save_picture(
         &mut self,
         output: Output,
+        order: &Order,
         allowed: Option<Task<Result<(), Failure>>>,
         w: &mut Window,
         cx: &mut Context<Self>,
         make: impl AsyncFnOnce(WeakEntity<Self>, Place, &mut AsyncWindowContext) -> Result<Saved>
         + 'static,
     ) -> Result<Answer> {
+        // The desktop writes where a sandbox can forbid it. Only agents are asked.
+        let written = output
+            .file
+            .as_ref()
+            .map(|_| self.permit(order, Level::Input, None, w, cx))
+            .transpose()?;
         let usual = usual_place(cx);
-        let Output { file, force, copy } = output;
+        let Output {
+            file,
+            replace,
+            copy,
+        } = output;
         let task = cx.spawn_in(w, async move |tabs, cx| {
             if let Some(allowed) = allowed {
                 allowed.await?;
             }
+            if let Some(written) = written {
+                written.await?;
+            }
             let place = cx
-                .background_spawn(async move { place(file, force, usual) })
+                .background_spawn(async move { place(file, replace, usual) })
                 .await?;
             let saved = make(tabs.clone(), place, cx).await?;
             report(&tabs, saved, copy, cx).await
@@ -514,11 +566,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_file_is_only_replaced_with_force() {
+    fn a_file_is_only_replaced_when_asked_to() {
         let dir = tempfile::tempdir().unwrap();
         let file = |name: &str| Some(FilePath(dir.path().join(name).display().to_string()));
         let usual = || Place::Folder(String::new());
-        let check = |name, force| place(file(name), force, usual());
+        let check = |name, replace| place(file(name), replace, usual());
         let code = |e: anyhow::Error| e.downcast::<Failure>().map(|f| f.code).ok();
         assert!(matches!(
             check("a.PNG", false),
@@ -536,7 +588,7 @@ mod tests {
             check("b.png", false)
                 .unwrap_err()
                 .to_string()
-                .contains("--force")
+                .contains("--replace")
         );
         assert!(matches!(
             check("b.png", true),

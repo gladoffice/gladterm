@@ -1,6 +1,6 @@
 //! Results of tools that belong to the window, such as a saved picture. A
 //! notice never takes keyboard focus.
-use super::{Action, Tabs};
+use super::{Action, Tabs, board::Message};
 use crate::{
     button::button,
     context_menu::popup,
@@ -9,6 +9,7 @@ use crate::{
     theme::Theme,
     update::Updates,
 };
+use gladterm_control::commands::notification::Urgency;
 use gpui::{
     ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, div, prelude::*, px,
     relative, rgb,
@@ -16,10 +17,15 @@ use gpui::{
 use std::{path::PathBuf, time::Duration};
 
 enum Subject {
-    Message,
+    Plain,
     Picture(PathBuf),
     Color(u32),
     Update,
+    /// Sent by a program or the user, not by GladTerm.
+    Message {
+        number: u64,
+        origin: String,
+    },
 }
 
 pub(super) struct Notice {
@@ -33,7 +39,7 @@ impl Notice {
     pub(super) fn message(message: String) -> Self {
         Self {
             message,
-            subject: Subject::Message,
+            subject: Subject::Plain,
             expiry: None,
         }
     }
@@ -69,6 +75,47 @@ impl Tabs {
             }
             Err(e) => Notice::message(msg("Could not save screenshot. {}", &[&tr(&e.to_string())])),
         };
+        self.set_notice(Some(notice), cx);
+    }
+
+    /// Show a message from the command line. It never replaces a result of
+    /// GladTerm or a message that is more important.
+    pub(super) fn show_notification(&mut self, message: &Message, cx: &mut Context<Self>) -> bool {
+        let critical = message.urgency == Urgency::Critical;
+        let free = self.notice.as_ref().is_none_or(|notice| {
+            matches!(notice.subject, Subject::Message { .. })
+                && (critical || notice.expiry.is_some())
+        });
+        if free {
+            let subject = Subject::Message {
+                number: message.number,
+                origin: message.origin(),
+            };
+            let text = match &message.text {
+                Some(text) => format!("{}\n{text}", message.title),
+                None => message.title.clone(),
+            };
+            let mut notice = Notice::result(text, subject, cx);
+            if critical {
+                notice.expiry = None;
+            }
+            self.set_notice(Some(notice), cx);
+        }
+        free
+    }
+
+    /// Hide a message that the user has opened.
+    pub(super) fn hide_notification(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.notice.as_ref().is_some_and(
+            |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),
+        ) {
+            self.clear_notice(cx);
+        }
+    }
+
+    /// The pane that a message leads to is gone.
+    pub(super) fn report_closed(&mut self, cx: &mut Context<Self>) {
+        let notice = Notice::result(tr("Session closed").into(), Subject::Plain, cx);
         self.set_notice(Some(notice), cx);
     }
 
@@ -114,7 +161,7 @@ impl Tabs {
             } else if updates.newer().is_some() {
                 Notice::result(message, Subject::Update, cx)
             } else {
-                Notice::result(message, Subject::Message, cx)
+                Notice::result(message, Subject::Plain, cx)
             }
         });
         self.set_notice(notice, cx);
@@ -142,7 +189,7 @@ impl Tabs {
                     Ok(bytes) => {
                         let image = Image::from_bytes(ImageFormat::Png, bytes);
                         cx.write_to_clipboard(ClipboardItem::new_image(&image));
-                        Notice::result(tr("Image copied.").into(), Subject::Message, cx)
+                        Notice::result(tr("Image copied.").into(), Subject::Plain, cx)
                     }
                     Err(e) => Notice::message(e.to_string()),
                 };
@@ -208,7 +255,28 @@ impl Tabs {
                         },
                     ))),
             ),
+            Subject::Message { number, .. } => {
+                let number = *number;
+                Some(div().flex().child(
+                    action("Open").child(tr("Open")).on_click(
+                        cx.listener(move |tabs, _, w, cx| tabs.open_message(number, w, cx)),
+                    ),
+                ))
+            }
             _ => None,
+        };
+        let origin = match &notice.subject {
+            Subject::Message { origin, .. } => Some(
+                div()
+                    .text_size(crate::theme::pane_text(cx))
+                    .text_color(rgb(ui.muted))
+                    .child(origin.clone()),
+            ),
+            _ => None,
+        };
+        let label = match &notice.subject {
+            Subject::Message { origin, .. } => format!("{origin}\n{}", notice.message),
+            _ => notice.message.clone(),
         };
         let swatch = match notice.subject {
             Subject::Color(color) => Some(
@@ -226,7 +294,7 @@ impl Tabs {
         popup(cx)
             .id("window-notice")
             .role(Role::Status)
-            .aria_label(notice.message.clone())
+            .aria_label(label)
             .occlude()
             .absolute()
             .top(px(crate::BAR + 8.))
@@ -245,6 +313,7 @@ impl Tabs {
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal()
+                            .children(origin)
                             .child(notice.message.clone()),
                     )
                     .child(close),

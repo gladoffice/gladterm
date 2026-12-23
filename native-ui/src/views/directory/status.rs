@@ -122,6 +122,7 @@ impl Views {
             self.sync_watches(cx);
         }
         if repaint {
+            self.git_sorted(cx);
             cx.notify();
         }
     }

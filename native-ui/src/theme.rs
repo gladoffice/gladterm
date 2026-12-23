@@ -258,6 +258,8 @@ pub struct Preferences {
     pub terminal_theme: String,
     pub editor_theme: String,
     pub file_icons: String,
+    /// How new Files panes show folders.
+    pub files: crate::views::Look,
     pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
@@ -343,6 +345,7 @@ impl Default for Preferences {
             terminal_theme: library::Layer::Terminal.default_id().into(),
             editor_theme: library::Layer::Editor.default_id().into(),
             file_icons: file_icons::DEFAULT.into(),
+            files: Default::default(),
             use_scheme_background: true,
             paint: library::defaults(),
         }
@@ -367,7 +370,7 @@ pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
 }
 
 /// Write a whole file or nothing.
-fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
+pub(crate) fn write(path: &std::path::Path, bytes: &[u8], replace: bool) -> Result<()> {
     let file = Preferences::stage(path, bytes)?;
     if replace {
         file.persist(path)?;

@@ -1,12 +1,20 @@
 //! `gladterm update`
-use super::Order;
+use super::{Order, done};
 use crate::Server;
-use gladterm_control::commands::{Failure, update::InService};
+use gladterm_control::commands::{
+    Failure,
+    update::{Build, InService},
+};
 use serde_json::Value;
 
 impl Server {
-    #[allow(unused_variables)]
-    pub(super) async fn update(&self, request: InService, order: &Order) -> Result<Value, Failure> {
-        match request {}
+    pub(super) async fn update(
+        &self,
+        request: InService,
+        _order: &Order,
+    ) -> Result<Value, Failure> {
+        match request {
+            InService::Service {} => done(Build::parse(env!("GLADTERM_VERSION"))),
+        }
     }
 }

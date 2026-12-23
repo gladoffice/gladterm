@@ -19,6 +19,8 @@ use i18n::tr;
 mod chat_view;
 #[path = "../../shared/event_log.rs"]
 mod event_log;
+#[path = "../../shared/input.rs"]
+mod input;
 #[path = "../../shared/overview.rs"]
 mod overview;
 mod platform;

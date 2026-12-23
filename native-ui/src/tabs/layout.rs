@@ -252,6 +252,24 @@ impl Tile {
             };
         }
     }
+    /// Exchange two panes. Either can be missing here.
+    pub fn swap(&mut self, a: u64, b: u64) {
+        let change = |id: &mut u64| {
+            if *id == a {
+                *id = b
+            } else if *id == b {
+                *id = a
+            }
+        };
+        match self {
+            Self::Pane(id) => change(id),
+            Self::Stack { tabs, selected } => {
+                tabs.iter_mut().for_each(change);
+                change(selected);
+            }
+            Self::Split { panes, .. } => panes.iter_mut().for_each(|p| p.swap(a, b)),
+        }
+    }
     /// Returns false when removing the last tab. Discard the empty tree.
     #[must_use]
     pub fn remove(&mut self, id: u64) -> bool {

@@ -47,6 +47,9 @@ def dialog_error():
     )
 
 
+MARGIN = 6
+
+
 def choose(row, command, *, folder=False):
     y = file_row(row)
     groups = [
@@ -56,8 +59,9 @@ def choose(row, command, *, folder=False):
         ["path", "relative", "name", *(["tree"] if folder else [])],
         ["new", "mkdir"],
         ["cut", "copy", "paste"],
-        ["rename", "move"],
+        ["rename", "duplicate", "move"],
         ["trash"],
+        ["properties"],
     ]
 
     def opened():
@@ -65,7 +69,9 @@ def choose(row, command, *, folder=False):
 
     x("mousemove", 152, y, "click", 3, "mousemove", 520, y)
     wait("file menu", opened)
-    top = y + 5
+    height = 32 * sum(map(len, groups)) + 9 * (len(groups) - 1)
+    # A menu that does not fit below the pointer moves up.
+    top = min(y + 5, 866 - MARGIN - height)
     for group in groups:
         if command in group:
             click(181, top + 16 + 32 * group.index(command))
@@ -243,19 +249,19 @@ class FileBrowser(ProjectDesktop):
         with self.project_window():
             y = file_row(0)
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
-            wait("last command visible", lambda: text_at((164, y + 536, 490, y + 564)))
+            wait("last command visible", lambda: text_at((164, y + 609, 490, y + 637)))
             before = screen()
             # Check both sides of the divider and the last shortcut in the popup.
             self.assertTrue(text_at((403, y + 12, 489, y + 32)))
-            self.assertTrue(text_at((404, y + 536, 489, y + 564)))
+            self.assertTrue(text_at((404, y + 609, 489, y + 637)))
             self.assertNotEqual(before.getpixel((320, y + 137)), classic.TOOLBAR)
-            box = (157, y + 5, 497, y + 562)
+            box = (157, y + 5, 497, y + 635)
             x("mousemove", 299, y + 210, "click", 5, "mousemove", 540, y)
             wait(
                 "no scrolling or scrollbar",
                 lambda: screen().crop(box) == before.crop(box),
             )
-            keys("End", "Up", "Return", "ctrl+c")
+            keys("End", "Up", "Up", "Return", "ctrl+c")
             wait(
                 "moved across divider to Move to",
                 lambda: clipboard() == str(Path.cwd()),
@@ -557,7 +563,7 @@ class FileBrowser(ProjectDesktop):
             address(str(empty))
             wait("empty folder", lambda: not src_folder() and not file_visible(2))
             click(177, 103)  # Create
-            keys("Up", "Return")  # New folder
+            keys("Down", "Down", "Return")  # New folder
             paste("../outside")
             keys("Return")
             wait("invalid name in modal", dialog_error)

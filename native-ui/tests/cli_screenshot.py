@@ -82,9 +82,9 @@ def pictures(cli):
     name = HOME / "shot.png"
     assert cli.json("screenshot", "pane", name)["path"] == str(name)
     before = name.read_bytes()
-    assert "--force" in cli.fails(FAILED, "screenshot", "window", name)
+    assert "--replace" in cli.fails(FAILED, "screenshot", "window", name)
     assert name.read_bytes() == before
-    cli.json("screenshot", "window", name, "--force")
+    cli.json("screenshot", "window", name, "--replace")
     assert name.read_bytes() != before
     cli.fails(USAGE, "screenshot", "pane", HOME / "shot.jpg")
     cli.fails(MISSING, "screenshot", "pane", HOME / "no/shot.png")
@@ -151,6 +151,14 @@ def exercise(cli):
         code, *_ = agent.run("screenshot", *command, "--window", cli.window)
         assert code == DENIED, command
     assert set(SHOTS.iterdir()) == before
+
+    # Reading is not enough to choose where the desktop writes.
+    rules(read="allow", input="deny")
+    window = ("--window", cli.window)
+    code, *_ = agent.run("screenshot", "window", HOME / "agent.png", *window)
+    assert code == DENIED and not (HOME / "agent.png").exists()
+    code, _, error = agent.run("screenshot", "window", *window)
+    assert code == 0, error
 
 
 if __name__ == "__main__":

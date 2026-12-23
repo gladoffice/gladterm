@@ -1,5 +1,6 @@
 use super::{
-    Alacritty, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
+    Alacritty, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics,
+    reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -239,6 +240,7 @@ impl Alacritty {
                 buf.push(first);
                 data = &data[1..];
                 if !matches!(first, b'[' | b']' | b'_') {
+                    let bottom = (first == b'c').then(|| self.bottom());
                     if first == b'c' {
                         self.info = Terminal {
                             copies: self.info.copies,
@@ -251,6 +253,9 @@ impl Alacritty {
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
+                    if let Some(bottom) = bottom {
+                        self.renumber(bottom)
+                    }
                     buf.clear();
                 }
                 continue;
@@ -340,7 +345,11 @@ impl Alacritty {
                 if !alt {
                     self.info.prompts.retain(|y| (*y >= 0) == history)
                 }
-                self.ansi(data)
+                if history {
+                    self.keep_numbers(|s| s.ansi(data))
+                } else {
+                    self.ansi(data)
+                }
             }
             [.., b'b'] => self.repeat(&data[2..]),
             [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}
@@ -476,7 +485,13 @@ impl Alacritty {
         let (key, value) = body.split_once(';').unwrap_or((body, ""));
         match key{
             "4"|"10"|"11"|"12" if value.split(';').any(|p| p == "?") => self.query_colors(key, value, end),
-            "7"=>self.info.directory=reports::cwd(value),
+            "7"=>{
+                let directory=reports::cwd(value);
+                if let Some(dir)=&directory && directory!=self.info.directory{
+                    self.changes.push(Change::Directory(dir.clone()));
+                }
+                self.info.directory=directory;
+            }
             "133"=>{
                 if self.vt.mode().contains(M::ALT_SCREEN){return}
                 let mut fields=value.split(';');
@@ -486,10 +501,23 @@ impl Alacritty {
                         let row=self.vt.grid().cursor.point.line.0;
                         if let Err(index)=self.info.prompts.binary_search(&row){self.info.prompts.insert(index,row)}
                         self.info.phase=Some('A');
+                        self.mark_prompt();
                     }
-                    Some("B")=>self.info.phase=Some('B'),
-                    Some("C")=>{self.info.phase=Some('C');self.info.command_exit=None;}
-                    Some("D")=>{self.info.phase=Some('D');self.info.command_exit=fields.next().and_then(|v|v.parse().ok());}
+                    Some("B")=>{self.info.phase=Some('B');self.mark_input();}
+                    Some("C")=>{
+                        self.info.phase=Some('C');
+                        self.info.command_exit=None;
+                        self.mark_start();
+                        self.changes.push(Change::Started);
+                    }
+                    Some("D")=>{
+                        self.info.command_exit=fields.next().and_then(|v|v.parse().ok());
+                        self.mark_end(self.info.command_exit);
+                        // An empty line at the prompt also reports an end.
+                        if self.info.phase.replace('D')==Some('C'){
+                            self.changes.push(Change::Finished(self.info.command_exit));
+                        }
+                    }
                     _=>{}
                 }
             }
@@ -510,6 +538,7 @@ impl Alacritty {
                     msg.replacen(';'," · ",1)
                 }else{value.to_owned()};
                 if !text.is_empty() && text.len()<=1024 && reports::clean(&text){
+                    self.changes.push(Change::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
                 }
@@ -555,6 +584,25 @@ mod tests {
             }
             assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
         }
+    }
+
+    #[test]
+    fn marks_keep_every_command_of_one_read() {
+        use super::Change::*;
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance(b"\x1b]133;D;1\x07\x1b]133;A\x07\x1b]133;C\x07a\r\n\x1b]133;D;0\x07");
+        screen.advance(b"\x1b]133;C\x07\x1b]133;D\x07\x1b]777;notify;build;ok\x07");
+        screen.advance(b"\x1b]7;file:///tmp\x07\x1b]7;file:///tmp\x07");
+        let changes = [
+            Started,
+            Finished(Some(0)),
+            Started,
+            Finished(None),
+            Notification("build · ok".into()),
+            Directory("/tmp".into()),
+        ];
+        assert_eq!(screen.take_changes(), changes);
+        assert_eq!(screen.take_changes(), []);
     }
 
     #[test]

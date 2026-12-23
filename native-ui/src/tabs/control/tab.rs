@@ -1,12 +1,107 @@
-//! `gladterm tab`
-use super::{Answer, Order};
-use crate::tabs::Tabs;
-use anyhow::Result;
-use gladterm_control::commands::tab::InWindow;
-use gpui::{Context, Window};
+//! `gladterm tab`. Nothing here opens a dialog, and only `--focus` and the
+//! commands that show a tab change the selection.
+use super::{Answer, Order, custom_title};
+use crate::{
+    Access, Mode,
+    tabs::{
+        LaunchOrigin, Panel, Quiet, Tabs,
+        docks::Item,
+        layout::Group,
+        pane_drag::Source,
+        windows::{Desktop, Open},
+    },
+    theme::{ClosePolicy, Preferences},
+    views::Kind,
+    wire,
+};
+use anyhow::{Result, ensure};
+use gladterm_control::{
+    commands::{
+        Failure, FilePath, Nothing,
+        tab::{InWindow, TabInfo, TabList, TabPlace, Tool},
+    },
+    permission::Level,
+};
+use gpui::{App, Context, Task, Window};
+use serde_json::json;
+use std::collections::HashSet;
+
+/// The tabs that a command closes. Panes identify them while it waits.
+#[derive(Clone, Copy)]
+pub(super) enum Doomed {
+    Tab(u64),
+    Others(u64),
+    Right(u64),
+    Window,
+}
+
+/// What the caller accepts to happen.
+#[derive(Clone, Copy)]
+pub(super) struct Terms {
+    pub keep: bool,
+    pub end: bool,
+    pub discard: bool,
+}
+
+pub(super) fn tool_item(tool: Tool) -> Item {
+    match tool {
+        Tool::Files => Item::Builtin(Kind::Files, 0),
+        Tool::Editor => Item::Builtin(Kind::Editor, 0),
+        Tool::Git => Item::Builtin(Kind::Git, 0),
+        Tool::Sessions => Item::Sessions(0),
+    }
+    .fresh()
+}
+
+fn tool_name(item: &Item) -> Option<Tool> {
+    match item {
+        Item::Builtin(Kind::Files, _) => Some(Tool::Files),
+        Item::Builtin(Kind::Editor, _) => Some(Tool::Editor),
+        Item::Builtin(Kind::Git, _) => Some(Tool::Git),
+        Item::Sessions(_) => Some(Tool::Sessions),
+        _ => None,
+    }
+}
+
+/// `rename TITLE` or `rename --reset`.
+pub(super) fn new_title(title: Option<String>, reset: bool) -> Result<Option<String>> {
+    match (title, reset) {
+        (None, true) => Ok(None),
+        (Some(title), false) => custom_title(&title)?
+            .map(Some)
+            .ok_or_else(|| Failure::usage("Use --reset for the automatic title.").into()),
+        _ => Err(Failure::usage("Use a title or --reset.").into()),
+    }
+}
+
+fn folder(directory: Option<FilePath>) -> Result<Option<String>> {
+    let Some(FilePath(path)) = directory else {
+        return Ok(None);
+    };
+    // The service checks it again. It can hang on a network folder here.
+    ensure!(
+        path.starts_with('/'),
+        Failure::usage("Use an absolute folder.")
+    );
+    Ok(Some(path))
+}
+
+fn number(position: usize) -> Result<usize> {
+    if position == 0 {
+        return Err(Failure::usage("Positions start at 1.").into());
+    }
+    Ok(position)
+}
+
+fn list(ids: &[u64]) -> String {
+    let ids: Vec<_> = ids.iter().map(u64::to_string).collect();
+    match ids.as_slice() {
+        [id] => format!("Session {id} is"),
+        ids => format!("Sessions {} are", ids.join(", ")),
+    }
+}
 
 impl Tabs {
-    #[allow(unused_variables)]
     pub(super) fn tab_command(
         &mut self,
         request: InWindow,
@@ -14,6 +109,692 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        match request {}
+        match request {
+            InWindow::List {} => Answer::now(TabList {
+                window: order.window,
+                tabs: (0..self.groups.len())
+                    .map(|i| self.tab_info(i, cx))
+                    .collect(),
+            }),
+            InWindow::New {
+                agent,
+                tool,
+                attach,
+                watch,
+                directory,
+                position,
+                title,
+                argv,
+            } => {
+                let chosen = [
+                    agent.is_some(),
+                    tool.is_some(),
+                    attach.is_some(),
+                    !argv.is_empty(),
+                ];
+                if chosen.into_iter().filter(|set| *set).count() > 1 {
+                    return Err(Failure::usage(
+                        "Choose one of --agent, --tool, --attach and a program after --.",
+                    )
+                    .into());
+                }
+                if (tool.is_some() || attach.is_some()) && directory.is_some() {
+                    return Err(Failure::usage("--directory needs a new terminal.").into());
+                }
+                if watch && attach.is_none() {
+                    return Err(Failure::usage("--watch needs --attach.").into());
+                }
+                let position = position.map(number).transpose()?;
+                let name = title
+                    .map(|t| new_title(Some(t), false))
+                    .transpose()?
+                    .flatten();
+                if order.focus || position.is_some() {
+                    self.check_free(cx)?;
+                }
+                if let Some(tool) = tool {
+                    let place = self.new_tool_tab(tool, name, position, order, w, cx);
+                    return Answer::now(place);
+                }
+                if let Some(id) = attach
+                    && let Some(tab) = self.tab_of_session(id, cx)
+                {
+                    return Err(anyhow::anyhow!("Session {id} is already in tab {tab}."));
+                }
+                let access = if watch {
+                    Access::Watch
+                } else {
+                    Access::Control
+                };
+                let input = agent.is_some();
+                let quiet = Quiet {
+                    origin: Some(self.command_origin(order, cx)?),
+                    agent,
+                    argv,
+                    cwd: folder(directory)?,
+                    attach: attach.map(|id| (id, access)),
+                    ..Default::default()
+                };
+                let allowed = input
+                    .then(|| self.permit(order, Level::Input, None, w, cx))
+                    .transpose()?;
+                let order = order.clone();
+                let work = cx.spawn_in(w, async move |tabs, cx| {
+                    if let Some(allowed) = allowed {
+                        allowed.await?;
+                    }
+                    // From here on the program exists. Its tab must follow.
+                    let work = tabs.update_in(cx, |tabs, w, cx| {
+                        let start = tabs.start_quietly(quiet, w, cx);
+                        let work = cx.spawn_in(w, async move |tabs, cx| {
+                            let (route, session) = start.await?;
+                            tabs.update_in(cx, |tabs, w, cx| {
+                                let key = tabs.insert_quietly(route, session, w, cx);
+                                let mut group = Group::new(key);
+                                group.name = name;
+                                // A dialog that opened meanwhile can refer to a position.
+                                let position = position.filter(|_| tabs.check_free(cx).is_ok());
+                                tabs.add_tab_quietly(group, position, order.focus, w, cx);
+                                tabs.place_of(key, order.window, cx)
+                            })?
+                        });
+                        Self::settle(work, cx)
+                    })?;
+                    work.await
+                });
+                Answer::later(work, cx)
+            }
+            InWindow::Close {
+                others,
+                right,
+                keep,
+                end,
+                discard,
+            } => {
+                let pane = order.pane()?;
+                let doomed = match (others, right) {
+                    (false, false) => Doomed::Tab(pane),
+                    (true, false) => Doomed::Others(pane),
+                    (false, true) => Doomed::Right(pane),
+                    _ => return Err(Failure::usage("Choose --others or --right.").into()),
+                };
+                let terms = Terms { keep, end, discard };
+                self.close_quietly(doomed, terms, order, w, cx)
+            }
+            InWindow::Focus {} => {
+                let pane = order.pane()?;
+                let index = self.tab_with(pane).ok_or_else(gone)?;
+                self.show_tab(self.groups[index].selected, order, w, cx)
+            }
+            InWindow::Next {} | InWindow::Previous {} => {
+                let count = self.groups.len();
+                ensure!(count > 0, Failure::missing("This window has no tab."));
+                let step = if matches!(request, InWindow::Next {}) {
+                    1
+                } else {
+                    count - 1
+                };
+                let index = (self.group + step) % count;
+                self.show_tab(self.groups[index].selected, order, w, cx)
+            }
+            InWindow::Last {} => {
+                let key = self
+                    .last_tab
+                    .filter(|key| self.tab_with(*key).is_some_and(|i| i != self.group))
+                    .ok_or_else(|| Failure::missing("No other tab was visible before."))?;
+                self.show_tab(key, order, w, cx)
+            }
+            InWindow::Move {
+                position,
+                left,
+                right,
+                to_window,
+                new_window,
+            } => {
+                let position = position.map(number).transpose()?;
+                let pane = order.pane()?;
+                let from = self.tab_with(pane).ok_or_else(gone)?;
+                let last = self.groups.len() - 1;
+                let to = match (position, left, right, to_window, new_window) {
+                    (Some(n), false, false, None, false) => (n - 1).min(last),
+                    (None, true, false, None, false) => from.saturating_sub(1),
+                    (None, false, true, None, false) => (from + 1).min(last),
+                    (position, false, false, Some(window), false) if window != order.window => {
+                        return self.move_to_window(pane, window, position, order, w, cx);
+                    }
+                    (None, false, false, None, true) => {
+                        return self.move_to_new_window(pane, order, w, cx);
+                    }
+                    (_, false, false, Some(_), false) => {
+                        return Err(Failure::usage("The tab is already in this window.").into());
+                    }
+                    _ => {
+                        return Err(Failure::usage(
+                            "Choose one of --position, --left, --right, --to-window and --new-window.",
+                        )
+                        .into());
+                    }
+                };
+                self.check_free(cx)?;
+                if from != to {
+                    self.move_tab(from, to, w, cx);
+                }
+                if order.focus {
+                    self.select_view(self.groups[to].selected, w, cx);
+                    w.activate_window();
+                }
+                Answer::now(self.place_of(pane, order.window, cx)?)
+            }
+            InWindow::Rename { title, reset } => {
+                let index = self.tab_with(order.pane()?).ok_or_else(gone)?;
+                self.groups[index].name = new_title(title, reset)?;
+                self.tab_renamed(index, w, cx);
+                Answer::now(Nothing)
+            }
+        }
+    }
+
+    pub(in crate::tabs) fn tab_info(&self, index: usize, cx: &App) -> TabInfo {
+        let group = &self.groups[index];
+        let mut panes = Vec::new();
+        group.tree.for_each_pane(&mut |key| panes.push(key));
+        let sessions = panes
+            .iter()
+            .filter_map(|key| self.terminal_in(*key))
+            .map(|page| page.read(cx))
+            .filter(|page| page.route.host().is_none())
+            .map(|page| page.view.id)
+            .collect();
+        TabInfo {
+            tab: index + 1,
+            title: self.tab_title(index, cx),
+            name: group.name.clone(),
+            active: index == self.group,
+            pane: group.selected,
+            panes,
+            sessions,
+            tool: self.tools.get(&group.selected).and_then(tool_name),
+        }
+    }
+
+    /// The tab with this pane, as the reply of a command.
+    pub(super) fn place_of(&self, pane: u64, window: u64, cx: &App) -> Result<TabPlace> {
+        let index = self.tab_with(pane).ok_or_else(gone)?;
+        let pane = self.groups[index].selected;
+        Ok(TabPlace {
+            window,
+            tab: index + 1,
+            pane,
+            session: self
+                .terminal_in(pane)
+                .map(|page| page.read(cx))
+                .filter(|page| page.route.host().is_none())
+                .map(|page| page.view.id),
+            active: index == self.group,
+        })
+    }
+
+    /// Dialogs, menus and drags refer to positions of tabs. Sending and typing
+    /// belong to the selected pane.
+    pub(super) fn check_free(&self, cx: &App) -> Result<()> {
+        ensure!(
+            self.panel.is_none()
+                && self.dialog.is_none()
+                && self.view_menu.is_none()
+                && self.input_menu.is_none()
+                && self.drag.is_none(),
+            "The window has an open dialog or menu. The user has to finish it first."
+        );
+        ensure!(
+            self.can_move_view(cx),
+            "The user is typing or sending in the selected pane. Try again afterwards."
+        );
+        Ok(())
+    }
+
+    /// Commands start programs on this computer only, beside the caller if it
+    /// is in this window.
+    pub(super) fn command_origin(&self, order: &Order, cx: &App) -> Result<LaunchOrigin> {
+        let origin = order
+            .caller
+            .and_then(|pane| self.origin_of(pane, cx))
+            .unwrap_or_else(|| {
+                let origin = self.launch_origin(cx);
+                if origin.route.host().is_none() || self.primary.host().is_some() {
+                    return origin;
+                }
+                // The user looks at a remote tab of a local window.
+                LaunchOrigin {
+                    route: self.primary.clone(),
+                    instance: self.primary_instance.clone(),
+                    parent: None,
+                }
+            });
+        if origin.route.host().is_some() {
+            return Err(Failure::denied(
+                "This window belongs to another host. Use gladterm there or choose another --window.",
+            )
+            .into());
+        }
+        Ok(origin)
+    }
+
+    fn tab_of_session(&self, id: u64, cx: &App) -> Option<usize> {
+        let (key, _) = self.pages.iter().find(|(_, page)| {
+            let page = page.read(cx);
+            page.route.host().is_none() && page.view.id == id
+        })?;
+        Some(self.tab_with(*key)? + 1)
+    }
+
+    fn new_tool_tab(
+        &mut self,
+        tool: Tool,
+        name: Option<String>,
+        position: Option<usize>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TabPlace {
+        if tool == Tool::Files {
+            self.docks.initial_folder = self.files_folder(cx);
+        }
+        self.next_key += 1;
+        let key = self.next_key;
+        self.tools.insert(key, tool_item(tool));
+        let mut group = Group::new(key);
+        group.name = name;
+        self.add_tab_quietly(group, position, order.focus, w, cx);
+        self.place_of(key, order.window, cx).expect("the new tab")
+    }
+
+    fn show_tab(
+        &mut self,
+        key: u64,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        self.check_free(cx)?;
+        self.select_view(key, w, cx);
+        Answer::now(self.place_of(key, order.window, cx)?)
+    }
+
+    fn tab_renamed(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
+        // A dialog shows its own title until it closes.
+        if self.panel.is_none() {
+            self.title(w, cx);
+        }
+        self.report_tab("tab.renamed", index, cx);
+        cx.notify();
+    }
+
+    /// Report a change of a tab to `events`. Free without a listener.
+    pub(in crate::tabs) fn report_tab(&self, name: &'static str, index: usize, cx: &App) {
+        self.changed(name, || {
+            let tab = self.tab_info(index, cx);
+            json!({"tab":tab.tab,"pane":tab.pane,"title":tab.title})
+        });
+    }
+
+    fn move_to_window(
+        &mut self,
+        pane: u64,
+        number: u64,
+        position: Option<usize>,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        self.check_free(cx)?;
+        let group = &self.groups[self.tab_with(pane).ok_or_else(gone)?];
+        self.check_movable(group, cx)?;
+        let target = self.find_window(number, w, cx).ok_or_else(|| {
+            Failure::missing(format!(
+                "No window {number} in the same desktop. See window list. Separately started desktops cannot exchange tabs."
+            ))
+        })?;
+        let source = w.window_handle().downcast::<Tabs>().unwrap();
+        let focus = order.focus;
+        let work = cx.spawn(async move |_, cx| {
+            target.update(cx, |dest, w, cx| {
+                dest.check_free(cx)?;
+                let first = dest.groups.is_empty();
+                let keyboard = w.focused(cx);
+                let key = dest
+                    .receive_group(source, Source::View(pane), true, w, cx)
+                    .ok_or_else(cannot_move)?;
+                let last = dest.groups.len() - 1;
+                if let Some(to) = position.map(|n| n - 1).filter(|to| *to < last) {
+                    dest.move_tab(last, to, w, cx);
+                }
+                if focus || first {
+                    dest.select_view(key, w, cx);
+                    if focus {
+                        w.activate_window();
+                    } else if let Some(keyboard) = keyboard {
+                        w.focus(&keyboard, cx);
+                    }
+                } else {
+                    dest.refresh_layout(w, cx);
+                    dest.update_window_events(w, cx);
+                }
+                dest.place_of(key, number, cx)
+            })?
+        });
+        Answer::later(Self::settle(work, cx), cx)
+    }
+
+    fn move_to_new_window(
+        &mut self,
+        pane: u64,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        self.check_free(cx)?;
+        self.check_movable(&self.groups[self.tab_with(pane).ok_or_else(gone)?], cx)?;
+        let open = Open::Move(Source::View(pane), true);
+        let opened = self.new_desktop(open, order.focus, w, cx);
+        let work = cx.spawn(async move |_, cx| {
+            let Desktop { window, .. } = opened.await?.ok_or_else(cannot_move)?;
+            window.update(cx, |dest, _, cx| dest.first_place(cx))?
+        });
+        Answer::later(Self::settle(work, cx), cx)
+    }
+
+    /// The only tab of a new window.
+    pub(super) fn first_place(&self, cx: &App) -> Result<TabPlace> {
+        let group = self.groups.first().ok_or_else(gone)?;
+        let number = self
+            .window_number()
+            .ok_or_else(|| anyhow::anyhow!("The new window has no number. See window list."))?;
+        self.place_of(group.selected, number, cx)
+    }
+
+    /// The interface shows a dialog for this. Find it before anything moves.
+    fn check_movable(&self, group: &Group, cx: &App) -> Result<()> {
+        let mut busy = false;
+        group.tree.for_each_pane(&mut |key| {
+            busy |= self
+                .terminal_in(key)
+                .is_some_and(|page| page.read(cx).sending());
+            busy |= self
+                .tools
+                .get(&key)
+                .and_then(|item| self.docks.panes.get(item))
+                .is_some_and(|pane| {
+                    let views = pane.view.read(cx);
+                    views.editor_saving() || views.busy()
+                });
+        });
+        ensure!(
+            !busy,
+            "The tab is saving, copying or sending. Try again afterwards."
+        );
+        Ok(())
+    }
+
+    fn doomed_panes(&self, doomed: Doomed) -> Result<HashSet<u64>> {
+        let tab = |pane| self.tab_with(pane).ok_or_else(gone);
+        let closes: Box<dyn Fn(usize) -> bool> = match doomed {
+            Doomed::Tab(pane) => {
+                let tab = tab(pane)?;
+                Box::new(move |i| i == tab)
+            }
+            Doomed::Others(pane) => {
+                let tab = tab(pane)?;
+                Box::new(move |i| i != tab)
+            }
+            Doomed::Right(pane) => {
+                let tab = tab(pane)?;
+                Box::new(move |i| i > tab)
+            }
+            Doomed::Window => Box::new(|_| true),
+        };
+        let mut keys = HashSet::new();
+        for (index, group) in self.groups.iter().enumerate() {
+            if closes(index) {
+                group.tree.for_each_pane(&mut |key| {
+                    keys.insert(key);
+                });
+            }
+        }
+        Ok(keys)
+    }
+
+    /// Refuse what the interface would ask about. Returns whether sessions or
+    /// unsaved work get lost, which needs a permission.
+    fn check_close(
+        &self,
+        doomed: Doomed,
+        keys: &HashSet<u64>,
+        terms: Terms,
+        cx: &App,
+    ) -> Result<bool> {
+        if terms.keep && terms.end {
+            return Err(Failure::usage("Choose --keep or --end.").into());
+        }
+        self.check_free(cx)?;
+        let whole = matches!(doomed, Doomed::Window);
+        let editors: Vec<_> = if whole {
+            self.editors()
+        } else {
+            keys.iter()
+                .filter_map(|key| self.editor(self.tools.get(key)?))
+                .collect()
+        };
+        ensure!(
+            !editors.iter().any(|editor| editor.read(cx).editor_saving()),
+            "A file is being saved. Try again afterwards."
+        );
+        // The interface cancels a transfer in Files when the window closes.
+        ensure!(
+            !whole
+                || !self
+                    .docks
+                    .panes
+                    .values()
+                    .any(|pane| pane.view.read(cx).busy()),
+            "Files is copying or moving something. Try again afterwards."
+        );
+        let mut live = Vec::new();
+        let mut foreign = Vec::new();
+        let mut drafts = if whole { self.kept_drafts.len() } else { 0 };
+        for (_, page) in self.pages.iter().filter(|(key, _)| keys.contains(key)) {
+            let page = page.read(cx);
+            ensure!(
+                !page.composing(cx) && !page.sending(),
+                "The user is typing or sending in session {}. Try again afterwards.",
+                page.view.id
+            );
+            drafts += usize::from(page.conversation.has_draft(cx));
+            if page.view.watching() || matches!(page.mode, Mode::Disconnected) {
+                foreign.push(page.view.id);
+            } else if page.frame.exit.is_none() {
+                live.push(page.view.id);
+            }
+        }
+        live.sort_unstable();
+        foreign.sort_unstable();
+        if terms.end && !foreign.is_empty() {
+            return Err(anyhow::anyhow!(
+                "{} only watched or disconnected here and cannot end. Use --keep.",
+                list(&foreign)
+            ));
+        }
+        let preferences = cx.global::<Preferences>();
+        let policy = if whole {
+            preferences.close_window
+        } else {
+            preferences.close_tab
+        };
+        if !live.is_empty() && !terms.keep && !terms.end && policy != ClosePolicy::Keep {
+            return Err(anyhow::anyhow!(
+                "{} still running. Add --keep to leave that in the background or --end to end it.",
+                list(&live)
+            ));
+        }
+        let unsaved = self.needs_save(&editors, cx);
+        if !terms.discard {
+            ensure!(
+                !unsaved,
+                "The Editor has unsaved changes. Save them first or add --discard to lose them."
+            );
+            ensure!(
+                drafts == 0,
+                "{drafts} unsent message drafts would be lost. Add --discard to lose them."
+            );
+        }
+        Ok(terms.end || unsaved || drafts > 0)
+    }
+
+    /// Close tabs or the whole window without any question in the window.
+    pub(super) fn close_quietly(
+        &mut self,
+        doomed: Doomed,
+        terms: Terms,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let keys = self.doomed_panes(doomed)?;
+        let loses = self.check_close(doomed, &keys, terms, cx)?;
+        let allowed = loses
+            .then(|| self.permit(order, Level::Manage, None, w, cx))
+            .transpose()?;
+        let work = cx.spawn_in(w, async move |tabs, cx| {
+            if let Some(allowed) = allowed {
+                allowed.await?;
+            }
+            let work = tabs.update_in(cx, |tabs, w, cx| -> Result<_> {
+                // The user can have changed something while the question was open.
+                let same = tabs.doomed_panes(doomed)? == keys;
+                let more = tabs.check_close(doomed, &keys, terms, cx)? && !loses;
+                ensure!(
+                    same && !more,
+                    "The tabs changed meanwhile. Check tab list and try again."
+                );
+                let work = tabs.close_checked(doomed, keys, terms.end, w, cx);
+                Ok(Self::settle(work, cx))
+            })??;
+            work.await
+        });
+        Answer::later(work, cx)
+    }
+
+    fn close_checked(
+        &mut self,
+        doomed: Doomed,
+        keys: HashSet<u64>,
+        end: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Nothing>> {
+        let ending = end.then(|| self.end_panes(&keys, wire::End::Explicit, cx));
+        cx.spawn_in(w, async move |tabs, cx| {
+            let (ended, failed) = match ending {
+                Some(ending) => ending.await,
+                None => Default::default(),
+            };
+            tabs.update_in(cx, |tabs, w, cx| {
+                tabs.forget_ended(&ended, cx);
+                if !failed.is_empty() {
+                    if !ended.is_empty() {
+                        tabs.drop_panes(&ended, w, cx);
+                    }
+                    anyhow::bail!("{}", failed.join("\n"));
+                }
+                if matches!(doomed, Doomed::Window) {
+                    // Keep the split tree for the saved layout, like the interface.
+                    tabs.read_agents_now(cx);
+                    tabs.save_workspace(w, cx)?;
+                    Self::remove_soon(w, cx);
+                } else {
+                    tabs.drop_panes(&keys, w, cx);
+                }
+                Ok(Nothing)
+            })?
+        })
+    }
+
+    /// Remove panes and leave the keyboard where it is, unless it was in them.
+    fn drop_panes(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        // They refer to positions of tabs. They can only be new since the check.
+        if matches!(self.panel, Some(Panel::Titles(_))) {
+            self.show(w, cx);
+        }
+        self.dismiss_menu(w, cx);
+        let visible = self
+            .groups
+            .get(self.group)
+            .is_some_and(|group| keys.contains(&group.selected));
+        let typing =
+            self.pages.iter().any(|(key, page)| {
+                keys.contains(key) && page.read(cx).focus.contains_focused(w, cx)
+            }) || self
+                .focused_views(w, cx)
+                .and_then(|view| self.tool_id(&self.editor_item(&view)?))
+                .is_some_and(|key| keys.contains(&key));
+        let keyboard = w.focused(cx).filter(|_| !typing);
+        self.remove_pages(keys, w, cx);
+        if visible && self.panel.is_none() {
+            self.show(w, cx);
+            if let Some(keyboard) = keyboard {
+                w.focus(&keyboard, cx);
+            }
+        } else {
+            self.refresh_layout(w, cx);
+            self.update_window_events(w, cx);
+        }
+    }
+
+    /// Close the window after the caller has its answer. The last window also
+    /// ends the process.
+    fn remove_soon(w: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(w, async move |_, cx| {
+            async_io::Timer::after(std::time::Duration::from_millis(100)).await;
+            let _ = cx.update(|w, _| w.remove_window());
+        })
+        .detach();
+    }
+}
+
+fn gone() -> Failure {
+    Failure::missing("The tab was closed. See tab list.")
+}
+
+fn cannot_move() -> Failure {
+    Failure::new(
+        gladterm_control::commands::Code::Failed,
+        "The tab could not move. One of the windows is busy or already has the same tool.",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_or_reset_but_never_an_empty_title() {
+        assert_eq!(
+            new_title(Some(" Build ".into()), false).unwrap().as_deref(),
+            Some("Build")
+        );
+        assert_eq!(new_title(None, true).unwrap(), None);
+        for (title, reset) in [
+            (None, false),
+            (Some("a".to_owned()), true),
+            (Some("  ".to_owned()), false),
+            (Some("a\nb".to_owned()), false),
+        ] {
+            assert!(new_title(title, reset).is_err());
+        }
+    }
+
+    #[test]
+    fn running_sessions_are_named_in_the_error() {
+        assert_eq!(list(&[4]), "Session 4 is");
+        assert_eq!(list(&[4, 9]), "Sessions 4, 9 are");
     }
 }

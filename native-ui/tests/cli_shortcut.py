@@ -1,10 +1,83 @@
 """gladterm shortcut in a real window."""
 
-from cli import main
+import json
+
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import wait, x
+
+FILE = HOME / ".config/gladterm/keys.json"
+
+
+def saved():
+    return json.loads(FILE.read_text())
+
+
+def shortcut(cli, action):
+    rows = cli.json("shortcut", "list")["shortcuts"]
+    return next(row for row in rows if row["action"] == action)
 
 
 def exercise(cli):
     """Test each command, a wrong target, a denied caller and the focus."""
+    pane, window = cli.active(), x("getwindowfocus")
+    row = shortcut(cli, "tab.new")
+    assert row["keys"] == row["default"] == ["ctrl-shift-t"] and not row["custom"]
+    assert cli.text("shortcut", "find", "Ctrl-Shift-T").strip() == "tab.new"
+    assert cli.json("shortcut", "find", "ctrl-alt-1")["reserved"]
+    assert cli.json("shortcut", "find", "ctrl-alt-y")["action"] is None
+    cli.fails(USAGE, "shortcut", "find", "ctrl+shift+t")
+    assert "tab.new" in cli.text("shortcut", "list", "new tab")
+    assert cli.text("shortcut", "conflicts").strip() == "No conflicts."
+
+    rules(manage="deny")
+    code, _, error = Agent(cli.api).run("shortcut", "set", "tab.new", "ctrl-alt-y")
+    assert code == DENIED and "does not allow" in error
+    cli.fails(MISSING, "shortcut", "set", "tab.nothing", "ctrl-alt-y")
+    cli.fails(FAILED, "shortcut", "set", "tab.new", "y")
+    cli.fails(FAILED, "shortcut", "set", "tab.new", "ctrl-alt-1")
+    cli.fails(USAGE, "shortcut", "set", "tab.new", "ctrl-nothing")
+    taken = cli.fails(FAILED, "shortcut", "set", "tab.new", "ctrl-shift-f")
+    assert "Search in terminal" in taken
+    assert not FILE.exists()
+
+    # The new key works at once and the old one no longer does.
+    new = cli.json("shortcut", "set", "pane.split_right", "Ctrl-Alt-Y")
+    assert new["keys"] == ["ctrl-alt-y"] and new["custom"]
+    assert saved() == {"pane.split_right": "ctrl-alt-y"}
+    assert cli.active() == pane and x("getwindowfocus") == window
+    x("key", "ctrl+alt+y")
+    wait("a split", lambda: len(cli.json("pane", "list")["panes"]) == 2)
+
+    cli.text("shortcut", "remove", "terminal.find")
+    assert shortcut(cli, "terminal.find")["keys"] == []
+    cli.text("shortcut", "set", "tab.new", "ctrl-shift-f")
+    found = cli.json("shortcut", "conflicts")
+    assert found == {"conflicts": [], "problem": None}
+    cli.fails(FAILED, "shortcut", "reset", "terminal.find")
+    custom = cli.json("shortcut", "list", "--custom")["shortcuts"]
+    assert {row["action"] for row in custom} == set(saved())
+
+    copy = HOME / "keys-copy.json"
+    cli.text("shortcut", "export", copy)
+    cli.fails(FAILED, "shortcut", "export", copy)
+    assert json.loads(copy.read_text()) == saved()
+    cli.fails(USAGE, "shortcut", "reset")
+    cli.text("shortcut", "reset", "tab.new")
+    assert "tab.new" not in saved()
+    cli.text("shortcut", "reset", "--all")
+    assert saved() == {}
+    cli.text("shortcut", "import", copy)
+    assert saved() == json.loads(copy.read_text())
+    copy.write_text('{"tab.new": "y"}')
+    cli.fails(FAILED, "shortcut", "import", copy)
+    assert saved()["tab.new"] == "ctrl-shift-f"
+    # Another action has the default key of an unchanged one.
+    copy.write_text('{"terminal.find": "ctrl-shift-t"}')
+    cli.text("shortcut", "import", copy)
+    conflict = cli.json("shortcut", "conflicts")["conflicts"]
+    assert conflict == [
+        {"key": "ctrl-shift-t", "action": "tab.new", "used_by": "terminal.find"}
+    ]
 
 
 if __name__ == "__main__":

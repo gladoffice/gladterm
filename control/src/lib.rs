@@ -93,6 +93,10 @@ catalog! {
         FileSearch "file.search" "Search files" "Search file names and contents." ["ctrl-alt-f"];
         HistorySearch "history.search" "AI conversations" "Search saved prompts and replies." ["ctrl-alt-a"];
         Files "view.files" "Files" "Browse files in the local window project." ["ctrl-shift-b"];
+        FilesIcons "files.icons" "Files as icons" "Show large icons and previews in Files." [];
+        FilesList "files.list" "Files as a list" "Show the folders as a tree in Files." [];
+        FilesDetails "files.details" "Files as a table" "Show columns for sizes, dates and more in Files." [];
+        FilesHidden "files.hidden" "Toggle hidden files" "Show or hide files whose names start with a dot." [];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
     }

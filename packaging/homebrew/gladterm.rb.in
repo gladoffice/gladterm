@@ -2,11 +2,41 @@ cask "gladterm" do
   arch arm: "aarch64", intel: "x86_64"
 
   version "@version@"
-  sha256 arm:   "@aarch64@",
-         intel: "@x86_64@"
+  sha256 arm:          "@macos-aarch64.dmg@",
+         intel:        "@macos-x86_64.dmg@",
+         arm64_linux:  "@linux-aarch64.AppImage@",
+         x86_64_linux: "@linux-x86_64.AppImage@"
 
-  url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-macos-#{arch}.dmg",
-      verified: "github.com/gladoffice/gladterm/"
+  on_macos do
+    url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-macos-#{arch}.dmg"
+
+    depends_on macos: :big_sur
+
+    app "GladTerm.app"
+    binary "#{appdir}/GladTerm.app/Contents/MacOS/gladterm"
+
+    uninstall quit: "dev.gladterm.desktop"
+
+    zap trash: [
+      "~/.config/gladterm",
+      "~/.local/state/gladterm",
+      "~/Library/Saved Application State/dev.gladterm.desktop.savedState",
+    ]
+  end
+  on_linux do
+    url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-linux-#{arch}.AppImage"
+
+    app_image "gladterm-#{version}-linux-#{arch}.AppImage", target: "GladTerm.AppImage"
+    # Homebrew has no name for its default folder of AppImages here.
+    binary "#{Dir.home}/Applications/GladTerm.AppImage", target: "gladterm"
+
+    zap trash: [
+      "~/.cache/gladterm",
+      "~/.config/gladterm",
+      "~/.local/state/gladterm",
+    ]
+  end
+
   name "GladTerm"
   desc "Terminal with persistent sessions, files, an editor and agent chats"
   homepage "https://gladterm.com/"
@@ -17,19 +47,6 @@ cask "gladterm" do
     regex(/^v?(\d+(?:\.\d+)+(?:-[\w.]+)?)$/i)
     strategy :github_latest
   end
-
-  depends_on macos: :big_sur
-
-  app "GladTerm.app"
-  binary "#{appdir}/GladTerm.app/Contents/MacOS/gladterm"
-
-  uninstall quit: "dev.gladterm.desktop"
-
-  zap trash: [
-    "~/.config/gladterm",
-    "~/.local/state/gladterm",
-    "~/Library/Saved Application State/dev.gladterm.desktop.savedState",
-  ]
 
   caveats <<~EOS
     Sessions keep running in the previous version after an upgrade.

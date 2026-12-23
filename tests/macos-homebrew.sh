@@ -100,6 +100,8 @@ save() {
     git -C "$work/homebrew-tap" add .
     git -C "$work/homebrew-tap" -c user.name=Test -c user.email=test@example.com commit -qm "$1"
 }
+# The Cask also names the files for Linux. Their content does not matter here.
+for cpu in x86_64 aarch64; do echo test > "$dist/gladterm-$version-linux-$cpu.AppImage"; done
 scripts/homebrew_cask.py "$version" --dist "$dist" > "$cask"
 cat "$cask"
 save "gladterm $version"
@@ -118,7 +120,7 @@ grep -qF "\"latest\": \"${latest#v}\"" "$work/livecheck"
 # From here on the images come from this computer. The second version is the
 # same image under the name of a newer release.
 mkdir -p "$work/files/v$version" "$work/files/v$next"
-cp "$dist"/*.dmg "$work/files/v$version/"
+cp "$dist"/*.{dmg,AppImage} "$work/files/v$version/"
 for file in "$work/files/v$version"/*; do
     other=${file##*/}
     cp "$file" "$work/files/v$next/${other/$version/$next}"
@@ -127,10 +129,8 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory "$work/files" > "$work/
 server=$!
 trap 'kill "$server" "$releases"' EXIT
 local_cask() {
-    (cd "$work/files/v$1" && for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done)
     scripts/homebrew_cask.py "$1" --dist "$work/files/v$1" |
-        sed -e 's|"https://github.com/gladoffice/gladterm/releases/download/|"http://127.0.0.1:8765/|' \
-            -e 's|\.dmg",$|.dmg"|' -e '/^ *verified:/d' > "$cask"
+        sed 's|"https://github.com/gladoffice/gladterm/releases/download/|"http://127.0.0.1:8765/|' > "$cask"
     save "gladterm $1"
 }
 local_cask "$version"

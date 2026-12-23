@@ -1,36 +1,33 @@
 #!/usr/bin/env python3
 """Print the Homebrew Cask of a release. It submits and publishes nothing.
 
-The checksums come from the .dmg.sha256 files of the release on GitHub, or from
-a folder with the files of a workflow run.
+GitHub names the SHA-256 of each file of a published release. GH_TOKEN is
+optional. With --dist the checksums come from local files instead.
 """
 
 import argparse
+import hashlib
+import json
+import os
 import re
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "packaging/homebrew/gladterm.rb.in"
-RELEASES = "https://github.com/gladoffice/gladterm/releases/download"
+TEMPLATE = Path(__file__).resolve().parents[1] / "packaging/homebrew/gladterm.rb.in"
+RELEASES = "https://api.github.com/repos/gladoffice/gladterm/releases/tags"
 
 
-def checksum(version, arch, folder):
-    image = f"gladterm-{version}-macos-{arch}.dmg"
-    if folder:
-        text = (folder / f"{image}.sha256").read_text()
-    else:
-        url = f"{RELEASES}/v{version}/{image}.sha256"
-        try:
-            with urllib.request.urlopen(url, timeout=30) as response:
-                text = response.read(1000).decode()
-        except urllib.error.HTTPError as error:
-            raise SystemExit(f"{url}: {error}") from None
-    found = re.fullmatch(rf"([0-9a-f]{{64}})  {re.escape(image)}\n", text)
-    if not found:
-        raise SystemExit(f"Check the checksum file of {image}.")
-    return found[1]
+def published(version):
+    request = urllib.request.Request(f"{RELEASES}/v{version}")
+    if token := os.getenv("GH_TOKEN"):
+        request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            assets = json.load(response)["assets"]
+    except urllib.error.HTTPError as error:
+        raise SystemExit(f"Release v{version}: {error}") from None
+    return {asset["name"]: asset["digest"].removeprefix("sha256:") for asset in assets}
 
 
 def main():
@@ -40,10 +37,18 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", args.version):
         parser.error("Pass a version without the v.")
+    known = {} if args.dist else published(args.version)
+
+    def checksum(match):
+        name = f"gladterm-{args.version}-{match[1]}"
+        if args.dist:
+            return hashlib.sha256((args.dist / name).read_bytes()).hexdigest()
+        if not re.fullmatch("[0-9a-f]{64}", known.get(name, "")):
+            raise SystemExit(f"The release has no checksum of {name}.")
+        return known[name]
+
     text = TEMPLATE.read_text().replace("@version@", args.version)
-    for arch in ("x86_64", "aarch64"):
-        text = text.replace(f"@{arch}@", checksum(args.version, arch, args.dist))
-    print(text, end="")
+    print(re.sub(r"@((?:macos|linux)-[\w.]+)@", checksum, text), end="")
 
 
 if __name__ == "__main__":

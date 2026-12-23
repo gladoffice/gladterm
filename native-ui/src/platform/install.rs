@@ -13,7 +13,7 @@ pub enum Install {
     AppImage,
     Nix,
     MacApp,
-    /// The macOS application installed with a Homebrew Cask.
+    /// The macOS application or the AppImage installed with a Homebrew Cask.
     Homebrew,
     Source,
     Other,
@@ -38,10 +38,18 @@ impl Install {
             ("/var/lib/rpm", Install::Rpm),
         ];
         // Homebrew keeps a folder for each cask that it installed.
-        const CASKS: [&str; 2] = [
+        const CASKS: [&str; 3] = [
             "/opt/homebrew/Caskroom/gladterm",
             "/usr/local/Caskroom/gladterm",
+            "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
         ];
+        let or_homebrew = |install| {
+            if CASKS.iter().any(|cask| exists(Path::new(cask))) {
+                Self::Homebrew
+            } else {
+                install
+            }
+        };
         if dir == Path::new("/usr/libexec/gladterm") {
             DATABASES
                 .into_iter()
@@ -50,18 +58,14 @@ impl Install {
         } else if dir.starts_with("/nix/store") {
             Self::Nix
         } else if dir.ends_with("Contents/MacOS") {
-            if CASKS.iter().any(|cask| exists(Path::new(cask))) {
-                Self::Homebrew
-            } else {
-                Self::MacApp
-            }
+            or_homebrew(Self::MacApp)
         } else if dir.ends_with(".local/lib/gladterm") {
             Self::Script
         } else if dir
             .parent()
             .is_some_and(|p| p.ends_with("gladterm/appimage"))
         {
-            Self::AppImage
+            or_homebrew(Self::AppImage)
         } else if dir.ends_with("native-ui/target/release")
             // An extracted archive has the same folders without the sources.
             && dir.ancestors().nth(2).is_some_and(|ui| exists(&ui.join("Cargo.toml")))
@@ -97,6 +101,11 @@ mod tests {
                 "/home/me/.cache/gladterm/appimage/1f2e",
                 "",
                 Install::AppImage,
+            ),
+            (
+                "/home/me/.cache/gladterm/appimage/1f2e",
+                "/home/linuxbrew/.linuxbrew/Caskroom/gladterm",
+                Install::Homebrew,
             ),
             (
                 "/nix/store/abc-gladterm-1.0.0/libexec/gladterm",

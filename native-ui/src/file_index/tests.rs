@@ -11,10 +11,21 @@ fn snapshot(base: &Path) -> Snapshot {
     }
 }
 
+/// The files in the private folder. Windows keeps a file for the lock there.
+fn stored_files(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter(|entry| entry.as_ref().unwrap().file_name() != ".lock")
+        .count()
+}
+
 fn results(index: &Snapshot) -> Option<Vec<(String, bool)>> {
     let mut hits = vec![];
     let result = index.visit(&AtomicBool::new(false), &[], |path, dir| {
-        hits.push((path.to_string_lossy().into_owned(), dir));
+        let name = path.to_string_lossy();
+        #[cfg(windows)]
+        let name = name.replace('\\', "/");
+        hits.push((name.to_string(), dir));
         true
     });
     if let Ok(Some(stats)) = result {
@@ -59,7 +70,10 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     assert!(results(&index).is_some());
     fs::rename(root.join("src/窗口.rs"), root.join("src/new.rs")).unwrap();
     assert_eq!(results(&index).unwrap()[1].0, "src/new.rs");
-    assert!(String::from_utf8_lossy(&fs::read(index.path()).unwrap()).contains("src/new.rs"));
+    let name = Path::new("src").join("new.rs");
+    assert!(
+        String::from_utf8_lossy(&fs::read(index.path()).unwrap()).contains(name.to_str().unwrap())
+    );
     fs::write(root.join(".gitignore"), "src/\n").unwrap();
     assert_eq!(
         results(&index).unwrap(),
@@ -90,7 +104,7 @@ fn abort_refresh_keeps_the_old_snapshot_and_damaged_snapshots_produce_no_hits() 
     assert!(results(&index).is_none());
     index.build(&[], &AtomicBool::new(false)).unwrap();
     assert_eq!(results(&index).unwrap(), [("name".into(), false)]);
-    assert_eq!(fs::read_dir(index.dir).unwrap().count(), 1);
+    assert_eq!(stored_files(&index.dir), 1);
 }
 
 #[test]
@@ -364,7 +378,7 @@ fn inventory_lists_deleted_roots_without_recreating_them() {
     assert!(storage::list_in(temp.path()).unwrap().is_empty());
     assert_eq!(index.build(&[], &cancel).unwrap(), stats);
     assert_eq!(index.path(), location);
-    assert_eq!(fs::read_dir(&index.dir).unwrap().count(), 1);
+    assert_eq!(stored_files(&index.dir), 1);
     fs::write(index.dir.join("incomplete.paths"), b"bad").unwrap();
     crate::platform::files::symlink(index.path(), index.dir.join("link.paths")).unwrap();
     fs::remove_dir_all(&index.root).unwrap();

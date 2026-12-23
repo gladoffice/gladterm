@@ -8,6 +8,18 @@ use std::{
 /// Windows has the same tar.
 const BSD: bool = cfg!(any(target_os = "macos", windows));
 
+/// The tar of the system, not that of Homebrew or Git.
+pub fn tar_program() -> String {
+    if cfg!(windows) {
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        system + r"\System32\tar.exe"
+    } else if BSD {
+        "/usr/bin/tar".into()
+    } else {
+        "tar".into()
+    }
+}
+
 /// The tar of macOS and Windows also reads the formats of 7-Zip.
 pub fn reads_all() -> bool {
     BSD
@@ -16,8 +28,7 @@ pub fn reads_all() -> bool {
 pub fn list(file: &File, tar: bool, max_bytes: usize) -> io::Result<Vec<u8>> {
     if BSD {
         let args = ["--numeric-owner", "-tvf", "-"];
-        let tar = if cfg!(windows) { "tar" } else { "/usr/bin/tar" };
-        return preview::run(file, tar, &args, max_bytes);
+        return preview::run(file, &tar_program(), &args, max_bytes);
     }
     if tar {
         // GNU tar recognizes the compression stream when given a seekable filename.

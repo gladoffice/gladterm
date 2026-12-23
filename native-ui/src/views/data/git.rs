@@ -22,14 +22,7 @@ pub(in crate::views) fn git(root: &Path) -> Command {
 fn git_base(root: &Path) -> Command {
     let mut cmd = Command::new("git");
     gladterm_control::without_console(&mut cmd);
-    cmd.current_dir(root).env_clear();
-    // Programs of Windows find their libraries and temporary folder here.
-    #[cfg(windows)]
-    cmd.envs(
-        ["SystemRoot", "PATH", "TEMP", "TMP"]
-            .iter()
-            .filter_map(|name| Some((name, std::env::var_os(name)?))),
-    );
+    cmd.current_dir(root).env_clear().envs(process::needed());
     cmd.env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", process::NULL_DEVICE)
         .env("GIT_NO_LAZY_FETCH", "1")
@@ -315,6 +308,11 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
             && key.ends_with(".command")
         {
             return Err(tr("Use Git in the terminal for this repository.").into());
+        }
+        // Git for Windows sets up Git LFS for every user. Only repositories that
+        // ask for it run it, and only an administrator can change this entry.
+        if cfg!(windows) && scope == "system" && key.starts_with("filter.lfs.") {
+            continue;
         }
         filter |=
             key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process"));

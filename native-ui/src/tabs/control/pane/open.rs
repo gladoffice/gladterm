@@ -347,6 +347,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn variables_reach_a_program_or_the_shell_literally() {
         let shell = || vec!["sh".to_owned()];

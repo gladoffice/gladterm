@@ -1547,6 +1547,7 @@ mod tests {
         assert!(
             local_reader("build.chat.lua")
                 .unwrap()
+                .replace('\\', "/")
                 .ends_with("/gladterm/plugins/build.chat.lua")
         );
     }

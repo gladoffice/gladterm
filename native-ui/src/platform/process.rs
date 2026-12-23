@@ -74,6 +74,26 @@ pub fn trim_heap() {
     }
 }
 
+/// Variables without which programs on Windows cannot start or find their
+/// libraries. They stay when a helper gets an environment of its own.
+pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
+    let names: &[&str] = if cfg!(windows) {
+        &[
+            "PATH",
+            "PATHEXT",
+            "SystemRoot",
+            "SystemDrive",
+            "TEMP",
+            "TMP",
+        ]
+    } else {
+        &[]
+    };
+    names
+        .iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+}
+
 pub const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {

@@ -442,16 +442,17 @@ class Desktop(unittest.TestCase):
     def test_a_second_start_uses_the_same_service(self):
         self.terminal()
         count = len(self.cli("window", "list")["windows"])
+        before = {handle for handle, _, _ in windows()}
         # A click on the desktop program itself starts everything too.
         subprocess.run([self.bin / "gladterm-ui.exe"], env=self.env, cwd=self.work, timeout=60)
-        opened = until(
-            lambda: len(new := self.cli("window", "list")["windows"]) > count and new,
-            "second window",
-            30,
-        )
+        until(lambda: len(self.cli("window", "list")["windows"]) > count, "second window", 30)
         kinds = [kind for _, _, kind in windows()]
         self.assertNotIn("ConsoleWindowClass", kinds)
-        self.cli("window", "close", "--keep", "--window", opened[-1]["window"])
+        new = [window for window in windows() if window[0] not in before]
+        self.assertEqual(len(new), 1, new)
+        # The taskbar and Alt+F4 send this. Settings keep the sessions.
+        user.PostMessageW(new[0][0], WM_CLOSE, 0, 0)
+        until(lambda: len(self.cli("window", "list")["windows"]) == count, "closed window", 10)
 
 
 if __name__ == "__main__":

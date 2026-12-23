@@ -66,7 +66,17 @@ fn changed() -> String {
 fn config(mut cmd: Command) -> Command {
     cmd.env_remove("GIT_CONFIG_GLOBAL")
         .env_remove("GIT_CONFIG_NOSYSTEM");
-    for key in ["HOME", "XDG_CONFIG_HOME"] {
+    // Git for Windows finds the home folder with the last ones.
+    let names = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "ProgramData",
+    ];
+    let count = if cfg!(windows) { names.len() } else { 2 };
+    for key in &names[..count] {
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);
         }
@@ -432,10 +442,10 @@ mod tests {
         let dir = repository();
         let root = dir.path();
         let sub = root.join("src");
+        let path = if cfg!(windows) { "[a]" } else { ":(glob)*" };
         fs::create_dir(&sub).unwrap();
-        fs::write(root.join(":(glob)*"), "first\n").unwrap();
+        fs::write(root.join(path), "first\n").unwrap();
         fs::write(sub.join("untouched"), "untracked\n").unwrap();
-        let path = ":(glob)*";
         let repo = Repo::load(&sub).unwrap();
         assert_eq!(repo.branch, "main");
         let index = find(&repo, Group::Untracked, path);
@@ -466,8 +476,8 @@ mod tests {
             git_at(root, &["log", "-1", "--format=%s"]),
             "Initial message\n"
         );
-        assert_eq!(git_at(root, &["ls-files"]), ":(glob)*\n");
-        assert_eq!(git_at(root, &["show", "HEAD::(glob)*"]), "first\n");
+        assert_eq!(git_at(root, &["ls-files"]), format!("{path}\n"));
+        assert_eq!(git_at(root, &["show", &format!("HEAD:{path}")]), "first\n");
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "second\n");
         let repo = Repo::load(root).unwrap();
         repo.apply(&Action::Toggle(find(&repo, Group::Changes, path)))
@@ -536,6 +546,7 @@ mod tests {
             let home = tempdir().unwrap();
             let status = Command::new(std::env::current_exe().unwrap())
                 .env_clear()
+                .envs(crate::platform::process::needed())
                 .env("HOME", home.path())
                 .env("GLADTERM_HOOK_TEST_HOME", home.path())
                 .args([

@@ -152,6 +152,7 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
         let home = tempfile::tempdir().unwrap();
         let status = Command::new(std::env::current_exe().unwrap())
             .env_clear()
+            .envs(crate::platform::process::needed())
             .env("HOME", home.path())
             .env("GLADTERM_STATUS_TEST_HOME", home.path())
             .args([
@@ -213,7 +214,11 @@ fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools
     let root = dir.path();
     assert!(load_view(root, None, View::History).is_err());
     run_git(root, &["init", "-q"]);
-    let path = root.join(":(glob)*中文 [1].rs");
+    let path = root.join(if cfg!(windows) {
+        "中文 [1].rs"
+    } else {
+        ":(glob)*中文 [1].rs"
+    });
     fs::write(&path, "原文\n").unwrap();
     fs::write(root.join("other"), "old\n").unwrap();
     run_git(root, &["add", "--all"]);
@@ -354,6 +359,8 @@ fn a_type_change_does_not_shift_the_files_after_it() {
     }
 }
 
+// Git for Windows does not know these years.
+#[cfg(unix)]
 #[test]
 fn history_lists_commits_dated_after_the_year_9999() {
     let dir = tempfile::tempdir().unwrap();
@@ -625,8 +632,8 @@ fn conflicting_save_keeps_external_edits_and_cleans_up() {
     let writer = fs::File::open(&path).unwrap();
     writer.lock().unwrap();
     assert!(save(root, &path, &source, b"edited").is_err());
-    assert_eq!(fs::read(&path).unwrap(), b"old");
     drop(writer);
+    assert_eq!(fs::read(&path).unwrap(), b"old");
     fs::write(&path, "new").unwrap();
     assert!(save(root, &path, &source, b"edited").is_err());
     assert_eq!(fs::read(&path).unwrap(), b"new");

@@ -16,11 +16,11 @@ mkdir AppDir
 cp -a "$usr" AppDir/
 install -m644 "$here/../licenses/appimage-runtime.txt" AppDir/usr/share/doc/gladterm/
 "$here/appimage_sources.sh" AppDir/usr/share/doc/gladterm/runtime-sources
-install -m755 "$here/appimage-run.sh" AppDir/AppRun
+install -m755 "$here/run-copy.sh" AppDir/AppRun
 sed 's|^Exec=/usr/bin/gladterm|Exec=gladterm|' "$usr/share/applications/gladterm.desktop" > AppDir/gladterm.desktop
 ln -s usr/libexec/gladterm/gladterm.svg AppDir/gladterm.svg
 ln -s gladterm.svg AppDir/.DirIcon
-(cd "$usr/libexec/gladterm" && find . -type f -print0 | sort -z | xargs -0 sha256sum) | sha256sum | cut -d' ' -f1 > AppDir/build-id
+"$here/build-id.sh" "$usr/libexec/gladterm" > AppDir/build-id
 mksquashfs AppDir payload -noappend -all-root -comp zstd -no-progress
 cat runtime payload > "$image"
 chmod +x "$image"

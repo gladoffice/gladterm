@@ -24,6 +24,8 @@ The commands below show x64 filenames. For ARM64, substitute the suffix from the
 - **AppImage** runs without sudo or a desktop entry. It shares the regular profile.
 - **deb**, **rpm** and **pkg.tar.zst** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. All regular installations share settings and sessions.
 
+[Flatpak and Snap packages](#flatpak-and-snap) exist for testing. They are not part of a release or in any store.
+
 ## Verify the download
 
 Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.
@@ -121,6 +123,65 @@ To upgrade, download and verify the new file under its own name, make it executa
 Each build adds its own folder to the cache, and GladTerm never deletes old ones. To free space, [stop the daemon](#switch-the-daemon) and close every AppImage window, then delete the `appimage` cache directory. The next launch copies its programs again.
 
 To remove the app, [stop the daemon](#switch-the-daemon) with the same AppImage, delete the downloaded file and remove the AppImage cache directory once no builds are running.
+
+## Flatpak and Snap
+
+These formats are for testing. The [Flatpak and Snap workflow](../.github/workflows/sandbox.yml) wraps the tested x64 and ARM64 programs and keeps the files under Actions for seven days. They are not attached to releases, signed or submitted to Flathub or the Snap Store. Both need the same [host libraries](#install-a-preview-archive) as the archive and share its settings and sessions.
+
+**Neither format isolates GladTerm.** A terminal has to start your own shell with your own tools, which means it can do everything you can. Choose these formats for their installation and updates, not for a sandbox.
+
+### Install or upgrade
+
+The Flatpak needs the [Flathub remote](https://flathub.org/setup), from which Flatpak installs the Freedesktop runtime. The snap needs `sudo` and a system that supports classic snaps. `--dangerous` means that the file does not carry a signature from the store. The same command upgrades an existing installation.
+
+```bash
+flatpak install --user ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.flatpak
+flatpak run com.gladterm.GladTerm
+```
+
+```bash
+sudo snap install --classic --dangerous ./gladterm-1.0.0-alpha.0.dev.8-linux-x86_64.snap
+gladterm
+```
+
+Running shells and windows survive an upgrade and keep their old programs. A new window can use the old service, but some commands refuse to run until you [switch the daemon](#switch-the-daemon). Use `flatpak run com.gladterm.GladTerm stop` or `/snap/bin/gladterm stop`.
+
+### Remove
+
+[Stop the daemon](#switch-the-daemon) first. Then run `flatpak uninstall --user com.gladterm.GladTerm` or `sudo snap remove gladterm`. Settings and layouts stay in your home directory. So do the program copies below, which you can delete once no session or window uses them. Each build adds a folder, and GladTerm never deletes old ones.
+
+- Flatpak: `~/.var/app/com.gladterm.GladTerm/data/programs/`. `flatpak uninstall --delete-data` deletes it as well, even below a running session.
+- Snap: `${XDG_CACHE_HOME:-$HOME/.cache}/gladterm/snap/`
+
+### How they work
+
+A session outlives its window, and the daemon starts helpers later. An update or removal by Flatpak or snapd deletes the files of the old version. The [launcher](../scripts/run-copy.sh) therefore copies each build to a folder of your own and starts it there, as the AppImage does. Where systemd manages your session, the programs run in their own scope, so neither package manager counts them as a part of the app or ends them with it.
+
+**Flatpak.** The daemon, the window and every shell run on the host. The sandbox holds only the launcher, which calls `flatpak-spawn --host`. This uses the `org.freedesktop.Flatpak` permission, the interface of the Development portal. The other possible designs were worse:
+
+- With the daemon in the sandbox, only the shells would run on the host. They would use a terminal from another device namespace, and the daemon could not see their processes. It would lose the current folder, the program in the foreground and agent status.
+- With only the window in the sandbox, Files and the Editor would show the `/usr` and `/etc` of the runtime instead of yours. Git, SSH, SSHFS and preview tools would each need a detour to the host.
+
+The cost is that the runtime, a download of 260 MB, only runs the launcher, and that it cannot replace missing host libraries. Host programs get the environment of your desktop session. Variables set only in the terminal that runs `flatpak run` do not reach them. The home directory must allow running programs.
+
+**Snap.** Strict confinement cannot start your shell with your tools, so the snap uses classic confinement. Its programs see the normal file system. The launcher removes the `SNAP` variables, so shells do not take themselves for a part of the snap. Shells keep the AppArmor label of the snap. Its profile only reports and blocks nothing.
+
+SSH, agent discovery and the [service socket](architecture.md) work as in the archive, because the same programs run on the host.
+
+### Before a store submission
+
+- **Flathub** [requires](https://docs.flathub.org/docs/for-app-authors/requirements) a build from source, does not take development snapshots and usually refuses apps that rely on host components. Its [linter](https://docs.flathub.org/docs/for-app-authors/linter) reports access to `org.freedesktop.Flatpak`. A submission needs an exception for the whole design, proof that we control `gladterm.com` and a manifest written by a person. Flathub does not accept manifests written with AI.
+- **Snap Store** [accepts terminal emulators](https://snapcraft.io/docs/reference/administration/reviewing-classic-confinement-snaps/) as a category for classic confinement. A person reviews the request in the Snapcraft forum and also vets the publisher. The name `gladterm` must be registered first. An automatic refresh does not end sessions, but it adds a program copy every time.
+
+### Build and test
+
+Take a DEB from a packaging run or a release. The script needs `flatpak`, `appstreamcli compose` and `snap`.
+
+```bash
+scripts/package-sandbox.sh ./gladterm-1.0.0-alpha.0.dev.8-linux-amd64.deb target/dist
+```
+
+[The test](../tests/sandbox-packages.sh) installs the previous release, starts a host shell, upgrades, reconnects, edits a file in the Editor, looks for an agent and removes the package. It changes the account that runs it, so it only runs on a hosted runner.
 
 ## Install a preview archive
 

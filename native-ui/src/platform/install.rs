@@ -9,6 +9,8 @@ pub enum Install {
     Rpm,
     Arch,
     AppImage,
+    Flatpak,
+    Snap,
     Nix,
     MacApp,
     Source,
@@ -43,11 +45,8 @@ impl Install {
             Self::MacApp
         } else if dir.ends_with(".local/lib/gladterm") {
             Self::Script
-        } else if dir
-            .parent()
-            .is_some_and(|p| p.ends_with("gladterm/appimage"))
-        {
-            Self::AppImage
+        } else if let Some(install) = Self::copied(dir) {
+            install
         } else if dir.ends_with("native-ui/target/release")
             // An extracted archive has the same folders without the sources.
             && dir.ancestors().nth(2).is_some_and(|ui| exists(&ui.join("Cargo.toml")))
@@ -56,6 +55,20 @@ impl Install {
         } else {
             Self::Other
         }
+    }
+
+    /// scripts/run-copy.sh gives each build a folder in one of these.
+    fn copied(dir: &Path) -> Option<Self> {
+        const COPIES: [(&str, Install); 3] = [
+            ("gladterm/appimage", Install::AppImage),
+            ("gladterm/snap", Install::Snap),
+            ("com.gladterm.GladTerm/data/programs", Install::Flatpak),
+        ];
+        let folder = dir.parent()?;
+        COPIES
+            .into_iter()
+            .find(|(path, _)| folder.ends_with(path))
+            .map(|(_, install)| install)
     }
 }
 
@@ -82,6 +95,12 @@ mod tests {
                 "/home/me/.cache/gladterm/appimage/1f2e",
                 "",
                 Install::AppImage,
+            ),
+            ("/home/me/.cache/gladterm/snap/1f2e", "", Install::Snap),
+            (
+                "/home/me/.var/app/com.gladterm.GladTerm/data/programs/1f2e",
+                "",
+                Install::Flatpak,
             ),
             (
                 "/nix/store/abc-gladterm-1.0.0/libexec/gladterm",

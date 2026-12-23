@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- scripts/package-formats.sh and package-sandbox.sh fill in the fields between at signs. -->
+<component type="desktop-application">
+  <id>com.gladterm.GladTerm</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>GladTerm</name>
+  <summary>Terminal with sessions that outlive the window</summary>
+  <summary xml:lang="zh-Hans">关闭窗口后会话仍可继续的终端</summary>
+  <developer id="com.gladterm">
+    <name>GladTerm contributors</name>
+  </developer>
+  <description>
+    <p>GladTerm is a GPU-accelerated terminal. Close the window and return to the same running shells later.</p>
+    <p xml:lang="zh-Hans">GladTerm是GPU加速的终端。关闭窗口后，可以随时回到仍在运行的Shell。</p>
+    <ul>
+      <li>Tabs, split panes and persistent sessions</li>
+      <li xml:lang="zh-Hans">标签页、分屏和持久会话</li>
+      <li>Files, an editor and Git changes beside the terminal</li>
+      <li xml:lang="zh-Hans">在终端旁查看文件、编辑器和Git更改</li>
+      <li>An optional Chat view for supported agent command-line tools, which you install yourself</li>
+      <li xml:lang="zh-Hans">为支持的智能体命令行工具提供可选的Chat视图，这些工具需自行安装</li>
+      <li>Sessions on other computers through SSH</li>
+      <li xml:lang="zh-Hans">通过SSH使用其他电脑上的会话</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">@DESKTOP@</launchable>
+  <icon type="stock">@ICON@</icon>
+  <url type="homepage">https://gladterm.com</url>
+  <url type="help">https://gladterm.com/docs/</url>
+  <url type="bugtracker">https://github.com/gladoffice/gladterm/issues</url>
+  <url type="vcs-browser">https://github.com/gladoffice/gladterm</url>
+  <provides>
+    <binary>gladterm</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>TerminalEmulator</category>
+  </categories>
+  <branding>
+    <color type="primary" scheme_preference="light">#FAFBF9</color>
+    <color type="primary" scheme_preference="dark">#0C131E</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="@TYPE@">
+      <url type="details">https://github.com/gladoffice/gladterm/releases/tag/v@VERSION@</url>
+    </release>
+  </releases>
+</component>

@@ -113,6 +113,15 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
                 version.replacen('-', "", 1)
             ),
         ),
+        Install::Flatpak => package(
+            ".flatpak",
+            format!("flatpak install --user ./gladterm-{version}-linux-{arch}.flatpak"),
+        ),
+        // A downloaded snap has no signature of the store.
+        Install::Snap => package(
+            ".snap",
+            format!("sudo snap install --classic --dangerous ./gladterm-{version}-linux-{arch}.snap"),
+        ),
         Install::AppImage => (
             tr("Download the new AppImage from the release page and use it instead of the old one.")
                 .into(),
@@ -346,6 +355,16 @@ mod tests {
         assert_eq!(
             command(Install::Arch).unwrap(),
             format!("sudo pacman -U ./gladterm-1.0.0alpha.2-1-{arch}.pkg.tar.zst")
+        );
+        assert_eq!(
+            command(Install::Flatpak).unwrap(),
+            format!("flatpak install --user ./gladterm-1.0.0-alpha.2-linux-{arch}.flatpak")
+        );
+        assert_eq!(
+            command(Install::Snap).unwrap(),
+            format!(
+                "sudo snap install --classic --dangerous ./gladterm-1.0.0-alpha.2-linux-{arch}.snap"
+            )
         );
         if arch == "x86_64" {
             assert_eq!(

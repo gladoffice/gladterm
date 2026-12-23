@@ -1,0 +1,110 @@
+name: Flatpak and Snap
+# Wraps the programs of a finished packaging run. Nothing here builds GladTerm
+# or submits it to a store.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Run of "Linux preview packages" to take the programs from. By default the newest of this branch, or else of any branch.
+        type: string
+  push:
+    branches: [feature/sandbox]
+    paths:
+      - .github/workflows/sandbox.yml
+      - packaging/com.gladterm.GladTerm.metainfo.xml
+      - scripts/build-id.sh
+      - scripts/metainfo.sh
+      - scripts/package-sandbox.sh
+      - scripts/run-copy.sh
+      - tests/sandbox-packages.sh
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      BASELINE: v1.0.0-alpha.0.dev.8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Flatpak, a private display and software rendering
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            flatpak appstream appstream-compose desktop-file-utils shellcheck snapd \
+            dbus-user-session libxkbcommon-x11-0 libfontconfig1 libvulkan1 mesa-vulkan-drivers \
+            librsvg2-common fonts-dejavu-core xvfb xdotool imagemagick
+          shellcheck --norc tests/sandbox-packages.sh scripts/*.sh
+          # A login starts the user manager on a desktop.
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$UID.service"
+          XDG_RUNTIME_DIR=/run/user/$UID systemctl --user daemon-reload
+          echo "XDG_RUNTIME_DIR=/run/user/$UID" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus" >> "$GITHUB_ENV"
+
+      - name: Fetch the tested programs and the previous release
+        id: programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          newest() {
+            gh run list --workflow preview.yml --status success --limit 1 "$@" \
+              --json databaseId --jq '.[0].databaseId // empty'
+          }
+          if [[ -z $RUN ]]; then RUN=$(newest --branch "$GITHUB_REF_NAME"); fi
+          if [[ -z $RUN ]]; then RUN=$(newest); fi
+          mkdir "$RUNNER_TEMP"/{current,previous,dist}
+          gh run download "$RUN" --name "gladterm-linux-$(uname -m)" --dir "$RUNNER_TEMP/current"
+          gh release download "$BASELINE" --dir "$RUNNER_TEMP/previous" \
+            --pattern "*-$(dpkg --print-architecture).deb"
+          echo "Programs from run $RUN" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wrap, install, use, upgrade and remove the Flatpak
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' }}
+        env:
+          KIND: flatpak
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          scripts/package-sandbox.sh "$RUNNER_TEMP"/previous/*.deb "$RUNNER_TEMP/previous" "$KIND"
+          scripts/package-sandbox.sh "$RUNNER_TEMP"/current/*.deb "$RUNNER_TEMP/dist" "$KIND"
+          (cd "$RUNNER_TEMP/dist" && sha256sum -c ./*."$KIND.sha256")
+          ls -l "$RUNNER_TEMP/dist"
+          tests/sandbox-packages.sh "$KIND" "$RUNNER_TEMP"/previous/*."$KIND" "$RUNNER_TEMP"/dist/*."$KIND"
+
+      - name: Wrap, install, use, upgrade and remove the snap
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' }}
+        env:
+          KIND: snap
+        run: |
+          scripts/package-sandbox.sh "$RUNNER_TEMP"/previous/*.deb "$RUNNER_TEMP/previous" "$KIND"
+          scripts/package-sandbox.sh "$RUNNER_TEMP"/current/*.deb "$RUNNER_TEMP/dist" "$KIND"
+          (cd "$RUNNER_TEMP/dist" && sha256sum -c ./*."$KIND.sha256")
+          ls -l "$RUNNER_TEMP/dist"
+          tests/sandbox-packages.sh "$KIND" "$RUNNER_TEMP"/previous/*."$KIND" "$RUNNER_TEMP"/dist/*."$KIND"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' }}
+        with:
+          name: gladterm-sandbox-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/dist/*
+            ${{ runner.temp }}/*.png
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -18,7 +18,7 @@ pkg=debian/gladterm
 lib=$pkg/usr/libexec/gladterm
 docs=$pkg/usr/share/doc/gladterm
 HOME="$work/home" XDG_DATA_HOME="$work/home/.local/share" "$src/scripts/install.sh"
-mkdir -p "$pkg"/{DEBIAN,usr/{bin,libexec,share/applications,share/icons/hicolor/scalable/apps}} "$docs"
+mkdir -p "$pkg"/{DEBIAN,usr/{bin,libexec,share/applications,share/icons/hicolor/scalable/apps,share/metainfo}} "$docs"
 # The user installer stages a private directory. Use a fresh system path
 # because dpkg preserves the mode of an existing directory on upgrade.
 mv home/.local/lib/gladterm "$lib"
@@ -27,6 +27,7 @@ ln -s ../libexec/gladterm/gladterm "$pkg/usr/bin/gladterm"
 sed -i 's|^Exec=".*"|Exec=/usr/bin/gladterm|' "$lib/gladterm.desktop"
 mv "$lib/gladterm.desktop" "$pkg/usr/share/applications/"
 install -m644 "$lib/gladterm.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/"
+"$scripts/metainfo.sh" "$version" gladterm > "$pkg/usr/share/metainfo/com.gladterm.GladTerm.metainfo.xml"
 cp -R "$src"/{SECURITY.md,docs,licenses} "$docs/"
 mv "$lib/LICENSE" "$docs/copyright"
 mv "$lib"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,lucide-license,SymbolsNerdFont-LICENSE.txt,*-OFL.txt} "$docs/"
@@ -87,6 +88,7 @@ cp -a "%{_topdir}/$pkg/usr" "%{buildroot}/"
 /usr/libexec/gladterm
 /usr/share/applications/gladterm.desktop
 /usr/share/icons/hicolor/scalable/apps/gladterm.svg
+/usr/share/metainfo/com.gladterm.GladTerm.metainfo.xml
 /usr/share/doc/gladterm
 SPEC
 # The package header is public, including RPM's default build machine hostname.

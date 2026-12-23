@@ -46,7 +46,7 @@ Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop me
 
 See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu. It keeps its own command, binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing GladTerm](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
-Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish launcher flags and window action names with **Tab**.
+Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish commands, options and action names with **Tab**.
 
 ## Everyday controls
 
@@ -120,7 +120,7 @@ Drag the scrollbar at the right edge to move through long output. Hide it in **S
 
 Open an [SSHFS or SFTP mount](docs/guide/remote.md#open-a-mounted-remote-folder) from the location menu in Files. **Ctrl+Alt+F** searches the selected tree. To edit repeated text in a file, use [**Ctrl+D** or **Alt+click**](docs/guide/editing.md#multiple-selections-in-the-file-editor).
 
-Select an entry in **Files** to see its permissions and, for files, its size. The view button above the address switches between [icons, a list and details](docs/guide/workspace.md#icons-list-and-details) with sortable columns. Right-click a file or folder and choose **Rename…** to change its name. In **Fixed folder** mode, right-click a folder and choose **Set as root folder** to browse it without changing the shell directory. Right-click blank space in the tree to create or paste entries in its root. In PDF previews, click the page number to jump to a page. In **Files**, drag an entry onto a highlighted folder and confirm to move it. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. Click once to preview a file. Double-click or edit it to keep its tab open. Each document keeps its own selection and undo history. Press **Ctrl+F4** to close the current document and **Ctrl+Shift+F4** to reopen the last closed file. Click an arrow beside a line number to [fold an indented block](docs/guide/editing.md#fold-code-in-the-file-editor). UTF-8 files over 64 MiB open in [editable pages](docs/guide/large-files.md). Press **Alt+End** to load the last page and **Ctrl+End** to move to the end of the current text. In **Text**, double-click a word or click a line number to select a whole line. Press **Ctrl+/** to toggle comments on the current line or selected lines in supported languages. Right-click and choose **Copy path & line #** to copy a reference such as `/project/main.rs#L2-L18`. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits. If you close an edited file or the window, choose **Save**, **Don’t save** or **Cancel**.
+Select an entry in **Files** to see its permissions and, for files, its size. The view button above the address switches between [icons, a list and details](docs/guide/workspace.md#icons-list-and-details) with sortable columns. Right-click a file or folder and choose **Rename…** to change its name. In **Fixed folder** mode, right-click a folder and choose **Set as root folder** to browse it without changing the shell directory. Right-click blank space in the tree to create or paste entries in its root. In PDF previews, click the page number to jump to a page. In **Files**, drag an entry onto a highlighted folder and confirm to move it. **Undo** moves it back. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. Click once to preview a file while the keyboard stays in Files. Double-click or edit it to keep its tab open. Each document keeps its own selection and undo history. Press **Ctrl+F4** to close the current document and **Ctrl+Shift+F4** to reopen the last closed file. Click an arrow beside a line number to [fold an indented block](docs/guide/editing.md#fold-code-in-the-file-editor). UTF-8 files over 64 MiB open in [editable pages](docs/guide/large-files.md). Press **Alt+End** to load the last page and **Ctrl+End** to move to the end of the current text. In **Text**, double-click a word or click a line number to select a whole line. Press **Ctrl+/** to toggle comments on the current line or selected lines in supported languages. Right-click and choose **Copy path & line #** to copy a reference such as `/project/main.rs#L2-L18`. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits. If you close an edited file or the window, choose **Save**, **Don’t save** or **Cancel**.
 
 In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open it or **F2** to rename it. **Ctrl+Shift+C** copies the selected path in Files and adds the line number or range in the text editor. See [Files shortcuts](docs/guide/workspace.md#files-shortcuts).
 
@@ -131,19 +131,26 @@ In **Files**, use **Up** or **Down** to select an entry. Press **Enter** to open
 
 The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. OSC 7577 lets an agent report [how to resume it](docs/agents.md#programs-that-report-how-to-resume-them). OSC 52 lets the program in the focused pane copy text but never read the clipboard. Chat shows live terminal attachments separately from agent messages.
 
-## Control a local window
+## Control GladTerm from a shell or an agent
 
-With one local window open, run these commands from another terminal in the checkout. The [example script](examples/window.lua) opens a **Development** tab with three shells. The final command lists the new layout.
+Everything you can do in the window is meant to have a [command](docs/cli.md). With one window open, try these. New tabs and panes open without taking the keyboard.
 
 ```sh
-./gladterm cli list-windows
-./gladterm lua examples/window.lua "$PWD"
-./gladterm cli list
+./gladterm window list
+./gladterm tab new --title Tests -- top
+./gladterm pane split right --size 40%
+./gladterm terminal list
 ```
+
+`./gladterm --help` lists the groups, and the [reference](docs/commands.md) has every option. Add `--json` in scripts. The older `gladterm cli` commands still work.
+
+AI agents can use the same commands. GladTerm [asks you](docs/cli.md#permissions-of-agents) before an agent reads other terminals, types in them, starts programs, changes settings or ends sessions. This prevents mistakes, but it does not stop a hostile program that runs as your user. `gladterm skill --install claude` or `gladterm skill --install codex` teaches an agent the commands.
+
+The [example script](examples/window.lua) opens a **Development** tab with three shells. Run it with `./gladterm lua examples/window.lua "$PWD"`.
 
 To open several projects side by side, run `./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"`. The [multi-project script](docs/automation.md#open-several-projects-together) opens a tab with two shells per directory.
 
-Run `./gladterm actions` for available commands and `./gladterm cli perform pane.rotate` to rotate the panes. With several windows open, use `./gladterm cli list-windows` to find the window ID. Several windows can share a process. Put `--window ID` after `cli` or `lua`, as in `./gladterm cli --window ID list`. See [CLI and Lua](docs/cli.md) for startup layouts with `window.lua`.
+With several windows open, find the number with `./gladterm window list` and add `--window N` to a command. For a script, put it after `lua`. See [startup layouts](docs/cli.md#on-startup) for `window.lua`.
 
 The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `--window ID --layout` also allows focus and layout changes in that window. See [automation](docs/automation.md) for scope and permissions.
 

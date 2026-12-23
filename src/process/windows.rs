@@ -45,8 +45,8 @@ use windows_sys::{
     core::BOOL,
 };
 
-/// The console host has no limit for a line.
-pub const CANONICAL_LINE: usize = usize::MAX;
+/// `collects_lines` is never true here, so nothing reaches this limit.
+pub const CANONICAL_LINE: usize = 32 * 1024;
 
 fn open(pid: u32, access: u32) -> Option<OwnedHandle> {
     // SAFETY: a new handle belongs to us.
@@ -309,13 +309,13 @@ struct Entry {
 
 type Table = Arc<Vec<Entry>>;
 
-/// All processes. Several terminals ask at the same time, so keep the answer
-/// for a moment.
+/// All processes. An overview asks for every terminal in a row, so keep the
+/// answer for that long. A check before input must not get an old one.
 fn table() -> Table {
     static TABLE: Mutex<Option<(Instant, Table)>> = Mutex::new(None);
     let mut saved = TABLE.lock().unwrap();
     if let Some((time, table)) = &*saved
-        && time.elapsed() < Duration::from_millis(100)
+        && time.elapsed() < Duration::from_millis(10)
     {
         return table.clone();
     }
@@ -386,7 +386,7 @@ fn has_windows(pid: u32) -> bool {
 }
 
 /// Console programs that a process started, the latest one last.
-fn children<'a>(table: &'a [Entry], pid: u32) -> Vec<&'a Entry> {
+fn children(table: &[Entry], pid: u32) -> Vec<&Entry> {
     let Some(start) = start_time(pid) else {
         return Vec::new();
     };

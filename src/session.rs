@@ -36,7 +36,10 @@ fn open(
         if !dir.is_absolute() {
             return Err(io::Error::other("Use an absolute start directory."));
         }
-        cmd.current_dir(dir).env("PWD", dir);
+        cmd.current_dir(dir);
+        // The shells of Git for Windows expect their own form.
+        #[cfg(unix)]
+        cmd.env("PWD", dir);
     }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());

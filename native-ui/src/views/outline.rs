@@ -1,6 +1,6 @@
 //! A folder as text for the clipboard, in the order Files lists it. Entries
 //! that Git ignores stay out, so build output does not bury the project.
-use super::{Views, display_path, filename, msg, order::NameKey, tr};
+use super::{Views, msg, order::NameKey, tr};
 use crate::platform::process::{CancelOnDrop, cancelable, load_canceled};
 use gpui::{ClipboardItem, Context, prelude::*};
 use ignore::WalkBuilder;
@@ -60,9 +60,18 @@ fn children(folder: &Path, repository: bool) -> io::Result<Vec<Child>> {
     Ok(rows)
 }
 
+/// Unlike `display_path`, this is for the clipboard and keeps all other text.
+fn printable(path: &Path) -> String {
+    path.to_string_lossy().replace(char::is_control, "�")
+}
+
+fn name(path: &Path) -> String {
+    printable(Path::new(path.file_name().unwrap_or(path.as_os_str())))
+}
+
 impl Outline {
     fn new(folder: &Path, limit: usize) -> io::Result<Self> {
-        let mut text = filename(folder);
+        let mut text = name(folder);
         if !text.ends_with('/') {
             text.push('/');
         }
@@ -102,11 +111,11 @@ impl Outline {
             self.text.push('\n');
             self.text.push_str(prefix);
             self.text.push_str(if last { "└── " } else { "├── " });
-            self.text.push_str(&filename(&row.path));
+            self.text.push_str(&name(&row.path));
             if row.is_link {
                 self.text.push_str(" -> ");
                 match std::fs::read_link(&row.path) {
-                    Ok(target) => self.text.push_str(&display_path(&target)),
+                    Ok(target) => self.text.push_str(&printable(&target)),
                     Err(error) => self.text.push_str(&format!("[{error}]")),
                 }
             }

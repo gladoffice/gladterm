@@ -31,14 +31,14 @@ use local_socket::{UnixListener, UnixStream, peer_pid};
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
-use session::Session;
+use session::{Session, aside, soon, touch};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     io,
     path::PathBuf,
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
@@ -270,17 +270,15 @@ impl Server {
     }
 
     /// Start a session. Returns its number and process.
-    fn spawn(
+    async fn spawn(
         &self,
         mut argv: Vec<String>,
         cwd: Option<PathBuf>,
         workspace: Option<String>,
         size: Size,
         events: Option<String>,
+        deadline: Instant,
     ) -> io::Result<(u64, u32)> {
-        if self.stopping.get() {
-            return Err(io::Error::other("GladTerm is stopping. Try opening again."));
-        }
         if workspace.as_ref().is_some_and(|s| !valid_label(s)) {
             return Err(io::Error::other(
                 "Use a workspace name of 1–128 bytes without control characters.",
@@ -289,8 +287,16 @@ impl Server {
         if argv.is_empty() {
             argv = startup::default_shell();
         }
-        let id = self.next.get() + 1;
         let agent = self.questions.starter(&argv);
+        let program = startup::command(&argv)?.as_std().get_program().to_owned();
+        let folder = cwd.clone();
+        aside(deadline, move || touch(&program, folder.as_deref())).await?;
+        // Nothing may wait from here on. The program can ask about its session
+        // at once, and a service that stops takes no new one.
+        if self.stopping.get() {
+            return Err(io::Error::other("GladTerm is stopping. Try opening again."));
+        }
+        let id = self.next.get() + 1;
         let s = Session::start(
             size,
             argv,
@@ -314,6 +320,7 @@ impl Server {
         let session = self.session(id)?;
         session.close();
         self.sessions.borrow_mut().remove(&id);
+        self.questions.forget(id);
         session.report("session.closed", || json!({}));
         self.schedule_trim();
         Ok(())
@@ -420,24 +427,28 @@ impl Server {
             } => {
                 writer()?;
                 self.check_instance(instance)?;
+                let deadline = soon();
                 // Only the owning host resolves the parent terminal's directory.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
                         let parent = self.session(id)?;
                         (
-                            parent.inherited_directory(),
+                            parent.inherited_directory(deadline).await?,
                             workspace.or_else(|| parent.workspace.clone()),
                         )
                     }
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
-                let (id, pid) = self.spawn(argv, cwd, workspace, Size(cols, rows), events)?;
+                let (id, pid) = self
+                    .spawn(argv, cwd, workspace, Size(cols, rows), events, deadline)
+                    .await?;
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
                     .into_bytes());
             }
             Request::Overview { id: only } => {
+                self.recognize(only).await;
                 let jobs = self
                     .sessions
                     .borrow()
@@ -452,6 +463,7 @@ impl Server {
                 })?);
             }
             Request::Explain { id, screen, log } => {
+                self.recognize(Some(id)).await;
                 let (job, place) = {
                     let session = self.session(id)?;
                     let place = log.then(|| session.log_place());
@@ -767,6 +779,7 @@ impl Server {
                 request => request,
             };
             let stop = matches!(request, Ok(Request::StopIdle));
+            let spawn = matches!(request, Ok(Request::Spawn { .. }));
             let result = match request {
                 Ok(req) => {
                     self.handle(req, r.get_ref().as_ref(), &mut client, &mut base)
@@ -779,6 +792,14 @@ impl Server {
                 result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
             reply.push(b'\n');
             let sent = send(&mut w, &reply).await;
+            // The client gave up while this one started. Nobody knows of it.
+            if spawn
+                && sent.is_err()
+                && let Ok(reply) = serde_json::from_slice::<serde_json::Value>(&reply)
+                && let Some(id) = reply["id"].as_u64()
+            {
+                let _ = self.end(id);
+            }
             if stopping {
                 self.stop.notify_one();
                 return sent;
@@ -821,7 +842,13 @@ fn main() -> io::Result<()> {
             ));
         }
     };
-    serve(engine, PathBuf::from(path))
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = runtime.block_on(serve(engine, PathBuf::from(path)));
+    // A thread can still wait for a dead network folder.
+    runtime.shutdown_background();
+    result
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -847,7 +874,6 @@ fn terminate() -> io::Result<tokio::signal::windows::CtrlClose> {
     tokio::signal::windows::ctrl_close()
 }
 
-#[tokio::main(flavor = "current_thread")]
 async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     if !gladterm_control::is_private(path.parent().unwrap())? {
         return Err(io::Error::other("use a private directory (mode 0700)"));

@@ -8,6 +8,8 @@ use std::{
     fs::File,
     io,
     sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
 };
 
 #[path = "../shared/approvals.rs"]
@@ -58,8 +60,23 @@ impl Activity {
     }
 
     // Read only from the file opened at spawn. The client never supplies a path.
+    // A writer can be stopped while it holds the lock. The client gives up after
+    // four seconds, so answer before that.
     pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
-        Batch::read(&self.reader.lock().unwrap().file, after)
+        let start = Instant::now();
+        loop {
+            if let Ok(reader) = self.reader.try_lock()
+                && file::try_lock_shared(&reader.file).is_ok()
+            {
+                return Batch::read_locked(&reader.file, after);
+            }
+            if start.elapsed() > Duration::from_secs(3) {
+                return Err(io::Error::other(
+                    "The Chat log is busy. Check the original program.",
+                ));
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -338,8 +355,9 @@ mod tests {
     use std::io::Write;
 
     fn log() -> (Activity, File) {
-        let file = tempfile::tempfile().unwrap();
-        (Activity::new(file.try_clone().unwrap()), file)
+        // Like a real writer, do not share the position with the reader.
+        let file = tempfile::NamedTempFile::new().unwrap();
+        (Activity::new(file.reopen().unwrap()), file.into_file())
     }
 
     #[test]
@@ -466,6 +484,40 @@ mod tests {
     }
 
     #[test]
+    fn replayed_programs_never_look_free_while_they_are_not() {
+        for (cases, journals) in [
+            (
+                include_str!("../native-ui/tests/chat_replay/claude.json"),
+                include_str!("../native-ui/tests/chat_replay/claude-journal.json"),
+            ),
+            (
+                include_str!("../native-ui/tests/chat_replay/codex.json"),
+                include_str!("../native-ui/tests/chat_replay/codex-journal.json"),
+            ),
+        ] {
+            let cases: Value = serde_json::from_str(cases).unwrap();
+            let journals: Value = serde_json::from_str(journals).unwrap();
+            for case in cases["cases"].as_array().unwrap() {
+                let name = case["name"].as_str().unwrap();
+                let (tracker, mut file) = log();
+                let (mut waits, mut idle) = (false, false);
+                for (n, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+                    waits = step["waits"].as_bool().unwrap_or(waits);
+                    idle = step["idle"].as_bool().unwrap_or(idle);
+                    for row in journals[name][n].as_array().unwrap() {
+                        writeln!(file, "{row}").unwrap();
+                    }
+                    let state = tracker.read().0;
+                    if waits || step["waits"] == false {
+                        assert_eq!(state == Approval, waits, "{name}, step {n}");
+                    }
+                    assert!(idle || state != Ready, "{name}, step {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn claude_approvals_wait_for_their_own_batch_or_turn_to_finish() {
         let request = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash"}"#;
         let child = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash","agent":"a"}"#;
@@ -540,5 +592,63 @@ mod tests {
         let second = tracker.read();
         assert!(matches!(second, (Ready, Some((_, Completed)))));
         assert_ne!(first.1, second.1);
+    }
+
+    #[test]
+    fn events_that_raise_an_alert() {
+        let ask =
+            |name| format!(r#"{{"event":"tool","phase":"PermissionRequest","name":"{name}"}}"#);
+        let event = |text: &str| text.to_owned();
+        for (row, alert) in [
+            (ask("Bash"), Some(Approval)),
+            (ask("AskUserQuestion"), Some(Approval)),
+            (ask("ExitPlanMode"), Some(Approval)),
+            (event(r#"{"event":"hook","name":"Stop"}"#), Some(Completed)),
+            (
+                event(r#"{"event":"hook","name":"StopFailure"}"#),
+                Some(Failed),
+            ),
+            (event(r#"{"event":"interrupt"}"#), Some(Interrupted)),
+            (event(r#"{"event":"observer/error"}"#), Some(Unavailable)),
+            // Codex
+            (
+                event(r#"{"event":"item/permissions/requestApproval","requestId":1}"#),
+                Some(Approval),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"completed"}"#),
+                Some(Completed),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"failed"}"#),
+                Some(Failed),
+            ),
+            (
+                event(r#"{"event":"turn/completed","status":"interrupted"}"#),
+                Some(Interrupted),
+            ),
+            (event(r#"{"event":"observer/changed"}"#), Some(Unavailable)),
+            // ACP
+            (event(r#"{"event":"permission","data":1}"#), Some(Approval)),
+            (
+                event(r#"{"event":"finished","data":"end_turn"}"#),
+                Some(Completed),
+            ),
+            (
+                event(r#"{"event":"finished","data":"cancelled"}"#),
+                Some(Interrupted),
+            ),
+            (
+                event(r#"{"event":"failed","data":"agent ended"}"#),
+                Some(Failed),
+            ),
+            // The text of a refused prompt looks like any unknown reason.
+            (event(r#"{"event":"finished","data":"No credit"}"#), None),
+        ] {
+            let (tracker, mut file) = log();
+            file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();
+            writeln!(file, "{row}").unwrap();
+            assert_eq!(tracker.read().1.map(|(_, state)| state), alert, "{row}");
+        }
     }
 }

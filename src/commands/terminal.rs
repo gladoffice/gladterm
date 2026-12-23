@@ -6,7 +6,7 @@ use crate::{
     input::{self, Event, Key, Modes},
     process,
     screen::{Alacritty, At, Range, Size, Text},
-    session::Session,
+    session::{Session, soon},
     valid_label,
 };
 use gladterm_control::{
@@ -441,6 +441,11 @@ impl Session {
     fn signal(&self, signal: Signal, group: u32) -> io::Result<()> {
         match signal {
             Signal::Interrupt => self.input(b"\x03".to_vec(), None, None),
+            Signal::Terminate | Signal::Kill if self.only_shell(self.foreground().as_ref()) => {
+                Err(io::Error::other(
+                    "The shell itself runs this command. Send interrupt, or end the shell with terminal close --force.",
+                ))
+            }
             Signal::Terminate | Signal::Kill => {
                 process::kill_tree(group);
                 Ok(())
@@ -996,7 +1001,12 @@ impl Server {
                     .map(|path| PathBuf::from(path.0))
                     .or_else(|| process::directory(order.pid));
                 let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
-                let (id, pid) = self.spawn(argv, cwd, workspace, size, None)?;
+                // Nobody gives up on this command, and a network folder can
+                // take long to connect.
+                let deadline = Instant::now() + Duration::from_secs(60);
+                let (id, pid) = self
+                    .spawn(argv, cwd, workspace, size, None, deadline)
+                    .await?;
                 if !name.is_empty() {
                     self.find_session(id)?.set_name(&name);
                 }
@@ -1198,6 +1208,7 @@ impl Server {
     }
 
     async fn details(&self, id: u64) -> Result<TerminalDetails, Failure> {
+        self.recognize(Some(id)).await;
         let job = activity::job(id, &*self.find_session(id)?, Some(false));
         let summary = tokio::task::spawn_blocking(move || job.finish())
             .await
@@ -1218,10 +1229,15 @@ impl Server {
         let place = text.as_ref().map(|text| text.0);
         let shell = text.as_ref().and_then(|text| text.2);
         let title = session.title();
-        let current = text.as_ref().and_then(|text| text.4.clone()).or_else(|| {
-            let directory = session.inherited_directory()?;
-            Some(directory.to_string_lossy().into_owned())
-        });
+        let current = match text.as_ref().and_then(|text| text.4.clone()) {
+            Some(directory) => Some(directory),
+            // The other facts matter too if this folder does not respond.
+            None => session
+                .inherited_directory(soon())
+                .await
+                .unwrap_or_default()
+                .map(|directory| directory.to_string_lossy().into_owned()),
+        };
         Ok(TerminalDetails {
             session: id,
             instance: self.instance.clone(),
@@ -1251,6 +1267,7 @@ impl Server {
     }
 
     async fn terminals(&self) -> io::Result<TerminalList> {
+        self.recognize(None).await;
         let jobs: Vec<_> = self
             .sessions
             .borrow()

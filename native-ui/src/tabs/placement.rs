@@ -25,7 +25,11 @@ impl Tabs {
     ) {
         self.launcher = Default::default();
         let dest = target.and_then(|_| self.groups.get(self.group).map(|g| g.selected));
-        let source = Source::Pinned(item);
+        // There is one Inbox in a window. Choosing it again moves it.
+        let source = match self.tool_id(&item) {
+            Some(key) => Source::View(key),
+            None => Source::Pinned(item),
+        };
         self.place_view(source, dest, target, w, cx);
     }
 

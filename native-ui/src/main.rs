@@ -135,6 +135,8 @@ struct Client {
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
     acp_offer: Option<(String, Option<String>)>,
+    /// Names the tab of an agent that runs without events.
+    launched: Option<&'static str>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,

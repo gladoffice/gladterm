@@ -1,7 +1,7 @@
 //! Commands, shortcut recording and contextual help use the same search field.
 use super::dialog::{Dialog, Outcome, Prompt};
 use super::{
-    Tabs,
+    Tabs, launcher,
     search_window::{Choice, Request, SearchWindow, Section, section_command},
     settings_window::SettingsWindow,
 };
@@ -473,6 +473,7 @@ enum Row {
     Command(Cmd),
     Guide(usize),
     View(usize),
+    Agent(usize),
 }
 
 pub(super) struct Palette {
@@ -482,6 +483,8 @@ pub(super) struct Palette {
     _subscription: Subscription,
     _load: Option<Task<()>>,
     views: Vec<(String, PathBuf)>,
+    /// Labels and launcher entries of the installed agents.
+    agents: Vec<(String, String)>,
     rows: Vec<Row>,
     selected: usize,
     keyboard_cursor: bool,
@@ -548,7 +551,13 @@ impl Palette {
                 .enumerate()
                 .filter(|(_, (name, _))| hits(format!("{} {name}", tr("Lua view"))))
                 .map(|(i, _)| Row::View(i));
-            commands.chain(views).collect()
+            let agents = self
+                .agents
+                .iter()
+                .enumerate()
+                .filter(|(_, (name, _))| hits(format!("{} {name}", tr("Agent"))))
+                .map(|(i, _)| Row::Agent(i));
+            commands.chain(views).chain(agents).collect()
         };
         self.selected = 0;
         self.keyboard_cursor = false;
@@ -582,16 +591,23 @@ impl Palette {
             .ok()
             .flatten();
         let load = (mode == Cmd::Palette).then(|| {
-            let views = cx.background_spawn(async { crate::dock_plugin::discover() });
+            let found = cx.background_spawn(async {
+                let agents = launcher::acp::installed();
+                let choices = agents
+                    .tiles()
+                    .flat_map(launcher::terminal::Tile::named_choices);
+                (crate::dock_plugin::discover(), choices.collect())
+            });
             cx.spawn(async move |this, cx| {
-                let views = views.await;
-                let _ = this.update(cx, |search, cx| search.views_found(views, cx));
+                let (views, agents) = found.await;
+                let _ = this.update(cx, |search, cx| search.entries_found(views, agents, cx));
             })
         });
         let mut p = Self {
             mode,
             chat_commands: false,
             views: Vec::new(),
+            agents: Vec::new(),
             input,
             _subscription: sub,
             _load: load,
@@ -626,21 +642,26 @@ impl Palette {
 }
 
 impl SearchWindow {
-    fn views_found(&mut self, views: Result<Vec<(String, PathBuf)>>, cx: &mut Context<Self>) {
+    fn entries_found(
+        &mut self,
+        views: Result<Vec<(String, PathBuf)>>,
+        agents: Vec<(String, String)>,
+        cx: &mut Context<Self>,
+    ) {
         let Section::Commands(p) = &mut self.section else {
             return;
         };
+        p.agents = agents;
         match views {
-            Ok(views) if views.is_empty() => return,
-            Ok(views) => {
-                p.views = views;
-                // Views follow every command, so the selected row stays put.
-                let (selected, keyboard) = (p.selected, p.keyboard_cursor);
-                p.update(&self.keys, cx);
-                (p.selected, p.keyboard_cursor) = (selected, keyboard);
-                p.scroll.scroll_to_item(selected);
-            }
+            Ok(views) => p.views = views,
             Err(e) => p.feedback = Some(Err(format!("{e:#}"))),
+        }
+        if !p.views.is_empty() || !p.agents.is_empty() {
+            // They follow every command, so the selected row stays put.
+            let (selected, keyboard) = (p.selected, p.keyboard_cursor);
+            p.update(&self.keys, cx);
+            (p.selected, p.keyboard_cursor) = (selected, keyboard);
+            p.scroll.scroll_to_item(selected);
         }
         cx.notify();
     }
@@ -662,6 +683,7 @@ impl SearchWindow {
                 let (name, path) = p.views[i].clone();
                 Choice::View(name, path)
             }
+            Row::Agent(i) => Choice::Agent(p.agents[i].1.clone()),
             Row::Command(cmd) if section_command(cmd) => {
                 return self.open(Request::Section(cmd), w, cx);
             }
@@ -671,6 +693,7 @@ impl SearchWindow {
         let reason = match choice {
             Choice::Command(cmd) => tabs.command_unavailable(cmd, cx),
             Choice::View(..) => None,
+            Choice::Agent(_) => tabs.command_unavailable(Cmd::OpenCode, cx),
         };
         if let Some(reason) = reason.or_else(|| tabs.blocked(cx)) {
             p.feedback = Some(Err(tr(reason).to_owned()));
@@ -786,6 +809,18 @@ impl Palette {
                     None,
                     None,
                 ),
+                Row::Agent(id) => {
+                    let (label, reader) = &p.agents[id];
+                    let agent = reader.split_once(':').map_or(reader.as_str(), |(_, id)| id);
+                    (
+                        label.clone().into(),
+                        tr("Agent"),
+                        String::new(),
+                        None,
+                        p.disabled.get(&Cmd::OpenCode).copied().map(tr),
+                        crate::icons::agent_mark(agent, 18.),
+                    )
+                }
             };
             let cursor = p.selected == i;
             let shortcuts = p.mode == Cmd::Keys;
@@ -876,7 +911,7 @@ impl Palette {
             footer = footer.child(tr(
                 "Ctrl+Tab   Switch section       Up/Down   Browse       Esc   Close",
             ));
-        } else if let Some(&Row::View(_)) = p.rows.get(p.selected) {
+        } else if let Some(&(Row::View(_) | Row::Agent(_))) = p.rows.get(p.selected) {
             footer = footer.child(tr("Up/Down   Select      Enter   Run      Esc   Close"));
         } else if let Some(&Row::Command(cmd)) = p.rows.get(p.selected) {
             let s = cmd.spec();
@@ -924,6 +959,7 @@ impl SettingsWindow {
         });
         let mut p = Palette {
             mode: Cmd::Keys,
+            agents: Vec::new(),
             chat_commands: false,
             input,
             _subscription: sub,

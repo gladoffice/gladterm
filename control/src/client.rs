@@ -70,6 +70,14 @@ impl AgentPath {
         }
     }
 
+    /// Look in this folder alone.
+    pub fn only(dir: &Path) -> Self {
+        Self {
+            dirs: vec![dir.to_owned()],
+            home: None,
+        }
+    }
+
     /// The same directories as a PATH value for programs started from here.
     pub fn joined(&self) -> Result<OsString, env::JoinPathsError> {
         env::join_paths(&self.dirs)
@@ -361,6 +369,15 @@ impl Client {
         self.node.is_at(&self.path)
     }
 
+    /// Whether a window that broke off its reply is closing. A window that stays
+    /// must not disappear from the list, or a command could choose another one.
+    fn closes(&self) -> bool {
+        (0..25).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            !self.is_current()
+        })
+    }
+
     fn open(&self) -> io::Result<UnixStream> {
         let socket = stream(&self.path).map_err(|e| {
             io::Error::new(
@@ -587,6 +604,7 @@ fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
                 clear_stale(&client.path)?;
                 continue;
             }
+            Err(_) if client.closes() => continue,
             result => result?,
         };
         let info: WindowInfo = serde_json::from_value(reply)?;
@@ -675,6 +693,25 @@ mod tests {
         assert_eq!(windows.len(), 3);
         let selected = select(windows, Some("main:7".as_ref()), true)?;
         assert_eq!(selected.path, dir.path().join("3"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_closing_window_does_not_hide_the_others() -> io::Result<()> {
+        let dir = tempdir()?;
+        let (listener, guard) = bind(dir.path().join("1"))?;
+        let closing = thread::spawn(move || {
+            drop(listener.accept().unwrap());
+            thread::sleep(Duration::from_millis(50));
+            drop((listener, guard));
+        });
+        assert!(discover(dir.path())?.is_empty());
+        closing.join().unwrap();
+
+        let (listener, _guard) = bind(dir.path().join("2"))?;
+        let staying = thread::spawn(move || drop(listener.accept().unwrap()));
+        assert!(discover(dir.path()).is_err());
+        staying.join().unwrap();
         Ok(())
     }
 

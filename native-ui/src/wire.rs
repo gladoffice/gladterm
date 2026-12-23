@@ -5,7 +5,7 @@ use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::{
     future,
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
 };
 use gladterm_control::permission::{Query, Question, Reply, Verdict};
 use serde::{Deserialize, Serialize};
@@ -242,6 +242,9 @@ impl WireFrame {
     }
 }
 
+/// No service sends a longer line.
+const MAX_REPLY: usize = 16 * 1024 * 1024;
+
 struct Connection(BufReader<local::Stream>);
 
 pub struct Capture {
@@ -375,7 +378,7 @@ impl Connection {
             if end.is_some() {
                 return Ok(reply);
             }
-            if read == 0 || reply.len() >= 16 * 1024 * 1024 {
+            if read == 0 || reply.len() >= MAX_REPLY {
                 return Err(io::Error::other(
                     "Connection closed before the reply finished.",
                 ));
@@ -483,6 +486,8 @@ pub struct Session {
     pub remote_chat: Option<crate::chat::Harness>,
     pub directory: Option<String>,
     pub events: Option<(PathBuf, String)>,
+    /// The agent whose original program this window started here.
+    pub launched: Option<&'static str>,
     access: Access,
     frame: Frame,
     control: Connection,
@@ -646,7 +651,11 @@ impl Changes {
     /// The next change. The end of the service is an error.
     pub async fn next(&mut self) -> io::Result<Value> {
         let mut line = Vec::new();
-        self.0.0.read_until(b'\n', &mut line).await?;
+        let service = &mut self.0.0;
+        service
+            .take(MAX_REPLY as u64)
+            .read_until(b'\n', &mut line)
+            .await?;
         if !line.ends_with(b"\n") {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -1036,6 +1045,7 @@ impl Session {
             access,
             events: response.local_events(path),
             directory: response.directory,
+            launched: None,
             remote_chat: response
                 .chat
                 .as_deref()
@@ -1052,6 +1062,7 @@ impl Session {
             id,
             instance,
             remote_chat: _,
+            launched: _,
             directory: _,
             events: _,
             access,
@@ -1491,6 +1502,23 @@ mod tests {
             Timer::after(Duration::from_secs(4)).await;
             peer.write_all(b"{\"ok\":true}\n").await.unwrap();
             assert_eq!(reply.await.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        });
+    }
+
+    #[test]
+    fn a_change_that_never_ends_is_an_error() {
+        async_io::block_on(async {
+            let (client, mut host) = local::Stream::pair().unwrap();
+            let mut changes = Changes(Connection(BufReader::new(client)));
+            host.write_all(b"{\"session\":1}\n").await.unwrap();
+            assert_eq!(changes.next().await.unwrap()["session"], 1);
+            // The host keeps the connection open and sends no line break.
+            let flood = async {
+                host.write_all(&vec![b' '; MAX_REPLY]).await.unwrap();
+                future::pending().await
+            };
+            let result = future::or(changes.next(), flood).await;
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
         });
     }
 

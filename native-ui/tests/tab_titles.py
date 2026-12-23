@@ -159,9 +159,9 @@ def exercise(api):
         x("windowsize", wid, 540, 360)
         wait(
             "active tab visible after shrinking",
-            lambda: count(classic.ACCENT, (167, 9, 278, 12)) > 80,
+            lambda: count(classic.ACCENT, (146, 9, 230, 12)) > 80,
         )
-        click(213, 28)
+        click(180, 28)
         title(wid, "Session 3 · Build")
         x("key", "ctrl+alt+p")
         title(wid, "Find")

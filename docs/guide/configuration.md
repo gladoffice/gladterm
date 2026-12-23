@@ -74,7 +74,7 @@ If one of these rules has an invalid value in the file, the service asks for tha
 
 ## ACP agents
 
-Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.
+Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving. These settings apply to Chat over ACP. They do not change the terminal program that the **+** menu starts.
 
 ## Language
 

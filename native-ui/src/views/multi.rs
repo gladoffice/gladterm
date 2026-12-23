@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-pub(super) type Batch = Arc<[Entry]>;
+pub(crate) type Batch = Arc<[Entry]>;
 
 #[derive(Default)]
 pub(super) struct Selection {

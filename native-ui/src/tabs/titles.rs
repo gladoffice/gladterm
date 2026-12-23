@@ -2,6 +2,7 @@
 use super::{
     Client, Group, Panel, Tabs,
     docks::Item,
+    launcher,
     layout::{Axis, Tile},
 };
 use crate::{
@@ -38,6 +39,7 @@ pub(super) enum Header<'a> {
 pub(super) enum Mark {
     Tool(Item),
     Chat(Detector),
+    Agent(&'static str),
     Terminal,
 }
 
@@ -46,6 +48,9 @@ impl Mark {
         div().flex_none().child(match self {
             Self::Tool(item) => item.icon(18.),
             Self::Chat(detector) => detector.mark(19.),
+            Self::Agent(name) => {
+                crate::icons::agent_mark(name, 19.).unwrap_or_else(|| crate::icon!("bot", 18.))
+            }
             Self::Terminal => crate::icon!("terminal", 18.),
         })
     }
@@ -56,10 +61,13 @@ impl Header<'_> {
         match self {
             Self::Tool(item, cx) => item.caption(cx),
             Self::Terminal(page) => {
-                let name = page
-                    .chat
-                    .as_ref()
-                    .map_or("PTY", |chat| chat.harness.title.as_str());
+                let name = match &page.chat {
+                    Some(chat) => &chat.harness.title,
+                    None => page
+                        .launched
+                        .and_then(launcher::terminal::title)
+                        .unwrap_or("PTY"),
+                };
                 format!("{name} {}", page.view.id)
             }
         }
@@ -85,15 +93,16 @@ impl Header<'_> {
     pub(super) fn mark(&self) -> Mark {
         match self {
             Self::Tool(item, _) => Mark::Tool((*item).clone()),
-            Self::Terminal(page) => page.chat.as_ref().map_or(Mark::Terminal, |chat| {
-                Mark::Chat(chat.harness.detector.clone())
-            }),
+            Self::Terminal(page) => match (&page.chat, page.launched) {
+                (Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
+                (None, Some(program)) => Mark::Agent(program),
+                (None, None) => Mark::Terminal,
+            },
         }
     }
 
     pub(super) fn tab_mark(&self, group: &Group) -> Div {
-        if let Self::Terminal(page) = self
-            && page.chat.is_none()
+        if self.mark() == Mark::Terminal
             && let Tile::Split { axis, .. } = group.tree
         {
             return div().flex_none().child(match axis {

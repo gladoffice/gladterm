@@ -295,9 +295,10 @@ impl Recipient {
         if agent.state == State::Working && native != Some(Harness::Claude) {
             return Err(Failure::denied(BUSY_AGENT));
         }
-        let mut index = 0;
+        let (mut index, mut notices) = (0, 0);
         if let Some(log) = &self.log {
             index = log.state.prompts;
+            notices = log.state.notices;
             let answered =
                 native == Some(Harness::Claude) && Harness::Claude.accepts_prompt(&frame);
             if log.state.permission && !answered {
@@ -403,8 +404,8 @@ impl Recipient {
                 return Err(unknown("the connection was lost"));
             }
         }
-        let confirmed = !command && self.reported(index).await;
-        if confirmed {
+        let confirmed = !command && self.reported(&text, index, notices).await;
+        if confirmed && self.log.as_ref().is_some_and(|l| l.state.prompts > index) {
             self.show_in_chat(index, text, cx);
         } else {
             // Until the program repaints, its prompt still looks empty.
@@ -438,7 +439,7 @@ impl Recipient {
             Ok(acp::Reply::Review(_)) => return Err(unknown("unexpected reply")),
             Err(e) => return Err(unknown(&e.to_string())),
         }
-        self.reported(after).await;
+        self.reported(&text, after, 0).await;
         self.show_in_chat(after, text, cx);
         Ok(Attempt::Done(Delivered {
             confirmed: true,
@@ -448,12 +449,12 @@ impl Recipient {
     }
 
     /// Whether the log shows a new prompt soon.
-    async fn reported(&mut self, index: usize) -> bool {
+    async fn reported(&mut self, text: &str, index: usize, notices: usize) -> bool {
         let Some(log) = &mut self.log else {
             return false;
         };
         let report = async {
-            while log.state.prompts <= index {
+            while !log.state.took(text, index, notices) {
                 if log.next().await.is_err() {
                     return false;
                 }

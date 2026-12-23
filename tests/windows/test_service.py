@@ -250,6 +250,22 @@ class Service(unittest.TestCase):
     def test_windows_powershell(self):
         self.check_powershell(["Windows PowerShell"], "powershell")
 
+    def test_a_command_inside_powershell_is_not_idle(self):
+        sid, _ = self.new(self.program, "--internal-shell")
+
+        def shell(state):
+            until(lambda: self.get(sid).get("shell") == state, state, 60)
+
+        shell("prompt")
+        self.type(sid, "Start-Sleep 99")
+        shell("running")
+        for command in (["close"], ["signal", "terminate"]):
+            refused = self.run_cli("terminal", *command, "--session", sid)
+            self.assertNotEqual(refused.returncode, 0, command)
+        self.cli("terminal", "signal", "interrupt", "--session", sid)
+        shell("prompt")
+        self.cli("terminal", "close", "--session", sid)
+
     def test_chinese_text_and_emoji_reach_programs_and_the_screen(self):
         sid, _ = self.new("cmd.exe")
         self.wait_text(sid, "folder>")
@@ -268,15 +284,37 @@ class Service(unittest.TestCase):
         env = self.env | {
             "XDG_RUNTIME_DIR": str(home / "run"),
             "XDG_CONFIG_HOME": str(home / "config"),
+            # Git Bash gives this to the programs that it starts.
+            "SHELL": r"C:\Program Files\Git\usr\bin\bash.exe",
+            "MSYSTEM": "MINGW64",
         }
 
-        def run(*args):
+        def run(*args, cwd=home):
             return subprocess.run(
                 [bin / "gladterm.exe", *map(str, args)],
-                check=False, env=env, capture_output=True, encoding="utf-8", timeout=60,
+                check=False, env=env, cwd=cwd, capture_output=True, encoding="utf-8", timeout=60,
             )
 
-        self.assertEqual(run().returncode, 0)
+        place = home / "place"
+        place.mkdir()
+        self.assertEqual(run(cwd=place).returncode, 0)
+
+        def removed():
+            try:
+                place.rmdir()
+                return True
+            except PermissionError:
+                return False
+
+        until(removed, "a folder that the service does not use", 10)
+        made = run("terminal", "new", "--json")
+        sid = json.loads(made.stdout)["session"]
+
+        def program():
+            return json.loads(run("terminal", "get", "--json", "--session", sid).stdout)["program"]
+
+        until(lambda: program() == "pwsh", "the default shell")
+        self.assertEqual(run("terminal", "close", "--force", "--session", sid).returncode, 0)
         made = run("terminal", "new", "--json", "--", "cmd.exe")
         sid = json.loads(made.stdout)["session"]
         # A service with sessions does not stop.

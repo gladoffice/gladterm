@@ -920,3 +920,29 @@ fn a_new_document_never_replaces_a_file() {
     save_text(root, &path, &saved, Rope::from("edited"), Encoding::UTF8).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "edited");
 }
+
+#[test]
+fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    let name = "photo\u{202e}gpj.sh";
+    let line = "if (admin\u{2066}) // שלום";
+    fs::write(root.join(name), line).unwrap();
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "Fix\u{202e} it\n\nمرحبا\u{2069}"]);
+
+    let history = load_view(root, None, View::History).unwrap().rows;
+    assert_eq!(history[0].text, "Fix⇄ it");
+    let commit = View::Diff(history[0].commit.clone());
+    let doc = load_view(root, None, commit).unwrap();
+    let row = doc.rows.iter().find(|r| r.text.starts_with("+if"));
+    let row = row.unwrap();
+    assert_eq!(row.text, "+if (admin⇄) // שלום");
+    assert_eq!(row.copy_text(), format!("+{line}"));
+    let patch = doc.patch.unwrap();
+    assert!(patch.message.contains("Fix⇄ it") && patch.message.ends_with("مرحبا⇄"));
+    assert_eq!(patch.files[0].path, "photo⇄gpj.sh");
+    let file = patch.files[0].path_in_project.as_deref();
+    assert_eq!(file, Some(root.join(name).as_path()));
+}

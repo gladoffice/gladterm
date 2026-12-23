@@ -596,6 +596,7 @@ impl ChatView {
                 cx.listener(move |client, event: &MouseMoveEvent, window, cx| {
                     let reader = &mut client.conversation;
                     if event.dragging()
+                        && !cx.has_active_drag()
                         && reader.focus.is_focused(window)
                         && let Some(pos) = drag(reader, event.position)
                         && let Some(selection) = &mut reader.selection
@@ -729,7 +730,8 @@ impl ChatView {
                 });
                 continue;
             }
-            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light);
+            let code = matches!(style, "code" | "added" | "removed");
+            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light, code);
             spans.push((range.start, styled.layout().clone()));
             let text = div()
                 .flex_none()

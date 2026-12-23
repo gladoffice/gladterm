@@ -8,10 +8,10 @@ Take the commit from the newest full review below.
 
 ```sh
 # Files changed since that review, most changed first
-git diff --numstat 37fa3245 -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
+git diff --numstat 2f08586d -- '*.rs' '*.py' '*.sh' | sort -rn | head -40
 
 # The new lines in one file
-git diff 37fa3245 -- native-ui/src/chat.rs
+git diff 2f08586d -- native-ui/src/chat.rs
 ```
 
 `git blame` shows the commit behind each line. A line from an unreviewed commit has not been reviewed.
@@ -26,13 +26,25 @@ git diff 37fa3245 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-23 · The macOS port and the command line together
+
+| | |
+|---|---|
+| Code read | The merge `43553079`, the later merge `2f08586d` and the new commits up to it: fixes from the first real window tests and the action for a new window. |
+| Models | Claude Opus 5.6 at medium effort, one reviewer. |
+| Not reviewed | Code that merged without a conflict, apart from selected files. Most changed window tests. |
+| Findings | No P0 or P1, 3 P2. All come from reading the code. |
+| Outcome | Fixed: macOS keys in `gladterm shortcut` (`31a4592c`), resuming with `--socket` (`e6e8f62f`) and muting a pane that nobody named (`852baf5f`). Clippy passes on Linux. The changed unit and window tests had not run when this entry was written. |
+
+An agent of another GladTerm service counts as the user, as the guide says. From a terminal that no window shows, it now reaches the only window without `--window`.
+
 ### 2026-12-23 · The macOS port
 
 | | |
 |---|---|
 | Code read | Changes from `d4f33027` to `e04d7aca` on the macOS branch. |
 | Models | Claude Opus 5.6 at medium effort: one reviewer for the interface, one for the platform code. Claude Opus 5.6 coordinated and merged. |
-| Not reviewed | `src/process/linux.rs`, `src/bound_child/linux.rs`, the rest of `src/`, the tests of the file index and `Cargo.lock`. The merge with the command line and the code after it. |
+| Not reviewed | `src/process/linux.rs`, `src/bound_child/linux.rs`, the rest of `src/`, the tests of the file index and `Cargo.lock`. |
 | Findings | No P0, 2 P1 and 11 P2. All come from reading the code. |
 | Outcome | All were fixed in the commits below. When this entry was written, no Mac had run the fixed code. |
 

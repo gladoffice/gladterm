@@ -151,6 +151,21 @@ mkdir "$bundle" "$home/project dir" "$home/zsh config"
 cp -R shell/gladterm-{chat.sh,bashrc,zsh} "$bundle/"
 ln -s "$home/gladterm" "$bundle/bound"
 
+# BSD script sends its whole input at once and then the end of input, before
+# the shell has set up its line editor. Type one line at a time instead.
+typed() {
+    if [[ $(uname -s) != Darwin ]]; then
+        cat
+        return
+    fi
+    sleep 2
+    while IFS= read -r line; do
+        printf '%s\n' "$line"
+        sleep 0.4
+    done
+    sleep 1
+}
+
 default_shell() {
     local launch args=()
     if [[ $shell == bash ]]; then
@@ -162,7 +177,7 @@ default_shell() {
         args+=("ZDOTDIR=$bundle/gladterm-zsh" skip_global_compinit=1)
     fi
     on_pty "$launch"
-    env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
+    typed | env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
         GLADTERM_PROFILE=gladterm-daily GLADTERM_CHAT_CLI="$bundle/bound" BUNDLE="$bundle" \
         ${args[@]+"${args[@]}"} "$@" "${pty[@]}" > "$home/terminal"
 }

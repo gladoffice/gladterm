@@ -23,14 +23,15 @@ cask() {
     cat > "$tap/Casks/gladterm.rb" <<RB
 cask "gladterm" do
   arch arm: "aarch64", intel: "x86_64"
-  os macos: "macos", linux: "linux"
 
   version "$v"
 
-  on_macos do
-    sha256 arm:   "$x",
-           intel: "$x"
+  sha256 arm:          "$r",
+         intel:        "$x",
+         arm64_linux:  "$r",
+         x86_64_linux: "$x"
 
+  on_macos do
     url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-macos-#{arch}.dmg"
 
     app "GladTerm.app"
@@ -39,13 +40,10 @@ cask "gladterm" do
     zap trash: "~/.config/gladterm"
   end
   on_linux do
-    sha256 arm64_linux:  "$r",
-           x86_64_linux: "$x"
-
     url "https://github.com/gladoffice/gladterm/releases/download/v#{version}/gladterm-#{version}-linux-#{arch}.AppImage"
 
     app_image "gladterm-#{version}-linux-#{arch}.AppImage", target: "GladTerm.AppImage"
-    binary "#{appimagedir}/GladTerm.AppImage", target: "gladterm"
+    binary "#{Dir.home}/Applications/GladTerm.AppImage", target: "gladterm"
 
     zap trash: "~/.config/gladterm"
   end
@@ -85,7 +83,7 @@ time gladterm --version; time gladterm --version
 time "$HOME"/.cache/gladterm/appimage/*/gladterm --version
 step 'Session over an upgrade'
 export XDG_RUNTIME_DIR=$RUNNER_TEMP/run; mkdir -m 700 "$XDG_RUNTIME_DIR"
-Xvfb :9 -screen 0 1280x960x24 & sleep 2; export DISPLAY=:9 XDG_SESSION_TYPE=x11 GLADTERM_GPU=1
+Xvfb :9 -screen 0 1280x960x24 &> /dev/null & sleep 2; export DISPLAY=:9 XDG_SESSION_TYPE=x11 GLADTERM_GPU=1
 gladterm open > "$RUNNER_TEMP/w.log" 2>&1 & sleep 12; cat "$RUNNER_TEMP/w.log"
 gladterm list; import -window root "$out/before.png"
 cask "$new"

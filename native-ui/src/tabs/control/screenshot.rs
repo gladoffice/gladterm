@@ -125,12 +125,13 @@ async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(R
 
 #[cfg(windows)]
 async fn window_picture(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(RgbImage, f32)> {
-    window
-        .update(cx, |_, w, _| {
-            let picture = crate::platform::window::windows::picture(w);
-            Some((picture?, w.scale_factor()))
-        })
-        .map_err(|_| Failure::missing("The window closed."))?
+    use crate::platform::window::windows::{number, picture};
+    let (number, scale) = window
+        .update(cx, |_, w, _| (number(w), w.scale_factor()))
+        .map_err(|_| Failure::missing("The window closed."))?;
+    cx.background_spawn(async move { picture(number?) })
+        .await
+        .map(|picture| (picture, scale))
         .ok_or_else(|| {
             let error = "The window is not drawn now. Restore it if it is minimized.";
             Failure::new(Code::Failed, error).into()

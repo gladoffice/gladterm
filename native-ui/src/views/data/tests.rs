@@ -154,6 +154,7 @@ fn files_status_honors_the_global_ignore_file_unless_the_repository_has_its_own(
             .env_clear()
             .envs(crate::platform::process::needed())
             .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
             .env("GLADTERM_STATUS_TEST_HOME", home.path())
             .args([
                 "--exact",

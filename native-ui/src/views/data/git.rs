@@ -127,7 +127,7 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
         match result {
             Ok(status)
                 if status.success()
-                    || (diff_exit && status.code() == Some(1) && err.is_empty()) => {}
+                    || (diff_exit && status.code() == Some(1) && only_warnings(&err)) => {}
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
                 return Err(
                     tr("Git timed out. Select a single file or try a smaller repository.").into(),
@@ -140,6 +140,13 @@ fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), Stri
     }
     out.truncate(BYTES);
     Ok((out, truncated))
+}
+
+/// Git warns about line ends that it will convert, but the diff is complete.
+fn only_warnings(messages: &[u8]) -> bool {
+    messages
+        .split(|byte| *byte == b'\n')
+        .all(|line| line.is_empty() || line.starts_with(b"warning: "))
 }
 
 fn full_id(id: &str) -> bool {
@@ -354,6 +361,14 @@ pub(in crate::views) struct Change {
     pub row: usize,
 }
 
+/// Git for Windows sets up Git LFS for every user. Only repositories that ask
+/// for it run it, and only an administrator can change this entry.
+fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
+    key.starts_with("filter.")
+        && kinds.iter().any(|kind| key.ends_with(kind))
+        && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
+}
+
 fn check_filters(cmd: &mut Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
     let (list, truncated) =
@@ -369,13 +384,7 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
         {
             return Err(tr("Use Git in the terminal for this repository.").into());
         }
-        // Git for Windows sets up Git LFS for every user. Only repositories that
-        // ask for it run it, and only an administrator can change this entry.
-        if cfg!(windows) && scope == "system" && key.starts_with("filter.lfs.") {
-            continue;
-        }
-        filter |=
-            key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process"));
+        filter |= foreign_filter(scope, key, &[".clean", ".process"]);
     }
     if filter {
         return Err(tr(

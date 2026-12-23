@@ -130,7 +130,7 @@ mod tests {
             fs::write(root.join(name), "hello").unwrap();
             let output = Command::new(program)
                 .current_dir(root)
-                .env("LC_ALL", archive::UTF8)
+                .envs(cfg!(unix).then_some(("LC_ALL", archive::UTF8)))
                 .args(args)
                 .arg(name)
                 .output();

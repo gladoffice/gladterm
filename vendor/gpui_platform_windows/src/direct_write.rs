@@ -881,7 +881,7 @@ impl DirectWriteState {
         let glyph_id = params.glyph_id.0 as u16;
         let format = DWRITE_GLYPH_IMAGE_FORMATS_PNG;
         unsafe {
-            if font_face.GetGlyphImageFormats2() & format == DWRITE_GLYPH_IMAGE_FORMATS_NONE {
+            if !has_picture(&font_face, params.glyph_id) {
                 return Ok(None);
             }
             let mut data = DWRITE_GLYPH_IMAGE_DATA::default();
@@ -893,15 +893,20 @@ impl DirectWriteState {
                 &mut data,
                 &mut context,
             )?;
-            if context.is_null() || data.imageData.is_null() || data.pixelsPerEm == 0 {
-                return Ok(None);
-            }
+            anyhow::ensure!(
+                !data.imageData.is_null() && data.pixelsPerEm != 0,
+                "no picture for glyph {glyph_id} of {} bytes",
+                data.imageDataSize
+            );
             let png = std::slice::from_raw_parts(
                 data.imageData.cast::<u8>(),
                 data.imageDataSize as usize,
             )
             .to_vec();
-            font_face.ReleaseGlyphImageData(context);
+            // Pictures that DirectWrite did not copy have no context.
+            if !context.is_null() {
+                font_face.ReleaseGlyphImageData(context);
+            }
             let scale = size / data.pixelsPerEm as f32;
             let left = params.subpixel_variant.x as f32 / SUBPIXEL_VARIANTS_X as f32
                 - data.horizontalLeftOrigin.x as f32 * scale;

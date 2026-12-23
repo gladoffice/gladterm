@@ -66,7 +66,7 @@ while IFS= read -r file; do
             mkdir -p "$res/$(dirname "${file#shell/}")"
             cp "$file" "$res/${file#shell/}" ;;
         assets/lucide/LICENSE) cp "$file" "$res/licenses/lucide-license" ;;
-        LICENSE|NOTICE.md|licenses/*|assets/fonts/*) cp "$file" "$res/licenses/" ;;
+        LICENSE|NOTICE.md|SECURITY.md|licenses/*|assets/fonts/*) cp "$file" "$res/licenses/" ;;
     esac
 done < "$work/files"
 python3 scripts/license_texts.py --target "$target" "$res/licenses/THIRD-PARTY-LICENSES.txt"

@@ -197,22 +197,6 @@ Options
 Permission: layout
 ```
 
-#### window search
-
-```text
-Usage: gladterm window search [SECTION] [OPTIONS]
-Open the search window for the user, which takes the keyboard.
-
-Arguments
-  SECTION                  The section to show. The default is terminals. One of terminals, files, conversations, commands, help.
-
-Options
-  --window N               A window number from window list
-  --json                   Print the result as JSON
-
-Permission: layout
-```
-
 #### window list
 
 ```text
@@ -4153,11 +4137,12 @@ Usage: gladterm search window [QUERY] [--section NAME] [--directory DIR] [--all]
 Open the search window or change what it shows.
 
 A new window takes the keyboard, so opening one needs --focus. Without --focus
-this changes a window that is already open.
+this changes a window that is already open. The sections commands and help are
+the command palette and the shortcuts, and take no other options.
 
 Arguments
   QUERY                    Text to find. Default: keep the current text.
-  --section NAME           What to search. Default: terminals. One of terminals, files, conversations.
+  --section NAME           What to search. Default: terminals. One of terminals, files, conversations, commands, help.
   --directory DIR          Folder for files and conversations.
   --all                    All terminals, all conversations or the folders of Settings, Search.
   --case                   Tell uppercase from lowercase.

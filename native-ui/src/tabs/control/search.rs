@@ -879,6 +879,11 @@ impl Tabs {
                 "--names, --glob, --hidden, --ignored and --indexed need --section files.",
             );
         }
+        if matches!(section, Section::Commands | Section::Help)
+            && (query.is_some() || directory.is_some() || all || case || word || regex)
+        {
+            return usage("The sections commands and help take no text or other options.");
+        }
         if section == Section::Terminals && (word || directory.is_some()) {
             return usage("--word and --directory need --section files or conversations.");
         }
@@ -931,6 +936,8 @@ impl Tabs {
                     (Section::Terminals, _) => Request::Section(Cmd::Search),
                     (Section::Files, _) => Request::Section(Cmd::FileSearch),
                     (Section::Conversations, _) => Request::Section(Cmd::HistorySearch),
+                    (Section::Commands, _) => Request::Section(Cmd::Palette),
+                    (Section::Help, _) => Request::Section(Cmd::Help),
                 };
                 let related = matches!(request, Request::Related(_));
                 tabs.show_search(

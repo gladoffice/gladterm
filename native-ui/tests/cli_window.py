@@ -91,7 +91,10 @@ def exercise(cli):
         settings_window(cli.wid, f"GladTerm · {name}")
     x("key", "Escape")
     wait("settings closed", lambda: visible_windows(cli.wid) == [cli.wid])
-    cli.text("window", "search", "commands", "--window", cli.window)
+    cli.text(
+        *("search", "window", "--section", "commands", "--focus"),
+        *("--window", cli.window),
+    )
     settings_window(cli.wid, "GladTerm · Command palette")
     x("key", "Escape")
     wait("search closed", lambda: visible_windows(cli.wid) == [cli.wid])

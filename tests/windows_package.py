@@ -225,6 +225,10 @@ def test_folder_menu(package):
         else:
             listed = json.loads(cli("list", "--json"))["sessions"]
             assert any(Path(s["directory"]).samefile(target) for s in listed), listed
+    if DESKTOP:
+        wait("three windows", lambda: len(desktops()) == 3, 60)
+        time.sleep(5)
+        picture(PICTURES, "folder-menu")
     close_desktop()
     end()
     package.install("/MERGETASKS=!folder,path")
@@ -362,14 +366,18 @@ def desktops():
 
 
 def close_desktop():
-    for window in desktops():
-        user32.PostMessageW(window, 0x10, 0, 0)  # WM_CLOSE
-    wait("the windows to close", lambda: not desktops())
+    def closed():
+        for window in desktops():
+            user32.PostMessageW(window, 0x10, 0, 0)  # WM_CLOSE
+        time.sleep(1)
+        return not desktops()
+
+    wait("the windows to close", closed)
     programs = list(APP.glob("gladterm-ui.exe*"))
     wait("the desktop to end", lambda: not any(map(in_use, programs)))
 
 
-def test_desktop(package, pictures):
+def test_desktop(package):
     settings = ROAMING / "gladterm/settings.json"
     settings.parent.mkdir(exist_ok=True)
     settings.write_text('{"close_window":"keep","check_updates":false}')
@@ -378,7 +386,7 @@ def test_desktop(package, pictures):
     wait("a window from the Start menu", desktops, 60)
     wait("a session", lambda: services() and cli("list"))
     time.sleep(8)
-    picture(pictures, "desktop")
+    picture(PICTURES, "desktop")
     session = cli("list").split()[0]
 
     # Both the window and the session survive an update.
@@ -387,7 +395,7 @@ def test_desktop(package, pictures):
     assert desktops() == window
     assert services() == [APP / "gladtermd.exe.old-1"]
     assert cli("list").split()[0] == session
-    picture(pictures, "desktop-updated")
+    picture(PICTURES, "desktop-updated")
     assert package.uninstall() != 0
     assert desktops() == window
 
@@ -397,14 +405,14 @@ def test_desktop(package, pictures):
     os.startfile(SHORTCUT)
     wait("a new window", desktops, 60)
     time.sleep(8)
-    picture(pictures, "desktop-reopened")
+    picture(PICTURES, "desktop-reopened")
     close_desktop()
     end()
     assert package.uninstall("/DELETEDATA") == 0
     wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
 
 
-def test_window(package, pictures):
+def test_window(package):
     package.install()
     start()
     for language, title, forward, cancel in (
@@ -414,7 +422,7 @@ def test_window(package, pictures):
     ):
         with subprocess.Popen([package.setup, f"/LANG={language}"]) as setup:
             press(title, *forward)
-            picture(pictures, f"setup-{language}")
+            picture(PICTURES, f"setup-{language}")
             press(title, cancel)
             # Windows asks in its own language whether to leave.
             press(title, "Yes")
@@ -422,7 +430,7 @@ def test_window(package, pictures):
         assert services() == [APP / "gladtermd.exe"]
     with subprocess.Popen([APP / "unins000.exe"]):
         press("Uninstall", "Yes")
-        picture(pictures, "uninstall-en")
+        picture(PICTURES, "uninstall-en")
         dialog = wait(
             "the question about sessions",
             lambda: next((w for w in windows() if is_question(w)), None),
@@ -446,11 +454,16 @@ if __name__ == "__main__":
     PLACEHOLDER = "-placeholder" in package.name
     DESKTOP = not PLACEHOLDER and "-without-desktop" not in package.name
     set_path(r"%USERPROFILE%\tools")
-    test_files(package)
-    for test in (test_install, test_update, test_folder_menu, test_uninstall):
-        print(test.__name__, flush=True)
-        test(package)
-    for test in (test_desktop, test_window) if DESKTOP else (test_window,):
-        print(test.__name__, flush=True)
-        test(package, args.pictures)
+    PICTURES = args.pictures.resolve()
+    tests = [test_files, test_install, test_update, test_folder_menu, test_uninstall]
+    if DESKTOP:
+        tests.insert(1, test_desktop)
+    tests.append(test_window)
+    try:
+        for test in tests:
+            print(test.__name__, flush=True)
+            test(package)
+    except BaseException:
+        picture(PICTURES, "failure")
+        raise
     print(f"Checked {package.name}")

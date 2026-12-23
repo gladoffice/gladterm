@@ -69,6 +69,8 @@ Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; BeforeInstal
 Name: "{autoprograms}\GladTerm"; Filename: "{app}\gladterm-start.exe"; WorkingDir: "{%USERPROFILE}"; AppUserModelID: "gladterm"
 
 [Registry]
+; The desktop adds this key before its first notification.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\gladterm"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 ; The dot keeps the last backslash of a drive away from the quote.
 #dim Kinds[3]
 #define Kinds[0] "Directory"

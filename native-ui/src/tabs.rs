@@ -18,6 +18,7 @@ mod placement;
 mod preferences;
 mod project;
 mod scroll_shot;
+mod search_window;
 mod settings_window;
 mod surface;
 mod titles;
@@ -158,6 +159,7 @@ pub struct Tabs {
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     scroll_shot: Option<scroll_shot::ScrollShot>,
+    search: search_window::Link,
 }
 
 impl Tabs {
@@ -239,6 +241,7 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
             scroll_shot: None,
+            search: Default::default(),
         };
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
@@ -258,9 +261,12 @@ impl Tabs {
         .detach();
         cx.observe_window_activation(window, |tabs, w, cx| {
             tabs.update_window_events(w, cx);
-            if !w.is_window_active() {
+            if w.is_window_active() {
+                tabs.run_choice(w, cx);
+            } else {
                 tabs.title_drag = Default::default();
                 tabs.dismiss_menu(w, cx);
+                tabs.stop_typing(w, cx);
             }
         })
         .detach();

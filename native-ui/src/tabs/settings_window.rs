@@ -21,9 +21,9 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
-    Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div, prelude::*, px, rgb,
-    size,
+    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
+    Pixels, Role, Size, Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div,
+    prelude::*, px, rgb, size,
 };
 use std::path::PathBuf;
 
@@ -80,6 +80,21 @@ impl Page {
 pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     let gutter = px(14.);
     area.mr(-gutter).pr(gutter)
+}
+
+/// Bounds for another window over the middle of this one, kept on its display.
+pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
+    let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
+    if let Some(display) = w.display(cx) {
+        let visible = display.visible_bounds();
+        bounds.size = desired.min(&visible.size);
+        let last = gpui::point(
+            visible.right() - bounds.size.width,
+            visible.bottom() - bounds.size.height,
+        );
+        bounds.origin = bounds.origin.clamp(&visible.origin, &last);
+    }
+    bounds
 }
 
 pub(super) struct SettingsWindow {
@@ -156,16 +171,7 @@ impl Tabs {
         let main = w.window_handle().downcast::<Tabs>().unwrap();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
-        let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
-        if let Some(display) = w.display(cx) {
-            let visible = display.visible_bounds();
-            bounds.size = desired.min(&visible.size);
-            let last = gpui::point(
-                visible.right() - bounds.size.width,
-                visible.bottom() - bounds.size.height,
-            );
-            bounds.origin = bounds.origin.clamp(&visible.origin, &last);
-        }
+        let bounds = centered(desired, w, cx);
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 s.main = main;
@@ -239,13 +245,7 @@ impl SettingsWindow {
     ) {
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
-            if tabs.panel.is_some()
-                || tabs.dialog.is_some()
-                || tabs.tool_composing(cx)
-                || tabs
-                    .active_page()
-                    .is_some_and(|(_, p)| p.read(cx).composing(cx))
-            {
+            if tabs.blocked(cx).is_some() {
                 return false;
             }
             run(tabs, w, cx);

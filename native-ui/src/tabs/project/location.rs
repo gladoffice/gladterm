@@ -1,5 +1,5 @@
 //! Search a fixed directory or the working folder of a running local PTY.
-use super::{Panel, Search, Tabs};
+use super::{Search, SearchWindow, Section};
 use crate::{
     context_menu::Actions,
     i18n::tr,
@@ -9,8 +9,8 @@ use crate::{
     wire::{FolderSource, SessionList},
 };
 use gpui::{
-    Context, Div, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, PathPromptOptions, Pixels,
-    Point, Task, Window, div, point, prelude::*, px, rgb,
+    App, Context, Div, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, PathPromptOptions,
+    Pixels, Point, Task, Window, div, point, prelude::*, px, rgb,
 };
 use std::time::Duration;
 
@@ -48,7 +48,7 @@ impl Search {
             && !self.confirm_index
     }
 
-    fn set_location(&mut self, path: String, cx: &mut Context<Tabs>) {
+    fn set_location(&mut self, path: String, cx: &mut Context<SearchWindow>) {
         self.location.error = None;
         self.location.assigned = Some(path.clone());
         if self.folder.read(cx).text() != path {
@@ -58,7 +58,7 @@ impl Search {
         cx.notify();
     }
 
-    fn pick_location(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn pick_location(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         let picker = cx.prompt_for_paths(PathPromptOptions {
             directories: true,
             files: false,
@@ -67,8 +67,8 @@ impl Search {
         });
         self.location.picker = Some(cx.spawn_in(w, async move |this, cx| {
             let result = picker.await.map_err(anyhow::Error::from).and_then(|r| r);
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                let Some(Panel::Project(p)) = &mut tabs.panel else {
+            let _ = this.update_in(cx, |search, w, cx| {
+                let Section::Project(p) = &mut search.section else {
                     return;
                 };
                 p.location.picker = None;
@@ -99,7 +99,7 @@ impl Search {
         }));
     }
 
-    pub(super) fn location_row(&self, cx: &Context<Tabs>) -> Div {
+    pub(super) fn location_row(&self, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let source = &self.location.source;
         let label = Views::mode_label(source);
@@ -122,8 +122,8 @@ impl Search {
             .child(
                 button("pick-project-folder", tr("Open folder").into())
                     .child(crate::icon!("folder-open", 16.))
-                    .on_click(cx.listener(|tabs, _, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel
+                    .on_click(cx.listener(|search, _, w, cx| {
+                        if let Section::Project(p) = &mut search.section
                             && !p.composing(cx)
                         {
                             p.pick_location(w, cx);
@@ -148,10 +148,10 @@ impl Search {
                     .child(crate::icon!("chevron-down", 14.))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|tabs, e: &MouseDownEvent, w, cx| {
+                        cx.listener(|search, e: &MouseDownEvent, w, cx| {
                             w.prevent_default();
                             cx.stop_propagation();
-                            tabs.location_menu(e.position, cx);
+                            search.location_menu(e.position, cx);
                         }),
                     ),
             )
@@ -164,20 +164,21 @@ impl Search {
                 s.child(div().text_color(rgb(ui.warning)).child(error.clone()))
             })
             .when_some(self.location.menu.as_ref(), |s, menu| {
-                s.child(menu.actions.render(cx, Tabs::choose_location))
+                s.child(menu.actions.render(cx, SearchWindow::choose_location))
             })
     }
 }
 
-impl Tabs {
-    fn search_socket(&self) -> Option<String> {
-        (self.launchers.is_some() && self.primary.host().is_none())
-            .then(|| self.primary.path().to_owned())
+impl SearchWindow {
+    fn search_socket(&self, cx: &App) -> Option<String> {
+        let tabs = self.main.read(cx).ok()?;
+        (tabs.launchers.is_some() && tabs.primary.host().is_none())
+            .then(|| tabs.primary.path().to_owned())
     }
 
     fn location_menu(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
-        let socket = self.search_socket();
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let socket = self.search_socket(cx);
+        let Section::Project(p) = &mut self.section else {
             return;
         };
         if !p.accepts_location() || p.composing(cx) {
@@ -194,8 +195,8 @@ impl Tabs {
             let list = cx.background_spawn(async move { SessionList::brief(&socket).await });
             cx.spawn(async move |this, cx| {
                 let result = list.await;
-                let _ = this.update(cx, |tabs, cx| {
-                    let Some(Panel::Project(p)) = &mut tabs.panel else {
+                let _ = this.update(cx, |search, cx| {
+                    let Section::Project(p) = &mut search.section else {
                         return;
                     };
                     let Some(menu) = &mut p.location.menu else {
@@ -243,7 +244,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let Section::Project(p) = &mut self.section else {
             return false;
         };
         if let Some(menu) = &mut p.location.menu {
@@ -268,12 +269,15 @@ impl Tabs {
 
     fn choose_location(&mut self, mode: Option<Follow>, w: &mut Window, cx: &mut Context<Self>) {
         let active = self
-            .file_terminal()
+            .main
+            .read(cx)
+            .ok()
+            .and_then(|tabs| tabs.file_terminal())
             .map(|(_, p)| p.read(cx))
             .filter(|p| p.route.host().is_none())
             .map(|p| Follow::session(&p.view));
-        let socket = self.search_socket();
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let socket = self.search_socket(cx);
+        let Section::Project(p) = &mut self.section else {
             return;
         };
         p.location.menu = None;
@@ -301,8 +305,8 @@ impl Tabs {
                         let path = crate::platform::process::working_directory(group?).ok()?;
                         path.into_os_string().into_string().ok()
                     }).await;
-                    let _ = this.update(cx, |tabs, cx| {
-                        let Some(Panel::Project(p)) = &mut tabs.panel else { return };
+                    let _ = this.update(cx, |search, cx| {
+                        let Section::Project(p) = &mut search.section else { return };
                         if !p.accepts_location() || p.composing(cx) || p.indexing.is_some() { return; }
                         if let Some(path) = path {
                             if p.location.assigned.as_ref() != Some(&path) || p.location.error.is_some() {
@@ -316,8 +320,8 @@ impl Tabs {
                     async_io::Timer::after(Duration::from_secs(1)).await;
                 }
             }
-            let _ = this.update(cx, |tabs, cx| {
-                if let Some(Panel::Project(p)) = &mut tabs.panel {
+            let _ = this.update(cx, |search, cx| {
+                if let Section::Project(p) = &mut search.section {
                     p.location.source = Follow::Closed;
                     p.location.error = Some(tr("Choose a local terminal to follow.").into());
                     cx.notify();

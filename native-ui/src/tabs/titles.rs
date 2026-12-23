@@ -1,8 +1,7 @@
-//! Tab names, renaming and the shared search header.
+//! Tab names and renaming.
 use super::{
     Client, Group, Panel, Tabs,
     docks::Item,
-    find::Scope,
     layout::{Axis, Tile},
 };
 use crate::{
@@ -11,19 +10,9 @@ use crate::{
     theme::{Theme, ui_text},
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Window, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Window, div,
+    prelude::*, rgb,
 };
-
-use gladterm_control::Action as Cmd;
-
-pub(super) const SEARCH: [(Cmd, &str); 5] = [
-    (Cmd::Search, "Terminal"),
-    (Cmd::FileSearch, "File"),
-    (Cmd::HistorySearch, "AI conversations"),
-    (Cmd::Palette, "Commands"),
-    (Cmd::Help, "Help"),
-];
 
 pub(super) struct Titles {
     pub(super) input: Entity<Draft>,
@@ -105,125 +94,6 @@ impl Tabs {
             Some(item) => Header::Tool(item, cx),
             None => Header::Terminal(self.pages[self.index(key)].1.read(cx)),
         }
-    }
-
-    fn search_input(&self) -> Option<(Cmd, &Entity<Draft>)> {
-        match self.panel.as_ref()? {
-            Panel::Find(f) if !f.chat => Some((Cmd::Search, &f.input)),
-            Panel::Project(p) if p.can_switch() => Some((p.action(), &p.input)),
-            Panel::Commands(p) => Some((p.mode, &p.input)),
-            _ => None,
-        }
-    }
-
-    pub(super) fn open_search(&mut self, mode: Cmd, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some((current, input)) = self.search_input()
-            && (current == mode || input.read(cx).composing())
-        {
-            return;
-        }
-        match mode {
-            Cmd::FileSearch | Cmd::HistorySearch => self.open_project(mode, None, w, cx),
-            Cmd::Search => self.open_find(None, Scope::All, w, cx),
-            Cmd::Palette | Cmd::Help => self.open_palette(mode, w, cx),
-            _ => unreachable!(),
-        }
-    }
-
-    pub(super) fn search_tab_key(
-        &mut self,
-        event: &KeyDownEvent,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some((current, input)) = self.search_input() else {
-            return false;
-        };
-        if !w.is_window_active() || event.prefer_character_input || input.read(cx).composing() {
-            return false;
-        }
-        let k = &event.keystroke;
-        let reverse = k.modifiers == (Modifiers::control() | Modifiers::shift());
-        if k.key != "tab" || !(k.modifiers == Modifiers::control() || reverse) {
-            return false;
-        }
-        if !event.is_held {
-            let i = SEARCH
-                .iter()
-                .position(|&(mode, _)| mode == current)
-                .unwrap();
-            let step = if reverse { SEARCH.len() - 1 } else { 1 };
-            self.open_search(SEARCH[(i + step) % SEARCH.len()].0, w, cx);
-        }
-        cx.stop_propagation();
-        true
-    }
-
-    pub(super) fn search_header(&self, current: Cmd, count: String, cx: &Context<Self>) -> Div {
-        let ui = Theme::get(cx).ui();
-        let tabs = SEARCH.map(|(mode, label)| {
-            let active = current == mode;
-            div()
-                .id(label)
-                .role(Role::Tab)
-                .aria_label(tr(label))
-                .aria_selected(active)
-                .min_w_0()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .text_size(ui_text(cx))
-                .text_color(rgb(ui.muted))
-                .tooltip(super::tip(format!(
-                    "{}    {}",
-                    tr(label),
-                    self.keys.label(mode)
-                )))
-                .when(active, |s| {
-                    s.bg(rgb(ui.selected))
-                        .text_color(rgb(ui.link))
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
-                .when(!active, |s| {
-                    s.cursor_pointer()
-                        .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(cx.listener(move |t, _, w, cx| t.open_search(mode, w, cx)))
-                })
-                .child(div().truncate().child(tr(label)))
-        });
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_1()
-            .child(
-                crate::icons::search()
-                    .size(px(17.))
-                    .flex_none()
-                    .text_color(rgb(ui.muted)),
-            )
-            .child(
-                div()
-                    .id("search-sections")
-                    .role(Role::TabList)
-                    .aria_label(tr("Search"))
-                    .min_w_0()
-                    .flex()
-                    .gap_1()
-                    .children(tabs),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_right()
-                    .text_size(ui_text(cx))
-                    .text_color(rgb(ui.muted))
-                    .child(count),
-            )
-            .child(Self::panel_close(cx))
     }
 
     pub(super) fn tab_title(&self, index: usize, cx: &App) -> String {

@@ -180,7 +180,7 @@ impl Tabs {
         if self.launcher.search {
             return popup
                 .gap_1()
-                .children(super::titles::SEARCH.map(|(mode, label)| {
+                .children(super::search_window::SECTIONS.map(|(mode, label)| {
                     div()
                         .id(label)
                         .role(gpui::Role::MenuItem)

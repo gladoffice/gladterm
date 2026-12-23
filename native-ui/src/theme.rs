@@ -54,6 +54,16 @@ impl Color {
     pub fn ink(self, light: u32) -> u32 {
         if self.is_light() { 0x082439 } else { light }
     }
+
+    /// Background and text of a search match on this background.
+    pub fn search_match(self, selected: bool) -> (u32, u32) {
+        match (self.is_light(), selected) {
+            (false, false) => (0x65502b, 0xffdf8c),
+            (false, true) => (0xffdf8c, 0x241900),
+            (true, false) => (0xffe9a8, 0x3d2e00),
+            (true, true) => (0xf59e0b, 0x1f1300),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

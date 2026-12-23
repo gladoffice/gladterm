@@ -3,7 +3,11 @@ use super::{Job, Search};
 use crate::{
     history::{Entry, Hit, Info, Page, Reader, Role as Author},
     i18n::tr,
-    tabs::{Panel, Tabs, picker, tip},
+    tabs::{
+        picker,
+        search_window::{SearchWindow, Section},
+        tip,
+    },
     theme::{Theme, ui_text},
 };
 use gpui::{
@@ -46,7 +50,7 @@ impl Conversation {
         reader: Reader,
         page: Page,
         w: &mut Window,
-        cx: &mut Context<Tabs>,
+        cx: &mut Context<SearchWindow>,
     ) -> Self {
         let reader = Arc::new(reader);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -57,8 +61,8 @@ impl Conversation {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let info = read.await;
-                let _ = this.update(cx, |tabs, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Project(p) = &mut search.section
                         && let Some(page) = &mut p.detail
                     {
                         page.info = info.unwrap_or_default();
@@ -89,7 +93,7 @@ impl Conversation {
     }
 
     /// Returns false for a key this view does not use.
-    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Tabs>) -> bool {
+    pub fn key(&mut self, key: &str, w: &mut Window, cx: &mut Context<SearchWindow>) -> bool {
         let page = self.list.viewport_bounds().size.height * 0.9;
         match key {
             "up" | "down" => {
@@ -110,7 +114,7 @@ impl Conversation {
         true
     }
 
-    fn load(&mut self, load: Load, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn load(&mut self, load: Load, w: &mut Window, cx: &mut Context<SearchWindow>) {
         let at = match load {
             Load::Older => self.older,
             Load::Newer => self.newer,
@@ -133,8 +137,8 @@ impl Conversation {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let page = read.await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                let _ = this.update_in(cx, |search, w, cx| {
+                    if let Section::Project(p) = &mut search.section {
                         if let Some(conversation) = &mut p.detail
                             && conversation.loaded(load, page).is_err()
                         {
@@ -187,7 +191,7 @@ impl Conversation {
         Ok(())
     }
 
-    fn row(&mut self, index: usize, w: &mut Window, cx: &mut Context<Tabs>) -> AnyElement {
+    fn row(&mut self, index: usize, w: &mut Window, cx: &mut Context<SearchWindow>) -> AnyElement {
         if index < AHEAD {
             self.load(Load::Older, w, cx);
         }
@@ -232,8 +236,8 @@ impl Conversation {
                     .child(div().text_color(rgb(ui.muted)).child(entry.time.clone())),
             )
             .child(text.with_highlights(highlights))
-            .on_click(cx.listener(move |tabs, _, _, cx| {
-                if let Some(Panel::Project(p)) = &mut tabs.panel
+            .on_click(cx.listener(move |search, _, _, cx| {
+                if let Section::Project(p) = &mut search.section
                     && let Some(page) = &mut p.detail
                 {
                     page.selected = index;
@@ -243,7 +247,7 @@ impl Conversation {
             .into_any_element()
     }
 
-    pub fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+    pub fn render(&self, card: Div, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let info = &self.info;
         let project = self.hit.cwd.as_deref();
@@ -315,8 +319,8 @@ impl Conversation {
                 .items_center()
                 .gap_2()
                 .child(
-                    picker::button(ui, "Back").on_click(cx.listener(|tabs, _, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel {
+                    picker::button(ui, "Back").on_click(cx.listener(|search, _, w, cx| {
+                        if let Section::Project(p) = &mut search.section {
                             p.back(w, cx);
                         }
                     })),
@@ -330,8 +334,8 @@ impl Conversation {
                         .child(title.unwrap_or_default()),
                 )
                 .child(
-                    picker::button(ui, "Copy").on_click(cx.listener(|tabs, _, _, cx| {
-                        if let Some(Panel::Project(p)) = &tabs.panel {
+                    picker::button(ui, "Copy").on_click(cx.listener(|search, _, _, cx| {
+                        if let Section::Project(p) = &search.section {
                             p.copy(cx);
                         }
                     })),
@@ -342,8 +346,8 @@ impl Conversation {
             div().flex().flex_1().min_h_0().child(
                 list(
                     self.list.clone(),
-                    cx.processor(|tabs, index, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel
+                    cx.processor(|search, index, w, cx| {
+                        if let Section::Project(p) = &mut search.section
                             && let Some(page) = &mut p.detail
                             && index < page.entries.len()
                         {
@@ -362,7 +366,12 @@ impl Conversation {
 }
 
 impl Search {
-    pub(super) fn open_conversation(&mut self, hit: Hit, w: &mut Window, cx: &mut Context<Tabs>) {
+    pub(super) fn open_conversation(
+        &mut self,
+        hit: Hit,
+        w: &mut Window,
+        cx: &mut Context<SearchWindow>,
+    ) {
         let query = if self.related.is_none() {
             self.terms[0].clone()
         } else {
@@ -376,13 +385,13 @@ impl Search {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let opened = read.await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    if let Some(Panel::Project(p)) = &mut tabs.panel {
+                let _ = this.update_in(cx, |search, w, cx| {
+                    if let Section::Project(p) = &mut search.section {
                         p.reading = None;
                         match opened {
                             Ok((reader, page)) => {
                                 p.detail = Some(Conversation::new(hit, reader, page, w, cx));
-                                w.focus(&tabs.panel_focus, cx);
+                                w.focus(&search.focus, cx);
                             }
                             Err(_) => p.changed(w, cx),
                         }
@@ -394,14 +403,14 @@ impl Search {
         cx.notify();
     }
 
-    fn changed(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn changed(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         self.back(w, cx);
         self.status = tr("Conversation changed. Search again to read the latest message.").into();
     }
 }
 
 /// Name the project of a result. The end of a long path matters most.
-pub(super) fn project(path: Option<&Path>, cx: &Context<Tabs>) -> Option<Div> {
+pub(super) fn project(path: Option<&Path>, cx: &Context<SearchWindow>) -> Option<Div> {
     Some(
         div()
             .min_w_0()

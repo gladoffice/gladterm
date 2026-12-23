@@ -1,28 +1,31 @@
 //! Search snapshots of panes and detached sessions without taking control.
 mod panes;
-mod scope;
-use super::{Client, Panel, Tabs, wire::Transcript};
+mod picker;
+use super::{
+    Client, Mode, Tabs,
+    search_window::{Request, SearchWindow, Section},
+    wire::{Entry, Response, SessionList, Transcript},
+};
 use crate::{
     chat_view::Draft,
     i18n::{msg, tr},
 };
-use futures_util::{StreamExt, stream};
+use futures_util::{
+    StreamExt,
+    stream::{self, FuturesUnordered},
+};
 use gpui::{
-    ClipboardItem, Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, Modifiers,
+    App, ClipboardItem, Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, Modifiers,
     MouseButton, Role, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle,
     Window, div, prelude::*, px, rgb, uniform_list,
 };
 use panes::Pane;
-use scope::Picker;
-pub(super) use scope::Scope;
-use std::{
-    collections::{HashMap, HashSet},
-    ops::Range,
-    sync::Arc,
-    time::Duration,
-};
+use picker::Picker;
+use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
-#[derive(Default, Clone, Copy)]
+const CHANGED: &str = "Output changed. Search again with Ctrl Shift F.";
+
+#[derive(Clone, Copy, Default)]
 struct Options {
     ignore_case: bool,
     regex: bool,
@@ -40,7 +43,7 @@ enum Notice {
     Error(String),
 }
 
-type Replies = Result<async_channel::Receiver<Vec<String>>, &'static str>;
+pub(super) type Replies = Result<async_channel::Receiver<Vec<String>>, &'static str>;
 
 // Keep byte ranges in the original logical line. A case fold can change the
 // byte length of a character. Only repeated matches need a separate allocation.
@@ -105,18 +108,21 @@ fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
     hits
 }
 
-#[derive(Clone)]
-struct Source {
+/// A service instance and a session number. Tabs come and go around it.
+type Id = (String, u64);
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Source {
+    id: Id,
+    /// The pane showing this session. Sessions outside this window have none.
     key: Option<u64>,
     label: String,
     metadata: String,
     host: Option<String>,
-    current: bool,
-    selected: bool,
-    watching: bool,
     path: String,
-    instance: String,
-    id: u64,
+    current: bool,
+    checked: bool,
+    watching: bool,
 }
 
 impl Source {
@@ -138,39 +144,74 @@ impl Source {
         };
         let host = page.route.host().map(|h| h.target.clone());
         Self {
+            id: (page.view.instance.clone(), page.view.id),
             key: Some(key),
-            metadata: String::new(),
             label: Self::label(page.view.id, name, host.as_deref()),
+            metadata: String::new(),
             host,
-            current,
-            selected: current,
-            watching: page.view.watching(),
             path: page.route.path().to_owned(),
-            instance: page.view.instance.clone(),
-            id: page.view.id,
+            current,
+            checked: false,
+            watching: page.view.watching(),
         }
     }
 
+    /// The pane is gone, but the service can still have the session.
+    fn close(&mut self) {
+        self.key = None;
+        self.current = false;
+        self.watching = true;
+    }
+
+    fn describe(&mut self, entry: &Entry) {
+        self.metadata = [
+            entry.name.as_deref(),
+            entry.agent.as_deref(),
+            entry
+                .program
+                .as_deref()
+                .filter(|p| Some(*p) != entry.agent.as_deref()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    }
+
     fn jump_error(&self, error: &str) -> Notice {
-        Notice::Error(
-            if error == "Output changed. Search again with Ctrl Shift F." {
-                msg("{} · Output changed. Press F5 to refresh.", &[&self.label])
-            } else {
-                format!("{} · {}", self.label, tr(error))
-            },
-        )
+        Notice::Error(if error == CHANGED {
+            msg("{} · Output changed. Press F5 to refresh.", &[&self.label])
+        } else {
+            format!("{} · {}", self.label, tr(error))
+        })
     }
 }
 
 struct Snapshot {
-    source: Source,
-    rank: usize,
+    id: Id,
     transcript: Transcript,
+    /// Rows the service had dropped before the first line.
+    evicted: usize,
 }
 
-enum Loaded {
-    Transcript(usize, Source, std::io::Result<Transcript>),
-    Metadata(String, Vec<super::wire::Entry>),
+/// A snapshot with its place in the results. The offset and revision follow
+/// jumps made from here, which move the viewport without changing any text.
+struct Loaded {
+    rank: usize,
+    seq: u64,
+    offset: i32,
+    snapshot: Arc<Snapshot>,
+}
+
+impl Loaded {
+    fn new(rank: usize, snapshot: Snapshot) -> Self {
+        Self {
+            rank,
+            seq: snapshot.transcript.seq,
+            offset: snapshot.transcript.offset,
+            snapshot: Arc::new(snapshot),
+        }
+    }
 }
 
 enum Matches {
@@ -183,19 +224,40 @@ struct Search {
     _task: Task<()>,
 }
 
+struct Jump {
+    id: Id,
+    key: u64,
+    path: String,
+    seq: u64,
+    delta: i32,
+    reply: async_channel::Receiver<Response>,
+}
+
+impl Jump {
+    async fn done(&self) -> Response {
+        self.reply
+            .recv()
+            .await
+            .unwrap_or_else(|_| Err("Disconnected. Reconnect before searching.".into()))
+    }
+}
+
 pub(super) struct Find {
     pub(super) chat: bool,
     pub(super) input: Entity<Draft>,
     sources: Vec<Source>,
+    /// Every session was checked on purpose, so new ones join.
+    every: bool,
     panes: Vec<Pane>,
-    titles: Vec<usize>,
-    pattern: Option<regex::Regex>,
-    scope: Scope,
+    /// Matching panes by key, listed above the output.
+    titles: Vec<u64>,
+    pattern: Option<Rc<regex::Regex>>,
     picker: Option<Picker>,
-    unavailable: Vec<String>,
+    unavailable: Vec<(Id, String)>,
     _subscription: Subscription,
     load: Option<Task<()>>,
-    snapshots: Vec<Arc<Snapshot>>,
+    listing: Option<Task<()>>,
+    snapshots: Vec<Loaded>,
     loading: bool,
     searched: usize,
     options: Options,
@@ -205,12 +267,83 @@ pub(super) struct Find {
     selected: usize,
     occurrence: usize,
     navigated: bool,
+    /// One jump at a time. A newer choice waits for the reply.
+    jumping: Option<Task<()>>,
+    jump_again: bool,
     scroll: UniformListScrollHandle,
     notice: Notice,
 }
 
 impl Find {
-    fn load_replies(&mut self, replies: Replies, cx: &mut Context<Tabs>) {
+    pub(super) fn new(
+        replies: Option<Replies>,
+        tabs: &Entity<Tabs>,
+        cx: &mut Context<SearchWindow>,
+    ) -> Self {
+        let chat = replies.is_some();
+        let (mut sources, panes) = tabs.read(cx).find_sources(cx);
+        if chat {
+            sources.retain(|s| s.current);
+        }
+        for source in &mut sources {
+            source.checked = source.current;
+        }
+        let input = cx.new(|cx| {
+            let placeholder = tr(if chat {
+                "Search recent replies"
+            } else {
+                "Search tabs and terminal output"
+            });
+            Draft::field(tr("Find"), placeholder, cx)
+        });
+        let subscription = cx.observe(&input, |search, input, cx| {
+            if let Section::Find(f) = &mut search.section
+                && f.query != input.read(cx).text()
+            {
+                f.filter(cx);
+                cx.notify();
+            }
+        });
+        let mut find = Self {
+            chat,
+            input,
+            sources,
+            every: false,
+            panes,
+            titles: Vec::new(),
+            pattern: None,
+            picker: None,
+            unavailable: Vec::new(),
+            _subscription: subscription,
+            load: None,
+            listing: None,
+            snapshots: Vec::new(),
+            loading: false,
+            searched: 0,
+            options: Options {
+                ignore_case: true,
+                regex: false,
+            },
+            search: None,
+            query: String::new(),
+            hits: vec![],
+            selected: 0,
+            occurrence: 0,
+            navigated: false,
+            jumping: None,
+            jump_again: false,
+            scroll: Default::default(),
+            notice: Notice::Shortcuts,
+        };
+        if let Some(replies) = replies {
+            find.load_replies(replies, cx);
+        } else {
+            find.reload(cx);
+        }
+        find
+    }
+
+    fn load_replies(&mut self, replies: Replies, cx: &mut Context<SearchWindow>) {
         self.notice = Notice::Status(tr("Loading…"));
         self.load = Some(cx.spawn(async move |this, cx| {
             let result = match replies {
@@ -220,22 +353,25 @@ impl Find {
                     .map_err(|_| "Chat busy. Check the latest message and try again."),
                 Err(e) => Err(e),
             };
-            let _ = this.update(cx, |tabs, cx| {
-                let Some(Panel::Find(f)) = &mut tabs.panel else {
+            let _ = this.update(cx, |search, cx| {
+                let Section::Find(f) = &mut search.section else {
                     return;
                 };
                 match result {
                     Ok(lines) => {
-                        f.snapshots.push(Arc::new(Snapshot {
-                            source: f.sources[0].clone(),
-                            rank: 0,
-                            transcript: Transcript {
-                                seq: 0,
-                                offset: 0,
-                                wraps: vec![],
-                                lines: lines.into_iter().map(|s| (0, s)).collect(),
+                        f.snapshots.push(Loaded::new(
+                            0,
+                            Snapshot {
+                                id: Id::default(),
+                                transcript: Transcript {
+                                    seq: 0,
+                                    offset: 0,
+                                    wraps: vec![],
+                                    lines: lines.into_iter().map(|s| (0, s)).collect(),
+                                },
+                                evicted: 0,
                             },
-                        }));
+                        ));
                         f.filter(cx);
                     }
                     Err(e) => f.notice = Notice::Error(tr(e).to_owned()),
@@ -245,185 +381,273 @@ impl Find {
         }));
     }
 
-    fn reload(&mut self, cx: &mut Context<Tabs>) {
-        self.snapshots.clear();
-        self.unavailable.clear();
-        let scope = self.scope;
-        let mut selected = self
-            .sources
-            .iter()
-            .filter(|s| match scope {
-                Scope::Current => s.current,
-                Scope::All | Scope::Sessions => true,
-                Scope::Selected => s.selected,
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        self.loading = !selected.is_empty();
-        self.filter(cx);
-        if selected.is_empty() {
-            cx.notify();
+    fn source(&self, id: &Id) -> Option<&Source> {
+        self.sources.iter().find(|s| s.id == *id)
+    }
+
+    fn all_checked(&self) -> bool {
+        self.sources.iter().all(|s| s.checked)
+    }
+
+    fn none_checked(&self) -> bool {
+        !self.sources.is_empty() && !self.sources.iter().any(|s| s.checked)
+    }
+
+    /// Put the foreground first, then keep the order of the tabs.
+    fn rank(&self, id: &Id) -> usize {
+        match self.sources.iter().position(|s| s.id == *id) {
+            Some(i) if self.sources[i].current => 0,
+            Some(i) => i + 1,
+            None => usize::MAX,
+        }
+    }
+
+    /// Follow tabs that open, close, move or gain a name. Checks stay with
+    /// their sessions, so switching tabs never changes what is searched.
+    pub(super) fn sync(
+        &mut self,
+        (mut sources, panes): (Vec<Source>, Vec<Pane>),
+        cx: &mut Context<SearchWindow>,
+    ) {
+        if self.chat {
             return;
         }
-        // Keep the picker in display order, but search the foreground first.
-        selected.sort_by_key(|s| !s.current);
-        let mut seen = HashSet::new();
-        selected.retain(|s| seen.insert((s.instance.clone(), s.id)));
-        let (tx, rx) = async_channel::bounded(4);
-        let job = cx.background_spawn(async move {
-            if scope == Scope::Sessions {
-                let current = &selected[0];
-                let path = current.path.clone();
-                let instance = current.instance.clone();
-                let host = current.host.clone();
-                let list = super::wire::SessionList::load(&path).await?;
-                if list.instance != instance {
-                    return Err(std::io::Error::other(
-                        "Service changed. Reconnect this tab before opening a session.",
-                    ));
-                }
-                selected.retain(|s| s.instance == instance);
-                for entry in &list.entries {
-                    if seen.insert((instance.clone(), entry.id)) {
-                        selected.push(Source {
-                            key: None,
-                            metadata: String::new(),
-                            label: Source::label(
-                                entry.id,
-                                entry.name.as_deref().unwrap_or(tr("Terminal")),
-                                host.as_deref(),
-                            ),
-                            host: host.clone(),
-                            current: false,
-                            selected: false,
-                            watching: true,
-                            path: path.clone(),
-                            instance: instance.clone(),
-                            id: entry.id,
-                        });
-                    }
-                }
-                let _ = tx.send(Loaded::Metadata(instance, list.entries)).await;
+        let first = self.sources.is_empty();
+        let mut known = self.sources.clone();
+        let mut opened = false;
+        for source in &mut sources {
+            if let Some(i) = known.iter().position(|s| s.id == source.id) {
+                let old = known.remove(i);
+                source.checked = old.checked;
+                source.metadata = old.metadata;
+            } else {
+                source.checked = self.every || first && source.current;
+                opened = true;
             }
-            // Fetch names and foreground programs once per host in parallel
-            // with transcripts. A stopped service cannot block local titles.
-            let mut hosts = HashMap::new();
-            if scope == Scope::All {
-                for s in &selected {
-                    hosts
-                        .entry(s.instance.clone())
-                        .or_insert_with(|| s.path.clone());
-                }
-            }
-            let metadata = stream::iter(hosts)
-                .map(|(instance, path)| async move {
-                    let list = super::wire::SessionList::load(&path).await.ok()?;
-                    (list.instance == instance).then_some(Loaded::Metadata(instance, list.entries))
+        }
+        let closed = known.iter().any(|s| s.key.is_some());
+        known.iter_mut().for_each(Source::close);
+        sources.extend(known);
+        if sources == self.sources && panes == self.panes {
+            return;
+        }
+        let before = self.checked();
+        self.sources = sources;
+        self.panes = panes;
+        if opened || closed {
+            self.list(cx);
+        }
+        self.recheck(&before, cx);
+    }
+
+    /// Search again only if the set of checked sessions is a different one.
+    fn recheck(&mut self, before: &[Id], cx: &mut Context<SearchWindow>) {
+        let checked = self.checked();
+        if checked.len() == before.len() && checked.iter().all(|id| before.contains(id)) {
+            self.pane_hits();
+        } else {
+            self.sources_changed(cx);
+        }
+        cx.notify();
+    }
+
+    /// Ask each service for its sessions, names and foreground programs. A
+    /// stopped service cannot hold back titles or the output of the others.
+    fn list(&mut self, cx: &mut Context<SearchWindow>) {
+        let mut services = HashMap::new();
+        for s in &self.sources {
+            services.entry(s.id.0.clone()).or_insert(s.path.clone());
+        }
+        let mut lists = services
+            .into_iter()
+            .map(|(instance, path)| {
+                cx.background_spawn(async move {
+                    let entries = SessionList::load(&path)
+                        .await
+                        .ok()
+                        .filter(|list| list.instance == instance)
+                        .map(|list| list.entries);
+                    (instance, entries)
                 })
-                .buffer_unordered(4)
-                .filter_map(std::future::ready);
-            // Schedule local snapshots ahead of SSH without changing result order.
-            let mut ranked = selected.into_iter().enumerate().collect::<Vec<_>>();
-            ranked.sort_by_key(|(_, source)| !source.current && source.host.is_some());
-            let transcripts = stream::iter(ranked)
-                .map(|(rank, source)| async move {
-                    let result = Transcript::load(&source.path, &source.instance, source.id).await;
-                    Loaded::Transcript(rank, source, result)
-                })
-                .buffer_unordered(4);
-            let mut responses = stream::select(transcripts, metadata);
-            while let Some(result) = responses.next().await {
-                if tx.send(result).await.is_err() {
-                    break;
-                }
-            }
-            Ok(())
-        });
-        self.load = Some(cx.spawn(async move |this, cx| {
-            while let Ok(result) = rx.recv().await {
-                let _ = this.update(cx, |tabs, cx| {
-                    let Some(Panel::Find(f)) = &mut tabs.panel else {
-                        return;
-                    };
-                    match result {
-                        Loaded::Metadata(instance, entries) => {
-                            for source in &mut f.sources {
-                                if source.instance == instance
-                                    && let Ok(i) =
-                                        entries.binary_search_by_key(&source.id, |e| e.id)
-                                {
-                                    let e = &entries[i];
-                                    source.metadata = [
-                                        e.name.as_deref(),
-                                        e.agent.as_deref(),
-                                        e.program
-                                            .as_deref()
-                                            .filter(|p| Some(*p) != e.agent.as_deref()),
-                                    ]
-                                    .into_iter()
-                                    .flatten()
-                                    .collect::<Vec<_>>()
-                                    .join(" · ");
-                                }
-                            }
-                            f.pane_hits();
-                        }
-                        Loaded::Transcript(rank, source, Ok(transcript)) => {
-                            let snap = Arc::new(Snapshot {
-                                source,
-                                rank,
-                                transcript,
-                            });
-                            if let Some(search) = &f.search {
-                                let _ = search.input.try_send((f.snapshots.len(), snap.clone()));
-                            }
-                            f.snapshots.push(snap);
-                        }
-                        Loaded::Transcript(_, source, Err(e)) => {
-                            f.unavailable
-                                .push(format!("{} · {}", source.label, tr(&e.to_string())))
-                        }
+            })
+            .collect::<FuturesUnordered<_>>();
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            while let Some((instance, entries)) = lists.next().await {
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Find(f) = &mut search.section {
+                        f.listed(&instance, entries.unwrap_or_default(), cx);
                     }
-                    cx.notify();
                 });
             }
-            let result = job.await;
-            let _ = this.update(cx, |tabs, cx| {
-                let Some(Panel::Find(f)) = &mut tabs.panel else {
-                    return;
-                };
-                f.loading = false;
-                if let Some(search) = &f.search {
-                    search.input.close();
-                }
-                if let Err(error) = result {
-                    f.unavailable.push(tr(&error.to_string()).to_owned());
-                }
-                if f.snapshots.is_empty() {
-                    f.notice = Notice::Error(msg(
-                        "{}  ·  F5 to retry or Esc to go back.",
-                        &[&f.unavailable[0]],
-                    ));
-                }
-                cx.notify();
-            });
         }));
+    }
+
+    fn listed(&mut self, instance: &str, entries: Vec<Entry>, cx: &mut Context<SearchWindow>) {
+        let Some(owner) = self.sources.iter().find(|s| s.id.0 == instance).cloned() else {
+            return;
+        };
+        let before = self.checked();
+        self.sources.retain(|s| {
+            s.key.is_some()
+                || s.id.0 != instance
+                || entries.binary_search_by_key(&s.id.1, |e| e.id).is_ok()
+        });
+        for entry in &entries {
+            let id = (instance.to_owned(), entry.id);
+            let at = self.sources.iter().position(|s| s.id == id);
+            let at = at.unwrap_or_else(|| {
+                let mut source = Source {
+                    id,
+                    checked: self.every,
+                    ..owner.clone()
+                };
+                source.close();
+                self.sources.push(source);
+                self.sources.len() - 1
+            });
+            let source = &mut self.sources[at];
+            source.describe(entry);
+            if source.key.is_none() {
+                let name = entry.name.as_deref().unwrap_or(tr("Terminal"));
+                source.label = Source::label(entry.id, name, source.host.as_deref());
+            }
+        }
+        self.recheck(&before, cx);
+    }
+
+    fn checked(&self) -> Vec<Id> {
+        self.sources
+            .iter()
+            .filter(|s| s.checked)
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    fn reload(&mut self, cx: &mut Context<SearchWindow>) {
+        self.snapshots.clear();
+        self.unavailable.clear();
+        self.list(cx);
+        self.sources_changed(cx);
         cx.notify();
+    }
+
+    /// Keep what was read for sessions that stay checked and read the others.
+    fn sources_changed(&mut self, cx: &mut Context<SearchWindow>) {
+        let checked = self.checked();
+        self.snapshots.retain(|s| checked.contains(&s.snapshot.id));
+        self.unavailable.retain(|(id, _)| checked.contains(id));
+        let mut missing: Vec<_> = self
+            .sources
+            .iter()
+            .filter(|s| {
+                s.checked
+                    && !self.snapshots.iter().any(|l| l.snapshot.id == s.id)
+                    && !self.unavailable.iter().any(|(id, _)| *id == s.id)
+            })
+            .collect();
+        // Read the foreground and local sessions ahead of SSH.
+        missing.sort_by_key(|s| (!s.current, s.host.is_some()));
+        let missing: Vec<_> = missing
+            .into_iter()
+            .map(|s| (s.id.clone(), s.path.clone()))
+            .collect();
+        self.loading = !missing.is_empty();
+        self.load = self.loading.then(|| {
+            let executor = cx.background_executor().clone();
+            let mut transcripts = stream::iter(missing)
+                .map(move |(id, path)| {
+                    executor.spawn(async move {
+                        let transcript = Transcript::load(&path, &id.0, id.1).await;
+                        (id, transcript)
+                    })
+                })
+                .buffer_unordered(4);
+            cx.spawn(async move |this, cx| {
+                while let Some((id, transcript)) = transcripts.next().await {
+                    let _ =
+                        this.update(cx, |search, cx| search.transcript_read(id, transcript, cx));
+                }
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Find(f) = &mut search.section {
+                        f.loaded();
+                        cx.notify();
+                    }
+                });
+            })
+        });
+        self.filter(cx);
+    }
+
+    fn loaded(&mut self) {
+        self.loading = false;
+        if let Some(search) = &self.search {
+            search.input.close();
+        }
+        if self.snapshots.is_empty()
+            && let Some((_, error)) = self.unavailable.first()
+        {
+            self.notice = Notice::Error(msg("{}  ·  F5 to retry or Esc to go back.", &[error]));
+        }
+    }
+
+    pub(super) fn count(&self) -> String {
+        let busy = self.loading || self.searched < self.snapshots.len();
+        let mut count = if self.len() == 0
+            && (busy || self.none_checked() || !matches!(self.notice, Notice::Shortcuts))
+        {
+            String::new()
+        } else if self.len() == 0 {
+            tr("No matches").to_owned()
+        } else if !self.titles.is_empty() {
+            format!("{} / {}", self.selected + 1, self.len())
+        } else {
+            msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
+        };
+        if let Some((_, hit)) = self.selected_hit()
+            && !hit.more.is_empty()
+        {
+            count.push_str(&format!(
+                "  ·  F3  {} / {}",
+                self.occurrence + 1,
+                hit.more.len() + 1
+            ));
+        }
+        count
     }
 
     fn len(&self) -> usize {
         self.titles.len() + self.hits.len()
     }
 
-    fn selected_row(&self) -> Option<(&Source, &Transcript, &Hit)> {
+    fn selected_hit(&self) -> Option<(&Loaded, &Hit)> {
         let (s, hit) = self
             .hits
             .get(self.selected.checked_sub(self.titles.len())?)?;
-        let snap = &self.snapshots[*s];
-        Some((&snap.source, &snap.transcript, hit))
+        Some((&self.snapshots[*s], hit))
     }
 
-    fn toggle(&mut self, toggle: Toggle, cx: &mut Context<Tabs>) {
+    /// What the grid of this terminal should mark.
+    pub(super) fn highlight(&self, page: &Client) -> Option<crate::grid::Search> {
+        let id = (page.view.instance.clone(), page.view.id);
+        if self.chat || self.query.is_empty() || !self.source(&id)?.checked {
+            return None;
+        }
+        let selected = self
+            .selected_hit()
+            .filter(|(loaded, _)| loaded.snapshot.id == id)
+            .map(|(loaded, hit)| {
+                let Snapshot {
+                    transcript,
+                    evicted,
+                    ..
+                } = &*loaded.snapshot;
+                let (row, byte) = transcript.row(hit.line, hit.span(self.occurrence).start);
+                (evicted + row, byte)
+            });
+        Some(crate::grid::Search::new(self.pattern.clone()?, selected))
+    }
+
+    fn toggle(&mut self, toggle: Toggle, cx: &mut Context<SearchWindow>) {
         if self.input.read(cx).composing() {
             return;
         }
@@ -435,7 +659,20 @@ impl Find {
         cx.notify();
     }
 
-    fn filter(&mut self, cx: &mut Context<Tabs>) {
+    fn invalid(&mut self, error: regex::Error) {
+        self.notice = Notice::Error(match error {
+            regex::Error::Syntax(error) => {
+                let reason = error.lines().last().unwrap_or("Invalid pattern");
+                msg(
+                    "Regex {}. Edit the pattern or press Alt+R for text.",
+                    &[&tr(reason)],
+                )
+            }
+            _ => tr("Query too complex. Try a shorter search.").into(),
+        });
+    }
+
+    fn filter(&mut self, cx: &mut Context<SearchWindow>) {
         // Dropping the previous GPUI task cancels delivery of stale hits.
         self.search = None;
         self.query = self.input.read(cx).text().to_owned();
@@ -445,39 +682,55 @@ impl Find {
         self.hits.clear();
         self.searched = 0;
         self.pattern = None;
-        self.pane_hits();
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         let options = self.options;
-        if self.snapshots.is_empty()
-            && !self.loading
-            && (self.chat || !self.unavailable.is_empty())
-            && !options.regex
-        {
-            return;
-        }
-        self.notice = Notice::Shortcuts;
-        if self.sources.is_empty() && !options.regex {
-            return;
-        }
         let query = self.query.clone();
+        // Keep the reason why nothing could be read.
+        let empty = self.snapshots.is_empty() && !self.loading;
+        if !empty || options.regex || !self.chat && self.unavailable.is_empty() {
+            self.notice = Notice::Shortcuts;
+        }
+        if !options.regex {
+            match compile_query(&query, options) {
+                Ok(pattern) => self.pattern = Some(Rc::new(pattern)),
+                Err(error) => return self.invalid(error),
+            }
+        }
+        self.pane_hits();
+        if empty && !options.regex {
+            return;
+        }
+        let ranks: Vec<_> = self
+            .snapshots
+            .iter()
+            .map(|s| self.rank(&s.snapshot.id))
+            .collect();
+        for (loaded, rank) in self.snapshots.iter_mut().zip(ranks) {
+            loaded.rank = rank;
+        }
         let (input, pending) = async_channel::unbounded::<(usize, Arc<Snapshot>)>();
         let mut order = self.snapshots.iter().enumerate().collect::<Vec<_>>();
         order.sort_unstable_by_key(|(_, s)| s.rank);
-        for (index, snapshot) in order {
-            input.try_send((index, snapshot.clone())).unwrap();
+        for (index, loaded) in order {
+            input.try_send((index, loaded.snapshot.clone())).unwrap();
         }
         if !self.loading {
             input.close();
         }
         let (tx, rx) = async_channel::bounded(4);
+        let ready = self.pattern.as_deref().cloned();
         let job = cx.background_spawn(async move {
             if !query.is_empty() && (options.regex || pending.len() > 1) {
                 async_io::Timer::after(Duration::from_millis(40)).await;
             }
-            let regex = compile_query(&query, options)?;
-            if options.regex {
-                let _ = tx.send(Matches::Pattern(regex.clone())).await;
-            }
+            let regex = match ready {
+                Some(regex) => regex,
+                None => {
+                    let regex = compile_query(&query, options)?;
+                    let _ = tx.send(Matches::Pattern(regex.clone())).await;
+                    regex
+                }
+            };
             while let Ok((index, snapshot)) = pending.recv().await {
                 let hits = pattern_hits(&snapshot.transcript, &regex);
                 if tx.send(Matches::Lines(index, hits)).await.is_err() {
@@ -488,11 +741,11 @@ impl Find {
         });
         let task = cx.spawn(async move |this, cx| {
             while let Ok(result) = rx.recv().await {
-                let _ = this.update(cx, |tabs, cx| {
-                    if let Some(Panel::Find(f)) = &mut tabs.panel {
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Find(f) = &mut search.section {
                         match result {
                             Matches::Pattern(regex) => {
-                                f.pattern = Some(regex);
+                                f.pattern = Some(Rc::new(regex));
                                 f.pane_hits();
                             }
                             Matches::Lines(index, hits) => f.add_hits(index, hits),
@@ -502,18 +755,9 @@ impl Find {
                 });
             }
             if let Err(error) = job.await {
-                let _ = this.update(cx, |tabs, cx| {
-                    if let Some(Panel::Find(f)) = &mut tabs.panel {
-                        f.notice = Notice::Error(match error {
-                            regex::Error::Syntax(error) => {
-                                let reason = error.lines().last().unwrap_or("Invalid pattern");
-                                msg(
-                                    "Regex {}. Edit the pattern or press Alt+R for text.",
-                                    &[&tr(reason)],
-                                )
-                            }
-                            _ => tr("Query too complex. Try a shorter search.").into(),
-                        });
+                let _ = this.update(cx, |search, cx| {
+                    if let Section::Find(f) = &mut search.section {
+                        f.invalid(error);
                         cx.notify();
                     }
                 });
@@ -550,7 +794,7 @@ impl Find {
         if n == 0 {
             return;
         }
-        let last = self.selected_row().map_or(0, |(_, _, hit)| hit.more.len());
+        let last = self.selected_hit().map_or(0, |(_, hit)| hit.more.len());
         if by_match && reverse && self.occurrence > 0 {
             self.occurrence -= 1;
         } else if by_match && !reverse && self.occurrence < last {
@@ -574,7 +818,7 @@ impl Find {
                 self.selected + 1
             };
             self.occurrence = if reverse && by_match {
-                self.selected_row().map_or(0, |(_, _, hit)| hit.more.len())
+                self.selected_hit().map_or(0, |(_, hit)| hit.more.len())
             } else {
                 0
             };
@@ -585,11 +829,12 @@ impl Find {
         self.notice = Notice::Shortcuts;
     }
 
-    fn copy(&mut self, cx: &mut Context<Tabs>) {
+    fn copy(&mut self, cx: &mut Context<SearchWindow>) {
         let (text, notice) = if let Some(pane) = self.selected_pane() {
             (pane.title.as_str(), "Copied selected text.")
-        } else if let Some((_, snapshot, hit)) = self.selected_row() {
-            (snapshot.lines[hit.line].1.as_str(), "Copied full line")
+        } else if let Some((loaded, hit)) = self.selected_hit() {
+            let lines = &loaded.snapshot.transcript.lines;
+            (lines[hit.line].1.as_str(), "Copied full line")
         } else {
             return;
         };
@@ -599,7 +844,7 @@ impl Find {
         cx.notify();
     }
 
-    fn row(&self, index: usize, cx: &Context<Tabs>) -> gpui::Stateful<Div> {
+    fn row(&self, index: usize, cx: &Context<SearchWindow>) -> gpui::Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         div()
             .id(("match", index))
@@ -624,9 +869,10 @@ impl Find {
         &self,
         tabs: &Tabs,
         range: Range<usize>,
-        cx: &Context<Tabs>,
+        cx: &Context<SearchWindow>,
     ) -> Vec<gpui::Stateful<Div>> {
         let ui = crate::theme::Theme::get(cx).ui();
+        let named = self.sources.iter().filter(|s| s.checked).count() > 1;
         range
             .map(|index| {
                 if index < self.titles.len() {
@@ -640,7 +886,7 @@ impl Find {
                     0
                 };
                 let at = hit.span(active).start;
-                let snap = &self.snapshots[s];
+                let snap = &self.snapshots[s].snapshot;
                 let line = &snap.transcript.lines[i].1;
                 // Keep the active occurrence visible even on a long wrapped line.
                 let start = line.ceil_char_boundary(at.saturating_sub(24));
@@ -661,13 +907,12 @@ impl Find {
                         continue;
                     }
                     let accent = index == self.selected && n == active && !hit.more.is_empty();
+                    let (bg, fg) = crate::theme::Color(ui.panel).search_match(accent);
                     highlights.push((
                         span.start.max(start) - start..span.end.min(end) - start,
                         HighlightStyle {
-                            background_color: Some(
-                                rgb(if accent { 0xffdf8c } else { 0x65502b }).into(),
-                            ),
-                            color: Some(rgb(if accent { 0x241900 } else { 0xffdf8c }).into()),
+                            background_color: Some(rgb(bg).into()),
+                            color: Some(rgb(fg).into()),
                             ..Default::default()
                         },
                     ));
@@ -675,8 +920,8 @@ impl Find {
                 let text = StyledText::new(shown.clone()).with_highlights(highlights);
                 self.row(index, cx)
                     .aria_label(shown)
-                    .when(self.scope != Scope::Current, |row| {
-                        let label = &snap.source.label;
+                    .when_some(self.source(&snap.id).filter(|_| named), |row, source| {
+                        let label = &source.label;
                         row.aria_description(label.clone()).child(
                             div()
                                 .w(px(154.))
@@ -695,42 +940,29 @@ impl Find {
                             .child(format!("{}", i + 1)),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(text))
-                    .on_click(cx.listener(move |tabs, _, _, cx| {
-                        if let Some(Panel::Find(f)) = &mut tabs.panel {
+                    .on_click(cx.listener(move |search, _, _, cx| {
+                        if let Section::Find(f) = &mut search.section {
                             f.selected = index;
                             f.occurrence = 0;
                             f.navigated = true;
                             f.notice = Notice::Shortcuts;
                             cx.notify();
                         }
+                        search.jump(cx);
                     }))
             })
             .collect()
     }
 
-    pub(super) fn render(&self, tabs: &Tabs, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, card: Div, cx: &Context<SearchWindow>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let watching = self.selected_pane().is_none()
-            && self.selected_row().map_or(watching, |(s, _, _)| s.watching);
+            && match self.selected_hit() {
+                Some((loaded, _)) => self.source(&loaded.snapshot.id),
+                None => self.sources.iter().find(|s| s.current),
+            }
+            .is_some_and(|s| s.watching);
         let busy = self.loading || self.searched < self.snapshots.len();
-        let mut count = if self.len() == 0 && (busy || !matches!(self.notice, Notice::Shortcuts)) {
-            String::new()
-        } else if self.len() == 0 {
-            tr("No matches").to_owned()
-        } else if !self.titles.is_empty() {
-            format!("{} / {}", self.selected + 1, self.len())
-        } else {
-            msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
-        };
-        if let Some((_, _, hit)) = self.selected_row()
-            && !hit.more.is_empty()
-        {
-            count.push_str(&format!(
-                "  ·  F3  {} / {}",
-                self.occurrence + 1,
-                hit.more.len() + 1
-            ));
-        }
         let footer = cx
             .global::<crate::theme::Preferences>()
             .status_bar(div())
@@ -739,6 +971,9 @@ impl Find {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
             Notice::Status(text) => footer.child(*text),
+            Notice::Shortcuts if self.none_checked() => footer
+                .text_color(rgb(ui.warning))
+                .child(tr("Select at least one terminal.")),
             Notice::Shortcuts if busy => footer.child(tr(if self.loading {
                 "Reading terminal history…"
             } else {
@@ -766,8 +1001,8 @@ impl Find {
             .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr(copy))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(|tabs, _, _, cx| {
-                if let Some(Panel::Find(f)) = &mut tabs.panel {
+            .on_click(cx.listener(|search, _, _, cx| {
+                if let Section::Find(f) = &mut search.section {
                     f.copy(cx)
                 }
             }));
@@ -800,45 +1035,13 @@ impl Find {
                             .child(binding),
                     )
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |tabs, _, _, cx| {
-                        if let Some(Panel::Find(f)) = &mut tabs.panel {
+                    .on_click(cx.listener(move |search, _, _, cx| {
+                        if let Section::Find(f) = &mut search.section {
                             f.toggle(setting, cx);
                         }
                     }))
             };
-        let header = if self.chat {
-            div()
-                .flex()
-                .gap_3()
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(crate::theme::ui_text(cx))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("Find in Chat replies")),
-                )
-                .child(
-                    div()
-                        .text_size(crate::theme::ui_text(cx))
-                        .text_color(rgb(ui.link))
-                        .child(count),
-                )
-                .child(Tabs::panel_close(cx))
-        } else {
-            tabs.search_header(gladterm_control::Action::Search, count, cx)
-        };
-        let card = card
-            .max_w(px(840.))
-            .h_full()
-            .child(header)
-            .child(self.input.clone())
-            .when(!self.chat && !self.sources.is_empty(), |card| {
-                card.child(self.scope_bar(cx))
-            });
-        if self.picker.is_some() {
-            return card.child(self.render_picker(cx));
-        }
+        let card = card.child(self.input.clone());
         card.when(
             !self.unavailable.is_empty() && !self.snapshots.is_empty(),
             |s| {
@@ -851,7 +1054,13 @@ impl Find {
                             "{} unavailable · F5 to retry",
                             &[&self.unavailable.len()],
                         ))
-                        .tooltip(super::tip(self.unavailable.join("\n"))),
+                        .tooltip(super::tip(
+                            self.unavailable
+                                .iter()
+                                .map(|(_, error)| error.as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        )),
                 )
             },
         )
@@ -861,6 +1070,9 @@ impl Find {
                 .flex_wrap()
                 .gap_2()
                 .items_center()
+                .when(!self.chat && !self.sources.is_empty(), |row| {
+                    row.child(self.source_picker(cx))
+                })
                 .child(toggle(
                     "Match case",
                     "Alt+C",
@@ -882,8 +1094,9 @@ impl Find {
             uniform_list(
                 "results",
                 self.len(),
-                cx.processor(|tabs, range, _, cx| {
-                    let Some(Panel::Find(f)) = &tabs.panel else {
+                cx.processor(|search, range, _, cx| {
+                    let (Section::Find(f), Ok(tabs)) = (&search.section, search.main.read(cx))
+                    else {
                         return vec![];
                     };
                     f.render_rows(tabs, range, cx)
@@ -894,109 +1107,269 @@ impl Find {
         )
         .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(footer)
+        .children(self.picker_backdrop(cx))
     }
 }
 
 impl Tabs {
     pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((_, client)) = self.active_page() else {
-            return self.open_find(None, Scope::All, window, cx);
-        };
-        let client = client.read(cx);
-        let replies = match &client.mode {
-            crate::Mode::Chat(crate::Projection::Events { channel, .. }) if client.in_chat() => {
-                Some(
+        let replies = self.active_page().and_then(|(_, client)| {
+            let client = client.read(cx);
+            match &client.mode {
+                Mode::Chat(crate::Projection::Events { channel, .. }) if client.in_chat() => Some(
                     channel
                         .as_ref()
                         .ok_or("Wait for Chat to finish loading.")
                         .and_then(|c| c.replies()),
-                )
+                ),
+                _ => None,
             }
-            _ => None,
-        };
-        self.open_find(replies, Scope::Current, window, cx);
+        });
+        let request = replies.map_or(
+            Request::Section(gladterm_control::Action::Search),
+            Request::Replies,
+        );
+        self.open_search(request, window, cx);
     }
 
-    fn present_find(&mut self, find: Box<Find>, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = find.input.read(cx).focus.clone();
-        self.present(Panel::Find(find), window, cx);
-        window.focus(&focus, cx);
+    fn page_of(&self, id: &Id, cx: &App) -> Option<&Entity<Client>> {
+        self.pages.iter().map(|(_, page)| page).find(|page| {
+            let view = &page.read(cx).view;
+            view.id == id.1 && view.instance == id.0
+        })
     }
 
-    pub(super) fn open_find(
+    /// Bring a view forward without taking the keyboard from Search.
+    fn reveal(&mut self, key: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, page)) = self.pages.iter().find(|(k, _)| *k == key) {
+            page.update(cx, |page, cx| {
+                if matches!(page.mode, Mode::Sleeping | Mode::Chat(_)) {
+                    page.terminal(w, cx);
+                }
+            });
+        }
+        self.show_view(key, w, cx);
+    }
+
+    fn show_view(&mut self, key: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if self.groups.iter().any(|g| g.tree.contains(key)) {
+            self.select_view(key, w, cx);
+        }
+    }
+
+    /// Switching must not drop a paste under review or a composition.
+    fn cannot_show(&self, cx: &App) -> Option<&'static str> {
+        self.blocked(cx).or_else(|| {
+            (!self.can_move_view(cx))
+                .then_some("Finish the current operation in the main window first.")
+        })
+    }
+}
+
+impl SearchWindow {
+    fn transcript_read(
         &mut self,
-        replies: Option<Replies>,
-        scope: Scope,
-        window: &mut Window,
+        id: Id,
+        result: std::io::Result<Transcript>,
         cx: &mut Context<Self>,
     ) {
-        let chat = replies.is_some();
-        let (sources, panes) = if chat {
-            let Some((key, page)) = self.active_page() else {
-                return;
-            };
-            (
-                vec![Source::new(*key, page.read(cx), true, None)],
-                Vec::new(),
-            )
-        } else {
-            self.find_sources(cx)
+        let evicted = self.evicted(&id, cx);
+        let Section::Find(f) = &mut self.section else {
+            return;
         };
-        let scope = if sources.is_empty() {
-            Scope::All
-        } else {
-            scope
-        };
-        let input = cx.new(|cx| {
-            let placeholder = tr(if chat {
-                "Search recent replies"
-            } else {
-                "Search tabs and terminal output"
-            });
-            Draft::field(tr("Find"), placeholder, cx)
-        });
-        let subscription = cx.observe(&input, |tabs, input, cx| {
-            if let Some(Panel::Find(f)) = &mut tabs.panel
-                && f.query != input.read(cx).text()
-            {
-                f.filter(cx);
-                cx.notify();
+        match result {
+            Ok(transcript) => {
+                let loaded = Loaded::new(
+                    f.rank(&id),
+                    Snapshot {
+                        id,
+                        transcript,
+                        evicted,
+                    },
+                );
+                if let Some(search) = &f.search {
+                    let _ = search
+                        .input
+                        .try_send((f.snapshots.len(), loaded.snapshot.clone()));
+                }
+                f.snapshots.push(loaded);
             }
-        });
-        let mut find = Find {
-            chat,
-            input,
-            sources,
-            panes,
-            titles: Vec::new(),
-            pattern: None,
-            scope,
-            picker: None,
-            unavailable: Vec::new(),
-            _subscription: subscription,
-            load: None,
-            snapshots: Vec::new(),
-            loading: false,
-            searched: 0,
-            options: Options {
-                ignore_case: scope == Scope::All,
-                ..Default::default()
-            },
-            search: None,
-            query: String::new(),
-            hits: vec![],
-            selected: 0,
-            occurrence: 0,
-            navigated: false,
-            scroll: Default::default(),
-            notice: Notice::Shortcuts,
-        };
-        if let Some(replies) = replies {
-            find.load_replies(replies, cx);
-        } else {
-            find.reload(cx);
+            Err(e) => {
+                let label = f.source(&id).map_or("", |s| s.label.as_str());
+                let error = format!("{label} · {}", tr(&e.to_string()));
+                f.unavailable.push((id, error));
+            }
         }
-        self.present_find(Box::new(find), window, cx);
+        cx.notify();
+    }
+
+    fn evicted(&self, id: &Id, cx: &App) -> usize {
+        self.main
+            .read(cx)
+            .ok()
+            .and_then(|tabs| tabs.page_of(id, cx))
+            .map_or(0, |page| page.read(cx).frame.evicted)
+    }
+
+    /// Show the selected result in the main window and keep the keyboard here.
+    fn jump(&mut self, cx: &mut Context<Self>) {
+        let Section::Find(f) = &mut self.section else {
+            return;
+        };
+        f.jump_again = true;
+        if f.chat || f.jumping.is_some() {
+            return;
+        }
+        f.jumping = Some(cx.spawn(async move |this, cx| {
+            while let Ok(Some(jump)) = this.update(cx, |search, cx| search.next_jump(cx)) {
+                let mut reply = jump.done().await;
+                let mut jump = jump;
+                if reply.as_ref().is_err_and(|e| e == CHANGED) {
+                    // Scrolling alone counts as a change. Read the text again
+                    // and go on only if every result is still where it was.
+                    let (path, id) = (jump.path.clone(), jump.id.clone());
+                    let fresh = cx
+                        .background_executor()
+                        .spawn(async move { Transcript::load(&path, &id.0, id.1).await })
+                        .await;
+                    if let Ok(transcript) = fresh
+                        && let Ok(Some(again)) =
+                            this.update(cx, |search, cx| search.retry(&jump.id, transcript, cx))
+                    {
+                        reply = again.done().await;
+                        jump = again;
+                    }
+                }
+                let _ = this.update(cx, |search, cx| search.jumped(&jump, reply, cx));
+            }
+        }));
+    }
+
+    fn next_jump(&mut self, cx: &mut Context<Self>) -> Option<Jump> {
+        let Section::Find(f) = &mut self.section else {
+            return None;
+        };
+        if std::mem::take(&mut f.jump_again)
+            && let Some(jump) = self.send_jump(cx)
+        {
+            return Some(jump);
+        }
+        if let Section::Find(f) = &mut self.section {
+            f.jumping = None;
+        }
+        None
+    }
+
+    fn send_jump(&mut self, cx: &mut Context<Self>) -> Option<Jump> {
+        let Section::Find(f) = &mut self.section else {
+            return None;
+        };
+        let title = f.selected_pane().map(|pane| pane.key);
+        let hit = f.selected_hit().map(|(loaded, hit)| {
+            let id = loaded.snapshot.id.clone();
+            let key = f.source(&id).and_then(|s| s.key);
+            let transcript = &loaded.snapshot.transcript;
+            let at = hit.span(f.occurrence).start;
+            // The offset may have moved since the transcript was read.
+            let delta = transcript.jump_delta(hit.line, at) + transcript.offset - loaded.offset;
+            (id, key, loaded.seq, delta)
+        });
+        let sent = self
+            .main
+            .update(cx, |tabs, w, cx| {
+                if title.is_none() && hit.is_none() {
+                    return Ok(None);
+                }
+                if let Some(reason) = tabs.cannot_show(cx) {
+                    return Err(reason.to_owned());
+                }
+                if let Some(key) = title {
+                    tabs.show_view(key, w, cx);
+                    return Ok(None);
+                }
+                let (id, key, seq, delta) = hit.unwrap();
+                let Some((key, page)) = tabs.pages.iter().find(|(k, _)| Some(*k) == key) else {
+                    return Ok(None); // Open the session here to scroll it.
+                };
+                let page = page.read(cx);
+                if page.view.watching() {
+                    return Ok(None);
+                }
+                let reply = page.view.jump(delta, seq)?;
+                Ok(Some(Jump {
+                    id,
+                    key: *key,
+                    path: page.route.path().to_owned(),
+                    seq,
+                    delta,
+                    reply,
+                }))
+            })
+            .ok()?;
+        match sent {
+            Ok(jump) => jump,
+            Err(error) => {
+                f.notice = Notice::Error(tr(&error).to_owned());
+                cx.notify();
+                None
+            }
+        }
+    }
+
+    fn retry(&mut self, id: &Id, transcript: Transcript, cx: &mut Context<Self>) -> Option<Jump> {
+        let evicted = self.evicted(id, cx);
+        let Section::Find(f) = &mut self.section else {
+            return None;
+        };
+        let index = f.snapshots.iter().position(|s| s.snapshot.id == *id)?;
+        let old = &f.snapshots[index].snapshot.transcript;
+        let kept = f.hits.iter().filter(|(s, _)| *s == index).all(|(_, hit)| {
+            transcript
+                .lines
+                .get(hit.line)
+                .is_some_and(|line| line.1 == old.lines[hit.line].1)
+        });
+        if !kept {
+            return None;
+        }
+        let snapshot = Snapshot {
+            id: id.clone(),
+            transcript,
+            evicted,
+        };
+        f.snapshots[index] = Loaded::new(f.snapshots[index].rank, snapshot);
+        self.send_jump(cx)
+    }
+
+    fn jumped(&mut self, jump: &Jump, reply: Response, cx: &mut Context<Self>) {
+        let Section::Find(f) = &mut self.section else {
+            return;
+        };
+        cx.notify();
+        if let Err(error) = reply {
+            if let Some(source) = f.source(&jump.id) {
+                f.notice = source.jump_error(&error);
+            }
+            return;
+        }
+        if let Some(loaded) = f.snapshots.iter_mut().find(|s| s.snapshot.id == jump.id)
+            && loaded.seq == jump.seq
+        {
+            // Our own scroll is one revision and leaves the text alone.
+            loaded.seq += 1;
+            loaded.offset += jump.delta;
+        }
+        let key = jump.key;
+        let blocked = self.main.update(cx, |tabs, w, cx| {
+            let reason = tabs.cannot_show(cx);
+            if reason.is_none() {
+                tabs.reveal(key, w, cx);
+            }
+            reason
+        });
+        if let Ok(Some(reason)) = blocked {
+            f.notice = Notice::Error(tr(reason).to_owned());
+        }
     }
 
     pub(super) fn find_key(
@@ -1005,15 +1378,14 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Panel::Find(f)) = &mut self.panel else {
+        let Section::Find(f) = &mut self.section else {
             return;
         };
-        if !window.is_window_active()
-            || f.input.read(cx).composing()
-            || (!f.chat && !f.sources.is_empty() && f.scope_key(event, cx))
-            || f.picker.is_some()
-            || event.prefer_character_input
-        {
+        if event.prefer_character_input || f.input.read(cx).composing() {
+            return;
+        }
+        if !f.chat && f.picker_key(event, cx) {
+            cx.stop_propagation();
             return;
         }
         let k = &event.keystroke;
@@ -1040,92 +1412,22 @@ impl Tabs {
             f.step(k.modifiers.shift, true);
             cx.notify();
             cx.stop_propagation();
+            self.jump(cx);
             return;
         }
         if k.modifiers != Modifiers::default() {
             return;
         }
         match k.key.as_str() {
-            "escape" => self.show(window, cx),
+            "escape" => self.close(window, cx),
             "f5" if !f.chat && !event.is_held => f.reload(cx),
             "up" | "down" if f.len() > 0 => {
                 f.step(k.key == "up", false);
                 cx.notify();
             }
-            "enter" => {
-                cx.stop_propagation();
-                if event.is_held {
-                    return;
-                }
-                if let Some(pane) = f.selected_pane() {
-                    let key = pane.key;
-                    return self.open_pane_hit(key, window, cx);
-                }
-                if f.chat {
-                    return f.copy(cx);
-                }
-                let Some((source, snapshot, hit)) = f.selected_row() else {
-                    return;
-                };
-                let Some(key) = source.key else {
-                    return;
-                };
-                let Some((_, page)) = self.pages.iter().find(|(k, _)| *k == key) else {
-                    return;
-                };
-                let page = page.read(cx);
-                if page.view.watching() {
-                    return;
-                }
-                let delta = snapshot.jump_delta(hit.line, hit.span(f.occurrence).start);
-                let result = page.view.jump(delta, snapshot.seq);
-                let rx = match result {
-                    Ok(rx) => rx,
-                    Err(error) => {
-                        f.notice = source.jump_error(&error);
-                        cx.notify();
-                        return;
-                    }
-                };
-                let Some(Panel::Find(mut find)) = self.panel.take() else {
-                    unreachable!()
-                };
-                // No further stream updates can be delivered while the panel
-                // is off screen. Keep the snapshot for a failed jump and F5.
-                find.load = None;
-                find.search = None;
-                find.loading = false;
-                find.searched = find.snapshots.len();
-                self.present(Panel::Busy, window, cx);
-                cx.spawn_in(window, async move |this, cx| {
-                    let reply = rx.recv().await.unwrap_or_else(|_| {
-                        Err("Disconnected. Reconnect before searching.".into())
-                    });
-                    let _ = this.update_in(cx, |tabs, w, cx| {
-                        if let Err(error) = reply {
-                            if !matches!(tabs.panel, Some(Panel::Closing)) {
-                                let (source, _, _) = find.selected_row().unwrap();
-                                find.notice = source.jump_error(&error);
-                                return tabs.present_find(find, w, cx);
-                            }
-                        } else if !matches!(tabs.panel, Some(Panel::Closing))
-                            && let Some((_, client)) = tabs.pages.iter().find(|(k, _)| *k == key)
-                        {
-                            client.update(cx, |page, cx| {
-                                if matches!(page.mode, crate::Mode::Sleeping | crate::Mode::Chat(_))
-                                {
-                                    page.terminal(w, cx);
-                                }
-                            });
-                            tabs.panel = None;
-                            return tabs.select_view(key, w, cx);
-                        }
-                        tabs.finish_pending(None, w, cx);
-                    });
-                })
-                .detach();
-                return;
-            }
+            "enter" if event.is_held => {}
+            "enter" if f.chat => f.copy(cx),
+            "enter" => self.jump(cx),
             _ => return,
         }
         cx.stop_propagation();

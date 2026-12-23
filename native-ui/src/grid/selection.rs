@@ -37,7 +37,7 @@ fn columns((a, b): Span, row: usize, width: usize) -> Range<usize> {
     (if row == y0 { x0 } else { 0 })..(if row == y1 { x1 + 1 } else { width })
 }
 
-fn append(text: &mut String, runs: &[Run], range: Range<usize>) {
+pub(super) fn append(text: &mut String, runs: &[Run], range: Range<usize>) {
     let mut column = range.start;
     for Run(x, s, _, _, _, width, _) in runs {
         if x + width <= range.start || *x >= range.end {

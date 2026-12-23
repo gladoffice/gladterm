@@ -1,13 +1,18 @@
 //! Commands, shortcut recording and contextual help use the same search field.
 use super::dialog::{Dialog, Outcome, Prompt};
-use super::{Panel, Tabs, settings_window::SettingsWindow};
+use super::{
+    Tabs,
+    search_window::{Choice, Request, SearchWindow, Section, section_command},
+    settings_window::SettingsWindow,
+};
 use crate::chat_view::Draft;
 use crate::i18n::{msg, tr};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Keystroke, Modifiers, MouseButton,
-    OperatingSystem, Role, ScrollHandle, Subscription, Window, div, prelude::*, px, rgb,
+    OperatingSystem, Role, ScrollHandle, Subscription, Task, Window, WindowHandle, div, prelude::*,
+    px, rgb,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -305,6 +310,7 @@ pub(super) struct Palette {
     chat_commands: bool,
     pub(super) input: Entity<Draft>,
     _subscription: Subscription,
+    _load: Option<Task<()>>,
     views: Vec<(String, PathBuf)>,
     rows: Vec<Row>,
     selected: usize,
@@ -383,8 +389,9 @@ impl Palette {
     }
 }
 
-impl Tabs {
-    pub(super) fn open_palette(&mut self, mode: Cmd, w: &mut Window, cx: &mut Context<Self>) {
+impl Palette {
+    /// Lua views are read from disk later, so the first frame never waits for them.
+    pub(super) fn new(mode: Cmd, main: WindowHandle<Tabs>, cx: &mut Context<SearchWindow>) -> Self {
         let input = cx.new(|cx| {
             let placeholder = if mode == Cmd::Help {
                 tr("Find a topic or shortcut")
@@ -393,53 +400,87 @@ impl Tabs {
             };
             Draft::field(tr("Search"), placeholder, cx)
         });
-        let sub = cx.observe(&input, |t, _, cx| {
-            if let Some(Panel::Commands(p)) = &mut t.panel {
-                p.update(&t.keys, cx);
+        let sub = cx.observe(&input, |search, _, cx| {
+            if let Section::Commands(p) = &mut search.section
+                && let Ok(tabs) = search.main.read(cx)
+            {
+                p.update(&tabs.keys, cx);
                 p.feedback = None;
                 cx.notify();
             }
         });
-        let focus = input.read(cx).focus.clone();
-        let mut feedback = None;
-        let views = if mode == Cmd::Palette {
-            crate::dock_plugin::discover().unwrap_or_else(|e| {
-                feedback = Some(Err(format!("{e:#}")));
-                Vec::new()
+        let error = main
+            .update(cx, |tabs, _, _| tabs.keys.error.take())
+            .ok()
+            .flatten();
+        let load = (mode == Cmd::Palette).then(|| {
+            let views = cx.background_spawn(async { crate::dock_plugin::discover() });
+            cx.spawn(async move |this, cx| {
+                let views = views.await;
+                let _ = this.update(cx, |search, cx| search.views_found(views, cx));
             })
-        } else {
-            Vec::new()
-        };
-        let feedback = feedback.or_else(|| self.keys.error.take().map(Err));
-        let disabled = Cmd::ALL
-            .iter()
-            .filter_map(|s| {
-                self.command_unavailable(s.action, cx)
-                    .map(|why| (s.action, why))
-            })
-            .collect();
-        let mut p = Palette {
+        });
+        let mut p = Self {
             mode,
-            chat_commands: mode == Cmd::Palette
-                && self
-                    .active_page()
-                    .is_some_and(|(_, page)| page.read(cx).in_chat()),
-            views,
+            chat_commands: false,
+            views: Vec::new(),
             input,
             _subscription: sub,
-            disabled,
+            _load: load,
+            disabled: HashMap::new(),
             rows: Vec::new(),
             selected: 0,
             keyboard_cursor: false,
             scroll: ScrollHandle::new(),
-            feedback,
+            feedback: error.map(Err),
         };
-        p.update(&self.keys, cx);
-        self.present(Panel::Commands(Box::new(p)), w, cx);
-        w.focus(&focus, cx);
+        if let Ok(tabs) = main.read(cx) {
+            p.refresh(tabs, cx);
+            p.update(&tabs.keys, cx);
+        }
+        p
     }
+
+    /// Follow the tab a command would act on.
+    pub(super) fn refresh(&mut self, tabs: &Tabs, cx: &App) {
+        self.disabled = Cmd::ALL
+            .iter()
+            .filter_map(|s| {
+                tabs.command_unavailable(s.action, cx)
+                    .map(|why| (s.action, why))
+            })
+            .collect();
+        self.chat_commands = self.mode == Cmd::Palette
+            && tabs
+                .active_page()
+                .is_some_and(|(_, page)| page.read(cx).in_chat());
+    }
+}
+
+impl SearchWindow {
+    fn views_found(&mut self, views: Result<Vec<(String, PathBuf)>>, cx: &mut Context<Self>) {
+        let Section::Commands(p) = &mut self.section else {
+            return;
+        };
+        match views {
+            Ok(views) if views.is_empty() => return,
+            Ok(views) => {
+                p.views = views;
+                // Views follow every command, so the selected row stays put.
+                let (selected, keyboard) = (p.selected, p.keyboard_cursor);
+                if let Ok(tabs) = self.main.read(cx) {
+                    p.update(&tabs.keys, cx);
+                }
+                (p.selected, p.keyboard_cursor) = (selected, keyboard);
+                p.scroll.scroll_to_item(selected);
+            }
+            Err(e) => p.feedback = Some(Err(format!("{e:#}"))),
+        }
+        cx.notify();
+    }
+
     fn pick_command(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Commands(p)) = &mut self.panel else {
+        let Section::Commands(p) = &mut self.section else {
             return;
         };
         if !p.can_navigate(cx) {
@@ -449,37 +490,42 @@ impl Tabs {
         p.selected = i;
         p.feedback = None;
         cx.notify();
-        let cmd = match row {
+        let choice = match row {
             Row::Guide(_) => return,
             Row::View(i) => {
                 let (name, path) = p.views[i].clone();
-                return self.open_plugin_view(name, path, w, cx);
+                Choice::View(name, path)
             }
-            Row::Command(cmd) => cmd,
+            Row::Command(cmd) if section_command(cmd) => {
+                return self.open(Request::Section(cmd), w, cx);
+            }
+            Row::Command(cmd) => Choice::Command(cmd),
         };
-        if let Some(reason) = p.disabled.get(&cmd) {
+        let Ok(tabs) = self.main.read(cx) else { return };
+        let reason = match choice {
+            Choice::Command(cmd) => tabs.command_unavailable(cmd, cx),
+            Choice::View(..) => None,
+        };
+        if let Some(reason) = reason.or_else(|| tabs.blocked(cx)) {
             p.feedback = Some(Err(tr(reason).to_owned()));
             return;
         }
-        self.show(w, cx);
-        self.command(cmd, w, cx)
+        self.choose(choice, w, cx);
     }
+
     pub(super) fn palette_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Commands(p)) = &mut self.panel else {
+        let Section::Commands(p) = &mut self.section else {
             return;
         };
-        if !w.is_window_active() || p.input.read(cx).composing() {
-            return;
-        }
         let k = &e.keystroke;
-        if e.prefer_character_input {
-            return;
-        }
-        if k.modifiers != Modifiers::default() {
+        if p.input.read(cx).composing()
+            || e.prefer_character_input
+            || k.modifiers != Modifiers::default()
+        {
             return;
         }
         match k.key.as_str() {
-            "escape" => self.show(w, cx),
+            "escape" => self.close(w, cx),
             "up" | "down" if !p.rows.is_empty() => {
                 p.step(&k.key);
                 cx.notify();
@@ -494,13 +540,12 @@ impl Tabs {
         }
         cx.stop_propagation();
     }
+
     pub(super) fn render_palette(&self, p: &Palette, card: Div, cx: &Context<Self>) -> Div {
-        let card = card
-            .max_w(px(646.))
-            .h(px(566.))
-            .gap_3()
-            .child(self.search_header(p.mode, String::new(), cx));
-        p.results(card, &self.keys, cx, Self::pick_command)
+        match self.main.read(cx) {
+            Ok(tabs) => p.results(card, &tabs.keys, cx, Self::pick_command),
+            Err(_) => card,
+        }
     }
 }
 
@@ -725,6 +770,7 @@ impl SettingsWindow {
             chat_commands: false,
             input,
             _subscription: sub,
+            _load: None,
             views: Vec::new(),
             rows: Vec::new(),
             selected: 0,

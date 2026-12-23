@@ -1,6 +1,9 @@
 //! A tool is identified independently of its current tab, dock or window.
 use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
-use crate::views::{Follow, OpenFile, ShowInFiles, instances};
+use crate::{
+    tabs::search_window::Request,
+    views::{Follow, OpenFile, ShowInFiles, instances},
+};
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
     path::PathBuf,
@@ -303,12 +306,7 @@ impl Tabs {
             w,
             |tabs, _, file: &crate::views::Related, w, cx| {
                 if tabs.panel.is_none() {
-                    tabs.open_project(
-                        gladterm_control::Action::HistorySearch,
-                        Some(file.0.clone()),
-                        w,
-                        cx,
-                    );
+                    tabs.open_search(Request::Related(file.0.clone()), w, cx);
                 }
             },
         ));

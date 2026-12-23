@@ -1,7 +1,10 @@
 //! An explicit local scope. Searching terminal scrollback never opens an agent log.
 mod conversation;
 mod location;
-use super::{Panel, Tabs};
+use super::{
+    Tabs,
+    search_window::{SearchWindow, Section},
+};
 use crate::{
     chat_view::{Draft, TextEdit},
     file_index, history,
@@ -36,6 +39,16 @@ enum Scope {
     Names,
     Contents,
     History,
+}
+
+impl Scope {
+    fn opening(mode: Cmd) -> Self {
+        if mode == Cmd::HistorySearch {
+            Self::History
+        } else {
+            Self::Contents
+        }
+    }
 }
 
 enum Row {
@@ -139,7 +152,7 @@ impl Search {
         !self.confirm_index && self.review.is_none()
     }
 
-    fn answer_index(&mut self, confirm: bool, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn answer_index(&mut self, confirm: bool, w: &mut Window, cx: &mut Context<SearchWindow>) {
         self.confirm_index = false;
         w.focus(&self.input.read(cx).focus.clone(), cx);
         if confirm {
@@ -154,7 +167,7 @@ impl Search {
         self.index_status.clear();
     }
 
-    fn index(&mut self, build: bool, cx: &mut Context<Tabs>) {
+    fn index(&mut self, build: bool, cx: &mut Context<SearchWindow>) {
         if self.indexing.is_some() {
             return;
         }
@@ -183,8 +196,8 @@ impl Search {
             cancel,
             _reader: cx.spawn(async move |this, cx| {
                 let result = work.await;
-                let _ = this.update(cx, |tabs, cx| {
-                    let Some(Panel::Project(p)) = &mut tabs.panel else {
+                let _ = this.update(cx, |search, cx| {
+                    let Section::Project(p) = &mut search.section else {
                         return;
                     };
                     p.indexing = None;
@@ -214,7 +227,7 @@ impl Search {
         cx.notify();
     }
 
-    fn preview(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn preview(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         if self.flags.all
             || !self.replace
             || !self.complete
@@ -261,8 +274,8 @@ impl Search {
             cancel,
             _reader: cx.spawn_in(w, async move |this, cx| {
                 let (value, result) = work.await;
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    let Some(Panel::Project(panel)) = &mut tabs.panel else {
+                let _ = this.update_in(cx, |search, w, cx| {
+                    let Section::Project(panel) = &mut search.section else {
                         return;
                     };
                     panel.complete = true;
@@ -284,7 +297,7 @@ impl Search {
                                 scroll: Default::default(),
                             });
                             panel.status.clear();
-                            w.focus(&tabs.panel_focus, cx);
+                            w.focus(&search.focus, cx);
                         }
                     }
                     cx.notify();
@@ -296,8 +309,8 @@ impl Search {
         cx.notify();
     }
 
-    fn leave_review(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
-        if self.review.as_ref().is_some_and(|r| r.saving.is_some()) {
+    fn leave_review(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
+        if self.saving() {
             return;
         }
         if self.review.take().is_some_and(|review| review.saved) {
@@ -307,7 +320,7 @@ impl Search {
         cx.notify();
     }
 
-    fn apply(&mut self, cx: &mut Context<Tabs>) {
+    fn apply(&mut self, cx: &mut Context<SearchWindow>) {
         let Some(review) = &mut self.review else {
             return;
         };
@@ -338,8 +351,8 @@ impl Search {
                     Err(error) => report.skip(path, error),
                 }
             }
-            let _ = this.update(cx, |tabs, cx| {
-                let Some(Panel::Project(panel)) = &mut tabs.panel else {
+            let _ = this.update(cx, |search, cx| {
+                let Section::Project(panel) = &mut search.section else {
                     return;
                 };
                 panel.review = Some(Review {
@@ -359,7 +372,7 @@ impl Search {
 }
 
 impl Review {
-    fn render(&self, root: &std::path::Path, card: Div, cx: &Context<Tabs>) -> Div {
+    fn render(&self, root: &std::path::Path, card: Div, cx: &Context<SearchWindow>) -> Div {
         use super::picker::button;
         let ui = Theme::get(cx).ui();
         let status = if self.saving.is_some() {
@@ -393,8 +406,8 @@ impl Review {
         if self.saving.is_none() {
             header = header.child(
                 button(ui, if self.saved { "Back" } else { "Cancel" }).on_click(cx.listener(
-                    |tabs, _, w, cx| {
-                        if let Some(Panel::Project(p)) = &mut tabs.panel {
+                    |search, _, w, cx| {
+                        if let Section::Project(p) = &mut search.section {
                             p.leave_review(w, cx);
                         }
                     },
@@ -416,8 +429,8 @@ impl Review {
                                 "Ctrl+Shift+Enter"
                             }
                         )))
-                        .on_click(cx.listener(|tabs, _, _, cx| {
-                            if let Some(Panel::Project(p)) = &mut tabs.panel {
+                        .on_click(cx.listener(|search, _, _, cx| {
+                            if let Section::Project(p) = &mut search.section {
                                 p.apply(cx);
                             }
                         })),
@@ -427,8 +440,8 @@ impl Review {
         let list = uniform_list(
             "review-changes",
             self.batch.changes.len(),
-            cx.processor(move |tabs, range: std::ops::Range<usize>, _, cx| {
-                let Some(Panel::Project(panel)) = &tabs.panel else {
+            cx.processor(move |search, range: std::ops::Range<usize>, _, cx| {
+                let Section::Project(panel) = &search.section else {
                     return Vec::new();
                 };
                 let Some(review) = &panel.review else {
@@ -500,13 +513,29 @@ impl Review {
 }
 
 impl Search {
-    fn composing(&self, cx: &App) -> bool {
+    pub(super) fn fields(&self) -> [&Entity<Draft>; 4] {
         [&self.input, &self.folder, &self.glob, &self.replacement]
-            .iter()
-            .any(|e| e.read(cx).composing())
     }
 
-    fn refresh(&mut self, force: bool, cx: &mut Context<Tabs>) {
+    pub(super) fn composing(&self, cx: &App) -> bool {
+        self.fields().iter().any(|e| e.read(cx).composing())
+    }
+
+    /// A replacement in progress must finish before its window closes.
+    pub(super) fn saving(&self) -> bool {
+        self.review.as_ref().is_some_and(|r| r.saving.is_some())
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Everything here belongs to one file. There is no query to type.
+    pub(super) fn anchored(&self) -> bool {
+        self.related.is_some()
+    }
+
+    fn refresh(&mut self, force: bool, cx: &mut Context<SearchWindow>) {
         if self.composing(cx) {
             return;
         }
@@ -632,8 +661,8 @@ impl Search {
             });
             while let Ok(update) = receive.recv().await {
                 if this
-                    .update(cx, |tabs, cx| {
-                        let Some(Panel::Project(panel)) = &mut tabs.panel else {
+                    .update(cx, |search, cx| {
+                        let Section::Project(panel) = &mut search.section else {
                             return;
                         };
                         match update {
@@ -677,7 +706,7 @@ impl Search {
         });
     }
 
-    fn back(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn back(&mut self, w: &mut Window, cx: &mut Context<SearchWindow>) {
         self.detail = None;
         self.reading = None;
         if self.related.is_none() {
@@ -686,7 +715,7 @@ impl Search {
         cx.notify();
     }
 
-    fn copy(&self, cx: &mut Context<Tabs>) {
+    fn copy(&self, cx: &mut Context<SearchWindow>) {
         let text = if let Some(detail) = &self.detail {
             detail.text()
         } else {
@@ -700,37 +729,24 @@ impl Search {
     }
 }
 
-impl Tabs {
-    pub(super) fn open_project(
-        &mut self,
+impl Search {
+    /// Move between files and conversations with the same query and folder.
+    pub(super) fn switch(&mut self, mode: Cmd, cx: &mut Context<SearchWindow>) {
+        self.scope = Scope::opening(mode);
+        self.related = None;
+        self.flags = Flags::default();
+        self.replace = false;
+        self.reset_index();
+        self.refresh(true, cx);
+    }
+
+    pub(super) fn new(
         mode: Cmd,
         related: Option<PathBuf>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let scope = if mode == Cmd::HistorySearch {
-            Scope::History
-        } else {
-            Scope::Contents
-        };
-        if let Some(Panel::Project(panel)) = &mut self.panel
-            && related.is_none()
-        {
-            if panel.composing(cx) || !panel.can_switch() {
-                return;
-            }
-            panel.scope = scope;
-            panel.related = None;
-            panel.flags = Flags::default();
-            panel.replace = false;
-            panel.reset_index();
-            panel.refresh(true, cx);
-            w.set_window_title(tr(panel.title()));
-            w.focus(&panel.input.read(cx).focus.clone(), cx);
-            cx.notify();
-            return;
-        }
-        let root = self.project_root(cx);
+        tabs: &Entity<Tabs>,
+        cx: &mut Context<SearchWindow>,
+    ) -> Self {
+        let root = tabs.read(cx).project_root(cx);
         let folder = cx.new(|cx| {
             let mut field = Draft::field(tr("Folder path"), tr("Enter a local folder path."), cx);
             field.set_text(root.display().to_string(), cx);
@@ -739,15 +755,13 @@ impl Tabs {
         let input = cx.new(|cx| Draft::field(tr("Search"), tr("Search"), cx));
         let glob = cx.new(|cx| Draft::field(tr("File pattern"), tr("File pattern"), cx));
         let subscriptions = [&input, &folder, &glob].map(|field| {
-            cx.observe(field, |tabs, _, cx| {
-                if let Some(Panel::Project(p)) = &mut tabs.panel {
+            cx.observe(field, |search, _, cx| {
+                if let Section::Project(p) = &mut search.section {
                     p.refresh(false, cx);
                 }
             })
         });
-        let focus = input.read(cx).focus.clone();
-        let anchored = related.is_some();
-        let mut p = Box::new(Search {
+        let mut p = Self {
             input,
             folder,
             location: Default::default(),
@@ -766,7 +780,7 @@ impl Tabs {
             related,
             root,
             _subscriptions: subscriptions.into(),
-            scope,
+            scope: Scope::opening(mode),
             flags: Default::default(),
             terms: Default::default(),
             job: None,
@@ -776,16 +790,15 @@ impl Tabs {
             status: String::new(),
             detail: None,
             reading: None,
-        });
+        };
         p.refresh(true, cx);
-        self.present(Panel::Project(p), w, cx);
-        if !anchored {
-            w.focus(&focus, cx);
-        }
+        p
     }
+}
 
+impl SearchWindow {
     fn project_option(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let Section::Project(p) = &mut self.section else {
             return false;
         };
         if p.composing(cx) {
@@ -817,7 +830,7 @@ impl Tabs {
             "b" | "d" if !p.flags.all && p.scope != Scope::History && p.root.is_absolute() => {
                 if p.indexing.is_none() && key == "b" && p.scope == Scope::Contents {
                     p.confirm_index = true;
-                    w.focus(&self.panel_focus, cx);
+                    w.focus(&self.focus, cx);
                     cx.notify();
                 } else {
                     p.index(key == "b", cx);
@@ -841,7 +854,7 @@ impl Tabs {
     }
 
     fn open_result(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let Section::Project(p) = &mut self.section else {
             return;
         };
         if p.composing(cx) {
@@ -859,17 +872,26 @@ impl Tabs {
                     p.root.clone()
                 };
                 let hit = hit.clone();
-                self.show(w, cx);
-                if hit.directory {
-                    let views = self.ensure_views(Kind::Files, w, cx);
-                    self.open_tool(self.builtin(Kind::Files), w, cx);
-                    views.update(cx, |v, cx| v.navigate(hit.path, cx));
-                } else {
-                    let views = self.ensure_views(Kind::Editor, w, cx);
-                    views.update(cx, |v, cx| {
-                        v.open_location(root, hit.path, hit.line, hit.column, cx)
-                    });
+                let opened = self.main.update(cx, |tabs, w, cx| {
+                    if let Some(reason) = tabs.blocked(cx) {
+                        return Err(reason);
+                    }
+                    if hit.directory {
+                        let views = tabs.ensure_views(Kind::Files, w, cx);
+                        tabs.open_tool(tabs.builtin(Kind::Files), w, cx);
+                        views.update(cx, |v, cx| v.navigate(hit.path, cx));
+                    } else {
+                        let views = tabs.ensure_views(Kind::Editor, w, cx);
+                        views.update(cx, |v, cx| {
+                            v.open_location(root, hit.path, hit.line, hit.column, cx)
+                        });
+                    }
+                    Ok(())
+                });
+                if let Ok(Err(reason)) = opened {
+                    p.status = tr(reason).into();
                 }
+                cx.notify();
             }
             Row::Message(hit) => {
                 let hit = hit.clone();
@@ -879,14 +901,14 @@ impl Tabs {
     }
 
     pub(super) fn project_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if w.is_window_active() && !e.prefer_character_input && self.location_key(e, w, cx) {
+        if !e.prefer_character_input && self.location_key(e, w, cx) {
             cx.stop_propagation();
             return;
         }
-        let Some(Panel::Project(p)) = &mut self.panel else {
+        let Section::Project(p) = &mut self.section else {
             return;
         };
-        if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
+        if e.prefer_character_input || p.composing(cx) {
             return;
         }
         let k = &e.keystroke;
@@ -960,7 +982,7 @@ impl Tabs {
         } else if m == Modifiers::default() {
             match key {
                 "escape" if p.detail.is_some() || p.reading.is_some() => p.back(w, cx),
-                "escape" => self.show(w, cx),
+                "escape" => self.close(w, cx),
                 "f5" if !e.is_held => {
                     p.back(w, cx);
                     p.refresh(true, cx);
@@ -1019,7 +1041,7 @@ impl Search {
         label: &'static str,
         selected: bool,
         icon: Option<Div>,
-        cx: &Context<Tabs>,
+        cx: &Context<SearchWindow>,
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let text = tr(label);
@@ -1037,8 +1059,8 @@ impl Search {
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
             .tooltip(super::tip(format!("{text}    Alt+{}", key.to_uppercase())))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |tabs, _, w, cx| {
-                tabs.project_option(key, w, cx);
+            .on_click(cx.listener(move |search, _, w, cx| {
+                search.project_option(key, w, cx);
             }));
         if let Some(icon) = icon {
             button = button.child(icon);
@@ -1049,7 +1071,7 @@ impl Search {
         button
     }
 
-    fn result(&self, index: usize, cx: &Context<Tabs>) -> Stateful<Div> {
+    fn result(&self, index: usize, cx: &Context<SearchWindow>) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let (icon, label, title, text, span) = match &self.rows[index] {
             Row::File(hit) => {
@@ -1160,21 +1182,20 @@ impl Search {
                     ),
             )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |tabs, _, w, cx| tabs.open_result(index, w, cx)))
+            .on_click(cx.listener(move |search, _, w, cx| search.open_result(index, w, cx)))
     }
 
-    pub(super) fn render(&self, tabs: &Tabs, card: Div, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, card: Div, cx: &Context<SearchWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         if self.confirm_index {
             let action = |label, confirm| {
-                super::picker::button(ui, label).on_click(cx.listener(move |tabs, _, w, cx| {
-                    if let Some(Panel::Project(panel)) = &mut tabs.panel {
+                super::picker::button(ui, label).on_click(cx.listener(move |search, _, w, cx| {
+                    if let Section::Project(panel) = &mut search.section {
                         panel.answer_index(confirm, w, cx);
                     }
                 }))
             };
             return card
-                .max_w(px(520.))
                 .gap_2()
                 .child(tr(
                     "Save a local content index? It can reveal private information.",
@@ -1205,11 +1226,10 @@ impl Search {
                         ),
                 );
         }
-        let card = card.max_w(px(930.)).h_full().gap_2();
+        let card = card.gap_2();
         if let Some(review) = &self.review {
             return review.render(&self.root, card, cx);
         }
-        let card = card.child(tabs.search_header(self.action(), self.rows.len().to_string(), cx));
         if let Some(page) = &self.detail {
             return page.render(card, cx);
         }
@@ -1287,8 +1307,8 @@ impl Search {
                         tr("Preview changes")
                     )))
                     .when(!ready, |s| s.opacity(0.5))
-                    .on_click(cx.listener(|tabs, _, w, cx| {
-                        if let Some(Panel::Project(panel)) = &mut tabs.panel {
+                    .on_click(cx.listener(|search, _, w, cx| {
+                        if let Section::Project(panel) = &mut search.section {
                             panel.preview(w, cx);
                         }
                     }));
@@ -1349,8 +1369,8 @@ impl Search {
                             self.indexing.is_some(),
                             |row| {
                                 row.child(super::picker::button(ui, "Cancel").on_click(
-                                    cx.listener(|tabs, _, _, cx| {
-                                        if let Some(Panel::Project(panel)) = &mut tabs.panel {
+                                    cx.listener(|search, _, _, cx| {
+                                        if let Section::Project(panel) = &mut search.section {
                                             panel.indexing = None;
                                             panel.index_status.clear();
                                             cx.notify();
@@ -1384,8 +1404,8 @@ impl Search {
         let results = uniform_list(
             "project-results",
             self.rows.len(),
-            cx.processor(|tabs, range: std::ops::Range<usize>, _, cx| {
-                let Some(Panel::Project(p)) = &tabs.panel else {
+            cx.processor(|search, range: std::ops::Range<usize>, _, cx| {
+                let Section::Project(p) = &search.section else {
                     return Vec::new();
                 };
                 range.map(|index| p.result(index, cx)).collect::<Vec<_>>()

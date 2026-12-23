@@ -550,6 +550,18 @@ pub struct Transcript {
 }
 
 impl Transcript {
+    /// The physical row of a byte, counted from the first line, and the
+    /// place of that byte in the row.
+    pub fn row(&self, line: usize, byte: usize) -> (usize, usize) {
+        let above = self.wraps.partition_point(|&at| at <= (line, byte));
+        let start = above
+            .checked_sub(1)
+            .map(|i| self.wraps[i])
+            .filter(|&(i, _)| i == line)
+            .map_or(0, |(_, b)| b);
+        (line + above, byte - start)
+    }
+
     pub fn jump_delta(&self, line: usize, byte: usize) -> i32 {
         let start = self.wraps.partition_point(|&(i, _)| i < line);
         let rows = self.wraps[start..].partition_point(|&(i, b)| i == line && b <= byte);

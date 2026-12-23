@@ -5,7 +5,7 @@ use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
-    tabs::tip,
+    tabs::{search_window::Request, tip},
     theme::Theme,
 };
 use gpui::{
@@ -676,7 +676,7 @@ impl Tabs {
                 Some(cmd @ (Cmd::Settings | Cmd::Hosts | Cmd::Plugins | Cmd::Keys)) => {
                     self.open_settings(cmd, w, cx)
                 }
-                Some(Cmd::Palette) => self.open_palette(Cmd::Palette, w, cx),
+                Some(cmd @ Cmd::Palette) => self.open_search(Request::Section(cmd), w, cx),
                 Some(Cmd::NewTab) => self.open_session(None, w, cx),
                 Some(Cmd::Sessions) => self.close_sessions(w, cx),
                 _ if plain => match key {

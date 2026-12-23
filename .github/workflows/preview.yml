@@ -94,6 +94,8 @@ jobs:
           retention-days: 7
 
   macos:
+    # Mac runners are scarce. macos.yml builds packages for branches.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     uses: ./.github/workflows/macos-package.yml
     secrets: inherit
 

@@ -1,7 +1,36 @@
 name: GladTerm macOS
 on:
   push:
-    branches: ["feature/macos", "feature/macos-service"]
+    # Remove the feature branches here and below after merging them.
+    branches: [main, feature/macos, feature/macos-service]
+    # Mac runners are scarce. Skip changes that cannot affect macOS.
+    paths:
+      - .github/workflows/macos*.yml
+      - Cargo.*
+      - gladterm
+      - assets/**
+      - control/**
+      - examples/**
+      - licenses/**
+      - native-ui/**
+      - packaging/macos/**
+      - pair/**
+      - plugins/**
+      - scripts/install.sh
+      - scripts/license_texts.py
+      - scripts/package-macos.sh
+      - scripts/version.py
+      - shared/**
+      - shell/**
+      - src/**
+      - tests/*.py
+      - tests/chat-shell.sh
+      - tests/completion-zsh.zsh
+      - tests/macos-app.sh
+      - tests/run.sh
+      - '!native-ui/tests/**'
+      - native-ui/tests/macos*
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -54,68 +83,14 @@ jobs:
           exit "${failed:-0}"
 
   package:
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    env:
-      RUSTUP_TOOLCHAIN: 1.100.1
+    uses: ./.github/workflows/macos-package.yml
+    with:
       # Remove once the desktop builds on macOS.
-      OPTIONS: --without-desktop
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install Rust
-        run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-apple-darwin aarch64-apple-darwin
-
-      # Set these secrets to sign with a Developer ID. Without them the
-      # application is signed ad hoc and Gatekeeper asks before opening it.
-      - name: Import the signing identity
-        env:
-          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
-        run: |
-          if [[ -z $CERTIFICATE ]]; then exit 0; fi
-          keychain=$RUNNER_TEMP/signing.keychain-db
-          secret=$(uuidgen)
-          security create-keychain -p "$secret" "$keychain"
-          security set-keychain-settings -lut 7200 "$keychain"
-          security unlock-keychain -p "$secret" "$keychain"
-          base64 -d <<< "$CERTIFICATE" > "$RUNNER_TEMP/identity.p12"
-          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/identity.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$secret" "$keychain" > /dev/null
-          security default-keychain -s "$keychain"
-          echo "GLADTERM_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          if [[ -n $NOTARY_KEY ]]; then
-            echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-            xcrun notarytool store-credentials gladterm --key "$RUNNER_TEMP/notary.p8" \
-              --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
-            rm "$RUNNER_TEMP/notary.p8"
-            echo GLADTERM_NOTARY_PROFILE=gladterm >> "$GITHUB_ENV"
-          fi
-
-      - name: Package for both CPUs and test the native one
-        run: |
-          python3 scripts/version.py --check
-          scripts/package-macos.sh $OPTIONS x86_64
-          scripts/package-macos.sh $OPTIONS aarch64
-          tests/macos-app.sh target/dist/*-x86_64*.dmg
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gladterm-macos
-          path: target/dist/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
+      without-desktop: true
+    secrets: inherit
 
   desktop:
-    # Developed on its own branch until both are merged.
+    # Developed on feature/macos. Drop this condition after merging both.
     if: github.ref != 'refs/heads/feature/macos-service'
     runs-on: macos-15-intel
     timeout-minutes: 60

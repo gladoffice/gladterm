@@ -14,11 +14,11 @@ BIN = HOME / ".local/bin"
 # Never reach an agent that is installed on this computer.
 os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 
-from crash import window  # noqa: E402
-from flow import CLI, ROOT, Connection, capture, title, wait, x  # noqa: E402
-from sessions import close_window  # noqa: E402
+from crash import window
+from flow import CLI, ROOT, Connection, capture, title, wait, x
+from sessions import close_window
 
-from tests.test_daemon import visible  # noqa: E402
+from tests.test_daemon import visible
 
 CALLS = HOME / "calls"
 SAVED = HOME / ".local/state/gladterm/last-window.json"
@@ -68,6 +68,8 @@ sys.stdin.read()
 @contextmanager
 def service():
     path = HOME / f"gladterm-{os.getuid()}/control"
+    # A service that was killed leaves its socket behind.
+    path.unlink(missing_ok=True)
     with sp.Popen([CLI[0], "serve"]) as child:
         try:
 
@@ -190,7 +192,7 @@ def restart(project, missing):
         reached([first])
         wait("resumed Claude", lambda: "Fake Claude is ready" in screen(1))
         assert sessions() == [1]
-        capture("resume-agents.png")
+        capture("resume-agents")
 
         following()
         title(wid, "Session 2")
@@ -213,7 +215,7 @@ def restart(project, missing):
 
         following()
         title(wid, "Resume Claude Code · moved")
-        capture("resume-missing-folder.png")
+        capture("resume-missing-folder")
         reached([first, second, third])
         missing.mkdir()
         x("key", "Return")
@@ -232,7 +234,7 @@ def restart(project, missing):
         reached([first, second, third, fourth, lost])
         title(wid, "Resume Claude Code · project")
         wait("failed session removed", lambda: sessions() == [1, 2, 3, 4])
-        capture("resume-failed.png")
+        capture("resume-failed")
         close_window(wid)
         wait(
             "detached",

@@ -25,11 +25,14 @@ Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save yo
 | Option | Default | Key in `settings.json` |
 | --- | --- | --- |
 | Restore previous layout | On | `restore_layout` |
+| Continue agent conversations | On | `resume_agents` |
 | Restore additional windows | Off | `restore_windows` |
 | Remember window size and position | On | `remember_window` |
 | Show Sessions and Files by default | Off | `default_sidebar` |
 
 By default, the first launch opens one terminal. Enable the sidebar to add Files and Sessions on the left when starting fresh, with Files selected. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
+
+**Continue agent conversations** works with **Restore previous layout** on. After the service or computer restarts, saved agent panes [resume their conversations](../agents.md#continuing-after-a-restart) when you show them.
 
 Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. With **Restore previous layout** and **Restore additional windows** on, the main window also saves the other local windows still open in this process. Close an extra window first to leave it out. A separate process started with `gladterm open` or **New terminal window** keeps its own windows out of the saved layout.
 

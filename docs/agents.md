@@ -109,6 +109,26 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 
 You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
 
+## Continuing after a restart
+
+A terminal session ends when its service stops or the computer restarts. GladTerm can continue the agent conversation that ran in it. Reopen the main window. Each agent pane returns to its place in the [saved layout](guide/workspace.md#restore-a-window). When you first show its tab, GladTerm starts the agent's own resume command in the saved folder. Hidden tabs start nothing. Their titles say what they will resume, such as **Resume Codex · project**.
+
+| Agent | Continues with | GladTerm learns the ID from |
+|---|---|---|
+| Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
+| Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
+| [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
+
+A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or command options. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
+
+While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
+
+If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
+
+The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Other terminal programs, such as Gemini CLI or OpenCode without ACP, do not come back, because GladTerm cannot learn their conversation ID without changing their settings. JSON, SDK and RPC sessions and sessions on SSH hosts do not come back either.
+
+To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
+
 ## Launching Codex in one step
 
 On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.179.0. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.

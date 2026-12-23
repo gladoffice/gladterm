@@ -16,20 +16,30 @@ fn pair_through_a_tls_terminating_websocket_proxy() {
     // Read both PEM blocks from the pipe to keep the temporary key off disk.
     // The LibreSSL of macOS knows neither -noenc nor "-" as a file name. Its
     // default configuration would add a second basicConstraints extension.
+    // The program for Windows has no such file, but knows "-" for the key.
+    let config = b"[req]\ndistinguished_name = name\nx509_extensions = host\n[name]\n[host]\n\
+        subjectAltName = DNS:localhost\nbasicConstraints = critical, CA:FALSE\n";
+    let file = std::env::temp_dir().join(format!("gladterm-pair-{}.cnf", std::process::id()));
+    let (key, source) = if cfg!(windows) {
+        std::fs::write(&file, config).unwrap();
+        ("-", file.to_str().unwrap())
+    } else {
+        ("/dev/stdout", "/dev/stdin")
+    };
     let mut openssl = Command::new("openssl")
         .args(["req", "-x509", "-nodes", "-days", "1"])
         .args(["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"])
-        .args(["-subj", "/CN=localhost", "-keyout", "/dev/stdout"])
-        .args(["-config", "/dev/stdin"])
+        .args(["-subj", "/CN=localhost", "-keyout", key])
+        .args(["-config", source])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let config = b"[req]\ndistinguished_name = name\nx509_extensions = host\n[name]\n[host]\n\
-        subjectAltName = DNS:localhost\nbasicConstraints = critical, CA:FALSE\n";
-    openssl.stdin.take().unwrap().write_all(config).unwrap();
+    // An error of the program says more than one of the pipe.
+    let _ = openssl.stdin.take().unwrap().write_all(config);
     let pem = openssl.wait_with_output().unwrap();
+    let _ = std::fs::remove_file(&file);
     assert!(
         pem.status.success(),
         "Cannot generate a test certificate. {}",

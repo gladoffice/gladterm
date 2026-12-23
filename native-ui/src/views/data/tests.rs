@@ -37,6 +37,7 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     assert_eq!(hex.source.unwrap().bytes, b"\0ABC\xff1234");
 }
 
+#[cfg(unix)]
 #[test]
 fn listing_a_mount_point_records_the_inode_used_by_transfers() {
     let entries = load_dir(Path::new("/")).unwrap();
@@ -866,7 +867,7 @@ fn a_log_that_grows_during_the_read_still_opens() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("build.log");
     fs::write(&path, "one\n").unwrap();
-    let before = fs::metadata(&path).unwrap();
+    let before = path.info().unwrap();
     let read = || {
         let mut file = fs::File::open(&path).unwrap();
         read_utf8(&mut file, String::new(), &[], &before)

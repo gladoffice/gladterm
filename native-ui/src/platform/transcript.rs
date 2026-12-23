@@ -663,7 +663,7 @@ mod tests {
         let queue = event("enqueue", "Please explain");
         let edit = event("popAll", "Please explain");
         write!(file, "{queue}{edit}").unwrap();
-        let info = file.metadata().unwrap();
+        let info = file.info().unwrap();
         let mark = QueueBookmark {
             log,
             file: (info.dev(), info.ino()),

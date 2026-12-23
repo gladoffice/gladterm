@@ -577,7 +577,7 @@ fn search_folder(
                 reader.search_reader(matcher, Reader { input, stopped }, sink)
             } else {
                 if let Some(excluded) = excluded
-                    && entry.metadata().is_ok_and(|meta| excluded.contains(&meta))
+                    && files::link_info(entry.path()).is_ok_and(|meta| excluded.contains(&meta))
                 {
                     return WalkState::Continue;
                 }

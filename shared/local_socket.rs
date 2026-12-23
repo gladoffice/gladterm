@@ -6,6 +6,7 @@ use std::{io, path::Path};
 #[allow(unused_imports)]
 pub use tokio::net::{UnixListener, UnixStream};
 #[cfg(windows)]
+#[allow(unused_imports)]
 pub use windows::{UnixListener, UnixStream};
 
 pub async fn connect(path: &Path) -> io::Result<UnixStream> {

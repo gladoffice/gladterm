@@ -50,7 +50,7 @@ fn build_read_refresh_and_delete_a_private_names_only_snapshot() {
     assert_eq!(stored.len() as u64, stats.bytes);
     assert!(!String::from_utf8_lossy(&stored).contains("body never"));
     assert!(files::private_dir(&index.dir));
-    assert_eq!(index.path().metadata().unwrap().mode() & 0o077, 0);
+    assert_eq!(index.path().info().unwrap().mode() & 0o077, 0);
     assert_eq!(
         results(&index).unwrap(),
         [("src".into(), true), ("src/窗口.rs".into(), false)]
@@ -159,9 +159,9 @@ fn refresh_two_branches_and_leave_no_removed_or_duplicate_hits() {
         1
     );
     assert!(hits.iter().any(|(s, _)| s == "two/nested/new"));
-    let stable = index.path().metadata().unwrap().ino();
+    let stable = index.path().info().unwrap().ino();
     assert_eq!(results(&index).unwrap(), hits);
-    assert_eq!(index.path().metadata().unwrap().ino(), stable);
+    assert_eq!(index.path().info().unwrap().ino(), stable);
     fs::write(temp.path().join(".ignore"), "two/\n").unwrap();
     assert!(
         !results(&index)

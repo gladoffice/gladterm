@@ -58,7 +58,7 @@ use windows_sys::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
             },
             Threading::{
-                CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW,
                 GetCurrentProcess, OpenProcessToken,
             },
         },
@@ -815,7 +815,9 @@ pub fn spawn_service(command: &mut Command) -> io::Result<Child> {
         // SAFETY: a missing handle is only an error that does not matter.
         unsafe { SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0) };
     }
-    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    // Its own hidden console keeps the Ctrl+C of this one away. A new process
+    // group would also turn off Ctrl+C for all programs of the service.
+    let flags = CREATE_NO_WINDOW;
     // The end of a job, such as that of an editor's terminal, ends all its
     // programs. Not every job lets them leave.
     command

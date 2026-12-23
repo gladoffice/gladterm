@@ -4,10 +4,11 @@ use super::{Control, Editor, Face, SettingsWindow, tip};
 use crate::{
     fonts::{MONO, SANS},
     i18n::tr,
+    theme::UiColors,
 };
 use gpui::{
-    App, Context, Div, Modifiers, MouseButton, Role, ScrollStrategy, UniformListScrollHandle,
-    Window, deferred, div, prelude::*, px, rgb, uniform_list,
+    App, Context, Div, Modifiers, MouseButton, Role, ScrollStrategy, SharedString, Stateful,
+    UniformListScrollHandle, Window, deferred, div, prelude::*, px, rgb, uniform_list,
 };
 use std::collections::HashSet;
 
@@ -27,7 +28,12 @@ pub(super) fn load(cx: &mut Context<SettingsWindow>) {
             let p = &mut tabs.editor;
             let face = p.face.unwrap_or(Face::Terminal);
             if let Some(menu) = &mut p.picker.menu {
-                menu.rank(&p.families, face, &cx.global::<Monospace>().0);
+                rank(
+                    &mut menu.list,
+                    &p.families,
+                    face,
+                    &cx.global::<Monospace>().0,
+                );
                 cx.notify();
             }
         });
@@ -43,7 +49,9 @@ pub(super) struct Picker {
 
 impl Picker {
     pub(super) fn suggesting(&self) -> bool {
-        self.menu.as_ref().is_some_and(|menu| !menu.hits.is_empty())
+        self.menu
+            .as_ref()
+            .is_some_and(|menu| !menu.list.hits.is_empty())
     }
 
     pub(super) fn close(&mut self) {
@@ -51,22 +59,26 @@ impl Picker {
     }
 }
 
-#[derive(Default)]
 struct Menu {
     slot: usize,
+    list: Families,
+}
+
+/// The font families that match a query, and the one that the keys reached.
+#[derive(Default)]
+pub(crate) struct Families {
     query: String,
     hits: Vec<usize>,
     at: usize,
     scroll: UniformListScrollHandle,
 }
 
-impl Menu {
-    fn rank(&mut self, families: &[String], face: Face, mono: &HashSet<String>) {
-        let selected = self.hits.get(self.at).copied();
-        let fixed_first = matches!(face, Face::Terminal | Face::Editor | Face::Status);
-        // GPUI supplies sorted, unique names. Preserve that order within groups.
+impl Families {
+    /// Find sorted names. They keep their order within a group.
+    pub(crate) fn rank<G: Ord>(&mut self, names: &[String], group: impl Fn(&str) -> G) {
+        let selected = self.current();
         let mut matches = Vec::new();
-        for (i, name) in families.iter().enumerate() {
+        for (i, name) in names.iter().enumerate() {
             let lower = name.to_lowercase();
             let aliases = match name.as_str() {
                 "Source Han Sans SC" => "思源黑体",
@@ -76,44 +88,166 @@ impl Menu {
                 "Source Han Sans K" => "본고딕",
                 _ => "",
             };
-            if !lower.contains(&self.query) && !aliases.contains(&self.query) {
-                continue;
+            if lower.contains(&self.query) || aliases.contains(&self.query) {
+                matches.push((group(name), !lower.starts_with(&self.query), i));
             }
-            let fixed = MONO.contains(&name.as_str())
-                || mono.contains(name)
-                || (mono.is_empty() && lower.contains("mono"));
-            let bundled = if fixed { MONO } else { SANS };
-            let rank = bundled
-                .iter()
-                .position(|&family| name == family)
-                .unwrap_or(bundled.len());
-            matches.push((
-                fixed != fixed_first,
-                rank,
-                !lower.starts_with(&self.query),
-                i,
-            ));
         }
         matches.sort_unstable();
-        self.hits = matches.into_iter().map(|(_, _, _, i)| i).collect();
-        self.at = selected
+        self.hits = matches.into_iter().map(|(_, _, i)| i).collect();
+        self.go(selected
             .and_then(|id| self.hits.iter().position(|&i| i == id))
-            .unwrap_or(0);
-        self.scroll.scroll_to_item(self.at, ScrollStrategy::Nearest);
+            .unwrap_or(0));
     }
+
+    /// Look for another name, in lower case. The best match comes first.
+    pub(crate) fn search<G: Ord>(
+        &mut self,
+        query: String,
+        names: &[String],
+        group: impl Fn(&str) -> G,
+    ) {
+        if self.query != query {
+            self.query = query;
+            self.hits.clear();
+            self.rank(names, group);
+        }
+    }
+
+    fn go(&mut self, at: usize) {
+        self.at = at;
+        self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+    }
+
+    pub(crate) fn go_to(&mut self, names: &[String], name: &str) {
+        if let Some(at) = self.hits.iter().position(|&i| names[i] == name) {
+            self.at = at;
+            self.scroll.scroll_to_item(at, ScrollStrategy::Center);
+        }
+    }
+
+    /// The name in a row of the list.
+    pub(crate) fn at(&self, row: usize) -> Option<usize> {
+        self.hits.get(row).copied()
+    }
+
+    pub(crate) fn current(&self) -> Option<usize> {
+        self.at(self.at)
+    }
+
+    pub(crate) fn step(&mut self, key: &str, page: usize) -> bool {
+        let last = self.hits.len().saturating_sub(1);
+        self.go(match key {
+            "up" => self.at.saturating_sub(1),
+            "down" => (self.at + 1).min(last),
+            "pageup" => self.at.saturating_sub(page),
+            "pagedown" => (self.at + page).min(last),
+            "home" => 0,
+            "end" => last,
+            _ => return false,
+        });
+        true
+    }
+
+    /// The list shows up to `rows`. Only visible ones call `row`.
+    pub(crate) fn list<T: 'static>(
+        &self,
+        rows: usize,
+        ui: UiColors,
+        cx: &Context<T>,
+        row: impl Fn(&mut T, usize, &mut Context<T>) -> Option<Stateful<Div>> + 'static,
+    ) -> Div {
+        if self.hits.is_empty() {
+            return div()
+                .px_2()
+                .line_height(px(ROW))
+                .text_color(rgb(ui.muted))
+                .child(tr("No matches"));
+        }
+        div()
+            .relative()
+            .child(
+                uniform_list(
+                    "font-matches",
+                    self.hits.len(),
+                    cx.processor(move |owner, range: std::ops::Range<usize>, _, cx| {
+                        range.filter_map(|i| row(owner, i, cx)).collect()
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .h(px(rows.min(self.hits.len()) as f32 * ROW))
+                .w_full(),
+            )
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
+    }
+
+    pub(crate) fn row(
+        &self,
+        i: usize,
+        name: impl Into<SharedString>,
+        current: bool,
+        ui: UiColors,
+    ) -> Stateful<Div> {
+        let name = name.into();
+        div()
+            .id(("font-row", i))
+            .role(Role::ListBoxOption)
+            .aria_label(name.clone())
+            .aria_selected(i == self.at)
+            .flex()
+            .w_full()
+            .items_center()
+            .h(px(ROW))
+            .px_3()
+            .gap_3()
+            .rounded_md()
+            .cursor_pointer()
+            .tooltip(tip(name.clone()))
+            .text_color(rgb(ui.text))
+            .when(i == self.at, |s| s.bg(rgb(ui.selected)))
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .font_family(name.clone())
+                    .child(name.clone()),
+            )
+            .child(
+                div()
+                    .text_color(rgb(ui.muted))
+                    .font_family(name)
+                    .child("Aa 0O 1Il"),
+            )
+            .when(current, |s| {
+                s.child(crate::icon!("check", 16.).text_color(rgb(ui.link)))
+            })
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+    }
+}
+
+fn rank(list: &mut Families, names: &[String], face: Face, mono: &HashSet<String>) {
+    let fixed_first = matches!(face, Face::Terminal | Face::Editor | Face::Status);
+    list.rank(names, |name| {
+        let fixed = MONO.contains(&name)
+            || mono.contains(name)
+            || (mono.is_empty() && name.to_lowercase().contains("mono"));
+        let bundled = if fixed { MONO } else { SANS };
+        let place = bundled.iter().position(|&family| name == family);
+        (fixed != fixed_first, place.unwrap_or(bundled.len()))
+    });
 }
 
 const ROW: f32 = 34.;
 
 impl Editor {
     fn show_fonts(&mut self, face: Face, slot: usize, query: String, cx: &App) {
-        let mut menu = Menu {
-            slot,
+        let mut list = Families {
             query,
-            ..Menu::default()
+            ..Families::default()
         };
-        menu.rank(&self.families, face, &cx.global::<Monospace>().0);
-        self.picker.menu = Some(menu);
+        rank(&mut list, &self.families, face, &cx.global::<Monospace>().0);
+        self.picker.menu = Some(Menu { slot, list });
         self.scroll.scroll_to_item(0);
     }
 
@@ -183,29 +317,21 @@ impl Editor {
         let page = self.visible_fonts();
         if let Some(menu) = &mut self.picker.menu {
             let slot = menu.slot;
-            let last = menu.hits.len().saturating_sub(1);
-            let next = match key {
+            match key {
                 "escape" | "tab" => {
                     let name = face.fields(&mut self.options)[slot].to_string();
                     self.set_family(slot, name, w, cx);
                     return true;
                 }
                 "enter" => {
-                    if let Some(&id) = menu.hits.get(menu.at) {
+                    if let Some(id) = menu.list.current() {
                         self.set_family(slot, self.families[id].clone(), w, cx);
                     }
                     return true;
                 }
-                "up" => menu.at.saturating_sub(1),
-                "down" => (menu.at + 1).min(last),
-                "pageup" => menu.at.saturating_sub(page),
-                "pagedown" => (menu.at + page).min(last),
-                "home" => 0,
-                "end" => last,
+                _ if menu.list.step(key, page) => {}
                 _ => return false,
-            };
-            menu.at = next;
-            menu.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
+            }
         } else if matches!(key, "up" | "down")
             && let Some(slot) = self
                 .cursor
@@ -222,86 +348,28 @@ impl Editor {
 
     fn font_list(&self, menu: &Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
-        let list = div()
+        let slot = menu.slot;
+        let list = (menu.list).list(self.visible_fonts(), ui, cx, move |tabs, i, cx| {
+            let p = &tabs.editor;
+            let list = &p.picker.menu.as_ref()?.list;
+            let name = p.families[list.at(i)?].clone();
+            let current = name == p.font[slot].read(cx).text().trim();
+            let row = list.row(i, name.clone(), current, ui);
+            Some(
+                row.on_click(cx.listener(move |tabs: &mut SettingsWindow, _, w, cx| {
+                    tabs.edit_preferences(w, cx, |p, w, cx| p.set_family(slot, name.clone(), w, cx))
+                })),
+            )
+        });
+        div()
             .occlude()
             .p_1()
             .rounded_lg()
             .shadow_lg()
             .bg(rgb(ui.popup))
             .border_1()
-            .border_color(rgb(ui.border));
-        if menu.hits.is_empty() {
-            return list.child(
-                div()
-                    .px_2()
-                    .line_height(px(ROW))
-                    .text_color(rgb(ui.muted))
-                    .child(tr("No matches")),
-            );
-        }
-        let height = self.visible_fonts().min(menu.hits.len()) as f32 * ROW;
-        list.child(
-            uniform_list(
-                "font-matches",
-                menu.hits.len(),
-                cx.processor(move |tabs, range: std::ops::Range<usize>, _, cx| {
-                    let p = &tabs.editor;
-                    let Some(menu) = &p.picker.menu else {
-                        return vec![];
-                    };
-                    let slot = menu.slot;
-                    let current = p.font[slot].read(cx).text().trim();
-                    range
-                        .map(|i| {
-                            let name = p.families[menu.hits[i]].clone();
-                            div()
-                                .id(("font-row", i))
-                                .role(Role::ListBoxOption)
-                                .aria_label(name.clone())
-                                .aria_selected(i == menu.at)
-                                .flex()
-                                .w_full()
-                                .items_center()
-                                .h(px(ROW))
-                                .px_3()
-                                .gap_3()
-                                .rounded_md()
-                                .cursor_pointer()
-                                .tooltip(tip(name.clone()))
-                                .text_color(rgb(ui.text))
-                                .when(i == menu.at, |s| s.bg(rgb(ui.selected)))
-                                .hover(|s| s.bg(rgb(ui.hover)))
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .flex_1()
-                                        .truncate()
-                                        .font_family(name.clone())
-                                        .child(name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .text_color(rgb(ui.muted))
-                                        .font_family(name.clone())
-                                        .child("Aa 0O 1Il"),
-                                )
-                                .when(name == current, |s| {
-                                    s.child(crate::icon!("check", 16.).text_color(rgb(ui.link)))
-                                })
-                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                                .on_click(cx.listener(move |tabs, _, w, cx| {
-                                    tabs.edit_preferences(w, cx, |p, w, cx| {
-                                        p.set_family(slot, name.clone(), w, cx)
-                                    })
-                                }))
-                        })
-                        .collect()
-                }),
-            )
-            .track_scroll(&menu.scroll)
-            .h(px(height))
-            .w_full(),
-        )
+            .border_color(rgb(ui.border))
+            .child(list)
     }
 
     pub(super) fn font_dropdown(&self, slot: usize, cx: &Context<SettingsWindow>) -> Div {
@@ -367,8 +435,7 @@ impl Editor {
                             .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
                                 tabs.edit_preferences(w, cx, |p, _, _| p.picker.close())
                             }))
-                            .child(self.font_list(menu, cx))
-                            .children(crate::scrollbar::vertical(&menu.scroll, cx)),
+                            .child(self.font_list(menu, cx)),
                     )
                     .priority(2),
                 ),
@@ -408,9 +475,9 @@ mod tests {
         ];
         let sans = ["Inter", "IBM Plex Sans", "Geist", "Arial", "Noto Serif"];
         for face in Face::ALL {
-            let mut menu = Menu::default();
-            menu.rank(&names, face, &installed);
-            let choices = menu
+            let mut list = Families::default();
+            rank(&mut list, &names, face, &installed);
+            let choices = list
                 .hits
                 .iter()
                 .map(|&i| names[i].as_str())

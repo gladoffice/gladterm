@@ -291,16 +291,18 @@ Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editin
 |---|---|
 | Select | Click an object to select it, drag it to move it or drag a handle to resize it. **Delete** removes it. Double-click text to edit it. |
 | Brush, Rectangle, Ellipse | Drag on the picture. A new rectangle or ellipse stays selected. |
-| Text | Click where the text starts and type, with an input method if you use one. **Enter** starts a new line. **Esc** or a click on the picture finishes. |
+| Text | Click where the text starts and type on the picture, with an input method if you use one. Click existing text to continue it there. The mouse, the arrow keys and the usual shortcuts select, copy and paste as in other text fields. **Enter** starts a new line. **Esc** or a click beside the text finishes. |
 | Crop | Drag an area, adjust it with the handles and press **Enter**. |
 | Resize | Enter a width or height in pixels and press **Enter**. The link button keeps the proportions. |
 | Rotate | Turn the picture and everything on it left or right by 90 degrees. |
 
-The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Select**.
+The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. For text, the button with the font name opens a list of all installed fonts, with the fonts of GladTerm first. Type a part of a name to find one, then press **Enter** or click it. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Select**.
 
 **Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. If a crop or resize is still open, apply or cancel it before saving. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
 
-- Text uses the interface font and its fallbacks from **Fonts & layout**.
+- Text starts in the interface font. If the font you choose has no glyph for a character, such as Chinese in a Latin font, that character uses the interface font and its fallbacks from **Fonts & layout**.
+- Text on a rotated picture is edited in its rotated position. **Left**, **Right**, **Up** and **Down** follow the direction of the text.
+- While an input method is composing, its text is underlined and not part of the picture. **Ctrl+S** saves after you confirm or cancel it.
 - JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
 - A photo is saved the way it is shown. The color profile stays, except in BMP. Everything else in the file is removed, such as the camera, location, old orientation, thumbnail and HDR gain map.
 - If the same picture is open in two Editors, both show unsaved drawings. For a file over 256 KiB, the other Editor updates only after you save.

@@ -24,7 +24,9 @@ The [macOS guide](https://github.com/gladoffice/gladterm/blob/main/docs/macos.md
 
 ### Linux
 
-The Cask installs the AppImage for x64 or ARM64 in `~/Applications`. It needs FUSE (`fusermount3`), glibc 2.39 or later, the XCB and xkbcommon libraries and a graphics driver, which Homebrew does not install. If your distribution uses deb, rpm or pacman, prefer [its package](https://gladterm.com/#download), because it brings these libraries. Remove an installation from the website script first. Both use the same menu entry.
+If your distribution uses deb, rpm or pacman, prefer [its package](https://gladterm.com/#download), because it brings the libraries that GladTerm needs.
+
+On other systems, the Cask installs the AppImage for x64 or ARM64 in `~/Applications`. It needs FUSE (`fusermount3`), glibc 2.39 or later, the XCB and xkbcommon libraries and a graphics driver, which Homebrew does not install. Remove an installation from the website script first. Both use the same menu entry.
 
 ## Maintenance
 

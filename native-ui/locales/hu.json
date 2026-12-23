@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Töltse le az új alkalmazást a kiadás oldaláról, és cserélje le a GladTermet az Alkalmazások mappában.",
   "Update your checkout to this release and build it again.": "Frissítse a forráskód másolatát erre a kiadásra, és fordítsa le újra.",
   "Follow the update instructions for your installation.": "Kövesse a telepítési módjához tartozó frissítési útmutatót.",
-  "Apply or cancel the crop or resize first.": "Előbb alkalmazza vagy vonja vissza a körülvágást vagy az átméretezést."
+  "Apply or cancel the crop or resize first.": "Előbb alkalmazza vagy vonja vissza a körülvágást vagy az átméretezést.",
+  "Continue agent conversations": "Ügynökök beszélgetéseinek folytatása",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Ha az „Előző elrendezés visszaállítása” be van kapcsolva, a mentett beszélgetések a GladTerm vagy a számítógép újraindítása után folytatódnak. Mindegyik a lapja megnyitásakor indul el.",
+  "Resume {}": "{} folytatása",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Ez a beszélgetés már fut. Keresse egy másik lapon, a „Munkamenetek” nézetben vagy egy másik terminálban.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "A mentett beszélgetésazonosító érvénytelen, ezért a GladTerm nem használta.",
+  "The folder {} no longer exists.": "A(z) {} mappa már nem létezik.",
+  "Reinstall GladTerm to restore {}.": "A(z) {} visszaállításához telepítse újra a GladTermet.",
+  "{} could not continue this conversation. It may have been deleted.": "A(z) {} nem tudta folytatni ezt a beszélgetést. Lehet, hogy törölték.",
+  "Continuing the conversation…": "A beszélgetés folytatása…",
+  "Try again": "Próbálja újra",
+  "Open a shell": "Parancsértelmező megnyitása"
 }

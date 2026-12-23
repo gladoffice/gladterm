@@ -2,6 +2,7 @@
 //! system calls here. The caller owns focus, user intent and protocol state.
 #![allow(unsafe_code)]
 
+pub mod conversation;
 pub mod files;
 pub mod fonts;
 pub mod input;

@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Muat turun aplikasi baharu dari halaman keluaran dan gantikan GladTerm dalam Aplikasi.",
   "Update your checkout to this release and build it again.": "Kemas kini salinan kod sumber anda kepada keluaran ini dan bina semula.",
   "Follow the update instructions for your installation.": "Ikuti arahan kemas kini untuk pemasangan anda.",
-  "Apply or cancel the crop or resize first.": "Gunakan atau batalkan pemangkasan atau perubahan saiz dahulu."
+  "Apply or cancel the crop or resize first.": "Gunakan atau batalkan pemangkasan atau perubahan saiz dahulu.",
+  "Continue agent conversations": "Teruskan perbualan ejen",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Apabila “Pulihkan susun atur sebelumnya” dihidupkan, perbualan yang disimpan diteruskan selepas GladTerm atau komputer dimulakan semula. Setiap satu bermula apabila anda membuka tabnya.",
+  "Resume {}": "Sambung {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Perbualan ini sudah berjalan. Cari dalam tab lain, dalam “Sesi” atau dalam terminal lain.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "ID perbualan yang disimpan tidak sah, jadi GladTerm tidak menggunakannya.",
+  "The folder {} no longer exists.": "Folder {} tidak lagi wujud.",
+  "Reinstall GladTerm to restore {}.": "Pasang semula GladTerm untuk memulihkan {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} tidak dapat meneruskan perbualan ini. Mungkin ia telah dipadamkan.",
+  "Continuing the conversation…": "Meneruskan perbualan…",
+  "Try again": "Cuba lagi",
+  "Open a shell": "Buka shell"
 }

@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "برنامهٔ جدید را از صفحهٔ انتشار بارگیری کنید و GladTerm را در پوشهٔ برنامه‌ها جایگزین کنید.",
   "Update your checkout to this release and build it again.": "نسخهٔ کد منبع خود را به این انتشار به‌روز کنید و دوباره بسازید.",
   "Follow the update instructions for your installation.": "راهنمای به‌روزرسانی مربوط به روش نصب خود را دنبال کنید.",
-  "Apply or cancel the crop or resize first.": "ابتدا برش یا تغییر اندازه را اعمال یا لغو کنید."
+  "Apply or cancel the crop or resize first.": "ابتدا برش یا تغییر اندازه را اعمال یا لغو کنید.",
+  "Continue agent conversations": "ادامهٔ گفتگوهای عامل‌ها",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "وقتی «بازیابی چیدمان قبلی» روشن است، گفتگوهای ذخیره‌شده پس از راه‌اندازی دوبارهٔ GladTerm یا رایانه ادامه می‌یابند. هر گفتگو با باز کردن زبانه‌اش شروع می‌شود.",
+  "Resume {}": "ازسرگیری {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "این گفتگو هم‌اکنون در حال اجراست. آن را در زبانه‌ای دیگر، در «نشست‌ها» یا در پایانه‌ای دیگر پیدا کنید.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "شناسهٔ گفتگوی ذخیره‌شده معتبر نیست و GladTerm از آن استفاده نکرد.",
+  "The folder {} no longer exists.": "پوشهٔ {} دیگر وجود ندارد.",
+  "Reinstall GladTerm to restore {}.": "برای بازیابی {}، GladTerm را دوباره نصب کنید.",
+  "{} could not continue this conversation. It may have been deleted.": "{} نتوانست این گفتگو را ادامه دهد. شاید حذف شده باشد.",
+  "Continuing the conversation…": "در حال ادامهٔ گفتگو…",
+  "Try again": "تلاش دوباره",
+  "Open a shell": "باز کردن پوسته"
 }

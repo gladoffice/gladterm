@@ -322,6 +322,7 @@ impl Tabs {
         self.sync_sessions(cx);
         self.visible_views(w, cx);
         self.reflow(w, cx);
+        self.schedule_resume(w, cx);
     }
 
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -533,7 +534,8 @@ impl Render for Tabs {
                     w.prevent_default();
                     return cx.stop_propagation();
                 }
-                if tabs.folder_key(e, w, cx) || tabs.tool_key(e, w, cx) {
+                if tabs.folder_key(e, w, cx) || tabs.tool_key(e, w, cx) || tabs.retry_key(e, w, cx)
+                {
                     return cx.stop_propagation();
                 }
                 let open = tabs.launcher.anchor.is_some() || tabs.launcher.tools.menu.is_some();

@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "रिलीज़ पेज से नया ऐप डाउनलोड करें और Applications में GladTerm को बदलें।",
   "Update your checkout to this release and build it again.": "अपनी सोर्स कोड प्रति को इस रिलीज़ पर अपडेट करें और फिर से बिल्ड करें।",
   "Follow the update instructions for your installation.": "अपने इंस्टॉलेशन के लिए अपडेट के निर्देशों का पालन करें।",
-  "Apply or cancel the crop or resize first.": "पहले क्रॉप या आकार का बदलाव लागू करें या रद्द करें।"
+  "Apply or cancel the crop or resize first.": "पहले क्रॉप या आकार का बदलाव लागू करें या रद्द करें।",
+  "Continue agent conversations": "एजेंट की बातचीत जारी रखें",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "“पिछला लेआउट बहाल करें” चालू होने पर GladTerm या कंप्यूटर के फिर से शुरू होने के बाद सहेजी गई बातचीत जारी रहती है। हर बातचीत उसका टैब खोलने पर शुरू होती है।",
+  "Resume {}": "{} फिर से शुरू करें",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "यह बातचीत पहले से चल रही है। इसे किसी दूसरे टैब, “सत्र” या दूसरे टर्मिनल में खोजें।",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "सहेजी गई बातचीत का आईडी मान्य नहीं है, इसलिए GladTerm ने उसका उपयोग नहीं किया।",
+  "The folder {} no longer exists.": "फ़ोल्डर {} अब मौजूद नहीं है।",
+  "Reinstall GladTerm to restore {}.": "{} को बहाल करने के लिए GladTerm फिर से इंस्टॉल करें।",
+  "{} could not continue this conversation. It may have been deleted.": "{} यह बातचीत जारी नहीं रख सका। शायद इसे हटा दिया गया है।",
+  "Continuing the conversation…": "बातचीत जारी की जा रही है…",
+  "Try again": "फिर से कोशिश करें",
+  "Open a shell": "शेल खोलें"
 }

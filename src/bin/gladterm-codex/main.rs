@@ -84,12 +84,22 @@ async fn run() -> events::Result<ExitCode> {
     if connection.is_some() {
         out.listening()?;
     }
+    let args: Vec<_> = env::args_os().skip(3).collect();
+    // Codex reports a continued thread only when its next turn starts.
+    let resumed = match args.as_slice() {
+        [command, id] if command == "resume" => id.to_str().map(str::to_owned),
+        _ => None,
+    };
+    let notes = events::Notes::new(&dir, resumed.clone())?;
     let mut tui = codex(&program, true);
-    tui.args(["--remote", &address])
-        .args(env::args_os().skip(3));
+    if let Some(id) = &resumed {
+        tui.args(["resume", "--remote", &address, id]);
+    } else {
+        tui.args(["--remote", &address]).args(args);
+    }
     let mut tui = bound_child::spawn(&mut tui)?;
     let status = {
-        let observer = events::observe(connection, &mut out);
+        let observer = events::observe(connection, &mut out, notes);
         tokio::pin!(observer);
         let mut watching = true;
         loop {

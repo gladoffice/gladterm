@@ -251,6 +251,7 @@ mod tests {
             next_key: 0,
             pending: Default::default(),
             log: Log(Journal::open(file.path())?),
+            note: None,
         };
         async fn outgoing(agent: &mut Agent) -> Result<Value> {
             tokio::time::timeout(Duration::from_secs(3), agent.next_direct()).await?

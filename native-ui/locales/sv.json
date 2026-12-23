@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Hämta den nya appen från versionssidan och ersätt GladTerm i Program.",
   "Update your checkout to this release and build it again.": "Uppdatera din kopia av källkoden till den här versionen och bygg den igen.",
   "Follow the update instructions for your installation.": "Följ uppdateringsanvisningarna för din installation.",
-  "Apply or cancel the crop or resize first.": "Tillämpa eller avbryt beskärningen eller storleksändringen först."
+  "Apply or cancel the crop or resize first.": "Tillämpa eller avbryt beskärningen eller storleksändringen först.",
+  "Continue agent conversations": "Fortsätt agentkonversationer",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "När ”Återställ föregående layout” är på fortsätter sparade konversationer efter att GladTerm eller datorn har startats om. Varje konversation startar när du öppnar dess flik.",
+  "Resume {}": "Återuppta {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Den här konversationen körs redan. Leta efter den i en annan flik, i ”Sessioner” eller i en annan terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Det sparade konversations-ID:t är ogiltigt, så GladTerm använde det inte.",
+  "The folder {} no longer exists.": "Mappen {} finns inte längre.",
+  "Reinstall GladTerm to restore {}.": "Installera om GladTerm för att återställa {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} kunde inte fortsätta den här konversationen. Den kan ha tagits bort.",
+  "Continuing the conversation…": "Fortsätter konversationen…",
+  "Try again": "Försök igen",
+  "Open a shell": "Öppna ett skal"
 }

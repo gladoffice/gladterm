@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Descarga la nueva aplicación desde la página de la versión y reemplaza GladTerm en Aplicaciones.",
   "Update your checkout to this release and build it again.": "Actualiza tu copia del código a esta versión y vuelve a compilarla.",
   "Follow the update instructions for your installation.": "Sigue las instrucciones de actualización correspondientes a tu instalación.",
-  "Apply or cancel the crop or resize first.": "Aplica o cancela primero el recorte o el cambio de tamaño."
+  "Apply or cancel the crop or resize first.": "Aplica o cancela primero el recorte o el cambio de tamaño.",
+  "Continue agent conversations": "Continuar las conversaciones de los agentes",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Con «Restaurar la disposición anterior» activado, las conversaciones guardadas continúan después de reiniciar GladTerm o el equipo. Cada una empieza al abrir su pestaña.",
+  "Resume {}": "Reanudar {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Esta conversación ya está en marcha. Búscala en otra pestaña, en «Sesiones» o en otro terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "El identificador de la conversación guardada no es válido y GladTerm no lo ha usado.",
+  "The folder {} no longer exists.": "La carpeta {} ya no existe.",
+  "Reinstall GladTerm to restore {}.": "Vuelve a instalar GladTerm para restaurar {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} no pudo continuar esta conversación. Puede que se haya eliminado.",
+  "Continuing the conversation…": "Continuando la conversación…",
+  "Try again": "Reintentar",
+  "Open a shell": "Abrir una shell"
 }

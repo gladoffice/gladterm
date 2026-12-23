@@ -1,0 +1,794 @@
+//! Continue agent conversations whose processes ended with the service or the
+//! computer. A saved pane starts its program only when it first becomes visible.
+use super::{
+    Client, Mode, Panel, Placement, Settings, Tabs, control, docks::Item, grid, launcher, picker,
+    wire,
+};
+use crate::{
+    chat::Harness,
+    feed::Location,
+    i18n::{msg, tr},
+    platform::{conversation, process, transcript::Claude},
+    theme::{Preferences, Theme, ui_text},
+};
+use gladterm_control::{AgentPath, Conversation, Note};
+use gpui::{
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Subscription, Task, Window,
+    WindowId, div, prelude::*, px, rgb,
+};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+/// A crash or a shutdown never closes the window, so agents are saved while
+/// they run. The file is written only when something changed.
+const SAVE: Duration = Duration::from_secs(15);
+/// An agent that fails sooner than this could not continue.
+const SETTLED: Duration = Duration::from_secs(20);
+
+/// A saved agent pane without a process.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Sleeping {
+    pub conversation: Conversation,
+    pub chat: bool,
+    pub font: u8,
+    pub title: String,
+}
+
+impl Sleeping {
+    pub fn new(conversation: Conversation, chat: bool, font: u8) -> Self {
+        let title = if let Some(harness) = Harness::lookup(&conversation.agent) {
+            harness.title().to_owned()
+        } else {
+            let name = conversation.acp().unwrap_or(&conversation.agent);
+            launcher::acp::resolve(name).map_or_else(|| name.to_owned(), |agent| agent.name)
+        };
+        Self {
+            conversation,
+            chat,
+            font,
+            title,
+        }
+    }
+
+    pub fn caption(&self) -> String {
+        let mut caption = msg("Resume {}", &[&self.title]);
+        if let Some(folder) = self.conversation.directory.file_name() {
+            caption.push_str(" · ");
+            caption.push_str(&folder.to_string_lossy());
+        }
+        caption
+    }
+
+    pub fn mark(&self, size: f32) -> Div {
+        let name = self.conversation.acp().unwrap_or(&self.conversation.agent);
+        crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
+    }
+}
+
+/// What a terminal pane knows about the conversation of its agent.
+#[derive(Default)]
+pub(crate) struct Memory {
+    known: Option<Conversation>,
+    // The service removes the note of an agent that exited. During a shutdown
+    // this can happen just before the connection drops, so look twice.
+    missed: bool,
+    ended: bool,
+    resumed: Option<Instant>,
+    _watch: Option<Subscription>,
+}
+
+impl Memory {
+    pub fn conversation(&self) -> Option<&Conversation> {
+        self.known.as_ref()
+    }
+
+    pub fn restore(&mut self, saved: Option<Conversation>) {
+        self.known = saved.filter(Conversation::valid);
+    }
+
+    /// The user ended this session.
+    pub fn forget(&mut self) {
+        self.known = None;
+        self.ended = true;
+    }
+
+    fn learn(&mut self, found: Option<Conversation>, closing: bool) {
+        if self.ended {
+            return;
+        }
+        if found.is_none() && self.known.is_some() && !self.missed && !closing {
+            self.missed = true;
+            return;
+        }
+        self.missed = false;
+        self.known = found;
+    }
+}
+
+enum Check {
+    /// Out of reach. Believe what was known.
+    Keep,
+    Gone,
+    Note(PathBuf, String),
+    Process(u32, String),
+}
+
+impl Check {
+    // None keeps the known conversation.
+    fn read(self) -> Option<Option<Conversation>> {
+        let found = match self {
+            Self::Keep => return None,
+            Self::Gone => None,
+            Self::Note(events, agent) => Note::read(&events).and_then(|note| {
+                Some(Conversation {
+                    agent,
+                    id: note.id?,
+                    directory: note.directory,
+                    launcher: true,
+                })
+            }),
+            Self::Process(pid, agent) => {
+                let found = if agent == "claude" {
+                    Claude::conversation(pid).map(|(id, directory)| (id, directory.into()))
+                } else {
+                    conversation::codex_argument(pid).zip(process::working_directory(pid).ok())
+                };
+                found.map(|(id, directory)| Conversation {
+                    agent,
+                    id,
+                    directory,
+                    launcher: false,
+                })
+            }
+        };
+        Some(found.filter(Conversation::valid))
+    }
+}
+
+impl Client {
+    fn check_agent(&self) -> Check {
+        if matches!(self.mode, Mode::Disconnected) {
+            return Check::Keep;
+        }
+        if self.route.host().is_some() || self.view.watching() || self.frame.exit.is_some() {
+            return Check::Gone;
+        }
+        let Some(source) = &self.feed else {
+            // An agent without our launcher is found once its tab is shown.
+            let unseen = self.program_watch.is_none()
+                && self.agent.known.as_ref().is_some_and(|c| !c.launcher);
+            return if unseen { Check::Keep } else { Check::Gone };
+        };
+        let agent = source.plugin.clone();
+        match &source.location {
+            Location::Local(log) => log
+                .parent()
+                .map_or(Check::Gone, |events| Check::Note(events.to_owned(), agent)),
+            Location::Direct(pid) => Check::Process(*pid, agent),
+            Location::Remote { .. } => Check::Gone,
+        }
+    }
+}
+
+enum State {
+    Starting,
+    Failed(String, Vec<String>),
+}
+
+#[derive(Default)]
+pub(super) struct Resume {
+    states: HashMap<u64, State>,
+    saved: Option<Vec<u8>>,
+    timer: Option<Task<()>>,
+    window: Option<WindowId>,
+}
+
+impl Resume {
+    pub fn keep_saving(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.window = Some(w.window_handle().window_id());
+        self.timer = Some(cx.spawn_in(w, async move |this, cx| {
+            loop {
+                async_io::Timer::after(SAVE).await;
+                let Ok(checks) = this.update(cx, |tabs, cx| tabs.agents_to_save(cx)) else {
+                    return;
+                };
+                let Some(checks) = checks else { continue };
+                let found = cx
+                    .background_spawn(async move {
+                        checks
+                            .into_iter()
+                            .map(|(page, check)| (page, check.read()))
+                            .collect::<Vec<_>>()
+                    })
+                    .await;
+                let _ = this.update_in(cx, |tabs, w, cx| {
+                    learn(found, false, cx);
+                    if tabs.settled()
+                        && let Err(e) = tabs.save_workspace(w, cx)
+                    {
+                        eprintln!("Cannot save the open conversations. {e}");
+                    }
+                });
+            }
+        }));
+    }
+
+    /// Skip a write that would change nothing.
+    pub fn write(
+        &mut self,
+        data: Vec<u8>,
+        save: impl FnOnce(&[u8]) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        if self.saved.as_ref() != Some(&data) {
+            save(&data)?;
+            self.saved = Some(data);
+        }
+        Ok(())
+    }
+}
+
+type Found = Vec<(Entity<Client>, Option<Option<Conversation>>)>;
+
+fn learn(found: Found, closing: bool, cx: &mut App) {
+    for (page, found) in found {
+        if let Some(found) = found {
+            page.update(cx, |page, _| page.agent.learn(found, closing));
+        }
+    }
+}
+
+/// Holds a conversation while its program starts, across all windows.
+struct Claim(Conversation);
+
+static STARTING: Mutex<Vec<Conversation>> = Mutex::new(Vec::new());
+
+impl Claim {
+    fn take(conversation: &Conversation) -> Option<Self> {
+        let mut starting = STARTING.lock().unwrap();
+        if starting.iter().any(|other| other.same(conversation)) {
+            return None;
+        }
+        starting.push(conversation.clone());
+        Some(Self(conversation.clone()))
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        STARTING
+            .lock()
+            .unwrap()
+            .retain(|other| !other.same(&self.0));
+    }
+}
+
+fn already_running() -> String {
+    tr("This conversation is already running. Look for it in another tab, in Sessions or in another terminal.").to_owned()
+}
+
+/// The program and its arguments. Nothing here passes through a shell.
+fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>, String> {
+    let paths = AgentPath::detect();
+    let (name, program, extra) = if let Some(harness) = Harness::lookup(&conversation.agent) {
+        (
+            harness.title().to_owned(),
+            harness.program().to_owned(),
+            vec![],
+        )
+    } else {
+        let name = conversation.acp().unwrap_or(&conversation.agent);
+        match launcher::acp::resolve(name) {
+            Some(agent) => (agent.name, agent.program, agent.args),
+            None => (name.to_owned(), name.to_owned(), vec![]),
+        }
+    };
+    let program = paths
+        .find(&program)
+        .and_then(|path| path.into_os_string().into_string().ok())
+        .ok_or_else(|| {
+            msg(
+                "Install {} and add its directory to PATH, then reopen GladTerm.",
+                &[&name],
+            )
+        })?;
+    let directory = conversation.directory.to_string_lossy().into_owned();
+    let resume = conversation.arguments().map(str::to_owned);
+    let mut argv = Vec::new();
+    if conversation.launcher {
+        let acp = conversation.acp().is_some();
+        let helper = if acp { "acp" } else { &conversation.agent };
+        let helper = launchers.join(format!("gladterm-{helper}"));
+        if !helper.is_file() {
+            return Err(msg(
+                "Reinstall GladTerm to restore {}.",
+                &[&helper.display()],
+            ));
+        }
+        argv.push(helper.to_string_lossy().into_owned());
+        if acp {
+            argv.extend(resume);
+            argv.extend([directory, program]);
+            argv.extend(extra);
+            return Ok(argv);
+        }
+        argv.push(directory);
+    }
+    argv.push(program);
+    argv.extend(resume);
+    Ok(argv)
+}
+
+/// The last lines on the screen, where a program explains why it stopped.
+fn last_lines(frame: &wire::Frame) -> Vec<String> {
+    let mut lines: Vec<_> = frame
+        .lines
+        .iter()
+        .map(|row| {
+            let text: String = row.iter().map(|run| run.1.as_str()).collect();
+            text.trim().chars().take(200).collect::<String>()
+        })
+        .filter(|line| !line.is_empty())
+        .collect();
+    lines.split_off(lines.len().saturating_sub(5))
+}
+
+impl Tabs {
+    /// Conversations belong to programs and files on this computer.
+    pub(super) fn can_resume(&self, cx: &App) -> bool {
+        let preferences = cx.global::<Preferences>();
+        preferences.restore_layout
+            && preferences.resume_agents
+            && self.launchers.is_some()
+            && self.primary.host().is_none()
+    }
+
+    fn settled(&self) -> bool {
+        !matches!(self.panel, Some(Panel::Busy | Panel::Closing))
+    }
+
+    fn other_windows<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Self> {
+        // A window cannot be read during its own update.
+        let own = self.resume.window;
+        cx.windows()
+            .into_iter()
+            .filter(move |handle| Some(handle.window_id()) != own)
+            .filter_map(|handle| handle.downcast::<Self>()?.read(cx).ok())
+    }
+
+    fn agent_checks(&self, cx: &App) -> Vec<(Entity<Client>, Check)> {
+        let mut pages: Vec<_> = self.pages.iter().map(|(_, page)| page).collect();
+        for tabs in self.other_windows(cx) {
+            pages.extend(tabs.pages.iter().map(|(_, page)| page));
+        }
+        pages
+            .into_iter()
+            .map(|page| (page.clone(), page.read(cx).check_agent()))
+            .collect()
+    }
+
+    // None leaves the saved layout alone, as without any agent.
+    fn agents_to_save(&self, cx: &App) -> Option<Vec<(Entity<Client>, Check)>> {
+        if self.temporary
+            || self.primary_instance.is_none()
+            || !self.can_resume(cx)
+            || !self.settled()
+        {
+            return None;
+        }
+        let checks = self.agent_checks(cx);
+        let agents = self.resume.saved.is_some()
+            || self.tools.values().any(|i| matches!(i, Item::Agent(..)))
+            || checks.iter().any(|(page, check)| {
+                matches!(check, Check::Note(..) | Check::Process(..))
+                    || page.read(cx).agent.known.is_some()
+            });
+        agents.then_some(checks)
+    }
+
+    pub(super) fn read_agents_now(&mut self, cx: &mut Context<Self>) {
+        // Another process can have replaced the file in the meantime.
+        self.resume.saved = None;
+        if self.can_resume(cx) {
+            let checks = self.agent_checks(cx);
+            let found = checks.into_iter().map(|(page, c)| (page, c.read()));
+            learn(found.collect(), true, cx);
+        }
+    }
+
+    fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {
+        let shows = |tabs: &Self| {
+            tabs.pages.iter().any(|(_, page)| {
+                let page = page.read(cx);
+                page.frame.exit.is_none()
+                    && !matches!(page.mode, Mode::Disconnected)
+                    && page
+                        .agent
+                        .conversation()
+                        .is_some_and(|other| other.same(conversation))
+            })
+        };
+        shows(self) || self.other_windows(cx).any(shows)
+    }
+
+    fn waiting_agents(&self) -> impl Iterator<Item = (u64, &Arc<Sleeping>)> {
+        self.local_visible().filter_map(|item| match item {
+            Item::Agent(id, saved) if !self.resume.states.contains_key(id) => Some((*id, saved)),
+            _ => None,
+        })
+    }
+
+    /// Start the programs of saved panes that just became visible.
+    pub(super) fn schedule_resume(&self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.waiting_agents().next().is_none() {
+            return;
+        }
+        // Moving a view updates two windows at once. Look for the conversation
+        // in the others only afterwards.
+        cx.defer_in(w, |tabs, w, cx| {
+            let waiting: Vec<_> = tabs
+                .waiting_agents()
+                .map(|(id, saved)| (id, saved.clone()))
+                .collect();
+            for (id, saved) in waiting {
+                tabs.resume_agent(id, saved, w, cx);
+            }
+            cx.notify();
+        });
+    }
+
+    fn resume_agent(
+        &mut self,
+        id: u64,
+        saved: Arc<Sleeping>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let fail = |tabs: &mut Self, reason: String| {
+            tabs.resume.states.insert(id, State::Failed(reason, vec![]));
+        };
+        let conversation = saved.conversation.clone();
+        if !conversation.valid() {
+            let reason = tr("The saved conversation ID is not valid, so GladTerm did not use it.");
+            return fail(self, reason.to_owned());
+        }
+        let Some(launchers) = self.launchers.clone() else {
+            return;
+        };
+        let claim = if self.conversation_open(&conversation, cx) {
+            None
+        } else {
+            Claim::take(&conversation)
+        };
+        let Some(claim) = claim else {
+            return fail(self, already_running());
+        };
+        self.resume.states.insert(id, State::Starting);
+        let path = self.primary.path().to_owned();
+        let instance = self.primary_instance.clone();
+        let metrics = grid::Metrics::configured(cx, Some(saved.font.into()));
+        let dims = metrics.dimensions(w.viewport_size(), cx);
+        let socket = path.clone();
+        let job = cx.background_spawn(async move {
+            let directory = conversation.directory.to_string_lossy();
+            if !conversation.directory.is_dir() {
+                return Err(msg("The folder {} no longer exists.", &[&directory]));
+            }
+            let argv = command(&conversation, &launchers)?;
+            if conversation::running(&conversation) {
+                return Err(already_running());
+            }
+            let argv: Vec<_> = argv.iter().map(String::as_str).collect();
+            let events = conversation.launcher.then_some(conversation.agent.as_str());
+            wire::Session::spawn(
+                &socket,
+                dims,
+                instance.as_deref(),
+                None,
+                &argv,
+                events,
+                Some(&directory),
+            )
+            .await
+            .map_err(|e| e.to_string())
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                let _claim = claim;
+                let key = tabs.tools.iter().find_map(|(&key, item)| {
+                    matches!(item, Item::Agent(other, _) if *other == id).then_some(key)
+                });
+                match (result, key) {
+                    (Ok(session), Some(key)) => tabs.wake(key, id, saved, session, w, cx),
+                    (Ok(session), None) => {
+                        // The pane was closed or moved while its program started.
+                        let (instance, session_id) = (session.instance.clone(), session.id);
+                        drop(session);
+                        cx.background_spawn(async move {
+                            let end = wire::End::Explicit;
+                            let _ = wire::Session::end_detached(&path, &instance, session_id, end)
+                                .await;
+                        })
+                        .detach();
+                        tabs.resume.states.remove(&id);
+                    }
+                    (Err(reason), Some(_)) => {
+                        tabs.resume.states.insert(id, State::Failed(reason, vec![]));
+                    }
+                    (Err(_), None) => {
+                        tabs.resume.states.remove(&id);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Put the terminal where the saved pane was, without taking the keyboard
+    /// from another view.
+    fn wake(
+        &mut self,
+        key: u64,
+        id: u64,
+        saved: Arc<Sleeping>,
+        session: wire::Session,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tools.remove(&key);
+        self.resume.states.remove(&id);
+        let focus = w
+            .focused(cx)
+            .filter(|focus| self.panel.is_some() || *focus != self.panel_focus);
+        let settings = Settings {
+            rich: saved.chat,
+            metrics: grid::Metrics::configured(cx, Some(saved.font.into())),
+        };
+        self.push(key, self.primary.clone(), session, settings, w, cx);
+        let page = self.pages.last().unwrap().1.clone();
+        let watched = saved.clone();
+        let watch = cx.observe_in(&page, w, move |tabs, page, w, cx| {
+            tabs.check_resumed(key, &watched, &page, w, cx);
+        });
+        page.update(cx, |page, _| {
+            page.agent = Memory {
+                known: Some(saved.conversation.clone()),
+                resumed: Some(Instant::now()),
+                _watch: Some(watch),
+                ..Default::default()
+            };
+            if !saved.chat
+                && let Some(chat) = &mut page.chat
+            {
+                chat.open_when_ready = false;
+            }
+        });
+        if self
+            .groups
+            .get(self.group)
+            .is_some_and(|g| g.selected == key)
+        {
+            self.select_view(key, w, cx);
+            if let Some(focus) = focus {
+                w.focus(&focus, cx);
+            }
+        } else {
+            self.refresh_layout(w, cx);
+        }
+        self.check_resumed(key, &saved, &page, w, cx);
+    }
+
+    fn check_resumed(
+        &mut self,
+        key: u64,
+        saved: &Sleeping,
+        page: &Entity<Client>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let client = page.read(cx);
+        let Some(started) = client.agent.resumed else {
+            return;
+        };
+        let failed = match &client.frame.exit {
+            Some(status) => status.starts_with("exit status: ") && status != "exit status: 0",
+            None if started.elapsed() < SETTLED => return,
+            None => false,
+        };
+        let index = self.pages.iter().position(|(k, p)| *k == key && p == page);
+        let Some(index) = index.filter(|_| failed) else {
+            return page.update(cx, |page, _| page.agent.resumed = None);
+        };
+        let reason = msg(
+            "{} could not continue this conversation. It may have been deleted.",
+            &[&saved.title],
+        );
+        let output = last_lines(&client.frame);
+        let focused = client.focus.contains_focused(w, cx);
+        let ended = client.view.end(wire::End::Explicit);
+        page.update(cx, |page, cx| {
+            page.agent.forget();
+            page.agent.resumed = None;
+            page.hide(w, cx);
+        });
+        let (_, page) = self.pages.remove(index);
+        // Dropping the page cancels a request that is still on its way.
+        cx.spawn(async move |_, _| {
+            let _ = ended.await;
+            drop(page);
+        })
+        .detach();
+        self.last_terminal = self.last_terminal.filter(|last| *last != key);
+        let selected = self.groups.get(self.group).map(|g| g.selected);
+        self.current = self.pages.iter().position(|p| Some(p.0) == selected);
+        let item = Item::agent(saved.clone());
+        if let Item::Agent(id, _) = &item {
+            self.resume
+                .states
+                .insert(*id, State::Failed(reason, output));
+        }
+        self.tools.insert(key, item);
+        self.title(w, cx);
+        self.refresh_layout(w, cx);
+        if focused {
+            w.focus(&self.panel_focus, cx);
+        }
+    }
+
+    fn retry_agent(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if self.panel.is_none() && matches!(self.resume.states.get(&id), Some(State::Failed(..))) {
+            self.resume.states.remove(&id);
+            self.schedule_resume(w, cx);
+            cx.notify();
+        }
+    }
+
+    /// Enter tries again in a pane that could not continue.
+    pub(super) fn retry_key(
+        &mut self,
+        event: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if event.keystroke.key != "enter"
+            || event.keystroke.modifiers != Modifiers::default()
+            || event.is_held
+            || !self.panel_focus.is_focused(w)
+        {
+            return false;
+        }
+        let selected = self.groups.get(self.group).map(|g| g.selected);
+        let Some(Item::Agent(id, _)) = selected.and_then(|key| self.tools.get(&key)) else {
+            return false;
+        };
+        self.retry_agent(*id, w, cx);
+        true
+    }
+
+    /// The saved pane stays, so its conversation can still be continued later.
+    fn shell_instead(&mut self, directory: &Path, w: &mut Window, cx: &mut Context<Self>) {
+        if self.panel.is_some() {
+            return;
+        }
+        let cwd = directory
+            .to_str()
+            .filter(|_| directory.is_dir())
+            .map(str::to_owned);
+        let launch = control::Launch {
+            cwd,
+            ..Default::default()
+        };
+        self.connect_with(None, Placement::Tab, Some(launch), w, cx);
+    }
+
+    pub(super) fn render_sleeping(
+        &self,
+        id: u64,
+        saved: &Arc<Sleeping>,
+        cx: &Context<Self>,
+    ) -> Div {
+        let ui = Theme::get(cx).ui();
+        let muted = |text: String| {
+            div()
+                .max_w(px(560.))
+                .text_center()
+                .text_color(rgb(ui.muted))
+                .child(text)
+        };
+        let body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_4()
+            .text_size(ui_text(cx))
+            .text_color(rgb(ui.text))
+            .child(saved.mark(36.))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(saved.title.clone()),
+            )
+            .child(muted(saved.conversation.directory.display().to_string()));
+        let Some(State::Failed(reason, output)) = self.resume.states.get(&id) else {
+            return body.child(muted(tr("Continuing the conversation…").to_owned()));
+        };
+        let directory = saved.conversation.directory.clone();
+        body.child(div().max_w(px(560.)).text_center().child(reason.clone()))
+            .when(!output.is_empty(), |body| {
+                body.child(
+                    div()
+                        .max_w(px(640.))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(ui.panel))
+                        .text_color(rgb(ui.muted))
+                        .font(crate::fonts::Face::Terminal.current(cx))
+                        .children(output.iter().map(|line| div().child(line.clone()))),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap_3()
+                    .child(
+                        picker::button(ui, "Try again")
+                            .on_click(cx.listener(move |t, _, w, cx| t.retry_agent(id, w, cx))),
+                    )
+                    .child(picker::button(ui, "Open a shell").on_click(
+                        cx.listener(move |t, _, w, cx| t.shell_instead(&directory, w, cx)),
+                    )),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conversation(id: &str) -> Conversation {
+        Conversation {
+            agent: "claude".into(),
+            id: id.into(),
+            directory: "/tmp".into(),
+            launcher: true,
+        }
+    }
+
+    #[test]
+    fn a_note_missing_once_keeps_the_conversation() {
+        let mut memory = Memory::default();
+        let one = conversation("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01");
+        memory.learn(Some(one.clone()), false);
+        memory.learn(None, false);
+        assert_eq!(memory.conversation(), Some(&one));
+        memory.learn(None, false);
+        assert_eq!(memory.conversation(), None);
+        memory.learn(Some(one.clone()), false);
+        memory.learn(None, true);
+        assert_eq!(memory.conversation(), None);
+        memory.learn(Some(one.clone()), false);
+        memory.forget();
+        memory.learn(Some(one), false);
+        assert_eq!(memory.conversation(), None);
+    }
+
+    #[test]
+    fn only_one_window_starts_a_conversation() {
+        let one = conversation("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f02");
+        let claim = Claim::take(&one).unwrap();
+        assert!(Claim::take(&one).is_none());
+        drop(claim);
+        assert!(Claim::take(&one).is_some());
+    }
+}

@@ -81,7 +81,9 @@ impl Tabs {
                     }
                 }
                 for &key in &ended {
-                    let page = tabs.pages[tabs.index(key)].1.read(cx);
+                    let client = tabs.pages[tabs.index(key)].1.clone();
+                    client.update(cx, |page, _| page.agent.forget());
+                    let page = client.read(cx);
                     tabs.forget_draft(&page.view.instance, page.view.id);
                 }
                 if !failed.is_empty() {

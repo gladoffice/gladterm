@@ -12,6 +12,7 @@ mod permission;
 mod status;
 
 use acp::{Command, Event, Reply, Review, Status};
+use gladterm_control::Note;
 use journal::{Journal, Kind};
 use permission::Pending;
 use serde_json::{Value, json};
@@ -107,6 +108,8 @@ struct Agent {
     next_key: u64,
     pending: VecDeque<Pending>,
     log: Log,
+    /// Where to note the session once it has something to continue.
+    note: Option<PathBuf>,
 }
 
 #[derive(PartialEq)]
@@ -210,6 +213,10 @@ impl Agent {
         }
         let caps = self.initialize().await?;
         let mut params = json!({"cwd":env::current_dir()?, "mcpServers":[]});
+        if caps["loadSession"] != true && !caps["sessionCapabilities"]["resume"].is_object() {
+            self.note = None;
+        }
+        let resumed = resume.is_some();
         let method = if let Some(id) = &resume {
             params["sessionId"] = json!(id);
             if caps["loadSession"] == true {
@@ -240,10 +247,24 @@ impl Agent {
                 .ok_or("Missing ACP session ID. Check the agent version.")?
                 .to_owned(),
         };
+        if resumed {
+            self.remember();
+        }
         self.log.append(Event::Ready)?;
         self.report(Status::session(&session))?;
         println!("Connected with ACP v1. Press F6 to chat. Use Stop in Chat to cancel a turn.");
         Ok(())
+    }
+
+    // A restored window continues this session.
+    fn remember(&mut self) {
+        if let Some(dir) = self.note.take()
+            && let Ok(directory) = env::current_dir()
+        {
+            let id = Some(self.session.clone());
+            // Losing the note only means that this pane cannot be continued.
+            let _ = Note { id, directory }.write(&dir);
+        }
     }
 
     async fn unsupported(&mut self, frame: &Value) -> Result<()> {
@@ -275,6 +296,7 @@ impl Agent {
                 )
                 .await?;
                 self.phase = Phase::Running;
+                self.remember();
                 self.log.append(Event::Submitted)?;
                 if let Some(status) = self.activity.begin(&self.status) {
                     self.report(status)?;
@@ -698,6 +720,7 @@ async fn serve(
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     let mut child = bound_child::spawn(&mut cmd)?;
+    let note = direct.is_none().then(|| dir.to_owned());
     let mut agent = Agent {
         direct,
         input: child.stdin.take().unwrap(),
@@ -712,6 +735,7 @@ async fn serve(
         next_key: 0,
         pending: VecDeque::new(),
         log,
+        note,
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let result = match launch {

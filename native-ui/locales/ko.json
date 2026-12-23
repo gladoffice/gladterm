@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "릴리스 페이지에서 새 앱을 다운로드하여 응용 프로그램 폴더의 GladTerm을 교체하세요.",
   "Update your checkout to this release and build it again.": "체크아웃을 이 릴리스로 업데이트한 다음 다시 빌드하세요.",
   "Follow the update instructions for your installation.": "설치 방식에 맞는 업데이트 안내를 따르세요.",
-  "Apply or cancel the crop or resize first.": "먼저 자르기 또는 크기 조정을 적용하거나 취소하세요."
+  "Apply or cancel the crop or resize first.": "먼저 자르기 또는 크기 조정을 적용하거나 취소하세요.",
+  "Continue agent conversations": "에이전트 대화 이어가기",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "‘이전 레이아웃 복원’이 켜져 있으면 GladTerm이나 컴퓨터를 다시 시작한 뒤 저장된 대화를 이어갑니다. 각 대화는 해당 탭을 열 때 시작됩니다.",
+  "Resume {}": "{} 다시 시작",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "이 대화는 이미 실행 중입니다. 다른 탭, ‘세션’ 또는 다른 터미널에서 찾아보세요.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "저장된 대화 ID가 올바르지 않아 GladTerm이 사용하지 않았습니다.",
+  "The folder {} no longer exists.": "{} 폴더가 더 이상 없습니다.",
+  "Reinstall GladTerm to restore {}.": "{}을(를) 복원하려면 GladTerm을 다시 설치하세요.",
+  "{} could not continue this conversation. It may have been deleted.": "{}이(가) 이 대화를 이어갈 수 없습니다. 삭제되었을 수 있습니다.",
+  "Continuing the conversation…": "대화를 이어가는 중…",
+  "Try again": "다시 시도",
+  "Open a shell": "셸 열기"
 }

@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Преузмите нову апликацију са странице издања и замените GladTerm у фасцикли „Апликације“.",
   "Update your checkout to this release and build it again.": "Ажурирајте своју копију изворног кода на ово издање и поново је изградите.",
   "Follow the update instructions for your installation.": "Пратите упутство за ажурирање за свој начин инсталације.",
-  "Apply or cancel the crop or resize first.": "Прво примените или откажите исецање или промену величине."
+  "Apply or cancel the crop or resize first.": "Прво примените или откажите исецање или промену величине.",
+  "Continue agent conversations": "Настави разговоре са агентима",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Када је укључено „Врати претходни распоред“, сачувани разговори се настављају након поновног покретања GladTerm-а или рачунара. Сваки почиње када отворите његову картицу.",
+  "Resume {}": "Настави {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Овај разговор је већ покренут. Потражите га у другој картици, у приказу „Сесије“ или у другом терминалу.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Сачувани ИД разговора није исправан, па га GladTerm није употребио.",
+  "The folder {} no longer exists.": "Фасцикла {} више не постоји.",
+  "Reinstall GladTerm to restore {}.": "Поново инсталирајте GladTerm да бисте вратили {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} не може да настави овај разговор. Можда је избрисан.",
+  "Continuing the conversation…": "Настављање разговора…",
+  "Try again": "Покушај поново",
+  "Open a shell": "Отвори љуску"
 }

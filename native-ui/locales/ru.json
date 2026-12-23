@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Скачайте новое приложение со страницы выпуска и замените GladTerm в папке «Программы».",
   "Update your checkout to this release and build it again.": "Обновите рабочую копию до этого выпуска и соберите её заново.",
   "Follow the update instructions for your installation.": "Следуйте инструкции по обновлению для вашего способа установки.",
-  "Apply or cancel the crop or resize first.": "Сначала примените или отмените обрезку или изменение размера."
+  "Apply or cancel the crop or resize first.": "Сначала примените или отмените обрезку или изменение размера.",
+  "Continue agent conversations": "Продолжать беседы с агентами",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Если включено «Восстанавливать предыдущую компоновку», сохранённые беседы продолжаются после перезапуска GladTerm или компьютера. Каждая запускается при открытии её вкладки.",
+  "Resume {}": "Возобновить {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Эта беседа уже запущена. Найдите её в другой вкладке, в представлении «Сеансы» или в другом терминале.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Сохранённый идентификатор беседы недействителен, поэтому GladTerm его не использовал.",
+  "The folder {} no longer exists.": "Папка {} больше не существует.",
+  "Reinstall GladTerm to restore {}.": "Переустановите GladTerm, чтобы восстановить {}.",
+  "{} could not continue this conversation. It may have been deleted.": "{} не удалось продолжить эту беседу. Возможно, она удалена.",
+  "Continuing the conversation…": "Продолжение беседы…",
+  "Try again": "Повторить попытку",
+  "Open a shell": "Открыть оболочку"
 }

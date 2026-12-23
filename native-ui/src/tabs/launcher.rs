@@ -56,6 +56,7 @@ impl Item {
             Self::Builtin(Kind::Git, _) => crate::icon!("git-branch", size),
             Self::Inbox => crate::icon!("rows-2", size),
             Self::Plugin(_) => crate::icon!("app-window", size),
+            Self::Agent(_, saved) => saved.mark(size),
         }
     }
 }

@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Lataa uusi sovellus julkaisusivulta ja korvaa GladTerm Ohjelmat-kansiossa.",
   "Update your checkout to this release and build it again.": "Päivitä lähdekoodin kopiosi tähän julkaisuun ja koosta se uudelleen.",
   "Follow the update instructions for your installation.": "Noudata asennustapasi päivitysohjeita.",
-  "Apply or cancel the crop or resize first.": "Ota rajaus tai koon muutos ensin käyttöön tai peru se."
+  "Apply or cancel the crop or resize first.": "Ota rajaus tai koon muutos ensin käyttöön tai peru se.",
+  "Continue agent conversations": "Jatka agenttien keskusteluja",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Kun ”Palauta edellinen asettelu” on käytössä, tallennetut keskustelut jatkuvat GladTermin tai tietokoneen uudelleenkäynnistyksen jälkeen. Kukin alkaa, kun avaat sen välilehden.",
+  "Resume {}": "Jatka: {}",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Tämä keskustelu on jo käynnissä. Etsi sitä toisesta välilehdestä, näkymästä ”Istunnot” tai toisesta päätteestä.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "Tallennettu keskustelutunnus ei kelpaa, joten GladTerm ei käyttänyt sitä.",
+  "The folder {} no longer exists.": "Kansiota {} ei enää ole.",
+  "Reinstall GladTerm to restore {}.": "Palauta {} asentamalla GladTerm uudelleen.",
+  "{} could not continue this conversation. It may have been deleted.": "{} ei voinut jatkaa tätä keskustelua. Se on ehkä poistettu.",
+  "Continuing the conversation…": "Jatketaan keskustelua…",
+  "Try again": "Yritä uudelleen",
+  "Open a shell": "Avaa komentotulkki"
 }

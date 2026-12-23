@@ -1454,5 +1454,16 @@
   "Download the new app from the release page and replace GladTerm in Applications.": "Download de nieuwe app van de releasepagina en vervang GladTerm in Programma’s.",
   "Update your checkout to this release and build it again.": "Werk je checkout bij naar deze release en bouw hem opnieuw.",
   "Follow the update instructions for your installation.": "Volg de update-instructies voor jouw installatie.",
-  "Apply or cancel the crop or resize first.": "Pas het bijsnijden of de formaatwijziging eerst toe of annuleer."
+  "Apply or cancel the crop or resize first.": "Pas het bijsnijden of de formaatwijziging eerst toe of annuleer.",
+  "Continue agent conversations": "Agentgesprekken voortzetten",
+  "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab.": "Als ‘Vorige indeling herstellen’ aanstaat, gaan bewaarde gesprekken verder nadat GladTerm of de computer opnieuw is gestart. Elk gesprek start wanneer je het tabblad opent.",
+  "Resume {}": "{} hervatten",
+  "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.": "Dit gesprek loopt al. Zoek het in een ander tabblad, in ‘Sessies’ of in een andere terminal.",
+  "The saved conversation ID is not valid, so GladTerm did not use it.": "De bewaarde gespreks-ID is ongeldig, dus GladTerm heeft die niet gebruikt.",
+  "The folder {} no longer exists.": "De map {} bestaat niet meer.",
+  "Reinstall GladTerm to restore {}.": "Installeer GladTerm opnieuw om {} te herstellen.",
+  "{} could not continue this conversation. It may have been deleted.": "{} kon dit gesprek niet voortzetten. Misschien is het verwijderd.",
+  "Continuing the conversation…": "Gesprek wordt voortgezet…",
+  "Try again": "Opnieuw proberen",
+  "Open a shell": "Shell openen"
 }

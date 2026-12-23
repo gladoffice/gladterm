@@ -253,14 +253,11 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         _ => return Ok(()),
     };
     // The service finds the caller by its processes, not by the environment.
+    // The command itself would fail in the same way without the service.
     let object = match session {
-        Some(id) => match crate::overview(socket) {
-            Ok(reply) => reply["instance"]
-                .as_str()
-                .map(|instance| format!("{instance}:{id}")),
-            // The command itself reports this.
-            Err(_) => return Ok(()),
-        },
+        Some(id) => crate::overview(socket)?["instance"]
+            .as_str()
+            .map(|instance| format!("{instance}:{id}")),
         None => None,
     };
     let query = Query {
@@ -280,7 +277,7 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
     };
     loop {
         // Without a service or with an older one these commands stay as they were.
-        let Some(verdict) = authorize(socket, &query) else {
+        let Authorized::Verdict(verdict) = authorize(socket, &query)? else {
             return Ok(());
         };
         if verdict.caller.agent.is_none() {
@@ -297,11 +294,33 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
     }
 }
 
-pub fn authorize(socket: &Path, query: &Query) -> Option<Verdict> {
-    let mut request = serde_json::to_value(query).ok()?;
+pub enum Authorized {
+    /// Then there is no agent in a terminal of GladTerm either.
+    NoService,
+    /// It cannot decide.
+    OlderService,
+    Verdict(Verdict),
+}
+
+/// Any other error must not count as a permission.
+pub fn authorize(socket: &Path, query: &Query) -> Result<Authorized> {
+    if let Err(e) = crate::connect(socket)
+        && matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        )
+    {
+        return Ok(Authorized::NoService);
+    }
+    let mut request = serde_json::to_value(query)?;
     request["op"] = "authorize".into();
-    let reply = crate::call(socket, request).ok()?;
-    serde_json::from_value(reply).ok()
+    match crate::call(socket, request) {
+        Ok(reply) => Ok(Authorized::Verdict(serde_json::from_value(reply)?)),
+        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
+            Ok(Authorized::OlderService)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Show a question in the window with the calling terminal, or in any window if
@@ -328,15 +347,6 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
     // The service of this terminal knows its agent, whatever --socket says.
     let own = std::env::var_os("GLADTERM_SOCKET").map(PathBuf::from);
     let socket = own.as_deref().unwrap_or(socket);
-    if let Err(e) = crate::connect(socket)
-        && matches!(
-            e.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-        )
-    {
-        // Without a service there is no agent in a terminal of GladTerm.
-        return Ok(());
-    }
     let caller = std::env::var("GLADTERM_SESSION").ok();
     let file = if op == "install" {
         json!(absolute(file)?)
@@ -356,12 +366,11 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
         object: None,
         approved: false,
     };
-    let mut request = serde_json::to_value(query)?;
-    request["op"] = json!("authorize");
-    let verdict: Verdict = match crate::call(socket, request) {
-        Ok(reply) => serde_json::from_value(reply)?,
-        // An older service cannot decide, but it knows the agents.
-        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
+    let verdict = match authorize(socket, &query)? {
+        Authorized::NoService => return Ok(()),
+        Authorized::Verdict(verdict) => verdict,
+        // An older service knows the agents.
+        Authorized::OlderService => {
             return match older_agent(&crate::overview(socket)?, caller.as_deref()) {
                 None => Ok(()),
                 Some(agent) => Err(Failure::denied(format!(
@@ -370,29 +379,17 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
                 .into()),
             };
         }
-        Err(e) => return Err(e),
     };
     match (verdict.decision, verdict.question) {
         (Decision::Allow, _) => Ok(()),
         (Decision::Deny(reason), _) => Err(Failure::denied(reason).into()),
-        (Decision::Ask, Some(question)) => {
-            ask(&Selected::default(), question)?;
-            // The answer closes the question. If it is still open, the window
-            // belongs to another service and showed a different one.
-            if crate::call(socket, json!({"op":"question","question":question})).is_ok() {
-                return Err(Failure::denied(
-                    "No window of this GladTerm service is open to ask for the user's permission.",
-                )
-                .into());
-            }
-            Ok(())
-        }
+        (Decision::Ask, Some(question)) => Ok(ask(&Selected::default(), question)?),
         (Decision::Ask, None) => Err(Failure::denied("This needs the user's permission.").into()),
     }
 }
 
 /// The agent in the terminal INSTANCE:SESSION.
-fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str> {
+pub fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str> {
     let (instance, session) = caller?.split_once(':')?;
     let session: u64 = session.parse().ok()?;
     if overview["instance"] != instance {

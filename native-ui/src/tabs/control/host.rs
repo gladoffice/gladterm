@@ -84,6 +84,15 @@ fn save(host: &Host, forget: bool, cx: &mut App) -> Result<()> {
     Ok(())
 }
 
+fn keep_drafts(host: &str, drafts: usize, discard: bool) -> Result<(), Failure> {
+    if drafts == 0 || discard {
+        return Ok(());
+    }
+    Err(Failure::denied(format!(
+        "{drafts} terminals of {host} have a draft in Chat. Send or clear it, or add --discard-drafts."
+    )))
+}
+
 /// `None` keeps the suggested socket.
 fn new_host(target: String, socket: Option<String>) -> Result<Host, Failure> {
     let host = Host {
@@ -333,12 +342,7 @@ impl Tabs {
             .iter()
             .filter(|(key, page)| keys.contains(key) && page.read(cx).conversation.has_draft(cx))
             .count();
-        if drafts > 0 && !discard {
-            return Err(Failure::denied(format!(
-                "{drafts} terminals of {host} have a draft in Chat. Send or clear it, or add --discard-drafts."
-            ))
-            .into());
-        }
+        keep_drafts(&host, drafts, discard)?;
         // Sessions keeps its connection too. It returns to the current service.
         if browsed {
             self.sessions.release();
@@ -482,6 +486,15 @@ mod tests {
         ] {
             assert_eq!(wrong, Err(Code::Usage));
         }
+    }
+
+    #[test]
+    fn a_draft_stops_the_disconnect() {
+        let error = keep_drafts("lab", 2, false).unwrap_err();
+        assert_eq!(error.code, Code::Denied);
+        assert!(error.message.contains("--discard-drafts"), "{error}");
+        assert!(keep_drafts("lab", 2, true).is_ok());
+        assert!(keep_drafts("lab", 0, false).is_ok());
     }
 
     #[test]

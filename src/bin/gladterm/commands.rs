@@ -5,12 +5,13 @@ use gladterm_control::{
     Client, Request, WindowInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
+    permission::{Decision, Level, Query, Verdict},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     cell::OnceCell,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf, absolute},
 };
 
 /// The name or path with which the user started this program.
@@ -229,6 +230,87 @@ fn ask(window: &Selected, question: u64) -> std::result::Result<(), Failure> {
     ask(&other)
 }
 
+/// `plugin install` and `plugin remove` are older than the catalog and run
+/// without the service. Ask it whether an agent calls, as for other commands.
+pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
+    // The service of this terminal knows its agent, whatever --socket says.
+    let own = std::env::var_os("GLADTERM_SOCKET").map(PathBuf::from);
+    let socket = own.as_deref().unwrap_or(socket);
+    if let Err(e) = crate::connect(socket)
+        && matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        )
+    {
+        // Without a service there is no agent in a terminal of GladTerm.
+        return Ok(());
+    }
+    let caller = std::env::var("GLADTERM_SESSION").ok();
+    let file = if op == "install" {
+        json!(absolute(file)?)
+    } else {
+        json!(file)
+    };
+    let query = Query {
+        pid: std::process::id(),
+        call: Call {
+            command: format!("plugin {op}"),
+            args: [("file".to_owned(), file)].into_iter().collect(),
+            target: Default::default(),
+            focus: false,
+            caller: caller.clone(),
+        },
+        level: Level::Manage,
+        object: None,
+        approved: false,
+    };
+    let mut request = serde_json::to_value(query)?;
+    request["op"] = json!("authorize");
+    let verdict: Verdict = match crate::call(socket, request) {
+        Ok(reply) => serde_json::from_value(reply)?,
+        // An older service cannot decide, but it knows the agents.
+        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
+            return match older_agent(&crate::overview(socket)?, caller.as_deref()) {
+                None => Ok(()),
+                Some(agent) => Err(Failure::denied(format!(
+                    "{agent} needs the user's permission. The running GladTerm service is older and cannot ask for it. End its sessions and restart it."
+                ))
+                .into()),
+            };
+        }
+        Err(e) => return Err(e),
+    };
+    match (verdict.decision, verdict.question) {
+        (Decision::Allow, _) => Ok(()),
+        (Decision::Deny(reason), _) => Err(Failure::denied(reason).into()),
+        (Decision::Ask, Some(question)) => {
+            ask(&Selected::default(), question)?;
+            // The answer closes the question. If it is still open, the window
+            // belongs to another service and showed a different one.
+            if crate::call(socket, json!({"op":"question","question":question})).is_ok() {
+                return Err(Failure::denied(
+                    "No window of this GladTerm service is open to ask for the user's permission.",
+                )
+                .into());
+            }
+            Ok(())
+        }
+        (Decision::Ask, None) => Err(Failure::denied("This needs the user's permission.").into()),
+    }
+}
+
+/// The agent in the terminal INSTANCE:SESSION.
+fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str> {
+    let (instance, session) = caller?.split_once(':')?;
+    let session: u64 = session.parse().ok()?;
+    if overview["instance"] != instance {
+        return None;
+    }
+    let sessions = overview["sessions"].as_array()?;
+    let own = sessions.iter().find(|entry| entry["id"] == session)?;
+    own["agent"].as_str()
+}
+
 /// The service knows sessions only. Find the one in a pane or a tab, and
 /// outside of GladTerm the one in the active pane.
 fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failure> {
@@ -268,4 +350,20 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failur
         ..Default::default()
     };
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_service_still_names_the_agent() {
+        let overview = json!({"instance": "a", "sessions": [
+            {"id": 1, "agent": null}, {"id": 2, "agent": "claude"},
+        ]});
+        assert_eq!(older_agent(&overview, Some("a:2")), Some("claude"));
+        for person in [None, Some("a:1"), Some("b:2"), Some("a:3")] {
+            assert_eq!(older_agent(&overview, person), None);
+        }
+    }
 }

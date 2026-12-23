@@ -416,6 +416,10 @@ impl Views {
         self.park(cx);
         self.activate_parked(index);
         self.switched(cx);
+        // A command can leave a place for a page that is already loaded.
+        if matches!(self.page, Some(Load::Ready(_))) {
+            self.jump_to_location(cx);
+        }
         self.check_document_change(cx);
         self.refresh_git_changes(cx);
     }

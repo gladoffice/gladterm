@@ -54,6 +54,9 @@ def keyboard(cli, agent, pane):
         x("type", text)
         wait(text, lambda: text in cli.text("cli", "get-text", "--pane-id", pane))
 
+    # The shell still waits for the key after an earlier Escape.
+    x("key", "Return")
+
     # Deny comes first.
     base = ask_again()
     x("key", "ctrl+alt+g", "Return")

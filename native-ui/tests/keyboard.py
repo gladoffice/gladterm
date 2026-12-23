@@ -1,8 +1,10 @@
 """Reach menus, the paste review, Sessions and dialogs without the mouse."""
 
+import os
+import subprocess as sp
 from time import sleep
 
-from cli import HOME, main
+from cli import APP, HOME, main
 from editor import clipboard
 from file_browser import choose
 from flow import review, screen, wait, x
@@ -72,30 +74,29 @@ def exercise(api, wid):
     wait("Files in the dock", lambda: frame(3)["cols"] < width)
 
     def in_files():
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
         x("key", "ctrl+l", "ctrl+a", "ctrl+c")
         return clipboard() == str(HOME)
 
     wait("keyboard in Files", in_files)
     # A menu and a dialog return to the dock, not to the terminal.
-    x("key", "Escape")
     x("key", "ctrl+shift+j")
     keys("Down", "Escape")
     wait("Files after the Tools menu", in_files)
-    x("key", "Escape", "mousemove", 106, 26, "click", 3)
+    x("mousemove", 106, 26, "click", 3)
     keys("Down", "Return")
     title(wid, "Rename tab")
     x("key", "Escape")
     wait("Files after a dialog", in_files)
-    x("key", "Escape")
 
     # The review of a paste starts on Cancel.
-    choose(0, "cd", folder=True)
+    choose(3, "cd", folder=True)
     wait("review", review)
     screen().save("native-ui/target/keyboard-review.png")
     keys("Return")
     wait("canceled", lambda: not review())
     assert "cd --" not in text(3)
-    choose(0, "cd", folder=True)
+    choose(3, "cd", folder=True)
     wait("second review", review)
     keys("Tab", "Return")
     wait("pasted", lambda: not review() and "cd --" in text(3))
@@ -110,6 +111,7 @@ def exercise(api, wid):
     before = sessions()
     x("key", "Home", "Delete")
     title(wid, "End session")
+    sleep(0.4)
     screen().save("native-ui/target/keyboard-dialog.png")
     keys("Return")
     title(wid, "Sessions")
@@ -130,5 +132,7 @@ def run(cli):
 
 if __name__ == "__main__":
     (HOME / "aaa").mkdir()
+    # Never start an agent that is installed on this computer.
+    os.environ["PATH"] = f"{HOME}:{APP.parent}/target/x11/usr/bin:/usr/bin:/bin"
     main(run)
     print("Menus, paste review and dialogs work from the keyboard.")

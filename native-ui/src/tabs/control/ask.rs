@@ -339,6 +339,10 @@ impl Tabs {
                 let choice = answers[keyboard.selected].1;
                 if choice == Choice::Deny || keyboard.since.elapsed() > SETTLE {
                     self.answer_question(choice, w, cx);
+                } else {
+                    // Too fast to be meant for this. Even if the system does
+                    // not mark its repeats as held, they now only deny.
+                    keyboard.selected = 0;
                 }
             }
             Press::Leave => {

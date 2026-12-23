@@ -43,7 +43,7 @@ def protect(cli):
     agent = Agent(cli.api)
     rules(manage="deny")
     code, _, error = agent.run("settings", "set", "font_size=20")
-    assert code == DENIED and "does not allow" in error
+    assert code == DENIED and "does not allow" in error, (code, error)
     rules(manage="allow")
     before = FILE.read_bytes()
     grant = HOME / "grant.json"

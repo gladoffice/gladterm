@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x64 / ARM64·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64，macOS预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -19,6 +19,8 @@ curl -fsSL https://gladterm.com/install.sh | sh
 ```
 
 使用[Nix flakes](docs/linux-release.md#run-or-install-with-nix)时，运行`nix run github:gladoffice/gladterm`即可试用，运行`nix profile add github:gladoffice/gladterm`即可安装。两种方式都使用已经发布的Linux二进制文件。
+
+**使用Mac？**首个Alpha版以Linux为主。发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 
@@ -42,7 +44,7 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**文件**、**会话**和**Git**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
-要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily`。它有独立的程序、设置、插件、窗口布局和会话。跟着[Daily自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
+要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**。它有独立的命令、程序、设置、插件、窗口布局和会话。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
 
@@ -64,7 +66,7 @@ cargo build --release --locked
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
 | Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页，或搜索标签页标题、窗格和终端输出。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
-| Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
+| Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。没有打开文件时，编辑器会显示一份可直接输入的空文档。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)，或[按块暂存、提交、切换分支及查看逐行修改记录](docs/guide/git.md)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
@@ -96,6 +98,7 @@ cargo build --release --locked
 | 更改终端光标 | 在**设置→终端**中选择**实心方块**（默认）、**空心方块**或**竖线**。**总是闪烁**默认关闭。 |
 | 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
 | 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
+| 编辑图片 | 在编辑器中打开PNG、JPEG、WebP或BMP图片，点击下方的铅笔图标即可[裁剪、旋转、缩放或标注](docs/guide/workspace.md#edit-a-picture)。 |
 
 在**设置→语言**（**Ctrl+2**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
@@ -178,9 +181,11 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - **在对话中查找**（**Ctrl+Shift+F**）可搜索当前对话中[你的消息和回复](docs/agents.md#long-conversations-and-search)。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
-- Claude Code和Codex的Chat用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- Claude Code和Codex的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- 服务或电脑重启后，打开Claude Code、Codex和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。
+- 按**Ctrl+Alt+A**查找[已保存的对话](docs/agents.md#search-saved-claude-code-and-codex-messages)，按**Enter**从该消息处打开整个会话。复制多条消息中的文字时，会标明每条的发言者。
 
 用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 

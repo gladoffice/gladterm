@@ -1,14 +1,15 @@
-# Customize GladTerm Daily on Linux
+# Customize GladTerm on Linux
 
-Open [GladTerm Daily](daily.md) and use a local shell. Start each example in the
+Open GladTerm and use a local shell. Start each example in the
 GladTerm source directory, where you can see `examples/` and `plugins/`. If
-your shell can't find `gladterm-daily`, use `~/.local/bin/gladterm-daily`.
-The checkout's `./gladterm` uses a separate profile. Only run scripts you trust.
+your shell can't find `gladterm`, use `~/.local/bin/gladterm` or, in a built
+checkout, `./gladterm`. [GladTerm Daily](daily.md#what-stays-separate) has its
+own command and folders. Only run scripts you trust.
 
 ## Open three shells with one script
 
 ```sh
-gladterm-daily lua examples/window.lua "$PWD"
+gladterm lua examples/window.lua "$PWD"
 ```
 
 In the new **Development** tab, one shell fills the left side and two share the
@@ -19,17 +20,17 @@ Open [window.lua](../examples/window.lua) to see how this works. The first
 argument becomes `arg[1]`, the directory passed to each shell. To make your
 own two-pane layout, save a copy as `my-layout.lua`, change `"Development"`
 to your project name and delete the line containing `direction = "down"`.
-Run `gladterm-daily lua my-layout.lua "$PWD"` to try it. Each run creates a
+Run `gladterm lua my-layout.lua "$PWD"` to try it. Each run creates a
 new tab. See [window scripting](cli.md#trusted-lua-scripts) for more actions.
 
 ### Run a script automatically
 
-Daily normally looks in `~/.config/gladterm-daily/`. If you set an absolute
-`XDG_CONFIG_HOME`, use its `gladterm-daily` subdirectory instead. Choose the
+GladTerm normally looks in `~/.config/gladterm/`. If you set an absolute
+`XDG_CONFIG_HOME`, use its `gladterm` subdirectory instead. Choose the
 hook by what you want to change.
 
 - Put `gladterm.set_tab_title("Work")` in `window.lua` to name the first tab
-  of a new local window. Try `gladterm-daily open`. Restoring a saved layout
+  of a new local window. Try `gladterm open`. Restoring a saved layout
   skips this [window hook](cli.md#on-startup).
 - Put `env.MY_PROJECT = "demo"` in `startup.lua` to change the environment
   of every new session. Open a new shell tab and run `echo "$MY_PROJECT"`.
@@ -46,8 +47,8 @@ running it.
 
 ```sh
 case "$XDG_CONFIG_HOME" in
-  /*) views="$XDG_CONFIG_HOME/gladterm-daily/views" ;;
-  *)  views="$HOME/.config/gladterm-daily/views" ;;
+  /*) views="$XDG_CONFIG_HOME/gladterm/views" ;;
+  *)  views="$HOME/.config/gladterm/views" ;;
 esac
 mkdir -p "$views"
 cp -i plugins/views/snippets.lua "$views/"
@@ -74,8 +75,8 @@ close it and delete that copy. [More view examples](worker.md#add-a-custom-docke
 Inspect [the example](../plugins/length.chat.lua) before installing it.
 
 ```sh
-gladterm-daily plugin install plugins/length.chat.lua
-gladterm-daily run length
+gladterm plugin install plugins/length.chat.lua
+gladterm run length
 ```
 
-Send a message and check the returned length. Remove the installed copy with `gladterm-daily plugin remove length.chat.lua`. See [Chat adapters](chat-adapters.md) for the interface.
+Send a message and check the returned length. Remove the installed copy with `gladterm plugin remove length.chat.lua`. See [Chat adapters](chat-adapters.md) for the interface.

@@ -396,4 +396,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh on a private display")
     sys.exit(main())

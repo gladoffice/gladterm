@@ -159,6 +159,14 @@
   ],
   "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
   "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],
+  "A first macOS preview for Intel and Apple silicon is on the release page. Apple has not notarized it, so macOS blocks the first launch until you allow it.": [
+    "Une première préversion pour macOS, compatible avec les Mac Intel et Apple Silicon, est disponible sur la page de publication. Elle n’est pas notariée par Apple : macOS bloque donc le premier lancement jusqu’à ce que vous l’autorisiez.",
+    "En la página de la versión hay una primera versión preliminar para macOS, compatible con Mac Intel y Apple Silicon. Apple no la ha notarizado, así que macOS bloquea el primer inicio hasta que lo autorices.",
+    "发布页面提供首个macOS预览版，支持Intel和Apple芯片。它未经Apple公证，因此首次启动会被macOS阻止，需要你手动允许。",
+    "リリースページで、IntelとAppleシリコンに対応した初のmacOSプレビュー版を公開しています。Appleの公証を受けていないため、初回起動は許可するまでmacOSにブロックされます。",
+    "릴리스 페이지에서 Intel 및 Apple Silicon용 첫 macOS 미리보기 버전을 받을 수 있습니다. Apple의 공증을 받지 않아 사용자가 허용할 때까지 macOS가 첫 실행을 차단합니다."
+  ],
+  "macOS guide": ["Guide macOS", "Guía de macOS", "macOS指南", "macOSガイド", "macOS 안내서"],
   "Download for Linux": [
     "Télécharger pour Linux",
     "Descargar para Linux",

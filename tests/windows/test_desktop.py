@@ -20,6 +20,10 @@ from PIL import Image, ImageGrab
 
 ROOT = Path(__file__).resolve().parents[2]
 PICTURES = ROOT / "target/desktop-pictures"
+# Programs from another job, or those built here.
+PROGRAMS = [ROOT / "target/programs"]
+if not PROGRAMS[0].is_dir():
+    PROGRAMS = [ROOT / "target/release", ROOT / "native-ui/target/release"]
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 
 user = ctypes.WinDLL("user32", use_last_error=True)
@@ -117,6 +121,48 @@ def windows():
     return found
 
 
+def services():
+    """Every service on this computer, to see whether one was replaced."""
+    rows = subprocess.run(
+        ["tasklist", "/fi", "imagename eq gladtermd.exe", "/fo", "csv", "/nh"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=NO_WINDOW,
+    ).stdout
+    return sorted(row.split('","')[1] for row in rows.splitlines() if row.startswith('"glad'))
+
+
+def crashes():
+    """What Windows wrote down about programs that failed."""
+    return subprocess.run(
+        [
+            *("powershell", "-NoProfile", "-Command"),
+            "Get-WinEvent -MaxEvents 40 -FilterHashtable @{LogName='Application';Level=2}|"
+            "?{$_.Message -match 'gladterm'}|%{$_.Message}",
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout
+
+
+class Result(unittest.TextTestResult):
+    """Keep a picture of the screen when a test fails."""
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self.keep(test)
+
+    def keep(self, test):
+        name = test.id().rsplit(".", 1)[-1]
+        ImageGrab.grab(all_screens=True).save(PICTURES / f"failed-{name}.png")
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self.keep(test)
+
+
 def area(window):
     rect = wintypes.RECT()
     user.GetWindowRect(window, ctypes.byref(rect))
@@ -132,8 +178,8 @@ class Desktop(unittest.TestCase):
         cls.home = Path(home.name).resolve()
         cls.bin = cls.home / "Glad Term 终端"
         cls.bin.mkdir()
-        for folder in ("target/release", "native-ui/target/release"):
-            for file in (ROOT / folder).glob("glad*.exe"):
+        for folder in PROGRAMS:
+            for file in folder.glob("glad*.exe"):
                 shutil.copy(file, cls.bin)
         cls.program = cls.bin / "gladterm.exe"
         cls.work = cls.home / "工作 folder"
@@ -179,7 +225,14 @@ class Desktop(unittest.TestCase):
         except AssertionError:
             ImageGrab.grab(all_screens=True).save(PICTURES / "failed-start.png")
             raise
+        cls.service = services()
         cls.focus()
+
+    def tearDown(self):
+        now = services()
+        if now != self.service:
+            before, type(self).service = self.service, now
+            self.fail(f"The service changed from {before} to {now}.\n{crashes()}")
 
     @classmethod
     def stop(cls):
@@ -228,10 +281,7 @@ class Desktop(unittest.TestCase):
     def terminal(self):
         """A new tab with the default shell that is ready for keys."""
         self.focus()
-        self.cli("tab", "new")
-        pane = self.cli("window", "get")["pane"]
-        panes = self.cli("pane", "list")["panes"]
-        sid = next(p["session"] for p in panes if p["pane"] == pane)
+        sid = self.cli("tab", "new", "--focus", "--directory", self.work)["session"]
         until(
             lambda: self.cli("terminal", "get", "--session", sid).get("shell") == "prompt",
             "prompt",
@@ -247,7 +297,6 @@ class Desktop(unittest.TestCase):
         try:
             until(lambda: text in read(), text)
         except AssertionError as error:
-            self.picture("failed-" + self.id().rsplit(".", 1)[-1])
             raise AssertionError(f"{error}\n{read()}") from None
 
     def test_keys_reach_the_shell_and_the_window_shows_it(self):
@@ -269,6 +318,36 @@ class Desktop(unittest.TestCase):
         self.wait_text(sid, "echo pasted-声音")
         press(ENTER)
         self.wait_text(sid, "\npasted-声音")
+
+    def test_a_double_click_selects_a_word_to_copy(self):
+        sid = self.terminal()
+        type_text("cls; 1..80 | % { 'copyme ' * 12 }")
+        press(ENTER)
+        self.wait_text(sid, "copyme copyme")
+        time.sleep(1)
+        left, top, right, bottom = area(self.window)
+        click((left + right) // 2, (top + bottom) // 2, 2)
+        press(CTRL, SHIFT, ord("C"))
+        time.sleep(0.5)
+        text = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout
+        self.assertEqual(text.strip(), "copyme")
+
+    def test_keys_open_and_close_a_tab(self):
+        def sessions():
+            return {row["session"] for row in self.cli("terminal", "list")["terminals"]}
+
+        self.terminal()
+        before = sessions()
+        self.focus()
+        press(CTRL, SHIFT, ord("T"))
+        until(lambda: len(sessions()) == len(before) + 1, "new tab")
+        self.picture("tabs")
+        press(CTRL, SHIFT, ord("W"))
+        until(lambda: sessions() == before, "closed tab")
 
     def test_alt_gr_types_a_brace_of_the_german_layout(self):
         sid = self.terminal()
@@ -292,9 +371,14 @@ class Desktop(unittest.TestCase):
         left, top, right, _ = area(self.window)
         y = top + int(26 * scale)
         maximize = right - int((38 + 19 + 8) * scale)
+        # The desktop answers for the last position of the pointer.
+        user.SetCursorPos(maximize, y)
+        time.sleep(0.3)
         hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, (y << 16) | maximize)
         self.picture("title-bar")
         self.assertEqual(hit, HTMAXBUTTON)
+        user.SetCursorPos(left + 300, top + 1)
+        time.sleep(0.3)
         hit = user.SendMessageW(self.window, WM_NCHITTEST, 0, ((top + 1) << 16) | (left + 300))
         self.assertEqual(hit, HTTOP)
         click(maximize, y)
@@ -369,4 +453,4 @@ class Desktop(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main(testRunner=unittest.TextTestRunner(verbosity=2, resultclass=Result))

@@ -104,9 +104,9 @@ GladTerm uses the OpenSSH client of Windows for remote hosts. It cannot forward 
 
 ## Shells
 
-A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
+A new terminal starts the first of these that exists: PowerShell 7, Windows PowerShell, cmd. An absolute path of a program in the user variable `SHELL` goes first. GladTerm also finds the Bash of Git for Windows and the distributions of WSL.
 
-GladTerm adds marks to the prompt of PowerShell for its default shell. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. In other shells the commands work without exit codes.
+GladTerm adds marks to the prompt of both PowerShells. They tell where a command starts and ends, its exit code and the current folder. Your profile runs first and your prompt stays as it is. In other shells the commands work without exit codes.
 
 Windows has no foreground process group. GladTerm takes the latest program that a shell started as the one in the foreground. Programs with windows of their own do not count.
 
@@ -115,6 +115,17 @@ Windows has no foreground process group. GladTerm takes the latest program that 
 A terminal collects all programs that run in it. When you close it, GladTerm ends them, also a server without a console. Programs that show a window and what they started stay open, because they can hold unsaved work. When the shell exits by itself, programs without its console keep running.
 
 `gladterm terminal signal` knows `interrupt`, `terminate` and `kill`. Windows has no counterpart of the others.
+
+## Stop or update the service
+
+The service keeps your terminals after the last window closes. Windows does not replace programs that run, so end your sessions and stop the service before you update GladTerm.
+
+```powershell
+gladterm list
+gladterm stop
+```
+
+`stop` refuses while sessions exist. Restarting or signing out ends the service and its terminals.
 
 ## Where files are
 

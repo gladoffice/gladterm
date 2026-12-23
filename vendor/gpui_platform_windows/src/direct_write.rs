@@ -1574,6 +1574,10 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
+            // Fonts with bitmaps only are not color fonts for DirectWrite.
+            let picture_font = font_face.cast::<IDWriteFontFace4>().ok().filter(|face| {
+                unsafe { face.GetGlyphImageFormats2() }.contains(DWRITE_GLYPH_IMAGE_FORMATS_PNG)
+            });
 
             let glyph_ids = unsafe {
                 slice_from_nullable(
@@ -1615,7 +1619,8 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             let glyphs = glyph_ids.iter().enumerate().map(|(glyph_idx, glyph_id)| {
                 let id = GlyphId(*glyph_id as u32);
                 let is_emoji =
-                    color_font && is_color_glyph(font_face, id, &context.components.factory);
+                    color_font && is_color_glyph(font_face, id, &context.components.factory)
+                        || picture_font.as_ref().is_some_and(|face| has_picture(face, id));
                 let glyph_advance = glyph_advances[glyph_idx];
                 let offset = glyph_offsets[glyph_idx];
                 let x = if is_rtl {
@@ -2014,6 +2019,11 @@ fn is_color_glyph(
         )
     }
     .is_ok()
+}
+
+fn has_picture(font_face: &IDWriteFontFace4, glyph_id: GlyphId) -> bool {
+    unsafe { font_face.GetGlyphImageFormats(glyph_id.0 as u16, 0, u32::MAX) }
+        .is_ok_and(|formats| formats.contains(DWRITE_GLYPH_IMAGE_FORMATS_PNG))
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");

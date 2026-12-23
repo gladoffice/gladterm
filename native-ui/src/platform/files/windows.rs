@@ -683,7 +683,12 @@ pub fn system_folder(path: &Path) -> bool {
         _ => None,
     });
     match parts.next().as_deref() {
-        Some("users") => parts.nth(1).is_some_and(|name| name == "appdata"),
+        // People unpack and look at things in the folder for temporary files.
+        Some("users") => {
+            parts.nth(1).as_deref() == Some("appdata")
+                && !(parts.next().as_deref() == Some("local")
+                    && parts.next().as_deref() == Some("temp"))
+        }
         Some("$recycle.bin" | "system volume information" | "$winreagent" | "recovery") => true,
         Some("windows") => {
             let below = parts.next();
@@ -1298,6 +1303,7 @@ mod tests {
         for path in [
             r"C:\Users\me\src",
             r"D:\work\appdata",
+            r"C:\Users\me\AppData\Local\Temp\x",
             r"C:\Windows\win.ini",
         ] {
             assert!(!system_folder(Path::new(path)), "{path}");

@@ -58,7 +58,7 @@ use windows_sys::{
                 ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, IO_REPARSE_TAG_AF_UNIX,
             },
             Threading::{
-                CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW,
                 GetCurrentProcess, OpenProcessToken,
             },
         },
@@ -815,7 +815,9 @@ pub fn spawn_service(command: &mut Command) -> io::Result<Child> {
         // SAFETY: a missing handle is only an error that does not matter.
         unsafe { SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0) };
     }
-    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    // Its own hidden console keeps the Ctrl+C of this one away. A new process
+    // group would also turn off Ctrl+C for all programs of the service.
+    let flags = CREATE_NO_WINDOW;
     // The end of a job, such as that of an editor's terminal, ends all its
     // programs. Not every job lets them leave.
     command
@@ -840,7 +842,12 @@ pub fn hand_over(command: &mut Command) -> io::Error {
     }
 }
 
-/// Let the program that this process started handle Ctrl+C.
+/// Leave Ctrl+C to the program that this process started in the same console.
+pub fn ignore_interrupts() {
+    // SAFETY: the handler only looks at its argument.
+    unsafe { SetConsoleCtrlHandler(Some(leave_interrupts), 1) };
+}
+
 unsafe extern "system" fn leave_interrupts(event: u32) -> BOOL {
     BOOL::from(matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT))
 }
@@ -848,8 +855,7 @@ unsafe extern "system" fn leave_interrupts(event: u32) -> BOOL {
 /// Windows cannot replace a process. Wait for the program and end with its
 /// exit code. Returns only an error.
 pub fn exec(command: &mut Command) -> io::Error {
-    // SAFETY: the handler only looks at its argument.
-    unsafe { SetConsoleCtrlHandler(Some(leave_interrupts), 1) };
+    ignore_interrupts();
     match command.status() {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),
         Err(e) => e,

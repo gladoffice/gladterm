@@ -838,6 +838,10 @@ fn terminate() -> io::Result<tokio::signal::unix::Signal> {
 /// Closing the console of `gladterm serve`. Ending the login needs no answer.
 #[cfg(windows)]
 fn terminate() -> io::Result<tokio::signal::windows::CtrlClose> {
+    // Whoever started this service can have turned off Ctrl+C for itself.
+    // Every program in a terminal would inherit that.
+    // SAFETY: without a function the call only changes this setting.
+    unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0) };
     tokio::signal::windows::ctrl_close()
 }
 

@@ -440,7 +440,9 @@ fn follow(
             let _ = changed.try_send(());
         }
         let repeated = changed.clone();
-        let closing = (queue.clone(), watches.clone());
+        // This closure lives in the window. A strong reference would keep the
+        // watch, and so itself, after the listener has left.
+        let closing = (queue.clone(), Rc::downgrade(watches));
         let observers = [
             // Several updates before the next turn of the UI thread count once.
             cx.observe_self(move |_, _| {
@@ -454,7 +456,9 @@ fn follow(
                 let mut queue = queue.borrow_mut();
                 queue.layouts.remove(&window);
                 queue.window(window, "window.closed", json!({}));
-                watches.borrow_mut().remove(&window);
+                if let Some(watches) = watches.upgrade() {
+                    watches.borrow_mut().remove(&window);
+                }
             }),
         ];
         let reports = tabs.watch_changes();

@@ -3,7 +3,10 @@
 //! the same user can bypass it.
 use crate::commands::Call;
 use serde::{Deserialize, Serialize};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// A question without an answer ends after this time and counts as denied.
 pub const ANSWER_LIMIT: Duration = Duration::from_secs(60);
@@ -50,6 +53,14 @@ pub enum Rule {
 
 impl Rule {
     pub const ALL: [Self; 3] = [Self::Ask, Self::Allow, Self::Deny];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+        }
+    }
 }
 
 /// The program behind a request.
@@ -215,6 +226,23 @@ impl Policy {
     }
 }
 
+/// Follow symlinks as far as the path exists.
+fn real(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|parent| {
+            let rest = path.strip_prefix(parent).ok()?;
+            Some(parent.canonicalize().ok()?.join(rest))
+        })
+        .unwrap_or_else(|| path.to_owned())
+}
+
+/// Whether a file belongs to this profile: its settings with the permissions,
+/// startup scripts and plugins. Commands of an agent do not write there.
+pub fn protects(config: &Path, path: &Path) -> bool {
+    let path = real(path);
+    path.starts_with(real(config)) || path == real(&config.join("settings.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,6 +325,23 @@ mod tests {
             policy.decide(&agent(), Read, object, &[Read]),
             Decision::Deny(_)
         ));
+    }
+
+    #[test]
+    fn the_files_of_the_profile_are_protected() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, other) = (dir.path().join("config"), dir.path().join("other"));
+        std::fs::create_dir(&config).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        assert!(protects(&config, &config.join("startup.lua")));
+        assert!(protects(&config, &other.join("../config/new/file")));
+        assert!(!protects(&config, &other.join("settings.json")));
+        // A link to the folder, and settings.json as a link into a dotfiles folder.
+        std::os::unix::fs::symlink(&config, other.join("link")).unwrap();
+        assert!(protects(&config, &other.join("link/window.lua")));
+        std::fs::write(other.join("mine.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(other.join("mine.json"), config.join("settings.json")).unwrap();
+        assert!(protects(&config, &other.join("mine.json")));
     }
 
     #[test]

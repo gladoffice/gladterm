@@ -463,7 +463,7 @@ impl Tabs {
     }
 
     /// Move a pane inside this window. Nothing changes if it returns an error.
-    fn put(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
+    fn put_pane(&mut self, pane: u64, place: Place, w: &Window, cx: &App) -> Result<()> {
         let saved = (self.groups.clone(), self.group, self.zoomed);
         let result = self.try_put(pane, place, w, cx);
         if result.is_err() {

@@ -35,9 +35,13 @@ impl Note {
 /// Everything needed to continue one conversation with its own program.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Conversation {
-    /// `claude`, `codex` or `acp:NAME`.
+    /// `claude`, `codex`, `acp:NAME` or `program`.
     pub agent: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// What a `program` asked its terminal to run after a restart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub argv: Vec<String>,
     pub directory: PathBuf,
     /// Started by a GladTerm launcher, which also reports events to Chat.
     pub launcher: bool,
@@ -54,13 +58,22 @@ impl Conversation {
         self.directory.is_absolute()
             && self.directory.to_str().is_some()
             && match self.agent.as_str() {
-                "claude" | "codex" => uuid(&self.id),
-                _ => self.acp().is_some_and(plain) && self.launcher && plain(&self.id),
+                "claude" | "codex" => uuid(&self.id) && self.argv.is_empty(),
+                "program" => self.id.is_empty() && !self.launcher && plain_program(&self.argv),
+                _ => {
+                    self.argv.is_empty()
+                        && self.acp().is_some_and(plain)
+                        && self.launcher
+                        && plain(&self.id)
+                }
             }
     }
 
     pub fn same(&self, other: &Self) -> bool {
-        self.agent == other.agent && self.id == other.id
+        self.agent == other.agent
+            && self.id == other.id
+            && self.argv == other.argv
+            && (self.argv.is_empty() || self.directory == other.directory)
     }
 
     /// The arguments with which the original program continues.
@@ -72,6 +85,16 @@ impl Conversation {
         };
         [command, &self.id]
     }
+}
+
+/// A program name or absolute path and its arguments, as in OSC 7577.
+pub fn plain_program(argv: &[String]) -> bool {
+    argv.first().is_some_and(|name| {
+        Path::new(name).is_absolute()
+            || !name.is_empty() && !name.starts_with(['-', '.']) && !name.contains('/')
+    }) && argv.len() <= 256
+        && argv.iter().map(String::len).sum::<usize>() <= 8192
+        && !argv.iter().any(|arg| arg.contains(char::is_control))
 }
 
 fn uuid(id: &str) -> bool {
@@ -100,9 +123,27 @@ mod tests {
         Conversation {
             agent: agent.into(),
             id: id.into(),
+            argv: vec![],
             directory: "/tmp".into(),
             launcher: true,
         }
+    }
+
+    #[test]
+    fn a_program_is_a_name_or_an_absolute_path() {
+        let valid = |argv: &[&str]| {
+            let argv = argv.iter().map(|arg| arg.to_string()).collect();
+            let mut program = conversation("program", "");
+            (program.launcher, program.argv) = (false, argv);
+            program.valid()
+        };
+        assert!(valid(&["pi", "--session", "a b;$(c)", ""]));
+        assert!(valid(&["/opt/pi"]));
+        for bad in ["", "-c", "./pi", "bin/pi", "pi\n"] {
+            assert!(!valid(&[bad]), "{bad:?}");
+        }
+        assert!(!valid(&[]) && !valid(&["pi", "\u{1b}[A"]));
+        assert!(!valid(&["pi"; 257]));
     }
 
     #[test]

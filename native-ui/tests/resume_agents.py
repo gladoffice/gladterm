@@ -17,6 +17,7 @@ os.environ["PATH"] = f"{BIN}:{os.environ['PATH']}"
 from crash import window
 from flow import CLI, ROOT, Connection, capture, title, wait, x
 from sessions import close_window
+from workspace import send
 
 from tests.test_daemon import visible
 
@@ -26,6 +27,7 @@ SETTINGS = HOME / ".config/gladterm/settings.json"
 FIRST, SECOND, THIRD, LOST, FOURTH = (
     f"0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f0{n}" for n in range(1, 6)
 )
+SESSION = "one two;$(touch wrong)"
 
 # Record the arguments, report the conversation as the real program does and wait.
 CLAUDE = f"""#!/usr/bin/python3
@@ -61,6 +63,26 @@ if args[0] == "app-server":
 with open({str(CALLS)!r}, "a") as calls:
     print(json.dumps(["codex", os.getcwd(), args]), file=calls)
 print("Fake Codex is ready")
+sys.stdin.read()
+"""
+
+# Report a session with OSC 7577 between two reports that must be ignored.
+PI = f"""#!/usr/bin/python3
+import base64, hashlib, json, os, sys, time
+def report(argument, when, token):
+    argv = ["pi", "--session", argument]
+    argv = ",".join(base64.b64encode(arg.encode()).decode() for arg in argv)
+    body = f"pid={{os.getpid()}}:time={{int(when)}}:argv={{argv}}"
+    mac = hashlib.sha256(f"{{body}}:{{token}}".encode()).hexdigest()
+    return f"\\x1b]7577;{{body}}:mac={{mac}}\\x1b\\\\"
+token = os.environ["OSC7577_TOKEN"]
+with open({str(CALLS)!r}, "a") as calls:
+    print(json.dumps(["pi", os.getcwd(), sys.argv[1:], token]), file=calls)
+valid = report({SESSION!r}, time.time(), token)
+with open({str(HOME / "recorded")!r}, "w") as file:
+    file.write(valid)
+print(valid, report("old", time.time() - 120, token), report("forged", time.time(), "x" * 32))
+print("Fake Pi is ready")
 sys.stdin.read()
 """
 
@@ -281,9 +303,72 @@ def disabled():
         wait("no conversation saved", lambda: agents() == [None])
 
 
+def reported(project):
+    """A program can say how to resume it. Printing its report again cannot."""
+    SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
+    SAVED.unlink()
+    CALLS.write_text("")
+    argv = ["pi", "--session", SESSION]
+    program = {"argv": argv, "directory": str(project)}
+    with service() as (daemon, api):
+
+        def programs():
+            return api.call("programs")["programs"]
+
+        def ready(count):
+            wait("Fake Pi", lambda: len(calls()) == count and programs())
+
+        api.call(
+            "spawn",
+            argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+            cwd=str(project),
+            cols=100,
+            rows=40,
+        )
+        with window(cli=[CLI[0], "attach", "1"]) as wid:
+            title(wid, "Session 1")
+            send("pi")
+            ready(1)
+            assert programs() == {"1": program}
+            x("key", "ctrl+d")
+            wait("Pi ended", lambda: not programs())
+            send(f"cat {HOME}/recorded; echo d''one")
+            wait(
+                "report printed again",
+                lambda: "\ndone" in visible(api.call("poll", id=1, after=0, wait=0)),
+            )
+            assert not programs()
+            send("pi")
+            ready(2)
+            expected = {
+                "agent": "program",
+                "argv": argv,
+                "directory": str(project),
+                "launcher": False,
+            }
+            wait("saved report", lambda: agents() == [expected], timeout=40)
+            token = calls()[1][3]
+            assert token not in SAVED.read_text()
+            os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
+        daemon.kill()
+
+    CALLS.write_text("")
+    with service() as (_, api), window(cli=[CLI[0]]) as wid:
+        title(wid, "Session 1")
+        wait("resumed Pi", calls)
+        stays(calls())
+        [(name, directory, args, fresh)] = calls()
+        assert (name, directory, args) == ("pi", str(project), argv[1:])
+        assert fresh != token
+        assert not (project / "wrong").exists()
+        wait("reported again", lambda: api.call("programs")["programs"])
+        close_window(wid)
+        wait("saved again", lambda: agents() == [expected])
+
+
 def main():
     BIN.mkdir(parents=True)
-    for name, source in ("claude", CLAUDE), ("codex", CODEX):
+    for name, source in ("claude", CLAUDE), ("codex", CODEX), ("pi", PI):
         (BIN / name).write_text(source)
         (BIN / name).chmod(0o755)
     SETTINGS.parent.mkdir(parents=True)
@@ -294,6 +379,7 @@ def main():
     seed(project, missing)
     restart(project, missing)
     disabled()
+    reported(project)
     print("continued agent conversations after a restart")
 
 

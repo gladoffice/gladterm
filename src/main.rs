@@ -10,6 +10,7 @@ mod ghostty;
 #[path = "../shared/overview.rs"]
 mod overview;
 mod process;
+mod resume;
 mod screen;
 mod session;
 mod startup;
@@ -64,6 +65,7 @@ enum Request {
         name: String,
     },
     Overview,
+    Programs,
     StopIdle,
     Watch {
         id: Option<u64>,
@@ -378,6 +380,16 @@ impl Server {
                     instance: self.instance.clone(),
                     sessions,
                 })?);
+            }
+            Request::Programs => {
+                let sessions = self.sessions.borrow();
+                let programs: std::collections::BTreeMap<_, _> = sessions
+                    .iter()
+                    .filter_map(|(id, session)| Some((id, session.program()?)))
+                    .collect();
+                return Ok(serde_json::to_vec(
+                    &json!({"instance":self.instance,"programs":programs}),
+                )?);
             }
             Request::List { agents } => {
                 let items: Vec<_> = self

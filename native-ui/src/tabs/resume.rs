@@ -40,7 +40,9 @@ pub(super) struct Sleeping {
 
 impl Sleeping {
     pub fn new(conversation: Conversation, chat: bool, font: u8) -> Self {
-        let title = if let Some(harness) = Harness::lookup(&conversation.agent) {
+        let title = if !conversation.argv.is_empty() {
+            program_name(&conversation).to_owned()
+        } else if let Some(harness) = Harness::lookup(&conversation.agent) {
             harness.title().to_owned()
         } else {
             let name = conversation.acp().unwrap_or(&conversation.agent);
@@ -64,9 +66,19 @@ impl Sleeping {
     }
 
     pub fn mark(&self, size: f32) -> Div {
-        let name = self.conversation.acp().unwrap_or(&self.conversation.agent);
+        let name = program_name(&self.conversation);
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
     }
+}
+
+/// The name with which the agent is known here.
+fn program_name(conversation: &Conversation) -> &str {
+    conversation
+        .argv
+        .first()
+        .map(|program| program.rsplit('/').next().unwrap_or(program))
+        .or(conversation.acp())
+        .unwrap_or(&conversation.agent)
 }
 
 /// What a terminal pane knows about the conversation of its agent.
@@ -127,6 +139,7 @@ impl Check {
                 Some(Conversation {
                     agent,
                     id: note.id?,
+                    argv: vec![],
                     directory: note.directory,
                     launcher: true,
                 })
@@ -140,6 +153,7 @@ impl Check {
                 found.map(|(id, directory)| Conversation {
                     agent,
                     id,
+                    argv: vec![],
                     directory,
                     launcher: false,
                 })
@@ -174,6 +188,58 @@ impl Client {
     }
 }
 
+/// One pane to look at and where its service keeps the reports of programs.
+struct Pane {
+    page: Entity<Client>,
+    check: Check,
+    reported: Option<(String, u64)>,
+}
+
+impl Pane {
+    fn read(
+        self,
+        programs: Option<&wire::Programs>,
+    ) -> (Entity<Client>, Option<Option<Conversation>>) {
+        let mut found = self.check.read();
+        if found == Some(None)
+            && let Some((instance, id)) = self.reported
+        {
+            found = match programs {
+                None => None,
+                Some(list) if list.instance != instance => Some(None),
+                Some(list) => Some(list.programs.get(&id).and_then(conversation_of)),
+            };
+        }
+        (self.page, found)
+    }
+}
+
+/// Only agents come back, although any program can send this report.
+fn conversation_of(program: &wire::Program) -> Option<Conversation> {
+    let conversation = Conversation {
+        agent: "program".into(),
+        id: String::new(),
+        argv: program.argv.clone(),
+        directory: program.directory.clone()?,
+        launcher: false,
+    };
+    let name = program_name(&conversation);
+    let agent = matches!(name, "claude" | "codex" | "pi") || launcher::acp::known(name);
+    Some(conversation).filter(|c| agent && c.valid())
+}
+
+/// None if the service gave no answer.
+async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
+    if panes.iter().all(|pane| pane.reported.is_none()) {
+        return None;
+    }
+    let late = async {
+        async_io::Timer::after(Duration::from_secs(1)).await;
+        None
+    };
+    futures_lite::future::or(async { wire::programs(path).await.ok() }, late).await
+}
+
 enum State {
     Starting,
     Failed(String, Vec<String>),
@@ -196,12 +262,15 @@ impl Resume {
                 let Ok(checks) = this.update(cx, |tabs, cx| tabs.agents_to_save(cx)) else {
                     return;
                 };
-                let Some(checks) = checks else { continue };
+                let Some((path, checks)) = checks else {
+                    continue;
+                };
                 let found = cx
                     .background_spawn(async move {
+                        let programs = reports(&path, &checks).await;
                         checks
                             .into_iter()
-                            .map(|(page, check)| (page, check.read()))
+                            .map(|pane| pane.read(programs.as_ref()))
                             .collect::<Vec<_>>()
                     })
                     .await;
@@ -273,7 +342,10 @@ fn already_running() -> String {
 /// The program and its arguments. Nothing here passes through a shell.
 fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>, String> {
     let paths = AgentPath::detect();
-    let (name, program, extra) = if let Some(harness) = Harness::lookup(&conversation.agent) {
+    let (name, program, extra) = if let Some(program) = conversation.argv.first() {
+        let name = program_name(conversation).to_owned();
+        (name, program.clone(), vec![])
+    } else if let Some(harness) = Harness::lookup(&conversation.agent) {
         (
             harness.title().to_owned(),
             harness.program().to_owned(),
@@ -295,6 +367,10 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
                 &[&name],
             )
         })?;
+    if !conversation.argv.is_empty() {
+        let rest = conversation.argv[1..].iter().cloned();
+        return Ok(std::iter::once(program).chain(rest).collect());
+    }
     let directory = conversation.directory.to_string_lossy().into_owned();
     let resume = conversation.arguments().map(str::to_owned);
     let mut argv = Vec::new();
@@ -359,19 +435,31 @@ impl Tabs {
             .filter_map(|handle| handle.downcast::<Self>()?.read(cx).ok())
     }
 
-    fn agent_checks(&self, cx: &App) -> Vec<(Entity<Client>, Check)> {
+    fn agent_checks(&self, cx: &App) -> Vec<Pane> {
         let mut pages: Vec<_> = self.pages.iter().map(|(_, page)| page).collect();
         for tabs in self.other_windows(cx) {
             pages.extend(tabs.pages.iter().map(|(_, page)| page));
         }
         pages
             .into_iter()
-            .map(|page| (page.clone(), page.read(cx).check_agent()))
+            .map(|page| {
+                let client = page.read(cx);
+                let check = client.check_agent();
+                let here = client.route == self.primary
+                    && client.frame.terminal.resumable
+                    && client.frame.exit.is_none()
+                    && !client.view.watching();
+                Pane {
+                    page: page.clone(),
+                    check,
+                    reported: here.then(|| (client.view.instance.clone(), client.view.id)),
+                }
+            })
             .collect()
     }
 
     // None leaves the saved layout alone, as without any agent.
-    fn agents_to_save(&self, cx: &App) -> Option<Vec<(Entity<Client>, Check)>> {
+    fn agents_to_save(&self, cx: &App) -> Option<(String, Vec<Pane>)> {
         if self.temporary
             || self.primary_instance.is_none()
             || !self.can_resume(cx)
@@ -382,11 +470,12 @@ impl Tabs {
         let checks = self.agent_checks(cx);
         let agents = self.resume.saved.is_some()
             || self.tools.values().any(|i| matches!(i, Item::Agent(..)))
-            || checks.iter().any(|(page, check)| {
-                matches!(check, Check::Note(..) | Check::Process(..))
-                    || page.read(cx).agent.known.is_some()
+            || checks.iter().any(|pane| {
+                matches!(pane.check, Check::Note(..) | Check::Process(..))
+                    || pane.reported.is_some()
+                    || pane.page.read(cx).agent.known.is_some()
             });
-        agents.then_some(checks)
+        agents.then(|| (self.primary.path().to_owned(), checks))
     }
 
     pub(super) fn read_agents_now(&mut self, cx: &mut Context<Self>) {
@@ -394,7 +483,9 @@ impl Tabs {
         self.resume.saved = None;
         if self.can_resume(cx) {
             let checks = self.agent_checks(cx);
-            let found = checks.into_iter().map(|(page, c)| (page, c.read()));
+            // The local service answers at once. Give up after a second.
+            let programs = async_io::block_on(reports(self.primary.path(), &checks));
+            let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
             learn(found.collect(), true, cx);
         }
     }
@@ -478,7 +569,18 @@ impl Tabs {
                 return Err(msg("The folder {} no longer exists.", &[&directory]));
             }
             let argv = command(&conversation, &launchers)?;
-            if conversation::running(&conversation) {
+            // The arguments of a running program can differ from those that
+            // resume it. The service knows what each one reported.
+            let reported = if conversation.argv.is_empty() {
+                None
+            } else {
+                Some(wire::programs(&socket).await.map_err(|e| e.to_string())?)
+            };
+            let elsewhere = reported.is_some_and(|list| {
+                let mut found = list.programs.values().filter_map(conversation_of);
+                found.any(|other| other.same(&conversation))
+            });
+            if elsewhere || conversation::running(&conversation) {
                 return Err(already_running());
             }
             let argv: Vec<_> = argv.iter().map(String::as_str).collect();
@@ -760,6 +862,7 @@ mod tests {
         Conversation {
             agent: "claude".into(),
             id: id.into(),
+            argv: vec![],
             directory: "/tmp".into(),
             launcher: true,
         }

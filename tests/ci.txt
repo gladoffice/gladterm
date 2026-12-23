@@ -34,7 +34,7 @@
 3 native-ui/tests/run.sh native-ui/tests/end_tab.py
 19 native-ui/tests/run.sh native-ui/tests/closing.py
 7 native-ui/tests/run.sh native-ui/tests/last_window.py
-40 native-ui/tests/run.sh native-ui/tests/resume_agents.py
+50 native-ui/tests/run.sh native-ui/tests/resume_agents.py
 94 native-ui/tests/run.sh native-ui/tests/panes.py
 2 native-ui/tests/run.sh native-ui/tests/session_panes.py
 6 native-ui/tests/run.sh native-ui/tests/dock_splits.py

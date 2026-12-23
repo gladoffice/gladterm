@@ -180,7 +180,7 @@ mod brands {
             "vibe-acp" => icon!("mistral-vibe"),
             "muse" => icon!("muse-code"),
             "nova" => icon!("nova"),
-            "pi-acp" => icon!("pi-acp"),
+            "pi" | "pi-acp" => icon!("pi-acp"),
             "pool-linux-amd64" => icon!("poolside"),
             "qodercli" => icon!("qoder"),
             "qwen" => icon!("qwen-code"),

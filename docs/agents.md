@@ -118,16 +118,23 @@ A terminal session ends when its service stops or the computer restarts. GladTer
 | Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes |
 | Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started another way, only the ID in `codex resume ID` |
 | [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
+| Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
-A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or command options. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
+A conversation can be continued after its first message. GladTerm saves the agent, conversation ID, folder and whether its launcher was used. It never saves prompts, replies or the options you typed. Options such as `--yolo`, a model or a profile are not repeated. GladTerm never sends a message or answers a permission request when it continues a conversation.
 
 While agents run, the main window saves the layout about every 15 seconds. A restart without closing the window loses at most the latest changes. Sessions you ended yourself and agents you already quit do not come back.
 
 If the original session is still running, the window attaches to it. GladTerm does not start a second process for a conversation that it finds in another tab, window or local terminal. If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Other terminal programs, such as Gemini CLI or OpenCode without ACP, do not come back, because GladTerm cannot learn their conversation ID without changing their settings. JSON, SDK and RPC sessions and sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed its name in a shell. The pane keeps the last screen when the agent exits. Terminal programs that do not report how to resume them, such as Gemini CLI or OpenCode without ACP, do not come back. GladTerm cannot learn their conversation ID without changing their settings. JSON, SDK and RPC sessions and sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
+
+### Programs that report how to resume them
+
+A program can tell its terminal how to start it again with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume), OSC 7577. Pi sends these reports. GladTerm sets `OSC7577_TOKEN` in each new terminal and accepts a report only if it is signed with that token, is less than a minute old and names a running process of the same user in that terminal. A service that runs as root sets no token. Output of a remote host, a log or a replayed recording cannot create a report. The token is never saved.
+
+The window layout stores the reported arguments and folder. The same rules apply as for other agents. GladTerm starts the program directly with these arguments and never through a shell. It looks for a bare program name on the desktop PATH, so shell startup files do not run first. GladTerm uses only the reports of agents that it knows from its launcher, Claude Code, Codex and Pi. It ignores the reports of other programs, such as editors.
 
 ## Launching Codex in one step
 

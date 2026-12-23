@@ -9,7 +9,7 @@ pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
-pub use conversation::{Conversation, Note};
+pub use conversation::{Conversation, Note, plain_program};
 pub use platform::{Listening, executable};
 pub use structured::Structured;
 

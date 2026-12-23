@@ -593,6 +593,25 @@ pub struct SessionList {
     control: Connection,
 }
 
+/// How a program asked its terminal to start it again.
+#[derive(Deserialize)]
+pub struct Program {
+    pub argv: Vec<String>,
+    pub directory: Option<PathBuf>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct Programs {
+    pub instance: String,
+    pub programs: std::collections::BTreeMap<u64, Program>,
+}
+
+pub async fn programs(path: &str) -> io::Result<Programs> {
+    let mut control = Connection::open(path).await?;
+    let data = control.call(&json!({"op":"programs"})).await?;
+    decode_reply(&data)
+}
+
 pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview::Overview> {
     let mut control = Connection::open(path).await?;
     let data = control.call(&json!({"op":"overview"})).await?;

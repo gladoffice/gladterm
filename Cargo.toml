@@ -23,6 +23,7 @@ tempfile = "3"
 futures-util = {version = "0.3", default-features = false, features = ["sink", "std"]}
 tokio-tungstenite = {version = "0.29", default-features = false, features = ["handshake"]}
 gladterm-pair = { path = "pair" }
+sha2 = "0.11"
 
 [features]
 ghostty = []

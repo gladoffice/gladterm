@@ -40,6 +40,7 @@ fn shows(process: &Path, conversation: &Conversation) -> bool {
     // Our launchers note what their agent shows.
     let helper = match conversation.agent.as_str() {
         "claude" => None,
+        "program" => None,
         "codex" => Some("gladterm-codex"),
         _ => Some("gladterm-acp"),
     };
@@ -54,10 +55,33 @@ fn shows(process: &Path, conversation: &Conversation) -> bool {
     {
         return true;
     }
+    if !conversation.argv.is_empty() {
+        return fs::read(process.join("cmdline"))
+            .is_ok_and(|command| repeats(&command, &conversation.argv));
+    }
     // Agents choose short names for ACP sessions. Another program can use the same.
     conversation.acp().is_none()
         && fs::read(process.join("cmdline"))
             .is_ok_and(|command| continues(&command, &conversation.id))
+}
+
+/// Whether this command line, possibly behind an interpreter, is the program
+/// with the same arguments. One without arguments names no conversation.
+fn repeats(command: &[u8], argv: &[String]) -> bool {
+    let Some((program, rest)) = argv.split_first().filter(|(_, rest)| !rest.is_empty()) else {
+        return false;
+    };
+    let command = command.strip_suffix(&[0]).unwrap_or(command);
+    let words: Vec<_> = command.split(|&c| c == 0).collect();
+    let name = |path: &[u8]| path.rsplit(|&c| c == b'/').next().map(<[u8]>::to_vec);
+    let Some(at) = words.len().checked_sub(rest.len()).filter(|&at| at > 0) else {
+        return false;
+    };
+    name(words[at - 1]) == name(program.as_bytes())
+        && words[at..]
+            .iter()
+            .zip(rest)
+            .all(|(a, b)| *a == b.as_bytes())
 }
 
 fn continues(command: &[u8], id: &str) -> bool {
@@ -89,4 +113,10 @@ fn only_a_program_that_continues_the_conversation_counts() {
     ] {
         assert!(!continues(command.as_bytes(), id), "{command:?}");
     }
+    let argv = ["pi", "--session", "a b"].map(str::to_owned);
+    assert!(repeats(b"pi\0--session\0a b\0", &argv));
+    assert!(repeats(b"node\0/opt/pi\0--session\0a b\0", &argv));
+    assert!(!repeats(b"pi\0--session\0b\0", &argv));
+    assert!(!repeats(b"cat\0--session\0a b\0", &argv));
+    assert!(!repeats(b"pi\0", &argv[..1]));
 }

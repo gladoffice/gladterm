@@ -47,6 +47,7 @@ fn open(
     cwd: Option<&Path>,
     events: Option<&Events>,
     launch: (&Path, &str),
+    token: Option<&str>,
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
@@ -58,6 +59,11 @@ fn open(
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }
+    // Never hand on the token of a terminal that started this service.
+    match token {
+        Some(token) => cmd.env(crate::resume::TOKEN, token),
+        None => cmd.env_remove(crate::resume::TOKEN),
+    };
     let (master, user) = terminal(size)?;
     cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
@@ -186,14 +192,28 @@ impl Session {
         feed: Option<(&Path, String)>,
         launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
-        let (screen, replies) = engine.open(size.check()?)?;
+        let (mut screen, replies) = engine.open(size.check()?)?;
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
         let events = feed
             .map(|(directory, reader)| Events::new(directory, reader, None))
             .transpose()?;
-        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref(), launch)?;
+        let token = match screen.programs() {
+            Some(_) => crate::resume::token()?,
+            None => None,
+        };
+        let (pty, mut child) = open(
+            size,
+            &argv,
+            cwd.as_deref(),
+            events.as_ref(),
+            launch,
+            token.as_deref(),
+        )?;
         let pty = Rc::new(pty);
+        if let (Some(programs), Some(token)) = (screen.programs(), token) {
+            programs.open(token, child.id().unwrap());
+        }
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             cwd,
@@ -256,6 +276,14 @@ impl Session {
         });
         Ok(s)
     }
+    /// How to start the program in this terminal again, if it said so.
+    pub fn program(&self) -> Option<crate::resume::Program> {
+        if self.exit.borrow().is_some() {
+            return None;
+        }
+        self.screen.borrow_mut().programs()?.current()
+    }
+
     fn bump(&self) {
         self.seq.set(self.seq.get() + 1);
         self.published_seq.set(self.seq.get());

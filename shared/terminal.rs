@@ -27,6 +27,9 @@ pub struct Terminal {
     pub images: Vec<Placement>,
     /// Counts copy requests. Only the controlling window can read the text.
     pub copies: u64,
+    /// A program in this terminal reported how to resume it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resumable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 //! What a program inside a GladTerm terminal may do with the command line.
 //! This prevents mistakes and naive prompt injection. A program that runs as
 //! the same user can bypass it.
-use crate::commands::Call;
+use crate::{commands::Call, platform::fold_case};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::{
@@ -249,7 +249,7 @@ fn real(path: &Path) -> PathBuf {
             let rest = path.strip_prefix(parent).ok()?;
             Some(parent.canonicalize().ok()?.join(rest))
         })
-        .unwrap_or_else(|| path.to_owned())
+        .map_or_else(|| fold_case(path.to_owned()), fold_case)
 }
 
 /// Whether a file belongs to this profile: its settings with the permissions,
@@ -352,12 +352,18 @@ mod tests {
         assert!(protects(&config, &config.join("startup.lua")));
         assert!(protects(&config, &other.join("../config/new/file")));
         assert!(!protects(&config, &other.join("settings.json")));
+        #[cfg(windows)]
+        assert!(protects(&config, &config.join("STARTUP.lua")));
         // A link to the folder, and settings.json as a link into a dotfiles folder.
-        std::os::unix::fs::symlink(&config, other.join("link")).unwrap();
-        assert!(protects(&config, &other.join("link/window.lua")));
-        std::fs::write(other.join("mine.json"), "{}").unwrap();
-        std::os::unix::fs::symlink(other.join("mine.json"), config.join("settings.json")).unwrap();
-        assert!(protects(&config, &other.join("mine.json")));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&config, other.join("link")).unwrap();
+            assert!(protects(&config, &other.join("link/window.lua")));
+            std::fs::write(other.join("mine.json"), "{}").unwrap();
+            std::os::unix::fs::symlink(other.join("mine.json"), config.join("settings.json"))
+                .unwrap();
+            assert!(protects(&config, &other.join("mine.json")));
+        }
     }
 
     #[test]

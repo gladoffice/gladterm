@@ -14,7 +14,8 @@ osascript -l JavaScript - "$picture" <<'JS'
 ObjC.import("AppKit");
 function run([file]) {
     const image = $.NSBitmapImageRep.imageRepWithData($.NSData.dataWithContentsOfFile(file));
-    const [width, height] = [image.pixelsWide, image.pixelsHigh];
+    // JavaScript gets these integers as text.
+    const [width, height] = [Number(image.pixelsWide), Number(image.pixelsHigh)];
     const alpha = (x, y) => image.colorAtXY(Math.round(width * x), Math.round(height * y)).alphaComponent;
     const open = alpha(0.5, 0.35), frame = alpha(0.5, 0.13);
     if (width !== 1024 || open !== 0 || frame < 0.9)

@@ -15,6 +15,14 @@ def transcript(path, *rows):
     path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
+def said(author, text, timestamp=None):
+    """The text that a session page copies for one message."""
+    if not timestamp:
+        return f"{author}: {text}"
+    time = datetime.fromisoformat(timestamp).astimezone()
+    return f"{author} ({time:%Y-%m-%d %H:%M:%S}): {text}"
+
+
 def copied_result(text):
     # The worker streams matches after typing stops.
     def matches():
@@ -49,9 +57,9 @@ def exercise():
         for n in range(300)
     ]
 
-    def said(n):
-        time = datetime.fromisoformat(filler[n]["timestamp"]).astimezone()
-        return f"User ({time:%Y-%m-%d %H:%M:%S}): {filler[n]['message']['content']}"
+    def line(n):
+        row = filler[n]
+        return said("User", row["message"]["content"], row["timestamp"])
 
     transcript(
         claude,
@@ -115,18 +123,18 @@ def exercise():
             keys("shift+Up")
             copied_result(f"User: {prompt}\n\nUser: {follow_up}")
             keys("End", "Down")
-            copied_result(said(-1))
+            copied_result(line(-1))
             keys("Home", "Up")
-            copied_result(said(0))
+            copied_result(line(0))
             select("ctrl", 2)
-            copied_result(f"{said(0)}\n\n{said(2)}")
+            copied_result(f"{line(0)}\n\n{line(2)}")
             select("shift", 5)
             capture("conversation-selection")
-            copied_result("\n\n".join(said(n) for n in (2, 3, 4, 5)))
+            copied_result("\n\n".join(line(n) for n in (2, 3, 4, 5)))
             select("ctrl", 3)
-            copied_result("\n\n".join(said(n) for n in (2, 4, 5)))
+            copied_result("\n\n".join(line(n) for n in (2, 4, 5)))
             click(400, 305 + 60)
-            copied_result(said(1))
+            copied_result(line(1))
             keys("Escape", "alt+a")
             copied_result(answer.replace("\n", " "))
             keys("Return")

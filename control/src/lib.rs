@@ -8,6 +8,7 @@ pub use client::{
     AgentPath, Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo,
     agent_command, app_id, bind_window, private_dir, runtime_dir, stream,
 };
+pub use platform::{Listening, executable};
 pub use structured::Structured;
 
 use serde::{Deserialize, Serialize};

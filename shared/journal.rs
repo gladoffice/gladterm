@@ -2,13 +2,11 @@
 //! through many turns. Rewrite only at a submission while holding its lock.
 use serde::Serialize;
 use serde_json::{Value, json};
-#[cfg(target_os = "linux")]
-use std::os::unix::fs::OpenOptionsExt;
 use std::{
     collections::{BTreeMap, HashSet},
     fs::File,
     io::{self, Error},
-    os::unix::fs::FileExt,
+    os::unix::fs::{FileExt, OpenOptionsExt},
     path::Path,
 };
 
@@ -32,10 +30,12 @@ pub struct Journal(File);
 
 impl Journal {
     pub fn open(path: &Path) -> io::Result<Self> {
-        let mut options = File::options();
-        #[cfg(target_os = "linux")]
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-        Ok(Self(options.read(true).write(true).open(path)?))
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        Ok(Self(file))
     }
 
     pub fn append(&mut self, record: &impl Serialize, kind: Kind) -> io::Result<()> {

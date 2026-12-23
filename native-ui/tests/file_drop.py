@@ -13,6 +13,7 @@ URIS = HOME / "uris"
 SOURCE = """
 import sys
 import gi
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gtk
 
@@ -34,10 +35,11 @@ Gtk.main()
 PROGRAM = r"""
 stty raw -echo
 printf '\033[?1003h\033[?1006hready'
-cat > received &
-while [ ! -e plain ]; do sleep 0.1; done
-printf '\033[?1003l\033[?1006l'
-wait
+(
+    while [ ! -e plain ]; do sleep 0.1; done
+    printf '\033[?1003l\033[?1006l'
+) &
+exec cat >> received
 """
 
 
@@ -57,7 +59,8 @@ def carry(uris, at, *, back=False, name=None):
     if back:
         x("mousemove", 1000, 500, "sleep", 0.2, "mousemove", 1300, 400, "sleep", 0.2)
     x("mouseup", 1)
-    sleep(0.3)
+    # GTK shows a canceled drag flying back before it starts another one.
+    sleep(1.2 if back else 0.3)
 
 
 def exercise(cli):
@@ -73,7 +76,7 @@ def exercise(cli):
         path.write_text("x\n")
 
     terminal = cli.json(
-        "terminal", "new", "--cwd", HOME, "--focus", "--", "sh", "-c", PROGRAM
+        "tab", "new", "--directory", HOME, "--focus", "--", "sh", "-c", PROGRAM
     )
     received = HOME / "received"
     wait("program", received.exists)
@@ -86,6 +89,9 @@ def exercise(cli):
         found = [d["path"] for d in documents()]
         return all(str(path) in found for path in paths)
 
+    def unsaved(path):
+        return any(d["path"] == str(path) and d["unsaved"] for d in documents())
+
     def current():
         return next((d["path"] for d in documents() if d["current"]), None)
 
@@ -93,17 +99,17 @@ def exercise(cli):
     sleep(0.3)
     received.write_bytes(b"")
     x("key", "Escape")  # The last input before the drag comes from the keyboard.
-    wait("key in the terminal", lambda: received.read_bytes().strip(b"\0") == b"\x1b")
+    wait("key in the terminal", lambda: received.read_bytes() == b"\x1b")
     before = received.read_bytes()
 
     # Over a program that asks for every motion, and out again.
     carry([first.as_uri()], (300, 400), back=True, name="drop-terminal")
-    assert received.read_bytes() == before
+    assert received.read_bytes() == before, received.read_bytes()
     assert documents() == []
     # Neither text nor a file of another computer is a drop.
     for uri in ("plain text", "file://host.example/etc/hostname"):
         carry([uri], (300, 400), back=True)
-    assert received.read_bytes() == before
+    assert received.read_bytes() == before, received.read_bytes()
     (HOME / "plain").touch()
     sleep(0.4)
 
@@ -112,16 +118,16 @@ def exercise(cli):
     wait("file from the terminal", lambda: current() == str(first))
     x("key", "ctrl+End")
     x("type", "unsaved")
-    wait("unsaved text", lambda: cli.json("editor", "show", first)["unsaved"])
+    wait("unsaved text", lambda: unsaved(first))
 
     # On that Editor, and the open file again on the terminal.
     carry([second.as_uri()], (750, 500), name="drop-editor")
     wait("file on the Editor", lambda: current() == str(second))
-    assert cli.json("editor", "show", first)["unsaved"]
-    cli.json("editor", "show", second)
+    assert unsaved(first)
+    cli.json("editor", "show", second, "--focus")
     carry([first.as_uri()], (200, 400))
     wait("open document in front", lambda: current() == str(first))
-    assert cli.json("editor", "show", first)["unsaved"]
+    assert unsaved(first)
     assert first.read_text() == "text of a b.txt\n"
 
     # Two files, one of them with a name like a remote path.
@@ -159,14 +165,19 @@ def exercise(cli):
     cli.api.call("close", id=terminal["session"])
 
 
+def checked(cli):
+    try:
+        exercise(cli)
+    except Exception:
+        screen().save(ROOT / "native-ui/target/failed-file-drop.png")
+        raise
+
+
 if __name__ == "__main__":
     with sp.Popen(["/usr/bin/python3", "-c", SOURCE, str(URIS)]) as source:
         try:
             x("search", "--sync", "--onlyvisible", "--name", "Drag source")
-            main(exercise)
-        except Exception:
-            screen().save(ROOT / "native-ui/target/failed-file-drop.png")
-            raise
+            main(checked)
         finally:
             source.terminate()
     print("Files and folders opened from a real drag. The terminal received nothing.")

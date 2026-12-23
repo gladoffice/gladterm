@@ -99,7 +99,7 @@
 21 native-ui/tests/run.sh native-ui/tests/appearance.py
 6 native-ui/tests/run.sh native-ui/tests/opacity.py
 4 native-ui/tests/run.sh native-ui/tests/drag_tabs.py
-25 native-ui/tests/run.sh native-ui/tests/file_drop.py
+40 native-ui/tests/run.sh native-ui/tests/file_drop.py
 17 native-ui/tests/run.sh native-ui/tests/language.py
 10 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 5 native-ui/tests/run.sh native-ui/tests/file_icons.py

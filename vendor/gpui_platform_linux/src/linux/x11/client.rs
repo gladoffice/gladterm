@@ -1021,14 +1021,12 @@ impl X11Client {
                         }
                     }
                 } else if event.type_ == state.atoms.XdndLeave {
-                    let Xdnd { position, retrieved, .. } = std::mem::take(&mut state.xdnd_state);
+                    let position = state.xdnd_state.position;
                     drop(state);
-                    if retrieved {
-                        window.handle_input(PlatformInput::FileDrop(FileDropEvent::Pending {
-                            position,
-                        }));
-                        window.handle_input(PlatformInput::FileDrop(FileDropEvent::Exited {}));
-                    }
+                    window
+                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
+                    window.handle_input(PlatformInput::FileDrop(FileDropEvent::Exited {}));
+                    self.0.borrow_mut().xdnd_state = Xdnd::default();
                 } else if event.type_ == state.atoms.XdndPosition {
                     if let Ok(pos) = get_reply(
                         || "Failed to query pointer position",
@@ -1059,15 +1057,10 @@ impl X11Client {
                         state.xdnd_state.other_window,
                         arg4,
                     );
-                    let Xdnd { position, retrieved, .. } = state.xdnd_state;
+                    let position = state.xdnd_state.position;
                     drop(state);
-                    // GladTerm: until files are known, GPUI would take this for the
-                    // user's own pointer and report it to the program in a terminal.
-                    if retrieved {
-                        window.handle_input(PlatformInput::FileDrop(FileDropEvent::Pending {
-                            position,
-                        }));
-                    }
+                    window
+                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
                 } else if event.type_ == state.atoms.XdndDrop {
                     xdnd_send_finished(
                         &state.xcb_connection,
@@ -1075,13 +1068,11 @@ impl X11Client {
                         event.window,
                         state.xdnd_state.other_window,
                     );
-                    let Xdnd { position, retrieved, .. } = std::mem::take(&mut state.xdnd_state);
+                    let position = state.xdnd_state.position;
                     drop(state);
-                    if retrieved {
-                        window.handle_input(PlatformInput::FileDrop(FileDropEvent::Submit {
-                            position,
-                        }));
-                    }
+                    window
+                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Submit { position }));
+                    self.0.borrow_mut().xdnd_state = Xdnd::default();
                 }
             }
             Event::SelectionNotify(event) => {

@@ -851,8 +851,7 @@ impl Client {
     }
 
     fn motion(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        // What the user drags over a terminal is not for its program.
-        if !self.active || self.area.is_none() || cx.has_active_drag() {
+        if !self.active || self.area.is_none() {
             return;
         }
         let point = self.cell(e.position);
@@ -863,6 +862,8 @@ impl Client {
         {
             self.select_to(drag, e.position, cx);
         } else if self.mouse_to_program(e.modifiers)
+            // A drag that began outside, such as a file, is not for the program.
+            && !(e.dragging() && self.grid.buttons.is_empty())
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && !self.grid.buttons.is_empty())
         {

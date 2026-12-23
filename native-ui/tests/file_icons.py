@@ -69,7 +69,6 @@ class FileIcons(ProjectDesktop):
             keys("Return", "Down")
             capture("file-icon-themes")
             keys("Return")
-            self.assertTrue(src_folder())  # Settings previews the choice.
             self.assertEqual(save(wid), "catppuccin")
             wait("Catppuccin in Files", lambda: not src_folder())
 

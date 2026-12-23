@@ -6,7 +6,7 @@ use super::{
         pull,
     },
     frame,
-    render::{MARGIN, Snapshot, Tiles, Typefaces},
+    render::{Snapshot, Tiles, Typefaces},
     within_limits,
 };
 use crate::{
@@ -131,11 +131,6 @@ impl Placement {
     }
 }
 
-enum Mark {
-    Line(Object),
-    Text(Area, Arc<RenderImage>),
-}
-
 /// What an editor starts with.
 pub(in crate::views) struct Opened {
     pub(in crate::views) image: Arc<RenderImage>,
@@ -154,6 +149,7 @@ pub(in crate::views) struct ImageEditor {
     /// The last version whose pixels are ready, and those pixels.
     shown: Version,
     image: Arc<RenderImage>,
+    /// Only one job at a time, because a started one cannot be stopped.
     changing: Option<Task<()>>,
     tiles: Tiles,
     place: Rc<Cell<Placement>>,
@@ -271,9 +267,8 @@ impl ImageEditor {
         self.shown.changes == self.history.now().changes
     }
 
-    fn show(&mut self, image: Arc<RenderImage>, cx: &mut Context<Self>) {
-        self.changing = None;
-        self.shown = self.history.now().clone();
+    fn show(&mut self, version: Version, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        self.shown = version;
         let old = std::mem::replace(&mut self.image, image);
         if !Arc::ptr_eq(&old, &self.image) {
             cx.drop_image(old, None);
@@ -287,12 +282,15 @@ impl ImageEditor {
         self.selection = self.selection.filter(|i| *i < count);
         cx.notify();
         if self.ready() {
-            self.changing = None;
             return;
         }
+        let version = self.history.now().clone();
         let (image, changes) = self.remaining();
         if changes.is_empty() {
-            return self.show(image, cx);
+            return self.show(version, image, cx);
+        }
+        if self.changing.is_some() {
+            return;
         }
         let job = cx.background_spawn(async move {
             let frame = Frame::new(pixels(&image, &changes));
@@ -300,7 +298,14 @@ impl ImageEditor {
         });
         self.changing = Some(cx.spawn(async move |this, cx| {
             let image = job.await;
-            let _ = this.update(cx, |editor, cx| editor.show(image, cx));
+            let _ = this.update(cx, |editor, cx| {
+                editor.changing = None;
+                // The result still helps unless its last change was undone.
+                if (editor.history.now().changes).starts_with(&version.changes) {
+                    editor.show(version, image, cx);
+                }
+                editor.changed(cx);
+            });
         }));
     }
 
@@ -577,6 +582,15 @@ impl ImageEditor {
         }
     }
 
+    /// Whether an open crop or resize would be lost now.
+    pub(in crate::views) fn unapplied(&self, cx: &App) -> bool {
+        let now = self.history.now().size;
+        self.panel.is_some()
+            && self
+                .planned(cx)
+                .is_none_or(|change| change.size(now) != now)
+    }
+
     fn apply(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(change) = self.planned(cx) else {
             return;
@@ -584,12 +598,7 @@ impl ImageEditor {
         w.focus(&self.focus, cx);
         self.panel = None;
         let now = self.history.now().size;
-        let size = match change {
-            Change::Crop(area) => area.size,
-            Change::Resize(size) => size,
-            Change::TurnLeft | Change::TurnRight => return,
-        };
-        if size != now {
+        if change.size(now) != now {
             self.change(change, cx);
         }
         cx.notify();
@@ -852,17 +861,6 @@ impl ImageEditor {
             )
         });
         let grips_shown = self.typing.is_none();
-        let marks: Vec<_> = objects
-            .into_iter()
-            .filter_map(|object| {
-                if object.is_text() {
-                    let (area, image) = self.tiles.get(&object)?;
-                    Some(Mark::Text(area, image))
-                } else {
-                    Some(Mark::Line(object))
-                }
-            })
-            .collect();
         let (image, picture, place) = (self.image.clone(), self.shown.size, self.place.clone());
         let cursor = match (crop, self.tool) {
             (None, Tool::Select) => CursorStyle::Arrow,
@@ -872,21 +870,26 @@ impl ImageEditor {
         let editor = cx.entity();
         canvas(
             |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, w, _| {
+            move |bounds, hitbox, w, cx| {
                 let at = Placement::new(bounds, picture);
                 place.set(at);
                 let none = Corners::default();
                 // The file has nothing outside of the picture.
                 w.with_content_mask(Some(ContentMask { bounds: at.bounds }), |w| {
                     let _ = w.paint_image(at.bounds, at.bounds, none, image, 0, false);
-                    for mark in marks {
-                        match mark {
-                            Mark::Line(object) => paint_line(&object, at, w),
-                            Mark::Text(area, image) => {
-                                let shown = at.area(area.dilate(1.));
-                                let whole = at.area(area.dilate(MARGIN));
-                                let _ = w.paint_image(shown, whole, none, image, 0, false);
-                            }
+                    let visible = w.content_mask().bounds;
+                    let visible = corners(at.spot(visible.origin), at.spot(visible.bottom_right()));
+                    let scale = at.scale * w.scale_factor();
+                    for object in objects {
+                        if !object.is_text() {
+                            paint_line(&object, at, w);
+                            continue;
+                        }
+                        let ink = editor
+                            .update(cx, |editor, _| editor.tiles.draw(&object, visible, scale));
+                        if let Some(ink) = ink {
+                            let (shown, whole) = (at.area(ink.shown), at.area(ink.whole));
+                            let _ = w.paint_image(shown, whole, none, ink.image, 0, false);
                         }
                     }
                     if let Some(area) = crop {

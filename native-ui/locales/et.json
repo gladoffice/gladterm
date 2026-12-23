@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Laadi väljalaske lehelt alla uus AppImage ja kasuta seda vana asemel.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Laadi väljalaske lehelt alla uus rakendus ja asenda GladTerm kaustas Rakendused.",
   "Update your checkout to this release and build it again.": "Uuenda oma lähtekoodi koopia sellele väljalaskele ja ehita see uuesti.",
-  "Follow the update instructions for your installation.": "Järgi oma paigaldusviisi uuendamise juhiseid."
+  "Follow the update instructions for your installation.": "Järgi oma paigaldusviisi uuendamise juhiseid.",
+  "Apply or cancel the crop or resize first.": "Esmalt rakenda kärpimine või suuruse muutmine või loobu sellest."
 }

@@ -1,12 +1,12 @@
 //! Turn drawn objects into pixels. The editor shows text with the same glyphs
 //! that a saved picture gets.
 use super::{
-    Failure, MAX_DECODED, MAX_FILE,
+    Failure, MAX_FILE,
     drawing::{Area, Change, Object, Shape, Spot, corners, pixels, svg},
-    fonts, raster_format, swap_channels,
+    raster_format, swap_channels,
 };
 use crate::i18n::tr;
-use gpui::{RenderImage, point};
+use gpui::{RenderImage, Size, point};
 use image::{
     DynamicImage, Frame, ImageDecoder, ImageEncoder, ImageError, ImageFormat, ImageReader,
     ImageResult, Rgba, RgbaImage,
@@ -27,6 +27,7 @@ use resvg::{
 use std::{io::Cursor, path::Path, sync::Arc};
 
 /// The typefaces of the interface first, then every other one as a fallback.
+/// The editors of a picture share them and free them when the last one closes.
 pub(in crate::views) struct Typefaces {
     db: Arc<Database>,
     family: String,
@@ -35,12 +36,12 @@ pub(in crate::views) struct Typefaces {
 impl Typefaces {
     /// This reads the installed fonts, so call it off the UI thread.
     pub(in crate::views) fn load(families: &[String]) -> Self {
-        let mut bundled = Database::new();
+        let mut all = Database::new();
         for font in crate::fonts::BUNDLED {
-            bundled.load_font_source(Source::Binary(Arc::new(font)));
+            all.load_font_source(Source::Binary(Arc::new(font)));
         }
-        let system = fonts();
-        let faces: Vec<_> = bundled.faces().chain(system.faces()).collect();
+        all.load_system_fonts();
+        let faces: Vec<_> = all.faces().collect();
         // A missing character takes the first face that has it.
         let mut db = Database::new();
         db.set_serif_family(crate::fonts::SANS[0]);
@@ -82,15 +83,34 @@ fn bounds(rect: usvg::Rect) -> Area {
     )
 }
 
-/// Clear pixels around the pixels of a text. A scaled picture is blended with
-/// whatever lies next to it in the texture, so its outermost pixels are not shown.
-pub(super) const MARGIN: f32 = 2.;
+/// Extra pixels around a text. A scaled picture is blended with whatever lies
+/// next to it in the texture, so its outermost pixels are not shown.
+const MARGIN: f32 = 2.;
 
-/// Text ready to paint, relative to the corner where it starts.
+/// Text up to this many pixels, and this long, is drawn once as a whole.
+const TILE: f32 = 1024. * 1024.;
+const SIDE: f32 = 4096.;
+
+/// A laid out text, relative to the corner where it starts.
 struct Tile {
     /// The text at the origin.
     text: Object,
-    drawn: Option<(Area, Arc<RenderImage>)>,
+    layout: Option<(usvg::Tree, Area)>,
+    drawn: Option<Drawn>,
+}
+
+/// The pixels for a part of a text, with a margin.
+struct Drawn {
+    part: Area,
+    scale: f32,
+    image: Arc<RenderImage>,
+}
+
+/// Text to paint: `image` belongs at `whole`, but only `shown` is clean.
+pub(super) struct Ink {
+    pub(super) shown: Area,
+    pub(super) whole: Area,
+    pub(super) image: Arc<RenderImage>,
 }
 
 fn at_origin(object: &Object) -> Option<(Object, Spot)> {
@@ -111,37 +131,44 @@ fn at_origin(object: &Object) -> Option<(Object, Spot)> {
     ))
 }
 
-fn draw_text(text: &Object, typefaces: &Typefaces) -> Option<(Area, Arc<RenderImage>)> {
-    let tree = typefaces.tree(std::slice::from_ref(text)).ok()?;
-    let ink = bounds(tree.root().abs_stroke_bounding_box());
-    let area = ink.union(&bounds(tree.root().abs_bounding_box()));
-    let area = corners(
+/// Whole pixels that cover an area.
+fn outward(area: Area) -> Area {
+    corners(
         area.origin.map(f32::floor),
         area.bottom_right().map(f32::ceil),
+    )
+}
+
+fn lay_out(text: &Object, typefaces: &Typefaces) -> Option<(usvg::Tree, Area)> {
+    let tree = typefaces.tree(std::slice::from_ref(text)).ok()?;
+    let ink = bounds(tree.root().abs_stroke_bounding_box());
+    let area = outward(ink.union(&bounds(tree.root().abs_bounding_box())));
+    (!area.is_empty()).then_some((tree, area))
+}
+
+fn draw_text(tree: &usvg::Tree, part: Area, scale: f32) -> Option<Drawn> {
+    let whole = part.dilate(MARGIN / scale);
+    let size = whole.size.map(|side| (side * scale).ceil());
+    let mut map = Pixmap::new(size.width as u32, size.height as u32)?;
+    let (x, y) = (
+        size.width / whole.size.width,
+        size.height / whole.size.height,
     );
-    if area.is_empty() {
-        return None;
-    }
-    let padded = area.dilate(MARGIN);
-    let (width, height) = (padded.size.width, padded.size.height);
-    if width * height * 4. > MAX_DECODED as f32 {
-        return None;
-    }
-    let mut map = Pixmap::new(width as u32, height as u32)?;
-    let place = Transform::from_translate(-padded.origin.x, -padded.origin.y);
-    resvg::render(&tree, place, &mut map.as_mut());
+    let place = Transform::from_translate(-whole.origin.x, -whole.origin.y).post_scale(x, y);
+    resvg::render(tree, place, &mut map.as_mut());
     let image = RgbaImage::from_raw(map.width(), map.height(), map.take_demultiplied())?;
     let mut frames = vec![Frame::new(image)];
     swap_channels(&mut frames);
-    Some((area, Arc::new(RenderImage::new(frames))))
+    let image = Arc::new(RenderImage::new(frames));
+    Some(Drawn { part, scale, image })
 }
 
-/// The visible text of a picture.
+/// The text of a picture.
 #[derive(Default)]
 pub(super) struct Tiles(Vec<Tile>);
 
 impl Tiles {
-    /// Draw new text and forget text that is no longer visible.
+    /// Lay out new text and forget text that is gone.
     pub(super) fn show<'a>(
         &mut self,
         objects: impl Iterator<Item = &'a Object>,
@@ -155,7 +182,8 @@ impl Tiles {
             let tile = match old.iter().position(|tile| tile.text == text) {
                 Some(i) => old.swap_remove(i),
                 None => Tile {
-                    drawn: draw_text(&text, typefaces),
+                    layout: lay_out(&text, typefaces),
+                    drawn: None,
                     text,
                 },
             };
@@ -163,17 +191,40 @@ impl Tiles {
         }
     }
 
-    /// The place and pixels of a text object, if anything of it is visible.
-    /// The pixels include the margin.
-    pub(super) fn get(&self, object: &Object) -> Option<(Area, Arc<RenderImage>)> {
+    /// The pixels of a text object. Of a large text this draws only the `visible`
+    /// area of the picture, at most in the resolution of the window. `scale` is
+    /// the number of window pixels for each picture pixel.
+    pub(super) fn draw(&mut self, object: &Object, visible: Area, scale: f32) -> Option<Ink> {
         let (text, at) = at_origin(object)?;
-        let tile = self.0.iter().find(|tile| tile.text == text)?;
-        let (area, image) = tile.drawn.as_ref()?;
-        Some((*area + at, image.clone()))
+        let tile = self.0.iter_mut().find(|tile| tile.text == text)?;
+        let (tree, area) = tile.layout.as_ref()?;
+        let Size { width, height } = area.size;
+        let (part, scale) = if width * height > TILE || width.max(height) > SIDE {
+            (area.intersect(&(visible - at)), scale.min(1.))
+        } else {
+            (*area, 1.)
+        };
+        if part.is_empty() {
+            return None;
+        }
+        let part = outward(part);
+        if (tile.drawn.as_ref()).is_none_or(|drawn| drawn.part != part || drawn.scale != scale) {
+            tile.drawn = draw_text(tree, part, scale);
+        }
+        let image = tile.drawn.as_ref()?.image.clone();
+        Some(Ink {
+            shown: part.dilate(MARGIN / 2. / scale) + at,
+            whole: part.dilate(MARGIN / scale) + at,
+            image,
+        })
     }
 
     pub(super) fn area(&self, object: &Object) -> Option<Area> {
-        object.area().or_else(|| Some(self.get(object)?.0))
+        object.area().or_else(|| {
+            let (text, at) = at_origin(object)?;
+            let tile = self.0.iter().find(|tile| tile.text == text)?;
+            Some(tile.layout.as_ref()?.1 + at)
+        })
     }
 }
 
@@ -338,6 +389,11 @@ mod tests {
         ]))
     });
 
+    const PICTURE: Area = Area {
+        origin: point(0., 0.),
+        size: size(200., 200.),
+    };
+
     fn snapshot(image: RgbaImage, changes: Vec<Change>, objects: Vec<Object>) -> Snapshot {
         let mut frames = vec![Frame::new(image)];
         swap_channels(&mut frames);
@@ -425,18 +481,19 @@ mod tests {
             "<a & b>",
             "🙂",
             "Ω → é",
+            "a[b[0]]>1\u{1}\u{7f}\u{fffe}\u{1fffe}",
         ] {
             for turns in 0..4 {
                 let text = text(content, turns);
                 let mut tiles = Tiles::default();
                 tiles.show(std::iter::once(&text), &TYPEFACES);
-                let (area, tile) = tiles.get(&text).expect(content);
+                let ink = tiles.draw(&text, PICTURE, 1.).expect(content);
                 let mut image = RgbaImage::new(200, 200);
                 draw(&mut image, std::slice::from_ref(&text), &TYPEFACES).unwrap();
-                let tile = pixels(&tile, &[]);
+                let tile = pixels(&ink.image, &[]);
                 let mut inked = 0;
                 for (x, y, pixel) in tile.enumerate_pixels() {
-                    let at = area.dilate(MARGIN).origin + point(x as f32, y as f32);
+                    let at = ink.whole.origin + point(x as f32, y as f32);
                     if at.x < 0. || at.y < 0. || at.x >= 200. || at.y >= 200. {
                         continue;
                     }
@@ -448,6 +505,42 @@ mod tests {
                 }
                 assert!(inked > 20, "{content} {turns}: {inked}");
             }
+        }
+    }
+
+    #[test]
+    fn only_the_visible_part_of_a_large_text_is_drawn() {
+        for turns in 0..4 {
+            let mut long = text(&"Long 中文 ".repeat(400), turns);
+            long.size = 60.;
+            let mut tiles = Tiles::default();
+            tiles.show(std::iter::once(&long), &TYPEFACES);
+            let length = tiles.area(&long).unwrap().size;
+            assert!(length.width.max(length.height) > 8192.);
+            let mut image = RgbaImage::new(200, 200);
+            draw(&mut image, std::slice::from_ref(&long), &TYPEFACES).unwrap();
+            let ink = tiles.draw(&long, PICTURE, 3.).unwrap();
+            let tile = pixels(&ink.image, &[]);
+            assert!(tile.width() <= 204 && tile.height() <= 204);
+            let mut inked = 0;
+            for (x, y, saved) in image.enumerate_pixels() {
+                let at = point(x as f32, y as f32) - ink.whole.origin;
+                let pixel = if ink.whole.contains(&point(x as f32, y as f32)) {
+                    tile.get_pixel(at.x as u32, at.y as u32)[3]
+                } else {
+                    0
+                };
+                assert!(saved[3].abs_diff(pixel) <= 32, "{turns}: {x} {y}");
+                inked += u32::from(saved[3] > 200);
+            }
+            assert!(inked > 100, "{turns}: {inked}");
+            // A zoomed out picture needs no more pixels than the window has.
+            let small = tiles.draw(&long, PICTURE, 0.25).unwrap();
+            assert_eq!(small.whole, ink.whole.dilate(6.));
+            let size = small.image.size(0);
+            assert!(size.width.0 <= 54 && size.height.0 <= 54, "{size:?}");
+            let away = Area::new(point(-900., -900.), PICTURE.size);
+            assert!(tiles.draw(&long, away, 1.).is_none());
         }
     }
 
@@ -470,9 +563,9 @@ mod tests {
         let blank = text(" ", 0);
         tiles.show(std::iter::once(&blank), &TYPEFACES);
         assert!(
-            tiles.get(&blank).is_none_or(|(_, tile)| {
-                tile.as_bytes(0).unwrap().iter().all(|byte| *byte == 0)
-            })
+            tiles
+                .draw(&blank, PICTURE, 1.)
+                .is_none_or(|ink| { ink.image.as_bytes(0).unwrap().iter().all(|byte| *byte == 0) })
         );
     }
 

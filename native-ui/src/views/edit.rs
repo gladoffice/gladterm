@@ -57,6 +57,11 @@ pub(super) struct Edit {
     pub(super) error: Option<String>,
 }
 
+/// Why a picture cannot be saved while a crop or resize waits.
+fn apply_first() -> &'static str {
+    tr("Apply or cancel the crop or resize first.")
+}
+
 impl Edit {
     /// A popup or button from the last paint can outlive its page.
     fn listener<E: ?Sized>(
@@ -93,6 +98,10 @@ impl Edit {
                 self.composing(cx) || e.read(cx).revision() != self.document.saved_revision.get()
             }
         }
+    }
+
+    fn unapplied(&self, cx: &App) -> bool {
+        matches!(&self.buffer, Buffer::Image(e) if e.read(cx).unapplied(cx))
     }
 
     pub(super) fn protected(&self, cx: &App) -> bool {
@@ -396,7 +405,15 @@ impl Views {
         let Some(edit) = self.editor_mut() else {
             return;
         };
-        if edit.document.saving.get() || edit.composing(cx) || !edit.dirty(cx) {
+        if edit.document.saving.get() || edit.composing(cx) {
+            return;
+        }
+        if edit.unapplied(cx) {
+            edit.error = Some(apply_first().into());
+            cx.notify();
+            return;
+        }
+        if !edit.dirty(cx) {
             return;
         }
         if moving {
@@ -464,6 +481,16 @@ impl Views {
                             shared::Update::Saved(inspection)
                         };
                         document.emit(update, cx);
+                        // A preview of a large file is no view of this document.
+                        for views in super::editor_views(cx) {
+                            views.update(cx, |v, cx| {
+                                if v.file() == Some(&*saved_path)
+                                    && v.document_at(&saved_path).is_none()
+                                {
+                                    v.check_document_change(cx);
+                                }
+                            });
+                        }
                         Views::update_saved_entry(&saved_path, old_inode, inode, details, cx);
                     }
                     Err(error) => document.emit(shared::Update::Failed(error), cx),
@@ -481,6 +508,11 @@ impl Views {
             return;
         };
         if edit.composing(cx) || !(edit.is_picture() || edit.dirty(cx)) {
+            return;
+        }
+        if edit.unapplied(cx) {
+            edit.error = Some(apply_first().into());
+            cx.notify();
             return;
         }
         let (mut root, mut value, mut select) = (self.root.clone(), String::new(), 0);

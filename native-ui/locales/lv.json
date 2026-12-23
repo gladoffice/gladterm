@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Lejupielādējiet jauno AppImage no laidiena lapas un lietojiet to vecā vietā.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Lejupielādējiet jauno lietotni no laidiena lapas un aizstājiet GladTerm mapē Lietotnes.",
   "Update your checkout to this release and build it again.": "Atjauniniet savu pirmkoda kopiju uz šo laidienu un būvējiet to vēlreiz.",
-  "Follow the update instructions for your installation.": "Izpildiet savam instalēšanas veidam atbilstošos atjaunināšanas norādījumus."
+  "Follow the update instructions for your installation.": "Izpildiet savam instalēšanas veidam atbilstošos atjaunināšanas norādījumus.",
+  "Apply or cancel the crop or resize first.": "Vispirms lietojiet vai atceliet apgriešanu vai izmēra maiņu."
 }

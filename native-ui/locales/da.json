@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Hent den nye AppImage fra udgivelsessiden, og brug den i stedet for den gamle.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Hent den nye app fra udgivelsessiden, og erstat GladTerm i Programmer.",
   "Update your checkout to this release and build it again.": "Opdater din kopi af kildekoden til denne udgivelse, og byg den igen.",
-  "Follow the update instructions for your installation.": "Følg opdateringsvejledningen til din installation."
+  "Follow the update instructions for your installation.": "Følg opdateringsvejledningen til din installation.",
+  "Apply or cancel the crop or resize first.": "Anvend eller annuller først beskæringen eller størrelsesændringen."
 }

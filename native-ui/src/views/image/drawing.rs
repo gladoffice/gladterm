@@ -2,10 +2,7 @@
 //! and never another copy of the pixels.
 use crate::theme::Color;
 use gpui::{Bounds, Point, RenderImage, SharedString, Size, point, size};
-use image::{
-    GenericImageView, ImageBuffer, Rgba, RgbaImage,
-    imageops::{self, FilterType},
-};
+use image::{GenericImageView, ImageBuffer, Rgba, RgbaImage, imageops};
 use std::{fmt::Write, sync::Arc};
 
 pub(super) type Spot = Point<f32>;
@@ -24,7 +21,7 @@ pub(super) enum Change {
 }
 
 impl Change {
-    fn size(self, old: Size<u32>) -> Size<u32> {
+    pub(super) fn size(self, old: Size<u32>) -> Size<u32> {
         match self {
             Self::Crop(area) => area.size,
             Self::TurnLeft | Self::TurnRight => size(old.height, old.width),
@@ -61,23 +58,63 @@ impl Change {
     }
 }
 
+/// The first old pixel that each new one along a side is made of, and the
+/// weights from there on. Catmull-Rom keeps edges sharp.
+fn weights(old: u32, new: u32) -> Vec<(u32, Vec<f32>)> {
+    let ratio = old as f32 / new as f32;
+    let spread = ratio.max(1.);
+    let curve = |x: f32| match x.abs() {
+        x if x < 1. => (1.5 * x - 2.5) * x * x + 1.,
+        x if x < 2. => ((2.5 - 0.5 * x) * x - 4.) * x + 2.,
+        _ => 0.,
+    };
+    (0..new)
+        .map(|i| {
+            let center = (i as f32 + 0.5) * ratio;
+            let first = ((center - 2. * spread).floor().max(0.) as u32).min(old - 1);
+            let end = ((center + 2. * spread).ceil() as u32).clamp(first + 1, old);
+            let mut weights: Vec<_> = (first..end)
+                .map(|x| curve((x as f32 + 0.5 - center) / spread))
+                .collect();
+            let sum: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|weight| *weight /= sum);
+            (first, weights)
+        })
+        .collect()
+}
+
+/// The image crate would keep a whole intermediate picture of floats, up to
+/// 1 GiB. This makes one row at a time.
 fn resize(image: &impl GenericImageView<Pixel = Rgba<u8>>, size: Size<u32>) -> RgbaImage {
-    const FILTER: FilterType = FilterType::CatmullRom;
     let (width, height) = image.dimensions();
-    if image.pixels().all(|(_, _, pixel)| pixel[3] == 255) {
-        return imageops::resize(image, size.width, size.height, FILTER);
-    }
-    // The hidden color of transparent pixels must not tint their neighbors.
-    let weighted = RgbaImage::from_fn(width, height, |x, y| {
-        let Rgba([r, g, b, a]) = image.get_pixel(x, y);
-        let weigh = |v: u8| ((u32::from(v) * u32::from(a) + 127) / 255) as u8;
-        Rgba([weigh(r), weigh(g), weigh(b), a])
-    });
-    let mut out = imageops::resize(&weighted, size.width, size.height, FILTER);
-    for Rgba([r, g, b, a]) in out.pixels_mut() {
-        if *a > 0 {
-            for v in [r, g, b] {
-                *v = ((u32::from(*v) * 255 + u32::from(*a) / 2) / u32::from(*a)).min(255) as u8;
+    let columns = weights(width, size.width);
+    let mut line = vec![[0f32; 4]; width as usize];
+    let mut out = RgbaImage::new(size.width, size.height);
+    for ((top, rows), out) in weights(height, size.height).iter().zip(out.rows_mut()) {
+        line.fill([0.; 4]);
+        for (y, weight) in (*top..).zip(rows) {
+            for (x, sum) in (0..).zip(&mut line) {
+                let Rgba([r, g, b, a]) = image.get_pixel(x, y);
+                // The hidden color of transparent pixels must not tint their neighbors.
+                let alpha = weight * f32::from(a);
+                let share = alpha / 255.;
+                sum[0] += share * f32::from(r);
+                sum[1] += share * f32::from(g);
+                sum[2] += share * f32::from(b);
+                sum[3] += alpha;
+            }
+        }
+        for ((left, weights), pixel) in columns.iter().zip(out) {
+            let mut sum = [0f32; 4];
+            for (old, weight) in line[*left as usize..].iter().zip(weights) {
+                for (sum, old) in sum.iter_mut().zip(old) {
+                    *sum += weight * old;
+                }
+            }
+            let [r, g, b, a] = sum;
+            if a >= 0.5 {
+                let color = |v: f32| (v * 255. / a).round() as u8;
+                *pixel = Rgba([color(r), color(g), color(b), a.round() as u8]);
             }
         }
     }
@@ -349,7 +386,9 @@ pub(super) fn svg(objects: &[Object]) -> String {
                     match ch {
                         '&' => out.push_str("&amp;"),
                         '<' => out.push_str("&lt;"),
+                        '>' => out.push_str("&gt;"),
                         '\t' => out.push_str("    "),
+                        // XML has no way to write these.
                         '\u{fffe}' | '\u{ffff}' => {}
                         ch if ch.is_control() => {}
                         ch => out.push(ch),
@@ -609,6 +648,22 @@ mod tests {
         assert_eq!(both.get_pixel(0, 1), &Rgba([9, 9, 9, 255]));
         let back = pixels(&image, &[Change::TurnRight, Change::TurnLeft]);
         assert_eq!(back.as_raw(), image.as_bytes(0).unwrap());
+    }
+
+    #[test]
+    fn resizing_matches_the_image_crate() {
+        let image = RgbaImage::from_fn(97, 61, |x, y| {
+            let line = if (x / 7 + y / 5) % 2 == 0 { 230 } else { 20 };
+            Rgba([line, (x * 2) as u8, (y * 4) as u8, 255])
+        });
+        for (width, height) in [(40, 23), (200, 150), (30, 190), (97, 1), (1, 61)] {
+            let ours = resize(&image, size(width, height));
+            let filter = imageops::FilterType::CatmullRom;
+            let theirs = imageops::resize(&image, width, height, filter);
+            for (a, b) in ours.as_raw().iter().zip(theirs.as_raw()) {
+                assert!(a.abs_diff(*b) <= 1, "{width} × {height}: {a} {b}");
+            }
+        }
     }
 
     #[test]

@@ -192,6 +192,9 @@ impl Views {
         let Some(edit) = self.edit_for_focus(focus) else {
             return;
         };
+        if edit.error.as_deref() == Some(super::apply_first()) && !edit.unapplied(cx) {
+            edit.error = None;
+        }
         let revision = edit.buffer.revision(cx);
         if edit.revision != revision {
             edit.revision = revision;
@@ -225,6 +228,7 @@ impl Views {
                     let source = edit.document.original.borrow().clone();
                     let (buffer, updates) = Buffer::binary(&source, None, Some(other), focus, cx);
                     edit.buffer = buffer;
+                    edit.inspection = None;
                     edit._updates = updates;
                 } else if edit.revision == other.revision(cx) {
                     return;

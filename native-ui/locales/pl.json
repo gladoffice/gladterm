@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Pobierz nowy plik AppImage ze strony wydania i używaj go zamiast starego.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Pobierz nową aplikację ze strony wydania i zastąp GladTerm w folderze Aplikacje.",
   "Update your checkout to this release and build it again.": "Zaktualizuj swoją kopię źródeł do tego wydania i zbuduj ją ponownie.",
-  "Follow the update instructions for your installation.": "Postępuj zgodnie z instrukcją aktualizacji dla swojej instalacji."
+  "Follow the update instructions for your installation.": "Postępuj zgodnie z instrukcją aktualizacji dla swojej instalacji.",
+  "Apply or cancel the crop or resize first.": "Najpierw zastosuj lub anuluj przycięcie albo zmianę rozmiaru."
 }

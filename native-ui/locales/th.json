@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "ดาวน์โหลด AppImage ใหม่จากหน้าการเผยแพร่ แล้วใช้แทนไฟล์เดิม",
   "Download the new app from the release page and replace GladTerm in Applications.": "ดาวน์โหลดแอปใหม่จากหน้าการเผยแพร่ แล้วแทนที่ GladTerm ในโฟลเดอร์แอปพลิเคชัน",
   "Update your checkout to this release and build it again.": "อัปเดตสำเนาซอร์สโค้ดของคุณเป็นรุ่นนี้ แล้วบิลด์ใหม่",
-  "Follow the update instructions for your installation.": "ทำตามวิธีอัปเดตสำหรับการติดตั้งของคุณ"
+  "Follow the update instructions for your installation.": "ทำตามวิธีอัปเดตสำหรับการติดตั้งของคุณ",
+  "Apply or cancel the crop or resize first.": "ใช้หรือยกเลิกการครอบตัดหรือการปรับขนาดก่อน"
 }

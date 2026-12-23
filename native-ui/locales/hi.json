@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "रिलीज़ पेज से नई AppImage डाउनलोड करें और पुरानी की जगह उसका उपयोग करें।",
   "Download the new app from the release page and replace GladTerm in Applications.": "रिलीज़ पेज से नया ऐप डाउनलोड करें और Applications में GladTerm को बदलें।",
   "Update your checkout to this release and build it again.": "अपनी सोर्स कोड प्रति को इस रिलीज़ पर अपडेट करें और फिर से बिल्ड करें।",
-  "Follow the update instructions for your installation.": "अपने इंस्टॉलेशन के लिए अपडेट के निर्देशों का पालन करें।"
+  "Follow the update instructions for your installation.": "अपने इंस्टॉलेशन के लिए अपडेट के निर्देशों का पालन करें।",
+  "Apply or cancel the crop or resize first.": "पहले क्रॉप या आकार का बदलाव लागू करें या रद्द करें।"
 }

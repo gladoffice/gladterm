@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Muat turun AppImage baharu dari halaman keluaran dan gunakannya sebagai ganti yang lama.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Muat turun aplikasi baharu dari halaman keluaran dan gantikan GladTerm dalam Aplikasi.",
   "Update your checkout to this release and build it again.": "Kemas kini salinan kod sumber anda kepada keluaran ini dan bina semula.",
-  "Follow the update instructions for your installation.": "Ikuti arahan kemas kini untuk pemasangan anda."
+  "Follow the update instructions for your installation.": "Ikuti arahan kemas kini untuk pemasangan anda.",
+  "Apply or cancel the crop or resize first.": "Gunakan atau batalkan pemangkasan atau perubahan saiz dahulu."
 }

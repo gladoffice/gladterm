@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Sürüm sayfasından yeni AppImage dosyasını indirin ve eskisinin yerine kullanın.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Sürüm sayfasından yeni uygulamayı indirin ve Uygulamalar klasöründeki GladTerm ile değiştirin.",
   "Update your checkout to this release and build it again.": "Kaynak kodu kopyanızı bu sürüme güncelleyin ve yeniden derleyin.",
-  "Follow the update instructions for your installation.": "Kurulumunuza uygun güncelleme yönergelerini izleyin."
+  "Follow the update instructions for your installation.": "Kurulumunuza uygun güncelleme yönergelerini izleyin.",
+  "Apply or cancel the crop or resize first.": "Önce kırpmayı veya yeniden boyutlandırmayı uygulayın ya da iptal edin."
 }

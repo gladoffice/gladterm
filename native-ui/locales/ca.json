@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Baixeu la nova AppImage de la pàgina de la versió i feu-la servir en lloc de l’antiga.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Baixeu la nova aplicació de la pàgina de la versió i substituïu el GladTerm a Aplicacions.",
   "Update your checkout to this release and build it again.": "Actualitzeu la vostra còpia del codi a aquesta versió i torneu-la a compilar.",
-  "Follow the update instructions for your installation.": "Seguiu les instruccions d’actualització de la vostra instal·lació."
+  "Follow the update instructions for your installation.": "Seguiu les instruccions d’actualització de la vostra instal·lació.",
+  "Apply or cancel the crop or resize first.": "Aplica o cancel·la primer la retallada o el canvi de mida."
 }

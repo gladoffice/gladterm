@@ -18,7 +18,7 @@ use gpui::{
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
     Limits, Rgba, RgbaImage,
-    codecs::{gif::GifDecoder, webp::WebPDecoder},
+    codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder},
 };
 use resvg::{tiny_skia, usvg};
 use std::{
@@ -401,7 +401,9 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
     }
     swap_channels(&mut frames);
     Ok(Decoded {
-        editable: format.is_some_and(render::writable) && frames.len() == 1,
+        editable: format
+            .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
+            && frames.len() == 1,
         image: Arc::new(RenderImage::new(frames)),
         label,
     })
@@ -462,6 +464,65 @@ fn raster(bytes: &[u8], format: ImageFormat) -> Result<Vec<Frame>, Failure> {
     }
 }
 
+/// Whether a file has more pictures than the one its decoder returns. Saving
+/// would drop them.
+fn several_pictures(bytes: &[u8], format: ImageFormat) -> bool {
+    match format {
+        ImageFormat::Png => PngDecoder::new(Cursor::new(bytes))
+            .and_then(|decoder| decoder.is_apng())
+            .unwrap_or(false),
+        ImageFormat::Jpeg => multi_frame_jpeg(bytes).unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// Look for a stereo pair, panorama or multi-angle picture in the index of the
+/// Multi-Picture Format. Previews and gain maps only accompany a single picture.
+fn multi_frame_jpeg(bytes: &[u8]) -> Option<bool> {
+    let mut rest = bytes.get(2..)?;
+    let index = loop {
+        let [0xff, marker, high, low, ..] = *rest else {
+            return None;
+        };
+        // The compressed pixels start here.
+        if marker == 0xda {
+            return None;
+        }
+        let length = 2 + usize::from(u16::from_be_bytes([high, low]));
+        let (segment, next) = rest.split_at_checked(length)?;
+        if marker == 0xe2
+            && let Some(index) = segment.get(4..)?.strip_prefix(b"MPF\0")
+        {
+            break index;
+        }
+        rest = next;
+    };
+    let little = index.starts_with(b"II");
+    let short = |at: usize| {
+        let bytes = index.get(at..at + 2)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(bytes)
+        } else {
+            u16::from_be_bytes(bytes)
+        })
+    };
+    let long = |at: usize| {
+        let bytes = index.get(at..at + 4)?.try_into().ok()?;
+        Some(if little {
+            u32::from_le_bytes(bytes)
+        } else {
+            u32::from_be_bytes(bytes)
+        })
+    };
+    let directory = long(4)? as usize;
+    let entry = (0..usize::from(short(directory)?))
+        .map(|i| directory + 2 + 12 * i)
+        .find(|entry| short(*entry) == Some(0xb002))?;
+    let (size, start) = (long(entry + 4)?, long(entry + 8)? as usize);
+    let mut kinds = (0..size as usize / 16).map_while(|i| long(start + 16 * i));
+    Some(kinds.any(|kind| (kind >> 16) & 0xff == 2))
+}
+
 fn still(mut decoder: impl ImageDecoder) -> Result<Vec<Frame>, Failure> {
     let (width, height) = decoder.dimensions();
     if decoder
@@ -514,7 +575,7 @@ fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
     Ok((frame, label))
 }
 
-pub(super) fn fonts() -> Arc<usvg::fontdb::Database> {
+fn fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
@@ -560,6 +621,7 @@ pub(super) fn draw(
 mod tests {
     use super::*;
     use crate::views::data::{View, load_view};
+    use image::RgbImage;
     use std::{fs, path::Path};
 
     fn open(path: &Path) -> Picture {
@@ -594,6 +656,61 @@ mod tests {
             );
         }
         assert!(!is_raster(b"BMP format"));
+    }
+
+    #[test]
+    fn files_with_several_pictures_open_but_cannot_be_edited() {
+        let file = |format| {
+            let mut out = Cursor::new(Vec::new());
+            DynamicImage::from(RgbImage::new(8, 4))
+                .write_to(&mut out, format)
+                .unwrap();
+            out.into_inner()
+        };
+        let editable = |bytes: &[u8]| from_bytes(bytes).0.unwrap().editable;
+        let png = file(ImageFormat::Png);
+        assert!(editable(&png));
+        // An animation of two frames, announced after the header.
+        let control = b"acTL\0\0\0\x02\0\0\0\0";
+        let crc = !control.iter().fold(!0u32, |crc, byte| {
+            (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+                (crc >> 1) ^ (0xedb8_8320 * (crc & 1))
+            })
+        });
+        let animated = [
+            &png[..33],
+            &8u32.to_be_bytes()[..],
+            &control[..],
+            &crc.to_be_bytes()[..],
+            &png[33..],
+        ]
+        .concat();
+        assert!(!editable(&animated));
+
+        let jpeg = file(ImageFormat::Jpeg);
+        let pictures = |kinds: [u32; 2]| {
+            let mut index = b"MPF\0II\x2a\0\x08\0\0\0\x01\0".to_vec();
+            index.extend(b"\x02\xb0\x07\0\x20\0\0\0\x1a\0\0\0\0\0\0\0");
+            for kind in kinds {
+                index.extend(kind.to_le_bytes());
+                index.extend([0; 12]);
+            }
+            let length = (index.len() as u16 + 2).to_be_bytes();
+            [
+                &jpeg[..2],
+                &[0xff, 0xe2],
+                &length[..],
+                &index[..],
+                &jpeg[2..],
+            ]
+            .concat()
+        };
+        // A stereo pair, then a photo with its gain map.
+        assert!(!editable(&pictures([0x2002_0002, 0x0002_0002])));
+        assert!(editable(&pictures([0x2003_0000, 0])));
+        let mut cut = pictures([0x2002_0002, 0x0002_0002]);
+        cut.truncate(40);
+        assert_eq!(multi_frame_jpeg(&cut), None);
     }
 
     #[test]

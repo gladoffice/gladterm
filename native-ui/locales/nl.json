@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Download de nieuwe AppImage van de releasepagina en gebruik die in plaats van de oude.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Download de nieuwe app van de releasepagina en vervang GladTerm in Programma’s.",
   "Update your checkout to this release and build it again.": "Werk je checkout bij naar deze release en bouw hem opnieuw.",
-  "Follow the update instructions for your installation.": "Volg de update-instructies voor jouw installatie."
+  "Follow the update instructions for your installation.": "Volg de update-instructies voor jouw installatie.",
+  "Apply or cancel the crop or resize first.": "Pas het bijsnijden of de formaatwijziging eerst toe of annuleer."
 }

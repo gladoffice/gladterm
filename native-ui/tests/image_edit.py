@@ -133,6 +133,26 @@ class ImageEdit(ProjectDesktop):
                 width, height = image.size
             self.assertLessEqual(max(abs(width - 80), abs(height - 120)), 1)
 
+    def test_saving_waits_for_an_open_crop(self):
+        with self.project_window():
+            click(58, file_row(1))
+            self.edit()
+            click(*CROP)
+            drag(*self.spot(60, 40), *self.spot(180, 120))
+            keys("ctrl+s")
+            wait("notice", error_message)
+            capture_view("image-edit-crop-notice")
+            self.assertEqual(self.file.read_bytes(), self.original)
+            keys("Return")
+            wait("mark cropped away", lambda: count(MARK, PANE) == 0)
+            wait("no notice", lambda: not error_message())
+            keys("ctrl+s")
+            wait("saved", lambda: self.file.read_bytes() != self.original)
+            with Image.open(self.file) as image:
+                width, height = image.size
+            self.assertLessEqual(max(abs(width - 120), abs(height - 80)), 1)
+            click(380, 380)
+
     def test_moved_and_deleted_objects_then_discard(self):
         with self.project_window():
             click(58, file_row(1))
@@ -192,7 +212,13 @@ class ImageEdit(ProjectDesktop):
             click(380, 380)
 
     def test_animations_have_no_editor(self):
-        clip = self.source.with_name("a.gif")
+        self.no_editor("a.gif")
+
+    def test_animated_png_has_no_editor(self):
+        self.no_editor("a.png")
+
+    def no_editor(self, name):
+        clip = self.source.with_name(name)
         self.file.unlink()
         frames = [Image.new("RGB", (32, 32), color) for color in ("red", "blue")]
         frames[0].save(clip, save_all=True, append_images=frames[1:], duration=250)

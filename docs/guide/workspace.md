@@ -285,7 +285,7 @@ Preview never uses the network. A picture on the web appears as a link with its 
 
 #### Edit a picture
 
-Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations, SVG, ICO, TIFF and document pages.
+Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editing tools. This is also how you annotate a new screenshot: click **Open** in its notice, then the pencil. The pencil is off for animations (including animated PNG and WebP), stereo and panorama JPEG files with several pictures, SVG, ICO, TIFF and document pages.
 
 | Tool | How to use it |
 |---|---|
@@ -298,12 +298,13 @@ Click the pencil below a still PNG, JPEG, WebP or BMP picture to show the editin
 
 The colors and the **−** and **+** buttons apply to the selected object and to the next one you draw. The last color button opens a color picker. Zooming and scrolling work as in the preview. **Esc** first leaves the current text, crop or selection, then returns to **Select**.
 
-**Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
+**Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes. Drawn objects stay editable until you save. Saving with **Ctrl+S** or **Save** makes them part of the picture and closes the tools. If a crop or resize is still open, apply or cancel it before saving. **Discard**, unsaved changes when closing and changes by other programs work as for [text files](#edit-a-local-file). **Save as…** in the Editor menu writes a copy, never replaces a file and leaves the original unchanged. The extension you type selects the format.
 
 - Text uses the interface font and its fallbacks from **Fonts & layout**.
 - JPEG is written at quality 92, so every save loses a little detail. WebP is always written lossless, which can make a photo much larger. Pictures are saved with 8 bits per color. PNG, WebP and BMP keep transparency, and JPEG gets a white background.
-- A photo is saved the way it is shown. The color profile stays, except in BMP. Other metadata such as the camera, location and old orientation is removed.
-- Large photos need memory while you edit: about twice the size of the decoded picture after a crop, rotation or resize. Closing the tools releases it.
+- A photo is saved the way it is shown. The color profile stays, except in BMP. Everything else in the file is removed, such as the camera, location, old orientation, thumbnail and HDR gain map.
+- If the same picture is open in two Editors, both show unsaved drawings. For a file over 256 KiB, the other Editor updates only after you save.
+- A crop, rotation or resize keeps a second copy of the decoded picture in memory until you close the tools. For a picture of 8000 × 4000 pixels, this is 122 MiB more, and about three times that for a moment while the new copy is made.
 
 #### Preview other formats
 

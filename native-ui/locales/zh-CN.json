@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "从发布页面下载新的AppImage，替换旧文件。",
   "Download the new app from the release page and replace GladTerm in Applications.": "从发布页面下载新的应用，替换“应用程序”中的GladTerm。",
   "Update your checkout to this release and build it again.": "将源码检出更新到此版本，然后重新构建。",
-  "Follow the update instructions for your installation.": "请按照你的安装方式对应的方法更新。"
+  "Follow the update instructions for your installation.": "请按照你的安装方式对应的方法更新。",
+  "Apply or cancel the crop or resize first.": "请先应用或取消当前的裁剪或大小调整。"
 }

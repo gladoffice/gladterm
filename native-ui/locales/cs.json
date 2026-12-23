@@ -1458,5 +1458,6 @@
   "Download the new AppImage from the release page and use it instead of the old one.": "Stáhněte nový AppImage ze stránky vydání a používejte ho místo starého.",
   "Download the new app from the release page and replace GladTerm in Applications.": "Stáhněte novou aplikaci ze stránky vydání a nahraďte GladTerm ve složce Aplikace.",
   "Update your checkout to this release and build it again.": "Aktualizujte svou kopii zdrojového kódu na toto vydání a znovu ji sestavte.",
-  "Follow the update instructions for your installation.": "Postupujte podle pokynů k aktualizaci pro svůj způsob instalace."
+  "Follow the update instructions for your installation.": "Postupujte podle pokynů k aktualizaci pro svůj způsob instalace.",
+  "Apply or cancel the crop or resize first.": "Nejprve použijte nebo zrušte oříznutí či změnu velikosti."
 }

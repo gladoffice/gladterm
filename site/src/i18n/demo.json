@@ -348,12 +348,12 @@
     "「このファイルを説明してください」を試してみてください",
     "“이 파일을 설명해 주세요”라고 물어보세요"
   ],
-  "Find replies": [
-    "Rechercher dans les réponses",
-    "Buscar en las respuestas",
-    "查找回复",
-    "回答を検索",
-    "답변 찾기"
+  "Find in conversation": [
+    "Rechercher dans la conversation",
+    "Buscar en la conversación",
+    "在对话中查找",
+    "会話内を検索",
+    "대화에서 찾기"
   ],
   "Chat with Claude Code": [
     "Discuter avec Claude Code",

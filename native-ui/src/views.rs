@@ -6,6 +6,7 @@ mod capture;
 mod columns;
 pub(crate) mod data;
 mod directory;
+mod drop;
 mod dropdown;
 mod edit;
 mod explorer;
@@ -164,6 +165,7 @@ pub(crate) struct Views {
     pub(crate) editor_target: Option<u64>,
     changing: Option<transfer::Running>,
     moved: Option<transfer::Moved>,
+    drag: Option<drop::Drag>,
     pub(crate) follow: Follow,
     pub(crate) local_service: Option<String>,
     menu: Option<browser::Menu>,
@@ -232,6 +234,7 @@ impl Views {
             outline: None,
             notice: None,
             moved: None,
+            drag: None,
             root,
             file: None,
             selection: None,

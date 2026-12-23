@@ -491,6 +491,44 @@ class FileMoves(ProjectDesktop):
             self.assertEqual(list(vault.iterdir()), [])
             click(370, 340)
 
+    def test_a_drop_beside_the_entries_or_on_a_file_goes_to_its_folder(self):
+        note = Path("note.txt")
+        note.write_text("note")
+        source = self.source.read_bytes()
+        with self.project_window():
+            wait("note below the source files", lambda: file_visible(3))
+            # The note is already in the root.
+            drag(92, file_row(3), 120, 600)
+            sleep(0.3)
+            self.assertFalse(move_dialog())
+            # A file stands for the folder around it.
+            drag_entry(92, file_row(3), 92, file_row(2))
+            wait("note in src", (Path("src") / note).exists)
+            wait("note left the root", lambda: not file_visible(4))
+            drag_entry(92, file_row(1), 120, 600)
+            wait("source in the root", Path("main.rs").exists)
+            self.assertEqual(Path("main.rs").read_bytes(), source)
+            self.assertFalse(self.source.exists())
+            click(370, 340)
+
+    def test_a_full_list_scrolls_and_offers_its_root_during_a_drag(self):
+        for index in range(60):
+            Path(f"fill-{index:02}.txt").touch()
+        with self.project_window():
+            wait("a full list", lambda: file_visible(28))
+            x("mousemove", 92, file_row(1), "mousedown", 1, "sleep", 0.1)
+            x("mousemove", 92, 500, "sleep", 0.3)
+            capture("files-drop-root")
+            x("mousemove", 92, 795)
+            wait("scrolled down", lambda: not src_folder())
+            x("mousemove", 92, 172)
+            wait("scrolled up", src_folder)
+            x("mousemove", 92, 822, "sleep", 0.2, "mouseup", 1)
+            confirm_move()
+            wait("source in the root", Path("main.rs").exists)
+            self.assertFalse(self.source.exists())
+            click(370, 340)
+
     def test_cut_folders_and_standard_folders_ask_before_they_change(self):
         vault = Path("vault")
         vault.mkdir()

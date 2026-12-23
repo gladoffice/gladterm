@@ -1,33 +1,17 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{
     Entry, UiColors, Views, button, data, display_path, editor_views, files_views, git, git_views,
-    msg,
-    multi::{self, Batch},
-    note, tr,
+    msg, multi, note, tr,
 };
 use crate::platform::{files, process::CancelOnDrop};
 use crate::tabs::dialog::{self, Dialog, Prompt};
-use gpui::{App, Context, Div, Pixels, Point, Stateful, Task, Window, div, prelude::*, rgb};
+use gpui::{App, Context, Div, Task, Window, div, prelude::*, rgb};
 use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
-
-/// A drag starts after two pixels. A shaking hand could then drop an entry on
-/// the next row, so a drop this close to the press does nothing.
-const MIN_DRAG: f64 = 12.;
-
-/// Where the mouse button went down on an entry.
-pub(super) struct Press(pub Point<Pixels>);
-
-impl gpui::Global for Press {}
-
-fn dragged(w: &Window, cx: &App) -> bool {
-    cx.try_global::<Press>()
-        .is_some_and(|press| (w.mouse_position() - press.0).magnitude() > MIN_DRAG)
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Transfer {
@@ -393,43 +377,6 @@ impl Change {
 }
 
 impl Views {
-    pub(super) fn drop_folder(
-        row: Stateful<Div>,
-        folder: PathBuf,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let target = folder.clone();
-        row.drag_over::<Batch>(move |s, entries, w, cx| {
-            if !dragged(w, cx)
-                || entries
-                    .iter()
-                    .all(|item| item.path.parent() == Some(&target))
-                || entries.iter().any(|item| target.starts_with(&item.path))
-            {
-                s
-            } else {
-                s.bg(rgb(ui.selected))
-                    .text_color(rgb(ui.link))
-                    .border_1()
-                    .border_color(rgb(ui.accent))
-            }
-        })
-        .on_drop(cx.listener(move |v, items: &Batch, w, cx| {
-            cx.stop_propagation();
-            if !dragged(w, cx) {
-                return;
-            }
-            let mut entries = multi::roots(items);
-            entries.retain(|item| item.path.parent() != Some(&folder));
-            if !entries.is_empty() && !entries.iter().any(|item| folder.starts_with(&item.path)) {
-                let change = Change::Transfer(Transfer::Move, folder.clone());
-                // A drop can be an accident, so even one file asks.
-                v.review_change(entries, change, true, w, cx);
-            }
-        }))
-    }
-
     /// Ask first if the caller wants it or a standard folder would change. The
     /// dialog starts at Cancel. Other changes start at once.
     pub(super) fn review_change(

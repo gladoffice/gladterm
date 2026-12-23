@@ -28,7 +28,7 @@ pub(super) struct Space {
     task: Option<Task<()>>,
 }
 
-const TILE_GAP: f32 = 4.;
+pub(super) const TILE_GAP: f32 = 4.;
 
 fn row_height(cx: &gpui::App) -> Pixels {
     pane_text(cx).max(px(17.)) + px(4.)
@@ -130,6 +130,7 @@ impl Views {
             .when(selected, |s| {
                 s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
             })
+            .when(self.in_drop_folder(&entry.path), |s| s.bg(rgb(ui.selected)))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener({
@@ -143,7 +144,7 @@ impl Views {
             )
             .on_mouse_down(MouseButton::Left, |e, w, cx| {
                 w.prevent_default();
-                cx.set_global(transfer::Press(e.position));
+                cx.set_global(super::drop::Press(e.position));
             })
             .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
     }
@@ -396,6 +397,9 @@ impl Views {
     }
 
     pub(super) fn files(&mut self, ui: UiColors, cx: &mut Context<Self>) -> Div {
+        if !cx.has_active_drag() {
+            self.drag = None;
+        }
         let mut pane = div()
             .flex_1()
             .min_h_0()
@@ -423,7 +427,8 @@ impl Views {
                 }),
                 _ => tr("Opening folder…"),
             };
-            pane = pane.child(note(ui, text).flex_1());
+            let empty = note(ui, text).flex_1().id("empty");
+            pane = pane.child(Self::drop_folder(empty, self.root.clone(), ui, cx));
             return pane
                 .children(self.last_move(ui, cx))
                 .child(self.details_bar(ui, cx));
@@ -441,7 +446,7 @@ impl Views {
         let width = self.width.clone();
         let list_view = self.look.mode == Mode::List;
         pane = pane.child(
-            div()
+            Self::drop_list(div(), cx)
                 .relative()
                 .flex_1()
                 .min_h_0()
@@ -450,6 +455,7 @@ impl Views {
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::press_blank))
                 .child(list.track_scroll(&self.tree_scroll).flex_1().min_h_0())
                 .children(self.draw_band(ui))
+                .children(self.root_frame(ui))
                 // The room for columns and icons is only known after a layout. A
                 // list measures it too, for the first look at another view.
                 .on_children_prepainted(move |children, w, _| {
@@ -468,6 +474,7 @@ impl Views {
         if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
             pane = pane.child(note(ui, error));
         }
+        pane = pane.children(self.root_strip(ui, cx));
         // Above the footer, so that the tree does not jump after a drop.
         pane = pane.children(self.last_move(ui, cx));
         if self.multi.active() {

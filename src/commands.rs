@@ -3,7 +3,7 @@ mod agent;
 mod ask;
 mod dock;
 mod editor;
-mod events;
+pub mod events;
 mod file;
 mod git;
 mod host;

@@ -32,7 +32,6 @@ impl Tabs {
     /// Add a tab for a command. Only `focus` selects it and raises the window,
     /// unless a person has a dialog open there by now. The first tab of a window
     /// is always selected, but does not take the keyboard from another view.
-    #[allow(dead_code)]
     pub(super) fn add_tab_quietly(
         &mut self,
         group: Group,
@@ -49,6 +48,7 @@ impl Tabs {
         if !first && at <= self.group {
             self.group += 1;
         }
+        self.report_tab("tab.opened", at, cx);
         let focus = focus && self.panel.is_none() && self.dialog.is_none();
         if focus || first {
             let before = w
@@ -143,6 +143,7 @@ impl Tabs {
                 }
                 if !group.tree.remove(key) {
                     self.groups.remove(i);
+                    self.changed("tab.closed", || serde_json::json!({"tab":i + 1,"pane":key}));
                     match i.cmp(&self.group) {
                         Ordering::Less => self.group -= 1,
                         // The active tab is gone, so there is no last tab to
@@ -169,6 +170,7 @@ impl Tabs {
             }
         } else {
             self.groups.push(Group::new(key));
+            self.report_tab("tab.opened", self.groups.len() - 1, cx);
         }
         self.zoomed = None;
         self.changed("pane.moved", || serde_json::json!({"pane": key}));

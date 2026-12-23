@@ -1,5 +1,0 @@
-window.minimize = pending
-window.maximize = pending
-window.fullscreen = pending
-commands.open = pending
-help.open = pending

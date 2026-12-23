@@ -132,6 +132,10 @@ def arrange(cli, first, second):
     cli.text("pane", "move", "--pane", second, "--stack", first)
     assert panes(cli)[second]["stack"] == [first]
     assert cli.active() == first and not panes(cli)[second]["visible"]
+    # A pane behind another one has the same divider.
+    third = cli.json("pane", "split", "right", "--pane", first)["pane"]
+    cli.text("pane", "balance", "--nearest", "--pane", second)
+    cli.text("pane", "close", "--keep", "--pane", third)
     cli.fails(USAGE, "pane", "move", "--pane", second, "--beside", second)
     cli.fails(USAGE, "pane", "move", "--pane", second)
     cli.fails(MISSING, "pane", "move", "--pane", second, "--beside", 99)
@@ -239,6 +243,21 @@ def agents(cli, first):
     code, _, err = agent.run("pane", "close", "--keep", "--pane", pane)
     assert code == 0, err
     assert cli.active() == first
+
+    # Losing or saving the user's edits needs more than the layout permission.
+    file = Path.home() / "edited.txt"
+    file.write_text("one\n")
+    pane = cli.json("pane", "split", "down", "--pane", first, "--tool", "editor")[
+        "pane"
+    ]
+    cli.json("file", "open", file, "--keep")
+    assert cli.json("editor", "replace", "one", "two", "--file", file)["matches"] == 1
+    for option in ("--discard", "--save"):
+        code, _, _ = agent.run("pane", "close", option, "--pane", pane)
+        assert code == DENIED and pane in panes(cli), option
+    assert file.read_text() == "one\n"
+    cli.text("pane", "close", "--save", "--pane", pane)
+    assert file.read_text() == "two\n" and pane not in panes(cli)
 
 
 def dialog(cli, first, second):

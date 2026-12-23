@@ -612,7 +612,8 @@ Close a pane.
 
 Without --keep or --end, the setting for closing tabs decides about the session. If it is
 "ask", choose one. A running program, a changed file or a message draft is never lost
-without the option for it. --end needs the permission manage.
+without the option for it. --end, and --discard if something gets lost, need the
+permission manage. --save needs input for a file.
 
 Arguments
   --keep                   Leave the session and its program running in the background.

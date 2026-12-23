@@ -343,7 +343,8 @@ commands! {
         ///
         /// Without --keep or --end, the setting for closing tabs decides about the session. If it is
         /// "ask", choose one. A running program, a changed file or a message draft is never lost
-        /// without the option for it. --end needs the permission manage.
+        /// without the option for it. --end, and --discard if something gets lost, need the
+        /// permission manage. --save needs input for a file.
         Close "close" Layout on Pane -> Nothing, covers ["pane.close", "pane.detach", "menu.close.Pane", "menu.close.Detach"] {
             /// Leave the session and its program running in the background.
             keep: bool = "--keep",

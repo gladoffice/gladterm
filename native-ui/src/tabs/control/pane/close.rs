@@ -78,41 +78,68 @@ impl Tabs {
                 let mut step =
                     when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
                 if let Step::Save(view) = step {
+                    // The user or a slow disk can take a while. Others go first.
+                    drop(turn);
+                    this.update_in(cx, |tabs, w, cx| {
+                        tabs.permit(&order, Level::Input, None, w, cx)
+                    })??
+                    .await?;
                     save(&this, &view, cx).await?;
+                    turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
+                    turn.wait().await;
                     step =
                         when_free(&this, cx, |tabs, _, cx| tabs.close_step(pane, how, cx)).await?;
                 }
                 let ends = matches!(step, Step::End);
-                if ends {
+                let loses =
+                    this.read_with(cx, |tabs, cx| how.discard && tabs.unsaved(pane, ends, cx))?;
+                if ends || loses {
                     // The user can take a minute to answer. Others go first.
                     drop(turn);
                     this.update_in(cx, |tabs, w, cx| {
-                        tabs.permit(&order, Level::Manage, Some(pane), w, cx)
+                        tabs.permit(&order, Level::Manage, ends.then_some(pane), w, cx)
                     })??
                     .await?;
                     turn = this.update(cx, |tabs, _| tabs.layout_queue.enter())?;
                     turn.wait().await;
-                    if !how.force {
-                        // Typed at the prompt of this pane, the command itself is
-                        // the program in the foreground.
-                        let own = (order.caller == Some(pane)).then_some(order.pid);
-                        idle(&this, pane, own, cx).await?;
-                    }
+                }
+                when_free(&this, cx, |_, _, _| Ok(())).await?;
+                // Nothing may wait after this check, or a program can start.
+                if ends && !how.force {
+                    // Typed at the prompt of this pane, the command itself is
+                    // the program in the foreground.
+                    let own = (order.caller == Some(pane)).then_some(order.pid);
+                    idle(&this, pane, own, cx).await?;
                 }
                 // Look again. The user can have typed a draft while this waited.
-                when_free(&this, cx, move |tabs, w, cx| {
+                this.update_in(cx, move |tabs, w, cx| {
+                    tabs.free(w, cx)?;
                     let step = tabs.close_step(pane, how, cx)?;
+                    ensure!(
+                        ends || loses || !(how.discard && tabs.unsaved(pane, ends, cx)),
+                        "The user changed something in this pane. Try again."
+                    );
                     ensure!(
                         ends || !matches!(step, Step::End),
                         "The setting for closing changed. Use --keep or --end."
                     );
                     tabs.close_now(pane, step, turn, w, cx)
-                })
-                .await?
+                })??
                 .await
             }),
             cx,
         )
+    }
+
+    /// Whether closing loses a changed file or a draft, which needs a permission.
+    fn unsaved(&self, pane: u64, ends: bool, cx: &App) -> bool {
+        if let Some(client) = self.terminal_in(pane) {
+            let page = client.read(cx);
+            return page.conversation.has_draft(cx)
+                || ends && self.kept_draft(&page.view.instance, page.view.id);
+        }
+        let editor = self.tools.get(&pane).and_then(|item| self.editor(item));
+        editor.is_some_and(|view| self.needs_save(&[view], cx))
     }
 
     fn close_step(&self, pane: u64, how: How, cx: &Context<Self>) -> Result<Step> {

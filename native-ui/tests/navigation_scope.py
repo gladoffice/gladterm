@@ -6,6 +6,7 @@ import subprocess as sp
 from cli import BASH, HOME, main
 from cli_host import SSH
 from crash import serve
+from editor import keys
 from flow import SOCKET, capture, click, wait, x
 
 WORK = HOME.resolve() / "work"
@@ -110,6 +111,25 @@ def exercise(cli):
         assert cli.json("file", "views")["views"][0]["folder"] == str(shop)
         assert view()["folder"] == str(shop)
         capture("navigation-remote")
+
+        # A choice in a pinned Git also moves the hidden Files, which then starts
+        # to wait for a local terminal.
+        cli.text("git", "follow", "fixed")
+        cli.text("dock", "move", "git", "left")
+        x("sleep", 0.6)
+        click(120, 500)
+        x("sleep", 0.4)
+        keys("alt+p")
+        x("sleep", 0.4)
+        # On one processor the folder is read after Files started to wait.
+        cpus = os.sched_getaffinity(0)
+        for thread in os.listdir(f"/proc/{cli.window}/task"):
+            os.sched_setaffinity(int(thread), {min(cpus)})
+        # Rejoin, Active terminal, Choose folder, then this project and the last.
+        keys("Home", "Down", "Down", "Down", "Down", "Return")
+        wait("Git at the choice", lambda: view()["folder"] == str(parts))
+        files = cli.json("file", "views")["views"][0]
+        assert (files["folder"], files["follow"]) == (str(parts), "fixed")
         cli.text("host", "disconnect", "lab")
 
 

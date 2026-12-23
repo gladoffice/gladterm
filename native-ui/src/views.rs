@@ -295,6 +295,7 @@ impl Views {
             return;
         }
         self.visible = visible;
+        self.recheck_place();
         if !visible {
             self.menu = None;
             self.dropdown = Default::default();
@@ -501,6 +502,7 @@ impl Views {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.recheck_place();
         if self.kind == Kind::Files {
             self.clear_dirs();
         }

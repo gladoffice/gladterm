@@ -53,6 +53,13 @@ impl Panel {
     }
 }
 
+impl super::Panel {
+    /// The repository whose changes Source Control lists.
+    pub(in crate::views) fn listed(&self) -> Option<&Repo> {
+        self.source.as_ref()?.repo.as_deref()
+    }
+}
+
 impl Views {
     pub(in crate::views) fn select_repository(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         if root == self.root {
@@ -97,12 +104,13 @@ impl Views {
     /// own repository belongs to an outer one, so name that one in the address.
     fn show_repository(&mut self, root: &Path, cx: &mut Context<Self>) {
         let changed = tr("The repository changed. Refresh and review your changes.");
+        let draft = self.git_panel.draft.as_ref();
+        let written = draft.is_some_and(|draft| !draft.read(cx).text().is_empty());
         if self.root == root {
-            self.notice.take_if(|notice| notice == changed);
+            self.notice.take_if(|notice| !written && notice == changed);
             return;
         }
-        let draft = self.git_panel.draft.as_ref();
-        if draft.is_some_and(|draft| !draft.read(cx).text().is_empty()) {
+        if written {
             // The message was written for the other repository.
             self.notice = Some(changed.into());
         }
@@ -177,6 +185,7 @@ impl Views {
             self.show_blame(blame.path.clone(), cx);
             return;
         }
+        self.recheck_place();
         self.close_source_patch(cx);
         if let Some(source) = &mut self.git_panel.source {
             source.stale = false;

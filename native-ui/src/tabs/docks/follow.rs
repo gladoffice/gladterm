@@ -105,14 +105,18 @@ impl Tabs {
         match (files, choice) {
             (_, Choice::Rejoin) => {}
             (Some(files), Choice::Folder(path)) => {
-                self.docks.chosen = None;
-                files.update(cx, |v, cx| v.navigate(path, cx));
+                files.update(cx, |v, cx| {
+                    // A terminal that is still followed would cancel the choice.
+                    v.pin_directory(cx);
+                    v.navigate(path, cx);
+                });
             }
             (Some(files), Choice::Active) => {
-                self.docks.chosen = None;
                 files.update(cx, |v, cx| v.follow_source(Follow::Active, cx));
             }
             (None, Choice::Folder(path)) => {
+                // Files opens here next, not where it was closed before.
+                self.docks.closed_tree = None;
                 self.docks.project.clone_from(&path);
                 self.docks.chosen = Some(path);
             }
@@ -120,9 +124,8 @@ impl Tabs {
         }
         if git {
             view.update(cx, |v, cx| v.follow_source(Follow::Auto, cx));
-            self.sync_follow(item, view, cx);
         }
-        self.link_projects(cx);
+        self.sync_folder_sources(cx);
         cx.notify();
     }
 
@@ -156,7 +159,6 @@ impl Tabs {
         }
         if *mode == Follow::Auto
             && let Some(path) = self.docks.chosen.clone()
-            && self.existing(Kind::Files).is_none()
         {
             let Some(pane) = self.docks.panes.get_mut(item) else {
                 return;

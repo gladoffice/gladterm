@@ -11,12 +11,15 @@ pub(crate) struct Mount {
 
 /// The host in a source like user@host:/folder. IPv6 addresses have brackets.
 fn source_host(source: &str) -> String {
-    let source = source.split_once('@').map_or(source, |(_, rest)| rest);
-    let end = match source.find(']') {
-        Some(end) if source.starts_with('[') => end + 1,
-        _ => source.find(':').unwrap_or(source.len()),
-    };
-    source[..end].to_owned()
+    let colon = source.find(':').unwrap_or(source.len());
+    let end = source[..colon]
+        .find('[')
+        .and_then(|open| Some(open + source[open..].find(']')? + 1))
+        .unwrap_or(colon);
+    let name = &source[..end];
+    name.rsplit_once('@')
+        .map_or(name, |(_, host)| host)
+        .to_owned()
 }
 
 #[cfg(target_os = "macos")]
@@ -151,6 +154,8 @@ mod linux {
             assert_eq!(mounts[0].host, "other");
             assert_eq!(source_host("me@[::1]:/src"), "[::1]");
             assert_eq!(source_host("box:"), "box");
+            assert_eq!(source_host("box:/srv/@data"), "box");
+            assert_eq!(source_host("me@work@box:/a[b]"), "box");
         }
 
         #[test]

@@ -51,6 +51,9 @@ pub(super) struct Line {
     /// The button that opens the list.
     button: Rc<Cell<Bounds<Pixels>>>,
     width: Rc<Cell<Pixels>>,
+    /// The width of the line and the source button of Git together. A label in
+    /// that button takes its space from the line, but not from this.
+    pub room: Rc<Cell<Pixels>>,
     /// The branch that Git last reported to this pane, and its repository.
     head: Option<(PathBuf, String)>,
     _task: Option<Task<()>>,
@@ -134,8 +137,8 @@ impl Views {
         }
     }
 
-    /// Reuse what a pane already knows. Files watches the repository, so its
-    /// answer is newer than the last list or history in Git.
+    /// Reuse what a pane already knows. Source Control names the branch of the
+    /// list that it shows. Otherwise Files is newer, as it watches the repository.
     fn branch(&self, cx: &Context<Self>) -> Option<String> {
         let project = self.project();
         let watched = |views: &Self| {
@@ -147,6 +150,11 @@ impl Views {
             let (root, branch) = views.line.head.as_ref()?;
             (root == project && *root == views.root).then(|| branch.clone())
         };
+        let listed = self
+            .git_panel
+            .listed()
+            .filter(|repo| repo.root == project)
+            .map(|repo| repo.branch.clone());
         let me = cx.entity_id();
         // This view is being updated and cannot be read through its entity.
         let others = |views: Vec<gpui::Entity<Self>>, find: &dyn Fn(&Self) -> Option<String>| {
@@ -155,7 +163,8 @@ impl Views {
                 .filter(|other| other.entity_id() != me)
                 .find_map(|other| find(other.read(cx)))
         };
-        watched(self)
+        listed
+            .or_else(|| watched(self))
             .or_else(|| others(files_views(cx), &watched))
             .or_else(|| known(self))
             .or_else(|| others(git_views(cx), &known))
@@ -172,8 +181,13 @@ impl Views {
 
     /// What the line stands for, in words.
     fn project_text(&self, cx: &Context<Self>) -> (String, &'static str) {
-        let mut names = vec![self.place().to_owned(), filename(self.project())];
-        names.extend(self.branch(cx));
+        let names: Vec<_> = self
+            .place()
+            .map(str::to_owned)
+            .into_iter()
+            .chain([filename(self.project())])
+            .chain(self.branch(cx))
+            .collect();
         let hint = self
             .own_hint()
             .unwrap_or(tr("Choose the project for Files and Git"));
@@ -204,10 +218,10 @@ impl Views {
         let remote = self.remote();
         let (names, hint) = self.project_text(cx);
         let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
-        let icon = if remote {
-            crate::icon!("server", 15.)
-        } else {
-            crate::icon!("monitor", 15.)
+        let icon = match self.place() {
+            Some(_) if remote => crate::icon!("server", 15.),
+            Some(_) => crate::icon!("monitor", 15.),
+            None => crate::icon!("folder", 15.),
         };
         let button = crate::button::button("project-line", format!("{names}. {hint}"))
             .aria_expanded(open)
@@ -229,7 +243,7 @@ impl Views {
             .child(icon)
             // The icon stands for this computer where space is short.
             .when(remote || width >= px(560.), |s| {
-                s.child(self.place().to_owned())
+                s.children(self.place().map(str::to_owned))
             })
             .when(remote || width >= px(200.), |s| {
                 s.child(super::chevron(true, ui.muted))
@@ -309,11 +323,6 @@ impl Views {
             Kind::Files => tr("Another Files pane leads. Click to use this folder for Git."),
             _ => tr("This pane keeps its own folder. Open the list to rejoin the project."),
         })
-    }
-
-    /// There is room to say more than an icon can.
-    pub(super) fn line_is_wide(&self) -> bool {
-        self.line.width.get() >= px(300.)
     }
 
     /// Whether the key opened the list.

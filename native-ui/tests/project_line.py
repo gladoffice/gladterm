@@ -5,7 +5,7 @@ import subprocess as sp
 from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
-from flow import capture, click, terminal_active, wait, x
+from flow import capture, click, screen, terminal_active, wait, x
 from navigation_scope import repository, staged
 from workspace import send
 
@@ -104,11 +104,38 @@ def exercise(cli):
     shows("git", shop, "auto")
     capture("project-stacked")
 
+    # The mark of an own folder never changes the width that decides about it.
+    cli.text("git", "follow", "fixed")
+    for size in (440, 470, 500):
+        cli.text("dock", "resize", "left", "--size", size)
+        x("sleep", 0.8)
+        bars = []
+        for _ in range(8):
+            bars.append(screen().crop((0, 86, size - 8, 200)).tobytes())
+            x("sleep", 0.03)
+        assert len(set(bars)) == 1, size
+    cli.text("dock", "resize", "left", "--size", 252)
+    cli.text("git", "follow", "auto")
+
     # Outside Git both panes say so, and a deleted folder changes neither.
     cli.text("file", "folder", plain)
     shows("git", plain, "auto")
     cli.text("dock", "hide", "files")
     shows("git", shop, "auto")
+
+    # Without Files the choice is for Git. Files opens there, not where it was
+    # closed, and the choice ends with it.
+    choose(None, "Home", "Down", "Down", "Down", "Return")
+    shows("git", lib, "auto")
+    cli.text("dock", "show", "files")
+    wait("Files at the choice", lambda: view("file")["folder"] == str(lib))
+    cli.text("dock", "show", "git")
+    shows("git", lib, "auto")
+    cli.text("file", "folder", plain)
+    shows("git", plain, "auto")
+    cli.text("dock", "hide", "files")
+    shows("git", shop, "auto")
+
     lib.rename(WORK / "gone")
     choose(None, "Home", "Down", "Down", "Down", "Return")
     wait("deleted project", lambda: "Cannot list" in (view("git")["notice"] or ""))

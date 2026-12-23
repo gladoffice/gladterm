@@ -120,7 +120,7 @@ impl Menu {
 }
 
 impl Views {
-    pub(super) fn pin_directory(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn pin_directory(&mut self, cx: &mut Context<Self>) {
         self.follow = Follow::Fixed;
         cx.notify();
     }
@@ -691,6 +691,7 @@ impl Views {
             Follow::Session { id, .. } => Some(id.to_string()),
             _ => None,
         };
+        let room = self.line.room.clone();
         div()
             .flex()
             .flex_1()
@@ -718,7 +719,7 @@ impl Views {
                     .when(own.is_some(), |s| s.text_color(rgb(ui.warning)))
                     .child(icon)
                     .children(number)
-                    .when(own.is_some() && self.line_is_wide(), |s| {
+                    .when(own.is_some() && self.line.room.get() >= px(420.), |s| {
                         s.gap_1().child(tr("Own folder"))
                     })
                     .child(super::chevron(true, ui.muted))
@@ -732,6 +733,14 @@ impl Views {
                         }),
                     ),
             )
+            .on_children_prepainted(move |children, w, _| {
+                if let (Some(line), Some(source)) = (children.first(), children.last()) {
+                    let width = line.union(source).size.width;
+                    if room.replace(width) != width {
+                        w.request_animation_frame();
+                    }
+                }
+            })
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {

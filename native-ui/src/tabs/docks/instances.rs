@@ -556,16 +556,19 @@ impl Tabs {
     pub(in crate::tabs) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_board(cx);
         let tools: std::collections::HashSet<_> = self.items().cloned().collect();
-        if !tools
+        if tools
             .iter()
             .any(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-            && let Some(view) = self
-                .docks
-                .recent
-                .iter()
-                .rev()
-                .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
-                .and_then(|i| self.docks.panes.get(i))
+        {
+            // Files leads from now on.
+            self.docks.chosen = None;
+        } else if let Some(view) = self
+            .docks
+            .recent
+            .iter()
+            .rev()
+            .find(|i| matches!(i, Item::Builtin(Kind::Files, _)))
+            .and_then(|i| self.docks.panes.get(i))
         {
             let v = view.view.read(cx);
             self.docks.closed_tree = Some((v.root().to_owned(), v.expanded_folders()));

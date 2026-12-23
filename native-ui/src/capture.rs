@@ -137,16 +137,61 @@ impl Glyphs {
 
 fn rasterize(raster: &dyn PlatformTextSystem, params: &RenderGlyphParams) -> Result<Bitmap> {
     let bounds = raster.glyph_raster_bounds(params)?;
-    let data = if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
-        vec![]
+    // macOS makes the bitmap a pixel wider than the bounds between two pixels.
+    let (size, data) = if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
+        (bounds.size, vec![])
     } else {
-        raster.rasterize_glyph(params, bounds)?.1
+        raster.rasterize_glyph(params, bounds)?
     };
     Ok(Bitmap {
         x: bounds.origin.x.0,
         y: bounds.origin.y.0,
-        width: bounds.size.width.0 as usize,
-        color: data.len() == 4 * (bounds.size.width.0 * bounds.size.height.0) as usize,
+        width: size.width.0 as usize,
+        color: data.len() == 4 * (size.width.0 * size.height.0) as usize,
         data,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{TextRun, TextSystem, WindowTextSystem, black, px};
+
+    #[test]
+    fn a_bar_between_two_pixels_stays_upright() {
+        let raster = crate::platform::text::rasterizer();
+        let text = Arc::new(TextSystem::new(raster.clone()));
+        crate::fonts::register(&text).unwrap();
+        let run = TextRun {
+            len: 1,
+            font: crate::fonts::Face::Terminal.font(&Default::default()),
+            color: black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = WindowTextSystem::new(text).layout_line("|", px(32.), &[run], None);
+        let run = &line.runs[0];
+        for step in 0..SUBPIXEL_VARIANTS_X {
+            let x = 8. + f32::from(step) / f32::from(SUBPIXEL_VARIANTS_X);
+            let mut picture = RgbImage::new(48, 64);
+            Glyphs::new(raster.clone())
+                .paint(
+                    &mut picture,
+                    0..48,
+                    (x, 40.),
+                    run.font_id,
+                    line.font_size,
+                    &run.glyphs[0],
+                    Rgb([255; 3]),
+                )
+                .unwrap();
+            let inked = picture.enumerate_pixels().filter(|(.., p)| p.0[0] > 0);
+            let (left, right) = inked.fold((48, 0), |(l, r), (x, ..)| (l.min(x), r.max(x)));
+            assert!(
+                left <= right && right - left < 8,
+                "{step}: {left}..={right}"
+            );
+        }
+    }
 }

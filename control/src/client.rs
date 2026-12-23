@@ -626,6 +626,7 @@ mod tests {
         let (original, old_guard) = bind(path.clone())?;
         let client = Client::pin(path.clone())?;
         drop(original);
+        fs::remove_file(&path)?;
         let (replacement, guard) = bind(path.clone())?;
         drop(old_guard);
         assert!(path.exists());

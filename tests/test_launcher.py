@@ -143,7 +143,7 @@ class LauncherTests(unittest.TestCase):
 
     def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
         limit = 48
-        self.daemon.terminate()
+        self.cli("stop")
         self.daemon.wait(timeout=5)
         self.daemon = self.start_server(
             preexec_fn=lambda: resource.setrlimit(

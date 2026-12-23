@@ -64,6 +64,15 @@
     },
     { "id": "search", "title": "Search", "icon": "search", "rows": [{ "items": ["indexes"] }] },
     { "id": "tools", "title": "Tools", "icon": "wrench", "rows": [{ "items": ["screenshot_folder"] }] },
+    {
+      "id": "permissions", "title": "Agent permissions", "icon": "shield",
+      "rows": [
+        { "items": ["agent_layout", "agent_read"], "wrap": true },
+        { "items": ["agent_input", "agent_manage"], "top": 8, "wrap": true },
+        { "divider": true, "top": 10 },
+        { "items": ["agent_permissions"], "top": 8 }
+      ]
+    },
     { "id": "about", "title": "About", "icon": "info", "rows": [
       { "items": ["about"] },
       { "divider": true },
@@ -132,6 +141,30 @@
       "title": "When closing a tab or pane", "description": "Choose whether to detach or end running sessions when closing a tab or pane.",
       "type": "dropdown", "value": "close_tab", "options": ["Ask every time", "Keep sessions running", "End sessions"],
       "keywords": "close split detach PTY background 关闭 标签页 窗格 分离 后台"
+    },
+    "agent_layout": {
+      "title": "Arrange tabs and panes", "description": "Agents may list, focus, split, move and rename tabs and panes.",
+      "type": "dropdown", "value": "agent_layout", "options": ["Ask every time", "Allow", "Deny"],
+      "keywords": "agent permission cli command line security split focus move rename layout 智能体 权限 命令行 安全"
+    },
+    "agent_read": {
+      "title": "Read other terminals", "description": "Agents may read conversations and the text of terminals other than their own.",
+      "type": "dropdown", "value": "agent_read", "options": ["Ask every time", "Allow", "Deny"],
+      "keywords": "agent permission cli command line security text screen conversation history 智能体 权限 命令行 安全"
+    },
+    "agent_input": {
+      "title": "Type in terminals and start programs", "description": "Agents may send text, keys and messages, or open a pane with a program.",
+      "type": "dropdown", "value": "agent_input", "options": ["Ask every time", "Allow", "Deny"],
+      "keywords": "agent permission cli command line security send keys message run program 智能体 权限 命令行 安全"
+    },
+    "agent_manage": {
+      "title": "Change settings and end sessions", "description": "Agents may end sessions, clear history, change settings and use remote hosts.",
+      "type": "dropdown", "value": "agent_manage", "options": ["Ask every time", "Allow", "Deny"],
+      "keywords": "agent permission cli command line security close kill settings plugin host 智能体 权限 命令行 安全"
+    },
+    "agent_permissions": {
+      "title": "Always allowed", "description": "Permissions that agents keep without another question.",
+      "type": "permissions", "value": "agent_permissions", "keywords": "agent permission saved remove 智能体 权限 已保存 移除"
     },
     "close_window": {
       "title": "When closing a window", "description": "Choose what happens to running sessions you control in this window. Ending a session deletes its history.",

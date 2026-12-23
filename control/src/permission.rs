@@ -1,9 +1,12 @@
 //! What a program inside a GladTerm terminal may do with the command line.
 //! This prevents mistakes and naive prompt injection. A program that runs as
 //! the same user can bypass it.
-use crate::commands::Failure;
+use crate::commands::Call;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{path::Path, time::Duration};
+
+/// A question without an answer ends after this time and counts as denied.
+pub const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
 /// In ascending order of harm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -20,6 +23,13 @@ pub enum Level {
 }
 
 impl Level {
+    pub const ALL: [Self; 4] = [Self::Layout, Self::Read, Self::Input, Self::Manage];
+
+    /// Managing needs a new answer every time.
+    pub fn can_last(self) -> bool {
+        self != Self::Manage
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Layout => "layout",
@@ -38,6 +48,10 @@ pub enum Rule {
     Deny,
 }
 
+impl Rule {
+    pub const ALL: [Self; 3] = [Self::Ask, Self::Allow, Self::Deny];
+}
+
 /// The program behind a request.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caller {
@@ -48,22 +62,45 @@ pub struct Caller {
 }
 
 /// A window asks the service about the process behind a command.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Query {
     pub pid: u32,
-    /// GLADTERM_SESSION of the caller, see `Call::caller`.
-    pub caller: Option<String>,
+    pub call: Call,
     pub level: Level,
     /// The terminal that the command reads or writes, as INSTANCE:SESSION.
     pub object: Option<String>,
+    /// The user already allowed this once in the window that asks.
+    #[serde(default)]
+    pub approved: bool,
 }
 
 /// The answer to a `Query`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Verdict {
     pub caller: Caller,
     pub decision: Decision,
+    /// The number of the question if the decision is `Ask`.
+    pub question: Option<u64>,
+}
+
+/// What the user has to decide. The service writes it, never the caller.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Question {
+    pub caller: Caller,
+    pub call: Call,
+    pub level: Level,
+    /// The session that the command reads or writes.
+    pub session: Option<u64>,
+}
+
+/// What a window tells the service about a question. "Always" is a setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    Once,
+    /// This level for the agent in the calling session.
+    Session,
 }
 
 /// The terminal that a request reads or writes.
@@ -83,19 +120,6 @@ pub enum Decision {
     Deny(String),
 }
 
-impl Decision {
-    /// Only a window can ask. Everybody else has to refuse.
-    pub fn check(self) -> Result<(), Failure> {
-        match self {
-            Self::Allow => Ok(()),
-            Self::Ask => Err(Failure::denied(
-                "This needs the user's permission, which only a GladTerm window can ask for.",
-            )),
-            Self::Deny(reason) => Err(Failure::denied(reason)),
-        }
-    }
-}
-
 /// An "Always allow" answer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,14 +128,20 @@ pub struct Saved {
     pub level: Level,
 }
 
-/// `permissions` in settings.json.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+/// The permissions in settings.json. The desktop has the same fields in its
+/// `Preferences`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
 pub struct Policy {
+    #[serde(rename = "agent_layout")]
     pub layout: Rule,
+    #[serde(rename = "agent_read")]
     pub read: Rule,
+    #[serde(rename = "agent_input")]
     pub input: Rule,
+    #[serde(rename = "agent_manage")]
     pub manage: Rule,
+    #[serde(rename = "agent_permissions")]
     pub saved: Vec<Saved>,
 }
 
@@ -130,15 +160,9 @@ impl Default for Policy {
 impl Policy {
     /// Read the settings of this profile. Without readable ones, ask.
     pub fn load(config: &Path) -> Self {
-        #[derive(Deserialize)]
-        struct Settings {
-            #[serde(default)]
-            permissions: Policy,
-        }
         std::fs::read(config.join("settings.json"))
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).ok())
-            .map(|settings| settings.permissions)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
 
@@ -181,10 +205,7 @@ impl Policy {
             Rule::Allow => Decision::Allow,
             Rule::Ask => {
                 let saved = |s: &Saved| s.agent == *agent && s.level == level;
-                // Managing needs a new answer every time.
-                if level != Level::Manage
-                    && (granted.contains(&level) || self.saved.iter().any(saved))
-                {
+                if level.can_last() && (granted.contains(&level) || self.saved.iter().any(saved)) {
                     Decision::Allow
                 } else {
                     Decision::Ask
@@ -276,10 +297,6 @@ mod tests {
             policy.decide(&agent(), Read, object, &[Read]),
             Decision::Deny(_)
         ));
-        assert_eq!(
-            Decision::Ask.check().unwrap_err().code,
-            crate::commands::Code::Denied
-        );
     }
 
     #[test]
@@ -287,10 +304,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Policy::load(dir.path()), Policy::default());
         let file = dir.path().join("settings.json");
-        std::fs::write(&file, r#"{"font_size":12,"permissions":{"read":"allow"}}"#).unwrap();
+        std::fs::write(&file, r#"{"font_size":12,"agent_read":"allow"}"#).unwrap();
         assert_eq!(Policy::load(dir.path()).read, Rule::Allow);
         assert_eq!(Policy::load(dir.path()).input, Rule::Ask);
-        std::fs::write(&file, r#"{"permissions":{"read":"yes"}}"#).unwrap();
+        std::fs::write(&file, r#"{"agent_read":"yes"}"#).unwrap();
         assert_eq!(Policy::load(dir.path()), Policy::default());
     }
 }

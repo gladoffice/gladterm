@@ -281,7 +281,12 @@ impl SettingsWindow {
         p.source = None;
         p.error = None;
         match self.page {
-            Page::Appearance | Page::Language | Page::Terminal | Page::Tools | Page::Fonts => {
+            Page::Appearance
+            | Page::Language
+            | Page::Terminal
+            | Page::Permissions
+            | Page::Tools
+            | Page::Fonts => {
                 p.selected = 0;
                 p.refresh_hex(cx);
                 p.select_face(p.face, w, cx);

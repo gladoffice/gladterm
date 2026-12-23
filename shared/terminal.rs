@@ -1,6 +1,11 @@
 //! Optional VT metadata. Coordinates are physical cells relative to the viewport.
 use serde::{Deserialize, Serialize};
 
+/// The size of a cell in pixels that programs learn from the service. Every
+/// window draws cells in its own size and converts pixels to this one, so they
+/// mean the same after a change of the font, the scale or the computer.
+pub const CELL: (u16, u16) = (9, 19);
+
 // Run style bits 5–7 distinguish extended SGR underlines. All forms also
 // set bit 2 so plain renderers continue to display an underline.
 pub mod underline {

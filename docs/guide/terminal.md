@@ -28,7 +28,7 @@ Drag from one edge of a character to the other to select just that character. Se
 
 Programs in the focused pane can copy text with OSC 52, for example when you select text in Claude Code. Vim, Neovim and tmux need their own OSC 52 option. This also works over SSH, needs no helper such as `wl-copy` and accepts up to about 768 KiB. GladTerm ignores requests from other panes, from inactive windows and from sessions you only watch. Programs can never read the clipboard. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
-Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005) and SGR (1006). A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
+Programs that capture the mouse can receive vertical and horizontal wheel events. The default engine supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005), SGR (1006) and SGR pixels (1016). Pixels refer to cells of 9 by 19, the size that programs get when they ask. They stay the same at every font size and scale, in splits and over SSH. A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
 
 | In the terminal grid | Action |
 |---|---|

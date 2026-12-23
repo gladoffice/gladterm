@@ -633,13 +633,22 @@ pub struct Changes(Connection);
 
 impl Changes {
     pub async fn open(path: &str) -> io::Result<Self> {
+        Self::follow(path, "changes").await
+    }
+
+    /// The OSC 99 notifications of all sessions.
+    pub async fn notices(path: &str) -> io::Result<Self> {
+        Self::follow(path, "notices").await
+    }
+
+    async fn follow(path: &str, op: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Hello {
             #[serde(rename = "instance")]
             _instance: String,
         }
         let mut control = Connection::open(path).await?;
-        decode_reply::<Hello>(&control.call(&json!({"op":"changes"})).await?)?;
+        decode_reply::<Hello>(&control.call(&json!({"op":op})).await?)?;
         Ok(Self(control))
     }
 
@@ -846,6 +855,11 @@ enum Command {
     Focus {
         id: u64,
         active: bool,
+    },
+    Notified {
+        id: u64,
+        number: u64,
+        opened: bool,
     },
     Claim {
         id: u64,
@@ -1175,6 +1189,12 @@ impl View {
             },
             None,
         )
+    }
+    /// The user opened or removed a notification of the program.
+    pub fn notified(&self, number: u64, opened: bool) -> Accepted {
+        let id = self.id;
+        let message = Command::Notified { id, number, opened };
+        self.send(message, None)
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
         self.send(

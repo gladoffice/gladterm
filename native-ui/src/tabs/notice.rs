@@ -111,6 +111,7 @@ impl Tabs {
         ) {
             self.clear_notice(cx);
         }
+        self.program_notice_opened(id, cx);
     }
 
     /// The pane that a message leads to is gone.

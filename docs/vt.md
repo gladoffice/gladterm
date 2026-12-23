@@ -54,10 +54,35 @@ In [45 recordings and reduced cases checked against xterm 407](../research/repla
 
 1. With mode 40 enabled, G honors DECCOLM and can switch to 80 or 132 columns in one write. The kernel still reports a 105-column PTY to the application. Forcing the width back afterward corrupts content already laid out. We need either an upstream API to reject the request explicitly or a coordinated resize that the window, engine, and PTY can all accept. Verifying the solution in real applications is the main prerequisite for changing the default engine.
 2. When 16,384 combining marks were appended to one cell, A exported them all and G retained 64. The baseline budget limits neither the engine's own memory nor the current full frame. Use the service only in trusted environments. A global memory budget across processes, isolation from malicious input, and multi-day stress results remain outstanding.
-3. The service exports only a subset of modes. If mutually exclusive mouse protocols are enabled in succession, an array of booleans loses their order. Encode the Kitty keyboard protocol, SGR pixel mouse reporting, `modifyOtherKeys`, and similar features where the engine knows the active state. Complete input paths for Windows ConPTY and macOS still need implementation and testing.
+3. The service exports only a subset of modes. If mutually exclusive mouse protocols are enabled in succession, an array of booleans loses their order. Encode the Kitty keyboard protocol, SGR pixel mouse reporting, `modifyOtherKeys`, and similar features where the engine knows the active state. The default engine now does this for [pixel mouse reports](#mode-1016-and-osc-99). Complete input paths for Windows ConPTY and macOS still need implementation and testing.
 4. The [1.1.0 release notes](https://lib.ghostty.org/vt/release-notes.html) cover reflow fixes for complex graphemes and links. Apply the [stability contract](https://lib.ghostty.org/vt/stability.html) to the pinned headers and the library actually linked. The Rust core needs no additional Cargo dependencies. Ghostty's MIT license does not automatically cover all statically linked components. Before distribution, check the Zig runtime, SIMD libraries, and third-party notices separately. Keep local shared library paths out of packages.
 
 **Criteria for adoption.** Keep a single owner per session, immutable viewports, cancellable readers, and guarded input. Defer shared memory, cross-engine migration, and dual parsing. If cross-platform dependencies become impractical to maintain, or if input-to-pixel tracing shows that extracting G's render state consistently blocks other sessions, keep A and address the large increments in scrollback allocation first. If both engines miss the tail latency target, test spreading busy sessions across a few independent reactors. The current design keeps PTY handling, parsing, and readers together without dedicating several threads to each session.
+
+### Mode 1016 and OSC 99
+
+`alacritty_terminal` implements neither. [The protocol layer](../src/screen/protocol.rs) of the default engine adds both.
+
+**SGR pixel mouse, mode 1016.** The last encoding a program chooses among 1005, 1006 and 1016 counts, and `CSI ? 1016 $ p` answers `CSI ? 1016 ; 1 $ y` or `; 2 $ y`. The service always reports cells of 9 by 19 pixels (`CELL` in [`terminal.rs`](../shared/terminal.rs)), in the size of the PTY and in the reply to `CSI 14 t`. Every window converts the pointer to these pixels, counting from 1. So an observer with another font or a remote window cannot shift the position. A press on the second cell of the second row sends for example `ESC [ < 0 ; 15 ; 27 M`. Motion inside one of these pixels sends nothing. An older desktop falls back to cell reports of the first xterm protocol. The optional Ghostty engine exports the mode too, but this path is untested.
+
+**Notifications, OSC 99.** [`notices.rs`](../src/screen/notices.rs) joins the chunks and answers. It supports:
+
+| Key | Support |
+|---|---|
+| `i`, `d`, `e` | identifiers up to 128 characters, chunks, Base64 for each chunk |
+| `p` | `title`, `body`, `close`, `alive`, `?` |
+| `a` | `report`. A click always selects the pane, so `focus` cannot be turned off. |
+| `c`, `o`, `u` | close reports, when to show, urgency |
+| others | ignored: icons, sounds, buttons, names, types and expiry |
+
+```text
+ESC ] 99 ; i=q : p=? ; ST             the program asks
+ESC ] 99 ; i=q : p=? ; a=focus,report : c=1 : o=always,unfocused,invisible : p=title,body,close,alive,? : u=0,1,2 ST
+ESC ] 99 ; i=a ; ST                   the user opened notification a
+ESC ] 99 ; i=a : p=close ; ST         it is gone
+```
+
+The spaces are only for reading. At most 8 unfinished and 64 shown notifications and 4 KiB for each part are kept. A session can send 10 a minute. The text becomes one line without controls and characters that change its direction. The service hands a notification to the window that controls the session. Reports go only to the process group that was in the foreground when the notification arrived, because the next program would read them as typed text.
 
 ## Terminal and process lifetimes can differ
 

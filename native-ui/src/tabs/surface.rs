@@ -363,6 +363,7 @@ impl Tabs {
     pub(super) fn refresh_layout(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_sessions(cx);
         self.visible_views(w, cx);
+        self.follow_programs(w, cx);
         self.reflow(w, cx);
         self.schedule_resume(w, cx);
     }

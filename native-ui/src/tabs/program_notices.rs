@@ -1,0 +1,278 @@
+//! Notifications that programs send with OSC 99. The service hands them to the
+//! window that controls their terminal, and the Inbox treats them like those of
+//! `gladterm notification show`. One idle connection for each service is enough.
+use super::{Client, Tabs};
+use crate::wire;
+use gladterm_control::{commands::notification::Urgency, permission::Caller};
+use gpui::{Context, Entity, Task, Window};
+use serde::Deserialize;
+use std::collections::HashMap;
+
+#[derive(Deserialize)]
+#[serde(tag = "name", rename_all = "lowercase")]
+enum Line {
+    Notice {
+        session: u64,
+        number: u64,
+        replaces: Option<u64>,
+        title: String,
+        text: Option<String>,
+        urgency: Urgency,
+        when: When,
+        /// The program wants to know what becomes of it.
+        report: bool,
+    },
+    Withdrawn {
+        session: u64,
+        number: u64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum When {
+    Always,
+    Unfocused,
+    Invisible,
+}
+
+struct Shown {
+    path: String,
+    session: u64,
+    /// As the service counts.
+    number: u64,
+    /// In the Inbox.
+    message: u64,
+    report: bool,
+}
+
+#[derive(Default)]
+pub(super) struct ProgramNotices {
+    services: HashMap<String, Task<()>>,
+    shown: Vec<Shown>,
+}
+
+impl ProgramNotices {
+    /// A program can only mean its own notifications.
+    fn take(&mut self, path: &str, session: u64, number: u64) -> Option<Shown> {
+        let own = |s: &Shown| s.path == path && s.session == session && s.number == number;
+        let i = self.shown.iter().position(own)?;
+        Some(self.shown.swap_remove(i))
+    }
+}
+
+impl Tabs {
+    /// Listen to every service that a tab uses, and to no other.
+    pub(super) fn follow_programs(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let mut services = std::mem::take(&mut self.program_notices.services);
+        for (_, page) in &self.pages {
+            let path = page.read(cx).route.path();
+            if self.program_notices.services.contains_key(path) {
+                continue;
+            }
+            let path = path.to_owned();
+            let task = services
+                .remove(&path)
+                .unwrap_or_else(|| Self::follow_service(path.clone(), w, cx));
+            self.program_notices.services.insert(path, task);
+        }
+    }
+
+    // The task knows a path only. It must not keep an SSH tunnel alive.
+    fn follow_service(path: String, w: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(w, async move |this, cx| {
+            // An older service refuses. Do not ask it again.
+            let Ok(mut lines) = wire::Changes::notices(&path).await else {
+                return;
+            };
+            while let Ok(line) = lines.next().await {
+                let Ok(line) = serde_json::from_value(line) else {
+                    continue;
+                };
+                let done = this.update_in(cx, |tabs, w, cx| tabs.program_line(&path, line, w, cx));
+                if done.is_err() {
+                    return;
+                }
+            }
+            // The next service at this path counts from the start again.
+            let _ = this.update(cx, |tabs, _| {
+                tabs.program_notices.shown.retain(|s| s.path != path);
+                if let Some(task) = tabs.program_notices.services.remove(&path) {
+                    task.detach();
+                }
+            });
+        })
+    }
+
+    fn controlling(
+        &self,
+        path: &str,
+        session: u64,
+        cx: &Context<Self>,
+    ) -> Option<&(u64, Entity<Client>)> {
+        self.pages.iter().find(|(_, page)| {
+            let page = page.read(cx);
+            page.route.path() == path && page.view.id == session && !page.view.watching()
+        })
+    }
+
+    fn program_line(&mut self, path: &str, line: Line, w: &mut Window, cx: &mut Context<Self>) {
+        let (session, number, replaces, title, text, urgency, when, report) = match line {
+            Line::Withdrawn { session, number } => {
+                return self.withdraw_program_notice(path, session, number, cx);
+            }
+            Line::Notice {
+                session,
+                number,
+                replaces,
+                title,
+                text,
+                urgency,
+                when,
+                report,
+            } => (
+                session, number, replaces, title, text, urgency, when, report,
+            ),
+        };
+        let Some((pane, page)) = self.controlling(path, session, cx) else {
+            return;
+        };
+        let (pane, page) = (*pane, page.clone());
+        if let Some(old) = replaces {
+            self.withdraw_program_notice(path, session, old, cx);
+        }
+        let client = page.read(cx);
+        let focused = w.is_window_active()
+            && self.current.is_some_and(|i| self.pages[i].0 == pane)
+            && client.active;
+        let visible = w.is_visible() && client.area.is_some();
+        let wanted = match when {
+            When::Always => true,
+            When::Unfocused => !focused,
+            When::Invisible => !visible,
+        };
+        // Session numbers of another computer mean nothing here. Name it instead.
+        let (from, title) = match client.route.host() {
+            None => (Some(session), title),
+            Some(host) => (None, format!("{} · {session} · {title}", host.target)),
+        };
+        let from = Caller {
+            session: from,
+            agent: None,
+        };
+        let added = wanted
+            .then(|| self.add_message(from, pane, (title, text, urgency), w, cx))
+            .and_then(Result::ok);
+        match added {
+            Some((message, _, _)) => self.program_notices.shown.push(Shown {
+                path: path.to_owned(),
+                session,
+                number,
+                message,
+                report,
+            }),
+            // Nobody will see it. Let the program stop waiting.
+            None if report => {
+                let _ = page.read(cx).view.notified(number, false);
+            }
+            None => {}
+        }
+        self.sweep_program_notices(cx);
+    }
+
+    fn withdraw_program_notice(
+        &mut self,
+        path: &str,
+        session: u64,
+        number: u64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(old) = self.program_notices.take(path, session, number) {
+            self.hide_notification(old.message, cx);
+            self.clear_notifications(&[old.message]);
+            cx.notify();
+        }
+    }
+
+    /// The user opened a message. It can belong to a program.
+    pub(super) fn program_notice_opened(&mut self, message: u64, cx: &Context<Self>) {
+        let shown = &mut self.program_notices.shown;
+        if let Some(i) = shown.iter().position(|s| s.message == message) {
+            let shown = shown.swap_remove(i);
+            self.answer_program(&shown, true, cx);
+        }
+    }
+
+    /// Tell programs that wait about messages that left the Inbox.
+    pub(super) fn close_program_notices(&mut self, cx: &Context<Self>) {
+        if self.program_notices.shown.iter().any(|s| s.report) {
+            self.sweep_program_notices(cx);
+        }
+    }
+
+    fn sweep_program_notices(&mut self, cx: &Context<Self>) {
+        let kept: Vec<_> = self
+            .notifications(cx)
+            .iter()
+            .map(|entry| entry.id)
+            .collect();
+        let shown = std::mem::take(&mut self.program_notices.shown);
+        for shown in shown {
+            if kept.contains(&shown.message) {
+                self.program_notices.shown.push(shown);
+            } else {
+                self.answer_program(&shown, false, cx);
+            }
+        }
+    }
+
+    fn answer_program(&self, shown: &Shown, opened: bool, cx: &Context<Self>) {
+        if shown.report
+            && let Some((_, page)) = self.controlling(&shown.path, shown.session, cx)
+        {
+            let _ = page.read(cx).view.notified(shown.number, opened);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_of_the_service_are_understood() {
+        let line = r#"{"number":4,"replaces":null,"title":"T","text":"B","urgency":"low",
+            "when":"unfocused","report":true,"session":2,"time":1.5,"name":"notice"}"#;
+        let Ok(Line::Notice { number, when, .. }) = serde_json::from_str(line) else {
+            panic!("not a notification")
+        };
+        assert_eq!((number, when), (4, When::Unfocused));
+        let line = r#"{"number":4,"session":2,"time":1.5,"name":"withdrawn"}"#;
+        assert!(matches!(
+            serde_json::from_str(line),
+            Ok(Line::Withdrawn {
+                session: 2,
+                number: 4
+            })
+        ));
+    }
+
+    #[test]
+    fn a_program_withdraws_only_its_own_notification() {
+        let shown = |path: &str, session| Shown {
+            path: path.into(),
+            session,
+            number: 1,
+            message: 10 + session,
+            report: false,
+        };
+        let mut notices = ProgramNotices {
+            shown: vec![shown("a", 1), shown("a", 2), shown("b", 1)],
+            ..Default::default()
+        };
+        assert!(notices.take("b", 2, 1).is_none());
+        assert!(notices.take("a", 1, 2).is_none());
+        assert_eq!(notices.take("a", 2, 1).unwrap().message, 12);
+        assert_eq!(notices.shown.len(), 2);
+    }
+}

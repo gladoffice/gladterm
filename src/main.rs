@@ -113,6 +113,12 @@ enum Request {
         id: u64,
         active: bool,
     },
+    /// The user opened or removed a notification of a program.
+    Notified {
+        id: u64,
+        number: u64,
+        opened: bool,
+    },
     Input {
         id: u64,
         target: Option<session::Foreground>,
@@ -169,6 +175,8 @@ enum Request {
     },
     /// Every change of the sessions as JSON lines until the client leaves.
     Changes,
+    /// OSC 99 notifications as JSON lines until the window leaves.
+    Notices,
     /// Whether the process behind a window command has the permission.
     Authorize(gladterm_control::permission::Query),
     /// What the user has to decide. Only for windows.
@@ -199,6 +207,7 @@ struct Server {
     questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
+    notices: Rc<commands::events::Changes>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -299,6 +308,7 @@ impl Server {
         self.next.set(id);
         let pid = s.pid;
         let _ = s.changes.set((id, self.changes.clone()));
+        let _ = s.notices.set(self.notices.clone());
         s.report("session.opened", || json!({"directory":s.cwd}));
         self.sessions.borrow_mut().insert(id, s);
         self.questions.started(id, agent);
@@ -493,7 +503,7 @@ impl Server {
                 }
                 self.questions.answer(question, reply)?;
             }
-            Request::Command(_) | Request::Changes => unreachable!("see serve"),
+            Request::Command(_) | Request::Changes | Request::Notices => unreachable!("see serve"),
             Request::Programs => {
                 let sessions = self.sessions.borrow();
                 let programs: std::collections::BTreeMap<_, _> = sessions
@@ -644,6 +654,14 @@ impl Server {
             Request::Focus { id, active } => {
                 self.session(id)?.control(writer()?, |s| s.focus(active))?
             }
+            Request::Notified { id, number, opened } => {
+                // The terminal can have ended or changed hands. Then nobody waits.
+                if let Ok(session) = self.session(id)
+                    && session.owns_control(writer()?).unwrap_or(false)
+                {
+                    let _ = session.answer_notice(number, opened);
+                }
+            }
             Request::Input {
                 id,
                 data,
@@ -748,6 +766,7 @@ impl Server {
             }
             let request = match serde_json::from_slice(&line) {
                 Ok(Request::Changes) => return self.follow_changes(r, w).await,
+                Ok(Request::Notices) => return self.follow_notices(r, w).await,
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = r.get_ref().as_ref().peer_cred()?.pid();

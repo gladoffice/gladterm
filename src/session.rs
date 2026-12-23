@@ -3,7 +3,9 @@ use crate::{
     commands::events::Changes,
     exit_watch::exit_watch,
     process::CANONICAL_LINE,
-    screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size},
+    screen::{
+        Alacritty, Change, Engine, Frame, MAX_PENDING, Replies, Screen, Size, notices::Notice,
+    },
 };
 use rustix_openpty::{
     openpty,
@@ -224,6 +226,8 @@ pub struct Session {
     pub watch: RefCell<Option<crate::agents::Watch>>,
     /// The number of this session and the listeners of `gladterm events`.
     pub changes: std::cell::OnceCell<(u64, Rc<Changes>)>,
+    /// The windows that show notifications of programs.
+    pub notices: std::cell::OnceCell<Rc<Changes>>,
 }
 
 impl Session {
@@ -280,6 +284,7 @@ impl Session {
             exit: RefCell::new(None),
             watch: RefCell::default(),
             changes: Default::default(),
+            notices: Default::default(),
         });
         let owner = s.clone();
         task::spawn_local(async move {
@@ -472,8 +477,59 @@ impl Session {
             screen.take_changes()
         };
         for change in changes {
+            match &change {
+                Change::Notice(notice) => self.show(notice),
+                Change::Withdrawn(number) => {
+                    self.tell_windows("withdrawn", || serde_json::json!({"number":number}));
+                    continue;
+                }
+                _ => {}
+            }
             self.report(change.name(), || change.data());
         }
+    }
+
+    /// Hand an OSC 99 notification to the window that controls this terminal.
+    fn show(&self, notice: &Notice) {
+        let number = notice.number;
+        let shown = self.controlled() && self.tell_windows("notice", || serde_json::json!(notice));
+        if shown {
+            let group = self.foreground_group();
+            let _ = self.text(|vt| vt.notice_from(number, group));
+            return;
+        }
+        let _ = self.text(Alacritty::alert);
+        let _ = self.answer_notice(number, false);
+    }
+
+    fn tell_windows(&self, name: &str, data: impl FnOnce() -> serde_json::Value) -> bool {
+        let (Some(windows), Some((id, _))) = (self.notices.get(), self.changes.get()) else {
+            return false;
+        };
+        windows.report(name, *id, data)
+    }
+
+    fn foreground_group(&self) -> Option<u32> {
+        let pty = self.master().ok()?;
+        let group = termios::tcgetpgrp(pty.get_ref()).ok()?;
+        Some(group.as_raw_nonzero().get() as u32)
+    }
+
+    /// Tell the program what became of its notification, if it asked for that.
+    /// After it has left the foreground the report would be input of another
+    /// program, so nobody gets it.
+    pub fn answer_notice(&self, number: u64, opened: bool) -> io::Result<()> {
+        let answer = self.text(|vt| vt.answer_notice(number, opened))?;
+        let Some((group, report)) = answer else {
+            return Ok(());
+        };
+        if self.hung_up.get()
+            || self.exit.borrow().is_some()
+            || group.is_some_and(|group| Some(group) != self.foreground_group())
+        {
+            return Ok(());
+        }
+        self.write_pty(&*self.master()?, report.as_bytes())
     }
 
     fn read_output<const N: usize>(&self, file: &File) -> io::Result<usize> {
@@ -844,11 +900,7 @@ impl Session {
     // Only explicit queries and foreground-guarded input look up a process.
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
     pub fn foreground(&self) -> Option<Foreground> {
-        let pty = self.master().ok()?;
-        let group = termios::tcgetpgrp(pty.get_ref())
-            .ok()?
-            .as_raw_nonzero()
-            .get() as u32;
+        let group = self.foreground_group()?;
         let exe = crate::process::executable(group)?;
         Some(Foreground {
             group,

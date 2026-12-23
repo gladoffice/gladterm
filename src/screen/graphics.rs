@@ -1,6 +1,6 @@
 //! Direct transfers only. A PTY must never cause a host file or shared memory read.
 use super::{Alacritty, Dimensions, Handler, M, Size};
-use crate::terminal::Placement;
+use crate::terminal::{CELL, Placement};
 use base64::prelude::*;
 use std::{collections::VecDeque, io::Read, rc::Rc};
 
@@ -306,20 +306,21 @@ impl Alacritty {
             })
             .ok_or("ENOENT:image")?;
         let (w, h) = (picture.width as usize, picture.height as usize);
+        let (cw, ch) = (usize::from(CELL.0), usize::from(CELL.1));
         let mut cols = args.num("c") as usize;
         let mut rows = args.num("r") as usize;
         if cols == 0 {
             cols = if rows == 0 {
-                w.div_ceil(9)
+                w.div_ceil(cw)
             } else {
-                (w * rows.min(4096) * 19).div_ceil(h * 9)
+                (w * rows.min(4096) * ch).div_ceil(h * cw)
             }
         }
         if rows == 0 {
             rows = if args.num("c") == 0 {
-                h.div_ceil(19)
+                h.div_ceil(ch)
             } else {
-                (h * cols.min(4096) * 9).div_ceil(w * 19)
+                (h * cols.min(4096) * cw).div_ceil(w * ch)
             }
         }
         let Size(ncols, nrows) = self.replies.size.get();

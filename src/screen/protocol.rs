@@ -1,6 +1,6 @@
 use super::{
     Alacritty, CHANGES, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen,
-    graphics, reports,
+    graphics, notices::Effect, reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -248,6 +248,8 @@ impl Alacritty {
                         };
                         self.graphics.reset();
                         self.reports.reset();
+                        self.notices.reset();
+                        self.pixel_mouse = false;
                         self.progress.clear();
                         self.keyboards = Default::default();
                         self.primary = Default::default();
@@ -351,10 +353,38 @@ impl Alacritty {
                     self.ansi(data)
                 }
             }
+            b"?1016$p" => {
+                let state = if self.pixel_mouse { 1 } else { 2 };
+                self.replies
+                    .push(format!("\x1b[?1016;{state}$y").as_bytes())
+            }
+            [b'?', modes @ .., b'h' | b'l'] => {
+                let set = data.ends_with(b"h");
+                let pixels = self.choose_pixels(modes, set);
+                self.ansi(data);
+                if pixels {
+                    self.ansi(b"\x1b[?1005;1006l")
+                }
+            }
             [.., b'b'] => self.repeat(&data[2..]),
             [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}
             _ => self.ansi(data),
         }
+    }
+
+    // One encoding of the mouse replaces another, and the last one counts.
+    // Returns whether this command chose pixels.
+    fn choose_pixels(&mut self, modes: &[u8], set: bool) -> bool {
+        let mut chosen = false;
+        for mode in modes.split(|b| *b == b';') {
+            match mode {
+                b"1016" => chosen = set,
+                b"1005" | b"1006" if set => chosen = false,
+                _ => continue,
+            }
+            self.pixel_mouse = chosen;
+        }
+        chosen
     }
 
     // A few bytes can ask for 65535 repetitions. More than a full screen adds
@@ -550,6 +580,18 @@ impl Alacritty {
                     self.changed(Change::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
+                }
+            }
+            "99"=>{
+                for effect in self.notices.accept(value,std::time::Instant::now()){
+                    match effect{
+                        Effect::Show(notice)=>{
+                            self.info.message=Some(notice.line());
+                            self.changed(Change::Notice(notice));
+                        }
+                        Effect::Withdraw(number)=>self.changed(Change::Withdrawn(number)),
+                        Effect::Reply(reply)=>self.replies.push(reply.as_bytes()),
+                    }
                 }
             }
             "1337" if value.starts_with("File=")=>{

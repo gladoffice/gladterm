@@ -1,4 +1,5 @@
 mod graphics;
+pub mod notices;
 mod output;
 mod protocol;
 mod reports;
@@ -8,7 +9,7 @@ use crate::{
     overview::State,
     resume::Programs,
     rules::Look,
-    terminal::{Link, Terminal, underline},
+    terminal::{CELL, Link, Terminal, underline},
 };
 use alacritty_terminal::{
     Term,
@@ -45,8 +46,8 @@ impl Size {
         rustix_openpty::rustix::termios::Winsize {
             ws_row: self.1,
             ws_col: self.0,
-            ws_xpixel: self.0 * 9,
-            ws_ypixel: self.1 * 19,
+            ws_xpixel: self.0 * CELL.0,
+            ws_ypixel: self.1 * CELL.1,
         }
     }
 }
@@ -84,8 +85,8 @@ impl EventListener for Replies {
             Event::TextAreaSizeRequest(f) => f(WindowSize {
                 num_cols,
                 num_lines,
-                cell_width: 9,
-                cell_height: 19,
+                cell_width: CELL.0,
+                cell_height: CELL.1,
             }),
             Event::ColorRequest(i, f) => f(palette(i)),
             _ => return,
@@ -155,6 +156,10 @@ pub enum Change {
     Finished(Option<i32>),
     Directory(String),
     Notification(String),
+    /// An OSC 99 notification for the window that controls the terminal.
+    Notice(notices::Notice),
+    /// The program took back the notification with this number.
+    Withdrawn(u64),
     /// More than `CHANGES` came at once, and this many are missing.
     Dropped(u64),
 }
@@ -284,6 +289,7 @@ pub struct Alacritty {
     copy: Option<Copied>,
     replies: Replies,
     reports: reports::Reports,
+    notices: notices::Notices,
     programs: Programs,
     changes: Vec<Change>,
     graphics: graphics::Graphics,
@@ -294,6 +300,8 @@ pub struct Alacritty {
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
+    /// SGR mouse reports in pixels, mode 1016. alacritty_terminal lacks it.
+    pixel_mouse: bool,
     evicted: u64,
     marks: output::Marks,
     sampled_seq: u64,
@@ -321,12 +329,14 @@ impl Alacritty {
             info: Default::default(),
             copy: None,
             reports: Default::default(),
+            notices: Default::default(),
             programs: Default::default(),
             changes: vec![],
             graphics: Default::default(),
             progress: String::new(),
             keyboards: Default::default(),
             primary: Default::default(),
+            pixel_mouse: false,
             evicted: 0,
             marks: Default::default(),
             parser: Processor::new(),
@@ -639,6 +649,21 @@ impl Screen for Alacritty {
 }
 
 impl Alacritty {
+    /// Remember which program sent a notification.
+    pub fn notice_from(&mut self, number: u64, group: Option<u32>) {
+        self.notices.sent_by(number, group)
+    }
+
+    /// What to tell the program after the user opened or removed one.
+    pub fn answer_notice(&mut self, number: u64, opened: bool) -> Option<(Option<u32>, String)> {
+        self.notices.answer(number, opened)
+    }
+
+    /// No window shows the notification. Mark the session like OSC 9 does.
+    pub fn alert(&mut self) {
+        self.reports.notify(State::Unknown)
+    }
+
     fn render_rows(
         &self,
         seq: u64,
@@ -663,6 +688,9 @@ impl Alacritty {
         .into_iter()
         .filter_map(|(flag, name)| m.contains(flag).then_some(name))
         .collect();
+        if self.pixel_mouse {
+            modes.push("sgr_pixels");
+        }
         let style = self.vt.cursor_style();
         if style.blinking {
             modes.push("cursor_blink");
@@ -1377,6 +1405,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn pixel_mouse_replaces_the_other_encodings_and_answers_queries() {
+        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let mut read = |bytes: &[u8]| {
+            screen.advance(bytes);
+            let modes = screen.frame(1, None).unwrap().modes;
+            let encodings = ["utf8_mouse", "sgr_mouse", "sgr_pixels"];
+            encodings
+                .into_iter()
+                .filter(|m| modes.contains(m))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read(b"\x1b[?1003;1006;1016h"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1016$p\x1b[?1006$p"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1006l\x1b[?25l"), ["sgr_pixels"]);
+        assert_eq!(read(b"\x1b[?1006h\x1b[?1016$p"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016l"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1b[?1005h"), ["utf8_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1b[?1016l"), [""; 0]);
+        assert_eq!(read(b"\x1b[?1016;1006h"), ["sgr_mouse"]);
+        assert_eq!(read(b"\x1b[?1016h\x1bc"), [""; 0]);
+        // Programs divide the size in pixels by the cells of the grid.
+        read(b"\x1b[14t");
+        assert_eq!(
+            replies.queue.borrow_mut().make_contiguous(),
+            b"\x1b[?1016;1$y\x1b[?1006;2$y\x1b[?1016;2$y\x1b[4;76;180t"
+        );
+    }
+
     #[test]
     fn terminal_mouse_encoding_and_cursor_blink_follow_private_modes_and_reset() {
         let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();

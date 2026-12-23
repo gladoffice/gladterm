@@ -130,3 +130,10 @@
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
 3 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 5 native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py
+12 native-ui/tests/run.sh native-ui/tests/daily.py
+4 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
+9 native-ui/tests/run.sh native-ui/tests/floating.py
+30 native-ui/tests/run.sh native-ui/tests/markdown_preview.py
+5 native-ui/tests/run.sh native-ui/tests/panel_close.py
+4 native-ui/tests/run.sh native-ui/tests/window_actions.py
+2 native-ui/tests/run.sh native-ui/tests/window_title.py

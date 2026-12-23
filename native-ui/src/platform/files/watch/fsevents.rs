@@ -112,7 +112,10 @@ extern "C" fn release(sender: *mut c_void) {
     drop(unsafe { Box::from_raw(sender.cast::<Sender<Vec<Event>>>()) });
 }
 
-struct Stream(*mut c_void);
+struct Stream {
+    raw: *mut c_void,
+    queue: DispatchRetained<DispatchQueue>,
+}
 
 // SAFETY: these functions may be called from any thread, one at a time.
 unsafe impl Send for Stream {}
@@ -122,7 +125,7 @@ impl Stream {
         roots: &[&Path],
         since: u64,
         sender: Sender<Vec<Event>>,
-        queue: &DispatchQueue,
+        queue: &DispatchRetained<DispatchQueue>,
     ) -> io::Result<Self> {
         let roots: Vec<_> = roots
             .iter()
@@ -149,9 +152,12 @@ impl Stream {
             if stream.is_null() {
                 return Err(io::ErrorKind::Unsupported.into());
             }
-            FSEventStreamSetDispatchQueue(stream, queue);
-            let stream = Self(stream);
-            if FSEventStreamStart(stream.0) == 0 {
+            FSEventStreamSetDispatchQueue(stream, &**queue);
+            let stream = Self {
+                raw: stream,
+                queue: queue.clone(),
+            };
+            if FSEventStreamStart(stream.raw) == 0 {
                 return Err(io::ErrorKind::Unsupported.into());
             }
             Ok(stream)
@@ -161,12 +167,18 @@ impl Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        // SAFETY: the stream is live and has a queue.
-        unsafe {
-            FSEventStreamStop(self.0);
-            FSEventStreamInvalidate(self.0);
-            FSEventStreamRelease(self.0);
-        }
+        // The last release frees the sender. Run it on the serial queue of the
+        // callback, so that no callback can still be using the sender.
+        let raw = self.raw as usize;
+        self.queue.exec_sync(move || {
+            let raw = raw as *mut c_void;
+            // SAFETY: the stream is live and has a queue.
+            unsafe {
+                FSEventStreamStop(raw);
+                FSEventStreamInvalidate(raw);
+                FSEventStreamRelease(raw);
+            }
+        });
     }
 }
 
@@ -210,7 +222,7 @@ impl Group {
             // the last event that it delivered.
             let since = unsafe {
                 match &self.stream {
-                    Some(stream) => FSEventStreamGetLatestEventId(stream.0),
+                    Some(stream) => FSEventStreamGetLatestEventId(stream.raw),
                     None => FSEventsGetCurrentEventId(),
                 }
             };

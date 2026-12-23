@@ -7,7 +7,7 @@ use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
 };
-use gladterm_control::permission::{Query, Verdict};
+use gladterm_control::permission::{Query, Question, Reply, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -649,6 +649,27 @@ impl Changes {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         Ok(serde_json::from_slice(&line)?)
+    }
+}
+
+/// What the user has to decide.
+pub async fn question(path: &str, number: u64) -> io::Result<Question> {
+    let mut control = Connection::open(path).await?;
+    decode_reply(
+        &control
+            .call(&json!({"op":"question","question":number}))
+            .await?,
+    )
+}
+
+/// The user allowed it.
+pub async fn answer(path: &str, number: u64, reply: Reply) -> io::Result<()> {
+    let mut control = Connection::open(path).await?;
+    let message = json!({"op":"answer","question":number,"reply":reply});
+    let done: Value = decode_reply(&control.call(&message).await?)?;
+    match done["error"].as_str() {
+        Some(error) => Err(io::Error::other(error)),
+        None => Ok(()),
     }
 }
 

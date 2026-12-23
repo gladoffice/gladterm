@@ -166,6 +166,15 @@ enum Request {
     Changes,
     /// Whether the process behind a window command has the permission.
     Authorize(gladterm_control::permission::Query),
+    /// What the user has to decide. Only for windows.
+    Question {
+        question: u64,
+    },
+    /// The user allowed it in a window.
+    Answer {
+        question: u64,
+        reply: gladterm_control::permission::Reply,
+    },
     /// A command from the catalog. `serve` answers it.
     Command(gladterm_control::commands::Call),
 }
@@ -182,6 +191,7 @@ struct Server {
     next: Cell<u64>,
     sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
+    questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -413,7 +423,21 @@ impl Server {
                 return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Authorize(query) => {
-                return Ok(serde_json::to_vec(&self.authorize(query).await?)?);
+                let trusted = !query.approved || commands::from_window(peer);
+                if !trusted {
+                    return Err(io::Error::other("Only a GladTerm window can approve."));
+                }
+                return Ok(serde_json::to_vec(&self.authorize(query, &[]).await?)?);
+            }
+            Request::Question { question } => {
+                let question = self.questions.get(question)?;
+                return Ok(serde_json::to_vec(&question)?);
+            }
+            Request::Answer { question, reply } => {
+                if !commands::from_window(peer) {
+                    return Err(io::Error::other("Only a GladTerm window can answer."));
+                }
+                self.questions.answer(question, reply)?;
             }
             Request::Command(_) | Request::Changes => unreachable!("see serve"),
             Request::Programs => {

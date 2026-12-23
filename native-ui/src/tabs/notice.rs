@@ -80,7 +80,7 @@ impl Tabs {
 
     /// Show a message from the command line. It never replaces a result of
     /// GladTerm or a message that is more important.
-    pub(super) fn show_message(&mut self, message: &Message, cx: &mut Context<Self>) -> bool {
+    pub(super) fn show_notification(&mut self, message: &Message, cx: &mut Context<Self>) -> bool {
         let critical = message.urgency == Urgency::Critical;
         let free = self.notice.as_ref().is_none_or(|notice| {
             matches!(notice.subject, Subject::Message { .. })
@@ -105,7 +105,7 @@ impl Tabs {
     }
 
     /// Hide a message that the user has opened.
-    pub(super) fn hide_message(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn hide_notification(&mut self, id: u64, cx: &mut Context<Self>) {
         if self.notice.as_ref().is_some_and(
             |notice| matches!(notice.subject, Subject::Message { number, .. } if number == id),
         ) {
@@ -122,6 +122,10 @@ impl Tabs {
     /// The user canceled. Take back any sign of progress.
     pub(super) fn clear_notice(&mut self, cx: &mut Context<Self>) {
         self.set_notice(None, cx);
+    }
+
+    pub(super) fn show_message(&mut self, message: String, cx: &mut Context<Self>) {
+        self.set_notice(Some(Notice::message(message)), cx);
     }
 
     pub(super) fn show_progress(&mut self, message: &'static str, cx: &mut Context<Self>) {

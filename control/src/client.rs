@@ -247,6 +247,10 @@ pub enum Request {
     },
     /// A command from the catalog. The reply is described at `exchange`.
     Command(Call),
+    /// Ask the user a question of the service, with the same kind of reply.
+    Ask {
+        question: u64,
+    },
 }
 
 #[derive(Deserialize)]
@@ -461,6 +465,13 @@ impl Client {
         exchange(socket, call, item)
     }
 
+    /// Let this window ask the user the question of the service. An error means
+    /// that the user did not allow it.
+    pub fn ask(&self, question: u64) -> Result<(), Failure> {
+        let request = Request::Ask { question };
+        converse(self.open()?, &request, |_| Ok(())).map(|_| ())
+    }
+
     /// Send one request. A lost reply leaves the result unknown, so never retry automatically.
     pub fn call(&self, request: Request) -> io::Result<Value> {
         let mut bytes = serde_json::to_vec(&request)?;
@@ -504,9 +515,9 @@ impl Client {
 /// then `{"ok":VALUE}` or `{"error":TEXT,"code":CODE}`. A lost reply leaves the
 /// result unknown, so never repeat the command.
 pub fn exchange(
-    mut socket: UnixStream,
+    socket: UnixStream,
     call: &Call,
-    mut item: impl FnMut(Value) -> io::Result<()>,
+    item: impl FnMut(Value) -> io::Result<()>,
 ) -> Result<Value, Failure> {
     #[derive(Serialize)]
     struct Message<'a> {
@@ -514,6 +525,15 @@ pub fn exchange(
         #[serde(flatten)]
         call: &'a Call,
     }
+    let op = "command";
+    converse(socket, &Message { op, call }, item)
+}
+
+fn converse(
+    mut socket: UnixStream,
+    message: &impl Serialize,
+    mut item: impl FnMut(Value) -> io::Result<()>,
+) -> Result<Value, Failure> {
     #[derive(Deserialize)]
     #[serde(rename_all = "snake_case")]
     enum Line {
@@ -521,11 +541,7 @@ pub fn exchange(
         Item(Value),
         Ok(Value),
     }
-    let mut bytes = serde_json::to_vec(&Message {
-        op: "command",
-        call,
-    })
-    .map_err(|e| Failure::usage(e.to_string()))?;
+    let mut bytes = serde_json::to_vec(message).map_err(|e| Failure::usage(e.to_string()))?;
     bytes.push(b'\n');
     if bytes.len() > MAX_REQUEST {
         return Err(Failure::usage("Shorten the request to fit within 1 MiB."));
@@ -717,6 +733,45 @@ mod tests {
         drop(guard);
         assert!(!path.exists());
         Ok(())
+    }
+
+    #[test]
+    fn a_command_waits_after_the_first_line_and_streams() {
+        let call = Call::new(crate::commands::find("pane list").unwrap());
+        let talk = |reply: &'static str| {
+            let (near, far) = UnixStream::pair().unwrap();
+            let peer = thread::spawn(move || {
+                let mut line = String::new();
+                BufReader::new(&far).read_line(&mut line).unwrap();
+                (&far).write_all(reply.as_bytes()).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            let mut items = vec![];
+            let result = exchange(near, &call, |item| {
+                items.push(item);
+                Ok(())
+            });
+            let sent = peer.join().unwrap();
+            assert_eq!(
+                (&sent["op"], &sent["command"]),
+                (&json!("command"), &json!("pane list"))
+            );
+            (result, items)
+        };
+        let (result, items) =
+            talk("{\"accepted\":null}\n{\"item\":1}\n{\"item\":2}\n{\"ok\":[3]}\n");
+        assert_eq!((result, items), (Ok(json!([3])), vec![json!(1), json!(2)]));
+        let (result, _) =
+            talk("{\"accepted\":null}\n{\"error\":\"No\",\"code\":\"denied\",\"question\":4}\n");
+        let failure = result.unwrap_err();
+        assert_eq!((failure.code, failure.question), (Code::Denied, Some(4)));
+        // Nobody knows whether the command ran.
+        for reply in ["", "{\"accepted\":null}\n", "{\"accepted\":null}\n{\"ok\":"] {
+            assert_eq!(talk(reply).0.unwrap_err().code, Code::Unknown, "{reply}");
+        }
+        // The answer of a version without this request.
+        let (result, _) = talk("{\"error\":\"unknown variant `command`\"}\n");
+        assert_eq!(result.unwrap_err().code, Code::Failed);
     }
 
     #[test]

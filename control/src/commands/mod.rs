@@ -177,8 +177,57 @@ impl Call {
         })
     }
 
-    /// A program in a new pane runs with the user's rights, like typed input.
+    /// The command line for a person who decides about it. Control characters
+    /// are visible, so that no text can hide.
+    pub fn line(&self) -> String {
+        let quote = |value: &Json| {
+            let text = match value {
+                Json::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let plain = |c: char| c.is_alphanumeric() || "-_./:=,+@%".contains(c);
+            if !text.is_empty() && text.chars().all(plain) {
+                text
+            } else {
+                format!("{text:?}")
+            }
+        };
+        let mut words = vec![self.command.clone()];
+        let known: &[Arg] = find(&self.command).map_or(&[], |spec| spec.args);
+        for arg in known {
+            let option = arg.syntax.split(' ').next().unwrap_or_default();
+            let mut push = |value: &Json| {
+                if option.starts_with("--") && option.len() > 2 {
+                    words.push(option.to_owned());
+                }
+                words.push(quote(value));
+            };
+            match self.args.get(arg.key) {
+                None | Some(Json::Null | Json::Bool(false)) => {}
+                Some(Json::Bool(true)) => words.push(option.to_owned()),
+                Some(Json::Array(list)) => {
+                    if option == "--" && !list.is_empty() {
+                        push(&Json::from("--"));
+                    }
+                    list.iter().for_each(push);
+                }
+                Some(value) => push(value),
+            }
+        }
+        // A newer program can send what this version does not know.
+        for (key, value) in &self.args {
+            if known.iter().all(|arg| arg.key != key) {
+                words.push(format!("{key}={}", quote(value)));
+            }
+        }
+        words.join(" ")
+    }
+
+    /// A dry run changes nothing. A program in a new pane runs with the user's rights, like typed input.
     pub fn level(&self, spec: &Spec) -> Level {
+        if self.args.get("dry_run") == Some(&Json::Bool(true)) {
+            return Level::Layout;
+        }
         let program = spec.args.iter().any(|arg| {
             arg.syntax.starts_with("-- ")
                 && self
@@ -233,6 +282,9 @@ pub struct Failure {
     #[serde(rename = "error")]
     pub message: String,
     pub code: Code,
+    /// A window has to ask the user this question of the service first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<u64>,
 }
 
 impl Failure {
@@ -240,6 +292,7 @@ impl Failure {
         Self {
             message: message.into(),
             code,
+            question: None,
         }
     }
     pub fn usage(message: impl Into<String>) -> Self {
@@ -331,6 +384,7 @@ groups! {
     update Update;
     permission Permission;
     skill Skill;
+    status Status;
 }
 
 pub fn group(name: &str) -> Option<&'static Group> {
@@ -404,6 +458,14 @@ mod tests {
         assert_eq!(call.level(&spec), Level::Layout);
         call.args.insert("argv".into(), serde_json::json!(["make"]));
         assert_eq!(call.level(&spec), Level::Input);
+    }
+
+    #[test]
+    fn a_question_shows_the_whole_command() {
+        let mut call = Call::new(find("pane list").unwrap());
+        assert_eq!(call.line(), "pane list");
+        call.args.insert("new".into(), "a\u{1b}[2J\nb".into());
+        assert_eq!(call.line(), r#"pane list new="a\u{1b}[2J\nb""#);
     }
 
     #[test]

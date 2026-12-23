@@ -639,7 +639,7 @@ impl Tabs {
                 "from":message.from.session, "urgency":urgency, "text":text,
             })
         });
-        let shown = !muted && self.show_message(&message, cx);
+        let shown = !muted && self.show_notification(&message, cx);
         let system = !muted
             && match urgency {
                 Urgency::Low => false,
@@ -658,7 +658,7 @@ impl Tabs {
     /// What a click on a message does: select its pane.
     pub(super) fn open_message(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
         self.mark_notifications_read(&[number]);
-        self.hide_message(number, cx);
+        self.hide_notification(number, cx);
         let Some(message) = self.messages.list.iter().find(|m| m.number == number) else {
             return;
         };

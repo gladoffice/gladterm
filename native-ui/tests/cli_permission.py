@@ -1,11 +1,119 @@
-"""gladterm permission in a real window."""
+"""The question whether an agent may run a command, and its answers."""
 
-from cli import main
+import json
+from time import sleep
+
+from accessibility import Atspi, GLib, accessibility_bus, children, descendants
+from cli import APP, DENIED, HOME, Agent, main, rules
+from flow import wait, x
+
+ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
+
+
+def button(name):
+    while GLib.MainContext.default().iteration(False):
+        pass
+    try:
+        for node in descendants(Atspi.get_desktop(0)):
+            if node.get_role() == Atspi.Role.BUTTON and node.get_name() == name:
+                return node
+    except GLib.Error:
+        # The tree changed. The next poll sees the new one.
+        pass
+    return None
+
+
+def asked():
+    return button("Deny") is not None
+
+
+def answer(name):
+    node = wait(name, lambda: button(name))
+    # A press right after the question appears does not count.
+    sleep(0.6)
+    assert node.do_action(0), name
+    wait("the question is gone", lambda: not asked())
+
+
+def ask(agent, reply, *command):
+    base = agent.start(*command, "--json")
+    answer(reply)
+    return agent.finish(base)
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    claude, codex = Agent(cli.api), Agent(cli.api, "codex")
+    # These commands need no answer by default. Ask for them all the same.
+    service, window = ("terminal", "list"), ("pane", "list")
+    assert claude.run(*service)[0] == 0
+    rules(layout="ask")
+    focus, active = x("getwindowfocus"), cli.active()
+
+    # A person at the command line is never asked.
+    cli.json(*service)
+    cli.json(*window)
+
+    for command in (service, window):
+        code, _, err = ask(claude, "Deny", *command)
+        assert code == DENIED and "denied" in json.loads(err)["error"], err
+        code, out, err = ask(claude, "Allow once", *command)
+        assert code == 0 and json.loads(out), err
+
+    # Typing goes to the terminal. Neither Enter nor Escape answers.
+    base = claude.start(*window)
+    wait("question", asked)
+    assert all(button(name) for name in ANSWERS)
+    x("type", "echo typed")
+    x("key", "Return", "Escape")
+    wait(
+        "typed text",
+        lambda: "typed" in "".join(cli.text("cli", "get-text").split("echo typed")[1:]),
+    )
+    assert asked() and x("getwindowfocus") == focus
+
+    # Two questions appear one after the other.
+    other = codex.start(*window)
+    sleep(0.5)
+    answer_first = wait("first question", lambda: button("Allow for this session"))
+    assert answer_first.do_action(0)
+    assert claude.finish(base)[0] == 0
+    answer("Always allow")
+    assert codex.finish(other)[0] == 0
+
+    # The answers last, also for the commands of the service.
+    for agent in (claude, codex):
+        for command in (service, window):
+            assert agent.run(*command)[0] == 0
+    saved = json.loads((HOME / ".config/gladterm/settings.json").read_text())
+    assert saved["agent_permissions"] == [{"agent": "codex", "level": "layout"}]
+
+    # A rule in Settings wins over all answers.
+    rules(layout="deny")
+    for command in (service, window):
+        code, _, err = codex.run(*command, "--json")
+        assert code == DENIED and "does not allow" in json.loads(err)["error"], err
+    rules(layout="ask")
+
+    # The question ends with the program that waits for it.
+    new = Agent(cli.api, "opencode")
+    for command in (service, window):
+        base = new.start(*command, app=("timeout", "3", APP))
+        wait("question", asked)
+        assert new.finish(base)[0] == 124
+        wait("no question", lambda: not asked())
+
+    # Nobody answers.
+    code, _, err = new.finish(new.start(*window, "--json"), timeout=90)
+    assert code == DENIED and "did not answer" in json.loads(err)["error"], err
+    assert not asked()
+    assert x("getwindowfocus") == focus and cli.active() == active
 
 
 if __name__ == "__main__":
-    main(exercise)
+    bus = accessibility_bus()
+    Atspi.init()
+    try:
+        main(exercise)
+    finally:
+        Atspi.exit()
+        bus.down()

@@ -51,7 +51,8 @@ def set_path(text):
 
 
 def entry():
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL) as key:
+    # A new account lacks the key.
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL) as key:
         for index in range(winreg.QueryInfoKey(key)[0]):
             name = winreg.EnumKey(key, index)
             if value(rf"{UNINSTALL}\{name}", "DisplayName") == ("GladTerm", 1):
@@ -271,6 +272,13 @@ def label(window):
     return text.value
 
 
+def is_question(window):
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(window, name, 64)
+    # The class of dialogs of Windows. The progress has another one.
+    return name.value == "#32770" and "Uninstall" in label(window)
+
+
 def children(window):
     found = []
 
@@ -341,7 +349,7 @@ def test_window(package, pictures):
         picture(pictures, "uninstall-en")
         dialog = wait(
             "the question about sessions",
-            lambda: next((w for w in windows() if "Uninstall" in label(w)), None),
+            lambda: next((w for w in windows() if is_question(w)), None),
         )
         user32.PostMessageW(dialog, 0x10, 0, 0)  # WM_CLOSE cancels.
     time.sleep(3)

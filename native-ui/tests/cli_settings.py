@@ -61,8 +61,16 @@ def protect(cli):
     assert FILE.read_bytes() == before
     code, _, error = agent.run("settings", "set", "wheel_lines=5")
     assert code == 0, error
+    # Without permission to write, it can only print.
+    rules(input="deny")
+    for group in ("settings", "shortcut"):
+        copy = HOME / f"agent-{group}.json"
+        for replace in ((), ("--replace",)):
+            code, *_ = agent.run(group, "export", copy, *replace)
+            assert code == DENIED and not copy.exists(), (group, replace)
+        assert agent.run(group, "export")[0] == 0
     # The person at the command line may.
-    cli.text("settings", "reset", "agent_manage", "wheel_lines")
+    cli.text("settings", "reset", "agent_manage", "agent_input", "wheel_lines")
     assert saved()["agent_manage"] == "ask"
 
 

@@ -53,7 +53,9 @@ def exercise(cli):
     assert "main.rs" in names(cli)
     cli.json("file", "collapse", ROOT / "src")
     assert "main.rs" not in names(cli)
-    cli.fails(USAGE, "file", "expand", HOME)
+    cli.fails(MISSING, "file", "expand", HOME)
+    cli.fails(USAGE, "file", "expand", ROOT / "b.txt")
+    assert cli.json("file", "views")["views"][0]["expanded"] == []
     view = cli.json("file", "select", ROOT / "a.txt", ROOT / "b.txt")
     assert sorted(view["selected"]) == [str(ROOT / "a.txt"), str(ROOT / "b.txt")]
     view = cli.json("file", "set", "--filter", "b.t")
@@ -94,7 +96,9 @@ def exercise(cli):
     cli.json("file", "move", text, "--to", ROOT / "docs")
     assert (ROOT / "docs/c.txt").is_file() and not text.exists()
     cli.json("file", "copy", ROOT / "b.txt", "--to", ROOT / "docs")
-    (copied,) = cli.json("file", "duplicate", ROOT / "b.txt")["changes"]
+    # An item that is named twice counts once.
+    twice = [ROOT / "b.txt"] * 2
+    (copied,) = cli.json("file", "duplicate", *twice)["changes"]
     assert Path(copied["to"]).read_text() == (ROOT / "b.txt").read_text()
     cli.fails(USAGE, "file", "move", ROOT / "b.txt")
 

@@ -46,7 +46,7 @@ cargo build --release --locked
 
 要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**。它有独立的命令、程序、设置、插件、窗口布局和会话。跟着[GladTerm自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
-可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
+可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全命令、选项和窗口动作名称。
 
 ## 日常操作
 
@@ -120,7 +120,7 @@ cargo build --release --locked
 
 可在文件的位置菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上，确认后即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
+在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。地址栏上方的视图按钮可切换[图标、列表和详细视图](docs/guide/workspace.md#icons-list-and-details)，详细视图可按列排序。右键单击文件或文件夹，选择**重命名…**即可更名。在**固定目录**模式下，右键单击文件夹，选择**设为根文件夹**即可切换文件树的根目录，Shell的工作目录保持不变。右键单击文件树空白处，可在当前根目录中新建或粘贴文件和文件夹。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上，确认后即可移动，点**撤销**可移回原处。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。单击预览文件，键盘焦点留在文件列表，双击或开始编辑即可保留该文档标签页。每份文档都有独立的选区和撤销记录。按**Ctrl+F4**关闭当前文档，按**Ctrl+Shift+F4**重新打开最近关闭的文件。点击行号旁的箭头可以[折叠缩进代码块](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。按**Alt+End**载入末页，按**Ctrl+End**跳到当前文本末尾。在**文本**模式下，双击可选中整个词，点击行号可选中整行。在支持注释的语言中，按**Ctrl+/**可为当前行或选中的多行添加或取消注释。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的路径。在状态栏可选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。关闭有未保存更改的文件或窗口时，可选择**保存**、**不保存**或**取消**。
 
 在**文件**中，用上下方向键选择文件或文件夹，按**Enter**打开，按**F2**重命名。按**Ctrl+Shift+C**可复制选中项的路径，在文本编辑器中还会附带行号或行号范围。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 
@@ -131,19 +131,26 @@ cargo build --release --locked
 
 默认终端支持Kitty直接传输的静态RGB、RGBA和PNG图片以及iTerm2内嵌PNG。按住Ctrl点击可打开OSC 8网页链接。用Ctrl+Shift+上/下方向键在OSC 133提示符间跳转。应用可请求Kitty增强键盘或xterm modifyOtherKeys。OSC 7、9、777和7501提供目录、进度、通知和活动提示。智能体可通过OSC 7577报告[恢复自身的方法](docs/agents.md#programs-that-report-how-to-resume-them)。当前窗格中的程序可通过OSC 52复制文字，但不能读取剪贴板。对话视图将当前终端的附件与智能体消息分开显示。
 
-## 控制本地窗口
+## 从Shell或智能体控制GladTerm
 
-只打开一个本地窗口，在另一个终端进入仓库后运行下列命令。[示例脚本](examples/window.lua)会新建一个名为**Development**的标签页，里面有三个Shell。最后一条命令列出新的布局。
+窗口里能做的事，原则上都有对应的[命令](docs/cli.md)。只打开一个窗口，试试下列命令。新标签页和窗格打开时不会抢走键盘焦点。
 
 ```sh
-./gladterm cli list-windows
-./gladterm lua examples/window.lua "$PWD"
-./gladterm cli list
+./gladterm window list
+./gladterm tab new --title Tests -- top
+./gladterm pane split right --size 40%
+./gladterm terminal list
 ```
+
+`./gladterm --help`列出所有命令组，[命令参考](docs/commands.md)列出全部选项。在脚本中请加`--json`。旧的`gladterm cli`命令仍可使用。
+
+AI智能体也用同一套命令。智能体要读取其他终端、向其中输入、启动程序、更改设置或结束会话时，GladTerm会[先询问你](docs/cli.md#permissions-of-agents)。这能防止误操作，但拦不住以你的用户身份运行的恶意程序。运行`gladterm skill --install claude`或`gladterm skill --install codex`，可让智能体学会这些命令。
+
+[示例脚本](examples/window.lua)会新建一个名为**Development**的标签页，里面有三个Shell。用`./gladterm lua examples/window.lua "$PWD"`运行。
 
 运行`./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"`，即可用[多项目脚本](docs/automation.md#open-several-projects-together)为每个目录打开一个标签页，每个标签页有两个并排的Shell。
 
-运行`./gladterm actions`查看操作列表，运行`./gladterm cli perform pane.rotate`轮换窗格位置。多个窗口可能共用一个进程。运行`./gladterm cli list-windows`查找窗口ID，在`cli`或`lua`后加`--window ID`，例如`./gladterm cli --window ID list`。[命令行与Lua](docs/cli.md)介绍如何用`window.lua`设置启动布局。
+打开了多个窗口时，运行`./gladterm window list`查看窗口编号，并在命令中加上`--window N`。运行脚本时，把它放在`lua`后面。如何用`window.lua`设置启动布局，见[启动布局](docs/cli.md#on-startup)。
 
 [MCP服务器](docs/mcp.md)默认只提供窗口元数据。显式指定`--window ID --layout`后，还能在该窗口切换焦点、调整布局。详见[自动化范围和权限](docs/automation.md)。
 

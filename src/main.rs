@@ -528,12 +528,7 @@ impl Server {
                         "Use a session name of 1–128 bytes without control characters, or clear the name.",
                     ));
                 }
-                let session = self.session(id)?;
-                session.rename(client, name)?;
-                session.report(
-                    "session.renamed",
-                    || json!({"title":*session.name.borrow()}),
-                );
+                self.session(id)?.rename(client, name)?;
             }
 
             Request::Poll {

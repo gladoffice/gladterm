@@ -431,15 +431,28 @@ impl Views {
             cx,
             move |_, dialog, _, cx| {
                 views.update(cx, |v, cx| {
-                    v.change_entries(entries.clone(), change.clone(), Some(dialog), cx);
-                    if v.busy() {
-                        dialog::Outcome::Pending
-                    } else {
-                        dialog::Outcome::Done
-                    }
-                })
+                    v.confirm_change(entries.clone(), change.clone(), dialog, cx)
+                })?
             },
         );
+    }
+
+    /// Start the change of a dialog. It stays open with an error while a command
+    /// changes files with this pane, because only its own change can finish it.
+    pub(super) fn confirm_change(
+        &mut self,
+        entries: Vec<Entry>,
+        change: Change,
+        dialog: gpui::WeakEntity<Dialog>,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<dialog::Outcome> {
+        anyhow::ensure!(!self.busy(), tr("Updating files…"));
+        self.change_entries(entries, change, Some(dialog), cx);
+        Ok(if self.busy() {
+            dialog::Outcome::Pending
+        } else {
+            dialog::Outcome::Done
+        })
     }
 
     fn undo_move(&mut self, cx: &mut Context<Self>) {
@@ -551,14 +564,22 @@ impl Views {
             let _ = this.update(cx, |v, cx| {
                 let running = v.changing.take();
                 let canceled = running.as_ref().is_some_and(Running::canceled);
-                if let Some(report) = running.and_then(|r| r.report) {
+                let report = running.and_then(|r| r.report);
+                let command = report.is_some();
+                if let Some(report) = report {
                     let completed = result.completed.iter();
+                    // The button in the window stops a copy without an error.
+                    let stopped = canceled && result.completed.len() < count;
                     let _ = report.try_send(Report {
                         completed: completed
                             .map(|(item, dest)| (item.path.clone(), dest.clone()))
                             .collect(),
                         warning: result.warning.clone(),
-                        error: result.error.clone(),
+                        error: if stopped {
+                            Some("The copy was canceled in the window.".into())
+                        } else {
+                            result.error.clone()
+                        },
                     });
                 }
                 if remove {
@@ -605,7 +626,10 @@ impl Views {
                     v.broadcast_moves(&moved, cx);
                 }
                 if transfer {
-                    v.moved = Moved::new(&result.completed);
+                    // A command never takes away the way back that is offered.
+                    if !command || v.moved.is_none() {
+                        v.moved = Moved::new(&result.completed);
+                    }
                 } else if undo && let Some(moved) = &mut v.moved {
                     let back = |path: &PathBuf| {
                         let mut done = result.completed.iter();

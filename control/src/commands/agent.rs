@@ -180,6 +180,20 @@ impl Reply for Started {
     }
 }
 
+/// A message can contain anything. Keep escape sequences out of the caller's
+/// terminal. --json has the exact text.
+fn printable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.replace("\r\n", "\n").chars() {
+        if c.is_control() && !matches!(c, '\n' | '\t') {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 record! {
     pub struct Sent {
         /// Number of the session
@@ -202,7 +216,7 @@ impl Reply for Sent {
 
     fn text(&self) -> String {
         match &self.reply {
-            Some(reply) => reply.clone(),
+            Some(reply) => printable(reply),
             None => format!(
                 "Message {}. The agent is {}.",
                 self.delivery,
@@ -270,13 +284,13 @@ impl Reply for ChatText {
             .messages
             .iter()
             .map(|m| {
-                let text = m.text.as_deref().unwrap_or("(text unknown)");
+                let text = printable(m.text.as_deref().unwrap_or("(text unknown)"));
                 // One message is most useful without a heading.
                 if one {
-                    return text.to_owned();
+                    return text;
                 }
                 let time = m.time.as_deref().unwrap_or_default();
-                format!("[{}] {} {time}", m.number, m.speaker).trim_end().to_owned() + "\n" + text
+                format!("[{}] {} {time}", m.number, m.speaker).trim_end().to_owned() + "\n" + &text
             })
             .collect();
         if let Some(next) = self.next {
@@ -481,6 +495,11 @@ mod tests {
 
     fn words(line: &str) -> Vec<String> {
         line.split(' ').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_reply_never_controls_the_terminal_of_the_caller() {
+        assert_eq!(printable("a\r\n\tb\u{1b}]52;c;eA==\u{7}"), "a\n\tb\\u{1b}]52;c;eA==\\u{7}");
     }
 
     #[test]

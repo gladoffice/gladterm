@@ -6,7 +6,7 @@ Use a [Chat adapter](chat-adapters.md) to start a program and render its message
 
 ### Built-in Chat and the original programs
 
-Managed Claude Code and Codex sessions use built-in Rust adapters. See [agent integration](agents.md) for session ownership, permissions and event handling.
+Managed Claude Code and Codex sessions use built-in Rust adapters. See [agent integration](agents.md) for session ownership, permission requests and event handling. What an agent may do with the command line has [its own rules](cli.md#permissions-of-agents).
 
 ### Add Lua hooks to built-in Chat
 
@@ -50,7 +50,7 @@ cp -i plugins/views/snippets.lua "$views/"
 
 Press **Ctrl+Shift+P**, search for **snippets** and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
 
-Use the command palette to open a view.
+Use the command palette or `gladterm plugin open snippets` to open a view. `gladterm plugin reload snippets` prints an error in the file. See [plugin commands](cli.md#plugins-ssh-hosts-and-updates).
 
 For example, save this file as `review.lua` in the same directory, reopen the command palette and select **review**.
 

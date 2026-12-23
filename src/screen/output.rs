@@ -71,10 +71,11 @@ impl Marks {
         });
     }
 
-    fn end(&mut self, at: At, exit: Option<i32>) {
-        if let Some(open) = self.commands.back_mut().filter(|c| c.end.is_none()) {
-            (open.end, open.exit) = (Some(at), exit);
-        }
+    /// Returns whether a command was open.
+    fn end(&mut self, at: At, exit: Option<i32>) -> bool {
+        let open = self.commands.back_mut().filter(|c| c.end.is_none());
+        open.map(|open| (open.end, open.exit) = (Some(at), exit))
+            .is_some()
     }
 }
 
@@ -337,10 +338,11 @@ impl Alacritty {
         });
     }
 
-    pub(super) fn mark_end(&mut self, exit: Option<i32>) {
+    /// Returns whether a command ended. An empty line also reports an end.
+    pub(super) fn mark_end(&mut self, exit: Option<i32>) -> bool {
         let at = self.cursor();
-        self.marks.end(at, exit);
         self.marks.ended = (self.marks.ended.0 + 1, exit);
+        self.marks.end(at, exit)
     }
 
     /// Clearing the history leaves the numbers of the other rows alone.
@@ -350,12 +352,13 @@ impl Alacritty {
         self.marks.removed += top.saturating_sub(self.top());
     }
 
-    /// Give all rows numbers that nobody has seen.
+    /// Give all rows numbers that nobody has seen. One number stays free, so
+    /// that the old last row differs from the position before the new first row.
     pub(super) fn renumber(&mut self, bottom: u64) {
         // The history can be hidden and have a new width too.
         let first = self.evicted + self.marks.removed + 1;
-        self.marks.removed += (bottom + 1).saturating_sub(first);
-        self.marks.epoch = bottom + 1;
+        self.marks.removed += (bottom + 2).saturating_sub(first);
+        self.marks.epoch = bottom + 2;
     }
 
     /// Before a new width replaces every row, count the lines between the
@@ -403,6 +406,14 @@ impl Alacritty {
                 Some(count) => starts.get(count as usize).copied().unwrap_or(0),
             }
         });
+        // The rows behind a full-screen program are unknown. Whoever waits has
+        // seen them, so go on at the screen instead of searching all again.
+        if self.vt.mode().contains(M::ALT_SCREEN) {
+            let seen = self.top() - 1;
+            for cell in self.marks.waiting.iter().filter_map(Weak::upgrade) {
+                cell.set(seen);
+            }
+        }
     }
 }
 
@@ -578,7 +589,7 @@ mod tests {
         assert_eq!(vt.place(), before);
         let bottom = before.bottom;
         vt.advance(b"\x1bcfresh");
-        assert_eq!(row_of(&vt, "fresh"), Some(bottom + 1));
+        assert_eq!(row_of(&vt, "fresh"), Some(bottom + 2));
     }
 
     #[test]
@@ -615,6 +626,21 @@ mod tests {
         }
         // Nobody got this number, so everything counts as new.
         assert_eq!(vt.after(1), (vt.place().first - 1, true));
+    }
+
+    #[test]
+    fn the_last_row_and_a_hidden_history_survive_a_new_width() {
+        let mut vt = open(10, 3);
+        vt.advance(b"old\r\n1\r\n2\r\n3\r\nask?");
+        let last = vt.place().bottom;
+        vt.give(last);
+        vt.resize(Size(20, 3)).unwrap();
+        assert_eq!(vt.after(last), (row_of(&vt, "ask?").unwrap(), false));
+        let waiting = vt.follow_position(vt.place().line);
+        vt.advance(b"\x1b[?1049hmenu");
+        vt.resize(Size(15, 3)).unwrap();
+        vt.advance(b"\x1b[?1049l");
+        assert!(vt.after(waiting.get()).0 > row_of(&vt, "old").unwrap());
     }
 
     #[test]

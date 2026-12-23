@@ -1,7 +1,7 @@
 //! Use the file editor for the same draft as the visual controls.
 use super::*;
 use crate::tabs::remote;
-use std::io::ErrorKind;
+use std::{io::ErrorKind, rc::Rc};
 
 pub(in crate::tabs) struct Source {
     pub(super) field: Entity<Draft>,
@@ -228,7 +228,7 @@ impl SettingsWindow {
             Page::Keys => self
                 .main
                 .update(cx, |tabs, _, cx| {
-                    tabs.keys.save_source(&text)?;
+                    Rc::make_mut(&mut tabs.keys).save_source(&text)?;
                     cx.notify();
                     Ok(())
                 })
@@ -245,7 +245,7 @@ impl SettingsWindow {
         match self.page {
             Page::Keys => {
                 self.sync_keys(cx);
-                self.shortcuts = Self::shortcuts(self.main, cx);
+                self.shortcuts = Self::shortcuts(&self.keys, cx);
             }
             Page::Hosts => self.hosts = remote::Hosts::new(cx),
             Page::Acp => self.editor.acp = None,

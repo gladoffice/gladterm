@@ -206,14 +206,13 @@ impl SettingsWindow {
                                 }
                             }
                             Widget::Shortcuts => {
-                                let keys = &self.main.read(cx).unwrap().keys;
                                 for spec in Cmd::ALL {
                                     add(
                                         spec.title,
                                         &format!(
                                             "{} {} {} {} {} {}",
                                             spec.action.id(),
-                                            keys.label(spec.action),
+                                            self.keys.label(spec.action),
                                             spec.group,
                                             tr(spec.group),
                                             spec.detail,

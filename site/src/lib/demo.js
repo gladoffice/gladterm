@@ -398,13 +398,16 @@ click('copy', async () => {
     draft.select();
   }
 });
-click('find-replies', () =>
+click('find-in-conversation', () =>
   choose(
-    messages.findReplies,
-    all('.messages .reply').map((reply) => [
-      reply.textContent,
-      () => reply.scrollIntoView({ block: 'nearest' }),
-    ]),
+    messages.findInConversation,
+    // The newest message comes first, like in the search window.
+    all('.messages :is(.question, .reply)')
+      .reverse()
+      .map((message) => [
+        message.textContent,
+        () => message.scrollIntoView({ block: 'nearest' }),
+      ]),
   ),
 );
 $('.ready').onclick = () =>

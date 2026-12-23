@@ -171,7 +171,9 @@ def exercise(api):
         title(wid, "Session 6")
         x("key", "ctrl+shift+f")
         title(wid, "Find")
-        x("key", "Escape", "ctrl+shift+t")
+        x("key", "Escape")
+        title(wid, "Session 6")
+        x("key", "ctrl+shift+t")
         title(wid, "Session 7")
     print("Themed command search, shortcut conflict, rebind, reset and Help passed.")
 

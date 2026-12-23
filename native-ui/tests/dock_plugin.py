@@ -8,7 +8,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import clipboard
-from flow import ROOT, capture, click, screen, wait, x
+from flow import ROOT, capture, click, return_to_main, screen, wait, x
 from palette import selected_row
 from workspace import title
 
@@ -60,7 +60,7 @@ def exercise(api, wid):
     x("type", "snippets")
     wait("no matching command before installation", lambda: not selected_row())
     x("key", "Escape")
-    wait("menu closed", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
+    title(wid, "Session 1")
     views = Path.home() / ".config/gladterm/views"
     views.mkdir(parents=True)
     file = views / "snippets.lua"
@@ -75,6 +75,7 @@ def exercise(api, wid):
     wait("installed view listed", selected_row)
     assert workers() == 0
     x("key", "Return")
+    return_to_main(wid)
     wait("Git snippets", lambda: button(SWITCH) and button(COPY))
     assert workers() == 1
     capture("dock-plugin")

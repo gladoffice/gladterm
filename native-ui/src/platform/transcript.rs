@@ -311,6 +311,14 @@ impl Claude {
             }
     }
 
+    /// The exact session, as the CLI names it.
+    pub fn id(&self) -> &str {
+        self.log
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
     pub fn same_session(&self, other: &Self) -> bool {
         self.log == other.log
     }

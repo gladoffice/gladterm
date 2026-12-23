@@ -5,7 +5,7 @@ use super::input_menu::Host as _;
 mod search;
 use super::{
     Panel, Tabs,
-    palette::Palette,
+    palette::{Bindings, Palette},
     picker::Picker,
     preferences::{
         Editor,
@@ -21,10 +21,11 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
-    Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
+    Pixels, Role, Size, Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px,
+    rgb, size,
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -81,8 +82,26 @@ pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     area.mr(-gutter).pr(gutter)
 }
 
+/// Bounds for another window over the middle of this one, kept on its display.
+pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
+    let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
+    if let Some(display) = w.display(cx) {
+        let visible = display.visible_bounds();
+        bounds.size = desired.min(&visible.size);
+        let last = gpui::point(
+            visible.right() - bounds.size.width,
+            visible.bottom() - bounds.size.height,
+        );
+        bounds.origin = bounds.origin.clamp(&visible.origin, &last);
+    }
+    bounds
+}
+
 pub(super) struct SettingsWindow {
     pub(super) main: WindowHandle<Tabs>,
+    /// A copy, because GPUI runs a view's callbacks in the window that drew it
+    /// last. Drawing this window must not read `Tabs` or its panes.
+    pub(super) keys: Rc<Bindings>,
     pub(super) page: Page,
     pub(super) editor: Editor,
     pub(super) hosts: Hosts,
@@ -154,7 +173,10 @@ impl Tabs {
         let mut windows = windows.iter().filter_map(|w| w.downcast::<Self>());
         if windows.all(|main| {
             let ready = main.update(cx, |tabs, w, cx| {
-                session_ends && !tabs.has_unsaved(cx) && tabs.save_before_close(w, cx)
+                session_ends
+                    && !tabs.search_saving(cx)
+                    && !tabs.has_unsaved(cx)
+                    && tabs.save_before_close(w, cx)
             });
             ready.unwrap_or(false)
         }) {
@@ -203,21 +225,14 @@ impl Tabs {
         self.dismiss_menu(w, cx);
         cx.notify();
         let main = w.window_handle().downcast::<Tabs>().unwrap();
+        let keys = self.keys.clone();
         let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
-        let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
-        if let Some(display) = w.display(cx) {
-            let visible = display.visible_bounds();
-            bounds.size = desired.min(&visible.size);
-            let last = gpui::point(
-                visible.right() - bounds.size.width,
-                visible.bottom() - bounds.size.height,
-            );
-            bounds.origin = bounds.origin.clamp(&visible.origin, &last);
-        }
+        let bounds = centered(desired, w, cx);
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 s.main = main;
+                s.keys = keys;
                 if let Some((host, error)) = failed {
                     s.hosts.failed(&host, error, cx);
                 }
@@ -242,13 +257,16 @@ impl Tabs {
                 }),
                 move |w, cx| {
                     cx.new(|cx| {
+                        let tabs = main.read(cx).unwrap();
+                        let (keys, launchers) = (tabs.keys.clone(), tabs.launchers.clone());
                         let mut s = SettingsWindow {
                             main,
                             page: Page::Appearance,
                             editor: SettingsWindow::preferences(cx),
                             hosts: Hosts::new(cx),
-                            shortcuts: SettingsWindow::shortcuts(main, cx),
-                            launchers: main.read(cx).unwrap().launchers.clone(),
+                            shortcuts: SettingsWindow::shortcuts(&keys, cx),
+                            keys,
+                            launchers,
                             plugins: None,
                             plugin_load: None,
                             focus: cx.focus_handle(),
@@ -287,13 +305,7 @@ impl SettingsWindow {
     ) {
         let opened = self.main.update(cx, |tabs, w, cx| {
             w.activate_window();
-            if tabs.panel.is_some()
-                || tabs.dialog.is_some()
-                || tabs.tool_composing(cx)
-                || tabs
-                    .active_page()
-                    .is_some_and(|(_, p)| p.read(cx).composing(cx))
-            {
+            if tabs.blocked(cx).is_some() {
                 return false;
             }
             run(tabs, w, cx);
@@ -409,11 +421,7 @@ impl SettingsWindow {
                 .get(usize::from((n - b'0' + 9) % 10))
                 .map(|p| p.id)
         } else {
-            self.main
-                .read(cx)
-                .ok()
-                .and_then(|tabs| tabs.keys.lookup(k))
-                .and_then(Page::command)
+            self.keys.lookup(k).and_then(Page::command)
         };
         if let Some(page) = next {
             cx.stop_propagation();

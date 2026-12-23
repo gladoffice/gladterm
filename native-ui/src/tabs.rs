@@ -18,6 +18,7 @@ mod placement;
 mod preferences;
 mod project;
 mod scroll_shot;
+mod search_window;
 mod settings_window;
 mod surface;
 mod titles;
@@ -28,7 +29,7 @@ mod welcome;
 use super::chat::Harness;
 use docks::Docks;
 use layout::{Axis, Group};
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
 pub(crate) use toolbar::tip;
 mod find;
@@ -139,7 +140,7 @@ pub struct Tabs {
     groups: Vec<Group>,
     group: usize,
     last_tab: Option<u64>,
-    keys: palette::Bindings,
+    keys: Rc<palette::Bindings>,
     docks: Docks,
     board: Option<board::Board>,
     geometry: Geometry,
@@ -159,6 +160,7 @@ pub struct Tabs {
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     scroll_shot: Option<scroll_shot::ScrollShot>,
+    search: search_window::Link,
 }
 
 impl Tabs {
@@ -221,7 +223,7 @@ impl Tabs {
             groups: vec![],
             group: 0,
             last_tab: None,
-            keys: palette::Bindings::load(cx.platform_info().os),
+            keys: Rc::new(palette::Bindings::load(cx.platform_info().os)),
             docks: Docks::new(project),
             board: None,
             geometry: Geometry::default(),
@@ -240,6 +242,7 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
             scroll_shot: None,
+            search: Default::default(),
         };
         if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
@@ -259,9 +262,12 @@ impl Tabs {
         .detach();
         cx.observe_window_activation(window, |tabs, w, cx| {
             tabs.update_window_events(w, cx);
-            if !w.is_window_active() {
+            if w.is_window_active() {
+                tabs.run_choice(w, cx);
+            } else {
                 tabs.title_drag = Default::default();
                 tabs.dismiss_menu(w, cx);
+                tabs.stop_typing(w, cx);
             }
         })
         .detach();

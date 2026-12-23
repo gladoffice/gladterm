@@ -404,6 +404,13 @@ test('share a conversation between Terminal and Chat while keeping Bash separate
   await demo.getByLabel('Chat mode').click();
   await expect(demo.locator('.messages')).toContainText('Cargo runs main()');
   await expect(demo.locator('.messages')).not.toContainText('cat src/main.rs');
+  await demo.getByRole('button', { name: 'Find in conversation' }).click();
+  const messages = demo.locator('.matches button');
+  await expect(messages.first()).toContainText('Cargo runs main()');
+  const question = await demo.locator('.messages .question').last().textContent();
+  await expect(messages.nth(1)).toHaveText(question);
+  await demo.getByRole('textbox', { name: 'Find in conversation' }).fill(question);
+  await expect(messages).toHaveCount(1);
 });
 
 test('find a file, resize panes and switch to hex in a maximized demo', async ({ page }) => {

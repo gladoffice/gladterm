@@ -132,9 +132,13 @@ press 48 control
 "${gt[@]}" cli perform view.files
 picture files
 "${gt[@]}" cli perform view.git
+# The search window opens on top and gives the keyboard back.
 "${gt[@]}" cli perform commands.open
 picture palette
-keys 'key code 53'
+press 48 control
+picture help
+press 53
+sleep 1
 keys 'keystroke "," using command down'
 picture settings
 press 53

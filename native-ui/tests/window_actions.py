@@ -4,7 +4,7 @@ import os
 
 from automation import APP, panes, run
 from crash import shell, window
-from flow import keep_sessions, wait, x
+from flow import keep_sessions, visible_windows, wait, window_name, x
 from hosts import local_service
 from workspace import palette, send, title
 
@@ -40,7 +40,16 @@ def exercise(api, wid):
     assert next(p["pane"] for p in panes(pid) if p["active"]) == above
     cli("spawn")
     title(wid, "Session 4")
+    # Settings drew last here. The action still belongs to the main window.
+    x("key", "ctrl+alt+k")
+    settings = title(wid, "Keyboard shortcuts")
+    x("type", "tab", "sleep", 0.5)
     cli("activate-tab", "--tab-index", 1)
+    wait("tab in the main window", lambda: window_name(wid) == "GladTerm · Session 3")
+    assert window_name(settings) == "GladTerm · Keyboard shortcuts"
+    x("sleep", 0.5, "key", "Escape")
+    wait("settings closed", lambda: visible_windows(wid) == [wid])
+    assert len(panes(pid)) == 4
     title(wid, "Session 3")
     for action in ("pane.close", "tab.close", "tab.close_right", "tab.close_others"):
         assert "desktop" in cli("perform", action, reject=True)

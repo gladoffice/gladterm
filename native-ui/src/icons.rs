@@ -255,9 +255,15 @@ impl Harness {
 
 impl Profile {
     pub fn mark(&self, size: f32) -> Div {
-        let mark = match &self.detector {
-            Detector::Native(h) => Some(h.mark(size)),
-            Detector::Acp(name) => agent_mark(name, size),
+        self.detector.mark(size)
+    }
+}
+
+impl Detector {
+    pub fn mark(&self, size: f32) -> Div {
+        let mark = match self {
+            Self::Native(h) => Some(h.mark(size)),
+            Self::Acp(name) => agent_mark(name, size),
             _ => None,
         };
         mark.unwrap_or_else(|| {

@@ -210,9 +210,18 @@ native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct
 
 ## Long conversations and search
 
-In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-terminals). That view can include text hidden by Chat display hooks.
+In Chat, press **Ctrl+Shift+F** or click **Find in conversation**. The search window opens at **AI conversations** with this conversation selected. Results list every matching line of your messages and the replies, newest first, with the local time to the second. Leave the query empty to browse all lines. **Alt+C** matches case, **Alt+W** whole words and **Alt+R** takes a regular expression.
 
-Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool calls, plans and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+- Use **↑**, **↓**, **F3** and **Shift+F3** to select a line and **Ctrl+Shift+C** to copy it.
+- Press **Enter** or click to open the [session page](#search-saved-claude-code-and-codex-messages) at that message, with the matches highlighted. **Ctrl+Shift+C** there copies the whole message.
+- Press **F5** to include newer messages and **Esc** to return to the draft.
+- To search a folder or all projects instead, open the list below the query with **Alt+Down**.
+
+For a Claude Code or Codex session on this computer, results come from the transcript the CLI saves. GladTerm finds it by the exact session ID and never guesses by folder or time. It covers the whole session, and text that a [Chat display hook](worker.md#add-lua-hooks-to-built-in-chat) hides or changes can still appear.
+
+ACP agents and sessions over SSH have no transcript here. The same applies if the file is missing. Search then reads the messages Chat holds, after display hooks run. The page shows all of them, without a time for messages that arrived before this Chat opened. Prompts sent outside this tab have no text to search. Chat holds up to 198 messages, and up to 1,000 entries including tool calls, and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+
+To search the original output, click the magnifying glass or press [Ctrl+Alt+P](guide/terminal.md#choose-sessions). That view can also include text hidden by Chat display hooks.
 
 The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. If part of a Claude Code reply never arrives, for example after you press Esc, GladTerm keeps the text it has. Late parts are accepted until the second submission after the reply started. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
 
@@ -222,11 +231,12 @@ The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) 
 
 ### Search saved Claude Code and Codex messages
 
-Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences.
+Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or reply. Searches match literal text without regard to case, including text inside words, paths and CJK sentences. Toggle **Match case** with **Alt+C**, **Whole word** with **Alt+W** and **Regex** with **Alt+R**.
 
+- Press **Alt+Down** or click the button below the query to choose what to search: the **Current conversation** while the active tab shows one in Chat, **All projects** or a folder.
 - Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
-- Press **Alt+A** to search all local projects. Press it again to return to the selected folder.
-- Each result shows its local time and the first part of its session ID. A search of all projects also names the project.
+- **Alt+A** switches between all local projects and the selected folder.
+- Each result shows its local time to the second and the first part of its session ID. A search of all projects also names the project.
 - Use **↑** and **↓** to select a result and **Ctrl+Shift+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
 - A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message, **Ctrl+Shift+C** copies it and **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.

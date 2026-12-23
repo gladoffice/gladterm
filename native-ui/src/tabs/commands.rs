@@ -1,5 +1,8 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
-use super::{Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile};
+use super::{
+    Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
+    search_window::Request,
+};
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
@@ -297,7 +300,9 @@ impl Tabs {
         let n = self.groups.len();
         match cmd {
             NewTab => self.connect(None, Placement::Tab, w, cx),
-            Search | FileSearch | HistorySearch => self.open_search(cmd, w, cx),
+            Search | FileSearch | HistorySearch | Palette | Help => {
+                self.open_search(Request::Section(cmd), w, cx)
+            }
             Rename => self.open_titles(i, w, cx),
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
             Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
@@ -399,7 +404,6 @@ impl Tabs {
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),
             Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
-            Palette | Help => self.open_palette(cmd, w, cx),
             Tools => self.open_tools(true, w, cx),
             ScreenshotArea => self.screenshot_area(cx),
             ScreenshotAll => return self.capture_current(w, cx),

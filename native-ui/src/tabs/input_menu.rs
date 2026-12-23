@@ -1,6 +1,6 @@
 //! Host the field menu above panels and popovers. Capture keys before Enter
 //! can submit a form, open a path, or send a Chat draft.
-use super::{Tabs, settings_window::SettingsWindow};
+use super::{Tabs, search_window::SearchWindow, settings_window::SettingsWindow};
 use crate::{
     chat_view::{Draft, TextEdit},
     context_menu::Actions,
@@ -36,6 +36,11 @@ pub(crate) fn open(code: bool, actions: Actions<TextEdit>, w: &Window, cx: &mut 
     } else if let Some(root) = w.root::<SettingsWindow>().flatten() {
         root.update(cx, |settings, cx| {
             settings.input_menu = menu;
+            cx.notify();
+        });
+    } else if let Some(root) = w.root::<SearchWindow>().flatten() {
+        root.update(cx, |search, cx| {
+            search.input_menu = menu;
             cx.notify();
         });
     }
@@ -88,6 +93,12 @@ impl Host for Tabs {
 }
 
 impl Host for SettingsWindow {
+    fn input(&mut self) -> &mut Option<Box<InputMenu>> {
+        &mut self.input_menu
+    }
+}
+
+impl Host for SearchWindow {
     fn input(&mut self) -> &mut Option<Box<InputMenu>> {
         &mut self.input_menu
     }

@@ -738,7 +738,7 @@ impl Tabs {
 
     fn view_mark(&self, id: EntityId, cx: &App) -> Option<Div> {
         if let Some((key, _)) = self.pages.iter().find(|(_, page)| page.entity_id() == id) {
-            return Some(self.view_header(*key, cx).pane_mark());
+            return Some(self.view_header(*key, cx).mark().icon());
         }
         let mut panes = self.docks.panes.iter();
         let (item, _) = panes.find(|(_, p)| p.view.entity_id() == id)?;

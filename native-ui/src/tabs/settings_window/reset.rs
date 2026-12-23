@@ -11,6 +11,7 @@ use gpui::{Context, Window};
 use std::{
     fs,
     io::{ErrorKind, Write},
+    rc::Rc,
 };
 
 impl SettingsWindow {
@@ -62,7 +63,7 @@ impl SettingsWindow {
             },
         );
     }
-    fn finish_reset(&self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    fn finish_reset(&mut self, w: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
         self.main.update(cx, |tabs, w, cx| -> anyhow::Result<()> {
             // Keep the exact bytes. Reset must also repair a malformed file.
             let path = crate::plugin_paths::config_dir()?.join("settings.json");
@@ -83,7 +84,7 @@ impl SettingsWindow {
                     &[&e]
                 ))
             })?;
-            if let Err(e) = tabs.keys.reset() {
+            if let Err(e) = Rc::make_mut(&mut tabs.keys).reset() {
                 if let Some(bytes) = previous {
                     let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
                     file.write_all(&bytes)?;

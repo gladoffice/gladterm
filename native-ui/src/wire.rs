@@ -597,6 +597,8 @@ pub struct SessionList {
 /// How a program asked its terminal to start it again.
 #[derive(Deserialize)]
 pub struct Program {
+    /// Missing in the answers of older services.
+    pub pid: Option<u32>,
     pub argv: Vec<String>,
     pub directory: Option<PathBuf>,
 }
@@ -624,6 +626,32 @@ pub async fn authorize(path: &str, query: &Query) -> io::Result<Verdict> {
     let mut control = Connection::open(path).await?;
     let op = "authorize";
     decode_reply(&control.call(&Message { op, query }).await?)
+}
+
+/// The changes of all sessions, for `gladterm events`.
+pub struct Changes(Connection);
+
+impl Changes {
+    pub async fn open(path: &str) -> io::Result<Self> {
+        #[derive(Deserialize)]
+        struct Hello {
+            #[serde(rename = "instance")]
+            _instance: String,
+        }
+        let mut control = Connection::open(path).await?;
+        decode_reply::<Hello>(&control.call(&json!({"op":"changes"})).await?)?;
+        Ok(Self(control))
+    }
+
+    /// The next change. The end of the service is an error.
+    pub async fn next(&mut self) -> io::Result<Value> {
+        let mut line = Vec::new();
+        self.0.0.read_until(b'\n', &mut line).await?;
+        if !line.ends_with(b"\n") {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(serde_json::from_slice(&line)?)
+    }
 }
 
 /// What the user has to decide.

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import classic
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from crash import serve, title, window
 from editor import check_draft, clipboard, keys
 from flow import CLI, ROOT, click, count, return_to_main, screen, wait, x
@@ -38,7 +38,7 @@ class Spacing(ProjectDesktop):
         for name in samples:
             Path("src", name).touch()
         with self.project_window() as wid:
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "highlighted comments",
                 lambda: count(classic.COMMENT, (626, 146, 730, 252)) > 80,
@@ -99,7 +99,7 @@ class Spacing(ProjectDesktop):
         CONFIG.write_text('{"editor_family":"Inter"}')
         self.source.write_text("// i中W中0中i")
         with self.project_window() as wid:
-            click(58, file_row(1))
+            open_row(58, 1)
             wait(
                 "comment highlighted",
                 lambda: count(classic.COMMENT, (626, 146, 743, 166)) > 10,
@@ -124,7 +124,7 @@ class Spacing(ProjectDesktop):
         for name in sample.splitlines():
             Path("src", name).touch()
         with self.project_window() as wid:
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("editor loaded", lambda: text_at((626, 170, 737, 182)))
             click(380, 380)
             before = screen()

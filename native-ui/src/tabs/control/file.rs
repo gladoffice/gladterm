@@ -2,12 +2,9 @@
 use super::{Answer, Order};
 use crate::{
     platform,
-    tabs::{
-        Tabs,
-        docks::{Item, Side},
-    },
+    tabs::{Tabs, docks::Item},
     views::{
-        Follow, Kind, OpenFile, Views,
+        Follow, Kind, Open, OpenFile, Views,
         control::{self, FileChange, Guard, LookChange, Place, failed, settle},
         instances,
     },
@@ -104,40 +101,14 @@ impl Tabs {
         Ok((item, pane.view.clone()))
     }
 
-    /// The keyboard can move. It must not leave a dialog or half a word.
-    pub(super) fn check_free(&self, cx: &Context<Self>) -> Result<()> {
-        let composing = self
-            .active_page()
-            .is_some_and(|(_, page)| page.read(cx).composing(cx));
-        ensure!(
-            self.panel.is_none()
-                && self.dialog.is_none()
-                && self.view_menu.is_none()
-                && self.drag.is_none(),
-            "Finish the open dialog or drag first."
-        );
-        ensure!(
-            !composing && !self.tool_composing(cx),
-            "Finish IME input first."
-        );
-        Ok(())
-    }
-
-    pub(super) fn place_of(&self, item: &Item) -> Place {
+    pub(super) fn view_place(&self, item: &Item) -> Place {
         Place {
             view: item.id(),
             tab: self
                 .tool_id(item)
                 .and_then(|pane| self.tab_with(pane))
                 .map(|tab| tab + 1),
-            dock: self.docks.edge(item).map(|side| {
-                match side {
-                    Side::Left => "left",
-                    Side::Right => "right",
-                    Side::Bottom => "bottom",
-                }
-                .into()
-            }),
+            dock: self.docks.edge(item).map(|side| side.name().into()),
             visible: self.tool_visible(item),
         }
     }
@@ -175,7 +146,7 @@ impl Tabs {
     fn files_info(&self, item: &Item, cx: &Context<Self>) -> Result<FilesView> {
         let pane = self.docks.panes.get(item);
         let pane = pane.ok_or_else(|| Failure::missing("The Files view was closed."))?;
-        Ok(pane.view.read(cx).files_info(&self.place_of(item)))
+        Ok(pane.view.read(cx).files_info(&self.view_place(item)))
     }
 
     /// Change a Files view and answer when its folders are read.
@@ -296,8 +267,11 @@ impl Tabs {
                 })
                 .await?;
             let done = tabs.update_in(cx, |tabs, w, cx| {
-                let free = tabs.views_of(Kind::Files).into_iter().find_map(|item| {
-                    let pane = &tabs.docks.panes.get(&item)?.view;
+                let mut views = tabs.views_of(Kind::Files);
+                // A shown view offers Undo after a move.
+                views.sort_by_key(|item| !tabs.tool_visible(item));
+                let free = views.iter().find_map(|item| {
+                    let pane = &tabs.docks.panes.get(item)?.view;
                     (!pane.read(cx).busy()).then(|| pane.clone())
                 });
                 let pane = free.unwrap_or_else(|| tabs.worker_view(w, cx));
@@ -687,14 +661,14 @@ async fn open_and_wait(
         let file = OpenFile {
             root,
             path: path.clone(),
-            pinned: keep,
+            how: if keep { Open::Keep } else { Open::Preview },
             location: place.map(|(line, column)| (line, column - 1)),
         };
         tabs.open_file(file, view, order, w, cx)
     })??;
     settle(&pane, |v, _| v.document_ready(&focus), cx).await?;
     tabs.update_in(cx, |tabs, w, cx| {
-        let place_of = tabs.place_of(&item);
+        let shown = tabs.view_place(&item);
         pane.update(cx, |v, cx| {
             if let Some((line, column)) = place
                 && column > 1
@@ -703,7 +677,7 @@ async fn open_and_wait(
                 v.refine_column(&focus, line, column, w, cx);
             }
             let info = v
-                .document_info(&focus, &place_of, cx)
+                .document_info(&focus, &shown, cx)
                 .ok_or_else(|| Failure::missing("The document was closed."))?;
             if info.shows == "message" {
                 return Err(failed(info.error.unwrap_or_default()));

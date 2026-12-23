@@ -178,7 +178,7 @@ impl Tabs {
     }
 
     fn document_result(&self, found: &OpenDocument, cx: &Context<Self>) -> Result<DocumentInfo> {
-        let place = self.place_of(&found.item);
+        let place = self.view_place(&found.item);
         let info = found.pane.read(cx).document_info(&found.focus, &place, cx);
         info.ok_or_else(|| Failure::missing("The document was closed.").into())
     }
@@ -241,7 +241,7 @@ impl Tabs {
                 let mut documents = Vec::new();
                 for item in items {
                     if let Some(pane) = self.docks.panes.get(&item) {
-                        let place = self.place_of(&item);
+                        let place = self.view_place(&item);
                         documents.extend(pane.view.read(cx).documents_info(&place, cx));
                     }
                 }

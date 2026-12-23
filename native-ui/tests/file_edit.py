@@ -14,6 +14,7 @@ from builtin_views import (
     file_row,
     file_visible,
     hex_address,
+    open_row,
     src_folder,
     text_at,
 )
@@ -61,7 +62,7 @@ def code_menu(choice, *navigation):
 
 class FileEdit(ProjectDesktop):
     def edit(self, row, ready):
-        click(58, file_row(row))
+        open_row(58, row)
         wait("file editor", ready)
         self.clean = toolbar()
 
@@ -568,7 +569,7 @@ class FileEdit(ProjectDesktop):
                 "syntax palette applied to the open file",
                 lambda: count(mocha, (612, 136, 818, 159)) > 1,
             )
-            click(58, file_row(2))
+            open_row(58, 2)
             wait(
                 "same palette on a large file",
                 lambda: count(mocha, (612, 158, 818, 177)) > 1,
@@ -653,7 +654,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window() as wid:
             self.edit_code()
             paste("fn kept() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("second document opens without a prompt", tabbed_hex)
             click(185, 31)
             title(wid, "Close tab")
@@ -699,7 +700,7 @@ class FileEdit(ProjectDesktop):
             keys("Return")
             wait("saved file", lambda: self.source.read_text() == "fn saved() {}")
             title(wid, f"Session {self.sid}")
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("editor reopened", lambda: text_at((640, 140, 733, 162)))
             check_draft("fn saved() {}")
             paste("fn discard_me() {}")
@@ -707,7 +708,7 @@ class FileEdit(ProjectDesktop):
             title(wid, "Unsaved changes")
             keys("Left", "Return")
             title(wid, f"Session {self.sid}")
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("editor reopened again", lambda: text_at((640, 140, 733, 162)))
             check_draft("fn saved() {}")
             self.assertEqual(self.source.read_text(), "fn saved() {}")
@@ -761,7 +762,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window():
             self.edit_code()
             paste("fn saved() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("second document", tabbed_hex)
             check_hex("00 FF 47 6C 61 64 21 21")
             self.assertEqual(self.source.read_text(), original)
@@ -778,7 +779,7 @@ class FileEdit(ProjectDesktop):
     def test_single_click_replaces_preview_and_double_click_keeps_it(self):
         with self.project_window():
             self.edit_code()
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("unmodified preview replaced", hex_address)
             x("mousemove", 58, file_row(1), "click", "--repeat", 2, "--delay", 90, 1)
             wait("source selected", lambda: text_at((640, 140, 733, 162)))
@@ -792,7 +793,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window():
             self.edit_code()
             paste("fn kept() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("preview beside unsaved source", tabbed_hex)
             keys("ctrl+70")  # Physical F4
             wait("original document", lambda: text_at((640, 140, 733, 162)))
@@ -811,7 +812,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window():
             self.edit_code()
             paste("fn kept() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("preview beside unsaved source", tabbed_hex)
             moved = self.source.parent.rename("code") / self.source.name
 
@@ -865,7 +866,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window() as wid:
             self.edit_code()
             paste("fn discard_me() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("new document", lambda: text_at((625, 170, 745, 192)))
             paste("fn keep_me() {}")
             click(924, 69)
@@ -878,7 +879,7 @@ class FileEdit(ProjectDesktop):
             keys("Left", "Return")
             title(wid, f"Session {self.sid}")
             self.assertEqual(self.source.read_text(), original)
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("first document reopened", lambda: text_at((640, 140, 733, 162)))
             check_draft(original)
             click(380, 380)
@@ -889,7 +890,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window() as wid:
             self.edit_code()
             paste("fn first() {}")
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("second document", lambda: text_at((625, 170, 745, 192)))
             paste("fn second() {}")
             click(924, 69)
@@ -1048,7 +1049,7 @@ class FileEdit(ProjectDesktop):
         write("red")
         self.assertGreater(Path("src/a.png").stat().st_size, 256 * 1024)
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("first image", shows((255, 0, 0)))
             write("blue")
             wait("regenerated image", shows((0, 0, 255)))

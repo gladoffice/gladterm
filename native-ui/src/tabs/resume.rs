@@ -113,7 +113,9 @@ impl Memory {
     }
 
     fn learn(&mut self, found: Option<Conversation>, closing: bool) {
-        if self.ended {
+        // An agent that is still starting has not reported its conversation yet.
+        let starting = self.resumed.is_some_and(|at| at.elapsed() < SETTLED);
+        if self.ended || starting && found.is_none() {
             return;
         }
         if found.is_none() && self.known.is_some() && !self.missed && !closing {
@@ -291,15 +293,7 @@ impl Resume {
                 let Some((path, checks)) = checks else {
                     continue;
                 };
-                let found = cx
-                    .background_spawn(async move {
-                        let programs = reports(&path, &checks).await;
-                        checks
-                            .into_iter()
-                            .map(|pane| pane.read(programs.as_ref()))
-                            .collect::<Vec<_>>()
-                    })
-                    .await;
+                let found = cx.background_spawn(look(path, checks)).await;
                 let _ = this.update_in(cx, |tabs, w, cx| {
                     learn(found, false, cx);
                     if tabs.settled()
@@ -310,6 +304,12 @@ impl Resume {
                 });
             }
         }));
+    }
+
+    /// This window ends the program if its pane is gone by the time it runs.
+    pub fn starting(&self) -> bool {
+        let mut states = self.states.values();
+        states.any(|state| matches!(state, State::Starting))
     }
 
     /// Skip a write that would change nothing.
@@ -327,6 +327,14 @@ impl Resume {
 }
 
 type Found = Vec<(Entity<Client>, Option<Option<Conversation>>)>;
+
+async fn look(path: String, checks: Vec<Pane>) -> Found {
+    let programs = reports(&path, &checks).await;
+    checks
+        .into_iter()
+        .map(|pane| pane.read(programs.as_ref()))
+        .collect()
+}
 
 fn learn(found: Found, closing: bool, cx: &mut App) {
     for (page, found) in found {
@@ -452,7 +460,7 @@ impl Tabs {
         !matches!(self.panel, Some(Panel::Busy | Panel::Closing))
     }
 
-    fn other_windows<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Self> {
+    pub(super) fn other_windows<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Self> {
         // A window cannot be read during its own update.
         let own = self.resume.window;
         cx.windows()
@@ -490,6 +498,8 @@ impl Tabs {
             || self.primary_instance.is_none()
             || !self.can_resume(cx)
             || !self.settled()
+            // A window that is still loading would be saved without its tabs.
+            || self.other_windows(cx).any(|tabs| !tabs.settled())
         {
             return None;
         }
@@ -514,6 +524,19 @@ impl Tabs {
             let found = checks.into_iter().map(|pane| pane.read(programs.as_ref()));
             learn(found.collect(), true, cx);
         }
+    }
+
+    /// Look for open conversations now, without blocking the window.
+    pub(super) fn find_agents(&self, cx: &mut Context<Self>) -> Task<()> {
+        if !self.can_resume(cx) {
+            return Task::ready(());
+        }
+        let found = look(self.primary.path().to_owned(), self.agent_checks(cx));
+        let found = cx.background_spawn(found);
+        cx.spawn(async move |this, cx| {
+            let found = found.await;
+            let _ = this.update(cx, |_, cx| learn(found, false, cx));
+        })
     }
 
     fn conversation_open(&self, conversation: &Conversation, cx: &App) -> bool {
@@ -603,18 +626,23 @@ impl Tabs {
             } else {
                 Some(wire::programs(&socket).await.map_err(|e| e.to_string())?)
             };
-            let elsewhere = reported.is_some_and(|list| {
-                let mut found = list.programs.values().filter_map(conversation_of);
-                found.any(|other| other.same(&conversation))
-            });
-            let mut running = conversation::running(&conversation);
+            let reported: Vec<_> = reported
+                .iter()
+                .flat_map(|list| list.programs.values())
+                .collect();
+            let elsewhere = reported
+                .iter()
+                .filter_map(|program| conversation_of(program))
+                .any(|other| other.same(&conversation));
+            let known: Vec<_> = reported.iter().filter_map(|program| program.pid).collect();
+            let mut running = conversation::running(&conversation, &known);
             // A launcher that just started writes its note in a moment.
             for _ in 0..10 {
                 if elsewhere || confirmed || running != Running::Unknown {
                     break;
                 }
                 async_io::Timer::after(Duration::from_millis(100)).await;
-                running = conversation::running(&conversation);
+                running = conversation::running(&conversation, &known);
             }
             match running {
                 _ if elsewhere => return Err(already_running().into()),
@@ -664,6 +692,8 @@ impl Tabs {
                         tabs.resume.states.remove(&id);
                     }
                 }
+                // An empty window waited for this program.
+                tabs.close_vacant(w, cx);
                 cx.notify();
             });
         })
@@ -741,6 +771,8 @@ impl Tabs {
             None if started.elapsed() < SETTLED => return,
             None => false,
         };
+        // Replacing the pane would drop a message the user has begun.
+        let failed = failed && !client.conversation.has_draft(cx);
         let index = self.pages.iter().position(|(k, p)| *k == key && p == page);
         let Some(index) = index.filter(|_| failed) else {
             return page.update(cx, |page, _| page.agent.resumed = None);
@@ -942,6 +974,14 @@ mod tests {
         memory.learn(None, false);
         assert_eq!(memory.conversation(), None);
         memory.learn(Some(one.clone()), false);
+        memory.learn(None, true);
+        assert_eq!(memory.conversation(), None);
+        // Closing the window at once must not lose what was just continued.
+        memory.known = Some(one.clone());
+        memory.resumed = Some(Instant::now());
+        memory.learn(None, true);
+        assert_eq!(memory.conversation(), Some(&one));
+        memory.resumed = Instant::now().checked_sub(SETTLED);
         memory.learn(None, true);
         assert_eq!(memory.conversation(), None);
         memory.learn(Some(one.clone()), false);

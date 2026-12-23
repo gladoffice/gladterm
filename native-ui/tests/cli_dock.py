@@ -1,10 +1,124 @@
 """gladterm dock in a real window."""
 
-from cli import main
+from cli import FAILED, HOME, MISSING, USAGE, Agent, main
+from flow import wait, x
+
+
+def views(cli, *args):
+    return {v["name"]: v for v in cli.json("dock", "list", *args)["views"]}
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    """Test each command, a wrong target, an agent and the focus."""
+    listing = cli.json("dock", "list")
+    assert listing["window"] == cli.window and listing["views"] == []
+    assert [d["side"] for d in listing["docks"]] == ["left", "right", "bottom"]
+    assert all(d["shown"] == 0 and d["active"] is None for d in listing["docks"])
+    pane = cli.active()
+    title = x("getwindowname", cli.wid)
+
+    # Show opens in the usual dock and finds the same view the next time.
+    files = cli.json("dock", "show", "files")
+    assert files["place"] == "left" and files["visible"], files
+    name = files["name"]
+    assert name.startswith("files:") and files["stack"] == [name]
+    assert cli.json("dock", "show", "files")["name"] == name
+    assert cli.json("dock", "show", name)["name"] == name
+    assert name == f"files:{files['view']}"
+    assert cli.json("dock", "show", files["view"])["name"] == name
+    assert cli.active() == pane and x("getwindowname", cli.wid) == title
+    # The keyboard still belongs to the shell.
+    x("type", "touch typed\n")
+    wait("keys in the terminal", (HOME / "typed").exists)
+
+    # Several of one kind need their numbers.
+    second = cli.json("dock", "new", "files", "--to", "left")
+    assert second["stack"] == [name, second["name"]] and second["visible"]
+    assert not views(cli)[name]["visible"]
+    assert name in cli.fails(USAGE, "dock", "hide", "files")
+    cli.fails(MISSING, "dock", "hide", "files:999999")
+    cli.fails(MISSING, "dock", "show", "nothing")
+    cli.fails(MISSING, "dock", "list", "--window", 1)
+
+    # Order in the stack, a split of the dock and its share.
+    moved = cli.json("dock", "move", second["name"], "left", "--position", 1)
+    assert moved["stack"] == [second["name"], name], moved
+    cli.fails(USAGE, "dock", "move", name, "left", "--position", 0)
+    split = cli.json("dock", "move", name, "left", "--split", "down")
+    assert split["stack"] == [name] and split["visible"]
+    dock = cli.json("dock", "resize", name, "--percent", 30)
+    assert dock["stacks"] == [[second["name"]], [name]], dock
+    assert cli.json("dock", "balance", "left")["side"] == "left"
+    cli.fails(USAGE, "dock", "resize", name, "--size", 300)
+
+    # Sizes have the limits of the mouse.
+    assert cli.json("dock", "resize", "left", "--size", 300)["size"] == 300
+    assert cli.json("dock", "resize", "left", "--by=-40")["size"] == 260
+    assert cli.json("dock", "resize", "left", "--size", 1)["size"] == 170
+    assert cli.json("dock", "resize", "left", "--reset")["size"] == 252
+    cli.fails(USAGE, "dock", "resize", "left")
+    cli.fails(USAGE, "dock", "resize", "left", "--reset", "--size", 300)
+    cli.fails(MISSING, "dock", "resize", "right", "--size", 300)
+
+    # A tab of its own does not become the visible tab.
+    tab = cli.json("dock", "move", second["name"], "tab")
+    assert tab["place"] == "tab" and tab["tab"] == 2 and not tab["visible"], tab
+    assert cli.active() == pane
+    joined = cli.json("dock", "move", second["name"], "tab", "--beside", pane)
+    assert joined["stack"] == [str(pane), second["name"]] and joined["tab"] == 1
+    assert not joined["visible"] and cli.active() == pane
+    beside = cli.json(
+        *("dock", "move", second["name"], "tab"),
+        *("--beside", pane, "--split", "right"),
+    )
+    assert beside["visible"] and beside["stack"] == [second["name"]]
+    cli.fails(MISSING, "dock", "move", name, "tab", "--beside", 999)
+
+    # The buttons in the header.
+    pinned = cli.json("dock", "pin", second["name"])
+    assert pinned["place"] == "right", pinned
+    cli.fails(USAGE, "dock", "pin", second["name"], "--to", "left")
+    unpinned = cli.json("dock", "unpin", second["name"])
+    assert unpinned["place"] == "tab" and unpinned["visible"], unpinned
+    cli.fails(USAGE, "dock", "unpin", second["name"])
+    cli.text("dock", "hide", second["name"])
+    assert list(views(cli)) == [name] and cli.active() == pane
+
+    assert cli.json("dock", "toggle", "inbox")["place"] == "left"
+    assert cli.json("dock", "toggle", "inbox")["place"] == "closed"
+    side = cli.json("dock", "sidebar")
+    kinds = {v.split(":")[0] for stack in side["stacks"] for v in stack}
+    assert kinds == {"files", "git", "sessions"}, side
+    git = cli.json("dock", "show", "git", "--focus")
+    assert git["visible"] and git["place"] == "left"
+    cli.text("dock", "hide", "left")
+    cli.fails(MISSING, "dock", "hide", "left")
+
+    # Another window. From now on each command needs its number.
+    own = ("--window", cli.window)
+    other = cli.json("dock", "new", "sessions", "--to", "window")["window"]
+    there = ("--window", other)
+    assert other != cli.window
+    (row,) = views(cli, *there).values()
+    assert row["place"] == "tab" and row["title"], row
+    editor = cli.json("dock", "show", "editor", *own)["name"]
+    sent = cli.json("dock", "move", "editor", "right", "--to-window", other, *own)
+    assert sent["window"] == other and sent["place"] == "right", sent
+    assert editor not in views(cli, *own) and editor in views(cli, *there)
+    cli.fails(MISSING, "dock", "show", "files", "--window", 3)
+    cli.fails(MISSING, "dock", "move", "editor", "left", "--to-window", 3, *there)
+    assert editor in views(cli, *there)
+
+    # Arranging is allowed for an agent.
+    code, _, error = Agent(cli.api).run("dock", "show", "files", "--window", cli.window)
+    assert code == 0, error
+
+    # An open dialog belongs to the user.
+    x("windowfocus", "--sync", cli.wid)
+    x("key", "ctrl+shift+r")
+    wait("rename dialog", lambda: x("getwindowname", cli.wid) == "Rename tab")
+    cli.fails(FAILED, "dock", "show", "git", "--window", cli.window)
+    x("key", "Escape")
 
 
 if __name__ == "__main__":

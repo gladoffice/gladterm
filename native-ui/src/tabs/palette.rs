@@ -68,6 +68,41 @@ fn pretty(s: &str) -> String {
     label
 }
 
+/// Keys that GladTerm uses itself.
+fn reserved(k: &Keystroke) -> bool {
+    let m = k.modifiers;
+    m.alt && !m.shift && matches!(k.key.as_bytes(), [b'1'..=b'9'])
+        || k.key == "e" && m == Modifiers::control() | Modifiers::shift()
+        || matches!(k.key.as_str(), "escape" | "f5" | "f6")
+}
+
+/// Whether a keyboard can send this name. A recorded shortcut always has one.
+fn has_key(name: &str) -> bool {
+    name.chars().count() == 1
+        || matches!(
+            name,
+            "enter"
+                | "tab"
+                | "space"
+                | "backspace"
+                | "delete"
+                | "insert"
+                | "home"
+                | "end"
+                | "pageup"
+                | "pagedown"
+                | "left"
+                | "right"
+                | "up"
+                | "down"
+                | "escape"
+        )
+        || name
+            .strip_prefix('f')
+            .and_then(|n| n.parse::<u8>().ok())
+            .is_some_and(|n| (1..=35).contains(&n))
+}
+
 impl Bindings {
     // Overrides claim their keys first. Defaults fill whatever is left.
     fn build(entries: Entries, os: OperatingSystem) -> Self {
@@ -139,9 +174,7 @@ impl Bindings {
             tr("Use Ctrl or Alt with a key.")
         );
         ensure!(
-            !(m.alt && !m.shift && matches!(k.key.as_bytes(), [b'1'..=b'9']))
-                && !(k.key == "e" && m == Modifiers::control() | Modifiers::shift())
-                && !matches!(k.key.as_str(), "escape" | "f5" | "f6"),
+            !reserved(&k),
             tr("Reserved shortcut. Choose another combination.")
         );
         self.unassigned(cmd, key, &k)?;
@@ -186,6 +219,73 @@ impl Bindings {
     pub(super) fn lookup(&self, k: &Keystroke) -> Option<Cmd> {
         self.index.get(&k.modifiers)?.get(&k.key).copied()
     }
+
+    /// Read a key as a person types it. Returns the form that keys.json uses.
+    pub(super) fn normal(&self, key: &str) -> Result<String> {
+        Keystroke::parse_with_os(key, self.os)
+            .ok()
+            .filter(|k| has_key(&k.key))
+            .map(|k| k.unparse(self.os))
+            .ok_or_else(|| anyhow::anyhow!("Unknown key {key:?}. Write it as ctrl-shift-t."))
+    }
+
+    /// The action of a key from `normal` and whether the key is reserved.
+    pub(super) fn usage(&self, key: &str) -> (Option<Cmd>, bool) {
+        let k = Keystroke::parse_with_os(key, self.os).unwrap();
+        (self.lookup(&k), reserved(&k))
+    }
+
+    /// The usable entry of the user. It is empty for a removed shortcut.
+    fn own(&self, cmd: Cmd) -> Option<&str> {
+        let key = self.entries.get(cmd.id())?.as_str()?;
+        (key.is_empty() || self.runs(cmd, key)).then_some(key)
+    }
+
+    fn runs(&self, cmd: Cmd, key: &str) -> bool {
+        Keystroke::parse_with_os(key, self.os).is_ok_and(|k| self.lookup(&k) == Some(cmd))
+    }
+
+    pub(super) fn is_custom(&self, cmd: Cmd) -> bool {
+        self.own(cmd).is_some()
+    }
+
+    pub(super) fn keys(&self, cmd: Cmd) -> Vec<String> {
+        match self.own(cmd) {
+            Some("") => vec![],
+            Some(key) => vec![key.to_owned()],
+            None => {
+                let keys = cmd.spec().keys.iter();
+                keys.filter(|key| self.runs(cmd, key))
+                    .map(|key| (*key).to_owned())
+                    .collect()
+            }
+        }
+    }
+
+    /// Default keys that another action took: the key, its action and the other.
+    pub(super) fn conflicts(&self) -> Vec<(&'static str, Cmd, Cmd)> {
+        let rows = Cmd::ALL.iter().filter(|row| !self.is_custom(row.action));
+        rows.flat_map(|row| row.keys.iter().map(move |key| (*key, row.action)))
+            .filter_map(|(key, cmd)| {
+                let other = self.usage(key).0.filter(|other| *other != cmd)?;
+                Some((key, cmd, other))
+            })
+            .collect()
+    }
+
+    /// Entries in keys.json that cannot be used. A message can already have
+    /// been shown and dropped, so build it again.
+    pub(super) fn problem(&self) -> Option<String> {
+        self.error
+            .clone()
+            .or_else(|| Self::build(self.entries.clone(), self.os).error)
+    }
+
+    /// The content of keys.json.
+    pub(super) fn source(&self) -> serde_json::Value {
+        serde_json::json!(self.entries)
+    }
+
     pub(super) fn label(&self, cmd: Cmd) -> String {
         pretty(self.labels.get(&cmd).map_or("", String::as_str))
     }
@@ -207,11 +307,14 @@ impl Bindings {
         Ok(Self::build(entries, self.os))
     }
 
-    fn save(&mut self, cmd: Cmd, shortcut: Option<String>) -> Result<()> {
-        // Apply this single change to disk so a second window keeps its edits.
+    /// `None` restores the default and an empty key leaves the actions without one.
+    pub(super) fn save(&mut self, cmds: &[Cmd], shortcut: Option<String>) -> Result<()> {
+        // Apply only this change to disk so a second window keeps its edits.
         let mut updated = Self::read(self.os)
-            .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&format_args!("{e:#}")])))?
-            .change(cmd, shortcut)?;
+            .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&format_args!("{e:#}")])))?;
+        for &cmd in cmds {
+            updated = updated.change(cmd, shortcut.clone())?;
+        }
         updated.error = None;
         self.persist(updated)
     }
@@ -238,6 +341,45 @@ impl Bindings {
         f.persist(path)?;
         *self = updated;
         Ok(())
+    }
+}
+
+/// Give the other windows of this process the same shortcuts.
+fn share(keys: &Rc<Bindings>, except: gpui::WindowId, cx: &mut App) {
+    let windows = cx.windows();
+    let others = windows.iter().filter(|h| h.window_id() != except);
+    for other in others.filter_map(|h| h.downcast::<Tabs>()) {
+        let _ = other.update(cx, |t, _, cx| {
+            t.keys = keys.clone();
+            t.keys_changed(cx);
+        });
+    }
+}
+
+impl Tabs {
+    /// Save a change of the shortcuts and use it in this window.
+    pub(super) fn change_keys(
+        &mut self,
+        change: impl FnOnce(&mut Bindings) -> Result<()>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        change(Rc::make_mut(&mut self.keys))?;
+        self.keys_changed(cx);
+        Ok(())
+    }
+
+    fn keys_changed(&self, cx: &mut Context<Self>) {
+        self.changed("shortcut.changed", || serde_json::json!({}));
+        cx.notify();
+    }
+
+    /// Bring every other window and an open Settings window up to date.
+    pub(super) fn share_keys(&self, w: &Window, cx: &mut Context<Self>) {
+        share(&self.keys, w.window_handle().window_id(), cx);
+        if let Some(settings) = SettingsWindow::find(cx) {
+            let keys = self.keys.clone();
+            let _ = settings.update(cx, |s, _, cx| s.show_keys(keys, cx));
+        }
     }
 }
 
@@ -834,18 +976,15 @@ impl SettingsWindow {
             return;
         };
         self.keys = tabs.keys.clone();
-        for other in cx
-            .windows()
-            .iter()
-            .filter_map(|h| h.downcast::<Tabs>())
-            .filter(|h| h.window_id() != self.main.window_id())
-        {
-            let keys = self.keys.clone();
-            let _ = other.update(cx, |t, _, cx| {
-                t.keys = keys;
-                cx.notify();
-            });
-        }
+        share(&self.keys, self.main.window_id(), cx);
+    }
+
+    /// Show shortcuts that changed outside this window.
+    fn show_keys(&mut self, keys: Rc<Bindings>, cx: &mut Context<Self>) {
+        self.keys = keys;
+        self.shortcuts.update(&self.keys, cx);
+        self.shortcuts.feedback = None;
+        cx.notify();
     }
 
     fn bind(
@@ -854,14 +993,12 @@ impl SettingsWindow {
         value: Option<String>,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        self.main.update(cx, |tabs, _, cx| -> Result<()> {
-            if let Some(cmd) = cmd {
-                Rc::make_mut(&mut tabs.keys).save(cmd, value)?;
-            } else {
-                Rc::make_mut(&mut tabs.keys).reset()?;
-            }
-            cx.notify();
-            Ok(())
+        self.main.update(cx, |tabs, _, cx| {
+            let change = |keys: &mut Bindings| match cmd {
+                Some(cmd) => keys.save(&[cmd], value),
+                None => keys.reset(),
+            };
+            tabs.change_keys(change, cx)
         })??;
         self.sync_keys(cx);
         self.shortcuts.update(&self.keys, cx);
@@ -1039,6 +1176,42 @@ mod tests {
         let saved = json!({"tab.rename": "ctrl-alt-n", "pane.retired": "ctrl-alt-r"});
         assert_eq!(serde_json::to_value(&keys.entries).unwrap(), saved);
         assert_eq!(bound(&keys, "ctrl-shift-t"), Some(Cmd::NewTab));
+    }
+
+    #[test]
+    fn keys_and_conflicts_follow_what_works() {
+        let keys = build(json!({
+            "terminal.find": "ctrl-shift-t", "pane.zoom": "", "tab.rename": "x",
+        }));
+        assert_eq!(keys.keys(Cmd::Find), ["ctrl-shift-t"]);
+        assert!(keys.keys(Cmd::NewTab).is_empty() && !keys.is_custom(Cmd::NewTab));
+        assert!(keys.keys(Cmd::Zoom).is_empty() && keys.is_custom(Cmd::Zoom));
+        // An unusable entry leaves the default.
+        assert_eq!(keys.keys(Cmd::Rename), ["ctrl-shift-r"]);
+        assert!(!keys.is_custom(Cmd::Rename));
+        assert_eq!(keys.keys(Cmd::Next), ["ctrl-tab", "ctrl-pagedown"]);
+        assert_eq!(keys.conflicts(), [("ctrl-shift-t", Cmd::NewTab, Cmd::Find)]);
+        assert!(keys.problem().unwrap().contains("tab.rename"));
+    }
+
+    #[test]
+    fn typed_keys_become_the_recorded_form() {
+        let keys = build(json!({}));
+        for (typed, key) in [
+            ("Ctrl-Shift-T", "ctrl-shift-t"),
+            ("shift-ctrl-t", "ctrl-shift-t"),
+            ("ctrl--", "ctrl--"),
+            ("ctrl-alt-PageUp", "ctrl-alt-pageup"),
+        ] {
+            assert_eq!(keys.normal(typed).unwrap(), key);
+        }
+        for bad in ["ctrl+shift+t", "ctrl-foo", "ctrl", "", "ctrl-f99"] {
+            assert!(keys.normal(bad).is_err(), "{bad}");
+        }
+        assert_eq!(keys.usage("ctrl-shift-t"), (Some(Cmd::NewTab), false));
+        for key in ["ctrl-alt-1", "f6", "ctrl-shift-e"] {
+            assert_eq!(keys.usage(key), (None, true), "{key}");
+        }
     }
 
     #[test]

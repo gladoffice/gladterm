@@ -1,5 +1,6 @@
 use super::{
-    Alacritty, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics, reports,
+    Alacritty, Change, Column, Copied, Dimensions, Glyph, HISTORY_LIMIT, Line, M, Screen, graphics,
+    reports,
 };
 use crate::{overview::State, terminal::Terminal};
 use base64::prelude::*;
@@ -7,6 +8,9 @@ use base64::prelude::*;
 const COPY: &[u8] = b"\x1b]52;";
 /// The longest OSC 52 command, about 768 KiB of text.
 const COPY_BYTES: usize = 1024 * 1024;
+/// One more would panic in alacritty_terminal.
+const KEYBOARD_MODES: usize = 4096;
+const MAX_TITLE: usize = 512;
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
 
 // Keep ANSI processing in vte. Only retain a fragmented string or a CSI whose
@@ -225,9 +229,18 @@ impl Alacritty {
                     data = &data[1..];
                     continue;
                 }
+                // vte runs or ignores these and still waits for the command.
+                if matches!(first, 0x00..=0x17 | 0x19 | 0x1c..=0x1f | 0x7f..) {
+                    if first < 0x20 {
+                        self.ansi(&data[..1])
+                    }
+                    data = &data[1..];
+                    continue;
+                }
                 buf.push(first);
                 data = &data[1..];
                 if !matches!(first, b'[' | b']' | b'_') {
+                    let bottom = (first == b'c').then(|| self.bottom());
                     if first == b'c' {
                         self.info = Terminal {
                             copies: self.info.copies,
@@ -236,9 +249,13 @@ impl Alacritty {
                         self.graphics.reset();
                         self.reports.reset();
                         self.progress.clear();
+                        self.keyboards = Default::default();
                         self.primary = Default::default();
                     }
                     self.ansi(buf);
+                    if let Some(bottom) = bottom {
+                        self.renumber(bottom)
+                    }
                     buf.clear();
                 }
                 continue;
@@ -328,10 +345,67 @@ impl Alacritty {
                 if !alt {
                     self.info.prompts.retain(|y| (*y >= 0) == history)
                 }
-                self.ansi(data)
+                if history {
+                    self.keep_numbers(|s| s.ansi(data))
+                } else {
+                    self.ansi(data)
+                }
             }
+            [.., b'b'] => self.repeat(&data[2..]),
+            [.., b'u'] if !self.count_keyboard_modes(&data[2..]) => {}
             _ => self.ansi(data),
         }
+    }
+
+    // A few bytes can ask for 65535 repetitions. More than a full screen adds
+    // nothing, and marks without a width would pile up in one cell.
+    fn repeat(&mut self, data: &[u8]) {
+        let Ok(digits) = std::str::from_utf8(&data[..data.len() - 1]) else {
+            return;
+        };
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return;
+        }
+        let grid = self.vt.grid();
+        let cells = grid.columns() * grid.screen_lines();
+        let count = digits.parse().unwrap_or(1).clamp(1, cells);
+        let cursor = |s: &Self| {
+            let cursor = &s.vt.grid().cursor;
+            (cursor.point, cursor.input_needs_wrap)
+        };
+        let before = cursor(self);
+        self.ansi(b"\x1b[b");
+        if count > 1 && cursor(self) != before {
+            self.ansi(format!("\x1b[{}b", count - 1).as_bytes())
+        }
+    }
+
+    // Follow the depth of the stack of this screen. Returns false for a push
+    // that no longer fits.
+    fn count_keyboard_modes(&mut self, data: &[u8]) -> bool {
+        let depth = &mut self.keyboards[usize::from(self.vt.mode().contains(M::ALT_SCREEN))];
+        // vte runs or ignores other bytes inside a command.
+        let text: String = data
+            .iter()
+            .filter(|b| (0x20..0x7f).contains(*b))
+            .map(|b| char::from(*b))
+            .collect();
+        if text.starts_with('>') {
+            if *depth == KEYBOARD_MODES {
+                return false;
+            }
+            *depth += 1
+        } else if let Some(count) = text.strip_prefix('<') {
+            // Never count more than vte removes.
+            *depth = depth.saturating_sub(match count.trim_end_matches('u') {
+                "" => 1,
+                count if count.bytes().all(|b| b.is_ascii_digit()) => {
+                    count.parse::<u16>().unwrap_or(u16::MAX).max(1).into()
+                }
+                _ => 0,
+            })
+        }
+        true
     }
 
     pub(super) fn keyboard(&self) -> u8 {
@@ -411,7 +485,13 @@ impl Alacritty {
         let (key, value) = body.split_once(';').unwrap_or((body, ""));
         match key{
             "4"|"10"|"11"|"12" if value.split(';').any(|p| p == "?") => self.query_colors(key, value, end),
-            "7"=>self.info.directory=reports::cwd(value),
+            "7"=>{
+                let directory=reports::cwd(value);
+                if let Some(dir)=&directory && directory!=self.info.directory{
+                    self.changes.push(Change::Directory(dir.clone()));
+                }
+                self.info.directory=directory;
+            }
             "133"=>{
                 if self.vt.mode().contains(M::ALT_SCREEN){return}
                 let mut fields=value.split(';');
@@ -421,10 +501,23 @@ impl Alacritty {
                         let row=self.vt.grid().cursor.point.line.0;
                         if let Err(index)=self.info.prompts.binary_search(&row){self.info.prompts.insert(index,row)}
                         self.info.phase=Some('A');
+                        self.mark_prompt();
                     }
-                    Some("B")=>self.info.phase=Some('B'),
-                    Some("C")=>{self.info.phase=Some('C');self.info.command_exit=None;}
-                    Some("D")=>{self.info.phase=Some('D');self.info.command_exit=fields.next().and_then(|v|v.parse().ok());}
+                    Some("B")=>{self.info.phase=Some('B');self.mark_input();}
+                    Some("C")=>{
+                        self.info.phase=Some('C');
+                        self.info.command_exit=None;
+                        self.mark_start();
+                        self.changes.push(Change::Started);
+                    }
+                    Some("D")=>{
+                        self.info.command_exit=fields.next().and_then(|v|v.parse().ok());
+                        self.mark_end(self.info.command_exit);
+                        // An empty line at the prompt also reports an end.
+                        if self.info.phase.replace('D')==Some('C'){
+                            self.changes.push(Change::Finished(self.info.command_exit));
+                        }
+                    }
                     _=>{}
                 }
             }
@@ -445,6 +538,7 @@ impl Alacritty {
                     msg.replacen(';'," · ",1)
                 }else{value.to_owned()};
                 if !text.is_empty() && text.len()<=1024 && reports::clean(&text){
+                    self.changes.push(Change::Notification(text.clone()));
                     self.info.message=Some(text);
                     self.reports.notify(State::Unknown);
                 }
@@ -461,6 +555,11 @@ impl Alacritty {
                 self.graphic(&args,data.as_bytes());
             }
             "52"=>self.copy_request(value),
+            // A program can save thousands of copies of its title.
+            "0"|"2" if value.len()>MAX_TITLE=>{
+                let title=&value[..value.floor_char_boundary(MAX_TITLE)];
+                self.ansi(format!("\x1b]{key};{title}\x07").as_bytes());
+            }
             "8" if value.len()>4096=>self.ansi(b"\x1b]8;;\x07"),
             _=>{self.ansi(buf);self.ansi(b"\x07");}
         }
@@ -485,6 +584,25 @@ mod tests {
             }
             assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
         }
+    }
+
+    #[test]
+    fn marks_keep_every_command_of_one_read() {
+        use super::Change::*;
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance(b"\x1b]133;D;1\x07\x1b]133;A\x07\x1b]133;C\x07a\r\n\x1b]133;D;0\x07");
+        screen.advance(b"\x1b]133;C\x07\x1b]133;D\x07\x1b]777;notify;build;ok\x07");
+        screen.advance(b"\x1b]7;file:///tmp\x07\x1b]7;file:///tmp\x07");
+        let changes = [
+            Started,
+            Finished(Some(0)),
+            Started,
+            Finished(None),
+            Notification("build · ok".into()),
+            Directory("/tmp".into()),
+        ];
+        assert_eq!(screen.take_changes(), changes);
+        assert_eq!(screen.take_changes(), []);
     }
 
     #[test]
@@ -523,6 +641,49 @@ mod tests {
         let latest = screen.take_copy().unwrap();
         assert!(latest.primary && latest.text == "second");
         assert_eq!(copies(&mut screen), 4);
+    }
+
+    #[test]
+    fn a_full_stack_of_keyboard_modes_stays_usable() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let keyboard = |s: &mut Box<dyn super::Screen>| s.frame(1, None).unwrap().terminal.keyboard;
+        // Controls inside a sequence do not hide it.
+        for push in ["\x1b[>1u", "\x1b\n[>1u", "\x1b[\n>1u", "\x1b\x7f[>\x7f1u"] {
+            screen.advance(push.repeat(5000).as_bytes());
+            assert_eq!(keyboard(&mut screen), 1);
+            screen.advance(b"\x1b[?1049h");
+            screen.advance(push.repeat(5000).as_bytes());
+            screen.advance(b"\x1b[<u\x1b[>3u");
+            assert_eq!(keyboard(&mut screen), 3);
+            screen.advance(b"\x1b[?1049l\x1b[<9999u");
+            assert_eq!(keyboard(&mut screen), 0);
+            screen.advance(b"\x1b[>5u");
+            assert_eq!(keyboard(&mut screen), 5);
+            screen.advance(b"\x1bc");
+        }
+    }
+
+    #[test]
+    fn repeats_stay_on_the_screen_and_never_pile_up_marks() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        let text = |s: &dyn super::Screen| s.look().unwrap().text;
+        screen.advance(b"a\x1b[3b\x1b[b");
+        assert_eq!(text(&*screen), "aaaaa");
+        screen.advance("\r\ne\u{301}\x1b[65535bz".as_bytes());
+        assert_eq!(text(&*screen), "aaaaa\ne\u{301}\u{301}z");
+        screen.advance(b"\x1b[2J\x1b[Hb\x1b[65535b");
+        assert_eq!(
+            text(&*screen),
+            format!("{}b", ("b".repeat(20) + "\n").repeat(3))
+        );
+    }
+
+    #[test]
+    fn a_long_title_is_cut_between_characters() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        screen.advance(format!("\x1b]2;{}\x07ok", "好".repeat(9000)).as_bytes());
+        let look = screen.look().unwrap();
+        assert_eq!((look.title, look.text), ("好".repeat(170), "ok".into()));
     }
 
     #[test]

@@ -26,7 +26,7 @@ def exercise(cli):
 
     # A hidden Editor loads nothing. Show it, then return to the terminal.
     cli.json("editor", "show", a, "--focus")
-    cli.text("pane", "focus", before)
+    cli.text("pane", "focus", "--pane", before)
     assert cli.active() == before
     document = cli.json("editor", "goto", 2, "--column", 3, "--file", a)
     assert (document["line"], document["column"]) == (2, 3), document

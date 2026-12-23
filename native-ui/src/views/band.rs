@@ -14,7 +14,7 @@ pub(super) struct Band {
 
 impl Views {
     /// The place of the list's contents in the window.
-    fn list_origin(&self) -> Point<Pixels> {
+    pub(super) fn list_origin(&self) -> Point<Pixels> {
         let scroll = self.tree_scroll.0.borrow();
         scroll.base_handle.bounds().origin + scroll.base_handle.offset()
     }

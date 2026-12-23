@@ -1,7 +1,7 @@
 //! How a Files pane shows its folder. Each pane has its own copy. The last
 //! change becomes the default for new panes.
 use super::facts::Group;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -141,10 +141,17 @@ pub(crate) struct Look {
     pub descending: bool,
     pub folders_first: bool,
     pub hidden: bool,
+    #[serde(deserialize_with = "icon_size")]
     pub icon_size: u16,
     pub name_width: u16,
     /// The columns after the name, with their widths.
     pub columns: Vec<(Column, u16)>,
+}
+
+/// People can edit the settings file.
+fn icon_size<'de, D: Deserializer<'de>>(size: D) -> Result<u16, D::Error> {
+    let [min, .., max] = Look::ICONS;
+    Ok(u64::deserialize(size)?.clamp(min.into(), max.into()) as u16)
 }
 
 impl Default for Look {
@@ -248,6 +255,11 @@ mod tests {
         let look: Look = serde_json::from_str("{}").unwrap();
         assert_eq!(look, Look::default());
         assert!(!look.needs_stats());
+        for (size, limited) in [(0, 48), (100, 100), (70_000, 256)] {
+            let look = format!(r#"{{"icon_size":{size}}}"#);
+            let look: Look = serde_json::from_str(&look).unwrap();
+            assert_eq!(look.icon_size, limited);
+        }
         let details = r#"{"mode":"details","columns":[["type",90]]}"#;
         let mut look: Look = serde_json::from_str(details).unwrap();
         assert!(!look.needs_stats());

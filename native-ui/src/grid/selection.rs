@@ -280,6 +280,19 @@ impl Client {
         }
     }
 
+    /// The selected text for the command line.
+    pub(crate) fn selected_text(&self) -> anyhow::Result<Option<String>> {
+        if self.grid.selection.is_none() {
+            return Ok(None);
+        }
+        let text = self.grid.selected(&self.frame).ok_or_else(|| {
+            anyhow::anyhow!(
+                "The selection reaches rows that this window has not shown. Use terminal read."
+            )
+        })?;
+        Ok(Some(text))
+    }
+
     pub(super) fn copy_selection(&mut self, dest: Destination, cx: &mut Context<Self>) {
         let Some(span) = self.grid.selection else {
             return;

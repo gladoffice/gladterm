@@ -2,7 +2,7 @@
 use super::{Cd, CloseDocument, Dock, Item, Kind, Pane, ReturnFocus, Tabs, Views};
 use crate::{
     tabs::search_window::Request,
-    views::{Follow, OpenFile, ShowInFiles, instances},
+    views::{Follow, Open, OpenFile, ShowInFiles, instances},
 };
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::{
@@ -55,7 +55,7 @@ impl Item {
 }
 
 impl Tabs {
-    fn items(&self) -> impl Iterator<Item = &Item> {
+    pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
         self.docks
             .slots
             .iter()
@@ -328,7 +328,9 @@ impl Tabs {
             subscriptions.push(
                 cx.subscribe_in(&view, w, |tabs, view, file: &OpenFile, w, cx| {
                     if tabs.panel.is_none() {
-                        tabs.route_file(view.read(cx).editor_target, file.clone(), w, cx);
+                        let target = view.read(cx).editor_target;
+                        let files = tabs.editor_item(view).filter(|_| file.how == Open::Preview);
+                        tabs.route_file(target, files, file.clone(), w, cx);
                     }
                 }),
             );
@@ -422,6 +424,7 @@ impl Tabs {
     fn route_file(
         &mut self,
         target: Option<u64>,
+        files: Option<Item>,
         file: OpenFile,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -440,18 +443,22 @@ impl Tabs {
                 })
                 .cloned()
                 .unwrap_or_else(|| self.builtin(Kind::Editor));
-            return self.receive_file(editor, file, w, cx);
+            return self.receive_file(editor, None, file, w, cx);
         }
         self.file_opened(&file.path, cx);
         let editor = if let Some((id, window)) = instances::target(target, cx) {
             let item = Item::Builtin(Kind::Editor, id);
             if window.window_id() != w.window_handle().window_id() {
+                // A preview leaves the keyboard in the window with Files.
+                let preview = file.how == Open::Preview;
                 let _ = window.update(cx, |tabs, w, cx| {
                     if tabs.panel.is_none() && tabs.dialog.is_none() && tabs.editor(&item).is_some()
                     {
-                        tabs.receive_file(item, file, w, cx);
+                        tabs.receive_file(item, None, file, w, cx);
                     }
-                    w.activate_window();
+                    if !preview {
+                        w.activate_window();
+                    }
                 });
                 return;
             }
@@ -459,11 +466,43 @@ impl Tabs {
         } else {
             self.builtin(Kind::Editor)
         };
-        self.receive_file(editor, file, w, cx);
+        self.receive_file(editor, files, file, w, cx);
     }
 
-    fn receive_file(&mut self, item: Item, file: OpenFile, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.docks.panes.contains_key(&item) {
+    /// Whether showing `tool` would hide `files` behind it or in another tab.
+    fn covers(&self, tool: &Item, files: &Item) -> bool {
+        match (self.docks.edge(tool), self.docks.edge(files)) {
+            (Some(a), Some(b)) if a == b => {
+                let slot = &self.docks.slots[a as usize];
+                slot.members(slot.index(tool)).contains(&files)
+            }
+            (None, None) => {
+                let (Some(tool), Some(files)) = (self.tool_id(tool), self.tool_id(files)) else {
+                    return false;
+                };
+                self.zoomed == Some(files)
+                    || !self.groups.iter().any(|g| {
+                        g.tree.contains(files)
+                            && g.tree.contains(tool)
+                            && !g.tree.members(files).contains(&tool)
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    /// Open a file in an Editor and go there. With `files`, this pane stays in
+    /// front and the keyboard stays where it is.
+    fn receive_file(
+        &mut self,
+        item: Item,
+        files: Option<Item>,
+        file: OpenFile,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let new = !self.docks.panes.contains_key(&item);
+        if new {
             self.docks.display(item.clone());
             self.create_pane(item.clone(), w, cx);
         }
@@ -471,7 +510,23 @@ impl Tabs {
         if !view.read(cx).editor_composing(cx) {
             view.update(cx, |v, cx| v.receive_file(file, cx));
         }
-        self.open_tool(item, w, cx);
+        let Some(files) = files else {
+            return self.open_tool(item, w, cx);
+        };
+        if !new && (self.tool_visible(&item) || self.covers(&item, &files)) {
+            return cx.notify();
+        }
+        // A link resolves later, when the keyboard may be somewhere else.
+        let elsewhere = w
+            .focused(cx)
+            .filter(|_| !self.docks.panes[&files].focus.contains_focused(w, cx));
+        if !new {
+            self.open_tool(item, w, cx);
+        }
+        self.open_tool(files, w, cx);
+        if let Some(focus) = elsewhere {
+            w.focus(&focus, cx);
+        }
     }
 
     /// Git shows the history of the file that was opened last.

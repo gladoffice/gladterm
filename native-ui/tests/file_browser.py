@@ -34,6 +34,7 @@ from flow import (
     x,
 )
 from hosts import local_service
+from launch_menu import hover_panes
 from primary import put
 
 from tests.test_daemon import visible
@@ -242,6 +243,55 @@ class FileBrowser(ProjectDesktop):
             wait("right-clicked folder name", lambda: clipboard() == "src")
             keys("Down", "Return")
             wait("keyboard opened source", lambda: text_at((640, 143, 805, 159)))
+            check_draft(self.source.read_text())
+            click(370, 340)
+
+    def test_a_click_previews_a_file_and_leaves_the_keyboard_in_files(self):
+        original = self.source.read_text()
+
+        def opened():
+            return text_at((611, 137, 766, 165))
+
+        def trash():
+            return count(classic.ACCENT, (500, 430, 700, 600)) > 800
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("preview in a new Editor", opened)
+            keys("alt+c")
+            wait("name of the selected file", lambda: clipboard() == "main.rs")
+            # Text selects names. It never reaches the document.
+            keys("z", "alt+c")
+            wait("typing selects in Files", lambda: clipboard() == "z.bin")
+            click(58, file_row(1))
+            keys("Delete")
+            wait("Delete asks about the file", trash)
+            keys("Escape")
+            wait("canceled", lambda: not trash())
+            keys("Return")
+            check_draft(original)
+            click(58, file_row(2))
+            wait("another preview", hex_address)
+            x("mousemove", 58, file_row(1), "click", "--repeat", 2, "--delay", 90, 1)
+            wait("double click", opened)
+            check_draft(original)
+            self.assertEqual(self.source.read_text(), original)
+            click(370, 340)
+
+    def test_a_click_keeps_files_in_front_of_an_editor_in_the_same_stack(self):
+        with self.project_window():
+            hover_panes()
+            click(300, 73)  # Editor
+            wait("Editor covers Files", lambda: not src_folder())
+            click(28, 68)
+            wait("Files in front", src_folder)
+            click(58, file_row(1))
+            sleep(0.5)
+            self.assertTrue(src_folder())
+            keys("alt+c")
+            wait("Files has the keyboard", lambda: clipboard() == "main.rs")
+            keys("Return")
+            wait("Editor in front", lambda: not src_folder())
             check_draft(self.source.read_text())
             click(370, 340)
 

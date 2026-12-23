@@ -16,7 +16,7 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and ACP, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
 
-The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. GladTerm Daily uses `gladterm-daily` in place of `gladterm` in both directories.
+The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
 
 ## Startup
 
@@ -109,7 +109,7 @@ In a terminal or Chat, pressing a shortcut that is unavailable shows the reason 
 
 To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. The dialog selects **Cancel** first. Press **Tab** then **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 
-In the search panel, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. Use **Ctrl+Shift+Tab** to go back.
+In the search window, **Ctrl+Tab** cycles through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. Use **Ctrl+Shift+Tab** to go back.
 
 To change the shortcuts for these searches, look up `terminal.search_window` for the whole window, `terminal.find` for the current terminal or Chat, `file.search` for files and `history.search` for saved AI conversations. Press **Ctrl+Shift+P** to open Commands directly. Select a dimmed row to see the missing condition in the footer. For example, split a pane before running **Balance splits**.
 

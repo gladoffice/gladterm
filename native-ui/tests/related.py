@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, open_row, text_at
 from editor import check_draft, clipboard, keys
 from file_browser import choose
 from flow import click, return_to_main, title, wait
@@ -50,7 +50,7 @@ class Related(ProjectDesktop):
         with self.project_window() as wid:
             choose(1, "related")
             verify(wid)
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("editor code", lambda: text_at((630, 145, 741, 160)))
             click(670, 150)
             keys("alt+h")

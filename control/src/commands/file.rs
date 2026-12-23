@@ -521,7 +521,8 @@ commands! {
         /// Move files and folders into a folder. Open documents follow.
         ///
         /// Never replaces another file. Refused while a moved file has unsaved edits,
-        /// and for a standard folder without --standard-folders.
+        /// and for a standard folder without --standard-folders. A shown Files view
+        /// offers Undo.
         Move "move" Input on Window -> Changes, covers ["menu.files.Move"] {
             /// Also change standard folders of the home directory, such as Documents or .config.
             standard_folders: bool = "--standard-folders",
@@ -531,6 +532,8 @@ commands! {
             paths: Vec<FilePath> = "PATH ...",
         }
         /// Copy files and folders into a folder. Never replaces another file.
+        ///
+        /// Copies what is on disk, without unsaved edits.
         Copy "copy" Input on Window -> Changes, covers ["menu.files.Store", "menu.files.Paste"] {
             /// Destination folder.
             to: FilePath = "--to FOLDER",

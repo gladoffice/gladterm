@@ -64,6 +64,17 @@ impl Icons {
         cx.set_global(icons);
     }
 
+    /// Free the drawings of a size that a pane no longer uses. Another pane
+    /// with this size draws its visible ones again.
+    pub fn forget(size: u16, cx: &mut App) {
+        let mut large = cx.global::<Self>().large.borrow_mut();
+        let old: Vec<_> = large.extract_if(|(_, s), _| *s == size).collect();
+        drop(large);
+        for image in old.into_iter().filter_map(|(_, image)| image) {
+            cx.drop_image(image, None);
+        }
+    }
+
     pub fn draw(&self, path: &Path, is_dir: bool, expanded: bool, light: bool) -> AnyElement {
         let Some(name) = self.set.lookup(path, is_dir, expanded, light) else {
             // Some themes draw no folders or no unknown files.
@@ -76,7 +87,12 @@ impl Icons {
         };
         let mut images = self.images.borrow_mut();
         if !images.contains_key(name) {
-            let svg = self.set.svg(name).unwrap_or_default().as_bytes().to_vec();
+            let svg = self
+                .set
+                .drawing(name)
+                .unwrap_or_default()
+                .as_bytes()
+                .to_vec();
             let image = Image::from_bytes(ImageFormat::Svg, svg);
             images.insert(name.to_owned(), Arc::new(image));
         }

@@ -1,1 +1,1 @@
-session.inbox = pending
+session.inbox = dock show inbox and dock hide

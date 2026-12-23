@@ -7,10 +7,101 @@ use crate::{
     theme::{Color, Theme, UiColors},
     wire,
 };
-use gpui::{Context, Div, Task, Window, div, prelude::*, rgb};
-use std::{collections::VecDeque, time::Duration};
+use gladterm_control::{
+    commands::{
+        events,
+        notification::{Entry, Urgency},
+    },
+    permission::Caller,
+};
+use gpui::{App, Context, Div, Stateful, SystemNotification, Task, Window, div, prelude::*, rgb};
+use serde_json::json;
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
+};
+
+/// The Inbox keeps this many alerts and as many messages.
+const KEPT: usize = 64;
+
+/// Numbers are unique in this process, so that a click on a system notification
+/// finds the window it belongs to.
+fn next_number() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// What a program or the user sent with `gladterm notification show`.
+pub(super) struct Message {
+    pub number: u64,
+    time: f64,
+    read: bool,
+    from: Caller,
+    /// The pane and the terminal in it, as service and session.
+    pane: u64,
+    terminal: Option<(String, u64)>,
+    pub title: String,
+    pub text: Option<String>,
+    pub urgency: Urgency,
+}
+
+impl Message {
+    /// Who sent it. This line is always there, so that a program cannot pass its
+    /// text off as a question of GladTerm.
+    pub fn origin(&self) -> String {
+        match (&self.from.session, &self.from.agent) {
+            (Some(session), agent) => {
+                let name = agent.as_deref().map_or_else(|| tr("Terminal"), agent_name);
+                msg("{}  ·  Session {}", &[&name, session])
+            }
+            (None, _) => tr("Message").into(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Messages {
+    list: VecDeque<Message>,
+    /// When which session sent something in the last minute.
+    recent: VecDeque<(Option<u64>, Instant)>,
+    muted: HashSet<(String, u64)>,
+}
+
+impl Messages {
+    const PERIOD: Duration = Duration::from_secs(60);
+    const PER_SESSION: usize = 10;
+    const TOTAL: usize = 30;
+
+    /// Count one more message. Returns the seconds to wait if there were too many.
+    fn admit(&mut self, session: Option<u64>, now: Instant) -> Result<(), u64> {
+        let age = |at: &Instant| now.saturating_duration_since(*at);
+        while self
+            .recent
+            .front()
+            .is_some_and(|(_, at)| age(at) >= Self::PERIOD)
+        {
+            self.recent.pop_front();
+        }
+        let mut own = self.recent.iter().filter(|(from, _)| *from == session);
+        let oldest = if own.clone().count() >= Self::PER_SESSION {
+            own.next()
+        } else if self.recent.len() >= Self::TOTAL {
+            self.recent.front()
+        } else {
+            None
+        };
+        if let Some((_, at)) = oldest {
+            return Err((Self::PERIOD - age(at)).as_secs() + 1);
+        }
+        self.recent.push_back((session, now));
+        Ok(())
+    }
+}
 
 struct Alert {
+    number: u64,
+    time: f64,
     id: u64,
     title: String,
     state: State,
@@ -49,12 +140,14 @@ impl Activity {
                     continue;
                 };
                 self.alerts.push_front(Alert {
+                    number: next_number(),
+                    time: events::now(),
                     id: entry.id,
                     title: label(entry).to_owned(),
                     state,
                     read: false,
                 });
-                self.alerts.truncate(64);
+                self.alerts.truncate(KEPT);
             }
         }
         // Opening a dashboard establishes a baseline. No historical completion
@@ -71,19 +164,19 @@ pub(super) struct Board {
     error: Option<String>,
     _job: Task<()>,
 }
-impl Board {
-    pub(super) fn unread(&self) -> usize {
-        self.feed.alerts.iter().filter(|a| !a.read).count()
+fn label(entry: &Summary) -> &str {
+    match entry.agent.as_deref() {
+        Some(name) => agent_name(name),
+        None => entry.program.as_deref().unwrap_or_else(|| tr("Terminal")),
     }
 }
 
-fn label(entry: &Summary) -> &str {
-    match entry.agent.as_deref() {
-        Some("claude") => "Claude Code",
-        Some("codex") => "Codex",
-        Some("opencode") => "OpenCode",
-        Some(name) => name,
-        None => entry.program.as_deref().unwrap_or_else(|| tr("Terminal")),
+fn agent_name(agent: &str) -> &str {
+    match agent {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "opencode" => "OpenCode",
+        name => name,
     }
 }
 
@@ -175,13 +268,11 @@ impl Tabs {
     }
 
     pub(super) fn toggle_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(slot) = self
-            .docks
-            .slots
-            .iter_mut()
-            .find(|s| s.visible().any(|v| v == &Item::Inbox))
+        if self.tool_visible(&Item::Inbox)
+            && let Some(side) = self.docks.edge(&Item::Inbox)
         {
-            slot.remove(&Item::Inbox);
+            self.docks.slots[side as usize].remove(&Item::Inbox);
+            self.dock_changed(side);
             self.show(w, cx);
         } else {
             self.open_tool(Item::Inbox, w, cx);
@@ -200,6 +291,10 @@ impl Tabs {
     }
 
     pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
+        let visible = self.tool_visible(&Item::Inbox);
+        if visible {
+            self.mark_notifications_read(&[]);
+        }
         if !self.has_inbox() && !self.sessions_visible() {
             self.board = None;
             return;
@@ -213,17 +308,11 @@ impl Tabs {
         };
         let path = route.path().to_owned();
         let instance = instance.to_owned();
-        let visible = self.tool_visible(&Item::Inbox);
-        if let Some(b) = self
+        if self
             .board
-            .as_mut()
-            .filter(|b| b.instance == instance && b.path == path)
+            .as_ref()
+            .is_some_and(|b| b.instance == instance && b.path == path)
         {
-            if visible {
-                for alert in &mut b.feed.alerts {
-                    alert.read = true;
-                }
-            }
             return;
         }
         let host = instance.clone();
@@ -248,7 +337,9 @@ impl Tabs {
                                 .as_ref()
                                 .is_some_and(|s| list_changed(&s.list, &data));
                             let recovered = b.error.take().is_some();
+                            let last = b.feed.alerts.front().map_or(0, |a| a.number);
                             let changed = b.feed.accept(data) || recovered;
+                            tabs.report_alerts(last);
                             let changed = tabs.sync_activity(cx) || changed;
                             if refresh {
                                 tabs.update_sessions(false, cx);
@@ -328,19 +419,27 @@ impl Tabs {
         };
         let loading = || tr("Loading sessions…").to_owned();
         let Some((route, _, _)) = self.board_target(cx) else {
-            return root.child(notice(self.sessions.error.clone().unwrap_or_else(loading)));
+            return root
+                .children(self.render_messages(cx))
+                .child(notice(self.sessions.error.clone().unwrap_or_else(loading)));
         };
         let host = route
             .host()
             .map_or_else(|| tr("This host"), |h| h.target.as_str());
         let Some(board) = self.board.as_ref() else {
-            return root.child(notice(loading()));
+            return root
+                .children(self.render_messages(cx))
+                .child(notice(loading()));
         };
         if let Some(error) = &board.error {
-            return root.child(notice(error.clone()));
+            return root
+                .children(self.render_messages(cx))
+                .child(notice(error.clone()));
         }
         if board.feed.snapshot.is_none() {
-            return root.child(notice(loading()));
+            return root
+                .children(self.render_messages(cx))
+                .child(notice(loading()));
         };
         let header = div()
             .px_1()
@@ -358,14 +457,15 @@ impl Tabs {
                     .text_color(rgb(ui.link))
                     .child(tr("Clear"))
                     .on_click(cx.listener(|t, _, _, cx| {
-                        t.board.as_mut().unwrap().feed.alerts.clear();
+                        t.clear_notifications(&[]);
                         cx.notify();
                     })),
             );
 
         root = root.child(header);
         let mut rows = div().id("alerts").flex_1().min_h_0().overflow_y_scroll();
-        if board.feed.alerts.is_empty() {
+        rows = rows.children(self.render_messages(cx));
+        if board.feed.alerts.is_empty() && self.messages.list.is_empty() {
             rows = rows.child(notice(
                 tr("No new alerts. Keep Inbox open to follow this host.").into(),
             ));
@@ -417,6 +517,271 @@ impl Tabs {
         }
 
         root.child(crate::scrollbar::Panel(rows))
+    }
+
+    fn render_messages(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
+        let ui = Theme::get(cx).ui();
+        let row = |message: &Message| {
+            let number = message.number;
+            let color = match message.urgency {
+                Urgency::Critical => ui.warning,
+                _ => ui.muted,
+            };
+            div()
+                .id(("message", number))
+                .mb_1()
+                .p_2()
+                .rounded_md()
+                .bg(rgb(ui.panel))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(ui.hover)))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(crate::theme::pane_text(cx))
+                        .text_color(rgb(color))
+                        .child(message.origin()),
+                )
+                .child(div().whitespace_normal().child(message.title.clone()))
+                .children(message.text.clone().map(|text| {
+                    div()
+                        .whitespace_normal()
+                        .text_size(crate::theme::pane_text(cx))
+                        .text_color(rgb(ui.muted))
+                        .child(text)
+                }))
+                .on_click(cx.listener(move |t, _, w, cx| t.open_message(number, w, cx)))
+        };
+        self.messages.list.iter().map(row).collect()
+    }
+
+    pub(super) fn unread_notifications(&self) -> bool {
+        self.messages.list.iter().any(|m| !m.read)
+            || self
+                .board
+                .as_ref()
+                .is_some_and(|b| b.feed.alerts.iter().any(|a| !a.read))
+    }
+
+    /// Tell listeners about alerts that are newer than `last`. Those of muted
+    /// sessions do not count as unread.
+    fn report_alerts(&mut self, last: u64) {
+        let Some(board) = &mut self.board else {
+            return;
+        };
+        for alert in &mut board.feed.alerts {
+            alert.read |= self
+                .messages
+                .muted
+                .iter()
+                .any(|(instance, id)| *id == alert.id && *instance == board.instance);
+        }
+        let board = self.board.as_ref().unwrap();
+        let new = board.feed.alerts.iter().filter(|a| a.number > last);
+        for alert in new.collect::<Vec<_>>().into_iter().rev() {
+            self.changed(
+                "notification.added",
+                || json!({"id":alert.number, "session":alert.id, "status":alert.state}),
+            );
+        }
+    }
+
+    /// The local terminal in a pane, as service and session.
+    fn local_terminal(&self, pane: u64, cx: &App) -> Option<(String, u64)> {
+        let (_, page) = self.pages.iter().find(|(key, _)| *key == pane)?;
+        let page = page.read(cx);
+        (page.route.host().is_none()).then(|| (page.view.instance.clone(), page.view.id))
+    }
+
+    /// Add a message to the Inbox and show it. The error is a sentence for the
+    /// sender. Returns the number, and whether the window and the system show it.
+    pub(super) fn add_message(
+        &mut self,
+        from: Caller,
+        pane: u64,
+        (title, text, urgency): (String, Option<String>, Urgency),
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(u64, bool, bool), String> {
+        if let Err(seconds) = self.messages.admit(from.session, Instant::now()) {
+            return Err(format!(
+                "Too many notifications. Wait {seconds} seconds and combine them."
+            ));
+        }
+        let muted = from.session.is_some_and(|session| {
+            let sender = self.pages.iter().find_map(|(key, _)| {
+                self.local_terminal(*key, cx)
+                    .filter(|(_, id)| *id == session)
+            });
+            sender.is_some_and(|terminal| self.messages.muted.contains(&terminal))
+        });
+        let number = next_number();
+        let message = Message {
+            number,
+            time: events::now(),
+            read: muted || self.tool_visible(&Item::Inbox),
+            terminal: self.local_terminal(pane, cx),
+            from,
+            pane,
+            title,
+            text,
+            urgency,
+        };
+        self.changed("notification.added", || {
+            let text = match &message.text {
+                Some(text) => format!("{}: {text}", message.title),
+                None => message.title.clone(),
+            };
+            json!({
+                "id":number, "pane":pane, "session":message.terminal.as_ref().map(|t| t.1),
+                "from":message.from.session, "urgency":urgency, "text":text,
+            })
+        });
+        let shown = !muted && self.show_notification(&message, cx);
+        let system = !muted
+            && match urgency {
+                Urgency::Low => false,
+                Urgency::Normal => !w.is_window_active(),
+                Urgency::Critical => true,
+            };
+        if system {
+            show_in_system(&message, cx);
+        }
+        self.messages.list.push_front(message);
+        self.messages.list.truncate(KEPT);
+        cx.notify();
+        Ok((number, shown, system))
+    }
+
+    /// What a click on a message does: select its pane.
+    pub(super) fn open_message(&mut self, number: u64, w: &mut Window, cx: &mut Context<Self>) {
+        self.mark_notifications_read(&[number]);
+        self.hide_notification(number, cx);
+        let Some(message) = self.messages.list.iter().find(|m| m.number == number) else {
+            return;
+        };
+        // The terminal can have a new pane, and another one its old pane.
+        let pane = match &message.terminal {
+            Some(terminal) => self
+                .pages
+                .iter()
+                .map(|(key, _)| *key)
+                .find(|key| self.local_terminal(*key, cx).as_ref() == Some(terminal)),
+            None => Some(message.pane),
+        };
+        match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {
+            Some(pane) => self.choose_action(Action::Select(pane), w, cx),
+            None => self.report_closed(cx),
+        }
+    }
+
+    /// Without numbers: all of them. Returns those that were unread.
+    pub(super) fn mark_notifications_read(&mut self, numbers: &[u64]) -> Vec<u64> {
+        let mut changed = Vec::new();
+        let messages = self.messages.list.iter_mut();
+        let alerts = self.board.iter_mut().flat_map(|b| &mut b.feed.alerts);
+        for (number, read) in messages
+            .map(|m| (m.number, &mut m.read))
+            .chain(alerts.map(|a| (a.number, &mut a.read)))
+        {
+            if !*read && (numbers.is_empty() || numbers.contains(&number)) {
+                *read = true;
+                changed.push(number);
+            }
+        }
+        if !changed.is_empty() {
+            self.changed("notification.read", || json!({"ids":changed}));
+        }
+        changed
+    }
+
+    /// Without numbers: all of them. Returns those that existed.
+    pub(super) fn clear_notifications(&mut self, numbers: &[u64]) -> Vec<u64> {
+        let mut cleared = Vec::new();
+        let mut keep = |number| {
+            let keep = !(numbers.is_empty() || numbers.contains(&number));
+            if !keep {
+                cleared.push(number);
+            }
+            keep
+        };
+        self.messages.list.retain(|m| keep(m.number));
+        if let Some(board) = &mut self.board {
+            board.feed.alerts.retain(|a| keep(a.number));
+        }
+        if !cleared.is_empty() {
+            self.changed("notification.cleared", || json!({"ids":cleared}));
+        }
+        cleared
+    }
+
+    /// The Inbox for the command line, the newest entry first.
+    pub(super) fn notifications(&self, cx: &App) -> Vec<Entry> {
+        let messages = self.messages.list.iter().map(|m| Entry {
+            id: m.number,
+            time: m.time,
+            read: m.read,
+            from: m
+                .from
+                .session
+                .map(|_| m.from.agent.clone().unwrap_or_else(|| "terminal".into())),
+            session: m.terminal.as_ref().map(|t| t.1),
+            pane: Some(m.pane),
+            status: None,
+            urgency: Some(m.urgency),
+            title: m.title.clone(),
+            text: m.text.clone(),
+        });
+        let alerts = self.board.iter().flat_map(|board| {
+            board.feed.alerts.iter().map(|a| Entry {
+                id: a.number,
+                time: a.time,
+                read: a.read,
+                from: None,
+                session: Some(a.id),
+                pane: self.pages.iter().map(|(key, _)| *key).find(|key| {
+                    self.local_terminal(*key, cx)
+                        .is_some_and(|(instance, id)| id == a.id && instance == board.instance)
+                }),
+                status: json!(a.state).as_str().map(str::to_owned),
+                urgency: None,
+                title: a.title.clone(),
+                text: None,
+            })
+        });
+        let mut entries: Vec<_> = messages.chain(alerts).collect();
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.id));
+        entries
+    }
+
+    /// Whether this session sent all of these notifications.
+    pub(super) fn sent_by(&self, session: Option<u64>, numbers: &[u64]) -> bool {
+        let own = |number: &u64| {
+            self.messages
+                .list
+                .iter()
+                .any(|m| m.number == *number && m.from.session == session)
+        };
+        session.is_some() && !numbers.is_empty() && numbers.iter().all(own)
+    }
+
+    /// Returns whether the pane has a local terminal.
+    pub(super) fn mute(&mut self, pane: u64, mute: bool, cx: &App) -> bool {
+        let Some(terminal) = self.local_terminal(pane, cx) else {
+            return false;
+        };
+        if mute {
+            self.messages.muted.insert(terminal);
+        } else {
+            self.messages.muted.remove(&terminal);
+        }
+        true
+    }
+
+    pub(super) fn muted(&self) -> Vec<u64> {
+        let mut muted: Vec<_> = self.messages.muted.iter().map(|(_, id)| *id).collect();
+        muted.sort_unstable();
+        muted
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
@@ -473,9 +838,76 @@ impl Tabs {
         changed
     }
 }
+
+const TAG: &str = "gladterm-message-";
+
+fn show_in_system(message: &Message, cx: &App) {
+    // Installing it again replaces the same handler.
+    cx.on_system_notification_response(|response, cx| {
+        let Some(number) = response
+            .tag
+            .strip_prefix(TAG)
+            .and_then(|number| number.parse().ok())
+        else {
+            return;
+        };
+        for window in cx.windows() {
+            let Some(window) = window.downcast::<Tabs>() else {
+                continue;
+            };
+            let found = window.update(cx, |tabs, w, cx| {
+                let found = tabs.messages.list.iter().any(|m| m.number == number);
+                if found {
+                    w.activate_window();
+                    tabs.open_message(number, w, cx);
+                }
+                found
+            });
+            if matches!(found, Ok(true)) {
+                break;
+            }
+        }
+    });
+    let body = message.text.clone().unwrap_or_default();
+    cx.show_system_notification(SystemNotification {
+        tag: format!("{TAG}{}", message.number).into(),
+        title: format!("{} · {}", message.origin(), message.title).into(),
+        // Linux desktops read markup in the body, including links.
+        body: if cfg!(target_os = "linux") {
+            body.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        } else {
+            body
+        }
+        .into(),
+        actions: vec![],
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_session_cannot_flood_the_inbox_or_silence_the_others() {
+        let mut messages = Messages::default();
+        let start = Instant::now();
+        for _ in 0..Messages::PER_SESSION {
+            assert_eq!(messages.admit(Some(1), start), Ok(()));
+        }
+        let later = start + Duration::from_secs(20);
+        assert_eq!(messages.admit(Some(1), later), Err(41));
+        assert_eq!(messages.admit(Some(2), later), Ok(()));
+        let after = start + Messages::PERIOD;
+        assert_eq!(messages.admit(Some(1), after), Ok(()));
+        for session in 3.. {
+            if messages.admit(Some(session), after).is_err() {
+                assert_eq!(messages.recent.len(), Messages::TOTAL);
+                break;
+            }
+        }
+    }
 
     #[test]
     fn inbox_ignores_replay_tracks_distinct_turns_and_drops_closed_sessions() {

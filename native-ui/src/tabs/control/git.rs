@@ -34,7 +34,7 @@ impl Tabs {
     fn git_info(&self, item: &Item, cx: &Context<Self>) -> Result<GitView> {
         let pane = self.docks.panes.get(item);
         let pane = pane.ok_or_else(|| Failure::missing("The Git view was closed."))?;
-        Ok(pane.view.read(cx).git_info(&self.place_of(item)))
+        Ok(pane.view.read(cx).git_info(&self.view_place(item)))
     }
 
     fn show_in_git(

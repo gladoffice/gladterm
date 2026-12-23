@@ -135,6 +135,10 @@ impl Updates {
         self.saved.newer(&installed())
     }
 
+    pub fn dismissed(&self, release: &Release) -> bool {
+        self.saved.dismissed.as_ref() >= Some(&release.version)
+    }
+
     pub fn checking(&self) -> bool {
         matches!(self.status, Status::Checking)
     }
@@ -170,7 +174,7 @@ pub fn notice(cx: &App) -> Option<&Release> {
     updates
         .newer()
         .filter(|_| cx.global::<Preferences>().check_updates)
-        .filter(|release| updates.saved.dismissed.as_ref() < Some(&release.version))
+        .filter(|release| !updates.dismissed(release))
 }
 
 /// Hide this release until a newer one appears.

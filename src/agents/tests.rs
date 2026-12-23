@@ -107,6 +107,8 @@ fn wrappers_and_versioned_programs_are_recognized() {
             Some("hermes"),
         ),
         ("python3", &["python3", "-c", "codex"], None),
+        ("bash", &["bash", "-lc", "cd /src/claude"], None),
+        ("zsh", &["zsh", "-ic", "ls /src/pi"], None),
         ("node", &["node", "-e", "codex"], None),
         ("node", &["node", "/srv/server.js", "claude"], None),
         ("bash", &["bash", "--rcfile", "/x/claude", "-i"], None),

@@ -36,7 +36,7 @@ def exercise(cli):
     # The first command adds a view, which has to be shown to read anything.
     view = cli.json("git", "history", "--directory", ROOT, "--focus")
     assert view["shows"] == "history" and view["folder"] == str(ROOT)
-    cli.text("pane", "focus", before)
+    cli.text("pane", "focus", "--pane", before)
     assert cli.active() == before
     cli.fails(MISSING, "git", "history", "--view", 987654)
     cli.fails(MISSING, "git", "history", "--directory", HOME)

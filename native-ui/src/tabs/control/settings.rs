@@ -1,12 +1,381 @@
 //! `gladterm settings`
 use super::{Answer, Order};
-use crate::tabs::Tabs;
-use anyhow::Result;
-use gladterm_control::commands::settings::InWindow;
-use gpui::{Context, Window};
+use crate::{
+    agents,
+    fonts::{Cjk, MONO},
+    i18n::Language,
+    tabs::{
+        Tabs,
+        launcher::acp,
+        preferences::{
+            Control,
+            catalog::{CATALOG, Field, Widget},
+            check_agent, outside, save_agent,
+        },
+        settings_window::{self, SettingsWindow},
+    },
+    theme::{
+        Appearance, ClosePolicy, CursorShape, Preferences,
+        file_icons::Library as Icons,
+        library::{FOLLOW, Layer, Library},
+    },
+};
+use anyhow::{Context as _, Result, ensure};
+use gladterm_control::{
+    commands::{
+        Failure, FilePath, Nothing,
+        settings::{
+            AcpAgent, AcpAgents, AcpCheck, Applies, Exported, Font, FontList, InWindow, Page,
+            Setting, SettingChange, SettingChanges, SettingList, hide_secrets,
+        },
+    },
+    permission::Rule,
+};
+use gpui::{AppContext as _, Context, Window};
+use serde_json::{Map, Value, json};
+use std::{fs, io::ErrorKind, path::Path};
+
+/// Larger than any settings file.
+const LIMIT: u64 = 1024 * 1024;
+
+/// The settings that settings.json does not hold.
+fn elsewhere(control: Control) -> Option<&'static str> {
+    Some(match control {
+        Control::Agents => "Use gladterm settings agents.",
+        Control::Connections => "Use gladterm host.",
+        Control::Adapters => "Use gladterm plugin.",
+        Control::Bindings => "Use gladterm shortcut.",
+        Control::AgentPermissions => "Use gladterm permission.",
+        Control::Indexes => "Use gladterm search.",
+        Control::ResetLayout => "Use gladterm layout.",
+        Control::About | Control::CheckNow => "Use gladterm update.",
+        _ => return None,
+    })
+}
+
+fn applies(control: Control) -> Applies {
+    match control {
+        Control::RestoreLayout
+        | Control::ResumeAgents
+        | Control::RestoreWindows
+        | Control::RememberWindow
+        | Control::DefaultSidebar => Applies::NextStart,
+        _ => Applies::Now,
+    }
+}
+
+/// A name in settings.json with its place in the Settings window.
+struct Entry {
+    key: &'static str,
+    control: Control,
+    page: Page,
+    /// Its position among the values of the field.
+    index: usize,
+}
+
+fn entries() -> impl Iterator<Item = Entry> {
+    CATALOG.pages.iter().flat_map(|section| {
+        let page = page_name(section.id);
+        section
+            .fields()
+            .filter(|(control, _)| elsewhere(*control).is_none())
+            .flat_map(move |(control, _)| {
+                let keys = control.spec().value.split_whitespace().enumerate();
+                keys.map(move |(index, key)| Entry {
+                    key,
+                    control,
+                    page,
+                    index,
+                })
+            })
+    })
+}
+
+fn page_name(page: settings_window::Page) -> Page {
+    use settings_window::Page as From;
+    match page {
+        From::Appearance => Page::Appearance,
+        From::Language => Page::Language,
+        From::Fonts => Page::Fonts,
+        From::Acp => Page::Acp,
+        From::Hosts => Page::Hosts,
+        From::Plugins => Page::Plugins,
+        From::Keys => Page::Keys,
+        From::Terminal => Page::Terminal,
+        From::Search => Page::Search,
+        From::Tools => Page::Tools,
+        From::Permissions => Page::Permissions,
+        From::About => Page::About,
+    }
+}
+
+fn find(name: &str) -> Result<Entry, Failure> {
+    if let Some(entry) = entries().find(|entry| entry.key == name) {
+        return Ok(entry);
+    }
+    let other = serde_json::from_value::<Control>(name.into())
+        .ok()
+        .filter(|control| CATALOG.fields.contains_key(control));
+    let hint = match other {
+        Some(control) => match elsewhere(control) {
+            Some(hint) => hint.to_owned(),
+            None => format!("Its settings are {}.", control.spec().value),
+        },
+        None => "See gladterm settings list.".into(),
+    };
+    Err(Failure::missing(format!("No setting {name:?}. {hint}")))
+}
+
+fn names<T: serde::Serialize>(all: &[T]) -> Vec<String> {
+    let name = |item| match serde_json::to_value(item) {
+        Ok(Value::String(name)) => name,
+        _ => unreachable!("choices have names"),
+    };
+    all.iter().map(name).collect()
+}
+
+/// The saved settings and what they can refer to.
+struct Saved {
+    values: Map<String, Value>,
+    defaults: Map<String, Value>,
+    themes: Library,
+    icons: Icons,
+}
+
+impl Saved {
+    fn load() -> Result<Self> {
+        Ok(Self {
+            values: outside::values(&Preferences::load()?),
+            defaults: outside::values(&Preferences::default()),
+            themes: Library::load()?,
+            icons: Icons::load()?,
+        })
+    }
+
+    fn kind(&self, entry: &Entry) -> (&'static str, Vec<String>) {
+        let themes = |layer| {
+            let follow = (layer == Layer::Editor).then(|| FOLLOW.to_owned());
+            let list = self.themes.list(layer).map(|(id, _)| id.clone());
+            ("theme", follow.into_iter().chain(list).collect())
+        };
+        match entry.control {
+            Control::Mode => ("choice", names(&[Appearance::Light, Appearance::Dark])),
+            Control::Scheme => themes(Layer::Ui),
+            Control::TerminalTheme => themes(Layer::Terminal),
+            Control::EditorTheme => themes(Layer::Editor),
+            Control::FileIcons => ("icons", self.icons.list().map(|(id, _)| id).collect()),
+            Control::Language => ("choice", names(Language::ALL)),
+            Control::Cjk => ("choice", names(&Cjk::ALL)),
+            Control::CursorShape => ("choice", names(&CursorShape::ALL)),
+            Control::AgentLayout
+            | Control::AgentRead
+            | Control::AgentInput
+            | Control::AgentManage => ("choice", names(&Rule::ALL)),
+            Control::CloseTab | Control::CloseWindow => ("choice", names(&ClosePolicy::ALL)),
+            Control::ScreenshotFolder => ("folder", vec![]),
+            _ => match self.defaults[entry.key] {
+                Value::Bool(_) => ("boolean", names_of_bool()),
+                Value::Number(_) => ("integer", vec![]),
+                Value::Array(_) => ("fonts", vec![]),
+                _ => ("font", vec![]),
+            },
+        }
+    }
+
+    fn setting(&self, entry: &Entry) -> Setting {
+        let spec = entry.control.spec();
+        let (kind, values) = self.kind(entry);
+        let role = match entry.control {
+            Control::Font => Some(entry.index % spec.options.len()),
+            control => control.font_role().map(|face| face as usize),
+        };
+        let mut label = spec.title.clone();
+        if kind == "fonts" {
+            label = "Second and third font".into();
+        }
+        if let Some(role) = role {
+            label = format!("{} · {label}", Control::Font.spec().options[role]);
+        }
+        Setting {
+            setting: entry.key.into(),
+            page: entry.page,
+            label,
+            description: describe(spec, kind),
+            kind: kind.into(),
+            values,
+            min: spec.range.map(|range| range[0]),
+            max: spec.range.map(|range| range[1]),
+            default: self.defaults[entry.key].clone(),
+            value: self.values[entry.key].clone(),
+            applies: applies(entry.control),
+        }
+    }
+}
+
+fn names_of_bool() -> Vec<String> {
+    ["true", "false"].map(str::to_owned).to_vec()
+}
+
+fn describe(spec: &Field, kind: &str) -> String {
+    let more = match (kind, spec.widget) {
+        ("boolean", Widget::Choice) => {
+            format!(
+                " true is {}, false is {}.",
+                spec.options[1], spec.options[0]
+            )
+        }
+        ("font", _) => " See gladterm settings fonts.".into(),
+        ("fonts", _) => " Up to two names with a comma, empty for automatic.".into(),
+        ("folder", _) => " Empty is GladTerm in Pictures.".into(),
+        _ => String::new(),
+    };
+    format!("{}{more}", spec.description)
+}
+
+/// Every word occurs in the name, the label or the search words of Settings.
+fn matches(setting: &Setting, keywords: &str, text: &str) -> bool {
+    let all = format!(
+        "{} {} {} {} {keywords}",
+        setting.setting,
+        setting.label,
+        setting.description,
+        json!(setting.page).as_str().unwrap_or_default(),
+    )
+    .to_lowercase();
+    let text = text.to_lowercase();
+    text.split_whitespace().all(|word| all.contains(word))
+}
+
+/// Read the value of `settings set`.
+fn value(setting: &Setting, text: &str) -> Result<Value, Failure> {
+    let name = &setting.setting;
+    let wrong = |want: String| {
+        Err(Failure::usage(format!(
+            "Use {want} for {name}, not {text:?}."
+        )))
+    };
+    if !setting.values.is_empty() && !setting.values.iter().any(|value| value == text) {
+        return wrong(setting.values.join(", "));
+    }
+    Ok(match setting.kind.as_str() {
+        "boolean" => (text == "true").into(),
+        "integer" => {
+            let (min, max) = (setting.min.unwrap_or(0), setting.max.unwrap_or(u8::MAX));
+            match text.parse::<u8>() {
+                Ok(number) if (min..=max).contains(&number) => number.into(),
+                _ => return wrong(format!("a number from {min} to {max}")),
+            }
+        }
+        "fonts" => {
+            let mut fonts: Vec<_> = text.split(',').map(str::trim).collect();
+            if fonts.len() > 2 {
+                return wrong("up to two fonts".into());
+            }
+            fonts.resize(2, "");
+            json!(fonts)
+        }
+        "folder" => {
+            if !text.is_empty() && !(Path::new(text).is_absolute() && Path::new(text).is_dir()) {
+                return wrong("the absolute path of an existing folder".into());
+            }
+            text.into()
+        }
+        _ => text.into(),
+    })
+}
+
+fn changes([old, new]: [Preferences; 2]) -> SettingChanges {
+    let (before, after) = (outside::values(&old), outside::values(&new));
+    let changes = entries()
+        .filter(|entry| before[entry.key] != after[entry.key])
+        .map(|entry| SettingChange {
+            setting: entry.key.into(),
+            old: before[entry.key].clone(),
+            new: after[entry.key].clone(),
+            applies: applies(entry.control),
+        })
+        .collect();
+    SettingChanges { changes }
+}
+
+/// Print the content or write it to a file.
+pub(super) fn export(content: Value, file: Option<FilePath>, replace: bool) -> Result<Exported> {
+    let Some(FilePath(path)) = file else {
+        return Ok(Exported {
+            path: None,
+            content: Some(content),
+        });
+    };
+    ensure!(
+        replace || !Path::new(&path).try_exists()?,
+        "{path} exists. Add --replace to overwrite it."
+    );
+    crate::theme::write(
+        Path::new(&path),
+        &serde_json::to_vec_pretty(&content)?,
+        replace,
+    )
+    .with_context(|| format!("Cannot write {path}"))
+    .map_err(|e| anyhow::anyhow!("{e:#}"))?;
+    Ok(Exported {
+        path: Some(path),
+        content: None,
+    })
+}
+
+/// Read a file from another person or program.
+pub(super) fn import(FilePath(path): FilePath) -> Result<String> {
+    let info = fs::metadata(&path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => Failure::missing(format!("{path} does not exist.")),
+        _ => Failure::from(e),
+    })?;
+    ensure!(
+        info.is_file() && info.len() <= LIMIT,
+        "{path} is not a file of up to 1 MiB."
+    );
+    Ok(fs::read_to_string(&path)?)
+}
+
+fn parse(text: &str) -> Result<Map<String, Value>> {
+    let values: Map<String, Value> = serde_json::from_str(text)
+        .map_err(|e| anyhow::anyhow!("The file is not a JSON object with settings. {e}"))?;
+    for key in values.keys() {
+        find(key)?;
+    }
+    Ok(values)
+}
+
+fn describe_agent(agent: &agents::Agent) -> AcpAgent {
+    let command: Vec<_> = std::iter::once(&agent.program)
+        .chain(&agent.args)
+        .cloned()
+        .collect();
+    AcpAgent {
+        id: agent.id.clone(),
+        name: agent.name.clone(),
+        command: hide_secrets(&command),
+        custom: agents::get(&agent.id).is_some(),
+        logo: !agent.svg.trim().is_empty(),
+    }
+}
+
+fn known_agent(id: &str) -> Result<agents::Agent, Failure> {
+    acp::resolve(id).ok_or_else(|| {
+        Failure::missing(format!(
+            "No ACP agent {id:?}. See gladterm settings agents."
+        ))
+    })
+}
+
+/// A damaged acp.json must not look like an empty list.
+fn agents_readable() -> Result<()> {
+    match agents::error() {
+        Some(error) => Err(anyhow::Error::msg(error)),
+        None => Ok(()),
+    }
+}
 
 impl Tabs {
-    #[allow(unused_variables)]
     pub(super) fn settings_command(
         &mut self,
         request: InWindow,
@@ -14,6 +383,410 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Answer> {
-        match request {}
+        match request {
+            InWindow::List {
+                text,
+                page,
+                changed,
+            } => Answer::background(
+                async move {
+                    let saved = Saved::load()?;
+                    let settings = entries()
+                        .filter(|entry| page.is_none_or(|page| page == entry.page))
+                        .map(|entry| (saved.setting(&entry), entry.control))
+                        .filter(|(setting, control)| {
+                            let keywords = &control.spec().keywords;
+                            (!changed || setting.value != setting.default)
+                                && text
+                                    .as_ref()
+                                    .is_none_or(|text| matches(setting, keywords, text))
+                        })
+                        .map(|(setting, _)| setting)
+                        .collect();
+                    Ok(SettingList { settings })
+                },
+                cx,
+            ),
+            InWindow::Get { setting } => {
+                let entry = find(&setting)?;
+                Answer::background(async move { Ok(Saved::load()?.setting(&entry)) }, cx)
+            }
+            InWindow::Set { values } => {
+                let saved = Saved::load()?;
+                let mut changed = Map::new();
+                for item in values {
+                    let (name, text) = item.split_once('=').ok_or_else(|| {
+                        Failure::usage(format!("Write SETTING=VALUE, not {item:?}."))
+                    })?;
+                    let setting = saved.setting(&find(name)?);
+                    if changed
+                        .insert(name.to_owned(), value(&setting, text)?)
+                        .is_some()
+                    {
+                        return Err(Failure::usage(format!("{name} occurs twice.")).into());
+                    }
+                }
+                if changed.is_empty() {
+                    return Err(Failure::usage("Name a setting, such as font_size=16.").into());
+                }
+                self.change_settings(order, Change::Set(changed), w, cx)
+            }
+            InWindow::Reset {
+                settings,
+                page,
+                all,
+            } => {
+                let ways = [!settings.is_empty(), page.is_some(), all];
+                if ways.into_iter().filter(|way| *way).count() != 1 {
+                    return Err(Failure::usage("Name settings, or use --page or --all.").into());
+                }
+                if all {
+                    return self.change_settings(order, Change::ResetAll, w, cx);
+                }
+                let mut defaults = outside::values(&Preferences::default());
+                let mut reset = Map::new();
+                if let Some(page) = page {
+                    for entry in entries().filter(|entry| entry.page == page) {
+                        reset.insert(entry.key.into(), defaults[entry.key].take());
+                    }
+                    if reset.is_empty() {
+                        return Err(Failure::usage(
+                            "This page has no settings with defaults. For keys use gladterm shortcut reset.",
+                        )
+                        .into());
+                    }
+                }
+                for name in settings {
+                    find(&name)?;
+                    if !reset.contains_key(&name) {
+                        let value = defaults[&name].take();
+                        reset.insert(name, value);
+                    }
+                }
+                self.change_settings(order, Change::Load(reset), w, cx)
+            }
+            InWindow::Export { file, replace } => Answer::background(
+                async move {
+                    // Permissions that the user gave to agents stay here.
+                    let mut values = outside::values(&Preferences::load()?);
+                    values.retain(|name, _| find(name).is_ok());
+                    export(values.into(), file, replace)
+                },
+                cx,
+            ),
+            InWindow::Import { file } => {
+                let text = cx.background_spawn(async move { import(file) });
+                let caller = self.caller(order, cx)?;
+                let task = cx.spawn_in(w, async move |tabs, cx| {
+                    let values = parse(&text.await?)?;
+                    let agent = caller.await?.agent;
+                    tabs.update_in(cx, |tabs, w, cx| {
+                        tabs.save_settings(agent.is_some(), Change::Load(values), w, cx)
+                    })?
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Open { page } => {
+                let page = page.and_then(|page| {
+                    let mut pages = CATALOG.pages.iter().map(|section| section.id);
+                    pages.find(|id| page_name(*id) == page)
+                });
+                self.settings(page, None, order.focus, w, cx);
+                // The window opens after this update.
+                let task = cx.spawn_in(w, async move |_, cx| {
+                    cx.update(|_, cx| {
+                        let shown = SettingsWindow::find(cx)
+                            .and_then(|s| s.read(cx).ok().map(|s| s.page))
+                            .context("The Settings window did not open.")?;
+                        ensure!(
+                            page.is_none_or(|page| page == shown),
+                            "Settings has an unfinished edit or question. Finish it there first."
+                        );
+                        Ok(Nothing)
+                    })?
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::Fonts { text, monospace } => {
+                let system = cx.text_system().clone();
+                Answer::background(
+                    async move {
+                        let fixed = crate::platform::fonts::monospace();
+                        let text = text.unwrap_or_default().to_lowercase();
+                        let fonts = system
+                            .all_font_names()
+                            .into_iter()
+                            .filter(|name| name.to_lowercase().contains(&text))
+                            .map(|name| Font {
+                                monospace: fixed.contains(&name) || MONO.contains(&name.as_str()),
+                                name,
+                            })
+                            .filter(|font| !monospace || font.monospace)
+                            .collect();
+                        Ok(FontList { fonts })
+                    },
+                    cx,
+                )
+            }
+            InWindow::Agents {} => {
+                agents_readable()?;
+                Answer::now(AcpAgents {
+                    agents: acp::entries().iter().map(describe_agent).collect(),
+                })
+            }
+            InWindow::SetAgent {
+                id,
+                name,
+                svg,
+                no_svg,
+                command,
+            } => {
+                if svg.is_some() && no_svg {
+                    return Err(Failure::usage("Choose one of --svg and --no-svg.").into());
+                }
+                agents_readable()?;
+                agent_unlocked(&id, cx)?;
+                let mut agent = acp::resolve(&id).unwrap_or_else(|| agents::Agent {
+                    name: id.clone(),
+                    id: id.clone(),
+                    ..Default::default()
+                });
+                if let Some(name) = name {
+                    agent.name = name;
+                }
+                if let Some((program, args)) = command.split_first() {
+                    agent.program.clone_from(program);
+                    agent.args = args.to_vec();
+                } else if agent.program.is_empty() {
+                    return Err(Failure::usage(
+                        "A new agent needs its command, such as -- my-agent --acp.",
+                    )
+                    .into());
+                }
+                let work: gpui::Task<Result<AcpAgent>> = cx.background_spawn(async move {
+                    if let Some(file) = svg {
+                        agent.svg = import(file)?;
+                    } else if no_svg {
+                        agent.svg.clear();
+                    }
+                    agent.validate()?;
+                    save_agent(agent.clone())?;
+                    Ok(describe_agent(&agent))
+                });
+                let task = cx.spawn(async move |_, cx| {
+                    let agent = work.await?;
+                    cx.update(|cx| show_agent(&id, cx));
+                    Ok(agent)
+                });
+                Answer::later(task, cx)
+            }
+            InWindow::RemoveAgent { id } => {
+                agents_readable()?;
+                agent_unlocked(&id, cx)?;
+                if agents::get(&id).is_none() {
+                    known_agent(&id)?;
+                    return Err(Failure::missing(format!(
+                        "{id} is built in and has no saved changes."
+                    ))
+                    .into());
+                }
+                agents::update(&id, None)?;
+                show_agent(&id, cx);
+                Answer::now(Nothing)
+            }
+            InWindow::CheckAgent { id } => {
+                agents_readable()?;
+                let agent = known_agent(&id)?;
+                let helper = self.launchers.as_ref().map(|dir| dir.join("gladterm-acp"));
+                Answer::background(
+                    async move {
+                        let message = check_agent(helper, agent)?;
+                        Ok(AcpCheck { message })
+                    },
+                    cx,
+                )
+            }
+        }
+    }
+}
+
+enum Change {
+    /// Also require installed fonts, like the fields in Settings.
+    Set(Map<String, Value>),
+    /// Accept what the file editor of Settings accepts.
+    Load(Map<String, Value>),
+    ResetAll,
+}
+
+/// What agents may do. They must not change it, whatever they may otherwise do.
+fn protected(name: &str) -> bool {
+    name.starts_with("agent_")
+}
+
+fn check_protected(old: &Map<String, Value>, new: &Map<String, Value>) -> Result<(), Failure> {
+    match new
+        .iter()
+        .find(|(name, value)| protected(name) && old.get(*name) != Some(value))
+    {
+        Some((name, _)) => Err(Failure::denied(format!(
+            "An agent cannot change {name}. Ask the user to open Settings."
+        ))),
+        None => Ok(()),
+    }
+}
+
+impl Tabs {
+    fn change_settings(
+        &self,
+        order: &Order,
+        change: Change,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let caller = self.caller(order, cx)?;
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            let agent = caller.await?.agent;
+            tabs.update_in(cx, |tabs, w, cx| {
+                tabs.save_settings(agent.is_some(), change, w, cx)
+            })?
+        });
+        Answer::later(task, cx)
+    }
+
+    fn save_settings(
+        &mut self,
+        agent: bool,
+        change: Change,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<SettingChanges> {
+        let (values, fonts) = match change {
+            Change::Set(values) => (values, true),
+            Change::Load(values) => (values, false),
+            Change::ResetAll => {
+                ensure!(
+                    SettingsWindow::find(cx).is_none(),
+                    "Close the Settings window first."
+                );
+                let new = Preferences::default();
+                let old = match Preferences::load() {
+                    Ok(old) => old,
+                    // The file could hold rules for agents.
+                    Err(e) if agent => return Err(e),
+                    Err(_) => new.clone(),
+                };
+                if agent {
+                    check_protected(&outside::values(&old), &outside::values(&new))?;
+                }
+                self.reset_settings(w, cx)?;
+                self.share_keys(w, cx);
+                return Ok(changes([old, new]));
+            }
+        };
+        if agent {
+            check_protected(&outside::values(&Preferences::load()?), &values)?;
+        }
+        self.set_preferences(values, fonts, w, cx).map(changes)
+    }
+}
+
+fn agent_unlocked(id: &str, cx: &gpui::App) -> Result<()> {
+    let editing = SettingsWindow::find(cx)
+        .and_then(|s| s.read(cx).ok())
+        .is_some_and(|s| s.edits_agent(id, cx));
+    ensure!(
+        !editing,
+        "Settings has unsaved edits of this agent. Save or cancel them there first."
+    );
+    Ok(())
+}
+
+fn show_agent(id: &str, cx: &mut gpui::App) {
+    if let Some(settings) = SettingsWindow::find(cx) {
+        let _ = settings.update(cx, |s, w, cx| s.show_agent(id, w, cx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gladterm_control::commands::Code;
+
+    fn saved() -> Saved {
+        let defaults = outside::values(&Preferences::default());
+        Saved {
+            values: defaults.clone(),
+            defaults,
+            themes: Library::default(),
+            icons: Icons::default(),
+        }
+    }
+
+    #[test]
+    fn every_setting_has_a_name_a_kind_and_a_usable_default() {
+        let saved = saved();
+        let mut names: Vec<_> = entries().map(|entry| entry.key).collect();
+        names.sort_unstable();
+        let mut all: Vec<_> = saved.defaults.keys().map(String::as_str).collect();
+        // It has its own group.
+        all.retain(|name| *name != "agent_permissions");
+        assert_eq!(names, all);
+        for entry in entries() {
+            let setting = saved.setting(&entry);
+            let text = gladterm_control::commands::settings::value_text(&setting.default);
+            assert_eq!(value(&setting, &text).unwrap(), setting.default, "{text}");
+            let range = setting.min.is_some() && setting.max.is_some();
+            assert_eq!(range, setting.kind == "integer", "{}", setting.setting);
+            // Settings lists the same number of choices under its own labels.
+            let options = entry.control.spec().options.len();
+            if setting.kind == "choice" && options > 0 {
+                assert_eq!(setting.values.len(), options, "{}", setting.setting);
+            }
+        }
+    }
+
+    #[test]
+    fn values_are_checked_before_saving() {
+        let saved = saved();
+        let read = |name: &str, text: &str| value(&saved.setting(&find(name).unwrap()), text);
+        assert_eq!(read("font_size", "16").unwrap(), json!(16));
+        assert_eq!(read("editor_wrap", "false").unwrap(), json!(false));
+        assert_eq!(read("font_fallbacks", "A, B").unwrap(), json!(["A", "B"]));
+        assert_eq!(read("font_fallbacks", "").unwrap(), json!(["", ""]));
+        assert_eq!(read("cjk", "jp").unwrap(), json!("jp"));
+        for (name, text) in [
+            ("font_size", "9"),
+            ("font_size", "300"),
+            ("editor_wrap", "on"),
+            ("font_fallbacks", "A,B,C"),
+            ("terminal_theme", "none"),
+            ("cursor_shape", "round"),
+            ("screenshot_folder", "Pictures"),
+        ] {
+            assert!(read(name, text).is_err(), "{name}={text}");
+        }
+    }
+
+    #[test]
+    fn agents_cannot_change_their_rules() {
+        let map = |value: Value| value.as_object().unwrap().clone();
+        let old = map(json!({"agent_manage": "ask", "font_size": 14}));
+        assert!(check_protected(&old, &map(json!({"font_size": 16}))).is_ok());
+        assert!(check_protected(&old, &map(json!({"agent_manage": "ask"}))).is_ok());
+        let error = check_protected(&old, &map(json!({"agent_manage": "allow"})));
+        assert_eq!(error.unwrap_err().code, Code::Denied);
+        // A file can also name a rule that the settings do not have.
+        assert!(check_protected(&old, &map(json!({"agent_read": "allow"}))).is_err());
+    }
+
+    #[test]
+    fn unknown_names_point_to_the_right_command() {
+        let hint = |name| find(name).err().unwrap().message;
+        assert!(hint("connections").contains("gladterm host"));
+        assert!(hint("terminal_size").contains("font_size"));
+        assert!(hint("nothing").contains("settings list"));
+        assert!(parse(r#"{"font_size": 12}"#).is_ok());
+        assert!(parse(r#"{"font_sizes": 12}"#).is_err());
+        assert!(parse("[]").is_err());
     }
 }

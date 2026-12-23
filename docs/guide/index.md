@@ -15,7 +15,7 @@ Automatic updates are optional. Press **Alt+A** in **Settings → Search** to to
 
 Use **Ctrl+L** in **File** to enter a folder, use **Open folder** to pick one, or select a terminal to follow. Live search is the default. **Search index** (**Alt+X**) uses a saved index. **Build index** (**Alt+B**) and **Delete index** (**Alt+D**) apply to the name index when **Search filenames only** is checked and the content index otherwise. Building indexes the whole selected folder regardless of the current query or file pattern.
 
-Use **Cancel** to stop a build. Closing the search panel or changing folders cancels its pending build. Canceling a manual rebuild leaves the previous index intact. Indexes survive an app restart.
+Use **Cancel** to stop a build. Closing the search window or changing folders cancels its pending build. Canceling a manual rebuild leaves the previous index intact. Indexes survive an app restart.
 
 ## File contents
 
@@ -27,7 +27,7 @@ Search for literal text such as `load_config` or `窗口`. **Indexed** means Gla
 
 Enter a filename, a pattern such as `*.rs` or part of a relative path such as `src/editor`. Each indexed search checks the saved folder list for directory changes and updates to ignore rules. If you rename a file inside `src`, GladTerm rescans the changed branch and copies the other saved names into a replacement list. Editing only the text inside a file leaves the list unchanged. A change at the selected root, to an inherited ignore rule or to a list with skipped entries can require a full scan.
 
-GladTerm tries to refresh once per query. When the list is missing, unreadable, busy or changing too quickly, the panel reports **Live** and searches directly. Including hidden or ignored files also runs a live search. Use **Build index** to force a fresh scan. Folders you cannot open are counted as skipped. If there are skipped entries, check folder permissions or choose a smaller folder.
+GladTerm tries to refresh once per query. When the list is missing, unreadable, busy or changing too quickly, the search window reports **Live** and searches directly. Including hidden or ignored files also runs a live search. Use **Build index** to force a fresh scan. Folders you cannot open are counted as skipped. If there are skipped entries, check folder permissions or choose a smaller folder.
 
 ## Privacy and removal
 

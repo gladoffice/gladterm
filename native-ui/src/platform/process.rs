@@ -35,6 +35,27 @@ pub(super) fn kill_with_parent(cmd: &mut Command) {
     }
 }
 
+/// Keep buffers of photos out of the heap. By default glibc learns from the
+/// first ones to keep up to 32 MiB at the end of the heap of every thread, where
+/// `trim_heap` cannot free them. Call this before other threads start.
+pub fn limit_heap() {
+    // SAFETY: Both options accept any size.
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 2 << 20);
+    }
+}
+
+/// Return freed memory between used blocks to the system.
+pub fn trim_heap() {
+    // SAFETY: glibc owns the heap and accepts any padding.
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 pub const NULL_DEVICE: &str = "/dev/null";
 
 async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {

@@ -9,7 +9,7 @@ use std::{
     fs::{self, File},
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
@@ -263,22 +263,75 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
     folders
 }
 
-/// Whether reading this file may wait for a network or a program. This can wait
-/// for the server as well, but never for the contents.
+/// Whether reading this file may wait for a network or a program. The table of
+/// mounts answers this. Asking the file itself could already wait.
 pub fn slow(path: &Path) -> bool {
-    let Ok(info) = rustix::fs::statfs(path) else {
-        return true;
-    };
-    match info.f_type as u32 {
-        // NFS, SMB (three versions), Ceph, AFS (two clients), Coda and 9P.
-        0x6969 | 0x517b | 0xff53_4d42 | 0xfe53_4d42 | 0x00c3_6400 | 0x5346_414f | 0x6b41_4653
-        | 0x7375_7245 | 0x0102_1997 => true,
-        // SSHFS and cloud folders use FUSE, but so does NTFS on a local disk.
-        0x6573_5546 => path
-            .symlink_metadata()
-            .is_ok_and(|info| rustix::fs::major(info.dev()) == 0),
-        _ => false,
+    let table = fs::read("/proc/self/mountinfo").unwrap_or_default();
+    slow_in(&String::from_utf8_lossy(&table), path)
+}
+
+fn slow_in(table: &str, path: &Path) -> bool {
+    let mounts: Vec<_> = table
+        .lines()
+        .filter_map(|line| {
+            let (fields, filesystem) = line.split_once(" - ")?;
+            let point = fields.split(' ').nth(4)?;
+            let point = [
+                ("\\040", " "),
+                ("\\011", "\t"),
+                ("\\012", "\n"),
+                ("\\134", "\\"),
+            ]
+            .into_iter()
+            .fold(point.to_owned(), |text, (from, to)| text.replace(from, to));
+            Some((
+                PathBuf::from(point),
+                slow_kind(filesystem.split(' ').next()?),
+            ))
+        })
+        .collect();
+    // Follow links by hand, so that nothing touches a slow folder.
+    let mut real = PathBuf::new();
+    let mut rest = path.to_owned();
+    let mut links = 0;
+    loop {
+        let mut parts = rest.components();
+        let Some(part) = parts.next() else {
+            return false;
+        };
+        let after = parts.as_path().to_owned();
+        if part == Component::ParentDir {
+            real.pop();
+        } else {
+            let next = real.join(part);
+            // The last mount at a place hides the ones below it.
+            let mount = mounts
+                .iter()
+                .filter(|(point, _)| next.starts_with(point))
+                .max_by_key(|(point, _)| point.components().count());
+            if mount.is_some_and(|(_, slow)| *slow) {
+                return true;
+            }
+            if let Ok(target) = fs::read_link(&next) {
+                links += 1;
+                if links > 40 {
+                    return true;
+                }
+                rest = target.join(after);
+                continue;
+            }
+            real = next;
+        }
+        rest = after;
     }
+}
+
+/// SSHFS and cloud folders use FUSE. NTFS on a local disk has its own kind.
+fn slow_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "ceph" | "afs" | "coda" | "9p" | "autofs"
+    ) || kind.starts_with("fuse") && kind != "fuseblk"
 }
 
 /// An extended attribute that a user program stored with a file.
@@ -462,6 +515,36 @@ mod tests {
             assert!(folders.contains(&path), "{}", path.display());
         }
         assert!(!folders.contains(&home.join("src")));
+        Ok(())
+    }
+
+    #[test]
+    fn mounts_and_links_tell_which_files_are_slow() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let root = root.path().canonicalize()?;
+        std::os::unix::fs::symlink("net work/a", root.join("link"))?;
+        std::os::unix::fs::symlink("loop", root.join("loop"))?;
+        let at = root.display();
+        let table = format!(
+            "1 0 8:1 / / rw - ext4 /dev/a rw\n\
+             2 1 0:9 / {at}/net\\040work rw shared:1 - nfs4 host:/ rw\n\
+             3 2 8:2 / {at}/net\\040work/disk rw - fuseblk /dev/b rw\n\
+             4 1 0:8 / {at}/twice rw - autofs auto rw\n\
+             5 4 8:3 / {at}/twice rw - ext4 /dev/c rw\n"
+        );
+        for (name, slow) in [
+            ("file", false),
+            ("net work", true),
+            ("net work/a/b", true),
+            ("net work/../file", true),
+            ("net worker", false),
+            ("net work/disk/b", true),
+            ("link/b", true),
+            ("loop", true),
+            ("twice/b", false),
+        ] {
+            assert_eq!(slow_in(&table, &root.join(name)), slow, "{name}");
+        }
         Ok(())
     }
 

@@ -1,10 +1,208 @@
 """gladterm settings in a real window."""
 
-from cli import main
+import json
+import shutil
+
+from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import return_to_main, settings_window, title, visible_windows, wait, x
+
+CONFIG = HOME / ".config/gladterm"
+FILE = CONFIG / "settings.json"
+
+
+def saved():
+    return json.loads(FILE.read_text())
+
+
+def read(cli):
+    settings = cli.json("settings", "list")["settings"]
+    names = {s["setting"] for s in settings}
+    assert {"font_size", "language", "close_tab", "font_fallbacks"} <= names
+    # The user's file is partial. The rest has its default.
+    changed = cli.json("settings", "list", "--changed")["settings"]
+    assert {s["setting"] for s in changed} == {"close_tab", "close_window"}
+    fonts = cli.json("settings", "list", "--page", "fonts")["settings"]
+    assert {s["page"] for s in fonts} == {"fonts"}
+    found = cli.json("settings", "list", "wheel")["settings"]
+    assert "wheel_lines" in {s["setting"] for s in found}
+    size = cli.json("settings", "get", "font_size")
+    assert (size["min"], size["max"], size["value"]) == (10, 32, 14)
+    assert (size["kind"], size["applies"]) == ("integer", "now")
+    assert "solid_block" in cli.json("settings", "get", "cursor_shape")["values"]
+    assert "Allowed: 10 to 32" in cli.text("settings", "get", "font_size")
+    assert cli.json("settings", "get", "agent_manage")["values"] == [
+        "ask",
+        "allow",
+        "deny",
+    ]
+    assert "gladterm host" in cli.fails(MISSING, "settings", "get", "connections")
+
+
+def protect(cli):
+    """An agent that may change settings still cannot change its permissions."""
+    agent = Agent(cli.api)
+    rules(manage="deny")
+    code, _, error = agent.run("settings", "set", "font_size=20")
+    assert code == DENIED and "does not allow" in error
+    rules(manage="allow")
+    before = FILE.read_bytes()
+    grant = HOME / "grant.json"
+    grant.write_text('{"agent_input": "allow"}')
+    for command in (
+        ("set", "agent_input=allow"),
+        ("set", "wheel_lines=5", "agent_read=allow"),
+        ("reset", "agent_manage"),
+        ("reset", "--page", "permissions"),
+        ("reset", "--all"),
+        ("import", grant),
+    ):
+        code, _, error = agent.run("settings", *command)
+        assert code == DENIED and "agent_" in error, (command, error)
+    assert FILE.read_bytes() == before
+    code, _, error = agent.run("settings", "set", "wheel_lines=5")
+    assert code == 0, error
+    # The person at the command line may.
+    cli.text("settings", "reset", "agent_manage", "wheel_lines")
+    assert saved()["agent_manage"] == "ask"
+
+
+def change(cli):
+    protect(cli)
+    before = FILE.read_bytes()
+    # One wrong value stops all of them.
+    for wrong in ("font_size=99", "editor_wrap=on", "cursor_shape=round", "font_size"):
+        cli.fails(USAGE, "settings", "set", "wheel_lines=5", wrong)
+    cli.fails(FAILED, "settings", "set", "wheel_lines=5", "ui_family=No such font")
+    cli.fails(MISSING, "settings", "set", "wheel_lines=5", "nothing=1")
+    assert FILE.read_bytes() == before
+
+    pane, window = cli.active(), x("getwindowfocus")
+    rows = cli.json("pane", "list")["panes"][0]["rows"]
+    done = cli.json("settings", "set", "font_size=24", "restore_layout=false")
+    changes = {c["setting"]: c for c in done["changes"]}
+    assert changes["font_size"]["old"] == 14 and changes["font_size"]["new"] == 24
+    assert changes["font_size"]["applies"] == "now"
+    assert changes["restore_layout"]["applies"] == "next_start"
+    assert saved()["font_size"] == 24 and saved()["close_tab"] == "keep"
+    wait(
+        "a larger font leaves fewer rows",
+        lambda: cli.json("pane", "list")["panes"][0]["rows"] < rows,
+    )
+    assert cli.active() == pane and x("getwindowfocus") == window
+
+    cli.text("settings", "set", "chat_fallbacks=Inter,Geist")
+    assert saved()["chat_fallbacks"] == ["Inter", "Geist"]
+    cli.text("settings", "reset", "font_size", "chat_fallbacks")
+    assert saved()["font_size"] == 14 and saved()["chat_fallbacks"] == ["", ""]
+    cli.text("settings", "set", "wheel_lines=9")
+    cli.text("settings", "reset", "--page", "terminal")
+    assert saved()["wheel_lines"] == 3 and saved()["close_tab"] == "ask"
+    cli.fails(USAGE, "settings", "reset")
+    cli.fails(USAGE, "settings", "reset", "--page", "hosts")
+    assert cli.json("settings", "set", "wheel_lines=3") == {"changes": []}
+
+
+def files(cli):
+    cli.text("settings", "set", "wheel_lines=8")
+    copy = HOME / "saved.json"
+    cli.text("settings", "export", copy)
+    assert json.loads(copy.read_text())["wheel_lines"] == 8
+    assert json.loads(cli.text("settings", "export"))["wheel_lines"] == 8
+    assert "--replace" in cli.fails(FAILED, "settings", "export", copy)
+    cli.text("settings", "export", copy, "--replace")
+    cli.text("settings", "reset", "wheel_lines")
+    cli.text("settings", "import", copy)
+    assert saved()["wheel_lines"] == 8
+    before = FILE.read_bytes()
+    copy.write_text('{"wheel_lines": 4, "font_size": 99}')
+    cli.fails(FAILED, "settings", "import", copy)
+    copy.write_text('{"wheel_line": 4}')
+    cli.fails(MISSING, "settings", "import", copy)
+    cli.fails(MISSING, "settings", "import", HOME / "none.json")
+    assert FILE.read_bytes() == before
+    copy.write_text('{"wheel_lines": 4}')
+    cli.text("settings", "import", copy)
+    cli.text("settings", "reset", "wheel_lines")
+
+
+def open_window(cli):
+    """Change settings while a person edits others."""
+    window = cli.wid
+    cli.text("settings", "open", "terminal", "--focus")
+    settings_window(window)
+    # The fourth control is the stepper of the wheel lines.
+    x("key", "Tab", "Tab", "Tab", "Tab", "Right", "sleep", 0.3)
+    before = FILE.read_bytes()
+    cli.fails(DENIED, "settings", "set", "wheel_lines=9")
+    cli.fails(FAILED, "settings", "reset", "--all")
+    assert FILE.read_bytes() == before
+    cli.text("settings", "set", "bar_size=15")
+    assert saved()["wheel_lines"] == 3 and saved()["bar_size"] == 15
+    x("key", "ctrl+s")
+    return_to_main(window)
+    assert saved()["wheel_lines"] == 4 and saved()["bar_size"] == 15
+
+    cli.text("settings", "open", "about")
+    wait("Settings", lambda: len(visible_windows(window)) == 2)
+    x("windowfocus", "--sync", window)
+    cli.text("settings", "open", "fonts")
+    assert x("getwindowfocus") == window
+    settings_window(window)
+    x("key", "Escape", "Escape")
+    return_to_main(window)
+
+
+def fonts(cli):
+    mono = cli.json("settings", "fonts", "--monospace")["fonts"]
+    names = {font["name"] for font in mono}
+    assert "JetBrains Mono" in names and "Inter" not in names
+    assert cli.text("settings", "fonts", "jetbrains mono").strip() == "JetBrains Mono"
+    fixed = cli.fails(FAILED, "settings", "set", "font_family=Inter")
+    assert "fixed-width" in fixed
+
+
+def agents(cli):
+    known = {a["id"]: a for a in cli.json("settings", "agents")["agents"]}
+    assert not known["opencode"]["custom"]
+    true = shutil.which("true")
+    command = ["--", true, "--api-key", "hidden", "--acp"]
+    cli.fails(USAGE, "settings", "set-agent", "mine", "--name", "Mine")
+    new = cli.json("settings", "set-agent", "mine", "--name", "Mine", *command)
+    assert new["command"] == [true, "--api-key", "***", "--acp"]
+    assert "hidden" not in cli.text("settings", "agents")
+    assert "hidden" in (CONFIG / "acp.json").read_text()
+    # What is left out stays.
+    cli.text("settings", "set-agent", "mine", "--name", "Other")
+    entry = json.loads((CONFIG / "acp.json").read_text())[0]
+    assert (entry["name"], entry["args"][1]) == ("Other", "hidden")
+    logo = HOME / "logo.svg"
+    logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"')
+    cli.fails(FAILED, "settings", "set-agent", "mine", "--svg", logo)
+    cli.fails(FAILED, "settings", "set-agent", "Bad Name", "--", true)
+    cli.fails(FAILED, "settings", "set-agent", "mine", "--", "no-such-program")
+    cli.fails(FAILED, "settings", "check-agent", "mine")
+    cli.text("settings", "remove-agent", "mine")
+    cli.fails(MISSING, "settings", "remove-agent", "mine")
+    cli.fails(MISSING, "settings", "remove-agent", "opencode")
+
+
+def repair(cli):
+    FILE.write_text("{")
+    assert "Fix JSON" in cli.fails(FAILED, "settings", "set", "wheel_lines=5")
+    assert FILE.read_text() == "{"
+    cli.text("settings", "reset", "--all")
+    assert saved()["wheel_lines"] == 3
 
 
 def exercise(cli):
-    """Test each command, a wrong target, a denied caller and the focus."""
+    title(cli.wid, "Session 1")
+    read(cli)
+    change(cli)
+    files(cli)
+    open_window(cli)
+    fonts(cli)
+    agents(cli)
+    repair(cli)
 
 
 if __name__ == "__main__":

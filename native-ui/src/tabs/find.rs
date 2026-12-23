@@ -97,6 +97,17 @@ pub(super) fn invalid_pattern(error: regex::Error) -> String {
     }
 }
 
+/// The results found in one snapshot fit a newer one. Without results a search
+/// of the old text can still be on its way, and its lines must not be mixed.
+fn hits_fit(hits: &[(usize, Hit)], index: usize, old: &Transcript, new: &Transcript) -> bool {
+    let mut own = hits.iter().filter(|(s, _)| *s == index).peekable();
+    own.peek().is_some()
+        && own.all(|(_, hit)| {
+            let line = new.lines.get(hit.line);
+            line.is_some_and(|line| line.1 == old.lines[hit.line].1)
+        })
+}
+
 fn pattern_hits(snapshot: &Transcript, regex: &regex::Regex) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
@@ -1287,13 +1298,7 @@ impl SearchWindow {
         };
         let index = f.snapshots.iter().position(|s| s.snapshot.id == *id)?;
         let old = &f.snapshots[index].snapshot.transcript;
-        let kept = f.hits.iter().filter(|(s, _)| *s == index).all(|(_, hit)| {
-            transcript
-                .lines
-                .get(hit.line)
-                .is_some_and(|line| line.1 == old.lines[hit.line].1)
-        });
-        if !kept {
+        if !hits_fit(&f.hits, index, old, &transcript) {
             return None;
         }
         let snapshot = Snapshot {
@@ -1323,6 +1328,7 @@ impl SearchWindow {
             loaded.offset += jump.delta;
             loaded.moved = true;
         }
+        f.notice = Notice::Shortcuts; // An earlier failure is over.
         let key = jump.key;
         let blocked = self.main.update(cx, |tabs, w, cx| {
             let reason = tabs.cannot_show(cx);
@@ -1468,6 +1474,23 @@ mod tests {
             ..frame(20, 60, 0)
         };
         assert!(!text.place(&wide));
+    }
+
+    #[test]
+    fn a_newer_text_never_replaces_one_still_being_searched() {
+        let text = |lines: &[&str]| Transcript {
+            seq: 1,
+            offset: 0,
+            wraps: vec![],
+            lines: lines.iter().map(|&line| (0, line.into())).collect(),
+        };
+        let old = text(&["one", "match"]);
+        let hits = [(0, Hit::new(1, 0..5))];
+        assert!(hits_fit(&hits, 0, &old, &text(&["1", "match", "more"])));
+        assert!(!hits_fit(&hits, 0, &old, &text(&["match"])));
+        // The query changed, and the lines for the new one are not here yet.
+        assert!(!hits_fit(&[], 0, &old, &text(&["match"])));
+        assert!(!hits_fit(&hits, 1, &old, &old));
     }
 
     #[test]

@@ -1,6 +1,9 @@
 mod graphics;
+mod output;
 mod protocol;
 mod reports;
+pub use output::{At, Range, Text};
+
 use crate::{
     overview::State,
     resume::Programs,
@@ -73,11 +76,7 @@ impl EventListener for Replies {
         let Size(num_cols, num_lines) = self.size.get();
         let data = match event {
             Event::PtyWrite(s) => s,
-            Event::Title(mut title) => {
-                if title.len() > MAX_TITLE {
-                    title.truncate(title.floor_char_boundary(MAX_TITLE));
-                    title.shrink_to_fit();
-                }
+            Event::Title(title) => {
                 self.title.replace(title);
                 return;
             }
@@ -107,7 +106,6 @@ impl Replies {
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
-const MAX_TITLE: usize = 512;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
     #[default]
@@ -149,6 +147,16 @@ pub struct Copied {
     pub text: String,
 }
 
+/// What a program or shell reported, for `gladterm events`. A read can contain
+/// several of them, so the latest state is not enough.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Change {
+    Started,
+    Finished(Option<i32>),
+    Directory(String),
+    Notification(String),
+}
+
 #[derive(Default)]
 pub struct Reported {
     /// The status a program reported about itself.
@@ -180,6 +188,14 @@ pub trait Screen {
     /// The latest copy request nobody has taken yet.
     fn take_copy(&mut self) -> Option<Copied> {
         None
+    }
+    /// Numbered rows and marked commands. Only the default backend has them.
+    fn text(&mut self) -> Option<&mut Alacritty> {
+        None
+    }
+    /// What happened since the last call.
+    fn take_changes(&mut self) -> Vec<Change> {
+        vec![]
     }
     /// Where programs report how to resume them.
     fn programs(&mut self) -> Option<&mut Programs> {
@@ -252,7 +268,7 @@ impl OscLimit {
     }
 }
 
-struct Alacritty {
+pub struct Alacritty {
     vt: Term<Replies>,
     parser: Processor,
     osc: OscLimit,
@@ -264,13 +280,17 @@ struct Alacritty {
     replies: Replies,
     reports: reports::Reports,
     programs: Programs,
+    changes: Vec<Change>,
     graphics: graphics::Graphics,
     /// The latest OSC 9;4 as sent. `info` keeps only valid percentages.
     progress: String,
+    /// How many keyboard modes the primary and the alternate screen keep.
+    keyboards: [usize; 2],
     /// History size and top row of the primary screen when the alternate
     /// screen opened. A new width replaces that row.
     primary: (usize, Option<*const Glyph>),
     evicted: u64,
+    marks: output::Marks,
     sampled_seq: u64,
     compacted_lines: usize,
     history_reserve: usize,
@@ -297,10 +317,13 @@ impl Alacritty {
             copy: None,
             reports: Default::default(),
             programs: Default::default(),
+            changes: vec![],
             graphics: Default::default(),
             progress: String::new(),
+            keyboards: Default::default(),
             primary: Default::default(),
             evicted: 0,
+            marks: Default::default(),
             parser: Processor::new(),
             osc: OscLimit::default(),
             sampled_seq: 0,
@@ -394,8 +417,16 @@ fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
 }
 
 impl Screen for Alacritty {
+    fn take_changes(&mut self) -> Vec<Change> {
+        std::mem::take(&mut self.changes)
+    }
+
     fn programs(&mut self) -> Option<&mut Programs> {
         Some(&mut self.programs)
+    }
+
+    fn text(&mut self) -> Option<&mut Alacritty> {
+        Some(self)
     }
 
     fn compact_if_idle(&mut self, seq: u64) -> bool {
@@ -468,11 +499,15 @@ impl Screen for Alacritty {
             // Column reflow replaces the ring.
             self.history_reserve = 0;
         }
+        let rows = reflow.then(|| self.before_reflow());
         self.vt.resize(size);
         if !self.vt.mode().contains(M::ALT_SCREEN) {
             self.follow(history, top)
         } else if reflow {
             self.primary.1 = None
+        }
+        if let Some(rows) = rows {
+            self.after_reflow(rows)
         }
         Ok(())
     }
@@ -489,7 +524,7 @@ impl Screen for Alacritty {
 
     fn clear_scrollback(&mut self) -> io::Result<()> {
         if self.vt.grid().history_size() > 0 {
-            self.vt.clear_screen(ClearMode::Saved);
+            self.keep_numbers(|s| s.vt.clear_screen(ClearMode::Saved));
             self.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
             let grid = self.vt.grid_mut();

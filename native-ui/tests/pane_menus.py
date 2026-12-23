@@ -12,6 +12,7 @@ from builtin_views import (
     file_row,
     file_visible,
     hex_address,
+    open_row,
     text_at,
 )
 from editor import check_draft, clipboard, keys
@@ -153,7 +154,7 @@ class PaneMenus(ProjectDesktop):
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent",
         }
         with patch.dict(os.environ, env), self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
             click(*EDITOR)
@@ -178,14 +179,14 @@ class PaneMenus(ProjectDesktop):
             return count(classic.ACCENT, (820, 90, 880, 130)) > 200
 
         with self.project_window():
-            click(58, file_row(1))
+            open_row(58, 1)
             wait("Image is current", switch)
             click(838, 110)
             wait("bytes", lambda: hex_address() and switch())
-            click(58, file_row(2))
+            open_row(58, 2)
             wait("text without a switch", lambda: not switch())
             check_draft(self.source.read_text())
-            click(58, file_row(3))
+            open_row(58, 3)
             wait("bytes without a switch", lambda: hex_address() and not switch())
             click(380, 380)
 

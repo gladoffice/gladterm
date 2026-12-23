@@ -22,6 +22,7 @@ from workspace import send
 from tests.test_daemon import visible
 
 CALLS = HOME / "calls"
+LISTED = HOME / ".claude/sessions"
 SAVED = HOME / ".local/state/gladterm/last-window.json"
 SETTINGS = HOME / ".config/gladterm/settings.json"
 FIRST, SECOND, THIRD, LOST, FOURTH = (
@@ -48,6 +49,14 @@ if "--settings" in args:
     hook("SessionStart", source="resume" if resumed else "startup")
     if not resumed:
         hook("UserPromptSubmit", prompt="a private question")
+# Claude Code lists what each of its processes shows.
+with open("/proc/self/stat") as stat:
+    started = stat.read().rsplit(")", 1)[1].split()[19]
+listed = dict(pid=os.getpid(), procStart=started, sessionId=resumed or {FIRST!r},
+    cwd=os.getcwd(), status="idle")
+os.makedirs({str(LISTED)!r}, exist_ok=True)
+with open(f"{LISTED}/{{os.getpid()}}.json", "w") as file:
+    json.dump(listed, file)
 print("Fake Claude is ready")
 sys.stdin.read()
 """
@@ -325,7 +334,9 @@ def reported(project):
     with service() as (daemon, api):
 
         def programs():
-            return api.call("programs")["programs"]
+            found = api.call("programs")["programs"]
+            assert all(report.pop("pid") for report in found.values())
+            return found
 
         def ready(count):
             wait("Fake Pi", lambda: len(calls()) == count and programs())
@@ -396,4 +407,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh on a private display")
     sys.exit(main())

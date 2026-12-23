@@ -187,9 +187,15 @@ pub(super) fn cwd(uri: &str) -> Option<String> {
         && host != "localhost"
         && !HOST
             .get_or_init(|| {
-                std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default()
+                let mut name = [0u8; 256];
+                // SAFETY: the last byte stays NUL if a longer name is cut.
+                unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) };
+                std::ffi::CStr::from_bytes_until_nul(&name)
+                    .ok()
+                    .and_then(|name| name.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned()
             })
-            .trim()
             .eq_ignore_ascii_case(host)
     {
         return None;

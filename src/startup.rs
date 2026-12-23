@@ -33,11 +33,23 @@ fn script() -> io::Result<Option<PathBuf>> {
     }
 }
 
-pub fn default_shell() -> String {
-    env::var("SHELL")
+/// The user's shell and its arguments.
+pub fn default_shell() -> Vec<String> {
+    let shell = env::var("SHELL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/bin/sh".into())
+        .unwrap_or_else(|| "/bin/sh".into());
+    // macOS sets PATH and the locale only in login shells.
+    let login = cfg!(target_os = "macos")
+        && matches!(
+            Path::new(&shell).file_name().and_then(|s| s.to_str()),
+            Some("bash" | "zsh" | "fish" | "sh")
+        );
+    let mut argv = vec![shell];
+    if login {
+        argv.push("-l".into());
+    }
+    argv
 }
 
 pub fn command(argv: &[String]) -> io::Result<Command> {
@@ -51,10 +63,11 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
         Command::new(path)
     } else if !disabled && let Some(path) = script()? {
         // On Linux reopen this exact build, even if the executable was replaced.
-        #[cfg(target_os = "linux")]
-        let mut cmd = Command::new("/proc/self/exe");
-        #[cfg(not(target_os = "linux"))]
-        let mut cmd = Command::new(env::current_exe()?);
+        let mut cmd = if cfg!(target_os = "linux") {
+            Command::new("/proc/self/exe")
+        } else {
+            Command::new(gladterm_control::executable()?)
+        };
         cmd.arg("--startup").arg(path);
         cmd
     } else {
@@ -67,7 +80,7 @@ pub fn command(argv: &[String]) -> io::Result<Command> {
     // Give that startup program the requested shell, never the desktop helper.
     if matches!(argv, [bin, flag] if flag == "--internal-shell" && Path::new(bin).ends_with("gladterm"))
     {
-        cmd.arg(default_shell());
+        cmd.args(default_shell());
     } else {
         cmd.args(argv);
     }

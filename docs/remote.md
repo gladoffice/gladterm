@@ -54,6 +54,12 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
    printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
    ```
 
+   A [macOS host](macos.md#where-files-are) uses another directory.
+
+   ```bash
+   printf '%s/gladterm-%s/control\n' "${XDG_RUNTIME_DIR:-$(getconf DARWIN_USER_DIR)}" "$(id -u)"
+   ```
+
 2. On B, run `ssh user@host` to verify the host fingerprint. Set up key-based login that works without a prompt. For a custom port, identity file, IPv6 address, or jump host, define an alias in `~/.ssh/config`. The SSH server on A must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding).
 3. In GladTerm on B, press **Ctrl+Shift+H** or click the logo and select **Hosts** in Settings. This works from an empty window too. When Sessions already shows an SSH destination, you can also click **Hosts** beside it. Enter a trusted SSH alias or `user@host`. Enter A's socket path in the second field. Check the suggested path carefully because it uses B's user ID. Click **Save & connect**.
 4. **Sessions** lists the sessions on the selected host. Select a row and press **Enter** to attach or **W** to watch in read-only mode. If someone already controls the session, it opens read-only by default. **New shell** starts a session on that host. On the first connection, GladTerm won't install software on the host or restart the daemon.

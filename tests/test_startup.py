@@ -1,7 +1,6 @@
 """Start a real daemon with a private home, then open and reconnect to PTYs."""
 
 import os
-import re
 import signal
 import subprocess
 import tempfile
@@ -10,6 +9,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+from tests.processes import LINUX, PATH
 from tests.test_daemon import visible
 from ui.wire import Connection
 
@@ -34,7 +34,7 @@ class StartupTests(unittest.TestCase):
                 os.getenv("GLADTERM_ENGINE", "alacritty"),
                 self.socket,
             ],
-            env={"HOME": self.home, "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", **env},
+            env={"HOME": self.home, "LANG": "C.UTF-8", "PATH": PATH, **env},
             cwd=self.project,
         )
         self.addCleanup(daemon.wait, timeout=5)
@@ -80,9 +80,11 @@ class StartupTests(unittest.TestCase):
 
     def test_service_startup_gets_the_actual_desktop_shell(self):
         self.serve(SHELL="/bin/bash")
-        self.script.write_text('assert(#argv == 1); argv = {"/bin/echo", "Shell", argv[1]}')
+        # macOS opens login shells.
+        shell = 'argv[1]' if LINUX else 'argv[1], argv[2]'
+        self.script.write_text(f'argv = {{"/bin/echo", "Shell", {shell}, #argv}}')
         sid = self.open(ROOT / "target/release/gladterm", "--internal-shell")
-        self.screen(sid, "Shell /bin/bash")
+        self.screen(sid, "Shell /bin/bash 1" if LINUX else "Shell /bin/bash -l 2")
 
     def test_new_shell_inherits_startup_directory_environment_and_argv_once(self):
         self.serve()
@@ -91,11 +93,11 @@ assert(_VERSION == "Lua 5.4")
 cwd = os.getenv("HOME")
 env.PROFILE = "蓝色"
 table.insert(argv, "two words $HOME")
-local stat = assert(io.open("/proc/self/stat"))
+local parent = assert(io.popen("echo $PPID"))
 local out = assert(io.open(cwd .. "/runs", "a"))
-out:write(stat:read("*n"), "\\n")
+out:write(parent:read("*n"), "\\n")
 out:close()
-stat:close()
+parent:close()
 print("Welcome")
 """)
         sid = self.open(
@@ -114,7 +116,7 @@ print("Welcome")
             client.call("input", id=sid, data=list(b"again\r"))
         self.screen(sid, "got again")
         self.assertEqual((self.home / "runs").read_text(), f"{pid}\n")
-        self.screen(self.open("/bin/false"), "new profile")
+        self.screen(self.open("/usr/bin/false"), "new profile")
         self.script.unlink()
         self.screen(self.open("/bin/echo", "plain"), "plain")
 
@@ -124,7 +126,7 @@ print("Welcome")
         (config / "gladterm/startup.lua").write_text('print("chosen profile")')
         self.script.write_text('error("wrong profile")')
         self.serve(XDG_CONFIG_HOME=config)
-        self.screen(self.open("/bin/true"), "chosen profile")
+        self.screen(self.open("/usr/bin/true"), "chosen profile")
 
     def test_relative_config_cannot_activate_a_project_script(self):
         (self.project / "gladterm").mkdir()
@@ -168,11 +170,11 @@ print("Welcome")
         self.serve(GLADTERM_STARTUP_EXEC="project-launcher")
         with closing(Connection(str(self.socket))) as client:
             with self.assertRaisesRegex(ValueError, "absolute path"):
-                client.call("spawn", argv=["/bin/true"], cols=100, rows=40)
+                client.call("spawn", argv=["/usr/bin/true"], cols=100, rows=40)
             self.assertEqual(client.call("list")["sessions"], [])
 
     def test_recovery_also_disables_the_native_launcher(self):
-        self.serve(GLADTERM_STARTUP_EXEC="/bin/false", GLADTERM_NO_STARTUP="1")
+        self.serve(GLADTERM_STARTUP_EXEC="/usr/bin/false", GLADTERM_NO_STARTUP="1")
         self.screen(self.open("/bin/echo", "recovered"), "recovered")
 
     def test_empty_command_uses_the_servers_shell_before_startup(self):
@@ -199,7 +201,5 @@ print("Welcome")
     def test_lua_child_restores_sigpipe_for_the_program(self):
         self.serve()
         self.script.write_text('env.PROFILE = "blue"')
-        sid = self.open("/bin/cat", "/proc/self/status")
-        status = self.screen(sid, "SigIgn:")
-        ignored = int(re.search(r"SigIgn:\s*([0-9a-f]+)", status)[1], 16)
-        self.assertFalse(ignored & (1 << (signal.SIGPIPE - 1)))
+        sid = self.open("/bin/bash", "-c", 'yes | head -n1; echo "ended ${PIPESTATUS[0]}"')
+        self.screen(sid, f"ended {128 + signal.SIGPIPE}")

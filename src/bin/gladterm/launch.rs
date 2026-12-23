@@ -190,6 +190,9 @@ impl<'a> Launch<'a> {
     // Reject unusable combinations before touching the service.
     fn check(&self, local: bool) -> Result<Option<Structured>> {
         match self.ui {
+            "gtk" if cfg!(target_os = "macos") => {
+                return Err("The GTK client needs Linux. Use --ui gpui.".into());
+            }
             "gtk" if self.watch => return Err("--watch requires GPUI".into()),
             "gtk" | "gpui" => {}
             _ => return Err("Choose --ui gpui or --ui gtk".into()),

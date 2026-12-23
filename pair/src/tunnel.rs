@@ -7,7 +7,8 @@ use std::{net::TcpListener, process::Command, sync::Arc, thread};
 
 #[test]
 fn pair_through_a_tls_terminating_websocket_proxy() {
-    // OpenSSL 3 emits both PEM blocks on stdout. Keep the temporary key off disk.
+    // Read both PEM blocks from the pipe to keep the temporary key off disk.
+    // The LibreSSL of macOS knows neither -noenc nor "-" as a file name.
     let pem = Command::new("openssl")
         .args([
             "req",
@@ -16,7 +17,7 @@ fn pair_through_a_tls_terminating_websocket_proxy() {
             "ec",
             "-pkeyopt",
             "ec_paramgen_curve:prime256v1",
-            "-noenc",
+            "-nodes",
             "-subj",
             "/CN=localhost",
             "-addext",
@@ -26,15 +27,14 @@ fn pair_through_a_tls_terminating_websocket_proxy() {
             "-days",
             "1",
             "-keyout",
-            "-",
-            "-out",
-            "-",
+            "/dev/stdout",
         ])
         .output()
         .unwrap();
     assert!(
         pem.status.success(),
-        "Generating a test certificate requires OpenSSL 3"
+        "Cannot generate a test certificate. {}",
+        String::from_utf8_lossy(&pem.stderr)
     );
     let cert = CertificateDer::from_pem_slice(&pem.stdout).unwrap();
     let key = PrivateKeyDer::from_pem_slice(&pem.stdout).unwrap();

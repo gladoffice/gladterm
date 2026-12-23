@@ -1,11 +1,15 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
-use crate::screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size};
+use crate::{
+    exit_watch::exit_watch,
+    process::CANONICAL_LINE,
+    screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size},
+};
 use rustix_openpty::{
     openpty,
     rustix::{
         fs,
         io::{Errno, read},
-        process, stdio, termios,
+        process, termios,
     },
 };
 use std::{
@@ -13,7 +17,10 @@ use std::{
     fs::File,
     io::{self, Write},
     mem::MaybeUninit,
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::{
+        fd::BorrowedFd,
+        unix::fs::{OpenOptionsExt, PermissionsExt},
+    },
     path::{Path, PathBuf},
     rc::{Rc, Weak},
     time::{Duration, Instant},
@@ -68,7 +75,7 @@ fn open(
     unsafe {
         cmd.pre_exec(|| {
             process::setsid()?;
-            process::ioctl_tiocsctty(stdio::stdin())?;
+            process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
             Ok(())
         });
     }
@@ -263,9 +270,8 @@ impl Session {
         .ok()
     }
 
-    // A pidfd follows the launcher through exec (ACP) or wait (native Chat).
+    // The watch follows the launcher through exec (ACP) or wait (native Chat).
     // Only the native TUIs receive message bytes through a PTY.
-    #[cfg(target_os = "linux")]
     pub fn inline(
         self: &Rc<Self>,
         peer: &tokio::net::UnixStream,
@@ -283,8 +289,8 @@ impl Session {
             .pid()
             .and_then(process::Pid::from_raw)
             .ok_or_else(|| io::Error::other("Cannot identify the Chat launcher."))?;
-        let fd = process::pidfd_open(pid, process::PidfdFlags::empty())?;
-        // SAFETY: AsyncFd exclusively owns the pidfd until the watcher ends.
+        let fd = exit_watch(pid)?;
+        // SAFETY: AsyncFd exclusively owns the descriptor until the watcher ends.
         let fd = unsafe { AsyncFd::register_with_interest(fd, Interest::READABLE)? };
         if process::getsid(Some(pid))?.as_raw_nonzero().get() as u32 != self.pid
             || termios::tcgetpgrp(self.master()?.get_ref())? != process::getpgid(Some(pid))?
@@ -316,7 +322,7 @@ impl Session {
             if let Some(s) = session.upgrade() {
                 if let Some(pty) = s.inline_pty.take() {
                     // The launcher has reaped the agent. Its last screen update
-                    // can still be readable when the pidfd becomes ready. One
+                    // can still be readable when the launcher exits. One
                     // read returns about 4 KiB. A surviving descendant can keep
                     // writing, so stop at a limit.
                     let mut left: usize = 256 * 1024;
@@ -423,13 +429,21 @@ impl Session {
                     };
                     result
                 }) => {
-                    match result {
-                        Ok(0) => break,
-                        Ok(_) => {}
+                    let ended = match result {
+                        Ok(n) => n == 0,
                         // Linux returns EIO when the last slave closes.
-                        Err(e) if e.raw_os_error() == Some(Errno::IO.raw_os_error()) => break,
+                        Err(e) if e.raw_os_error() == Some(Errno::IO.raw_os_error()) => true,
                         Err(e) => return Err(e),
                     };
+                    if ended && inline.is_some() {
+                        // macOS revokes the Chat terminal when its program
+                        // exits, even from us. The watcher switches back.
+                        self.wake.notified().await;
+                        continue;
+                    }
+                    if ended {
+                        break;
+                    }
                     if self.replies.overflow.get() {
                         return Err(io::Error::other("terminal reply queue full"));
                     }
@@ -463,9 +477,8 @@ impl Session {
     pub fn inherited_directory(&self) -> Option<PathBuf> {
         // Read the shell's directory on its host at spawn time. A foreground
         // build can change directories independently, and OSC 7 is untrusted.
-        #[cfg(target_os = "linux")]
         if self.exit.borrow().is_none()
-            && let Ok(dir) = std::fs::read_link(format!("/proc/{}/cwd", self.pid))
+            && let Some(dir) = crate::process::directory(self.pid)
             && dir.is_absolute()
             && dir.is_dir()
         {
@@ -636,39 +649,29 @@ impl Session {
         {
             return false;
         }
-        let pid = self.pid;
-        let dir = format!("/proc/{pid}");
-        let Ok(cmd) = std::fs::read(format!("{dir}/cmdline")) else {
+        let Some(args) = crate::process::arguments(self.pid) else {
             return false;
         };
-        let mut args = cmd
-            .strip_suffix(&[0])
-            .unwrap_or(&cmd)
-            .split(|b| *b == 0)
-            .skip(1);
+        let mut args = args.iter().skip(1);
         while let Some(arg) = args.next() {
-            match arg {
+            match arg.as_slice() {
                 b"-i" | b"-l" | b"--norc" | b"--noprofile" | b"--login" => {}
                 b"--rcfile" if args.next().is_some() => {}
                 _ => return false,
             }
         }
-        std::fs::read_to_string(format!("{dir}/stat")).is_ok_and(|s| {
-            s.rsplit_once(") ")
-                .is_some_and(|(_, fields)| fields.starts_with("S "))
-        }) && std::fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
+        crate::process::waits_alone(self.pid)
     }
 
-    // Only explicit queries and foreground-guarded input resolve procfs.
+    // Only explicit queries and foreground-guarded input look up a process.
     // Ordinary terminal I/O and rendering skip it. Never return argv or paths.
-    #[cfg(target_os = "linux")]
     pub fn foreground(&self) -> Option<Foreground> {
         let pty = self.master().ok()?;
         let group = termios::tcgetpgrp(pty.get_ref())
             .ok()?
             .as_raw_nonzero()
             .get() as u32;
-        let exe = std::fs::read_link(format!("/proc/{group}/exe")).ok()?;
+        let exe = crate::process::executable(group)?;
         let name = exe.file_name()?.to_str()?;
         // Claude's standalone installer symlinks to claude/versions/<version>.
         let program = if exe.parent()?.ends_with("claude/versions")
@@ -682,11 +685,6 @@ impl Session {
             group,
             program: program.to_owned(),
         })
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn foreground(&self) -> Option<Foreground> {
-        None
     }
 
     pub fn input(
@@ -715,13 +713,11 @@ impl Session {
                 "Foreground application changed. Reopen Chat and check the prompt.",
             ));
         }
-        // Linux N_TTY discards characters past 4095 bytes even if
-        // the application sees an apparently complete line echoed.
-        #[cfg(target_os = "linux")]
-        if data.len() > 4095
+        // The kernel would silently cut a longer line.
+        if data.len() > CANONICAL_LINE
             && data
                 .split(|b| *b == b'\n' || *b == b'\r')
-                .any(|line| line.len() > 4095)
+                .any(|line| line.len() > CANONICAL_LINE)
             && termios::tcgetattr(pty.get_ref())?
                 .local_modes
                 .contains(termios::LocalModes::ICANON)

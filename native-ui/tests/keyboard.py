@@ -64,6 +64,9 @@ def exercise(api, wid):
     title(wid, "Session 3")
     wait("two panes", lambda: frame(2)["cols"] == frame(3)["cols"] < 60)
     answers(3, 104)
+    # A shell with GladTerm's own support changes folders without a review.
+    send("exec env -u GLADTERM_FOLDER_WIDGET bash --noprofile --norc")
+    answers(3, 105)
 
     # New pane: the second tool is Files, for the left dock.
     width = frame(3)["cols"]
@@ -90,11 +93,9 @@ def exercise(api, wid):
     wait("Files after a dialog", in_files)
 
     # The review of a paste starts on Cancel.
-    # Other programs also create folders in this home.
-    folders = sorted(p.name for p in HOME.iterdir() if p.is_dir())
-    row = folders.index("aaa")
+    row = sorted(p.name for p in HOME.iterdir() if p.is_dir()).index("aaa")
     choose(row, "cd", folder=True)
-    wait(f"review of row {row} in {folders}", review)
+    wait("review", review)
     screen().save("native-ui/target/keyboard-review.png")
     keys("Return")
     wait("canceled", lambda: not review())

@@ -104,6 +104,8 @@ pub struct Range {
     /// Keep wrapped rows apart.
     pub wrapped: bool,
     pub ansi: bool,
+    /// Keep the spaces between the text and the cursor, as in `Password: `.
+    pub prompt: bool,
 }
 
 pub struct Text {
@@ -294,6 +296,11 @@ impl Alacritty {
         let mut start = row;
         while (row, 0) < to {
             let end = if row == to.0 { to.1.min(cols) } else { cols };
+            // A space in front of the cursor was printed. Others can be empty cells.
+            line.keep = match self.cursor() {
+                (at, col) if range.prompt && at == row => col,
+                _ => 0,
+            };
             line.push(self.cells(row), skip..end, cols);
             skip = 0;
             if range.wrapped || !self.wraps(row) || (row + 1, 0) >= to {
@@ -421,6 +428,8 @@ impl Alacritty {
 #[derive(Default)]
 struct Styled {
     ansi: bool,
+    /// Spaces before this column belong to the text.
+    keep: usize,
     text: String,
     /// The end of the text without trailing blanks.
     end: usize,
@@ -433,7 +442,7 @@ impl Styled {
             let Some((ch, marks, _)) = glyph(row, x, cols) else {
                 continue;
             };
-            let mut visible = ch != ' ';
+            let mut visible = ch != ' ' || x < self.keep;
             if self.ansi {
                 let cell = &row[Column(x)];
                 let flags = cell.flags
@@ -534,6 +543,7 @@ mod tests {
             to: (vt.place().last + 1, 0),
             wrapped,
             ansi,
+            prompt: false,
         };
         vt.lines(range, |line| {
             lines.push((line.first, line.text));
@@ -615,6 +625,7 @@ mod tests {
                 to: command.end.unwrap(),
                 wrapped: false,
                 ansi: false,
+                prompt: false,
             };
             vt.lines(range, |line| {
                 text += &line.text;
@@ -698,5 +709,24 @@ mod tests {
         );
         assert_eq!(vt.back(4, 2, 1), 1);
         assert_eq!(vt.back(4, 1, 1), 3);
+    }
+
+    #[test]
+    fn a_search_sees_the_space_after_a_prompt() {
+        let mut vt = open(20, 4);
+        vt.advance(b"done \r\nPassword: ");
+        let mut lines = Vec::new();
+        let range = Range {
+            from: (1, 0),
+            to: (3, 0),
+            wrapped: false,
+            ansi: false,
+            prompt: true,
+        };
+        vt.lines(range, |line| {
+            lines.push(line.text);
+            true
+        });
+        assert_eq!(lines, ["done", "Password: "]);
     }
 }

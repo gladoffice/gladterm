@@ -444,6 +444,64 @@ print(repr(result))
 """)
         self.wait_for(r"b'\x1b[3;17R\x1b[8;8;80t'", exited=True)
 
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_notification_report_never_types_at_a_shell_prompt(self):
+        argv = ["/bin/bash", "--norc", "--noprofile", "-i"]
+        self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        with self.connect() as window, window.makefile("rb") as notices:
+            window.sendall(request("notices"))
+            self.assertIn("instance", json.loads(notices.readline()))
+            line = r"printf '\e]99;i=zz:a=report:c=1;hi\e\\'; echo sh''own" + "\r"
+            owner.call("input", id=self.sid, data=list(line.encode()))
+            notice = json.loads(notices.readline())
+            self.assertEqual((notice["name"], notice["title"]), ("notice", "hi"))
+            self.wait_for("shown")
+            number = notice["number"]
+            owner.call("notified", id=self.sid, number=number, opened=True)
+            line = "echo af''ter\r"
+            owner.call("input", id=self.sid, data=list(line.encode()))
+            screen = visible(self.wait_for("\nafter"))
+            self.assertIn("$ echo af''ter", screen)
+            self.assertEqual(screen.count("i=zz"), 1, screen)
+
+    @unittest.skipIf(os.getenv("GLADTERM_ENGINE") == "ghostty", "default engine only")
+    def test_notification_is_not_left_to_a_window_without_control(self):
+        self.spawn(r"""
+import os, tty
+tty.setraw(0)
+print('ready')
+os.read(0, 1)
+os.write(1, b'\x1b]99;i=zz:c=1;hi\x1b\\')
+result = b''
+while not result.endswith(b'\\'):
+    result += os.read(0, 1024)
+print(repr(result))
+""")
+        self.wait_for("ready")
+        listener = """
+import socket, sys
+client = socket.socket(socket.AF_UNIX)
+client.connect(sys.argv[1])
+client.sendall(b'{"op":"notices"}\\n')
+print(client.recv(4096), flush=True)
+client.recv(1)
+"""
+        argv = [sys.executable, "-c", listener, self.path]
+        other = subprocess.Popen(argv, stdout=subprocess.PIPE)
+        self.addCleanup(other.stdout.close)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.assertIn(b"instance", other.stdout.readline())
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        owner.call("input", id=self.sid, data=[ord("x")])
+        self.wait_for("99;i=zz:p=close;", exited=True)
+
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""
 import os

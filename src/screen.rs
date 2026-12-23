@@ -104,9 +104,18 @@ impl Replies {
             queue.extend(data);
         }
     }
+
+    /// Answer a question that programs can repeat without need. A full queue
+    /// belongs to typed text and to the questions of VT.
+    fn offer(&self, data: &[u8]) {
+        if self.queue.borrow().len() + data.len() <= MAX_OFFERED {
+            self.push(data)
+        }
+    }
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
+const MAX_OFFERED: usize = 16 * 1024;
 #[derive(Clone, Copy, Default)]
 pub enum Engine {
     #[default]
@@ -303,6 +312,8 @@ pub struct Alacritty {
     /// SGR mouse reports in pixels, mode 1016. alacritty_terminal lacks it.
     pixel_mouse: bool,
     evicted: u64,
+    /// Set by a shell of GladTerm. Then only marks with this key count.
+    mark_key: Option<Box<str>>,
     marks: output::Marks,
     sampled_seq: u64,
     compacted_lines: usize,
@@ -338,6 +349,7 @@ impl Alacritty {
             primary: Default::default(),
             pixel_mouse: false,
             evicted: 0,
+            mark_key: None,
             marks: Default::default(),
             parser: Processor::new(),
             osc: OscLimit::default(),

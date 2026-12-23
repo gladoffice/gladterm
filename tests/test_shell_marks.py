@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MARK = re.compile(rb"\x1b\]133;([^\a\x1b]*)\a")
+KEY = re.compile(rb";gladterm=([0-9a-f]{32})\a")
 BASH = [
     "/bin/bash",
     "--noprofile",
@@ -42,7 +43,7 @@ class Shell(unittest.TestCase):
         self.addCleanup(os.close, self.tty)
 
     def until(self, text):
-        """The output up to and including this text."""
+        """The output up to and including this text, without the keys."""
         deadline = time.monotonic() + 15
         while text not in self.output:
             left = deadline - time.monotonic()
@@ -50,7 +51,9 @@ class Shell(unittest.TestCase):
             if select.select([self.tty], [], [], left)[0]:
                 self.output += os.read(self.tty, 65536)
         before, _, self.output = self.output.partition(text)
-        return before + text
+        out = before + text
+        self.keys = set(KEY.findall(out))
+        return KEY.sub(b"\a", out)
 
     def run_line(self, line, end):
         os.write(self.tty, line.encode() + b"\r")
@@ -100,6 +103,43 @@ class Bash(Shell):
         self.assertIn(b"\r.\r\n", out)
         self.assertEqual(MARK.findall(out), [])
 
+    def test_marks_survive_a_second_reading_of_the_rc_file(self):
+        self.bash("PS1='P> '\nPROMPT_COMMAND='X=1'\n")
+        out = self.run_line(". ~/.bashrc", self.PROMPT)
+        self.assertEqual(MARK.findall(out), [b"C", b"D;0", b"A", b"B"])
+        out = self.run_line("(exit 4)", self.PROMPT)
+        self.assertEqual(MARK.findall(out), [b"C", b"D;4", b"A", b"B"])
+
+    def test_a_lost_hook_ends_the_marks_instead_of_starting_commands(self):
+        self.bash("PS1='P> '\n")
+        self.run_line("PS1='Q> ' PROMPT_COMMAND=()", b"\x1b[?2004hQ> ")
+        for _ in range(2):
+            out = self.run_line("true", b"\x1b[?2004hQ> ")
+            self.assertEqual(MARK.findall(out), [b"X"])
+
+    def test_every_shell_has_its_own_key_and_hides_it(self):
+        keys = set()
+        for _ in range(2):
+            self.bash("set -a\nPS1='P> '\nX=1\n")
+            self.assertEqual(len(self.keys), 1)
+            keys |= self.keys
+            out = self.run_line("env; echo $-", self.PROMPT)
+            self.assertIn(b"\nX=1\r", out)
+            self.assertRegex(out, rb"\r\n\w*a\w*\r\n\x1b")
+            self.assertNotRegex(out, rb"\n_gladterm_|BASH_FUNC__gladterm")
+            (key,) = self.keys
+            self.assertNotIn(key, out)
+        self.assertEqual(len(keys), 2)
+
+    def test_other_shells_do_not_inherit_marks(self):
+        self.bash("export PS1='P> '\n")
+        out = self.run_line("sh", b"\aP> ")
+        self.assertEqual(MARK.findall(out), [b"C"])
+        self.assertEqual(MARK.findall(self.run_line("exit", self.PROMPT))[-1], b"B")
+        out = self.run_line("bash --norc", b"\x1b[?2004hP> ")
+        out += self.run_line("true", b"\x1b[?2004hP> ")
+        self.assertEqual(MARK.findall(out), [b"C"])
+
 
 @unittest.skipUnless(shutil.which("zsh"), "zsh missing")
 class Zsh(Shell):
@@ -132,6 +172,22 @@ class Zsh(Shell):
         self.zsh("PS1='P> '\nprecmd() { S=\"$? $pipestatus\" }\n", end)
         self.run_line("false | (exit 4)", end)
         self.assertIn(b"<4 1 4>", self.run_line('print "<$S>"', end))
+
+    def test_a_lost_hook_ends_the_marks_instead_of_starting_commands(self):
+        self.zsh("PS1='P> '\n", b"P> \x1b]133;B\a")
+        self.run_line("PS1='Q> ' precmd_functions=()", b"Q> ")
+        self.assertIn(b"X", MARK.findall(self.run_line("print one", b"\none")))
+        self.assertNotIn(b"C", MARK.findall(self.run_line("print two", b"\ntwo")))
+
+    def test_other_programs_do_not_inherit_marks_or_the_key(self):
+        end = b"P> \x1b]133;B\a"
+        self.zsh("setopt all_export\nexport PS1='P> '\n", end)
+        self.assertEqual(len(self.keys), 1)
+        (key,) = self.keys
+        out = self.run_line("env", end)
+        self.assertRegex(out, rb"\nPS1=P> \r")
+        self.assertNotIn(b"\n_gladterm_", out)
+        self.assertNotIn(key, out)
 
 
 if __name__ == "__main__":

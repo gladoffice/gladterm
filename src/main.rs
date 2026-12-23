@@ -207,7 +207,7 @@ struct Server {
     questions: commands::Questions,
     stop: tokio::sync::Notify,
     changes: Rc<commands::events::Changes>,
-    notices: Rc<commands::events::Changes>,
+    notices: Rc<commands::events::Windows>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -766,7 +766,11 @@ impl Server {
             }
             let request = match serde_json::from_slice(&line) {
                 Ok(Request::Changes) => return self.follow_changes(r, w).await,
-                Ok(Request::Notices) => return self.follow_notices(r, w).await,
+                Ok(Request::Notices) => {
+                    let pid = r.get_ref().as_ref().peer_cred()?.pid();
+                    let pid = pid.and_then(|pid| pid.try_into().ok());
+                    return self.follow_notices(r, w, pid).await;
+                }
                 Ok(Request::Command(call)) => {
                     send(&mut w, b"{\"accepted\":null}\n").await?;
                     let pid = r.get_ref().as_ref().peer_cred()?.pid();

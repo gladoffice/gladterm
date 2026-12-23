@@ -10,11 +10,13 @@ New Bash and Zsh tabs of the desktop mark prompts and commands with OSC 133. `gl
 
 - **Hooks.** The marks come last, after `PROMPT_COMMAND`, `precmd`, bash-preexec, Starship and Oh My Zsh. These see the same exit code and `PIPESTATUS` as without marks.
 - **No double marks.** If your prompt or a hook already sends OSC 133, GladTerm adds nothing.
+- **Only its own marks count.** The marks carry a key that programs do not get. In such a tab, marks of other shells, for example of Fish over SSH, serve only for jumps between prompts. Use `gladterm terminal send` there.
+- **Lost hooks.** With Bash 5.1 or later the marks survive `source ~/.bashrc`, unless `PROMPT_COMMAND` is exported. If a command removes the hook, that command counts as running until you enter the next one. From then on the tab works as without marks.
 - **Powerlevel10k** rebuilds its prompt last, so the mark at the end of the prompt is missing. Exit codes work. For all marks set `POWERLEVEL9K_TERM_SHELL_INTEGRATION=true` in `.p10k.zsh`.
-- **Fish 4** marks its commands itself. Zsh 5.10, still in development, does so without the exit code. GladTerm is prepared to add it, but this is untested.
+- **Fish 4** marks its commands itself. Zsh 5.10, still in development, does so without the exit code. GladTerm is prepared to replace these marks, but this is untested.
 - **Without marks** are Bash before 4.4 (such as the 3.2 of macOS), a read-only `PS1`, shells over SSH, shells inside another shell and explicit commands such as `gladterm open -- bash`.
 
-On an i7-12700H under other load, 200 starts each to the first prompt with a one-line rc file had these medians: Bash 5.3.9 took 9.3 ms before this feature and 9.9 ms with marks, Zsh 5.9 took 6.8 and 7.2 ms. The difference of about 0.5 ms is far below the spread of 10 ms between single starts.
+On an i7-12700H, 200 starts each to the first prompt with a one-line rc file had a median of 5.8 ms with Bash 5.3.9, both before this feature and with marks. Zsh 5.9 took 6.8 and 7.2 ms under other load, measured before the marks had a key.
 
 ## Lua script
 

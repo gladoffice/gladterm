@@ -15,14 +15,26 @@ if [[ $OSTYPE == darwin* ]]; then
 elif [[ -r $HOME/.bashrc ]]; then
     builtin source "$HOME/.bashrc"
 fi
+# `set -a` in these files must not export what follows. Bash never exports
+# arrays, so the variables that change at every prompt are arrays.
+typeset -a _gladterm_allexport _gladterm_key _gladterm_marks _gladterm_ready
+typeset -a _gladterm_shown=(0) _gladterm_start
+if [[ $- == *a* ]]; then
+    set +a
+    _gladterm_allexport=1
+fi
 builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
 
 # Mark prompts and commands with OSC 133 for `gladterm terminal run` and
 # `gladterm events`. PS1 and PS0 carry the marks, because a command in front of
-# the user's PROMPT_COMMAND would hide PIPESTATUS from it.
-_gladterm_before='\[\e]133;D;$?\a\e]133;A\a\]'
-_gladterm_after='\[\e]133;B\a\]'
-_gladterm_start='\e]133;C\a'
+# the user's PROMPT_COMMAND would hide PIPESTATUS from it. The key tells our
+# marks from those of programs. In another shell with an exported prompt, these
+# expand to nothing.
+_gladterm_before='${_gladterm_key:+\[\e]133;D;$?;gladterm=$_gladterm_key\a\e]133;A;gladterm=$_gladterm_key\a\]}'
+_gladterm_after='${_gladterm_key:+\[\e]133;B\a\]}'
+# The start of a command, if the last prompt had marks. Otherwise something has
+# removed the hook, and no end will follow. Then say that marks have stopped.
+_gladterm_begin='${_gladterm_start:+${_gladterm_start[_gladterm_shown]}${_gladterm_start:$((_gladterm_shown=0)):0}}'
 
 # Whether the prompt or one of its hooks has marks of its own.
 function _gladterm_marked {
@@ -43,13 +55,15 @@ function _gladterm_at_prompt {
     local prompt=${PS1-} start=${PS0-}
     prompt=${prompt//"$_gladterm_before"}
     prompt=${prompt//"$_gladterm_after"}
-    start=${start//"$_gladterm_start"}
-    if [[ $prompt$start == *']133;'* ]]; then
+    start=${start//"$_gladterm_begin"}
+    if [[ $prompt$start == *']133;'* ]] || ! builtin shopt -q promptvars; then
         # The user has just loaded another integration.
         _gladterm_marks=
         PS1=$prompt PS0=$start
+        builtin printf %s "$_gladterm_start"
     else
-        PS1=$_gladterm_before$prompt$_gladterm_after PS0=$start$_gladterm_start
+        _gladterm_shown=1
+        PS1=$_gladterm_before$prompt$_gladterm_after PS0=$start$_gladterm_begin
     fi
     return 0
 }
@@ -61,7 +75,14 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 || ${GLADTERM_SHELL_MARKS-} == 1 ]] &&
     (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) &&
     (PS0='' PS2='' PROMPT_COMMAND='') 2>/dev/null; then
     if [[ ${GLADTERM_SHELL_MARKS-} == 1 && ${PS1@a} != *r* ]] && ! _gladterm_marked; then
-        _gladterm_marks=1
+        { builtin read -r _gladterm_key </proc/sys/kernel/random/uuid; } 2>/dev/null ||
+            _gladterm_key=$(command od -An -N16 -tx1 /dev/urandom)
+        _gladterm_key=${_gladterm_key//[^[:alnum:]]}
+        if [[ $_gladterm_key ]]; then
+            _gladterm_marks=1
+            _gladterm_start=($'\e]133;X;gladterm='"$_gladterm_key"$'\a'
+                $'\e]133;C;gladterm='"$_gladterm_key"$'\a')
+        fi
     fi
     if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
         # shellcheck disable=SC2016 # Bash expands this with each prompt, to nothing.
@@ -72,9 +93,14 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 || ${GLADTERM_SHELL_MARKS-} == 1 ]] &&
     # A nested shell can inherit PROMPT_COMMAND, but neither this variable nor
     # the function.
     _gladterm_prompt=_gladterm_at_prompt
-    # An array would not be exported to nested shells, so keep the user's type.
+    # An array outlives `PROMPT_COMMAND=...` when the user reads .bashrc again.
+    # It would not be exported to nested shells, so keep an exported string.
     # shellcheck disable=SC2016 # Bash expands this with each prompt.
-    if [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+    : "${PROMPT_COMMAND=}"
+    if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501 )) &&
+        [[ ${PROMPT_COMMAND@a} != *x* ]]; then
+        PROMPT_COMMAND+=('${_gladterm_prompt-:}')
+    elif [[ $(builtin declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
         PROMPT_COMMAND+=('${_gladterm_prompt-:}')
     else
         PROMPT_COMMAND=${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_gladterm_prompt-:}'
@@ -118,3 +144,5 @@ if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
     bind -x '"\e[995~":_gladterm_restore_line'
     bind '"\e[998~":"\e[997~\e[996~\e[995~"'
 fi
+if [[ ${_gladterm_allexport-} ]]; then set -a; fi
+unset _gladterm_allexport

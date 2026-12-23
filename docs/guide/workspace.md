@@ -432,7 +432,7 @@ A program can send a notification with the [Kitty protocol](https://sw.kovidgoya
 printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 ```
 
-It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in Inbox and, if the window is in the background, on your desktop. The first line always names the terminal, so a program cannot pose as GladTerm. The same limits and `gladterm notification mute` apply. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground.
+It appears like one of [`gladterm notification show`](../cli.md#notifications): in the window, in Inbox and, if the window is in the background, on your desktop. The first line always names the terminal, so a program cannot pose as GladTerm. A session can send 10 a minute. `gladterm notification mute` works for terminals on this computer. All sessions over SSH share the limits of one. A click only selects the pane. If the program asked for it, it learns that you opened or removed the notification, but only while it is still in the foreground. A command that you type at the prompt of a shell, such as this `printf`, gets no answer.
 
 This works for terminals that a window controls, also over SSH. Otherwise, the session gets an alert in Inbox without the text, as with OSC 9 and OSC 777. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 

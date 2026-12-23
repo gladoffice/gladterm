@@ -50,6 +50,24 @@ impl Changes {
     }
 }
 
+/// The windows that show notifications of programs.
+#[derive(Default)]
+pub struct Windows {
+    lines: Changes,
+    processes: RefCell<Vec<u32>>,
+}
+
+impl Windows {
+    /// Whether this process shows them. An old desktop or a phone does not.
+    pub fn include(&self, process: Option<u32>) -> bool {
+        process.is_some_and(|pid| self.processes.borrow().contains(&pid))
+    }
+
+    pub fn tell(&self, name: &str, session: u64, data: impl FnOnce() -> Value) -> bool {
+        self.lines.report(name, session, data)
+    }
+}
+
 fn line(name: &str, session: u64, mut data: Value) -> String {
     data["session"] = session.into();
     format!("{}\n", event(name, data))
@@ -129,10 +147,26 @@ impl Server {
     /// here, so an idle window costs nothing.
     pub async fn follow_notices(
         &self,
+        client: impl AsyncBufRead + Unpin,
+        w: impl AsyncWrite + Unpin,
+        process: Option<u32>,
+    ) -> io::Result<()> {
+        let notices = self.notices.lines.listen();
+        self.notices.processes.borrow_mut().extend(process);
+        let result = self.send_notices(client, w, notices).await;
+        let mut processes = self.notices.processes.borrow_mut();
+        if let Some(i) = processes.iter().position(|pid| Some(*pid) == process) {
+            processes.swap_remove(i);
+        }
+        result
+    }
+
+    async fn send_notices(
+        &self,
         mut client: impl AsyncBufRead + Unpin,
         mut w: impl AsyncWrite + Unpin,
+        mut notices: broadcast::Receiver<Rc<str>>,
     ) -> io::Result<()> {
-        let mut notices = self.notices.listen();
         let hello = format!("{}\n", json!({"instance":self.instance}));
         send(&mut w, hello.as_bytes()).await?;
         loop {

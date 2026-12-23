@@ -30,8 +30,17 @@ fi
 # `gladterm events`.
 if [[ ${GLADTERM_SHELL_MARKS-} == 1 ]]; then
     function _gladterm_preexec {
-        _gladterm_ran=1
-        builtin print -rn -- $'\e]133;C\a'
+        # This also keeps ALL_EXPORT away from our variables.
+        builtin emulate -L zsh
+        # Programs can inherit the prompt, but not our mark in it.
+        PS1=${PS1//$_gladterm_input}
+        if (( ${_gladterm_shown-} )); then
+            _gladterm_shown= _gladterm_ran=1
+            builtin print -rn -- $'\e]133;C;gladterm='$_gladterm_key$'\a'
+        else
+            # Something has removed the other hook, so no end will follow.
+            builtin print -rn -- $'\e]133;X;gladterm='$_gladterm_key$'\a'
+        fi
     }
 
     function _gladterm_precmd {
@@ -42,16 +51,15 @@ if [[ ${GLADTERM_SHELL_MARKS-} == 1 ]]; then
         builtin zle && return
         if (( ${_gladterm_ran-} )); then
             _gladterm_ran=
-            builtin print -rn -- $'\e]133;D;'$code$'\a'
+            builtin print -rn -- $'\e]133;D;'$code';gladterm='$_gladterm_key$'\a'
         fi
-        [[ -z $_gladterm_own_prompt ]] || return
-        builtin print -rn -- $'\e]133;A\a'
+        _gladterm_shown=1
+        builtin print -rn -- $'\e]133;A;gladterm='$_gladterm_key$'\a'
         # Themes set the prompt in their own hooks, so stay the last one.
         if [[ $precmd_functions[-1] != _gladterm_precmd ]]; then
             precmd_functions=( "${(@)precmd_functions:#_gladterm_precmd}" _gladterm_precmd )
         fi
-        local input=$'%{\e]133;B\a%}'
-        (( percent )) && PS1=${PS1//$input}$input
+        (( percent )) && PS1=${PS1//$_gladterm_input}$_gladterm_input
     }
 
     function _gladterm_marks {
@@ -59,11 +67,10 @@ if [[ ${GLADTERM_SHELL_MARKS-} == 1 ]]; then
         local name
         if [[ $ZSH_VERSION == (5.9.999*|5.<10->*|<6->.*) ]]; then
             # Zsh 5.10 marks everything itself, but leaves out the exit code.
-            # Only replace the marks of the output, unless the user chose.
+            # Replace its marks, unless the user chose.
             name=.term.extensions
             [[ "${(P)name-}" != *integration* ]] || return
-            builtin eval '.term.extensions+=( -integration-output )' || return
-            _gladterm_own_prompt=1
+            builtin eval '.term.extensions+=( -integration-output -integration-prompt )' || return
         elif [[ -n ${ITERM_SHELL_INTEGRATION_INSTALLED-} ||
                 ${POWERLEVEL9K_TERM_SHELL_INTEGRATION-} == true ||
                 "${PS1-}" == *']133;'* ]]; then
@@ -73,7 +80,13 @@ if [[ ${GLADTERM_SHELL_MARKS-} == 1 ]]; then
                 [[ $name == _gladterm_* || ${functions[$name]-} != *']133;'* ]] || return
             done
         fi
-        typeset -g _gladterm_ran= _gladterm_own_prompt=${_gladterm_own_prompt-}
+        typeset -g _gladterm_key _gladterm_ran= _gladterm_shown=
+        typeset -g _gladterm_input=$'%{\e]133;B\a%}'
+        # The key tells our marks from those of programs.
+        { builtin read -r _gladterm_key </proc/sys/kernel/random/uuid } 2>/dev/null ||
+            _gladterm_key=$(command od -An -N16 -tx1 /dev/urandom)
+        _gladterm_key=${_gladterm_key//[^[:alnum:]]}
+        [[ -n $_gladterm_key ]] || return
         preexec_functions+=(_gladterm_preexec)
         precmd_functions+=(_gladterm_precmd)
         _gladterm_precmd

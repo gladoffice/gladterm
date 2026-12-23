@@ -82,7 +82,7 @@ ESC ] 99 ; i=a ; ST                   the user opened notification a
 ESC ] 99 ; i=a : p=close ; ST         it is gone
 ```
 
-The spaces are only for reading. At most 8 unfinished and 64 shown notifications and 4 KiB for each part are kept. A session can send 10 a minute. The text becomes one line without controls and characters that change its direction. The service hands a notification to the window that controls the session. Reports go only to the process group that was in the foreground when the notification arrived, because the next program would read them as typed text.
+The spaces are only for reading. At most 8 unfinished and 64 shown notifications and 4 KiB for each part are kept. A session can send 10 a minute. The text becomes one line without controls and characters that change its direction. The service hands a notification to the window that controls the session if that window supports them. Otherwise it marks an alert. `alive` lists at most 1 KiB of identifiers, the newest first, and questions go unanswered while 16 KiB of replies wait. Reports go only to the process group that was in the foreground when the notification arrived, and never to an interactive shell.
 
 ## Terminal and process lifetimes can differ
 

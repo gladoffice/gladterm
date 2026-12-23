@@ -16,6 +16,8 @@ const DRAFTS: usize = 8;
 const SHOWN: usize = 64;
 /// Bytes of a title and of a body. Only the first characters are shown.
 const PART: usize = 4096;
+/// Bytes of the identifiers in the answer to `alive`, the newest first.
+const ALIVE: usize = 1024;
 /// The Inbox accepts as many per minute from one session. Counting them here
 /// too keeps a flood away from the windows.
 const PER_MINUTE: usize = 10;
@@ -149,11 +151,18 @@ impl Notices {
                 ))];
             }
             "alive" => {
+                let mut room = ALIVE;
                 let ids: Vec<_> = self
                     .shown
                     .iter()
+                    .rev()
                     .map(|n| n.id.as_str())
                     .filter(|id| !id.is_empty())
+                    .take_while(|id| {
+                        let left = room.checked_sub(id.len() + 1);
+                        room = left.unwrap_or(0);
+                        left.is_some()
+                    })
                     .collect();
                 let rest = format!(":p=alive;{}", ids.join(","));
                 return vec![Effect::Reply(response(id, &rest))];
@@ -383,7 +392,7 @@ mod tests {
         shown(send(&mut n, &["i=b;Two"]));
         assert_eq!(
             send(&mut n, &["i=x:p=alive;"]),
-            reply("\x1b]99;i=x:p=alive;a,b\x1b\\")
+            reply("\x1b]99;i=x:p=alive;b,a\x1b\\")
         );
         assert_eq!(
             n.answer(first.number, true),
@@ -433,5 +442,16 @@ mod tests {
         let full = n.accept("i=w:c=1;x", start);
         assert_eq!(full, [Effect::Reply("\x1b]99;i=w:p=close;\x1b\\".into())]);
         assert_eq!(n.accept(";x", start + Duration::from_secs(60)).len(), 1);
+        // The list of what is shown stays short too.
+        let mut n = Notices::default();
+        for i in 0..64 {
+            let at = start + Duration::from_secs(60 * i);
+            n.accept(&format!("i={i:0128};x"), at);
+        }
+        assert_eq!(n.shown.len(), SHOWN);
+        let [Effect::Reply(list)] = &n.accept("p=alive;", start)[..] else {
+            panic!("no answer")
+        };
+        assert!(list.len() <= ALIVE + 32 && list.contains(&format!("{:0128}", 63)));
     }
 }

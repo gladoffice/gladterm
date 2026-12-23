@@ -648,7 +648,9 @@ impl Changes {
             _instance: String,
         }
         let mut control = Connection::open(path).await?;
-        decode_reply::<Hello>(&control.call(&json!({"op":op})).await?)?;
+        let hello = control.call(&json!({"op":op})).await?;
+        // A service without this feature answers. Tell that from a broken line.
+        decode_reply::<Hello>(&hello).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e))?;
         Ok(Self(control))
     }
 
@@ -1512,6 +1514,31 @@ mod tests {
             peer.write_all(b"{\"ok\":true}\n").await.unwrap();
             assert_eq!(reply.await.unwrap_err().kind(), io::ErrorKind::TimedOut);
         });
+    }
+
+    #[test]
+    fn an_old_service_differs_from_a_broken_connection() {
+        use std::{io::Read, os::unix::net::UnixListener};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = UnixListener::bind(&path).unwrap();
+        let replies: [&[u8]; 3] = [b"{\"error\":\"unknown\"}\n", b"", b"{\"instance\":\"a\"}\n"];
+        let service = std::thread::spawn(move || {
+            for reply in replies {
+                let mut peer = listener.accept().unwrap().0;
+                let _ = peer.read(&mut [0; 256]).unwrap();
+                std::io::Write::write_all(&mut peer, reply).unwrap();
+            }
+        });
+        let open = || {
+            let opened = async_io::block_on(Changes::notices(path.to_str().unwrap()));
+            opened.map(|_| ()).map_err(|e| e.kind())
+        };
+        assert_eq!(open(), Err(io::ErrorKind::Unsupported));
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
+        assert_eq!(open(), Ok(()));
+        service.join().unwrap();
+        assert!(open().is_err_and(|kind| kind != io::ErrorKind::Unsupported));
     }
 
     #[test]

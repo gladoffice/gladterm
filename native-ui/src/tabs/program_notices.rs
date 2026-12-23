@@ -81,20 +81,25 @@ impl Tabs {
     // The task knows a path only. It must not keep an SSH tunnel alive.
     fn follow_service(path: String, w: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn_in(w, async move |this, cx| {
-            // An older service refuses. Do not ask it again.
-            let Ok(mut lines) = wire::Changes::notices(&path).await else {
-                return;
-            };
-            while let Ok(line) = lines.next().await {
-                let Ok(line) = serde_json::from_value(line) else {
-                    continue;
-                };
-                let done = this.update_in(cx, |tabs, w, cx| tabs.program_line(&path, line, w, cx));
-                if done.is_err() {
-                    return;
+            match wire::Changes::notices(&path).await {
+                Ok(mut lines) => {
+                    while let Ok(line) = lines.next().await {
+                        let Ok(line) = serde_json::from_value(line) else {
+                            continue;
+                        };
+                        let done =
+                            this.update_in(cx, |tabs, w, cx| tabs.program_line(&path, line, w, cx));
+                        if done.is_err() {
+                            return;
+                        }
+                    }
                 }
+                // An older service refuses. Do not ask it again.
+                Err(e) if e.kind() == std::io::ErrorKind::Unsupported => return,
+                Err(_) => {}
             }
-            // The next service at this path counts from the start again.
+            // The next change of the layout or F5 connects again. The next
+            // service at this path counts from the start.
             let _ = this.update(cx, |tabs, _| {
                 tabs.program_notices.shown.retain(|s| s.path != path);
                 if let Some(task) = tabs.program_notices.services.remove(&path) {

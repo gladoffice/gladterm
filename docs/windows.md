@@ -65,6 +65,8 @@ A terminal collects all programs that run in it. When you close it, GladTerm end
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
 | The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
 
+The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
+
 An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.
 
 The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot open, because its terminals have more rights.

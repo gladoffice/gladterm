@@ -927,6 +927,9 @@ fn run() -> Result<()> {
     let (app, rasterizer) = platform::text::application();
     app.run(move |cx: &mut App| {
         cx.set_global(rasterizer);
+        // Windows shows notifications only of applications it knows.
+        #[cfg(windows)]
+        cx.set_app_identity(app_id, "GladTerm");
         file_index::manager::start();
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");

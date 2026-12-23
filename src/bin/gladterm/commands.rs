@@ -2,15 +2,18 @@
 //! window or the service and print the result.
 use crate::Result;
 use gladterm_control::{
-    Client, Request, WindowInfo,
+    Client, PaneInfo, Request, WindowInfo,
     commands::{self, Call, Failure, LauncherRequest, Object, Place},
     exchange,
     permission::{Decision, Level, Query, Verdict},
 };
+use rustix_openpty::rustix::fs::OFlags;
 use serde_json::{Value, json};
 use std::{
     cell::OnceCell,
-    io::{self, Write},
+    fs::File,
+    io::{self, Seek, Write},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf, absolute},
 };
 
@@ -19,15 +22,23 @@ pub fn program() -> String {
     std::env::args().next().unwrap_or_else(|| "gladterm".into())
 }
 
+/// Print a text. A pager or head can close the pipe early.
+pub fn say(text: &str) -> io::Result<()> {
+    match io::stdout().write_all(text.as_bytes()) {
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
 /// All commands, for people and for docs/commands.md.
 pub fn list(args: &[String]) -> Result<()> {
     match args {
         [] => {
-            for spec in commands::GROUPS.iter().flat_map(|group| group.commands()) {
-                writeln!(io::stdout(), "{:<28} {}", spec.name(), spec.summary())?;
-            }
+            let specs = commands::GROUPS.iter().flat_map(|group| group.commands());
+            let line = |spec: &commands::Spec| format!("{:<28} {}\n", spec.name(), spec.summary());
+            say(&specs.map(line).collect::<String>())?;
         }
-        [flag] if flag == "--markdown" => print!("{}", commands::reference()),
+        [flag] if flag == "--markdown" => say(&commands::reference())?,
         _ => return Err(Failure::usage("Usage: gladterm commands [--markdown]").into()),
     }
     Ok(())
@@ -65,7 +76,12 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
                 None | Some("-h" | "--help")
             ) =>
         {
-            print!("{}", commands::group_help(group, &program()));
+            say(&commands::group_help(group, &program()))?;
+            if group.name == "plugin" {
+                say(
+                    "\nOlder commands: install FILE, list, remove NAME, replay NAME EVENTS.jsonl\n",
+                )?;
+            }
             return Ok(());
         }
         (None, [name, rest @ ..]) => {
@@ -96,8 +112,7 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
         })
         .and_then(|parsed| {
             if parsed.help {
-                print!("{}", spec.usage(&program()));
-                return Ok(());
+                return Ok(say(&spec.usage(&program()))?);
             }
             // Parts of a stream are JSON lines for programs and people alike.
             let (mut streamed, mut unread) = (false, false);
@@ -132,11 +147,7 @@ pub fn run(socket: &Path, args: &[String]) -> Result<()> {
             if text.is_empty() {
                 return Ok(());
             }
-            // A pager or head can close the pipe early.
-            match writeln!(io::stdout(), "{text}") {
-                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-                result => Ok(result?),
-            }
+            Ok(say(&format!("{text}\n"))?)
         });
     result.map_err(|failure| {
         if json {
@@ -212,7 +223,7 @@ pub fn send(
         Place::Window => window.get()?.command(&call, item),
         Place::Service => {
             if spec.object == Object::Terminal {
-                resolve(&mut call, window)?;
+                resolve(socket, &mut call, window)?;
             }
             loop {
                 let stream = crate::connect(socket).map_err(|e| {
@@ -247,11 +258,13 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
             (Level::Read, id.parse().ok())
         }
         ("open" | "run" | "codex" | "claude", _) => (Level::Input, None),
-        ("stop" | "mobile" | "share", _) | ("plugin", Some("install" | "remove")) => {
-            (Level::Manage, None)
-        }
+        // `permit_plugin` checks the plugin commands.
+        ("stop" | "mobile" | "share", _) => (Level::Manage, None),
         _ => return Ok(()),
     };
+    if unreachable(socket) {
+        return Ok(());
+    }
     // The service finds the caller by its processes, not by the environment.
     let object = match session {
         Some(id) => match crate::overview(socket) {
@@ -263,6 +276,7 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
         },
         None => None,
     };
+    let caller = std::env::var("GLADTERM_SESSION").ok();
     let query = Query {
         pid: std::process::id(),
         call: Call {
@@ -272,36 +286,74 @@ pub fn permit_older(socket: &Path, action: &str, args: &[String]) -> Result<()> 
                 .collect(),
             target: Default::default(),
             focus: false,
-            caller: std::env::var("GLADTERM_SESSION").ok(),
+            caller: caller.clone(),
         },
         level,
         object,
         approved: false,
     };
-    loop {
-        // Without a service or with an older one these commands stay as they were.
-        let Some(verdict) = authorize(socket, &query) else {
-            return Ok(());
-        };
-        if verdict.caller.agent.is_none() {
-            return Ok(());
+    let verdict = match authorize(socket, &query) {
+        Ok(verdict) => verdict,
+        // With an older service these commands stay as they were.
+        Err(e) if outdated(&*e) => return Ok(()),
+        // Outside of GladTerm nobody needs a permission.
+        Err(_) if caller.is_none() => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if verdict.caller.agent.is_none() {
+        return Ok(());
+    }
+    decide(socket, &query, verdict)
+}
+
+/// Whether no service runs. Without one there is no agent in a terminal of
+/// GladTerm.
+fn unreachable(socket: &Path) -> bool {
+    crate::connect(socket).is_err_and(|e| {
+        matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        )
+    })
+}
+
+/// Whether the service is older than the permissions.
+fn outdated(error: &dyn std::error::Error) -> bool {
+    error.to_string().starts_with("unknown variant `authorize`")
+}
+
+pub fn authorize(socket: &Path, query: &Query) -> Result<Verdict> {
+    let mut request = serde_json::to_value(query)?;
+    request["op"] = "authorize".into();
+    Ok(serde_json::from_value(crate::call(socket, request)?)?)
+}
+
+/// Follow the decision. A question gets one answer.
+fn decide(socket: &Path, query: &Query, mut verdict: Verdict) -> Result<()> {
+    if verdict.decision == Decision::Ask
+        && let Some(question) = verdict.question
+    {
+        ask(&Selected::default(), question)?;
+        // This also takes back a permission for once, so that the next command
+        // asks again.
+        verdict = authorize(socket, query)?;
+        if verdict.decision == Decision::Ask {
+            return Err(Failure::denied(
+                "No window of this GladTerm service is open to ask for the user's permission.",
+            )
+            .into());
         }
-        match (verdict.decision, verdict.question) {
-            (Decision::Allow, _) => return Ok(()),
-            (Decision::Deny(reason), _) => return Err(Failure::denied(reason).into()),
-            (Decision::Ask, Some(question)) => ask(&Selected::default(), question)?,
-            (Decision::Ask, None) => {
-                return Err(Failure::denied("This needs the user's permission.").into());
-            }
-        }
+    }
+    match verdict.decision {
+        Decision::Allow => Ok(()),
+        Decision::Deny(reason) => Err(Failure::denied(reason).into()),
+        Decision::Ask => Err(Failure::denied("This needs the user's permission.").into()),
     }
 }
 
-pub fn authorize(socket: &Path, query: &Query) -> Option<Verdict> {
-    let mut request = serde_json::to_value(query).ok()?;
-    request["op"] = "authorize".into();
-    let reply = crate::call(socket, request).ok()?;
-    serde_json::from_value(reply).ok()
+/// The service of this terminal knows its agent, whatever --socket says.
+pub fn own_service(socket: &Path) -> PathBuf {
+    std::env::var_os("GLADTERM_SOCKET").map_or_else(|| socket.to_owned(), PathBuf::from)
 }
 
 /// Show a question in the window with the calling terminal, or in any window if
@@ -325,16 +377,8 @@ fn ask(window: &Selected, question: u64) -> std::result::Result<(), Failure> {
 /// `plugin install` and `plugin remove` are older than the catalog and run
 /// without the service. Ask it whether an agent calls, as for other commands.
 pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
-    // The service of this terminal knows its agent, whatever --socket says.
-    let own = std::env::var_os("GLADTERM_SOCKET").map(PathBuf::from);
-    let socket = own.as_deref().unwrap_or(socket);
-    if let Err(e) = crate::connect(socket)
-        && matches!(
-            e.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-        )
-    {
-        // Without a service there is no agent in a terminal of GladTerm.
+    let socket = &own_service(socket);
+    if unreachable(socket) {
         return Ok(());
     }
     let caller = std::env::var("GLADTERM_SESSION").ok();
@@ -356,39 +400,37 @@ pub fn permit_plugin(socket: &Path, op: &str, file: &str) -> Result<()> {
         object: None,
         approved: false,
     };
-    let mut request = serde_json::to_value(query)?;
-    request["op"] = json!("authorize");
-    let verdict: Verdict = match crate::call(socket, request) {
-        Ok(reply) => serde_json::from_value(reply)?,
+    match authorize(socket, &query) {
+        Ok(verdict) => decide(socket, &query, verdict),
         // An older service cannot decide, but it knows the agents.
-        Err(e) if e.to_string().starts_with("unknown variant `authorize`") => {
-            return match older_agent(&crate::overview(socket)?, caller.as_deref()) {
+        Err(e) if outdated(&*e) => {
+            match older_agent(&crate::overview(socket)?, caller.as_deref()) {
                 None => Ok(()),
                 Some(agent) => Err(Failure::denied(format!(
                     "{agent} needs the user's permission. The running GladTerm service is older and cannot ask for it. End its sessions and restart it."
                 ))
                 .into()),
-            };
-        }
-        Err(e) => return Err(e),
-    };
-    match (verdict.decision, verdict.question) {
-        (Decision::Allow, _) => Ok(()),
-        (Decision::Deny(reason), _) => Err(Failure::denied(reason).into()),
-        (Decision::Ask, Some(question)) => {
-            ask(&Selected::default(), question)?;
-            // The answer closes the question. If it is still open, the window
-            // belongs to another service and showed a different one.
-            if crate::call(socket, json!({"op":"question","question":question})).is_ok() {
-                return Err(Failure::denied(
-                    "No window of this GladTerm service is open to ask for the user's permission.",
-                )
-                .into());
             }
-            Ok(())
         }
-        (Decision::Ask, None) => Err(Failure::denied("This needs the user's permission.").into()),
+        Err(e) => Err(e),
     }
+}
+
+/// Copy a regular file, so that later changes to it do not matter.
+pub fn snapshot(file: &str) -> io::Result<File> {
+    // Without this a named pipe blocks.
+    let nonblocking = OFlags::NONBLOCK.bits() as i32;
+    let mut source = File::options()
+        .read(true)
+        .custom_flags(nonblocking)
+        .open(file)?;
+    if !source.metadata()?.is_file() {
+        return Err(io::Error::other("choose a regular file"));
+    }
+    let mut copy = tempfile::tempfile()?;
+    io::copy(&mut source, &mut copy)?;
+    copy.rewind()?;
+    Ok(copy)
 }
 
 /// The agent in the terminal INSTANCE:SESSION.
@@ -405,7 +447,7 @@ fn older_agent<'a>(overview: &'a Value, caller: Option<&str>) -> Option<&'a str>
 
 /// The service knows sessions only. Find the one in a pane or a tab, and
 /// outside of GladTerm the one in the active pane.
-fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failure> {
+fn resolve(socket: &Path, call: &mut Call, window: &Selected) -> std::result::Result<(), Failure> {
     let target = call.target;
     if target.session.is_some() {
         return Ok(());
@@ -416,7 +458,7 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failur
         ));
     }
     let own = target.pane.is_none() && target.tab.is_none();
-    if own && window.id.is_none() && call.caller.is_some() {
+    if own && (target.current || window.id.is_none()) && call.caller.is_some() {
         return Ok(());
     }
     let client = window.get().map_err(|e| {
@@ -426,6 +468,14 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failur
     })?;
     let info: WindowInfo =
         serde_json::from_value(client.call(Request::List)?).map_err(io::Error::from)?;
+    // As for the commands of a window, the caller's own pane comes first.
+    let is_caller = |pane: &PaneInfo| {
+        let token = format!("{}:{}", pane.instance, pane.session);
+        !pane.watching && call.caller.as_deref() == Some(&token)
+    };
+    if own && info.panes.iter().any(is_caller) {
+        return Ok(());
+    }
     let mut panes = info
         .panes
         .iter()
@@ -440,6 +490,14 @@ fn resolve(call: &mut Call, window: &Selected) -> std::result::Result<(), Failur
     if panes.next().is_some() {
         return Err(Failure::usage(
             "This tab has several terminals. Use --pane N, see pane list.",
+        ));
+    }
+    // Every service counts its sessions from 1.
+    let service = crate::call(socket, json!({"op":"programs"}))
+        .map_err(|e| Failure::new(commands::Code::Failed, e.to_string()))?;
+    if service["instance"] != pane.instance.as_str() {
+        return Err(Failure::missing(
+            "This terminal belongs to another GladTerm service. Choose that one with --socket.",
         ));
     }
     call.target = commands::Target {

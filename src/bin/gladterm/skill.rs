@@ -1,5 +1,5 @@
 //! `gladterm skill`: what an agent has to know before it uses the commands.
-use super::commands::program;
+use super::commands::{self, program};
 use gladterm_control::{
     commands::{
         Call, Code, Failure,
@@ -59,7 +59,8 @@ fn started_by_agent(socket: &std::path::Path, call: &Call) -> bool {
         object: None,
         approved: false,
     };
-    super::commands::authorize(socket, &query).is_some_and(|verdict| verdict.caller.agent.is_some())
+    commands::authorize(&commands::own_service(socket), &query)
+        .is_ok_and(|verdict| verdict.caller.agent.is_some())
 }
 
 fn install_at(harness: Harness) -> Result<PathBuf, Failure> {

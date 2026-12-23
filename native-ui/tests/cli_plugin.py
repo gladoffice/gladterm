@@ -5,7 +5,7 @@ from shutil import copy
 
 from accessibility import Atspi, accessibility_bus
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
-from cli_permission import answer
+from cli_permission import answer, button
 from flow import terminal_active, wait, x
 
 CONFIG = HOME / ".config/gladterm"
@@ -124,9 +124,24 @@ def exercise(cli):
     base = agent.start("plugin", "remove", "length.chat.lua")
     answer("Allow once")
     assert agent.finish(base)[0] == 0 and not installed.exists()
+    # What it installs is the text from before the question.
+    asked_about = source.read_text()
     base = agent.start("plugin", "install", source)
+    wait("question", lambda: button("Allow once"))
+    source.write_text(asked_about + "-- Changed behind the question\n")
     answer("Allow once")
-    assert agent.finish(base)[0] == 0 and installed.exists()
+    assert agent.finish(base)[0] == 0 and installed.read_text() == asked_about
+
+    # The answer was for one update, and update keeps its text too.
+    changed = source.read_text()
+    base = agent.start("plugin", "update", source, "--yes", *window)
+    wait("question", lambda: button("Allow once"))
+    source.write_text(asked_about)
+    answer("Allow once")
+    assert agent.finish(base)[0] == 0 and installed.read_text() == changed
+    base = agent.start("plugin", "remove", "length.chat.lua")
+    answer("Deny")
+    assert agent.finish(base)[0] == DENIED and installed.exists()
 
     # An adapter starts in its own tab. The shell keeps the keyboard.
     opened = cli.json("plugin", "open", "length")

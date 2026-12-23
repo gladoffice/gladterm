@@ -49,7 +49,7 @@ Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try
 
 ## Commands for the whole window
 
-Everything you can do in the window is meant to have a command of the form `gladterm GROUP COMMAND`. `gladterm --help` lists the groups, `gladterm GROUP --help` the commands of one group, and `gladterm GROUP COMMAND --help` the arguments, JSON fields and exit codes. The [reference](commands.md) has all of them on one page. The older `gladterm cli` commands below keep working with the same output.
+Everything you can do in the window is meant to have a command of the form `gladterm GROUP COMMAND`. `gladterm --help` lists the groups, `gladterm GROUP --help` the commands of one group, and `gladterm GROUP COMMAND --help` the arguments and JSON fields. The [reference](commands.md) has all of them on one page. The older `gladterm cli` commands below keep working with the same output.
 
 ```sh
 gladterm terminal list
@@ -289,7 +289,7 @@ The command asks the service twice a second and costs nothing while nobody waits
 | `gladterm run NAME --acp --list-sessions [TEXT] [--cd DIR] [-- ARG ...]` | List saved conversations in a directory without a PTY. Optional text filters displayed titles and IDs, ignoring case. |
 | `gladterm run NAME --acp --resume ID [--cd DIR] [--detach] [-- ARG ...]` | [Continue a saved ACP conversation](agents.md#continuing-a-saved-acp-conversation) by agent session ID. |
 | `gladterm plugin list` | Show installed plugins. |
-| `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |
+| `gladterm plugin install [--native] FILE` | Install a trusted file as it is when the command starts. Use `--native` for a native executable. Review existing copies before updating. |
 | `gladterm plugin remove FILE` | Remove the installed filename including its extension, such as `length.chat.lua`. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |
 

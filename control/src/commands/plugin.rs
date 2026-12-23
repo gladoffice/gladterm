@@ -164,8 +164,9 @@ commands! {
         /// Replace an installed Chat adapter with another version.
         ///
         /// Without --yes it only says what would change. Open tabs keep the old
-        /// version until their Chat reloads.
-        Update "update" Manage on Nothing -> Nothing, covers [] {
+        /// version until their Chat reloads. With --yes it needs the permission
+        /// "manage" and installs the file as it was before the question.
+        Update "update" Layout on Nothing -> Nothing, covers [] {
             /// Lua file with the name of the installed adapter.
             file: super::FilePath = "FILE",
             /// Replace the installed file.
@@ -197,12 +198,13 @@ mod tests {
     }
 
     #[test]
-    fn code_needs_permission_and_installing_needs_the_highest() {
+    fn running_code_needs_permission() {
         for (name, level) in [
             ("open", Level::Input),
             ("press", Level::Input),
             ("reload", Level::Input),
-            ("update", Level::Manage),
+            // It reads the file first and then asks for "manage" itself.
+            ("update", Level::Layout),
         ] {
             assert_eq!(find(&format!("plugin {name}")).unwrap().level, level);
         }

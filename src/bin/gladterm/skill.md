@@ -9,7 +9,7 @@ Everything the user can do in the window has a command. Start here:
 
     PROGRAM --help                 all groups of commands
     PROGRAM GROUP --help           the commands of a group
-    PROGRAM GROUP COMMAND --help   arguments, JSON fields and exit codes
+    PROGRAM GROUP COMMAND --help   arguments and JSON fields
 
 Read the help of a command before its first use. Do not guess names.
 
@@ -36,3 +36,5 @@ can show a question to the user. The command waits for the answer.
 - An agent that waits for approval waits for the user. Never answer it.
 - Exit code 4 means that the result is unknown. Check the state before you do
   anything else. Never repeat a command that writes.
+- The others are 1 failed, 2 time limit passed, 3 no such target and 6 wrong
+  arguments.

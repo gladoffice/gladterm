@@ -2,14 +2,20 @@
 use super::{Answer, Order};
 use crate::{
     dock_plugin::{self, PluginView, Row},
+    platform::files,
     plugin_paths,
     plugins::{self, Review},
     tabs::{Quiet, Tabs, layout::Group},
 };
 use anyhow::{Context as _, Result, anyhow};
-use gladterm_control::commands::{
-    Failure, FilePath, Nothing,
-    plugin::{Folder, InWindow, ScriptInfo, ScriptKind, ScriptList, ScriptPane, ViewPage, ViewRow},
+use gladterm_control::{
+    commands::{
+        Failure, FilePath, Nothing,
+        plugin::{
+            Folder, InWindow, ScriptInfo, ScriptKind, ScriptList, ScriptPane, ViewPage, ViewRow,
+        },
+    },
+    permission::Level,
 };
 use gpui::{App, Context, Entity, Task, Window};
 use std::{
@@ -240,11 +246,11 @@ impl Tabs {
                 let page = settled(&view, cx);
                 Answer::later(cx.spawn(async move |_, _| page.await.map(|_| Nothing)), cx)
             }
-            InWindow::Update { file, yes } => update(file, yes, cx),
+            InWindow::Update { file, yes } => update(file, yes, order, w, cx),
             InWindow::Folder { kind, open } => {
                 let path = folder(kind.unwrap_or(ScriptKind::Adapter))?;
                 if open {
-                    fs::create_dir_all(&path)?;
+                    files::create_private_dir(&path)?;
                     cx.open_with_system(&path);
                 }
                 Answer::now(Folder {
@@ -375,30 +381,46 @@ impl Tabs {
 }
 
 /// Install over an existing adapter, with the checks of the Plugins page.
-fn update(file: FilePath, yes: bool, cx: &mut Context<Tabs>) -> Result<Answer> {
-    Answer::background(
-        async move {
-            let review = Review::open(file.0)?;
-            let name = review.dest.file_name().unwrap().to_string_lossy();
-            let Some(previous) = &review.previous else {
-                return Err(Failure::missing(format!(
-                    "{name} is not installed. Use gladterm plugin install FILE."
-                ))
-                .into());
-            };
-            if !yes {
-                return Err(Failure::usage(format!(
-                    "This replaces {name} ({} lines) with {} lines. It can start programs with your rights. Compare the files, then add --yes.",
-                    previous.lines().count(),
-                    review.next.lines().count()
-                ))
-                .into());
-            }
-            review.save()?;
-            Ok(Nothing)
-        },
-        cx,
-    )
+fn update(
+    file: FilePath,
+    yes: bool,
+    order: &Order,
+    w: &mut Window,
+    cx: &mut Context<Tabs>,
+) -> Result<Answer> {
+    let review = cx.background_spawn(async move { review(file, yes) });
+    let order = order.clone();
+    let work = cx.spawn_in(w, async move |tabs, cx| {
+        // The file can change while the question is open. Install what was read.
+        let review = review.await?;
+        tabs.update_in(cx, |tabs, w, cx| {
+            tabs.permit(&order, Level::Manage, None, w, cx)
+        })??
+        .await?;
+        cx.background_spawn(async move { review.save() }).await?;
+        Ok(Nothing)
+    });
+    Answer::later(work, cx)
+}
+
+fn review(file: FilePath, yes: bool) -> Result<Review> {
+    let review = Review::open(file.0)?;
+    let name = review.dest.file_name().unwrap().to_string_lossy();
+    let Some(previous) = &review.previous else {
+        return Err(Failure::missing(format!(
+            "{name} is not installed. Use gladterm plugin install FILE."
+        ))
+        .into());
+    };
+    if !yes {
+        return Err(Failure::usage(format!(
+            "This replaces {name} ({} lines) with {} lines. It can start programs with your rights. Compare the files, then add --yes.",
+            previous.lines().count(),
+            review.next.lines().count()
+        ))
+        .into());
+    }
+    Ok(review)
 }
 
 #[cfg(test)]

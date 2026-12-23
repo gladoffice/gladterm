@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
+from builtin_views import text_at
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import click, wait
 
 ROOT = HOME.resolve() / "work"
 
@@ -35,6 +37,8 @@ def exercise(cli):
     # The list of a view that is shown.
     shown = cli.json("file", "show", "--focus")
     assert shown["view"] == files and shown["visible"]
+    assert shown["hidden"] and ".hidden" in names(cli)
+    cli.json("file", "set", "--hidden", "off")
     listing = names(cli)
     assert "a.txt" in listing and ".hidden" not in listing
     view = cli.json(
@@ -95,6 +99,11 @@ def exercise(cli):
     cli.fails(USAGE, "file", "rename", text, "x/y")
     cli.json("file", "move", text, "--to", ROOT / "docs")
     assert (ROOT / "docs/c.txt").is_file() and not text.exists()
+    # Files offers to undo it, as after a move with the mouse.
+    wait("Undo", lambda: text_at((165, 808, 212, 832)))
+    click(188, 820)
+    wait("undone move", text.is_file)
+    assert not (ROOT / "docs/c.txt").exists()
     cli.json("file", "copy", ROOT / "b.txt", "--to", ROOT / "docs")
     # An item that is named twice counts once.
     twice = [ROOT / "b.txt"] * 2

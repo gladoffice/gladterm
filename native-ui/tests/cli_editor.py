@@ -1,6 +1,7 @@
 """gladterm editor in a real window."""
 
 from cli import DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
+from flow import wait, x
 
 ROOT = HOME.resolve() / "work"
 
@@ -13,6 +14,18 @@ def exercise(cli):
     before = cli.active()
     assert cli.json("editor", "list")["documents"] == []
     cli.fails(MISSING, "editor", "goto", 1)
+
+    # Text without a name. It gets one, and an existing file stays as it is.
+    assert cli.json("editor", "show", "--focus")["path"] is None
+    x("type", "draft")
+    wait("typed text", lambda: cli.json("editor", "show", "--untitled")["unsaved"])
+    cli.fails(FAILED, "editor", "close", "--untitled")
+    cli.fails(FAILED, "editor", "save-as", a)
+    assert a.read_text().startswith("one two")
+    saved = cli.json("editor", "save-as", ROOT / "draft.txt")
+    assert saved["path"] == str(ROOT / "draft.txt") and not saved["unsaved"]
+    assert (ROOT / "draft.txt").read_text() == "draft"
+    cli.text("pane", "focus", "--pane", before)
 
     # No --focus until the end, so the terminal keeps the keyboard.
     cli.json("file", "open", a, "--keep")

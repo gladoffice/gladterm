@@ -55,7 +55,7 @@ impl Side {
             (Self::Left, Some(Item::Inbox)) => 304.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
-            (Self::Bottom, _) => 292.,
+            (Self::Bottom, _) => 260.,
         }
     }
 }

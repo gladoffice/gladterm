@@ -1,4 +1,4 @@
-//! The first line of Files and Git names the computer, the project and the
+//! The address row of Files and Git names the computer, the project and the
 //! branch. Its list changes the project of the window: Files leads, and Git
 //! joins it unless the user gave that pane a folder of its own.
 use super::{
@@ -6,7 +6,7 @@ use super::{
     browser::{Action, Menu},
     data, display_path,
     dropdown::Place,
-    filename, files_views, git_views, msg, strip, tip, tr,
+    filename, files_views, git_views, msg, tip, tr,
 };
 use crate::{
     context_menu::{Actions, matches_shortcut},
@@ -168,105 +168,121 @@ impl Views {
         }
     }
 
-    pub(super) fn project_line(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+    /// The computer, the address and the branch in the row of the address.
+    /// The end of the address, which stays visible, names the project.
+    pub(super) fn project_line(
+        &self,
+        address: impl IntoElement,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Div {
         let bounds = self.line.bounds.clone();
-        let narrow = bounds.get().size.width < px(400.);
+        let width = bounds.get().size.width;
         let remote = self.remote();
         let computer = self.place().to_owned();
-        let project = filename(self.project());
         let branch = self.branch(cx);
-        let own = self.line.link.own;
-        let mut names = vec![computer.clone(), project.clone()];
+        let mut names = vec![computer.clone(), filename(self.project())];
         names.extend(branch.clone());
         let names = names.join(" / ");
-        let hint = match (own, self.kind) {
-            (false, _) => tr("Choose the project for Files and Git"),
-            (true, Kind::Files) => {
-                tr("Another Files pane leads. Click to use this folder for Git.")
-            }
-            (true, _) => tr("This pane keeps its own folder. Open the list to rejoin the project."),
-        };
+        let hint = self
+            .own_hint()
+            .unwrap_or(tr("Choose the project for Files and Git"));
+        let text = format!(
+            "{names}\n{}\n{hint}    {}",
+            display_path(&self.root),
+            shortcut(SHORTCUT)
+        );
+        let quiet = self.menu.is_none();
         let open = matches!(&self.menu, Some(menu) if matches!(menu.place, Place::Line(_)));
-        // Both names can shrink, the project first. The computer stays whole.
-        let part = |text: String, shrink: f32| {
-            let mut part = div().min_w(px(28.)).truncate().child(text);
-            part.style().flex_shrink = Some(shrink);
-            part
-        };
-        let slash = || div().flex_none().text_color(rgb(ui.muted)).child("/");
-        let own_mark = || {
-            let icon = match self.follow {
-                Follow::Active | Follow::Session { .. } | Follow::Closed => {
-                    crate::icon!("terminal", 14.)
-                }
-                Follow::Fixed | Follow::Auto | Follow::Files(_) => crate::icon!("pin", 14.),
-            };
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_color(rgb(ui.warning))
-                .child(icon)
-                .when(!narrow, |mark| mark.child(tr("Own folder")))
-        };
+        let list = cx.listener(|v: &mut Self, _: &gpui::MouseDownEvent, w, cx| {
+            w.prevent_default();
+            cx.stop_propagation();
+            v.open_projects(w, cx);
+        });
+        let list = Rc::new(list);
         let icon = if remote {
             crate::icon!("server", 15.)
         } else {
             crate::icon!("monitor", 15.)
         };
-        strip(ui, cx)
-            .h(px(32.))
-            .border_b_1()
+        div()
+            .flex()
+            // The name of a host stays whole and takes a line of its own if it must.
+            .when(remote, |s| s.flex_wrap())
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap_1()
             .child(
                 crate::button::button("project-line", format!("{names}. {hint}"))
                     .aria_expanded(open)
                     .aria_keyshortcuts(SHORTCUT)
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(24.))
-                    .px_2()
-                    .gap_1()
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .overflow_hidden()
+                    .justify_center()
+                    .gap_1()
+                    .h(px(24.))
+                    .min_w(px(24.))
+                    .px_1()
                     .rounded_md()
+                    .text_color(rgb(ui.link))
                     .hover(move |s| s.bg(rgb(ui.hover)))
                     .when(open, |s| s.bg(rgb(ui.hover)))
-                    .when(self.menu.is_none(), |s| {
-                        let path = display_path(&self.root);
-                        s.tooltip(tip(format!(
-                            "{names}\n{path}\n{hint}    {}",
-                            shortcut(SHORTCUT)
-                        )))
-                    })
-                    .child(icon.text_color(rgb(ui.link)))
+                    .when(quiet, |s| s.tooltip(tip(text.clone())))
+                    .child(icon)
                     // The icon stands for this computer where space is short.
-                    .when(remote || !narrow, |s| {
-                        s.child(div().flex_none().child(computer)).child(slash())
+                    .when(remote || width >= px(560.), |s| s.child(computer))
+                    .when(width >= px(200.), |s| {
+                        s.child(super::chevron(true, ui.muted))
                     })
-                    .child(part(project, 4.).text_color(rgb(ui.link)))
-                    .when_some(branch, |s, branch| s.child(slash()).child(part(branch, 1.)))
-                    .child(div().flex_1())
-                    .when(own, |s| s.child(own_mark()))
-                    .child(super::chevron(true, ui.muted))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|v, _: &gpui::MouseDownEvent, w, cx| {
-                            w.prevent_default();
-                            cx.stop_propagation();
-                            v.open_projects(w, cx);
-                        }),
-                    ),
+                    .on_mouse_down(MouseButton::Left, {
+                        let list = list.clone();
+                        move |e, w, cx| list(e, w, cx)
+                    }),
             )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(if remote { 96. } else { 0. }))
+                    .child(address),
+            )
+            .children(branch.map(|branch| {
+                div()
+                    .id("project-branch")
+                    .flex_none()
+                    .max_w(gpui::relative(0.35))
+                    .truncate()
+                    .cursor_pointer()
+                    .text_color(rgb(ui.muted))
+                    .when(quiet, |s| s.tooltip(tip(text)))
+                    .child(branch)
+                    .on_mouse_down(MouseButton::Left, move |e, w, cx| list(e, w, cx))
+            }))
             .on_children_prepainted(move |children, w, _| {
-                if let Some(line) = children.first() {
-                    let old = bounds.replace(*line);
-                    if old.size.width != line.size.width {
+                if let Some(first) = children.first() {
+                    let right = children.iter().map(Bounds::right).max();
+                    let mut line = *first;
+                    line.size.width = right.unwrap_or(first.right()) - first.left();
+                    if bounds.replace(line).size.width != line.size.width {
                         w.request_animation_frame();
                     }
                 }
             })
+    }
+
+    /// Why this pane does not show the project of the window.
+    pub(super) fn own_hint(&self) -> Option<&'static str> {
+        self.line.link.own.then(|| match self.kind {
+            Kind::Files => tr("Another Files pane leads. Click to use this folder for Git."),
+            _ => tr("This pane keeps its own folder. Open the list to rejoin the project."),
+        })
+    }
+
+    /// There is room to say more than an icon can.
+    pub(super) fn line_is_wide(&self) -> bool {
+        self.line.bounds.get().size.width >= px(300.)
     }
 
     /// Whether the key opened the list.

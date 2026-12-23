@@ -719,7 +719,6 @@ impl Views {
             .when(kind == Kind::Editor, |s| {
                 s.capture_key_down(cx.listener(Self::file_address_key))
             })
-            .when(kind != Kind::Editor, |s| s.child(self.project_line(ui, cx)))
             .child(self.toolbar(ui, cx))
             .children(self.popup(cx))
             .when(kind == Kind::Editor, |s| {

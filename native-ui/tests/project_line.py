@@ -1,4 +1,4 @@
-"""The first line of Files and Git changes the project of both together."""
+"""The address row of Files and Git changes the project of both together."""
 
 import subprocess as sp
 
@@ -9,7 +9,7 @@ from navigation_scope import repository, staged
 from workspace import send
 
 WORK = HOME.resolve() / "work"
-FILES, GIT = (120, 102), (400, 624)
+FILES, GIT = (116, 143), (400, 658)
 
 
 def exercise(cli):
@@ -52,7 +52,7 @@ def exercise(cli):
     choose(GIT, "Home", "Down", "Down", "Down")
     capture("project-list")
     keys("Return")
-    shows("files", lib, "fixed")
+    shows("file", lib, "fixed")
     shows("git", lib, "auto")
 
     # An unfinished message holds its repository, and so does the stage button.
@@ -60,7 +60,7 @@ def exercise(cli):
     click(200, 698)
     x("type", "Not done")
     choose(FILES, "Home", "Down", "Down", "Down", "Return")
-    shows("files", shop, "fixed")
+    shows("file", shop, "fixed")
     shows("git", lib, "fixed")
     capture("project-own")
     assert draft() == "Not done"
@@ -80,7 +80,7 @@ def exercise(cli):
     # A pinned pane stays, and so do sessions that a pane follows.
     cli.text("git", "follow", "fixed")
     choose(FILES, "Home", "Down", "Down", "Down", "Return")
-    shows("files", lib, "fixed")
+    shows("file", lib, "fixed")
     assert view("git")["folder"] == str(shop)
     cli.text("git", "follow", "auto")
     shows("git", lib, "auto")
@@ -88,7 +88,7 @@ def exercise(cli):
     # Files leads from behind another tab of the same dock.
     cli.text("dock", "move", "git", "left")
     choose(FILES, "Home", "Return")
-    shows("files", HOME.resolve(), "active")
+    shows("file", HOME.resolve(), "active")
     click(600, 400)
     send(f"cd {shop}")
     shows("git", shop, "auto")

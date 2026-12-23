@@ -209,10 +209,10 @@ class FileScrollbars(ProjectDesktop):
             self.source.with_name(f"sample-{i:03}.txt").touch()
         with self.project_window():
             edge = screen()
-            right = max(i for i in range(220, 280) if edge.getpixel((i, 224))[1] > 55)
-            drag(right, 224, 830)
+            right = max(i for i in range(220, 280) if edge.getpixel((i, 192))[1] > 55)
+            drag(right, 192, 830)
             wait("last rows replace src", lambda: not src_folder())
-            drag(right, 808, 196)
+            drag(right, 808, 164)
             wait("src visible after dragging up", src_folder)
             x("mousemove", 400, 310, "click", 1)
 

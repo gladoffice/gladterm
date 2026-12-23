@@ -766,12 +766,12 @@ impl Views {
                     }),
             );
         }
-        row.child(
-            self.folder_field(cx)
-                .id("files-address")
-                .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx)),
-        )
-        .children(self.file_status.badge(&self.root, ui))
+        let address = self
+            .folder_field(cx)
+            .id("files-address")
+            .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
+        row.child(self.project_line(address, ui, cx))
+            .children(self.file_status.badge(&self.root, ui))
     }
 }
 

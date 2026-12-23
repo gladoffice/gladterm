@@ -685,6 +685,7 @@ impl Views {
             }
             Follow::Auto | Follow::Files(_) => crate::icon!("folder-open", 16.),
         };
+        let own = self.own_hint();
         let number = match self.follow {
             Follow::Files(id) => instances::number(Kind::Files, id, cx).map(|n| n.to_string()),
             Follow::Session { id, .. } => Some(id.to_string()),
@@ -693,10 +694,10 @@ impl Views {
         div()
             .flex()
             .flex_1()
-            .min_w(px(152.))
+            .min_w(px(200.))
             .items_center()
             .gap_1()
-            .child(self.folder_field(cx))
+            .child(self.project_line(self.folder_field(cx), ui, cx))
             .child(
                 crate::button::button("git-folder-source", label.clone())
                     .flex_none()
@@ -708,10 +709,18 @@ impl Views {
                     .bg(rgb(ui.control))
                     .hover(move |r| r.bg(rgb(ui.hover)))
                     .when(self.menu.is_none(), |s| {
-                        s.tooltip(tip(format!("{label}  ·  {choose}")))
+                        let own = own.map(|hint| format!("\n{hint}"));
+                        s.tooltip(tip(format!(
+                            "{label}  ·  {choose}{}",
+                            own.unwrap_or_default()
+                        )))
                     })
+                    .when(own.is_some(), |s| s.text_color(rgb(ui.warning)))
                     .child(icon)
                     .children(number)
+                    .when(own.is_some() && self.line_is_wide(), |s| {
+                        s.child(tr("Own folder"))
+                    })
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -739,6 +748,7 @@ impl Views {
         } else {
             tr("Most recent editor").to_owned()
         };
+        let own = self.own_hint();
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
@@ -758,8 +768,13 @@ impl Views {
                     .when(self.menu.is_none(), |s| {
                         // A narrow pane cuts the label off.
                         let choose = tr("Choose which terminal to follow");
-                        s.tooltip(tip(format!("{label}  ·  {choose}")))
+                        let own = own.map(|hint| format!("\n{hint}"));
+                        s.tooltip(tip(format!(
+                            "{label}  ·  {choose}{}",
+                            own.unwrap_or_default()
+                        )))
                     })
+                    .when(own.is_some(), |s| s.text_color(rgb(ui.warning)))
                     .child(div().min_w_0().flex_1().truncate().child(label))
                     .child(super::chevron(true, ui.muted))
                     .on_mouse_down(

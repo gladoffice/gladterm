@@ -147,13 +147,13 @@ def exercise(api):
         click(28, 68)
         wait("Files comes back to the front", src_folder)
         click(38, file_row(0))
-        wait("file inside src", lambda: text_at((64, 242, 105, 261)))
+        wait("file inside src", lambda: text_at((64, 210, 105, 229)))
         open_row(76, 1)
         check_draft(source.read_text())
         click(544, 68)  # Closing Editor gives its area back to the remaining stack.
         wait(
             "Files selection extends across the former Editor",
-            lambda: count(classic.SELECTED, (242, 223, 362, 239)) > 900,
+            lambda: count(classic.SELECTED, (242, 191, 362, 207)) > 900,
         )
         assert len(api.call("list")["sessions"]) == 2
 

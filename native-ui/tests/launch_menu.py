@@ -108,7 +108,7 @@ def exercise(api, wid):
     wait("Files starts at the active shell", lambda: at("first"))
     click(620, 340)
     send("cd ../second")
-    click(153, 175)
+    click(153, 143)
     wait("Files follows cd", lambda: at("second"))
     x("mousemove", 145, 68, "click", 2)  # Close Git first.
     click(364, 68)
@@ -161,7 +161,7 @@ def exercise(api, wid):
     child_window(wid, "Session 1")
     send("cd ../first")
     x("windowraise", wid, "windowfocus", wid)
-    click(153, 175)
+    click(153, 143)
     wait("Files follows the moved shell", lambda: at("first"))
 
 

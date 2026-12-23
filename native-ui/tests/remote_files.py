@@ -17,10 +17,10 @@ def exercise(desktop, folder, backing):
     original.write_text("fn main() {}\n// remote_target\n")
     desktop.source.write_text("// remote_target\n")
     with desktop.project_window() as wid:
-        click(37, 135)
+        click(37, 103)
         wait(
             "mounted folder row",
-            lambda: screen().getpixel((43, 264)) == classic.TOOLBAR,
+            lambda: screen().getpixel((43, 232)) == classic.TOOLBAR,
         )
         keys("End", "Return")
         wait("mounted project", lambda: file_visible(0) and not src_folder())

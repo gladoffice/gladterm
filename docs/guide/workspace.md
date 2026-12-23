@@ -124,7 +124,7 @@ To keep a project visible as you switch between shells, start with a single term
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The [first line of Files and Git](#change-the-project-of-files-and-git) names the computer, or the host of a [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. A symbolic link has a link icon. Click it to open its target. Files, Editor and Git use the desktop computer's filesystem, also while a terminal of another host is in front. The [address row of Files and Git](#change-the-project-of-files-and-git) names the computer, or the host of a [mounted remote folder](remote.md#open-a-mounted-remote-folder). Hover over the address to read the whole path. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 Large folders show an initial batch while Files finishes sorting the full list in the background. On Linux, Files watches expanded folders while visible. If your filesystem cannot report changes, click **Refresh** to reload the tree.
 
@@ -363,9 +363,9 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Change the project of Files and Git
 
-The first line of Files and Git reads *computer / project / branch*. The project is the repository, or the folder itself outside Git. In a narrow pane an icon stands for **This computer** and long names of projects and branches get shorter. The name of a remote host always stays whole.
+The address row of Files and Git shows the computer, the folder and the branch. A monitor icon stands for this computer, and a wide pane also writes **This computer**. A server icon stands for a remote host, whose name always stays whole. In a narrow pane it takes a line of its own. A long folder shows its end and a long branch name gets shorter. Hover over the icon or the branch to read the computer, project, branch and whole path. The project is the repository, or the folder itself outside Git.
 
-Click the line, or press **Alt+P** inside the pane, to change the project of both panes. Use the arrow keys and **Enter**, or **Esc** to change nothing.
+Click the computer or the branch, or press **Alt+P** inside the pane, to change the project of both panes. A click on the folder still edits the address. Use the arrow keys and **Enter**, or **Esc** to change nothing.
 
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
@@ -374,7 +374,7 @@ Click the line, or press **Alt+P** inside the pane, to change the project of bot
 
 The Files pane you used last leads, even from a tab behind Git. Git in **Auto** mode goes with it. Without a Files pane, the choice applies to Git alone.
 
-A Git pane with any other [source](#inspect-git-changes) stays where it is and shows a pin or terminal icon in the line, with **Own folder** beside it if there is room. Open its line and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the ones that do not lead show the same mark. Click one to make its folder the project.
+A Git pane with any other [source](#inspect-git-changes) stays where it is. Its source button turns orange, with **Own folder** beside the icon if there is room. Open the list and choose **Rejoin the project** to return, or choose a project there to move Files and this pane together. With several Files panes, the ones that do not lead show their source in orange. Click one to make its folder the project.
 
 Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
 

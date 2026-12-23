@@ -24,7 +24,7 @@ from tab_titles import paste as replace_selection
 
 
 def navigation_buttons():
-    return screen().crop((4, 158, 87, 193))
+    return screen().crop((4, 126, 87, 161))
 
 
 def trash_dialog():
@@ -139,7 +139,7 @@ class FileMoves(ProjectDesktop):
             root = self.source.parent.rename("renamed-folder").resolve()
             wait(
                 "left tree keeps the renamed folder expanded",
-                lambda: text_at((86, 202, 140, 218)) and file_visible(2),
+                lambda: text_at((86, 170, 140, 186)) and file_visible(2),
             )
 
             def renamed_root():
@@ -407,7 +407,7 @@ class FileMoves(ProjectDesktop):
                 lambda: nested.exists() and file_visible(2) and not file_visible(3),
             )
             self.assertFalse(vault.exists())
-            drag_entry(92, file_row(1), 141, 175)
+            drag_entry(92, file_row(1), 141, 143)
             wait("folder returned to root", lambda: (vault / "main.rs").exists())
             self.assertEqual((vault / "main.rs").read_bytes(), original)
             self.assertFalse(nested.exists())
@@ -521,7 +521,7 @@ class FileMoves(ProjectDesktop):
             capture("files-drop-root")
             x("mousemove", 92, 795)
             wait("scrolled down", lambda: not src_folder())
-            x("mousemove", 92, 204)
+            x("mousemove", 92, 172)
             wait("scrolled up", src_folder)
             x("mousemove", 92, 822, "sleep", 0.2, "mouseup", 1)
             confirm_move()
@@ -580,7 +580,7 @@ class FileMoves(ProjectDesktop):
 
             choose(1, "cut")  # Cut src/main.rs.
             self.assertEqual(self.source.read_bytes(), original)
-            click(176, 135)  # Root actions.
+            click(176, 103)  # Root actions.
             keys("Up", "Up", "Return")  # Paste.
             moved = Path.cwd() / "main.rs"
             wait("pasted file in root", moved.exists)
@@ -606,7 +606,7 @@ class FileMoves(ProjectDesktop):
             choose(3, "copy", folder=True)  # Copy vault.
             choose(0, "paste", folder=True)  # Paste into src.
             wait("copy in progress", lambda: staged() and not src_folder())
-            click(218, 221)  # Cancel
+            click(218, 189)  # Cancel
             wait("partial copy removed", lambda: not staged() and src_folder())
             self.assertFalse(Path("src/vault").exists())
             self.assertEqual(len(list(vault.iterdir())), 60_000)
@@ -657,7 +657,7 @@ class FileMoves(ProjectDesktop):
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             save(self.source, "fn first() {}")
-            click(176, 135)  # Root actions.
+            click(176, 103)  # Root actions.
             keys("Up", "Up", "Return")  # Paste.
             wait("pasted file in root", moved.exists)
             self.assertEqual(moved.read_text(), "fn first() {}")

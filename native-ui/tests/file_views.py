@@ -11,16 +11,16 @@ from editor import clipboard, keys
 from flow import capture, click, count, wait, x
 from PIL import Image
 
-VIEW = (106, 135)
+VIEW = (106, 103)
 # The title row of the detail view moves its entries down.
-TITLES = 212
-ROW = 235
+TITLES = 180
+ROW = 203
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
 
 
 def view(row):
     click(*VIEW)
-    wait("view menu", lambda: text_at((120, 152, 220, 177)))
+    wait("view menu", lambda: text_at((120, 120, 220, 145)))
     keys(*["Down"] * row, "Return")
 
 
@@ -75,7 +75,7 @@ class FileViews(ProjectDesktop):
             listed("no hidden", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
             # Hide the Size column. The order stays.
             x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)
-            wait("column menu", lambda: text_at((130, 217, 200, 237)))
+            wait("column menu", lambda: text_at((130, 185, 200, 205)))
             keys("Down", "Right", "Return")
             wait("saved look", lambda: len(saved().get("columns", [])) == 1)
             self.assertEqual(saved()["mode"], "details")
@@ -96,11 +96,11 @@ class FileViews(ProjectDesktop):
             wait("next line", lambda: clipboard() == "file5.txt")
             keys("Right", "Up", "alt+c")
             wait("previous line", lambda: clipboard() == "file0.txt")
-            x("mousemove", 65, 242, "click", 1)
+            x("mousemove", 65, 210, "click", 1)
             sleep(0.6)
             keys("alt+c")
             wait("one click selects", lambda: clipboard() == "src")
-            x("mousemove", 65, 242, "click", "--repeat", 2, "--delay", 60, 1)
+            x("mousemove", 65, 210, "click", "--repeat", 2, "--delay", 60, 1)
             listed("folder opened", ["main.rs", "z.bin"])
             keys("alt+Left")
             listed("back", ["src", "file0.txt", "file5.txt", "file10.txt"])
@@ -154,7 +154,7 @@ class FileViews(ProjectDesktop):
             wait("next name with this letter", lambda: clipboard() == "file0.txt")
             keys("ctrl+f")
             x("type", "--delay", "40", "MAIN")
-            wait("field", lambda: text_at((40, 204, 90, 222)))
+            wait("field", lambda: text_at((40, 172, 90, 190)))
             capture("files-filter")
             keys("Return")
             capture("files-match")
@@ -198,7 +198,7 @@ class FileViews(ProjectDesktop):
             keys("alt+c")
             wait("one icon", lambda: clipboard() == "file5.txt")
             x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
-            x("mousemove", 200, 420, "mousemove", 60, 232, "mouseup", 1)
+            x("mousemove", 200, 420, "mousemove", 60, 200, "mouseup", 1)
             keys("alt+c")
             everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
             wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
@@ -211,7 +211,7 @@ class FileViews(ProjectDesktop):
         old = time() - 60
         for name in ["large.png", "tiny.png"]:
             os.utime(name, (old, old))
-        icons = (0, 197, 250, 830)
+        icons = (0, 165, 250, 830)
         with self.project_window():
             view(1)
             wait("preview", lambda: count(blue, icons) > 1000)
@@ -220,7 +220,7 @@ class FileViews(ProjectDesktop):
             view(3)
             # Show Dimensions, the second column of the third group.
             x("mousemove", 120, TITLES, "click", 3, "mousemove", 520, 700)
-            wait("column menu", lambda: text_at((130, 217, 200, 237)))
+            wait("column menu", lambda: text_at((130, 185, 200, 205)))
             keys("Down", "Down", "Down", "Right", "Down", "Return")
             columns = [["size", 84], ["modified", 150], ["dimensions", 110]]
             wait("column", lambda: saved().get("columns") == columns)

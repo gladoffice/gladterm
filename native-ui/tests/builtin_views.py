@@ -25,8 +25,8 @@ def open_row(x, row):
 
 
 def file_row(index):
-    # Row centers below the dock tabs, project line, navigation controls and address.
-    return 210 + index * 21
+    # Row centers below the dock tabs, navigation controls and address field.
+    return 178 + index * 21
 
 
 def file_visible(index):
@@ -42,10 +42,10 @@ def src_folder(offset=0):
 
 
 def collapse_folders():
-    click(231, 135)  # Files menu
+    click(231, 103)  # Files menu
     # The menu stays below its button, inside the pane.
-    wait("Files menu", lambda: screen().getpixel((241, 182)) == classic.TOOLBAR)
-    click(150, 204)
+    wait("Files menu", lambda: screen().getpixel((241, 150)) == classic.TOOLBAR)
+    click(150, 172)
 
 
 def hex_address():

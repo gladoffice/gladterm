@@ -79,10 +79,10 @@ def exercise():
         click(55, 324)
         wait(
             "directory in Files only",
-            lambda: count(classic.CONTROL, (10, 123, 148, 144)) > 700,
+            lambda: count(classic.CONTROL, (10, 91, 148, 112)) > 700,
         )
         assert not count(classic.CURRENT_LINE, (790, 135, 940, 204))
-        click(146, 174)
+        click(146, 142)
         keys("ctrl+a", "ctrl+c")
         wait(
             "directory resolved from the agent",
@@ -96,7 +96,7 @@ def exercise():
         keys("shift+End", "ctrl+c")
         wait("editor at line two, column five", lambda: clipboard() == "let x = 1;")
         wait(
-            "file selected", lambda: count(classic.SELECTED, (3, 199, 248, 220)) > 2500
+            "file selected", lambda: count(classic.SELECTED, (3, 167, 248, 188)) > 2500
         )
         copy_path(0, source)
 

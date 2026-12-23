@@ -271,12 +271,22 @@ def agents(cli, first):
     ]
     cli.json("file", "open", file, "--keep")
     assert cli.json("editor", "replace", "one", "two", "--file", file)["matches"] == 1
+    assert "--save" in cli.fails(FAILED, "pane", "close", "--pane", pane)
     for option in ("--discard", "--save"):
         code, _, _ = agent.run("pane", "close", option, "--pane", pane)
         assert code == DENIED and pane in panes(cli), option
     assert file.read_text() == "one\n"
     cli.text("pane", "close", "--save", "--pane", pane)
     assert file.read_text() == "two\n" and pane not in panes(cli)
+
+    pane = cli.json("pane", "split", "down", "--pane", first, "--tool", "editor")[
+        "pane"
+    ]
+    cli.json("file", "open", file, "--keep")
+    cli.json("editor", "replace", "two", "three", "--file", file)
+    cli.text("pane", "close", "--discard", "--pane", pane)
+    assert file.read_text() == "two\n" and pane not in panes(cli)
+    assert cli.active() == first
 
 
 def dialog(cli, first, second):

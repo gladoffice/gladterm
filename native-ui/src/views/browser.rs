@@ -469,12 +469,9 @@ impl Views {
                 if let Action::Create(is_dir) = action {
                     self.start_create(parent, is_dir, w, cx);
                 } else if let Some(clip) = Clip::get(cx).cloned() {
-                    self.change_entries(
-                        clip.entries,
-                        Change::Transfer(clip.transfer, parent),
-                        None,
-                        cx,
-                    );
+                    let change = Change::Transfer(clip.transfer, parent);
+                    let folders = clip.entries.iter().any(|item| item.is_dir);
+                    self.review_change(clip.entries, change, folders, w, cx);
                 }
             }
             (Action::CopyTree, target) => self.copy_tree(

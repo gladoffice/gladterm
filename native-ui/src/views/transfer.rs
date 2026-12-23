@@ -1,18 +1,33 @@
 //! One local file operation path for the menu, clipboard and drag targets.
 use super::{
-    Entry, UiColors, Views, button, data, editor_views, files_views, git, git_views, msg,
+    Entry, UiColors, Views, button, data, display_path, editor_views, files_views, git, git_views,
+    msg,
     multi::{self, Batch},
     note, tr,
 };
 use crate::platform::{files, process::CancelOnDrop};
-use crate::tabs::dialog::Dialog;
-use gpui::{App, Context, Div, Stateful, Task, div, prelude::*, rgb};
+use crate::tabs::dialog::{self, Dialog, Prompt};
+use gpui::{App, Context, Div, Pixels, Point, Stateful, Task, Window, div, prelude::*, rgb};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
+
+/// A drag starts after two pixels. A shaking hand could then drop an entry on
+/// the next row, so a drop this close to the press does nothing.
+const MIN_DRAG: f64 = 12.;
+
+/// Where the mouse button went down on an entry.
+pub(super) struct Press(pub Point<Pixels>);
+
+impl gpui::Global for Press {}
+
+fn dragged(w: &Window, cx: &App) -> bool {
+    cx.try_global::<Press>()
+        .is_some_and(|press| (w.mouse_position() - press.0).magnitude() > MIN_DRAG)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Transfer {
@@ -74,12 +89,88 @@ impl Clip {
 
 pub(super) type Relocation<'a> = (&'a Path, Option<&'a Path>);
 
+#[derive(Clone)]
 pub(super) enum Change {
     Transfer(Transfer, PathBuf),
     Rename(PathBuf),
     /// Copy each entry beside itself under a free name.
     Duplicate,
     Trash,
+    /// Undo a move. The current paths lead to the old ones.
+    Back(HashMap<PathBuf, PathBuf>),
+}
+
+/// The last move of this pane. It can be undone until the next one.
+pub(super) struct Moved {
+    text: String,
+    /// Each entry at its new place, and its old path.
+    entries: Vec<(Entry, PathBuf)>,
+}
+
+impl Moved {
+    fn new(completed: &[(Entry, Option<PathBuf>)]) -> Option<Self> {
+        let entries: Vec<_> = completed
+            .iter()
+            .filter_map(|(item, dest)| {
+                let moved = Entry {
+                    path: dest.clone()?,
+                    details: None,
+                    ..item.clone()
+                };
+                Some((moved, item.path.clone()))
+            })
+            .collect();
+        let folder = entries.first()?.0.path.parent()?;
+        let old: Vec<_> = completed.iter().map(|(item, _)| item.clone()).collect();
+        Some(Self {
+            text: msg(
+                "Moved {} from {} to {}.",
+                &[&names(&old), &parents(&old), &display_path(folder)],
+            ),
+            entries,
+        })
+    }
+}
+
+fn some(items: Vec<String>) -> String {
+    let first = items[..items.len().min(3)].join(", ");
+    if items.len() > 3 {
+        format!("{first}…")
+    } else {
+        first
+    }
+}
+
+fn names(entries: &[Entry]) -> String {
+    let name = |e: &Entry| display_path(Path::new(e.path.file_name().unwrap_or_default()));
+    let names = some(entries.iter().map(name).collect());
+    match entries.len() {
+        1 => names,
+        n => format!("{} ({names})", msg("{} items", &[&n])),
+    }
+}
+
+fn parents(entries: &[Entry]) -> String {
+    let mut folders: Vec<_> = entries.iter().filter_map(|e| e.path.parent()).collect();
+    folders.sort_unstable();
+    folders.dedup();
+    some(folders.into_iter().map(display_path).collect())
+}
+
+/// The entries that are standard folders or contain one.
+pub(super) fn standard_warning(entries: &[Entry]) -> Option<String> {
+    let folders = files::standard_folders();
+    let standard: Vec<_> = entries
+        .iter()
+        .filter(|item| folders.iter().any(|folder| folder.starts_with(&item.path)))
+        .map(|item| display_path(&item.path))
+        .collect();
+    (!standard.is_empty()).then(|| {
+        msg(
+            "Programs look for files and settings in {}. They may not find them after this change.",
+            &[&some(standard)],
+        )
+    })
 }
 
 /// Moves finish in one step. Only a copy can be canceled.
@@ -124,6 +215,13 @@ fn copy_name(path: &Path, is_dir: bool, n: usize) -> PathBuf {
     path.with_file_name(name)
 }
 
+fn taken(old: &Path) -> String {
+    msg(
+        "Cannot undo the move. {} exists again.",
+        &[&display_path(old)],
+    )
+}
+
 impl Change {
     fn copies(&self) -> bool {
         matches!(self, Self::Transfer(Transfer::Copy, _) | Self::Duplicate)
@@ -133,6 +231,21 @@ impl Change {
     // sources would collide, or a destination lies inside any selected tree.
     // run() rechecks identity and publishes without overwriting on each step.
     fn preflight(&self, entries: &[Entry], canceled: &AtomicBool) -> Result<(), String> {
+        if let Self::Back(old) = self {
+            for entry in entries {
+                if entry.fetch_details().is_none() {
+                    return Err(msg(
+                        "Cannot undo the move. {} was changed or moved again.",
+                        &[&display_path(&entry.path)],
+                    ));
+                }
+                let old = &old[&entry.path];
+                if old.symlink_metadata().is_ok() {
+                    return Err(taken(old));
+                }
+            }
+            return Ok(());
+        }
         if entries.len() < 2 {
             return Ok(());
         }
@@ -205,6 +318,7 @@ impl Change {
     fn run(&self, item: &Entry, canceled: &AtomicBool) -> Result<Outcome, String> {
         let path = &item.path;
         let error = |e: io::Error| match e.kind() {
+            io::ErrorKind::AlreadyExists if let Self::Back(old) = self => taken(&old[path]),
             io::ErrorKind::AlreadyExists if matches!(self, Self::Rename(_)) => {
                 tr("That name is taken. Choose a different name.").to_owned()
             }
@@ -228,6 +342,7 @@ impl Change {
         let dest = match self {
             Self::Trash => None,
             Self::Rename(path) => Some(path.clone()),
+            Self::Back(old) => Some(old[path].clone()),
             // The copy below still refuses a name that is taken in between.
             Self::Duplicate => (1..)
                 .map(|n| copy_name(path, item.is_dir, n))
@@ -285,10 +400,11 @@ impl Views {
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let target = folder.clone();
-        row.drag_over::<Batch>(move |s, entries, _, _| {
-            if entries
-                .iter()
-                .all(|item| item.path.parent() == Some(&target))
+        row.drag_over::<Batch>(move |s, entries, w, cx| {
+            if !dragged(w, cx)
+                || entries
+                    .iter()
+                    .all(|item| item.path.parent() == Some(&target))
                 || entries.iter().any(|item| target.starts_with(&item.path))
             {
                 s
@@ -299,19 +415,113 @@ impl Views {
                     .border_color(rgb(ui.accent))
             }
         })
-        .on_drop(cx.listener(move |v, items: &Batch, _, cx| {
+        .on_drop(cx.listener(move |v, items: &Batch, w, cx| {
             cx.stop_propagation();
+            if !dragged(w, cx) {
+                return;
+            }
             let mut entries = multi::roots(items);
             entries.retain(|item| item.path.parent() != Some(&folder));
             if !entries.is_empty() && !entries.iter().any(|item| folder.starts_with(&item.path)) {
-                v.change_entries(
-                    entries,
-                    Change::Transfer(Transfer::Move, folder.clone()),
-                    None,
-                    cx,
-                );
+                let change = Change::Transfer(Transfer::Move, folder.clone());
+                // A drop can be an accident, so even one file asks.
+                v.review_change(entries, change, true, w, cx);
             }
         }))
+    }
+
+    /// Ask first if the caller wants it or a standard folder would change. The
+    /// dialog starts at Cancel. Other changes start at once.
+    pub(super) fn review_change(
+        &mut self,
+        entries: Vec<Entry>,
+        change: Change,
+        ask: bool,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let warning = (!change.copies())
+            .then(|| standard_warning(&entries))
+            .flatten();
+        let (action, question) = match &change {
+            Change::Transfer(Transfer::Move, folder) if ask || warning.is_some() => (
+                tr("Move"),
+                msg(
+                    "Move {} from {} to {}?",
+                    &[&names(&entries), &parents(&entries), &display_path(folder)],
+                ),
+            ),
+            Change::Rename(path) if warning.is_some() => (
+                tr("Rename"),
+                msg(
+                    "Rename {} to {}?",
+                    &[
+                        &display_path(&entries[0].path),
+                        &display_path(Path::new(path.file_name().unwrap())),
+                    ],
+                ),
+            ),
+            _ => return self.change_entries(entries, change, None, cx),
+        };
+        if !self.can_change(&entries, matches!(change, Change::Rename(_)), cx) {
+            return;
+        }
+        let views = cx.weak_entity();
+        Dialog::open(
+            action,
+            question,
+            Prompt::Confirm { action, warning },
+            w,
+            cx,
+            move |_, dialog, _, cx| {
+                views.update(cx, |v, cx| {
+                    v.change_entries(entries.clone(), change.clone(), Some(dialog), cx);
+                    if v.busy() {
+                        dialog::Outcome::Pending
+                    } else {
+                        dialog::Outcome::Done
+                    }
+                })
+            },
+        );
+    }
+
+    fn undo_move(&mut self, cx: &mut Context<Self>) {
+        let Some(moved) = &self.moved else { return };
+        let entries = moved.entries.iter().map(|(item, _)| item.clone());
+        let old = moved.entries.iter();
+        let old = old.map(|(item, old)| (item.path.clone(), old.clone()));
+        let (entries, back) = (entries.collect(), Change::Back(old.collect()));
+        self.change_entries(entries, back, None, cx);
+    }
+
+    /// What the last move did, with a way back.
+    pub(super) fn last_move(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        let moved = self.moved.as_ref().filter(|_| !self.busy())?;
+        let undo = button(ui, "Undo", false).on_click(cx.listener(|v, _, _, cx| v.undo_move(cx)));
+        let close = super::browser::tool("Close", crate::icon!("x", 14.), ui).on_click(
+            cx.listener(|v, _, _, cx| {
+                v.moved = None;
+                cx.notify();
+            }),
+        );
+        Some(
+            div()
+                .flex_none()
+                .border_t_1()
+                .border_color(rgb(ui.border))
+                .child(note(ui, &moved.text).pb_1())
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_1()
+                        .px_2()
+                        .pb_2()
+                        .child(undo)
+                        .child(close),
+                ),
+        )
     }
 
     pub(super) fn can_change(
@@ -357,6 +567,8 @@ impl Views {
     ) {
         let rename = matches!(change, Change::Rename(_));
         let remove = !change.copies();
+        let transfer = matches!(change, Change::Transfer(Transfer::Move, _));
+        let undo = matches!(change, Change::Back(_));
         if self.changing.is_some() || remove && !self.can_change(&entries, rename, cx) {
             return;
         }
@@ -417,6 +629,18 @@ impl Views {
                         .map(|(item, dest)| (item.path.as_path(), dest.as_deref()))
                         .collect::<Vec<_>>();
                     v.broadcast_moves(&moved, cx);
+                }
+                if transfer {
+                    v.moved = Moved::new(&result.completed);
+                } else if undo && let Some(moved) = &mut v.moved {
+                    let back = |path: &PathBuf| {
+                        let mut done = result.completed.iter();
+                        done.any(|(_, dest)| dest.as_ref() == Some(path))
+                    };
+                    moved.entries.retain(|(_, old)| !back(old));
+                    if moved.entries.is_empty() {
+                        v.moved = None;
+                    }
                 }
                 let mut refresh = HashSet::new();
                 for (item, dest) in &result.completed {
@@ -586,6 +810,46 @@ mod tests {
         assert_eq!(moves(&a, &b).completed.len(), 2);
         assert!(!a.exists() && !b.exists());
         assert!(target.join("a").exists() && target.join("b").exists());
+    }
+
+    #[test]
+    fn undo_moves_back_only_the_same_entries_to_free_places() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let target = root.join("target");
+        fs::create_dir(&target).unwrap();
+        let (a, b) = (root.join("a"), root.join("b"));
+        fs::create_dir(&a).unwrap();
+        fs::write(&b, "original").unwrap();
+        let canceled = AtomicBool::new(false);
+        let go = Change::Transfer(Transfer::Move, target.clone());
+        let done = go.perform(vec![entry(&a), entry(&b)], &canceled).completed;
+        let moved = Moved::new(&done).unwrap();
+        assert!(moved.text.contains(&target.display().to_string()));
+        let undo = || {
+            let old = moved.entries.iter();
+            let old = old.map(|(item, old)| (item.path.clone(), old.clone()));
+            let entries = moved.entries.iter().map(|(item, _)| item.clone());
+            Change::Back(old.collect()).perform(entries.collect(), &canceled)
+        };
+
+        // One taken place keeps everything at the destination.
+        fs::write(&b, "new").unwrap();
+        let result = undo();
+        assert!(result.error.is_some() && result.completed.is_empty());
+        assert!(!a.exists());
+        fs::remove_file(&b).unwrap();
+
+        // Another file took the name of a moved one.
+        fs::rename(target.join("b"), target.join("kept")).unwrap();
+        fs::write(target.join("b"), "other").unwrap();
+        assert!(undo().error.is_some());
+        assert!(!a.exists() && !b.exists());
+        fs::rename(target.join("kept"), target.join("b")).unwrap();
+
+        assert_eq!(undo().completed.len(), 2);
+        assert!(a.is_dir());
+        assert_eq!(fs::read_to_string(b).unwrap(), "original");
     }
 
     #[test]

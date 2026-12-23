@@ -141,7 +141,10 @@ impl Views {
                     }
                 }),
             )
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_mouse_down(MouseButton::Left, |e, w, cx| {
+                w.prevent_default();
+                cx.set_global(transfer::Press(e.position));
+            })
             .on_click(cx.listener(move |views, event, _, cx| views.click_entry(&item, event, cx)))
     }
 
@@ -421,7 +424,9 @@ impl Views {
                 _ => tr("Opening folder…"),
             };
             pane = pane.child(note(ui, text).flex_1());
-            return pane.child(self.details_bar(ui, cx));
+            return pane
+                .children(self.last_move(ui, cx))
+                .child(self.details_bar(ui, cx));
         }
         self.lines = self.tree.len().div_ceil(self.lanes());
         let mut list = uniform_list(
@@ -463,6 +468,8 @@ impl Views {
         if let Some(error) = self.dirs.values().find_map(|dir| dir.message.as_deref()) {
             pane = pane.child(note(ui, error));
         }
+        // Above the footer, so that the tree does not jump after a drop.
+        pane = pane.children(self.last_move(ui, cx));
         if self.multi.active() {
             return pane.child(self.multi.footer(ui, cx));
         }

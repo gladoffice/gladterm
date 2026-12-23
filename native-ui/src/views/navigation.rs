@@ -411,7 +411,7 @@ impl Views {
                 tr("Move to Trash"),
                 Prompt::Confirm {
                     action: tr("Move to Trash"),
-                    warning: None,
+                    warning: super::transfer::standard_warning(&entries),
                 },
             ),
         };
@@ -423,7 +423,7 @@ impl Views {
             prompt,
             w,
             cx,
-            move |input, dialog, _, cx| {
+            move |input, dialog, w, cx| {
                 let item = &entries[0];
                 let change = match operation {
                     Operation::Rename => {
@@ -442,6 +442,14 @@ impl Views {
                 };
                 views.update(cx, |v, cx| {
                     v.pin_directory(cx);
+                    // The name or the folder was typed. Only a standard folder
+                    // needs another question.
+                    if !matches!(change, Change::Trash)
+                        && super::transfer::standard_warning(&entries).is_some()
+                    {
+                        v.review_change(entries.clone(), change, true, w, cx);
+                        return Outcome::Done;
+                    }
                     v.change_entries(entries.clone(), change, Some(dialog), cx);
                     if v.busy() {
                         Outcome::Pending

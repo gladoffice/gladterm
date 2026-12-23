@@ -2,6 +2,7 @@
 
 import unittest
 from pathlib import Path
+from time import sleep
 
 import classic
 from builtin_views import (
@@ -16,7 +17,7 @@ from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, copy_path, dialog_error
 from file_edit import error_message, paste, toolbar
-from flow import click, count, drag, screen, terminal_active, wait, x
+from flow import capture, click, count, drag, screen, terminal_active, wait, x
 from launch_menu import hover_panes
 from tab_titles import paste as replace_selection
 
@@ -34,6 +35,21 @@ def review_trash(row, *, folder=False):
     choose(row, "trash", folder=folder)
     wait("Trash confirmation", trash_dialog)
     return before
+
+
+def move_dialog():
+    return count(classic.ACCENT, (500, 400, 700, 660)) > 300
+
+
+def confirm_move():
+    wait("question before the move", move_dialog)
+    keys("Tab", "Return")
+    wait("question closed", lambda: not move_dialog())
+
+
+def drag_entry(*route):
+    drag(*route)
+    confirm_move()
 
 
 def rust_file_below_vault():
@@ -91,7 +107,7 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(note.exists())
             self.assertEqual((target / note.name).read_text(), "keep this")
 
-            drag(92, file_row(2), 673, file_row(1))
+            drag_entry(92, file_row(2), 673, file_row(1))
             wait(
                 "binary dragged to the other tree",
                 lambda: (target / "z.bin").exists() and not file_visible(3),
@@ -151,7 +167,7 @@ class FileMoves(ProjectDesktop):
             )
             keys("alt+c")
             wait("two names", lambda: clipboard() == "main.rs\nz.bin")
-            drag(92, file_row(1), 92, file_row(3))
+            drag_entry(92, file_row(1), 92, file_row(3))
             wait("both moved", lambda: (target / "z.bin").is_file())
             self.assertTrue((target / "main.rs").is_file())
             self.assertEqual(list(Path("src").iterdir()), [])
@@ -379,17 +395,18 @@ class FileMoves(ProjectDesktop):
                 )
             finally:
                 x("mouseup", 1)
+            confirm_move()
             wait("Rust file under vault", rust_file_below_vault)
             self.assertTrue((vault / "main.rs").exists())
             self.assertFalse(self.source.exists())
-            drag(92, file_row(2), 92, file_row(0))
+            drag_entry(92, file_row(2), 92, file_row(0))
             nested = Path("src/vault/main.rs")
             wait(
                 "folder moved",
                 lambda: nested.exists() and file_visible(2) and not file_visible(3),
             )
             self.assertFalse(vault.exists())
-            drag(92, file_row(1), 141, 143)
+            drag_entry(92, file_row(1), 141, 143)
             wait("folder returned to root", lambda: (vault / "main.rs").exists())
             self.assertEqual((vault / "main.rs").read_bytes(), original)
             self.assertFalse(nested.exists())
@@ -400,13 +417,13 @@ class FileMoves(ProjectDesktop):
         folder.mkdir()
         with self.project_window():
             wait("vault below the source files", lambda: file_visible(3))
-            drag(92, file_row(1), 92, file_row(3))
+            drag_entry(92, file_row(1), 92, file_row(3))
             moved = folder / "main.rs"
             wait("Rust file under vault", rust_file_below_vault)
             self.assertFalse(self.source.exists())
             copy_path(3, moved)
 
-            drag(92, file_row(2), 92, file_row(0))
+            drag_entry(92, file_row(2), 92, file_row(0))
             nested = Path.cwd() / "src/vault"
             wait(
                 "vault dropped into src",
@@ -415,6 +432,91 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(folder.exists())
             self.assertEqual((nested / "main.rs").read_bytes(), original)
             copy_path(1, nested)
+            click(370, 340)
+
+    def test_a_drag_asks_and_undo_moves_back_only_to_a_free_place(self):
+        original = self.source.read_bytes()
+        vault = Path("vault")
+        vault.mkdir()
+        moved = vault / "main.rs"
+        undo = (188, 820)
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            drag(92, file_row(1), 92, file_row(3))
+            wait("question for one file", move_dialog)
+            keys("Return")  # The dialog starts at Cancel.
+            wait("canceled", lambda: not move_dialog())
+            self.assertTrue(self.source.exists())
+
+            drag_entry(92, file_row(1), 92, file_row(3))
+            wait("moved", moved.exists)
+            wait("Undo", lambda: text_at((165, 808, 212, 832)))
+            capture("files-moved")
+            self.source.write_text("new")
+            click(*undo)
+            sleep(0.5)
+            self.assertEqual(self.source.read_text(), "new")
+            self.assertEqual(moved.read_bytes(), original)
+            self.source.unlink()
+            click(*undo)
+            wait("moved back", self.source.exists)
+            self.assertEqual(self.source.read_bytes(), original)
+            self.assertFalse(moved.exists())
+
+            wait("vault at end", lambda: file_visible(3))
+            drag(92, file_row(0), 92, file_row(3))
+            wait("question for a folder", move_dialog)
+            capture("files-move-question")
+            keys("Escape")
+            wait("canceled folder", lambda: not move_dialog())
+            self.assertTrue(self.source.exists())
+            click(370, 340)
+
+    def test_a_short_or_canceled_drag_moves_nothing(self):
+        vault = Path("vault")
+        vault.mkdir()
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            # The hand shakes across the border between two rows.
+            drag(92, file_row(2) + 7, 94, file_row(3) - 6)
+            sleep(0.3)
+            self.assertFalse(move_dialog())
+            x("mousemove", 92, file_row(2), "mousedown", 1, "sleep", 0.1)
+            x("mousemove", 92, file_row(3), "sleep", 0.1)
+            keys("Escape")
+            x("mouseup", 1)
+            sleep(0.3)
+            self.assertFalse(move_dialog())
+            self.assertEqual(list(vault.iterdir()), [])
+            click(370, 340)
+
+    def test_cut_folders_and_standard_folders_ask_before_they_change(self):
+        vault = Path("vault")
+        vault.mkdir()
+        config = Path.home() / ".config/user-dirs.dirs"
+        source = Path("src").resolve()
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            choose(0, "cut", folder=True)
+            choose(3, "paste", folder=True)
+            wait("question for a cut folder", move_dialog)
+            keys("Escape")
+            wait("canceled paste", lambda: not move_dialog())
+            self.assertTrue(source.exists())
+
+            config.write_text(f'XDG_DESKTOP_DIR="{source}"\n')
+            self.addCleanup(config.unlink)
+            before = navigation_buttons()
+            choose(0, "rename", folder=True)
+            paste("renamed")
+            keys("Return")
+            wait("question for a standard folder", move_dialog)
+            capture("files-standard-folder")
+            self.assertTrue(source.exists())
+            keys("Tab", "Return")
+            renamed = source.with_name("renamed")
+            wait("renamed", renamed.exists)
+            wait("dialog closed", lambda: navigation_buttons() == before)
             click(370, 340)
 
     def test_copy_folder_then_cut_file_and_paste_in_root(self):

@@ -1,24 +1,1225 @@
-//! `gladterm terminal`
-use super::{Order, done};
-use crate::{Server, activity};
-use gladterm_control::commands::{
-    Failure,
-    terminal::{InService, TerminalInfo, TerminalList},
+//! `gladterm terminal`. `Server::write` and `Server::wait_until` are the only
+//! ways to write to a terminal and to wait for one, also for other groups.
+use super::{Order, done, next_change, within};
+use crate::{
+    Server, activity,
+    input::{self, Event, Key, Modes},
+    process,
+    screen::{Alacritty, At, Range, Size, Text},
+    session::Session,
+    valid_label,
 };
+use gladterm_control::{
+    commands::{
+        Code, Failure, Nothing,
+        terminal::{
+            Finished, InService, Match, Matches, Output, ScrollTo, Sent, Signal, Started,
+            TerminalDetails, TerminalInfo, TerminalList, Waited,
+        },
+    },
+    permission::Level,
+};
+use regex_automata::{meta::Regex, util::syntax};
 use serde_json::Value;
+use std::{
+    cell::Cell,
+    collections::VecDeque,
+    io,
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use tokio::time::sleep_until;
 
-impl Server {
-    pub(super) async fn terminal(
-        &self,
-        request: InService,
-        _order: &Order,
-    ) -> Result<Value, Failure> {
-        match request {
-            InService::List {} => done(self.terminals().await?),
+/// The same limit as for a paste in the window.
+const MAX_INPUT: usize = 128 * 1024;
+const MAX_OUTPUT: usize = 256 * 1024;
+const LINES: usize = 1000;
+const MATCHES: usize = 100;
+/// A shell needs a moment between its prompt and waiting for input.
+const SETTLE: Duration = Duration::from_millis(100);
+
+/// What to type.
+pub enum Typed<'a> {
+    /// A paste, with Enter after it if asked for.
+    Text(&'a str, bool),
+    Keys(&'a [String], u16),
+}
+
+/// Conditions for writing. The default refuses the least likely mistakes only.
+#[derive(Clone, Copy, Default)]
+pub struct Guard<'a> {
+    /// The program that must be in the foreground.
+    pub program: Option<&'a str>,
+    /// Also write while a client on another device controls the terminal.
+    pub shared: bool,
+    /// Refuse unless a shell waits at an empty prompt.
+    pub prompt: bool,
+}
+
+/// The state right before a write. Waiting from here misses nothing.
+#[derive(Clone, Copy)]
+pub struct Before {
+    /// The row where the line with the cursor started.
+    pub position: u64,
+    /// Commands that had started and ended.
+    counts: (u64, u64),
+    marked: bool,
+}
+
+/// What ends a wait. The first condition that is met counts.
+#[derive(Default)]
+pub struct Until<'a> {
+    /// Only output after this position. Without it the screen counts too.
+    pub after: Option<u64>,
+    pub pattern: Option<&'a Regex>,
+    /// No output for this time.
+    pub silence: Option<Duration>,
+    pub command: Option<Running>,
+    pub end: bool,
+}
+
+/// The command that somebody waits for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Running {
+    /// The shell marks this one, or its end is number `.1` of all ends.
+    Marked(u64, u64),
+    /// The shell marks nothing. Watch its processes once the cursor has left
+    /// this row.
+    Process(u64),
+}
+
+pub enum Reason {
+    Text { row: u64, line: String },
+    Silence,
+    Command(Ended),
+    End(Option<i32>),
+}
+
+pub struct Ended {
+    /// `shell` or `process`.
+    source: &'static str,
+    exit: Option<i32>,
+    output: Option<(At, At)>,
+}
+
+pub struct Met {
+    pub reason: Reason,
+    pub position: u64,
+    pub gap: bool,
+}
+
+/// `exit status: 2` as the service stores it.
+fn exit_code(status: &str) -> Option<i32> {
+    status.strip_prefix("exit status: ")?.parse().ok()
+}
+
+/// Text or a regular expression as a pattern for one line.
+pub fn pattern(text: &str, regex: bool, ignore_case: bool) -> Result<Regex, Failure> {
+    if text.is_empty() {
+        return Err(Failure::usage("Expected some text to look for."));
+    }
+    let mut escaped = String::new();
+    if !regex {
+        for c in text.chars() {
+            if r"\.+*?()|[]{}^$#&-~".contains(c) {
+                escaped.push('\\');
+            }
+            escaped.push(c);
+        }
+    }
+    Regex::builder()
+        .configure(Regex::config().nfa_size_limit(Some(4 * 1024 * 1024)))
+        .syntax(syntax::Config::new().case_insensitive(ignore_case))
+        .build(if regex { text } else { &escaped })
+        .map_err(|e| match e.syntax_error() {
+            Some(e) => Failure::usage(format!("Invalid regular expression. {e}")),
+            None => Failure::usage("Regular expression too complex. Use a shorter one."),
+        })
+}
+
+/// Read a key such as `ctrl-shift-up`, `alt-x` or `A`.
+fn key(name: &str) -> Result<Key<'static>, Failure> {
+    const NAMES: &[&str] = &[
+        "enter",
+        "tab",
+        "backspace",
+        "escape",
+        "space",
+        "up",
+        "down",
+        "right",
+        "left",
+        "home",
+        "end",
+        "insert",
+        "delete",
+        "pageup",
+        "pagedown",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+    ];
+    // Lower case, text and text with Shift of every key that types ASCII.
+    const TYPED: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    const UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut key = Key::default();
+    let mut rest = name;
+    while let Some((modifier, next)) = rest.split_once('-').filter(|(_, next)| !next.is_empty()) {
+        match modifier {
+            "ctrl" => key.control = true,
+            "alt" => key.alt = true,
+            "shift" => key.shift = true,
+            "super" => key.platform = true,
+            _ => break,
+        }
+        rest = next;
+    }
+    let find = |text: &'static str| text.find(rest).map(|i| &text[i..=i]);
+    let lower = rest.to_ascii_lowercase();
+    if let Some(name) = NAMES.iter().find(|name| **name == lower) {
+        key.name = name;
+        key.text = (*name == "space").then_some(" ");
+    } else if rest.len() != 1 {
+        return Err(Failure::usage(format!(
+            "Unknown key {name:?}. Use one character or {}, with ctrl-, alt-, shift- or super- before it.",
+            NAMES.join(", ")
+        )));
+    } else if let Some(text) = find(UPPER) {
+        key.shift = true;
+        key.name = find_lower(TYPED, text);
+        key.text = Some(text);
+    } else if let Some(text) = find(TYPED) {
+        key.name = text;
+        key.text = Some(text);
+        if key.shift && text.as_bytes()[0].is_ascii_lowercase() {
+            let i = (text.as_bytes()[0] - b'a') as usize;
+            key.text = Some(&UPPER[i..=i]);
+        }
+    } else {
+        return Err(Failure::usage(format!(
+            "Use terminal send for the text {name:?}."
+        )));
+    }
+    Ok(key)
+}
+
+fn find_lower(typed: &'static str, upper: &str) -> &'static str {
+    let lower = upper.to_ascii_lowercase();
+    let i = typed.find(&lower).unwrap_or_default();
+    &typed[i..=i]
+}
+
+/// What the desktop sends for a press of this key.
+fn press(key: Key, modes: Modes) -> Option<Vec<u8>> {
+    let mut data = key
+        .enhanced(modes, Event::Press)
+        .or_else(|| key.plain(modes.app_cursor))
+        .or_else(|| {
+            let text = key.text.filter(|_| !key.control && !key.platform)?;
+            Some(text.as_bytes().to_vec())
+        })?;
+    data.extend(key.enhanced(modes, Event::Release).unwrap_or_default());
+    Some(data)
+}
+
+impl Typed<'_> {
+    fn encode(&self, modes: Modes, bracketed: bool) -> Result<Vec<u8>, Failure> {
+        let data = match self {
+            Self::Text(text, enter) => {
+                let mut data = if text.is_empty() {
+                    vec![]
+                } else {
+                    input::paste(text, bracketed).map_err(|e| {
+                        Failure::new(Code::Failed, if text.contains(['\n', '\t']) && !bracketed {
+                            "The program does not accept several lines or tabs as a paste. Send one line at a time."
+                        } else {
+                            e
+                        })
+                    })?
+                };
+                if *enter {
+                    data.extend(press(key("enter")?, modes).unwrap_or_default());
+                }
+                data
+            }
+            Self::Keys(names, repeat) => {
+                let mut data = Vec::new();
+                for name in *names {
+                    data.extend(press(key(name)?, modes).ok_or_else(|| {
+                        Failure::usage(format!("Terminals have no code for the key {name:?}."))
+                    })?);
+                }
+                if data.len() * usize::from(*repeat) > MAX_INPUT {
+                    return Err(Failure::usage("Send fewer keys at once."));
+                }
+                data.repeat((*repeat).into())
+            }
+        };
+        if data.is_empty() {
+            return Err(Failure::usage("Expected some text."));
+        }
+        if data.len() > MAX_INPUT {
+            return Err(Failure::usage(
+                "Send at most 128 KiB at once. Use a file for longer text.",
+            ));
+        }
+        Ok(data)
+    }
+}
+
+/// How much to return.
+struct Limit {
+    lines: usize,
+    /// Keep the last lines instead of the first.
+    tail: bool,
+}
+
+/// Collect the lines of a range. `gap` says that the caller missed rows.
+fn collect(session: u64, vt: &mut Alacritty, mut range: Range, limit: Limit, gap: bool) -> Output {
+    let place = vt.place();
+    if range.from.0 < place.first {
+        range.from = (place.first, 0);
+    }
+    let wanted = range.from.0;
+    if limit.tail {
+        let end = range.to.0 + u64::from(range.to.1 > 0);
+        let start = if range.wrapped {
+            end.saturating_sub(limit.lines as u64)
+        } else {
+            vt.back(end.min(place.bottom + 1), limit.lines, range.from.0)
+        };
+        if start > range.from.0 {
+            range.from = (start, 0);
+        }
+    }
+    let mut kept: VecDeque<Text> = VecDeque::new();
+    let (mut bytes, mut more) = (0, false);
+    vt.lines(range, |line| {
+        if !limit.tail && !kept.is_empty() && kept.len() >= limit.lines
+            || !limit.tail && !kept.is_empty() && bytes + line.text.len() > MAX_OUTPUT
+        {
+            more = true;
+            return false;
+        }
+        bytes += line.text.len() + 1;
+        kept.push_back(line);
+        while limit.tail && bytes > MAX_OUTPUT && kept.len() > 1 {
+            bytes -= kept.pop_front().map_or(0, |line| line.text.len() + 1);
+        }
+        true
+    });
+    let first = kept.front().map(|line| line.first);
+    let last = kept.back().map(|line| line.last);
+    // The line with the cursor can grow, so the next answer repeats it.
+    let position = if more || range.to.0 <= place.line {
+        last.unwrap_or(wanted - 1)
+    } else {
+        (place.line - 1).max(wanted - 1)
+    };
+    let mut text = String::with_capacity(bytes);
+    for line in &kept {
+        if line.first != first.unwrap_or_default() {
+            text.push('\n');
+        }
+        text.push_str(&line.text);
+    }
+    Output {
+        session,
+        text,
+        first,
+        last,
+        position: vt.give(position),
+        earlier: limit.tail && first.is_some_and(|first| first > wanted),
+        more,
+        gap,
+    }
+}
+
+impl Ended {
+    /// The output of a command, by its marks or everything after `position`.
+    fn output(&self, id: u64, session: &Session, position: u64, lines: Option<usize>) -> Output {
+        let read = |vt: &mut Alacritty| {
+            let (from, to, gap) = match self.output {
+                Some((from, to)) if from.0 != 0 && to.0 != 0 => {
+                    (from, to, from.0 < vt.place().first)
+                }
+                lost => {
+                    let (row, gap) = vt.after(position);
+                    let place = vt.place();
+                    // The new prompt is not output.
+                    let to = if self.source == "session" {
+                        (place.last + 1, 0)
+                    } else {
+                        (place.line, 0)
+                    };
+                    ((vt.next_line(row), 0), to, gap || lost.is_some())
+                }
+            };
+            let range = Range {
+                from,
+                to,
+                wrapped: false,
+                ansi: false,
+            };
+            let limit = Limit {
+                lines: lines.unwrap_or(LINES),
+                tail: true,
+            };
+            collect(id, vt, range, limit, gap)
+        };
+        session.text(read).unwrap_or_else(|_| Output {
+            session: id,
+            text: String::new(),
+            first: None,
+            last: None,
+            position: 0,
+            earlier: false,
+            more: false,
+            gap: true,
+        })
+    }
+}
+
+impl Session {
+    fn before(&self) -> Before {
+        self.text(|vt| Before {
+            position: vt.place().line,
+            counts: vt.counts(),
+            marked: vt.runs_command().is_some(),
+        })
+        .unwrap_or(Before {
+            position: 0,
+            counts: (0, 0),
+            marked: false,
+        })
+    }
+
+    /// The position before everything on the screen.
+    fn above(&self) -> u64 {
+        self.text(|vt| {
+            let row = vt.line_start(vt.place().top) - 1;
+            vt.give(row)
+        })
+        .unwrap_or(0)
+    }
+
+    fn at_prompt(&self) -> bool {
+        self.idle_shell(self.foreground().as_ref())
+    }
+
+    /// The command that runs now or, after `position`, one that started since.
+    fn running(&self, position: Option<u64>) -> Result<Running, Failure> {
+        let marked = self.text(|vt| {
+            let runs = vt.runs_command()?;
+            let (begun, ended) = vt.counts();
+            let known = position.map(|position| vt.after(position).0);
+            // One that started or ended since then, or the one that runs.
+            let command = vt.commands().find(|command| match (command.end, known) {
+                (None, _) => true,
+                (Some(end), Some(row)) => end.0 > row,
+                (Some(_), None) => false,
+            });
+            Some(match command {
+                Some(command) => Some(Running::Marked(command.number, ended)),
+                None => (runs || known.is_some()).then_some(Running::Marked(begun + 1, ended)),
+            })
+        });
+        match marked.unwrap_or(None) {
+            Some(running) => running,
+            None if position.is_none() && self.at_prompt() => None,
+            None => Some(Running::Process(position.unwrap_or(0))),
+        }
+        .ok_or_else(|| {
+            Failure::new(
+                Code::Failed,
+                "No command runs in this terminal. Pass --after with the position of the answer that started it.",
+            )
+        })
+    }
+
+    /// Whether the command ended. `settled` says that the terminal is quiet.
+    fn ended(&self, running: Running, settled: bool) -> Option<Ended> {
+        match running {
+            Running::Marked(number, before) => self
+                .text(|vt| {
+                    if let Some(command) = vt.commands().find(|c| c.number == number) {
+                        return command.end.map(|end| Ended {
+                            source: "shell",
+                            exit: command.exit,
+                            output: Some((command.start, end)),
+                        });
+                    }
+                    // Some shells report only the end. With several ends, the
+                    // last code belongs to another command.
+                    let (begun, ended) = vt.counts();
+                    (begun >= number || ended > before).then(|| Ended {
+                        source: "shell",
+                        exit: vt
+                            .last_exit()
+                            .filter(|_| begun < number && ended == before + 1),
+                        output: None,
+                    })
+                })
+                .ok()?,
+            Running::Process(row) => (settled
+                && self.text(|vt| vt.place().line != row).unwrap_or(true)
+                && self.at_prompt())
+            .then_some(Ended {
+                source: "process",
+                exit: None,
+                output: None,
+            }),
         }
     }
 
-    async fn terminals(&self) -> std::io::Result<TerminalList> {
+    /// Look at the lines after `seen` for the pattern. Moves `seen` behind the
+    /// rows that cannot change any more.
+    fn find(
+        &self,
+        seen: &Cell<u64>,
+        pattern: &Regex,
+    ) -> Result<(Option<(u64, String)>, bool), Failure> {
+        Ok(self.text(|vt| {
+            let (row, gap) = vt.after(seen.get());
+            let place = vt.place();
+            let mut found = None;
+            let range = Range {
+                from: (vt.next_line(row), 0),
+                to: (place.last + 1, 0),
+                wrapped: false,
+                ansi: false,
+            };
+            vt.lines(range, |line| {
+                if pattern.is_match(&line.text) {
+                    found = Some((line.first, line.last, line.text));
+                    return false;
+                }
+                true
+            });
+            if let Some((first, last, text)) = found {
+                seen.set(last);
+                return (Some((first, text)), gap);
+            }
+            // A full-screen program changes every row in place.
+            if !place.alternate {
+                seen.set(row.max(vt.line_start(place.top) - 1));
+            }
+            (None, gap)
+        })?)
+    }
+
+    /// Never write where the user does not expect it.
+    fn admit(&self, guard: Guard) -> Result<(), Failure> {
+        let failed = |text: String| Err(Failure::new(Code::Failed, text));
+        if self.exit.borrow().is_some() {
+            return Err(Failure::missing("The program in this terminal has ended."));
+        }
+        if !guard.shared && self.controlled_elsewhere() {
+            return Err(Failure::denied(
+                "A client on another device controls this terminal. Add --shared if the user wants input from both.",
+            ));
+        }
+        let foreground = self.foreground();
+        if let Some(name) = guard.program {
+            let now = foreground.as_ref().map(|f| f.program.as_str());
+            let agent = activity::summary(0, self).agent;
+            if now != Some(name) && agent.as_deref() != Some(name) {
+                return failed(format!(
+                    "{} is in the foreground, not {name}. Nothing was sent.",
+                    now.unwrap_or("Another program")
+                ));
+            }
+        }
+        if guard.prompt {
+            let (runs, typed) = self
+                .text(|vt| (vt.runs_command(), vt.typed()))
+                .unwrap_or_default();
+            if typed {
+                return failed(
+                    "Unfinished text stands at the prompt. Clear it with terminal key ctrl-u or finish it.".into(),
+                );
+            }
+            if runs.unwrap_or_else(|| !self.idle_shell(foreground.as_ref())) {
+                return failed(format!(
+                    "No shell waits for a command. {} is in the foreground. Use terminal send for its input.",
+                    foreground.map_or("Another program".into(), |f| f.program)
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Server {
+    /// Write to a terminal. Check everything again right before that, because
+    /// the caller can have waited. Nothing here retries.
+    pub async fn write(
+        &self,
+        order: &Order,
+        id: u64,
+        typed: Typed<'_>,
+        guard: Guard<'_>,
+    ) -> Result<Before, Failure> {
+        // An error in the arguments must not depend on the terminal.
+        if let Typed::Keys(names, _) = typed {
+            for name in names {
+                key(name)?;
+            }
+        }
+        self.permit(order, Level::Input, Some(id)).await?;
+        let session = self.find_session(id)?;
+        if session
+            .events
+            .borrow()
+            .as_ref()
+            .is_some_and(|events| events.reader.starts_with("acp:"))
+        {
+            return Err(Failure::denied(
+                "This terminal shows a Chat without a terminal program. Use gladterm agent.",
+            ));
+        }
+        session.admit(guard)?;
+        // Without a wait this returns at once.
+        let frame = session
+            .poll(u64::MAX, 0)
+            .await?
+            .ok_or_else(|| io::Error::other("No screen."))?;
+        let mode = |name| frame.modes.contains(&name);
+        let modes = Modes {
+            app_cursor: mode("app_cursor"),
+            keyboard: frame.terminal.keyboard,
+            modify_keys: frame.terminal.modify_keys,
+        };
+        let data = typed.encode(modes, mode("bracketed"))?;
+        let before = session.before();
+        session.input(data, None, None)?;
+        let _ = session.text(|vt| vt.give(before.position));
+        Ok(before)
+    }
+
+    /// Wait for the first of several conditions, without polling. Text that
+    /// came after `after` and before this call counts.
+    pub async fn wait_until(&self, id: u64, until: &Until<'_>) -> Result<Met, Failure> {
+        let session = self.find_session(id)?;
+        let start = until.after.unwrap_or_else(|| session.above());
+        let seen = match session.text(|vt| vt.follow_position(start)) {
+            Ok(seen) => seen,
+            Err(e) if until.pattern.is_some() => return Err(e.into()),
+            Err(_) => Rc::default(),
+        };
+        let mut gap = false;
+        let mut quiet_since = Instant::now();
+        let mut settled = false;
+        loop {
+            let revision = session.revision();
+            let mut met = None;
+            if let Some(pattern) = until.pattern {
+                let (found, lost) = session.find(&seen, pattern)?;
+                gap |= lost;
+                met = found.map(|(row, line)| Reason::Text { row, line });
+            }
+            if met.is_none() {
+                met = until
+                    .command
+                    .and_then(|running| session.ended(running, settled))
+                    .map(Reason::Command);
+            }
+            if met.is_none()
+                && let Some(status) = session.exit.borrow().as_deref()
+            {
+                if until.end || until.command.is_some() || until.silence.is_some() {
+                    met = Some(Reason::End(exit_code(status)));
+                } else {
+                    return Err(Failure::missing(
+                        "The program ended before the text appeared.",
+                    ));
+                }
+            }
+            if met.is_none()
+                && until
+                    .silence
+                    .is_some_and(|time| quiet_since.elapsed() >= time)
+            {
+                met = Some(Reason::Silence);
+            }
+            if let Some(reason) = met {
+                let position = session.text(|vt| {
+                    let position = match reason {
+                        Reason::Text { .. } => seen.get(),
+                        _ => (vt.place().line - 1).max(vt.after(start).0),
+                    };
+                    vt.give(position)
+                });
+                return Ok(Met {
+                    reason,
+                    position: position.unwrap_or(0),
+                    gap,
+                });
+            }
+            // The next output ends this pause. A shell without marks needs one
+            // look after its prompt, then nothing until the next output.
+            let pause = [
+                until.silence.map(|time| quiet_since + time),
+                (matches!(until.command, Some(Running::Process(_))) && !settled)
+                    .then(|| quiet_since + SETTLE),
+            ];
+            let next = next_change(&session, revision);
+            let change = match pause.into_iter().flatten().min() {
+                Some(at) => tokio::select! {
+                    change = next => Some(change),
+                    _ = sleep_until(at.into()) => None,
+                },
+                None => Some(next.await),
+            };
+            match change {
+                Some(Ok(_)) => {
+                    quiet_since = Instant::now();
+                    settled = false;
+                }
+                // Closing a session ends it too.
+                Some(Err(e)) if e.code == Code::Missing && until.end => {
+                    return Ok(Met {
+                        reason: Reason::End(None),
+                        position: seen.get(),
+                        gap,
+                    });
+                }
+                Some(Err(e)) => return Err(e),
+                None => settled = quiet_since.elapsed() >= SETTLE,
+            }
+        }
+    }
+
+    /// Wait for a command and collect its output.
+    async fn finish(
+        &self,
+        id: u64,
+        before: Before,
+        running: Option<Running>,
+        lines: Option<usize>,
+        seconds: Option<f64>,
+    ) -> Result<Finished, Failure> {
+        let until = Until {
+            end: true,
+            command: running,
+            ..Default::default()
+        };
+        let met = within(seconds, self.wait_until(id, &until)).await;
+        let met = met.map_err(|e| match e.code {
+            Code::Timeout => Failure::new(
+                Code::Timeout,
+                format!(
+                    "The time limit passed. The command still runs in session {id}. Continue with terminal wait --session {id} {} --after {}.",
+                    if running.is_some() { "--command" } else { "--end" },
+                    before.position
+                ),
+            ),
+            _ => e,
+        })?;
+        let session = self.find_session(id)?;
+        let ended = match met.reason {
+            Reason::Command(ended) => ended,
+            Reason::End(exit) => Ended {
+                source: "session",
+                exit,
+                output: None,
+            },
+            Reason::Text { .. } | Reason::Silence => unreachable!("not asked for"),
+        };
+        Ok(Finished {
+            session: id,
+            exit_code: ended.exit,
+            source: ended.source.into(),
+            output: ended.output(id, &session, before.position, lines),
+        })
+    }
+
+    /// Change something that only the controlling client may change.
+    fn free(&self, id: u64, shared: bool) -> Result<Rc<Session>, Failure> {
+        let session = self.find_session(id)?;
+        if !shared && session.controlled_elsewhere() {
+            return Err(Failure::denied(
+                "A client on another device controls this terminal. Add --shared if the user wants this anyway.",
+            ));
+        }
+        Ok(session)
+    }
+
+    pub(super) async fn terminal(
+        &self,
+        request: InService,
+        order: &Order,
+    ) -> Result<Value, Failure> {
+        match request {
+            InService::List {} => done(self.terminals().await?),
+            InService::Get {} => done(self.details(order.session()?).await?),
+            InService::Read {
+                history,
+                command,
+                after,
+                from,
+                to,
+                lines,
+                wrapped,
+                ansi,
+                limit,
+            } => {
+                let id = order.session()?;
+                let picked = [history, command, after.is_some(), from.is_some()];
+                if picked.iter().filter(|set| **set).count() > 1 || to.is_some() && command {
+                    return Err(Failure::usage(
+                        "Choose one of --history, --command, --after and --from.",
+                    ));
+                }
+                if lines == Some(0) || limit == Some(0) {
+                    return Err(Failure::usage("Ask for at least one line."));
+                }
+                let session = self.find_session(id)?;
+                done(session.text(|vt| {
+                    let place = vt.place();
+                    let mut gap = false;
+                    let mut range = Range {
+                        from: (place.first, 0),
+                        to: (place.last + 1, 0),
+                        wrapped,
+                        ansi,
+                    };
+                    if command {
+                        let Some(command) = vt.commands().next_back() else {
+                            return Err(Failure::new(
+                                Code::Failed,
+                                "The shell marked no command (OSC 133). Use --lines N or --after N.",
+                            ));
+                        };
+                        // A command that still runs ends at the cursor.
+                        let end = command.end.unwrap_or(range.to);
+                        gap = command.start.0 < place.first;
+                        (range.from, range.to) = (command.start, end);
+                    } else if let Some(position) = after {
+                        let (row, lost) = vt.after(position);
+                        gap = lost;
+                        range.from = (vt.next_line(row), 0);
+                    } else if let Some(row) = from {
+                        gap = row < place.first;
+                        range.from = (row, 0);
+                    } else if !history && lines.is_none() && to.is_none() {
+                        range.from = (place.top, 0);
+                    }
+                    if let Some(row) = to {
+                        range.to = range.to.min((row.saturating_add(1), 0));
+                    }
+                    let tail = lines.is_some() || to.is_some() && from.is_none() && after.is_none();
+                    let limit = Limit {
+                        lines: lines.unwrap_or(usize::MAX).min(limit.unwrap_or(LINES)),
+                        tail,
+                    };
+                    Ok(collect(id, vt, range, limit, gap))
+                })??)
+            }
+            InService::Find {
+                text,
+                regex,
+                ignore_case,
+                after,
+                limit,
+            } => {
+                let id = order.session()?;
+                let pattern = pattern(&text, regex, ignore_case)?;
+                let limit = limit.unwrap_or(MATCHES).max(1);
+                done(self.find_session(id)?.text(|vt| {
+                    let place = vt.place();
+                    let row = after.map_or(0, |position| vt.after(position).0);
+                    let mut found = Matches {
+                        session: id,
+                        matches: vec![],
+                        more: false,
+                        position: row,
+                    };
+                    let range = Range {
+                        from: (vt.next_line(row), 0),
+                        to: (place.last + 1, 0),
+                        wrapped: false,
+                        ansi: false,
+                    };
+                    let mut bytes = 0;
+                    vt.lines(range, |line| {
+                        if !pattern.is_match(&line.text) {
+                            return true;
+                        }
+                        bytes += line.text.len();
+                        let full = found.matches.len() >= limit || bytes > MAX_OUTPUT;
+                        if full && !found.matches.is_empty() {
+                            found.more = true;
+                            return false;
+                        }
+                        found.position = line.last;
+                        found.matches.push(Match {
+                            row: line.first,
+                            line: line.text,
+                        });
+                        true
+                    });
+                    if !found.more {
+                        found.position = (place.line - 1).max(row);
+                    }
+                    vt.give(found.position);
+                    found
+                })?)
+            }
+            InService::Send {
+                text,
+                enter,
+                program,
+                shared,
+            } => {
+                let guard = Guard {
+                    program: program.as_deref(),
+                    shared,
+                    prompt: false,
+                };
+                self.sent(order, Typed::Text(&text, enter), guard).await
+            }
+            InService::Key {
+                keys,
+                repeat,
+                program,
+                shared,
+            } => {
+                let guard = Guard {
+                    program: program.as_deref(),
+                    shared,
+                    prompt: false,
+                };
+                self.sent(order, Typed::Keys(&keys, repeat.unwrap_or(1)), guard)
+                    .await
+            }
+            InService::Run {
+                command,
+                timeout,
+                lines,
+                shared,
+            } => {
+                let id = order.session()?;
+                if command.trim().is_empty() {
+                    return Err(Failure::usage("Expected a command."));
+                }
+                let guard = Guard {
+                    program: None,
+                    shared,
+                    prompt: true,
+                };
+                let before = self
+                    .write(order, id, Typed::Text(&command, true), guard)
+                    .await?;
+                let running = if before.marked {
+                    Running::Marked(before.counts.0 + 1, before.counts.1)
+                } else {
+                    Running::Process(before.position)
+                };
+                done(
+                    self.finish(id, before, Some(running), lines, timeout)
+                        .await?,
+                )
+            }
+            InService::New {
+                cwd,
+                workspace,
+                name,
+                cols,
+                rows,
+                wait,
+                timeout,
+                lines,
+                close,
+                argv,
+            } => {
+                if wait && argv.is_empty() || !wait && (timeout.is_some() || close) {
+                    return Err(Failure::usage(
+                        "Use --wait with a program after --, and --timeout and --close only with --wait.",
+                    ));
+                }
+                let name = name.unwrap_or_default();
+                check_name(&name)?;
+                let cwd = cwd
+                    .map(|path| PathBuf::from(path.0))
+                    .or_else(|| process::directory(order.pid));
+                let size = Size(cols.unwrap_or(80), rows.unwrap_or(24));
+                let (id, pid) = self.spawn(argv, cwd, workspace, size, None)?;
+                self.find_session(id)?.set_name(&name);
+                let mut started = Started {
+                    session: id,
+                    instance: self.instance.clone(),
+                    pid,
+                    finished: None,
+                };
+                if wait {
+                    let before = Before {
+                        position: 0,
+                        counts: (0, 0),
+                        marked: false,
+                    };
+                    started.finished = Some(self.finish(id, before, None, lines, timeout).await?);
+                    if close {
+                        self.end(id)?;
+                    }
+                }
+                done(started)
+            }
+            InService::Wait {
+                text,
+                regex,
+                silence,
+                command,
+                end,
+                after,
+                timeout,
+            } => {
+                let id = order.session()?;
+                let pattern = match (&text, &regex) {
+                    (Some(_), Some(_)) => {
+                        return Err(Failure::usage("Choose either --text or --regex."));
+                    }
+                    (Some(text), None) => Some(pattern(text, false, false)?),
+                    (None, Some(regex)) => Some(self::pattern(regex, true, false)?),
+                    (None, None) => None,
+                };
+                if pattern.is_none() && silence.is_none() && !command && !end {
+                    return Err(Failure::usage(
+                        "Choose --text, --regex, --silence, --command or --end.",
+                    ));
+                }
+                let silence = silence
+                    .map(Duration::try_from_secs_f64)
+                    .transpose()
+                    .map_err(|_| Failure::usage("Use zero or more seconds for --silence."))?;
+                let running = if command && self.find_session(id)?.exit.borrow().is_none() {
+                    Some(self.find_session(id)?.running(after)?)
+                } else {
+                    None
+                };
+                let after = match after {
+                    Some(position) => position,
+                    None => self.find_session(id)?.above(),
+                };
+                let until = Until {
+                    after: Some(after),
+                    pattern: pattern.as_ref(),
+                    silence,
+                    command: running,
+                    end: end || command,
+                };
+                let met = within(timeout, self.wait_until(id, &until)).await;
+                let met = met.map_err(|e| match e.code {
+                    Code::Timeout => Failure::new(
+                        Code::Timeout,
+                        format!("The time limit passed. Wait again with --after {after}."),
+                    ),
+                    _ => e,
+                })?;
+                let (reason, row, line, exit_code) = match met.reason {
+                    Reason::Text { row, line } => ("text", Some(row), Some(line), None),
+                    Reason::Silence => ("silence", None, None, None),
+                    Reason::Command(ended) => ("command", None, None, ended.exit),
+                    Reason::End(exit) => ("end", None, None, exit),
+                };
+                done(Waited {
+                    session: id,
+                    reason: reason.into(),
+                    line,
+                    row,
+                    exit_code,
+                    position: met.position,
+                    gap: met.gap,
+                })
+            }
+            InService::Clear { shared } => {
+                self.free(order.session()?, shared)?.clear_scrollback()?;
+                self.schedule_trim();
+                done(Nothing)
+            }
+            InService::Reset { shared } => {
+                self.free(order.session()?, shared)?.reset();
+                done(Nothing)
+            }
+            InService::Scroll {
+                to,
+                by,
+                row,
+                shared,
+            } => {
+                let session = self.free(order.session()?, shared)?;
+                let screen = i64::from(session.size().1);
+                let by = by.map(i64::from);
+                let delta = match (to, row) {
+                    (Some(ScrollTo::Up), None) => by.unwrap_or(screen),
+                    (Some(ScrollTo::Down), None) => -by.unwrap_or(screen),
+                    (Some(ScrollTo::Start), None) if by.is_none() => i64::from(i32::MAX),
+                    (Some(ScrollTo::End), None) if by.is_none() => i64::from(i32::MIN),
+                    (None, Some(row)) if by.is_none() => session.text(|vt| {
+                        let place = vt.place();
+                        if !(place.first..=place.bottom).contains(&row) {
+                            return Err(Failure::missing("This row is not in the history."));
+                        }
+                        Ok(place.top.saturating_sub(row) as i64 - vt.scrolled() as i64)
+                    })??,
+                    _ => {
+                        return Err(Failure::usage(
+                            "Use up or down with or without --by N, start, end, or --row N.",
+                        ));
+                    }
+                };
+                session.scroll(delta.clamp(i32::MIN.into(), i32::MAX.into()) as i32, None)?;
+                done(Nothing)
+            }
+            InService::Resize { cols, rows } => {
+                let session = self.find_session(order.session()?)?;
+                if session.controlled() {
+                    return Err(Failure::new(
+                        Code::Failed,
+                        "A window shows this terminal and decides about its size. Resize the pane.",
+                    ));
+                }
+                session.resize(Size(cols, rows))?;
+                done(Nothing)
+            }
+            InService::Rename { name, shared } => {
+                let name = name.trim();
+                check_name(name)?;
+                self.free(order.session()?, shared)?.set_name(name);
+                done(Nothing)
+            }
+            InService::Signal {
+                signal,
+                program,
+                shared,
+            } => {
+                let session = self.free(order.session()?, shared)?;
+                let guard = Guard {
+                    program: program.as_deref(),
+                    shared,
+                    prompt: false,
+                };
+                session.admit(guard)?;
+                let foreground = session.foreground();
+                if session.idle_shell(foreground.as_ref()) {
+                    return Err(Failure::new(
+                        Code::Failed,
+                        "Only the shell runs here. End it with terminal close.",
+                    ));
+                }
+                let group = foreground
+                    .and_then(|f| i32::try_from(f.group).ok())
+                    .filter(|group| *group > 1)
+                    .ok_or_else(|| Failure::missing("No program is in the foreground."))?;
+                let signal = match signal {
+                    Signal::Interrupt => libc::SIGINT,
+                    Signal::Quit => libc::SIGQUIT,
+                    Signal::Terminate => libc::SIGTERM,
+                    Signal::Kill => libc::SIGKILL,
+                    Signal::Hangup => libc::SIGHUP,
+                    Signal::Stop => libc::SIGSTOP,
+                    Signal::Continue => libc::SIGCONT,
+                };
+                // SAFETY: kill has no memory effects. The kernel just told us
+                // that this group is in the foreground of our terminal.
+                if unsafe { libc::kill(-group, signal) } != 0 {
+                    return Err(io::Error::last_os_error().into());
+                }
+                done(Nothing)
+            }
+            InService::Close { force, shared } => {
+                let id = order.session()?;
+                let session = self.free(id, shared)?;
+                if !force && session.exit.borrow().is_none() && !session.at_prompt() {
+                    return Err(Failure::new(
+                        Code::Failed,
+                        "A program runs in this terminal. Add --force to end it.",
+                    ));
+                }
+                self.end(id)?;
+                done(Nothing)
+            }
+        }
+    }
+
+    async fn sent(
+        &self,
+        order: &Order,
+        typed: Typed<'_>,
+        guard: Guard<'_>,
+    ) -> Result<Value, Failure> {
+        let id = order.session()?;
+        let before = self.write(order, id, typed, guard).await?;
+        done(Sent {
+            session: id,
+            position: before.position,
+        })
+    }
+
+    async fn details(&self, id: u64) -> Result<TerminalDetails, Failure> {
+        let job = activity::job(id, &*self.find_session(id)?, Some(false));
+        let summary = tokio::task::spawn_blocking(move || job.finish())
+            .await
+            .map_err(io::Error::from)?;
+        let session = self.find_session(id)?;
+        let Size(cols, rows) = session.size();
+        let text = session
+            .text(|vt| {
+                (
+                    vt.place(),
+                    vt.scrolled(),
+                    vt.runs_command(),
+                    vt.last_exit(),
+                    vt.reported_directory().map(str::to_owned),
+                )
+            })
+            .ok();
+        let place = text.as_ref().map(|text| text.0);
+        let shell = text.as_ref().and_then(|text| text.2);
+        let title = session.title();
+        let current = text.as_ref().and_then(|text| text.4.clone()).or_else(|| {
+            let directory = session.inherited_directory()?;
+            Some(directory.to_string_lossy().into_owned())
+        });
+        Ok(TerminalDetails {
+            session: id,
+            instance: self.instance.clone(),
+            pid: summary.pid,
+            program: summary.program,
+            agent: summary.agent,
+            state: state(summary.state)?,
+            name: session.name.borrow().clone(),
+            title: (!title.is_empty()).then_some(title),
+            workspace: summary.workspace,
+            controlled: summary.controlled,
+            directory: summary.directory,
+            current_directory: current,
+            cols,
+            rows,
+            cursor_row: place.map(|p| p.cursor.0),
+            cursor_col: place.map(|p| p.cursor.1 + 1),
+            first_row: place.map(|p| p.first),
+            screen_row: place.map(|p| p.top),
+            last_row: place.map(|p| p.last),
+            scrolled: text.as_ref().map_or(0, |text| text.1),
+            alternate: place.is_some_and(|p| p.alternate),
+            shell: shell.map(|runs| if runs { "running" } else { "prompt" }.into()),
+            last_exit_code: text.as_ref().and_then(|text| text.3),
+            ended: session.exit.borrow().clone(),
+        })
+    }
+
+    async fn terminals(&self) -> io::Result<TerminalList> {
         let jobs: Vec<_> = self
             .sessions
             .borrow()
@@ -29,19 +1230,128 @@ impl Server {
         let terminals = sessions
             .into_iter()
             .map(|summary| {
+                // It can have closed meanwhile.
+                let session = self.session(summary.id).ok();
                 Ok(TerminalInfo {
                     session: summary.id,
                     program: summary.program,
                     agent: summary.agent,
-                    state: serde_json::from_value(serde_json::to_value(summary.state)?)?,
+                    state: state(summary.state)?,
                     controlled: summary.controlled,
                     directory: summary.directory,
+                    name: session.as_ref().and_then(|s| s.name.borrow().clone()),
+                    title: session.map(|s| s.title()).filter(|title| !title.is_empty()),
                 })
             })
-            .collect::<std::io::Result<_>>()?;
+            .collect::<io::Result<_>>()?;
         Ok(TerminalList {
             instance: self.instance.clone(),
             terminals,
         })
+    }
+}
+
+fn state(state: crate::overview::State) -> io::Result<String> {
+    Ok(serde_json::from_value(serde_json::to_value(state)?)?)
+}
+
+fn check_name(name: &str) -> Result<(), Failure> {
+    if name.is_empty() || valid_label(name) {
+        Ok(())
+    } else {
+        Err(Failure::usage(
+            "Use a name of 1–128 bytes without control characters.",
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(names: &[&str], modes: Modes) -> String {
+        let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();
+        let data = Typed::Keys(&names, 1).encode(modes, false).unwrap();
+        String::from_utf8(data).unwrap()
+    }
+
+    #[test]
+    fn keys_reach_the_program_as_from_the_desktop() {
+        let plain = Modes::default();
+        for (name, expected) in [
+            ("enter", "\r"),
+            ("Escape", "\x1b"),
+            ("ctrl-c", "\x03"),
+            ("alt-x", "\x1bx"),
+            ("alt-shift-x", "\x1bX"),
+            ("shift-tab", "\x1b[Z"),
+            ("up", "\x1b[A"),
+            ("ctrl-left", "\x1b[1;5D"),
+            ("f5", "\x1b[15~"),
+            ("space", " "),
+            ("a", "a"),
+            ("A", "A"),
+            ("-", "-"),
+            ("alt--", "\x1b-"),
+        ] {
+            assert_eq!(bytes(&[name], plain), expected, "{name}");
+        }
+        let app = Modes {
+            app_cursor: true,
+            ..plain
+        };
+        assert_eq!(bytes(&["up", "home"], app), "\x1bOA\x1bOH");
+        let kitty = |keyboard| Modes { keyboard, ..plain };
+        assert_eq!(bytes(&["ctrl-c", "a"], kitty(1)), "\x1b[99;5ua");
+        assert_eq!(bytes(&["shift-enter"], kitty(1)), "\x1b[13;2u");
+        // A program that asks for key releases gets them.
+        assert_eq!(bytes(&["escape"], kitty(3)), "\x1b[27u\x1b[27;1:3u");
+        for wrong in ["", "ctrl-", "hyper-a", "enterr", "é", "ctrl-é"] {
+            assert_eq!(key(wrong).unwrap_err().code, Code::Usage, "{wrong}");
+        }
+        let keys = ["super-a".to_owned()];
+        assert!(Typed::Keys(&keys, 1).encode(plain, false).is_err());
+    }
+
+    #[test]
+    fn text_is_a_paste_and_enter_is_separate() {
+        let encode = |text, enter, bracketed| {
+            Typed::Text(text, enter)
+                .encode(Modes::default(), bracketed)
+                .map(|data| String::from_utf8(data).unwrap())
+        };
+        assert_eq!(encode("ls", false, false).unwrap(), "ls");
+        assert_eq!(encode("ls", true, false).unwrap(), "ls\r");
+        assert_eq!(
+            encode("a\r\nb", true, true).unwrap(),
+            "\x1b[200~a\nb\x1b[201~\r"
+        );
+        assert_eq!(encode("", true, true).unwrap(), "\r");
+        // Without bracketed paste a line break would already run the line.
+        assert!(encode("a\nb", false, false).is_err());
+        assert!(encode("a\x1b[201~b", false, true).is_err());
+        assert!(encode("", false, true).is_err());
+    }
+
+    #[test]
+    fn patterns_are_literal_unless_asked() {
+        let found =
+            |text, regex, ignore, line: &str| pattern(text, regex, ignore).unwrap().is_match(line);
+        assert!(found("a.b (c)", false, false, "x a.b (c)"));
+        assert!(!found("a.b", false, false, "axb"));
+        assert!(found("a.b", true, false, "axb"));
+        assert!(found("DONE", false, true, "done 100%"));
+        assert_eq!(pattern("(", true, false).unwrap_err().code, Code::Usage);
+        assert!(pattern("", false, false).is_err());
+    }
+
+    #[test]
+    fn only_a_reported_status_is_an_exit_code() {
+        assert_eq!(exit_code("exit status: 3"), Some(3));
+        assert_eq!(exit_code("signal: 9 (SIGKILL)"), None);
+        assert_eq!(
+            exit_code("session leader exited; output drain timed out"),
+            None
+        );
     }
 }

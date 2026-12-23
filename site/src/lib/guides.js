@@ -23,6 +23,11 @@ export const sections = [
         'Choose a Linux x64 / ARM64 package, verify its build provenance, install GladTerm and switch or roll back versions without losing settings.',
       ],
       [
+        'macos',
+        'GladTerm on macOS',
+        'Install the early, unsigned macOS preview, open it despite the Gatekeeper warning and check what has been tested and what is missing.',
+      ],
+      [
         'alpha-notes',
         'Preview notes',
         'Check the current GladTerm Linux release, try the main terminal and Chat workflows and review known limitations before upgrading.',
@@ -50,7 +55,7 @@ export const sections = [
       [
         'guide/workspace',
         'Tabs, panes and workspaces',
-        'Split and merge tabs, pin tool docks, edit local files, inspect Git changes and restore a GladTerm workspace with running shells.',
+        'Split and merge tabs, pin tool docks, edit local files and pictures, inspect Git changes and restore a GladTerm workspace with running shells.',
       ],
       [
         'guide/index',

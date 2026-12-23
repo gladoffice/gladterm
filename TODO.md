@@ -21,14 +21,14 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
 - [x] Verify installation, live upgrades and removal for all five [Linux formats](docs/linux-release.md#choose-a-package) on x64 and ARM64, including AppImage reconnection and pacman removal.
 - [x] Run `python3 scripts/update_fonts.py --check` and update the bundled icon and emoji fonts. Repeat this before every release.
-- [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include pasting while a program redraws, the empty Editor document, saved conversations, theme and icon imports, tool activity in Chat, the search window, update notices, and picture zoom and editing.
-- [ ] Build the macOS disk images for Intel and Apple silicon from the release commit. Open a window from the downloaded image and attach the images to the release with checksums. If they are not ready, remove macOS from the release notes, READMEs and homepage.
+- [ ] Check the changes since dev.8 on the alpha.1 candidate in a real window on X11 and Wayland. Include pasting while a program redraws, the empty Editor document, saved conversations, theme and icon imports, tool activity and Find in conversation in Chat, the search window, update notices, and picture zoom and editing.
+- [ ] Publish the disk images for Intel and Apple silicon in the same release. No tag has run this part of the release workflow yet. Download the Intel image and open a window from the installed application. If the images are not ready, remove macOS from the release notes, READMEs and homepage and from the release workflow.
 - [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## After alpha
 
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
-- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs. Sign and notarize the DMG and offer it through Homebrew Cask.
+- [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG and offer it through Homebrew Cask.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji.
 

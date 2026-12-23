@@ -2,22 +2,26 @@
 
 This x64 and ARM64 preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
+The first alpha is made for Linux first. The same release has an [early macOS preview](#first-macos-preview) with much less testing.
+
 The first section lists what is new in alpha.1, the first public alpha. The sections after it cover the dev.4 to dev.8 previews, with instructions updated for the current version.
 
 ## What changed in alpha.1
 
 ### Terminal and windows
 
-- **Search in its own window.** Terminal, File, AI conversations, Commands and Help now open in one window that you can move aside. While you search terminal output, the terminals highlight every match. Pick the sessions to search in one list with checkboxes. It replaces the four search scopes. A terminal search starts with the current terminal, ignores case and stays open when you jump to a match. See [Scroll and find](guide/terminal.md#scroll-and-find).
+- **Search in its own window.** Terminal, File, AI conversations, Commands and Help now open in one window that you can move aside. While you search terminal output, the terminals highlight every match. Pick the [sessions to search](guide/terminal.md#choose-sessions) in one list with checkboxes. It replaces the four search scopes. A terminal search starts with the current terminal, ignores case and stays open when you jump to a match.
+- **Open windows faster.** New windows, including Search and Settings, reuse the graphics pipelines of open ones instead of compiling them again.
 - **Paste while a program redraws.** Earlier versions often refused a paste while Claude Code was working. A paste now arrives in order with the keys you type.
 - **Paste a picture with Ctrl+V.** With **Ctrl+V to paste** turned on, a clipboard that holds only a picture sends Ctrl+V to the program, so Claude Code can attach it.
-- **See when a new release is out.** GladTerm asks GitHub for the latest release once a day and shows an icon in the title bar when there is a newer one. Click it for the release notes and the update steps. GladTerm never downloads or installs an update. The request does not contain your version or an identifier, but GitHub sees your IP address, as with any request. Turn the check off in **Settings → About**.
+- **See when a new release is out.** GladTerm asks GitHub for the latest release once a day and shows an icon in the title bar when there is a newer one. Click it for the release notes and the update steps. GladTerm never downloads or installs an update. The request does not contain your version or an identifier, but GitHub sees your IP address, as with any request. Turn the [check](guide/README.md#update-notices) off in **Settings → About**.
 - Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
 
 ### Chat and saved conversations
 
-- **Follow what the agent is doing.** In Claude Code and Codex Chat, a run of tool calls takes one line. It shows the current step, then a count such as *Ran 3 commands, read 2 files*. Click it to list the calls. Chat marks failed calls and interrupted turns and shows Codex plans as a checklist. For Codex, the event file on disk now also holds one shortened line for each call, such as the command. That line can contain sensitive text. The file is normally removed with the session.
-- **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. The page shows the project, activity times, Git branch and model where the CLI recorded them. See [Search saved messages](agents.md#search-saved-claude-code-and-codex-messages).
+- **Follow what the agent is doing.** In Claude Code and Codex Chat, a run of tool calls takes one line. It shows the current step, then a count such as *Ran 3 commands, read 2 files*. Click it to [list the calls](agents.md#follow-what-the-agent-is-doing). Chat marks failed calls and interrupted turns and shows Codex plans as a checklist. For Codex, the event file on disk now also holds one shortened line for each call, such as the command. That line can contain sensitive text. The file is normally removed with the session.
+- **Find in conversation.** It replaces **Find replies** and also covers your own messages. Press **Ctrl+Shift+F** in Chat to open it in **AI conversations**. For Claude Code and Codex on this computer, it searches the whole session that the CLI saved. ACP agents and sessions over SSH have only the [messages that Chat still holds](agents.md#long-conversations-and-search).
+- **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. The page shows the project, activity times, Git branch and model where the CLI recorded them. The separate sessions of Codex subagents no longer appear in the results. See [Search saved messages](agents.md#search-saved-claude-code-and-codex-messages).
 - Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
 - Copying text from several messages starts each one with its speaker.
 
@@ -25,7 +29,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 - **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
 - **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
-- **Edit pictures.** Crop, rotate or resize a picture in Editor, draw on it or add text.
+- **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
 - Lists inside Markdown tables stay in their cell in Preview.
 
 ### Themes and icons
@@ -36,7 +40,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 ### First macOS preview
 
-A disk image for Intel and one for Apple silicon contain the desktop, the background service and the command line. Common shortcuts use **Command** instead of **Ctrl**, so plain Ctrl keys still reach the program. The application is not notarized, so macOS blocks its first launch. Read [GladTerm on macOS](macos.md) before you install it and see the [known limits](#known-limits).
+The release has a disk image for Intel and one for Apple silicon, for macOS 11 or later. Both contain the desktop, the background service and the command line. **Command** takes the place of **Ctrl** in shortcuts, except **Ctrl+Tab** and **Ctrl+Shift+Tab**, so other Ctrl keys still reach the program. The application is not notarized, so macOS blocks its first launch. Read [GladTerm on macOS](macos.md) before you install it and see the [known limits](#known-limits).
 
 ## Changes in dev.8
 
@@ -88,9 +92,9 @@ Open a text file and drag the **Editor** header to the right edge of **Files**. 
 
 ### Search tabs, output and commands
 
-Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. With **All** selected, one query finds tabs, panes and retained output across this window. Press **Ctrl+Shift+F** to start with the current terminal. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. Inside the panel, **Ctrl+Tab** cycles through the sections.
+Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. The search starts with the current terminal. Press **Alt+A** to include all sessions and find tabs, panes and retained output with one query. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. In the search window, **Ctrl+Tab** cycles through the sections.
 
-In narrow windows the tabs shrink to icons. Hover for the title or press **Ctrl+Alt+P** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
+In narrow windows the tabs shrink to icons. Hover for the title, or press **Ctrl+Alt+P** and then **Alt+A** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
 
 ### Type Chinese after opening an X11 window
 
@@ -147,7 +151,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 
 - LAN pairing, disconnecting and revoking a device were tested only between isolated network namespaces on one Linux computer. They have not been tested between two real devices, and neither has a Cloudflare Tunnel.
 - **Scroll select** screenshots are experimental. Check the joined picture before you rely on it.
-- The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests run on a hosted Intel Mac with macOS 15. The Apple silicon version is built but not run by these tests, and neither version has been tested on a user's own Mac. **Scroll select** and GladTerm Daily are not available on macOS.
+- The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on macOS 15 with Intel and used stand-ins for the agent programs. macOS 11 to 14 are untested. The Apple silicon version was built but has never been run. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
 - Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
 - In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.

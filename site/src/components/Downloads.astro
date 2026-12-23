@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, Copy } from 'lucide';
 import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
 import PackageTable from './PackageTable.astro';
-import { release, repo, url, version, phase } from '../lib/links';
+import { release, url, version, phase } from '../lib/links';
 import { translator } from '../lib/locales';
 
 const { locale } = Astro.props;
@@ -62,7 +62,7 @@ const columns = [
     <slot />
     <p class="muted">
       {t('A first macOS preview for Intel and Apple silicon is on the release page. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{' '}
-      <a href={repo + '/blob/main/docs/macos.md'}>{t('macOS guide')}</a>
+      <a href={url('docs/macos/')}>{t('macOS guide')}</a>
     </p>
     <a href={url('docs/#build-and-install')}>
       {t('Build from source')} <Icon icon={ArrowUpRight} />

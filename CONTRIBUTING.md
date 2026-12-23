@@ -69,7 +69,7 @@ The root Cargo package owns the version and mobile build number. The script adva
 
 A manual packaging run tests artifacts without creating a release. After Linux CI passes on the release commit on `main`, pushing the matching version tag builds both architectures, verifies the packages and publishes a GitHub Release. Every release becomes Latest, including Pre-alpha, Alpha, Beta and RC builds, and its title is `GladTerm` followed by the tag. Every version tag needs a GitHub Release. If the workflow fails after a tag is pushed, fix the cause and rerun it until the release exists.
 
-After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and all ten download links.
+After publication, the workflow updates [the Linux installer pins](packaging/linux.json) on `main` from the two verified archives. The Nix flake and [website script](scripts/install-web.sh) follow those pins. Leave them at the published version when preparing the next release. Website deployment waits for the pins and every download link on the homepage.
 
 ## Check and submit
 

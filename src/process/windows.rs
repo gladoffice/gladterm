@@ -3,7 +3,6 @@ use super::Identity;
 use std::{
     ffi::{OsString, c_void},
     io,
-    mem::MaybeUninit,
     os::windows::{
         ffi::OsStringExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -334,8 +333,10 @@ fn snapshot() -> Vec<Entry> {
             return entries;
         }
         let handle = OwnedHandle::from_raw_handle(handle);
-        let mut entry: PROCESSENTRY32W = MaybeUninit::zeroed().assume_init();
-        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut more = Process32FirstW(handle.as_raw_handle(), &mut entry);
         while more != 0 {
             let name = &entry.szExeFile;
@@ -483,7 +484,7 @@ pub fn with_windows(pids: &[u32]) -> Vec<u32> {
         unsafe {
             if IsWindowVisible(window) != 0 {
                 GetWindowThreadProcessId(window, &mut pid);
-                (*(found as *mut Vec<u32>)).push(pid);
+                (&mut *(found as *mut Vec<u32>)).push(pid);
             }
         }
         1

@@ -133,11 +133,14 @@ The [file icon themes](assets/files) include Docker, GitLab, npm, Rust and GitHu
 | goose | [`acp/goose.svg`](assets/harness/acp/goose.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/goose/icon.svg) |
 | Grok Build | [`acp/grok-build.svg`](assets/harness/acp/grok-build.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/grok-build/icon.svg) |
 | Harn | [`acp/harn.svg`](assets/harness/acp/harn.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/harn/icon.svg) |
+| Hermes Agent | [`acp/hermes.svg`](assets/harness/acp/hermes.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/hermesagent.svg) |
 | Junie | [`acp/junie.svg`](assets/harness/acp/junie.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/junie-color.svg) |
 | Kilo | [`acp/kilo.svg`](assets/harness/acp/kilo.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/kilo/icon.svg) |
 | Kimchi | [`acp/kimchi.svg`](assets/harness/acp/kimchi.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/kimchi/icon.svg) |
 | Kimi Code | [`acp/kimi-code.svg`](assets/harness/acp/kimi-code.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/kimi-color.svg) |
 | Kiro CLI | [`acp/kiro.svg`](assets/harness/acp/kiro.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/kiro-color.svg) |
+| Letta Code | [`acp/letta.svg`](assets/harness/acp/letta.svg) | [Letta](https://github.com/letta-ai/letta-acp/blob/4b0a5717925dc7ed4f700d799cc8c4f864eb10a9/assets/icon.svg) (Apache-2.0) |
+| Maki | [`acp/maki.svg`](assets/harness/acp/maki.svg) | [Maki](https://github.com/tontinton/maki/blob/caab158251fcbf2d42ab9f2217710804e550d8be/site/android-chrome-512x512.png) (MIT, copyright its contributors), traced from the PNG to an SVG |
 | MiniMax Code | [`acp/minimax-code.svg`](assets/harness/acp/minimax-code.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/minimax-color.svg) |
 | Minion Code | [`acp/minion-code.svg`](assets/harness/acp/minion-code.svg) | [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/minion-code/icon.svg) |
 | Mistral Vibe | [`acp/mistral-vibe.svg`](assets/harness/acp/mistral-vibe.svg) | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/mistral-color.svg) |

@@ -7,6 +7,8 @@ choices! {
         Terminals "terminals",
         Files "files",
         Conversations "conversations",
+        Commands "commands",
+        Help "help",
     }
 }
 
@@ -407,9 +409,11 @@ commands! {
         /// Open the search window or change what it shows.
         ///
         /// A new window takes the keyboard, so opening one needs --focus. Without --focus
-        /// this changes a window that is already open.
+        /// this changes a window that is already open. The sections commands and help are
+        /// the command palette and the shortcuts, and take no other options.
         Window "window" Layout on Window focus -> super::Nothing, covers [
             "terminal.search_window", "file.search", "history.search",
+            "commands.open", "help.open",
             "menu.search.Conversation", "menu.search.All", "menu.search.Folder",
         ] {
             /// Text to find. Default: keep the current text.

@@ -206,13 +206,8 @@ impl Tabs {
     }
 
     fn session_name(&self, session: u64, cx: &gpui::App) -> String {
-        self.pages
-            .iter()
-            .find(|(_, client)| {
-                let page = client.read(cx);
-                page.route.host().is_none() && page.view.id == session
-            })
-            .and_then(|(pane, _)| self.tab_with(*pane))
+        self.pane_with(session, cx)
+            .and_then(|pane| self.tab_with(pane))
             .map_or_else(
                 || msg("Session {}", &[&session]),
                 |tab| {

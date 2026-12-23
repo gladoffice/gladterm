@@ -139,6 +139,7 @@ def search_window(cli, hit):
         *("--at", hit["at"]),
     )
     cli.fails(USAGE, "search", "window", "x", "--word")
+    cli.fails(USAGE, "search", "window", "x", "--section", "help")
     cli.fails(USAGE, "search", "window", "--at", 3)
     cli.text("search", "close")
     wait("closed", lambda: not opened())

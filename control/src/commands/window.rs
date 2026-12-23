@@ -13,17 +13,6 @@ choices! {
     }
 }
 
-choices! {
-    /// The sections of the search window.
-    pub enum Section {
-        Terminals "terminals",
-        Files "files",
-        Conversations "conversations",
-        Commands "commands",
-        Help "help",
-    }
-}
-
 record! {
     /// One window.
     pub struct WindowEntry {
@@ -197,11 +186,6 @@ commands! {
         Fullscreen "fullscreen" Layout on Window -> super::Nothing, covers ["window.fullscreen"] {
             /// on, off or toggle. The default is on.
             state: Option<Switch> = "STATE",
-        }
-        /// Open the search window for the user, which takes the keyboard.
-        Search "search" Layout on Window -> super::Nothing, covers ["commands.open", "help.open"] {
-            /// The section to show. The default is terminals.
-            section: Option<Section> = "SECTION",
         }
     }
     service {}

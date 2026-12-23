@@ -8,16 +8,14 @@ use crate::{
     tabs::{
         Tabs,
         control::Launch,
-        search_window::Request,
         windows::{Desktop, Open},
     },
 };
 use anyhow::{Result, ensure};
 use gladterm_control::{
-    Action as Cmd,
     commands::{
         Failure, FilePath, Nothing,
-        window::{InWindow, Section, Switch, WindowState},
+        window::{InWindow, Switch, WindowState},
     },
     permission::Level,
 };
@@ -30,16 +28,6 @@ fn changes(state: Option<Switch>, on: bool) -> bool {
         Switch::On => !on,
         Switch::Off => on,
         Switch::Toggle => true,
-    }
-}
-
-fn section_of(section: Option<Section>) -> Cmd {
-    match section.unwrap_or(Section::Terminals) {
-        Section::Terminals => Cmd::Search,
-        Section::Files => Cmd::FileSearch,
-        Section::Conversations => Cmd::HistorySearch,
-        Section::Commands => Cmd::Palette,
-        Section::Help => Cmd::Help,
     }
 }
 
@@ -150,10 +138,6 @@ impl Tabs {
                 if changes(state, w.is_fullscreen()) {
                     w.toggle_fullscreen();
                 }
-                Answer::now(Nothing)
-            }
-            InWindow::Search { section } => {
-                self.open_search(Request::Section(section_of(section)), w, cx);
                 Answer::now(Nothing)
             }
         }

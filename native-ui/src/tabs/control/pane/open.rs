@@ -172,11 +172,7 @@ impl Tabs {
                     when_free(&this, cx, |_, _, _| Ok(())).await?;
                 }
                 this.update_in(cx, |tabs, w, cx| {
-                    let open = tabs.pages.iter().find(|(_, client)| {
-                        let page = client.read(cx);
-                        page.route.host().is_none() && page.view.id == session
-                    });
-                    if let Some((pane, _)) = open {
+                    if let Some(pane) = tabs.pane_with(session, cx) {
                         return Err(anyhow!(
                             "Session {session} is already in pane {pane}. Use pane move."
                         ));

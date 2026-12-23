@@ -368,7 +368,7 @@ impl Palette {
             GUIDE
                 .iter()
                 .enumerate()
-                .filter(|(_, r)| hits(format!("{} {} {}", tr(r.0), tr(shortcut(r.1)), tr(r.2))))
+                .filter(|(_, r)| hits(format!("{} {} {}", tr(r.0), shortcut(tr(r.1)), tr(r.2))))
                 .map(|(i, _)| Row::Guide(i))
                 .collect()
         } else {
@@ -599,7 +599,7 @@ impl Palette {
                     (
                         gpui::SharedString::from(tr(title)),
                         "",
-                        tr(shortcut(key)).to_owned(),
+                        shortcut(tr(key)).to_owned(),
                         Some(tr(detail)),
                         None,
                         None,

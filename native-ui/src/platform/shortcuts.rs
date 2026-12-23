@@ -118,9 +118,12 @@ pub fn sentence(text: &str) -> String {
     let mut from = 0;
     while let Some(at) = parts[from..].find("Ctrl").map(|at| from + at) {
         let after = &parts[at + 4..];
-        let program = ["+C", "+V"]
-            .iter()
-            .any(|key| after.strip_prefix(key).is_some_and(|rest| !rest.is_empty()));
+        // A text can end with these keys. Alone they are a shortcut.
+        let program = ["+C", "+V"].iter().any(|key| {
+            after
+                .strip_prefix(key)
+                .is_some_and(|rest| at > 0 || !rest.is_empty())
+        });
         if !program && !after.starts_with("+Tab") {
             parts.replace_range(at..at + 4, "Cmd");
         }
@@ -383,6 +386,7 @@ mod tests {
             ("Mit Strg+Klick", "Mit Cmd+Klick"),
             ("Ctrl+Tab   Switch", "Ctrl+Tab   Switch"),
             ("Ctrl+Shift+V, Ctrl+V pastes", "Cmd+Shift+V, Ctrl+V pastes"),
+            ("Coller avec Ctrl+V", "Coller avec Ctrl+V"),
         ] {
             assert_eq!(sentence(text), expected);
         }

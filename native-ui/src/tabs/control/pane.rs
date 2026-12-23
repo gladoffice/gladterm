@@ -225,8 +225,9 @@ impl Tabs {
             InWindow::Balance { nearest } => change!(move |tabs, w, cx| {
                 if nearest {
                     let index = tabs.tab_with(pane).ok_or_else(closed)?;
-                    let bar = size::divider(tabs.divide(&tabs.groups[index].tree), pane, None)
-                        .ok_or_else(alone)?;
+                    let tree = &tabs.groups[index].tree;
+                    let (shown, ..) = tabs.shown(tree, pane).ok_or_else(closed)?;
+                    let bar = size::divider(tabs.divide(tree), shown, None).ok_or_else(alone)?;
                     tabs.groups[index].tree.drag(bar.second, 0.5);
                 } else {
                     tabs.divided(pane)?.balance();
@@ -424,9 +425,12 @@ impl Tabs {
             selected: self.groups.get(self.group).map(|group| group.selected),
             zoomed: self.zoomed,
             focus: w.focused(cx),
-            inside: self
-                .active_page()
-                .is_none_or(|(_, page)| page.read(cx).focus.contains_focused(w, cx)),
+            inside: match self.active_page() {
+                Some((_, page)) => page.read(cx).focus.contains_focused(w, cx),
+                None => self
+                    .focused_tool(w, cx)
+                    .is_none_or(|item| self.docks.edge(&item).is_none()),
+            },
         }
     }
 
@@ -444,7 +448,8 @@ impl Tabs {
             group.tree.activate(group.selected);
         }
         if focus {
-            return self.select_view(key, w, cx);
+            self.select_view(key, w, cx);
+            return w.activate_window();
         }
         let now = self.groups.get(self.group).map(|group| group.selected);
         if now.is_some() && now == before.selected {

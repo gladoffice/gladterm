@@ -33,6 +33,7 @@ ChangesEnvironment=yes
 ShowLanguageDialog=no
 WizardStyle=modern dynamic
 SetupIconFile={#SourcePath}gladterm.ico
+WizardSmallImageFile={#SourcePath}wizard.png
 UninstallDisplayIcon={app}\gladterm-ui.exe
 UninstallDisplayName=GladTerm
 SourceDir={#Source}

@@ -342,7 +342,7 @@ impl Views {
             };
             footer = footer
                 .child(div().flex_1().truncate().child(hint))
-                .child(self.place_mark(ui))
+                .child(self.place_mark(ui).mr_2())
                 .child(format!(
                     "{count}{}",
                     if history.next.is_some() { "+" } else { "" }

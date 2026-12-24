@@ -227,6 +227,11 @@ pub fn gladterm_shell(group: u32) -> bool {
     system::has_environment(group, b"GLADTERM_FOLDER_WIDGET=1")
 }
 
+/// The process that started this one.
+pub fn parent(pid: u32) -> Option<u32> {
+    Processes::new().parent(pid).ok()
+}
+
 // npm, Python and shell launchers can keep the interpreter as the group
 // leader. Take only the script basename. Never forward arguments to the UI.
 pub fn launcher_name(group: u32, program: String) -> String {

@@ -1683,5 +1683,20 @@
   "Return to Chat": "返回對話",
   "Start an agent with ACP in this terminal first": "請先在此終端中啟動支援ACP的智慧體",
   "Open a Chat over ACP first": "請先開啟一個ACP對話",
-  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右鍵點選標籤頁，選擇“新建ACP對話”即可與此智慧體對話。"
+  "Right-click the tab and choose New ACP conversation to chat with this agent.": "右鍵點選標籤頁，選擇“新建ACP對話”即可與此智慧體對話。",
+  "Answer in Terminal": "請在終端回答",
+  "Chat cannot reach the OpenCode service. Terminal keeps working.": "對話無法連線OpenCode服務。終端可照常使用。",
+  "Chat cannot read the plugin list of your OpenCode settings. Terminal keeps working.": "對話無法讀取OpenCode設定中的外掛列表。終端可照常使用。",
+  "Chat does not know this version of OpenCode. Terminal keeps working.": "對話不支援這個版本的OpenCode。終端可照常使用。",
+  "Earlier messages are in Terminal": "更早的訊息請在終端檢視",
+  "F6: answer this question in Terminal.": "按F6在終端回答這個問題。",
+  "F6: check the prompt in Terminal.": "按F6檢視終端中的輸入框。",
+  "Invalid OpenCode event. {}": "無效的OpenCode事件。{}",
+  "Not answered": "未回答",
+  "Open the main conversation in Terminal to send a message.": "要傳送訊息，請先在終端開啟主對話。",
+  "OpenCode refused this. Check Terminal.": "OpenCode拒絕了此操作。請檢視終端。",
+  "OpenCode runs without its service here. Chat needs it.": "此處的OpenCode沒有使用後臺服務，而對話需要該服務。",
+  "Question": "提問",
+  "Request changed. Check Chat before trying again.": "請求已變更。請先檢視對話再重試。",
+  "Waiting for the OpenCode service…": "正在等待OpenCode服務…"
 }

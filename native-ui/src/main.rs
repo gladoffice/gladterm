@@ -23,6 +23,9 @@ mod chat_view;
 mod event_log;
 #[path = "../../shared/input.rs"]
 mod input;
+#[allow(dead_code)]
+#[path = "../../shared/opencode_config.rs"]
+mod opencode_config;
 #[path = "../../shared/overview.rs"]
 mod overview;
 mod platform;

@@ -1,4 +1,4 @@
-//! Replay hand-written recordings of Claude Code and Codex. Chat must show what
+//! Replay hand-written recordings of Claude Code, Codex and OpenCode. Chat must show what
 //! the program showed, and never look free while the program is not.
 use super::*;
 use crate::{event_log::Batch, platform::transcript};
@@ -7,7 +7,7 @@ use std::{fs::File, io::Write, time::Instant};
 #[path = "../../../shared/journal.rs"]
 mod journal;
 
-const RECORDINGS: [(Source, &str, &str); 2] = [
+const RECORDINGS: [(Source, &str, &str); 3] = [
     (
         Source::Claude,
         include_str!("../../tests/chat_replay/claude.json"),
@@ -17,6 +17,11 @@ const RECORDINGS: [(Source, &str, &str); 2] = [
         Source::Codex,
         include_str!("../../tests/chat_replay/codex.json"),
         include_str!("../../tests/chat_replay/codex-journal.json"),
+    ),
+    (
+        Source::OpenCode,
+        include_str!("../../tests/chat_replay/opencode.json"),
+        include_str!("../../tests/chat_replay/opencode-journal.json"),
     ),
 ];
 
@@ -34,6 +39,9 @@ impl Case {
     fn reader(&self) -> EventLog {
         let mut reader = EventLog::default();
         reader.expect(self.source);
+        if self.source == Source::OpenCode {
+            reader.live = Some(Live::default());
+        }
         reader
     }
 
@@ -108,6 +116,9 @@ fn shown(reader: &EventLog, screen: &Screen) -> Vec<String> {
                 "plan" => format!("Plan: {}", text(s)),
                 "answers" => format!("Answers: {}", text(s)),
                 "message" if reader.source == Some(Source::Codex) => format!("Codex: {}", text(s)),
+                "message" if reader.source == Some(Source::OpenCode) => {
+                    format!("OpenCode: {}", text(s))
+                }
                 "message" => format!("Claude: {}", text(s)),
                 _ => panic!("{}", s.id),
             }
@@ -255,7 +266,9 @@ fn round(case: &Case, n: usize) -> Vec<Value> {
 
 fn turns(case: &Case) -> bool {
     // These end with a pending turn or start in the middle of one.
-    !["two requests at once", "joining after the first message"].contains(&case.name.as_str())
+    let part = ["two requests at once", "joining after the first message"];
+    // Every view of OpenCode starts afresh. The helper has a test for that.
+    case.source != Source::OpenCode && !part.contains(&case.name.as_str())
 }
 
 #[test]

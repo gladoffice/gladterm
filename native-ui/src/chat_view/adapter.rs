@@ -79,7 +79,7 @@ impl acp::Status {
 impl Client {
     pub(super) fn acp_status(&self, cx: &Context<Self>) -> Option<gpui::Stateful<Div>> {
         let chat = self.chat.as_ref()?;
-        if !chat.harness.is_acp() {
+        if !chat.harness.has_helper() {
             return None;
         }
         let live = chat.live.as_ref()?;
@@ -223,6 +223,8 @@ impl Client {
             tr("Claude Code hooks").into()
         } else if name == "codex" {
             "Codex app-server".into()
+        } else if h.is_opencode() {
+            "OpenCode API  ·  /api/event".into()
         } else {
             std::path::Path::new(name)
                 .file_name()
@@ -231,7 +233,9 @@ impl Client {
                 .into_owned()
         };
         let delivery = match &h.detector {
-            Detector::Acp(_) => "Direct prompt  ·  tool permissions in Chat",
+            Detector::Acp(_) | Detector::Native(crate::chat::Harness::OpenCode) => {
+                "Direct prompt  ·  tool permissions in Chat"
+            }
             Detector::Native(_) => "Guarded PTY  ·  permissions in Terminal",
             Detector::Exact(_) => "Single line  ·  fixed PTY prompt",
             Detector::Draft => "Draft only  ·  copy and paste in Terminal",

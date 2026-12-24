@@ -54,6 +54,8 @@ pub struct Form {
     pub cursor: usize,
     /// The last option holds text of the user.
     pub typed: bool,
+    /// No option takes typed text.
+    pub closed: bool,
     /// The row below several choices: Next or Submit.
     pub finish: String,
     pub answers: Vec<(String, String)>,
@@ -69,7 +71,7 @@ pub struct Form {
 impl Form {
     /// The option that takes typed text.
     pub fn text_row(&self) -> Option<usize> {
-        (self.kind != Kind::Submit).then(|| self.options.len() - 1)
+        (self.kind != Kind::Submit && !self.closed).then(|| self.options.len() - 1)
     }
 
     /// Whether both show the same page, whatever is chosen on it.
@@ -343,6 +345,7 @@ fn ask(body: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
         options: Vec::new(),
         cursor: 0,
         typed: false,
+        closed: false,
         finish: String::new(),
         answers: Vec::new(),
         file: String::new(),
@@ -710,6 +713,7 @@ fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
         options,
         cursor,
         typed,
+        closed: false,
         finish: String::new(),
         answers: Vec::new(),
         file,

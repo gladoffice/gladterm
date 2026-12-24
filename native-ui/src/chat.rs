@@ -67,6 +67,9 @@ impl Harness {
         match self {
             Self::Claude if claude_prompt(frame).is_some() => return None,
             Self::Codex if codex_prompt(frame) => return None,
+            // Only the home screen takes typed text. It has no other draft.
+            Self::OpenCode if opencode_prompt(frame) => return None,
+            Self::OpenCode => return Some(Blocker::Paused("F6: check the prompt in Terminal.")),
             _ => {}
         }
         Some(match original_draft(frame, self) {
@@ -85,7 +88,7 @@ impl Harness {
                     && a.mode("bracketed") == b.mode("bracketed")
                     && input(a) == input(b)
             }
-            Self::Codex => self.prompt_blocker(a) == self.prompt_blocker(b),
+            Self::Codex | Self::OpenCode => self.prompt_blocker(a) == self.prompt_blocker(b),
         };
         same_input && status_lines(a, self).eq(status_lines(b, self))
     }
@@ -94,7 +97,7 @@ impl Harness {
 // Bind to the last framed prompt, never to an arbitrary row number. Scrolling
 // away from live output disqualifies both the status extraction and input.
 fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
-    if f.exit.is_some() || f.offset != 0 {
+    if f.exit.is_some() || f.offset != 0 || h == Harness::OpenCode {
         return None;
     }
     if h == Harness::Codex {
@@ -209,6 +212,30 @@ fn codex_prompt(f: &Frame) -> bool {
             .all(|r| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty())
 }
 
+// The home screen of OpenCode shows a hint with an example while its prompt is
+// empty. Its color, and so the start of its run, tells it from typed text.
+// OpenCode ignores Enter until the line below names a model.
+fn opencode_prompt(f: &Frame) -> bool {
+    let Some((x, y)) = f.cursor else {
+        return false;
+    };
+    let line = f.lines.get(y).map_or(&[][..], |line| line);
+    let Some(at) = line.iter().position(|run| run.0 == x) else {
+        return false;
+    };
+    let mut before = line[..at].iter().filter(|run| !run.1.trim().is_empty());
+    let model = f.lines.get(y + 2).map_or(&[][..], |line| line);
+    let model: String = model.iter().map(|run| &*run.1).collect();
+    f.exit.is_none()
+        && f.offset == 0
+        && f.mode("bracketed")
+        && model.contains('·')
+        && !model.contains("No provider selected")
+        && line[at].1.starts_with("Ask anything")
+        && before.next().is_some_and(|run| run.1.trim() == "┃")
+        && before.next().is_none()
+}
+
 // Only copy visible, single-line text up to an end caret. A terminal row
 // cannot recover hidden paste buffers, attachments or an application's model.
 fn original_draft(f: &Frame, h: Harness) -> Option<String> {
@@ -218,6 +245,7 @@ fn original_draft(f: &Frame, h: Harness) -> Option<String> {
     let row = match h {
         Harness::Claude => prompt_row(f, h)?,
         Harness::Codex => codex_input_row(f)?,
+        Harness::OpenCode => return None,
     };
     let line = &f.lines[row];
     let (end, runs) = match f.cursor {
@@ -391,6 +419,17 @@ impl Profile {
                 Ok(())
             };
         }
+        if self.is_opencode() {
+            let first = trimmed.split_whitespace().next().unwrap_or_default();
+            // A path has more than one slash.
+            if trimmed.starts_with('!') || first.rfind('/') == Some(0) {
+                return Err("Use F6 to run commands in the original terminal.");
+            }
+            if text.len() > 65536 {
+                return Err("Enter a non-empty message up to 64 KiB.");
+            }
+            return chat_view::check_paste(text, true);
+        }
         let multiline = matches!(self.detector, Detector::Native(_));
         if trimmed.starts_with(['!', '/']) && (!multiline || !text.starts_with(['!', '/'])) {
             return Err("Use F6 to run commands in the original terminal.");
@@ -403,6 +442,18 @@ impl Profile {
 
     pub(crate) fn is_acp(&self) -> bool {
         matches!(self.detector, Detector::Acp(_))
+    }
+
+    /// The process that takes commands for this Chat. It is the terminal
+    /// program itself, or for OpenCode the one that started it.
+    pub(crate) fn helper(&self, target: &crate::Foreground) -> Option<u32> {
+        if self.is_opencode() {
+            (target.program == self.program)
+                .then(|| crate::platform::process::parent(target.group))
+                .flatten()
+        } else {
+            (self.is_acp() && target.acp_helper()).then_some(target.group)
+        }
     }
 
     pub(crate) fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
@@ -454,6 +505,7 @@ pub(crate) struct Chat {
     pub state: Conversation,
     pub live: Option<Live>,
     pub review: Option<acp::Review>,
+    pub question: Option<acp::Question>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
     /// The dialog of Claude on screen as a form.
@@ -508,6 +560,7 @@ impl Chat {
             state: Conversation::default(),
             live: None,
             review: None,
+            question: None,
             details_open: false,
             original: Default::default(),
             form: None,
@@ -524,6 +577,7 @@ impl Chat {
         self.open_when_ready = false;
         // A request may have expired while the feed was suspended.
         self.review = None;
+        self.question = None;
         Composer {
             label: tr("Message").into(),
             placeholder: String::new(),
@@ -543,6 +597,12 @@ impl Chat {
         self.state.permission && !answered
     }
 
+    /// The service of OpenCode takes a message for the conversation on screen.
+    /// Only the first one is typed into the home screen.
+    pub fn sends_directly(&self) -> bool {
+        self.harness.is_opencode() && self.state.session.is_some()
+    }
+
     /// The task belongs to the window that sent the message, so its page must
     /// stay there until the reply arrives.
     pub fn awaiting_reply(&self) -> bool {
@@ -550,7 +610,7 @@ impl Chat {
     }
 
     pub fn leave_pty_chat(&mut self) {
-        if !self.sending || self.harness.is_acp() {
+        if !self.sending || self.harness.is_acp() || self.sends_directly() {
             return;
         }
         // Terminal or a new controller may submit a different prompt at the
@@ -651,7 +711,10 @@ impl Client {
                 c.open_when_ready
                     && frame.exit.is_none()
                     && match c.harness.detector {
-                        Detector::Native(h) => h.prompt_blocker(frame).is_none(),
+                        // Its prompt looks the same with and without a draft.
+                        Detector::Native(h) if h != Harness::OpenCode => {
+                            h.prompt_blocker(frame).is_none()
+                        }
                         _ => frame.mode("bracketed") && frame.offset == 0,
                     }
             })
@@ -759,9 +822,13 @@ impl Client {
             }));
         }
         chat.state = state;
-        // Direct transcripts already contain the user's text. On reload,
-        // a different slice of history can reuse the same prompt numbers.
-        if self.direct_group().is_none() {
+        if chat.harness.is_opencode() {
+            let queue = chat.live.as_ref().map(|live| live.queue.clone());
+            self.conversation
+                .set_queue(queue.unwrap_or_default(), false);
+        } else if self.direct_group().is_none() {
+            // Direct transcripts already contain the user's text. On reload,
+            // a different slice of history can reuse the same prompt numbers.
             self.chat.as_ref().unwrap().populate(doc);
         }
         self.finish_send(cx);
@@ -849,10 +916,12 @@ impl Client {
             "Session ended. Open a new tab."
         } else if self.view.watching() {
             "Read-only. Reattach with control to send messages."
-        } else if chat.harness.is_acp() && chat.state.permission {
-            "Review the tool request above."
+        } else if chat.question.is_some() && !self.form_visible() {
+            "F6: answer this question in Terminal."
         } else if self.form_visible() {
             "Answer the question above first."
+        } else if chat.harness.has_helper() && chat.state.permission {
+            "Review the tool request above."
         } else if chat.permission_blocks(&self.frame) {
             "F6: review the permission request."
         } else if chat.harness.draft_only() {
@@ -863,6 +932,8 @@ impl Client {
             "Checking the draft…"
         } else if chat.sending {
             "Waiting for submission. Check F6 before retrying."
+        } else if chat.live.as_ref().is_some_and(|live| live.readonly) {
+            "Open the main conversation in Terminal to send a message."
         } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
             "Wait for the reply or click Stop."
         } else if chat.harness.is_acp() && !chat.state.idle {
@@ -877,11 +948,16 @@ impl Client {
             "F6: check the foreground app, then reload with F5."
         } else if review.is_none()
             || (!chat.state.idle
-                && !matches!(chat.harness.detector, Detector::Native(Harness::Claude)))
+                && !matches!(
+                    chat.harness.detector,
+                    Detector::Native(Harness::Claude | Harness::OpenCode)
+                ))
         {
             "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
             "Ctrl+Shift+E: open the composer."
+        } else if chat.sends_directly() {
+            return None;
         } else {
             return chat.harness.prompt_blocker(&self.frame);
         };
@@ -926,7 +1002,8 @@ impl Client {
                 cx,
             );
         }
-        let native = matches!(harness.detector, Detector::Native(_));
+        // OpenCode runs no command from here.
+        let native = matches!(harness.detector, Detector::Native(_)) && !harness.is_opencode();
         let intent = if complete {
             if !native || !slash_token(&text) {
                 return;
@@ -954,7 +1031,8 @@ impl Client {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
-            let seen = (!native).then(|| (revision.clone(), self.frame.seq));
+            let typed = matches!(harness.detector, Detector::Native(_));
+            let seen = (!typed).then(|| (revision.clone(), self.frame.seq));
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
@@ -1072,14 +1150,14 @@ impl Client {
         if !self.active
             || !window.is_window_active()
             || self.view.watching()
-            || !chat.harness.is_acp()
-            || !target.acp_helper()
             || self.frame.exit.is_some()
             || chat.pending.is_some()
         {
             return;
         }
-        let pid = target.group;
+        let Some(pid) = chat.harness.helper(target) else {
+            return;
+        };
         let Some(path) = self.feed.as_ref().and_then(crate::feed::Source::local_path) else {
             return;
         };
@@ -1089,6 +1167,11 @@ impl Client {
             chat.sending = true;
             chat.remember(*after, text.clone());
         }
+        let queued = match &cmd {
+            acp::Command::Send { text, .. } => Some(text.clone()),
+            _ => None,
+        };
+        chat.sending |= queued.is_some();
         chat.exiting = matches!(cmd, acp::Command::Exit { .. });
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let result = crate::wire::acp(&path, pid, &cmd).await;
@@ -1097,7 +1180,13 @@ impl Client {
                     return;
                 };
                 chat.pending = None;
+                chat.sending &= queued.is_none();
                 match result {
+                    Ok(acp::Reply::Accepted) if queued.is_some() => {
+                        // The service has it, now or for the end of the turn.
+                        this.conversation.clear_sent_draft(&queued.unwrap(), cx);
+                        this.status("Sent   ·   F6   Original terminal", cx);
+                    }
                     Ok(acp::Reply::Accepted) => {
                         if chat.sent.len() > 32 {
                             chat.sent.pop_front();
@@ -1112,6 +1201,9 @@ impl Client {
                         }
                         let message = match other {
                             Ok(acp::Reply::Rejected(message)) => message,
+                            _ if chat.harness.is_opencode() => {
+                                "Delivery unknown. Check the terminal before continuing.".into()
+                            }
                             _ => "ACP delivery unknown. Check F6 before trying again.".into(),
                         };
                         this.status(message, cx);
@@ -1236,7 +1328,13 @@ impl Client {
         if self.chat.as_ref().unwrap().state.left(session) {
             return self.status(CONVERSATION_CHANGED, cx);
         }
-        let native = match self.chat.as_ref().unwrap().harness.detector {
+        let chat = self.chat.as_ref().unwrap();
+        if chat.sends_directly() {
+            // The helper refuses this if the TUI shows another view now.
+            let view = chat.live.as_ref().map_or(0, |live| live.view);
+            return self.acp_command(acp::Command::Send { view, text }, window, cx);
+        }
+        let native = match chat.harness.detector {
             Detector::Native(h) => Some(h),
             _ => None,
         };
@@ -1774,6 +1872,33 @@ pub(super) mod tests {
         f.lines[2] = vec![run(0, "another line", 0)].into();
         assert!(Harness::Codex.prompt_blocker(&f).is_some());
         assert!(!Harness::Codex.same_surface(&f, &merged));
+    }
+
+    #[test]
+    fn only_the_empty_home_screen_of_opencode_with_a_model_takes_text() {
+        let mut f = idle();
+        let run = |x, text: &str, fg| Run(x, text.into(), fg, 0, 0, text.len(), [None; 2]);
+        let row = |runs: Vec<Run>| runs.into();
+        f.lines = vec![
+            row(vec![
+                run(2, "┃", 3),
+                run(3, "  ", 1),
+                run(5, "Ask anything… \"Fix\"", 2),
+            ]),
+            row(vec![run(2, "┃", 3)]),
+            row(vec![run(2, "┃", 3), run(3, "  Build · Fake", 1)]),
+        ];
+        f.cursor = Some((5, 0));
+        assert!(opencode_prompt(&f));
+        let mut typed = f.clone();
+        typed.lines[0] = row(vec![run(2, "┃", 3), run(3, "  Ask anything", 1)]);
+        assert!(!opencode_prompt(&typed));
+        let mut loading = f.clone();
+        loading.lines[2] = row(vec![run(2, "┃", 3)]);
+        assert!(!opencode_prompt(&loading));
+        loading.lines[2] = row(vec![run(3, "Build · No provider selected", 1)]);
+        assert!(!opencode_prompt(&loading));
+        assert!(Harness::OpenCode.prompt_blocker(&loading).is_some());
     }
 
     #[test]

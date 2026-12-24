@@ -1,7 +1,10 @@
 //! A question or plan approval of Claude Code as a form. Choices stay local
 //! until the user confirms them. Then each key is checked against the live
-//! dialog, which still belongs to the original program.
+//! dialog, which still belongs to the original program. The questions of
+//! OpenCode come from its service and are answered there in one step.
 use super::Draft;
+#[path = "question.rs"]
+mod question;
 use crate::{
     Client, Foreground, Mode, Projection,
     chat::{
@@ -48,6 +51,8 @@ struct Plan {
 }
 
 pub(crate) struct FormView {
+    /// All pages of a question from OpenCode. No screen has to match them.
+    asked: Option<question::Asked>,
     form: Form,
     picks: Picks,
     /// The row that the keyboard acts on.
@@ -83,9 +88,10 @@ impl Picks {
 
     /// The answer as the submit page lists it.
     fn answer(&self, form: &Form) -> String {
-        let last = form.options.len() - 1;
-        let chosen = (0..=last).filter(|&i| self.checked[i]).map(|i| {
-            if i == last {
+        let own = form.text_row();
+        let count = form.options.len();
+        let chosen = (0..count).filter(|&i| self.checked[i]).map(|i| {
+            if own == Some(i) {
                 self.text.trim()
             } else {
                 form.options[i].label.as_str()
@@ -100,6 +106,46 @@ impl Picks {
 }
 
 impl FormView {
+    fn new(form: Form, rows: TextRows, cx: &mut Context<Client>) -> Self {
+        let text = cx.new(|cx| Draft::field(tr("Type your answer"), "", cx));
+        let typing = cx.observe(&text, |client, text, cx| {
+            let text = text.read(cx).text().to_owned();
+            if let Some(view) = client.form()
+                && view.picks.text != text
+                && let Some(row) = view.form.text_row()
+            {
+                view.picks.text = text;
+                view.picks.touched = true;
+                view.row = row;
+                let own = !view.picks.text.trim().is_empty();
+                if own != view.picks.checked[row] {
+                    view.pick(row);
+                }
+                cx.notify();
+            }
+        });
+        let mut view = Self {
+            asked: None,
+            picks: Picks::default(),
+            row: 0,
+            kept: Vec::new(),
+            text,
+            _typing: typing,
+            focus: cx.focus_handle(),
+            plan: None,
+            reading: None,
+            sending: None,
+            confirming: false,
+            failed: false,
+            present: true,
+            rows,
+            page: 0,
+            form: form.clone(),
+        };
+        view.show(form, cx);
+        view
+    }
+
     fn show(&mut self, form: Form, cx: &mut Context<Client>) {
         if self.picks.touched && !self.confirming && !self.form.tabs.is_empty() {
             let old = (self.form.clone(), std::mem::take(&mut self.picks));
@@ -149,8 +195,9 @@ impl FormView {
         if self.form.kind == Kind::Submit {
             return Ok(Goal::Choose(0));
         }
-        let last = self.form.options.len() - 1;
-        let own = self.picks.checked[last];
+        let row = self.form.text_row();
+        let last = row.unwrap_or(self.form.options.len());
+        let own = row.is_some_and(|row| self.picks.checked[row]);
         let text = own.then(|| answer_text(&self.picks.text)).transpose()?;
         if text.as_ref().is_some_and(String::is_empty) {
             return Err(TYPE);
@@ -222,7 +269,11 @@ impl Client {
         shown.is_some_and(|view| view.ready())
             && self.in_chat()
             && !self.original_active()
-            && self.native_target().is_some()
+            && if shown.is_some_and(|view| view.asked.is_some()) {
+                !self.view.watching() && self.frame.exit.is_none()
+            } else {
+                self.native_target().is_some()
+            }
     }
 
     pub(crate) fn form_composing(&self, cx: &App) -> bool {
@@ -232,6 +283,13 @@ impl Client {
 
     /// Follow the dialog after a new frame or a new state of the session.
     pub(crate) fn sync_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .chat
+            .as_ref()
+            .is_some_and(|chat| chat.harness.is_opencode())
+        {
+            return self.sync_question(w, cx);
+        }
         let mut next = self.read_form();
         let gone = next.is_none() && self.form_gone();
         let Some(chat) = self.chat.as_mut() else {
@@ -284,41 +342,7 @@ impl Client {
                 if !rows.admit(&form) {
                     return;
                 }
-                let text = cx.new(|cx| Draft::field(tr("Type your answer"), "", cx));
-                let typing = cx.observe(&text, |client, text, cx| {
-                    let text = text.read(cx).text().to_owned();
-                    if let Some(view) = client.form()
-                        && view.picks.text != text
-                    {
-                        view.picks.text = text;
-                        view.picks.touched = true;
-                        view.row = view.form.options.len() - 1;
-                        let own = !view.picks.text.trim().is_empty();
-                        if own != view.picks.checked[view.row] {
-                            view.pick(view.row);
-                        }
-                        cx.notify();
-                    }
-                });
-                let mut view = FormView {
-                    picks: Picks::default(),
-                    row: 0,
-                    kept: Vec::new(),
-                    text,
-                    _typing: typing,
-                    focus: cx.focus_handle(),
-                    plan: None,
-                    reading: None,
-                    sending: None,
-                    confirming: false,
-                    failed: false,
-                    present: true,
-                    rows,
-                    page: 0,
-                    form: form.clone(),
-                };
-                view.show(form, cx);
-                chat.form = Some(Box::new(view));
+                chat.form = Some(Box::new(FormView::new(form, rows, cx)));
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -480,6 +504,9 @@ impl Client {
         if checking || self.chat.as_ref().is_some_and(|chat| chat.sending) {
             return self.status("Waiting for submission. Check F6 before retrying.", cx);
         }
+        if self.form().is_some_and(|view| view.asked.is_some()) {
+            return self.answer_question(goal, w, cx);
+        }
         let target = self.native_target().unwrap().clone();
         let view = self.form().unwrap();
         if view.sending.is_some() {
@@ -587,6 +614,7 @@ impl Client {
         let title = match form.kind {
             Kind::Plan => tr("Plan approval"),
             Kind::Submit => tr("Your answers"),
+            _ if view.asked.is_some() => tr("Question"),
             _ => tr("Question from Claude"),
         };
         let mut rows = div()

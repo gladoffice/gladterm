@@ -330,7 +330,10 @@ fn named(command: &[u8]) -> impl Iterator<Item = &[u8]> {
             && program
                 .get(..8)
                 .is_some_and(|start| start.eq_ignore_ascii_case(b"gladterm"));
-        let after = matches!(name, b"resume" | b"--resume" | b"-r" | b"--session-id");
+        let after = matches!(
+            name,
+            b"resume" | b"--resume" | b"-r" | b"--session-id" | b"--session" | b"-s"
+        );
         argument
             .strip_prefix(b"--resume=")
             .or((after && !ours).then_some(argument))
@@ -352,6 +355,7 @@ fn only_a_program_that_continues_the_conversation_counts() {
         format!("codex\0resume\0{id}\0"),
         format!("/usr/bin/agent\0resume\0{id}\0"),
         format!("node\0/opt/agent\0resume\0{id}\0"),
+        format!("opencode\0--session\0{id}\0"),
     ] {
         assert!(continues(command.as_bytes(), id), "{command:?}");
     }

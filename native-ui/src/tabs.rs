@@ -1105,7 +1105,7 @@ impl Client {
         use super::feed::Location;
         let native = Harness::lookup(&inline.reader).is_some();
         let location = if self.route.host().is_some() {
-            if !native {
+            if Harness::followed(&inline.reader).is_none() {
                 return;
             }
             Location::Remote {
@@ -1223,7 +1223,7 @@ impl Client {
                         let job = target?;
                         let program =
                             crate::platform::process::launcher_name(job.group, job.program);
-                        let native = Harness::lookup(&program);
+                        let native = Harness::followed(&program);
                         if native.is_none() && !launcher::acp::known(&program) {
                             return None;
                         }

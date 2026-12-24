@@ -44,8 +44,24 @@ type Document = (
     Update,
     Option<Review>,
     Option<crate::worker::ChatChannel>,
-    Option<acp::Review>,
+    Option<Ask>,
 );
+
+/// What an agent waits for, as its running helper describes it.
+#[derive(Clone)]
+pub(super) enum Ask {
+    Review(acp::Review),
+    Question(acp::Question),
+}
+
+impl Ask {
+    fn key(&self) -> u64 {
+        match self {
+            Self::Review(review) => review.key,
+            Self::Question(question) => question.key,
+        }
+    }
+}
 
 pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
     let Some((x, row)) = frame.cursor else {
@@ -263,8 +279,7 @@ impl Client {
         let pages = Pages { count, wants };
         let helper = target
             .as_ref()
-            .filter(|t| t.acp_helper() && self.chat.as_ref().is_some_and(|c| c.harness.is_acp()))
-            .map(|t| t.group);
+            .and_then(|t| self.chat.as_ref()?.harness.helper(t));
         let managed = self.chat.as_ref().is_some_and(|chat| {
             chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
         });
@@ -364,7 +379,11 @@ impl Client {
                                 !initial && live.is_none() && state.asked && state.permission;
                             let chat = this.chat.as_mut().unwrap();
                             chat.live = live;
-                            chat.review = approval;
+                            (chat.review, chat.question) = match approval {
+                                Some(Ask::Review(review)) => (Some(review), None),
+                                Some(Ask::Question(question)) => (None, Some(question)),
+                                None => (None, None),
+                            };
                             if let Some(apply) = queue {
                                 apply(chat);
                             }
@@ -506,7 +525,7 @@ impl Source {
         let mut line = 0;
         let (worker, replies) = Worker::start(&self.plugin)?;
         let mut initial = true;
-        let mut approval: Option<acp::Review> = None;
+        let mut approval: Option<Ask> = None;
         let mut after = 0;
         let mut buffered = false;
         let mut replay = true;
@@ -575,7 +594,7 @@ impl Source {
                     .map_err(anyhow::Error::msg)?;
                 let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
                 if let Some(live) = &mut update.live
-                    && live.review != approval.as_ref().map(|p| p.key)
+                    && live.review != approval.as_ref().map(Ask::key)
                 {
                     approval = None;
                     if let (Some(key), Some(pid)) = (live.review, helper) {
@@ -588,7 +607,12 @@ impl Source {
                         )
                         .await
                         {
-                            Ok(acp::Reply::Review(p)) if p.key == key => approval = Some(p),
+                            Ok(acp::Reply::Review(p)) if p.key == key => {
+                                approval = Some(Ask::Review(p))
+                            }
+                            Ok(acp::Reply::Question(q)) if q.key == key => {
+                                approval = Some(Ask::Question(q))
+                            }
                             _ => live.issue = Some(
                                 crate::i18n::tr(
                                     "Cannot verify this request. Reload with F5 or stop the turn.",
@@ -693,6 +717,8 @@ pub(crate) struct Log {
     documents: async_channel::Receiver<Result<Document, String>>,
     pub state: crate::worker::Conversation,
     pub running: bool,
+    /// The view of the OpenCode TUI that commands name.
+    pub view: usize,
     /// Missing while the end of the log is not a complete record.
     pub revision: Option<Review>,
     pub channel: Option<crate::worker::ChatChannel>,
@@ -728,6 +754,7 @@ impl Log {
             documents,
             state: Default::default(),
             running: false,
+            view: 0,
             revision: None,
             channel: None,
             profile: None,
@@ -754,7 +781,8 @@ impl Log {
     fn take(&mut self, document: Result<Document, String>) -> Result<()> {
         let (update, revision, channel, _) = document.map_err(anyhow::Error::msg)?;
         self.state = update.conversation.context("Select a Chat adapter")?;
-        self.running = update.live.is_some_and(|live| live.running);
+        let live = update.live.unwrap_or_default();
+        (self.running, self.view) = (live.running, live.view);
         self.revision = revision;
         self.channel = self.channel.take().or(channel);
         self.profile = self.profile.take().or(update.profile);

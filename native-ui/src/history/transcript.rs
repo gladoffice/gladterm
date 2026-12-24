@@ -75,7 +75,8 @@ impl Transcript {
                         .and_then(|mut file| codex_header(&mut file))
                         .is_ok_and(|header| header["id"] == **id)
             }),
-            None => None,
+            // The files of OpenCode belong to its service.
+            Some(Harness::OpenCode) | None => None,
         };
         saved.map_or_else(|| Self::Held(held.into()), Self::Saved)
     }

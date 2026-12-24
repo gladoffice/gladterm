@@ -70,6 +70,19 @@ impl Detail {
         }
     }
 
+    /// The call as the OpenCode helper records it.
+    pub fn opencode(tool: &crate::worker::opencode::Tool) -> Self {
+        Self {
+            failed: tool.status == "failed",
+            line: clip(&tool.line, PART),
+            error: clip(&tool.error, PART),
+            added: tool.added,
+            removed: tool.removed,
+            answers: tool.answers.clone(),
+            ..Self::default()
+        }
+    }
+
     pub fn line(&self) -> &str {
         &self.line
     }
@@ -340,11 +353,13 @@ pub(crate) struct Totals {
 impl Totals {
     pub fn add(&mut self, name: &str, detail: Option<&Detail>, failed: bool) {
         let kind = detail.and_then(|detail| detail.kind).unwrap_or(match name {
-            "Bash" | "PowerShell" | "commandExecution" => Kind::Command,
-            "Read" | "imageView" => Kind::Read,
-            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" => Kind::Edit,
-            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" => Kind::Search,
-            "Agent" | "Task" | "subAgentActivity" => Kind::Agent,
+            "Bash" | "PowerShell" | "commandExecution" | "shell" => Kind::Command,
+            "Read" | "imageView" | "read" => Kind::Read,
+            "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" | "edit" | "write"
+            | "patch" => Kind::Edit,
+            "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" | "glob" | "grep"
+            | "websearch" => Kind::Search,
+            "Agent" | "Task" | "subAgentActivity" | "subagent" => Kind::Agent,
             _ => Kind::Other,
         });
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));

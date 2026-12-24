@@ -40,7 +40,9 @@ impl Client {
             return None;
         };
         let chat = self.chat.as_ref()?;
+        // OpenCode asks through its service, so Chat needs no part of its screen.
         (matches!(chat.harness.detector, Detector::Native(_))
+            && !chat.harness.is_opencode()
             && !self.view.watching()
             && self.frame.exit.is_none()
             && target.program == chat.harness.program)

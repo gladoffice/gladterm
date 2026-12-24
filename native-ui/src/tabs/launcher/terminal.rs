@@ -1,7 +1,7 @@
 //! Agents that start as their original program in a terminal. The service
 //! recognizes them there and reads their status with screen rules.
 use super::acp;
-use crate::{agents::Agent, i18n::tr};
+use crate::{agents::Agent, i18n::tr, opencode_config::Folders};
 use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 
 /// The agents with rules in src/agents.rs: program and name. Without arguments
@@ -46,10 +46,12 @@ pub fn only(name: &str) -> bool {
     !matches!(name, "claude" | "codex") && known(name) && !acp::known(name)
 }
 
-/// What starts this program. Claude Code and Codex also send events.
+/// What starts this program. These also send events.
 pub fn reader(program: &str) -> String {
     match program {
         "claude" | "codex" => program.into(),
+        // Without Chat if nobody can tell which plugins the user has.
+        "opencode" if Folders::detect().is_some_and(|folders| folders.ready()) => program.into(),
         _ => format!("tui:{program}"),
     }
 }

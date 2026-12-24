@@ -231,6 +231,7 @@ pub struct Tabs {
     panel_motion: dialog::Motion,
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
+    inbox_focus: gpui::FocusHandle,
     /// The button of a panel that has the keyboard first.
     panel_first: gpui::FocusHandle,
     /// The dock that had the keyboard before the panel.
@@ -330,6 +331,7 @@ impl Tabs {
             panel_motion: Default::default(),
             dialog: None,
             panel_focus: cx.focus_handle(),
+            inbox_focus: cx.focus_handle(),
             panel_first: cx.focus_handle().tab_stop(true),
             panel_return: None,
             scroll_shot: None,

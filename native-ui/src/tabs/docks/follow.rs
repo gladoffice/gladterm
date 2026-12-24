@@ -274,6 +274,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> bool {
         let key = &e.keystroke.key;
+        let leaves = key == "escape" && !cx.has_active_drag();
+        if leaves && self.inbox_focus.is_focused(w) {
+            self.show(w, cx);
+            return true;
+        }
         let Some((item, views)) = self.docks.panes.iter().find_map(|(item, p)| {
             (matches!(item, Item::Builtin(Kind::Files | Kind::Git, _))
                 && p.focus.contains_focused(w, cx))
@@ -291,6 +296,11 @@ impl Tabs {
                 && !views.read(cx).address_composing(cx)
             {
                 views.update(cx, |v, cx| v.focus_address(w, cx));
+                return true;
+            }
+            // A field keeps this key.
+            if leaves && self.docks.panes[item].focus.is_focused(w) {
+                self.show(w, cx);
                 return true;
             }
             return false;

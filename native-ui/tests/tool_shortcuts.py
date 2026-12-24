@@ -10,6 +10,10 @@ def exercise(cli):
     source = HOME / "notes.txt"
     source.write_text("one\n")
 
+    def shown(kind):
+        views = cli.json("dock", "list")["views"]
+        return any(v["name"].split(":")[0] == kind and v["visible"] for v in views)
+
     def tabs():
         return len(cli.json("tab", "list")["tabs"])
 
@@ -37,6 +41,18 @@ def exercise(cli):
     keys("ctrl+a", "Delete", "ctrl+z", "ctrl+shift+z", "ctrl+z", "ctrl+s")
     wait("undo, redo and save", lambda: source.read_text() == "one\ntwo")
 
+    # Git and Inbox take the keyboard. Escape gives it back.
+    for key, kind in [("ctrl+shift+g", "git"), ("ctrl+shift+m", "inbox")]:
+        terminal()
+        keys(key)
+        wait(f"{kind} opened", lambda kind=kind: shown(kind))
+        x("type", "touch leaked")
+        keys("Return", "Escape")
+        reaches_shell(f"after-{kind}")
+        assert not (HOME / "leaked").exists(), kind
+    keys("ctrl+shift+m")
+    wait("the shortcut of Inbox hides it", lambda: not shown("inbox"))
+
     # Without tabs the Editor still opens a shell.
     cli.json("file", "open", source, "--keep", "--focus")
     terminal()
@@ -44,6 +60,7 @@ def exercise(cli):
     title(wid, "Session 2")
     keys("ctrl+shift+w")
     wait("no tabs", lambda: x("getwindowname", wid) == "GladTerm")
+    assert shown("editor")
     click(760, 400)
     keys("ctrl+shift+t")
     title(wid, "Session 3")

@@ -1078,6 +1078,9 @@ impl Tabs {
         let mut context = gpui::KeyContext::default();
         context.add(item.name());
         root.key_context(context)
+            .when(matches!(item, Item::Inbox), |root| {
+                root.track_focus(&self.inbox_focus)
+            })
             .when(
                 matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
                 |root| root.track_focus(&self.docks.panes[item].focus),
@@ -1103,13 +1106,17 @@ impl Tabs {
         self.activate_tool(item, cx);
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
-            Item::Builtin(Kind::Files, _) => w.focus(&self.docks.panes[item].focus, cx),
+            Item::Inbox => w.focus(&self.inbox_focus, cx),
+            Item::Builtin(Kind::Files | Kind::Git, _) => {
+                w.focus(&self.docks.panes[item].focus, cx);
+            }
             Item::Builtin(Kind::Editor, _) => {
                 if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
                     w.focus(&focus, cx);
                 }
             }
             _ if self.tool_id(item).is_some() => w.focus(&self.panel_focus, cx),
+            // A docked Lua view has only buttons.
             _ => {}
         }
     }

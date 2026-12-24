@@ -128,6 +128,8 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 | [Git](#inspect-git-changes) | **Ctrl+Shift+G** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
+These shortcuts move the keyboard to the view. **Ctrl+Shift+M** also hides a visible Inbox. **Esc** in Files, Git or Inbox returns to the terminal.
+
 The shortcuts of the window work from every view. A view keeps the keys that it uses itself, such as **Ctrl+Shift+N** for a new folder in Files. Click the terminal first to use the window shortcut for such a key.
 
 ### Split a pinned dock

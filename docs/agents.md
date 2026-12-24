@@ -285,6 +285,8 @@ If you withdraw a queued follow-up in the original Claude Code prompt and edit i
 
 A new permission request pauses terminal input. Click the original prompt to handle the request yourself. If GladTerm cannot identify the foreground program or an input method is composing text, it pauses on the full terminal instead. Claude Code omits the call ID from a permission request, so GladTerm waits for [PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) from the requesting agent. Finishing another call to the same tool cannot clear the badge. Without a batch event, the badge can remain until the turn or subagent ends. Clearing the badge alone never enables sending.
 
+After `/resume` or `/clear` in the original Claude Code, Chat follows the new conversation. It drops the messages of the previous one from view, keeps your draft and shows **Session started**. A message that is not written yet when the conversation changes is not sent. Messages from before the change are in the [history](#long-conversations-and-search). A session that started with an older GladTerm needs a new tab for this. Another program that reports to the same journal never replaces the conversation. Chat stops with a message instead.
+
 Missing display fragments can leave gaps in a reply. Once Claude reports that the turn has stopped, a delayed tool result updates the transcript without pausing input again. If the end event never arrives, press **F6** to check the original program before continuing.
 
 **Data and permissions**

@@ -75,6 +75,8 @@ pub(crate) struct Delivered {
     pub confirmed: bool,
     /// Commands open a picker or act at once. They start no turn.
     turn: bool,
+    /// The conversation that got it.
+    session: Option<SessionKey>,
     notice: Option<(u64, State)>,
 }
 
@@ -250,8 +252,9 @@ impl Recipient {
         let _turn = Turn::take(&self.instance, self.id)?;
         let mut until = Instant::now() + patience;
         let mut checked = false;
+        let mut session = None;
         loop {
-            match self.attempt(text, &mut checked, cx).await? {
+            match self.attempt(text, &mut checked, &mut session, cx).await? {
                 Attempt::Done(delivered) => return Ok(delivered),
                 Attempt::Checked => until = Instant::now() + patience,
                 Attempt::Later(reason) if Instant::now() >= until => return Err(reason),
@@ -266,6 +269,7 @@ impl Recipient {
         &mut self,
         text: &str,
         checked: &mut bool,
+        session: &mut Option<SessionKey>,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
         self.check_page(cx)?;
@@ -274,6 +278,13 @@ impl Recipient {
         let agent = self.check_agent().await?;
         if !self.read_log(&agent, cx).await? {
             return later("The agent is still starting.");
+        }
+        // The program can open another conversation between two attempts.
+        if let Some(log) = &self.log {
+            if log.state.left(*session) {
+                return Err(Failure::denied(CONVERSATION_CHANGED));
+            }
+            *session = log.state.session;
         }
         let Some(profile) = self.profile(&agent).filter(|p| !p.draft_only()) else {
             return Err(Failure::denied(
@@ -405,7 +416,12 @@ impl Recipient {
             }
         }
         let confirmed = !command && self.reported(&text, index, notices).await;
-        if confirmed && self.log.as_ref().is_some_and(|l| l.state.prompts > index) {
+        if confirmed
+            && self
+                .log
+                .as_ref()
+                .is_some_and(|l| l.state.prompts > index && !l.state.left(*session))
+        {
             self.show_in_chat(index, text, cx);
         } else {
             // Until the program repaints, its prompt still looks empty.
@@ -414,6 +430,7 @@ impl Recipient {
         Ok(Attempt::Done(Delivered {
             confirmed,
             turn: !command,
+            session: *session,
             notice: agent.notice,
         }))
     }
@@ -444,6 +461,7 @@ impl Recipient {
         Ok(Attempt::Done(Delivered {
             confirmed: true,
             turn: true,
+            session: self.log.as_ref().and_then(|log| log.state.session),
             notice: agent.notice,
         }))
     }
@@ -501,6 +519,7 @@ impl Recipient {
         until: Option<Instant>,
     ) -> Result<Option<String>, Failure> {
         const ASKED: &str = "The message was sent. The agent now waits for the user's approval. Only the user can answer it in the window.";
+        const LEFT: &str = "the agent opened another conversation";
         if !sent.turn {
             return Err(Failure::usage(
                 "The command was sent. A command starts no turn to wait for.",
@@ -515,6 +534,9 @@ impl Recipient {
         {
             return limited(until, async {
                 loop {
+                    if log.state.left(sent.session) {
+                        return Err(unknown(LEFT));
+                    }
                     match log.state.activity() {
                         State::Approval => return Err(Failure::denied(ASKED)),
                         State::Ready | State::Failed | State::Interrupted => break,
@@ -531,6 +553,14 @@ impl Recipient {
                 };
                 future::or(log.next(), quiet).await.map_err(failed)?;
                 let held = log.held().await.map_err(failed)?;
+                // The end of the turn and another conversation can arrive
+                // together. The reply is no longer here then.
+                if sent
+                    .session
+                    .is_some_and(|s| s != SessionKey::new(&held.session))
+                {
+                    return Err(unknown(LEFT));
+                }
                 let reply = held
                     .messages
                     .into_iter()
@@ -545,6 +575,13 @@ impl Recipient {
         limited(until, async {
             loop {
                 let agent = self.look().await?;
+                if let Some(log) = &mut self.log {
+                    // The service still knows the state if the log fails.
+                    let _ = log.catch_up();
+                    if log.state.left(sent.session) {
+                        return Err(unknown(LEFT));
+                    }
+                }
                 match agent.state {
                     State::Approval | State::Blocked => return Err(Failure::denied(ASKED)),
                     State::Exited => {

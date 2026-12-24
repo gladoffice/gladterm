@@ -72,6 +72,15 @@ def say(text):
     save("assistant", text)
 
 
+def switch():
+    global sid, history
+    sid = str(uuid.uuid4())
+    history = os.path.join(os.path.dirname(history), sid + ".jsonl")
+    with open(os.path.join(claude, "sessions", f"{os.getpid()}.json"), "w") as file:
+        json.dump(listed | {"sessionId": sid}, file)
+    hook("SessionStart", source="resume")
+
+
 tty.setraw(0)
 hook("SessionStart", source="resume" if resumed else "startup")
 draw()
@@ -88,6 +97,13 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
             draft += data.decode()
             draw(draft=draft)
             buffer = b""
+        elif data == b"\x12":
+            # The list of /resume. The choice takes a moment.
+            draw("?")
+            buffer = b""
+            time.sleep(2)
+            switch()
+            draw()
         elif data == b"\x15":
             draft, buffer = "", b""
             draw()
@@ -102,6 +118,8 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
                 time.sleep(0.5)
                 say(f"You said: {text}")
                 hook("Stop")
+                if text == "leave":
+                    switch()
                 draw()
 """
 
@@ -321,6 +339,22 @@ def refuse(cli):
     agent.key("\x15")
     wait("empty prompt", lambda: "draft" not in agent.screen())
     before += b"draft\x15"
+    assert agent.received() == before
+
+    # A message for one conversation must not reach the next one, although its
+    # prompt is just as empty. A new message can.
+    agent.key("\x12")
+    wait("list of conversations", lambda: "?" in agent.screen())
+    refused = cli.fails(DENIED, *agent.on("message", "hello"))
+    assert "Conversation changed" in refused, refused
+    before += b"\x12"
+    assert agent.received() == before
+    sent = cli.json(*agent.on("message", "again", "--wait", "--timeout", 20))
+    assert sent["reply"] == "You said: again", sent
+    # The turn ends together with its conversation, so its reply is gone.
+    left = cli.fails(UNKNOWN, *agent.on("message", "leave", "--wait", "--timeout", 20))
+    assert "another conversation" in left, left
+    before += paste("again") + paste("leave")
     assert agent.received() == before
 
     # The end of the time limit does not take back the message.

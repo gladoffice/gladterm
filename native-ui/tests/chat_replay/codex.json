@@ -1,6 +1,20 @@
 {
 "about": "Hand-written after the app-server messages of Codex 0.179.0. PRIVATE marks text that must never be shown. waits: a dialog is open. idle: the program takes a prompt.",
 "cases": [
+{"name": "a first turn that ended before the observer joined",
+ "steps": [
+  {"log": {"event": "observer/listening"}, "idle": true},
+  {"log": {"event": "observer/ready", "threadId": "t", "status": "idle"}, "idle": true},
+  {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "active", "activeFlags": []}}}, "idle": false},
+  {"in": {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "inProgress", "error": null}}}, "idle": false},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "userMessage", "id": "u2", "clientId": "c", "content": [{"type": "text", "text": "PRIVATE"}]}, "turnId": "2"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r2", "text": "Done."}, "turnId": "2"}}},
+  {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "2", "rootTurnId": "2", "items": [], "status": "completed", "error": null}}}, "idle": true}
+ ],
+ "chat": [
+  "You",
+  "Codex: Done."
+ ]},
 {"name": "replies, commands and edits",
  "steps": [
   {"log": {"event": "observer/listening"}, "idle": true},

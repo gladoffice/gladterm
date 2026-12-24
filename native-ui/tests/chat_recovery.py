@@ -84,7 +84,7 @@ def exercise(daemon, api):
         sp.run(
             [ROOT / "target/release/gladterm-claude", "--hook", log],
             input=json.dumps(
-                dict(session_id="test", hook_event_name=event, **fields)
+                {"session_id": "test", "hook_event_name": event, **fields}
             ).encode(),
             check=True,
             timeout=5,
@@ -192,6 +192,16 @@ def exercise(daemon, api):
         sleep(0.4)
         wait("ready after late tool and display hooks", ready)
         check_draft(DRAFT)
+        # The same program opens another conversation and comes back. Chat
+        # follows, keeps the draft and never sends it. A late hook of the
+        # conversation before changes nothing.
+        for session in ("other", "test"):
+            hook("SessionStart", source="resume", session_id=session)
+            hook("Stop", session_id="test" if session == "other" else "other")
+            sleep(0.6)
+            wait(f"ready in the conversation {session}", ready)
+            check_draft(DRAFT)
+            assert received.read_bytes() == b""
 
         def reconnect(send=False):
             daemon.send_signal(signal.SIGSTOP)

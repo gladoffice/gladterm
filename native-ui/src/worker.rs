@@ -14,7 +14,7 @@ pub mod profile;
 pub mod rich;
 
 use crate::{history::Held, rules};
-pub use agent::{Conversation, Live};
+pub use agent::{Conversation, Live, SessionKey};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, Screen};
 pub struct Request {

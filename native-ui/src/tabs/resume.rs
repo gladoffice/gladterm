@@ -502,6 +502,15 @@ async fn open(
     .map_err(|e| e.to_string().into())
 }
 
+/// None while it is too early to tell. A hidden pane learns only later that its
+/// program ended, perhaps after hours of work.
+fn could_not_continue(exit: Option<&str>, after: Duration) -> Option<bool> {
+    if after >= SETTLED {
+        return Some(false);
+    }
+    exit.map(|status| status.starts_with("exit status: ") && status != "exit status: 0")
+}
+
 /// The last lines on the screen, where a program explains why it stopped.
 fn last_lines(frame: &wire::Frame) -> Vec<String> {
     let mut lines: Vec<_> = frame
@@ -860,10 +869,9 @@ impl Tabs {
         let Some(started) = client.agent.resumed else {
             return;
         };
-        let failed = match &client.frame.exit {
-            Some(status) => status.starts_with("exit status: ") && status != "exit status: 0",
-            None if started.elapsed() < SETTLED => return,
-            None => false,
+        let exit = client.frame.exit.as_deref();
+        let Some(failed) = could_not_continue(exit, started.elapsed()) else {
+            return;
         };
         // Replacing the pane would drop a message the user has begun.
         let failed = failed && !client.conversation.has_draft(cx);
@@ -1082,6 +1090,23 @@ mod tests {
         memory.forget();
         memory.learn(Some(one), false);
         assert_eq!(memory.conversation(), None);
+    }
+
+    #[test]
+    fn only_an_early_failure_takes_the_terminal_away() {
+        let early = Duration::from_secs(3);
+        assert_eq!(could_not_continue(None, early), None);
+        assert_eq!(
+            could_not_continue(Some("exit status: 1"), early),
+            Some(true)
+        );
+        assert_eq!(
+            could_not_continue(Some("exit status: 0"), early),
+            Some(false)
+        );
+        for exit in [None, Some("exit status: 1")] {
+            assert_eq!(could_not_continue(exit, SETTLED), Some(false));
+        }
     }
 
     #[test]

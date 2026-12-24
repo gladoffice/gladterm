@@ -1,6 +1,6 @@
 //! Protocol details stop here. All sources share one transcript, approval set,
 //! draft reconciliation and renderer. Preserve source-specific ordering.
-use super::*;
+use super::{claude_session::Row, *};
 
 /// Phases of a permission request from a subagent. The call is not the parent's.
 pub(super) const ASKED: &str = "SubagentRequest";
@@ -62,6 +62,21 @@ impl EventLog {
                 return Err(tr("Invalid host event stream. Use F6 for Terminal.").into());
             }
         };
+        if source == Source::Claude {
+            match self.sessions.follow(&r) {
+                Some(Row::Switched) => {
+                    // Numbers of prompts and entries go on, so nothing that this
+                    // window sent can appear in the other conversation.
+                    self.session = None;
+                    self.discard(self.entries.len());
+                    self.event_line(tr("Session started"));
+                }
+                // A subagent can go on and still ask for approval.
+                Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
+                Some(Row::Late) => return Ok(()),
+                Some(Row::Own) | None => {}
+            }
+        }
         self.bind(source, session)?;
         match source {
             Source::Claude => self.claude(name, &r)?,
@@ -131,6 +146,12 @@ impl EventLog {
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
             "turn/completed" | "error" => over,
+            // A short first turn can end before the observer joins its thread.
+            "observer/ready" => {
+                r["status"] == "idle"
+                    && self.approvals.is_empty()
+                    && (self.turn.is_none() || self.ended)
+            }
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };
@@ -616,10 +637,12 @@ impl EventLog {
                 self.chunk(key, text);
             }
             "tool_call" | "tool_call_update" => {
+                // Some agents put a command of several lines in the title.
+                let line = |key: &str| Some(calls::clip(u[key].as_str()?, calls::LINE));
                 self.tool(
                     id(u, "toolCallId")?,
-                    u["title"].as_str(),
-                    u["status"].as_str(),
+                    line("title").as_deref(),
+                    line("status").as_deref(),
                 );
             }
             "user_message_chunk" => {

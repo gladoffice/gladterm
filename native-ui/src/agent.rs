@@ -14,6 +14,8 @@ mod adapters;
 mod approvals;
 #[path = "worker/calls.rs"]
 pub(crate) mod calls;
+#[path = "../../shared/claude_session.rs"]
+mod claude_session;
 #[path = "../../shared/claude_notice.rs"]
 pub(crate) mod notice;
 #[cfg(test)]
@@ -94,9 +96,29 @@ pub struct Conversation {
     /// A new request arrived since the previous projection.
     pub asked: bool,
     pub idle: bool,
+    pub session: Option<SessionKey>,
+}
+
+/// Tells conversations of one program apart. A reload gives the same key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SessionKey(u64);
+
+impl SessionKey {
+    pub fn new(id: &str) -> Self {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        id.hash(&mut hasher);
+        Self(hasher.finish())
+    }
 }
 
 impl Conversation {
+    /// Whether the program left the conversation that a message was meant for.
+    /// Before the first event there was none to leave.
+    pub fn left(&self, meant: Option<SessionKey>) -> bool {
+        meant.is_some() && meant != self.session
+    }
+
     /// Whether the program took a text that was sent when it had reported this
     /// many prompts and notices. A pasted notice is reported as one.
     pub fn took(&self, text: &str, prompts: usize, notices: usize) -> bool {
@@ -126,6 +148,8 @@ pub(super) struct EventLog {
     source: Option<Source>,
     expected: Option<Source>,
     session: Option<String>,
+    // The conversations that Claude showed in this process.
+    sessions: claude_session::Sessions,
     turn: Option<String>,
     // The Codex turn is over, and the last message in it that the user wrote.
     ended: bool,
@@ -222,9 +246,13 @@ impl EventLog {
         let closed = serde_json::from_value::<Option<_>>(header["closed"].clone())
             .map_err(|_| "Invalid Chat checkpoint.")?
             .unwrap_or_default();
+        let left = serde_json::from_value::<Option<_>>(header["left"].clone())
+            .map_err(|_| "Invalid Chat checkpoint.")?
+            .unwrap_or_default();
         *self = Self {
             live,
             closed,
+            sessions: claude_session::Sessions::with_left(left),
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
             expected: self.expected,
@@ -256,6 +284,7 @@ impl EventLog {
         self.source = Some(source);
         if self.session.is_none() {
             self.session = Some(session.into());
+            self.conversation.session = Some(SessionKey::new(session));
         }
         Ok(())
     }
@@ -1253,6 +1282,22 @@ mod tests {
         assert_eq!(reader.conversation.prompts, 1);
     }
 
+    #[test]
+    fn a_late_codex_observer_does_not_end_a_running_turn() {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Codex);
+        let ready = json!({"event":"observer/ready","threadId":"t","status":"idle"});
+        let turn = |event: &str, status: &str| json!({"event":event,"threadId":"t","turnId":"x","status":status});
+        reader
+            .update(vec![turn("turn/started", "inProgress"), ready.clone()])
+            .unwrap();
+        assert!(!reader.conversation.idle);
+        reader
+            .update(vec![turn("turn/completed", "completed"), ready])
+            .unwrap();
+        assert!(reader.conversation.idle);
+    }
+
     fn batch(i: u64, text: &str, done: bool) -> Value {
         json!({"event":"message","session_id":"one","message_id":"m","index":i,"delta":text,"final":done})
     }
@@ -1935,6 +1980,64 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn chat_follows_another_conversation_of_the_same_program() {
+        let row = |id: &str, event: &str| json!({"event":event,"session_id":id});
+        let start = |id: &str| {
+            let mut row = row(id, "ready");
+            row["source"] = "resume".into();
+            row
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        reader
+            .consume(vec![
+                row("one", "ready"),
+                row("one", "submitted"),
+                batch(0, "Before", true),
+            ])
+            .unwrap();
+        let meant = reader.conversation.session;
+        assert!(meant.is_some() && !reader.conversation.left(meant));
+        assert!(!reader.conversation.left(None));
+        let screen = reader.update(vec![start("two")]).unwrap();
+        assert!(!screen.readonly && reader.conversation.idle);
+        // A message for the first conversation must not go to this one.
+        assert!(reader.conversation.left(meant));
+        assert_eq!(replies(&reader), Vec::<String>::new());
+        assert_eq!(reader.held().session, "two");
+        // A late hook changes nothing.
+        reader.update(vec![row("one", "interrupt")]).unwrap();
+        assert_eq!(reader.conversation.status, "Session started");
+        reader.update(vec![row("two", "submitted")]).unwrap();
+        // The number of a prompt sent earlier is never used again.
+        assert_eq!(reader.conversation.prompts, 2);
+        // And back.
+        reader.update(vec![start("one")]).unwrap();
+        assert_eq!(reader.held().session, "one");
+        reader.update(vec![row("two", "interrupt")]).unwrap();
+        assert!(!reader.conversation.left(meant));
+        assert!(reader.update(vec![row("three", "ready")]).is_err());
+        let mut late = EventLog::default();
+        late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
+            .unwrap();
+        late.update(vec![row("one", "submitted"), row("two", "interrupt")])
+            .unwrap();
+        // A rolled journal names the same conversation.
+        assert!(!late.conversation.left(meant));
+        assert!(!late.conversation.idle);
+    }
+
+    #[test]
+    fn an_acp_title_of_several_lines_stays_one_paragraph() {
+        let update = json!({"sessionUpdate":"tool_call","toolCallId":"a","status":"pending",
+            "title":format!("cd app\n  make\r\n{}", "x".repeat(70_000))});
+        let row = json!({"method":"session/update","params":{"sessionId":"s","update":update}});
+        let screen = EventLog::default().update(vec![row]).unwrap();
+        crate::worker::validate(&screen).unwrap();
+        assert!(screen.blocks[0].text.starts_with("cd app make xxx"));
     }
 
     #[test]

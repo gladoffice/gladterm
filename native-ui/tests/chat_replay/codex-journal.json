@@ -1,4 +1,13 @@
 {
+ "a first turn that ended before the observer joined": [
+  [{"event":"observer/listening"}],
+  [{"event":"observer/ready","status":"idle","threadId":"t"}],
+  [{"event":"thread/status/changed","status":"active","threadId":"t"}],
+  [{"event":"turn/started","status":"inProgress","threadId":"t","turnId":"2"}],
+  [{"event":"item/completed","item":"userMessage","itemId":"u2","threadId":"t","turnId":"2"}],
+  [{"event":"item/completed","item":"agentMessage","itemId":"r2","text":"Done.","threadId":"t","turnId":"2"}],
+  [{"event":"turn/completed","status":"completed","threadId":"t","turnId":"2"}]
+ ],
  "replies, commands and edits": [
   [{"event":"observer/listening"}],
   [{"event":"observer/ready","status":"active","threadId":"t"}],

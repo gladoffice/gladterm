@@ -40,7 +40,10 @@ MANY = {"title": "工具", "question": "平时用哪些工具？", "several": Tr
 PLAN = {"question": "Would you like to proceed?", "plan": True, "options": [
     ("Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session", ""),
     ("Yes, manually approve edits", "")]}
-DIALOGS = {"one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE], "typed": [ONE]}
+RUN = {"command": "touch new.txt && echo done", "options": [
+    ("Yes", ""), ("Yes, and don't ask again for touch * commands", "")]}
+LIE = {**RUN, "command": "touch new.txt"}
+DIALOGS = {"run": [RUN], "lie": [LIE], "one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE], "typed": [ONE]}
 
 
 class Dialog:
@@ -53,6 +56,8 @@ class Dialog:
         if name == "typed":
             self.text, self.row = ["Soup"], 2
         self.done = None
+        # The last row of a permission has its text field only after Tab.
+        self.open = "command" not in self.pages[0]
 
     @property
     def summary(self):
@@ -68,10 +73,13 @@ class Dialog:
         return len(self.page["options"]) + 1 + bool(self.page.get("several"))
 
     def typing(self):
-        return not self.summary and self.row == len(self.page["options"])
+        last = not self.summary and self.row == len(self.page["options"])
+        return last and self.open
 
     def answer(self):
         page, text = self.page, self.text[self.tab]
+        if self.row == len(page["options"]) and not self.open:
+            return "No"
         if not page.get("several"):
             return text if self.typing() else page["options"][self.row][0]
         labels = [page["options"][i][0] for i in sorted(self.checked[self.tab])]
@@ -101,6 +109,8 @@ class Dialog:
             several = not self.summary and self.page.get("several")
             if not several or self.row == self.rows() - 1:
                 self.advance(None if self.summary else self.answer())
+        elif key == "\t" and self.row == len(self.page["options"]):
+            self.open = True
         elif self.typing() and key.isprintable():
             self.text[self.tab] += key
         elif key == " " and not self.summary and self.row < len(self.page["options"]):
@@ -130,6 +140,18 @@ class Dialog:
             return
         page, text = self.page, self.text[self.tab]
         several = page.get("several")
+        if "command" in page:
+            cut = "╌" * cols
+            yield from ("─" * cols, " Bash command", " Create a file", "", cut)
+            yield from (" " + page["command"], cut, "", " Do you want to proceed?")
+            for i, (label, _) in enumerate(page["options"]):
+                yield f" {self.arrow(i)}{i + 1}. {label}"
+            told = text or "and tell Claude what to do differently"
+            yield f" {self.arrow(2)}3. No" + (f", {told}" if self.open else "")
+            yield ""
+            amend = "" if self.open or self.row == 1 else "tab to amend · "
+            yield f" {amend}esc to cancel"
+            return
         if plan:
             yield " Here is Claude's plan:"
             yield "  " + "─" * (cols - 4)
@@ -278,8 +300,8 @@ def exercise(api):
         new.replace(claude / "sessions" / f"{pid}.json")
 
     def form():
-        """Only a form has a large area of this color above the composer."""
-        return count(classic.PANEL, FORM) > 30000
+        """Only a form has a large area of these colors above the composer."""
+        return any(count(c, FORM) > 30000 for c in (classic.PANEL, classic.PERMISSION))
 
     def ask(name, waiting="input needed"):
         (work / "dialog").write_text(name)
@@ -393,6 +415,47 @@ def exercise(api):
         x("key", "Escape")
         done("cancelled")
 
+        # A command needs the same words on screen and in the transcript. The
+        # keyboard starts at Yes, but nothing is chosen.
+        call = {
+            "type": "tool_use",
+            "id": "t",
+            "name": "Bash",
+            "input": {
+                "command": "touch new.txt && echo done",
+                "description": "Create a file",
+            },
+        }
+        row = {
+            "type": "assistant",
+            "cwd": str(work),
+            "message": {"content": [call]},
+        }
+        with log.open("a") as file:
+            file.write(json.dumps(row) + "\n")
+        ask("run", "permission prompt")
+        assert count(classic.PERMISSION, FORM) > 30000
+        before = len(notes("key"))
+        x("key", "Return")
+        assert len(notes("key")) == before
+        x("key", "Return")
+        done(["Yes"])
+        assert notes("key")[before:] == ["\r"]
+        ask("run", "permission prompt")
+        before = len(notes("key"))
+        x("key", "3")
+        x("type", "Use blue")
+        x("key", "Return")
+        done(["Use blue"])
+        assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "\t", "Use blue", "\r"]
+        (work / "dialog").write_text("lie")
+        os.kill(pid, 10)
+        report("waiting", "permission prompt")
+        x("sleep", "1.5")
+        assert not form()
+        os.kill(pid, 12)
+        report("idle")
+
         # One key without its effect ends the attempt.
         ask("stuck")
         before = len(notes("key"))
@@ -426,4 +489,4 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with ordinary_service() as api:
         exercise(api)
-    print("Answered a choice, boxes, tabs and a plan, and cancelled a question.")
+    print("Answered a choice, boxes, tabs, a plan and a permission, and cancelled a question.")

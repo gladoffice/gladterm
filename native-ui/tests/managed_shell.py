@@ -255,13 +255,17 @@ def main(name, binary, mode=None):
                     state() == "approval"
                     and not (project / "approval-fixture.txt").exists()
                 )
-                click(200, 545)
-                x("key", "Escape")
+                # Chat shows the whole request. Tab goes to it from the draft.
+                wait(
+                    "request as a form",
+                    lambda: count(classic.PERMISSION, (20, 120, 920, 700)) > 30000,
+                )
+                x("key", "Tab", "Escape")
                 wait("rejected", lambda: state() != "approval", timeout=12)
                 assert not (project / "approval-fixture.txt").exists()
                 print(
                     name,
-                    "blocked stray Enter and rejected the write in the original prompt inside Chat.",
+                    "blocked stray Enter and rejected the write in a form of Chat.",
                 )
                 return
             exercise(api, daemon, wid, name, project, fixture)

@@ -71,14 +71,14 @@ fn stamps() -> HashMap<PathBuf, Stamp> {
         .collect()
 }
 
-pub(crate) fn watch_settings(cx: &mut App) {
-    cx.spawn(async |cx| {
+/// `shown` is an error from the start, to clear it once the file is correct.
+pub(crate) fn watch_settings(mut shown: Option<String>, cx: &mut App) {
+    cx.spawn(async move |cx| {
         let (paths, subscriptions) = async_channel::unbounded();
         let (updates, changes) = async_channel::bounded(1);
         let worker = cx.background_spawn(watch::monitor(subscriptions, updates));
         let mut watched = None;
         let mut known = cx.background_spawn(async { stamps() }).await;
-        let mut shown = None;
         loop {
             let (next, missing) = cx
                 .background_spawn(async {

@@ -293,6 +293,9 @@ pub struct Preferences {
     pub paint: [library::Parts; 2],
     #[serde(skip)]
     pub kept: kept::Entries,
+    /// The file could not be read at the start. These values never go into one.
+    #[serde(skip)]
+    pub temporary: bool,
 }
 impl gpui::Global for Preferences {}
 
@@ -391,6 +394,7 @@ impl Default for Preferences {
             use_scheme_background: true,
             paint: library::defaults(),
             kept: Default::default(),
+            temporary: false,
         }
     }
 }
@@ -539,7 +543,15 @@ impl Preferences {
     /// The saved settings. Without a file the values in use count, not the
     /// defaults, because a change of the file applies to all windows.
     pub fn saved_or(in_use: impl FnOnce() -> Self) -> Result<Self> {
-        Ok(Self::read()?.map_or_else(in_use, |(settings, ..)| settings))
+        Ok(Self::read()?.map_or_else(|| in_use().lasting(), |(settings, ..)| settings))
+    }
+
+    fn lasting(self) -> Self {
+        if self.temporary {
+            Self::default()
+        } else {
+            self
+        }
     }
 
     /// Load at startup. A window opens in any case, so that people see what is
@@ -552,9 +564,11 @@ impl Preferences {
         match loaded {
             Ok(settings) => (settings, None),
             Err(e) => {
-                // The file could have turned them off.
+                // The file could have turned these off.
                 let settings = Self {
                     check_updates: false,
+                    resume_agents: false,
+                    temporary: true,
                     ..Self::default()
                 };
                 (settings, Some(format!("{e:#}")))
@@ -857,9 +871,16 @@ mod tests {
     fn a_broken_file_gives_the_defaults_without_update_checks_and_a_reason() {
         let broken = Preferences::parse(b"{", "settings.json").map(|(settings, _)| settings);
         let (settings, error) = Preferences::or_defaults(broken);
-        assert!(!settings.check_updates && settings.kept.0.is_empty());
+        assert!(!settings.check_updates && !settings.resume_agents);
         assert!(settings.font_size == DEFAULT_FONT_SIZE);
         assert!(error.unwrap().contains("settings.json"));
+        // The user moved the broken file aside. A new one has the real defaults.
+        assert!(settings.lasting() == Preferences::default());
+        let in_use = Preferences {
+            wheel_lines: 7,
+            ..Preferences::default()
+        };
+        assert_eq!(in_use.lasting().wheel_lines, 7);
     }
 
     #[test]

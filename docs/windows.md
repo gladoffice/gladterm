@@ -1,23 +1,30 @@
 # GladTerm on Windows
 
-No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Builds of a branch have `test` and the commit in the filename. They are for testing and never appear in a release.
+GladTerm for Windows is a new, unsigned preview. [Releases](https://github.com/gladoffice/gladterm/releases) after 1.0.0-alpha.0.dev.8 include an installer and a portable ZIP for x64. It has hardly been tried on real computers, so keep another terminal at hand.
 
-GladTerm needs Windows 10 version 1809 or later, or Windows 11, on x64 or ARM64. Automated tests of the service and the packages run on GitHub's Windows Server for x64 and Windows 11 for ARM64. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents. Windows 10 has not been tested.
+GladTerm is made for Windows 11. The installer also accepts Windows 10 version 1809 or later, which has not been tested. Automated tests of the service, the window and the packages run on GitHub's Windows Server for x64, which draws without a graphics card. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents.
+
+There is no ARM64 package yet. The service and the window pass their tests on Windows 11 for ARM64. The ARM64 installer still has to.
 
 ## Choose a package
 
 | File | Use |
 | --- | --- |
-| `gladterm-VERSION-windows-x86_64-setup.exe` | Installer for Intel and AMD |
-| `gladterm-VERSION-windows-aarch64-setup.exe` | Installer for ARM64, such as Snapdragon |
-| `gladterm-VERSION-windows-*.zip` | Portable folder without an installation |
+| `gladterm-VERSION-windows-x86_64-setup.exe` | Installer |
+| `gladterm-VERSION-windows-x86_64.zip` | Portable folder without an installation |
 
-**Settings → System → About** names your processor under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
+Both are for x64 processors from Intel and AMD. **Settings → System → About** names yours under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
 
 Compare the checksum of the download with the `.sha256` file beside it.
 
 ```powershell
 Get-FileHash .\gladterm-*-setup.exe
+```
+
+With [GitHub CLI](https://cli.github.com/) you can also check that GladTerm's release workflow built it. Give the exact filename.
+
+```powershell
+gh attestation verify gladterm-VERSION-windows-x86_64-setup.exe --repo gladoffice/gladterm --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml
 ```
 
 ## Open an unsigned installer
@@ -170,6 +177,7 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 - Chat inside the terminal of a running shell works for ACP agents only. Use `gladterm claude` or `gladterm codex` for a new tab.
 - Programs that a terminal opened as another user or with more rights do not end with it.
 - Command Prompt and Git Bash do not tell GladTerm that a built-in command or a batch file runs. Closing the terminal then gives no warning.
+- GladTerm cannot see that a program reads a password without showing it. A [screen reader](guide/terminal.md#use-a-screen-reader) then still gets the text of the terminal, though not the hidden characters.
 - The Ghostty engine is not built for Windows.
 - Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.
 
@@ -211,7 +219,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 
 ### How a package is made
 
-The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the last two packages of that branch, with a window and a session open.
+The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Only the release workflow passes `--release`. The x64 test of a manual run also updates the last two packages of that branch, with a window and a session open.
 
 `--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 
@@ -224,17 +232,18 @@ The installer relies on this behavior.
 
 ### Publish them
 
-[preview.yml](../.github/workflows/preview.yml) does not build Windows packages yet. To add them to a release:
+The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and tests the x64 packages for a release and in a manual run on `main`. They need the same checksums and build provenance as the others. If they fail, nothing is published for any system.
 
-1. Add a job like `macos` that calls `windows-package.yml` and grant it `actions: read` and `contents: read`. The default packages the real programs.
-2. Add that job to `needs` of `attest` and `publish`. Download the artifacts `gladterm-windows-x86_64` and `gladterm-windows-aarch64` in both.
-3. In `attest`, add `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` to `files`, raise the count from 12 to 16 and add `*.zip *-setup.exe` to the loop that verifies the provenance.
-4. In `publish`, add the four files to `images`, so that they appear with their `.sha256` files. The count of published files follows from the list.
-5. Describe Windows and the SmartScreen warning in the release notes.
+To add ARM64 after its installation test has passed:
+
+1. Remove `arch: x86_64` from the job `windows`. The default builds and tests both CPUs.
+2. Download `gladterm-windows-aarch64` beside `gladterm-windows-x86_64` in `attest` and `publish`.
+3. Write `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` in `attest`, raise its count from 14 to 16 and add the two files to `others` in `publish`.
+4. Add the packages to the release notes, the READMEs, the website and this guide.
 
 ### WinGet
 
-[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with both installers, and the workflow validates the result.
+[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. A release does not, so run the second command yourself.
 
 ```powershell
 python scripts\winget.py target\dist manifests

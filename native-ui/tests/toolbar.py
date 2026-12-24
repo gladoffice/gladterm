@@ -109,7 +109,8 @@ def exercise(api, bounds):
         return
 
     def choose(xpos):
-        click(left + xpos, top + 25)
+        # Nobody clicks in the moment the pointer arrives.
+        x("mousemove", left + xpos, top + 25, "sleep", 0.2, "click", 1)
         x("mousemove", left + 180, top + 30)
 
     def settings_visible():
@@ -141,13 +142,11 @@ def exercise(api, bounds):
         "mousemove",
         left + 440 + dx,
         top + 60,
-        "sleep",
-        0.2,
-        "mouseup",
-        1,
     )
     left, top = left + dx, top + 35
+    # The window follows only while the button is down.
     wait("window moved", lambda: origin() == (left, top, width))
+    x("mouseup", 1)
     choose(width - 57)
     large = wait("maximized", lambda: window_of_width(1440))
     click(1440 - 57, large[1] + 25)
@@ -163,12 +162,9 @@ def exercise(api, bounds):
         "mousemove_relative",
         50,
         0,
-        "sleep",
-        0.2,
-        "mouseup",
-        1,
     )
     left, top, width = wait("window resized", lambda: window_of_width(width + 50))
+    x("mouseup", 1)
     choose(width - 95)
     wait("minimized", lambda: not origin())
     assert api.call("list")["sessions"][0]["controlled"]

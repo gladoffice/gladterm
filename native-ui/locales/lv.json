@@ -464,6 +464,7 @@
   "End {} sessions": "Beigt sesijas ({})",
   "Ending a session deletes its terminal history for everyone.": "Beidzot sesiju, tās termināļa vēsture tiek dzēsta visiem lietotājiem.",
   "Enlarge the active terminal grid.": "Palieliniet aktīvā termināļa režģi.",
+  "Enlarge the window to review this request.": "Palieliniet logu, lai pārskatītu šo pieprasījumu.",
   "Enlarge this pane or close another view before splitting it again.": "Palieliniet rūti vai aizveriet citu skatu, pirms to vēlreiz sadalāt.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Mainīt      Esc   Aizvērt",

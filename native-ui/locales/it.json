@@ -464,6 +464,7 @@
   "End {} sessions": "Termina {} sessioni",
   "Ending a session deletes its terminal history for everyone.": "Terminare una sessione elimina per tutti la relativa cronologia del terminale.",
   "Enlarge the active terminal grid.": "Ingrandisci la griglia del terminale attivo.",
+  "Enlarge the window to review this request.": "Allarga la finestra per controllare questa richiesta.",
   "Enlarge this pane or close another view before splitting it again.": "Ingrandisci il riquadro o chiudi un’altra vista prima di dividerlo di nuovo.",
   "Enter": "Invio",
   "Enter   Change      Esc   Close": "Invio   Cambia      Esc   Chiudi",

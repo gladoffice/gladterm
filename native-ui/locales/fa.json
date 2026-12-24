@@ -464,6 +464,7 @@
   "End {} sessions": "پایان دادن به {} نشست",
   "Ending a session deletes its terminal history for everyone.": "پایان دادن به یک نشست، تاریخچهٔ پایانهٔ آن را برای همه حذف می‌کند.",
   "Enlarge the active terminal grid.": "شبکهٔ پایانهٔ فعال را بزرگ کنید.",
+  "Enlarge the window to review this request.": "برای بررسی این درخواست، پنجره را بزرگ کنید.",
   "Enlarge this pane or close another view before splitting it again.": "پیش از تقسیم دوباره، این قاب را بزرگ کنید یا نمای دیگری را ببندید.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   تغییر      Esc   بستن",

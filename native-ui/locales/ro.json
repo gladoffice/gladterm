@@ -464,6 +464,7 @@
   "End {} sessions": "Încheie sesiunile ({})",
   "Ending a session deletes its terminal history for everyone.": "Când închei o sesiune, istoricul ei din terminal se șterge pentru toată lumea.",
   "Enlarge the active terminal grid.": "Mărește grila terminalului activ.",
+  "Enlarge the window to review this request.": "Mărește fereastra pentru a verifica această cerere.",
   "Enlarge this pane or close another view before splitting it again.": "Mărește acest panou sau închide altă vizualizare înainte de a-l împărți din nou.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Schimbă      Esc   Închide",

@@ -464,6 +464,7 @@
   "End {} sessions": "Baigti seansus ({})",
   "Ending a session deletes its terminal history for everyone.": "Baigus seansą, jo terminalo istorija ištrinama visiems naudotojams.",
   "Enlarge the active terminal grid.": "Padidinkite aktyvaus terminalo tinklelį.",
+  "Enlarge the window to review this request.": "Padidinkite langą, kad peržiūrėtumėte šią užklausą.",
   "Enlarge this pane or close another view before splitting it again.": "Prieš dalydami dar kartą padidinkite šią sritį arba užverkite kitą rodinį.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Keisti      Esc   Užverti",

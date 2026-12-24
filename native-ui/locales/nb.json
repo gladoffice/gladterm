@@ -464,6 +464,7 @@
   "End {} sessions": "Avslutt {} økter",
   "Ending a session deletes its terminal history for everyone.": "Når du avslutter en økt, slettes terminalhistorikken for alle.",
   "Enlarge the active terminal grid.": "Forstørr det aktive terminalrutenettet.",
+  "Enlarge the window to review this request.": "Forstørr vinduet for å se gjennom denne forespørselen.",
   "Enlarge this pane or close another view before splitting it again.": "Forstørr ruten eller lukk en annen visning før du deler den igjen.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Endre      Esc   Lukk",

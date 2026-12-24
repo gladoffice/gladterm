@@ -464,6 +464,7 @@
   "End {} sessions": "Ukončit relace ({})",
   "Ending a session deletes its terminal history for everyone.": "Ukončením relace se všem uživatelům smaže její historie terminálu.",
   "Enlarge the active terminal grid.": "Zvětšit mřížku aktivního terminálu.",
+  "Enlarge the window to review this request.": "Zvětšete okno, abyste mohli tuto žádost zkontrolovat.",
   "Enlarge this pane or close another view before splitting it again.": "Než panel znovu rozdělíte, zvětšete jej nebo zavřete jiné zobrazení.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Změnit      Esc   Zavřít",

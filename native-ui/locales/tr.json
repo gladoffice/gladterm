@@ -464,6 +464,7 @@
   "End {} sessions": "{} oturumu sonlandır",
   "Ending a session deletes its terminal history for everyone.": "Bir oturum sonlandırıldığında terminal geçmişi herkes için silinir.",
   "Enlarge the active terminal grid.": "Etkin terminal ızgarasını büyütün.",
+  "Enlarge the window to review this request.": "Bu isteği incelemek için pencereyi büyütün.",
   "Enlarge this pane or close another view before splitting it again.": "Yeniden bölmeden önce bu bölmeyi büyütün veya başka bir görünümü kapatın.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Değiştir      Esc   Kapat",

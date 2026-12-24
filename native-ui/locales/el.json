@@ -464,6 +464,7 @@
   "End {} sessions": "Τερματισμός συνεδριών ({})",
   "Ending a session deletes its terminal history for everyone.": "Ο τερματισμός μιας συνεδρίας διαγράφει το ιστορικό της στο τερματικό για όλους.",
   "Enlarge the active terminal grid.": "Μεγέθυνση πλέγματος ενεργού τερματικού.",
+  "Enlarge the window to review this request.": "Μεγαλώστε το παράθυρο για να ελέγξετε αυτό το αίτημα.",
   "Enlarge this pane or close another view before splitting it again.": "Μεγαλώστε αυτό το τμήμα ή κλείστε άλλη προβολή πριν το διαιρέσετε ξανά.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Αλλαγή      Esc   Κλείσιμο",

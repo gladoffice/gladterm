@@ -464,6 +464,7 @@
   "End {} sessions": "Kết thúc {} phiên",
   "Ending a session deletes its terminal history for everyone.": "Kết thúc một phiên sẽ xóa lịch sử terminal của phiên đó cho tất cả mọi người.",
   "Enlarge the active terminal grid.": "Phóng to lưới terminal đang hoạt động.",
+  "Enlarge the window to review this request.": "Hãy mở rộng cửa sổ để xem lại yêu cầu này.",
   "Enlarge this pane or close another view before splitting it again.": "Phóng to ngăn này hoặc đóng chế độ xem khác trước khi chia tiếp.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Đổi      Esc   Đóng",

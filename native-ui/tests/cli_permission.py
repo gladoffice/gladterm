@@ -1,12 +1,13 @@
 """The question whether an agent may run a command, and its answers."""
 
 import json
+from pathlib import Path
 from time import sleep
 
 import classic
 from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import APP, DENIED, HOME, USAGE, Agent, main, rules
-from flow import capture, click, screen, wait, x
+from flow import ROOT, capture, click, screen, wait, x
 
 ANSWERS = ["Deny", "Always allow", "Allow for this session", "Allow once"]
 
@@ -132,7 +133,7 @@ def keyboard(cli, agent, pane):
 
 
 def small_window(cli, agent):
-    """A long command leaves the answers visible in the smallest window."""
+    """Nobody can allow a command that the smallest window does not show."""
 
     def resize(width, height):
         cli.text("window", "resize", "--width", width, "--height", height)
@@ -159,17 +160,60 @@ def small_window(cli, agent):
         ]
         return (columns[0] + columns[-1]) // 2, rows[len(rows) // 2]
 
+    def command_height(bottom):
+        """The black field of the command above the answers."""
+        image = screen()
+        return sum(
+            all(image.getpixel((x, y)) == classic.BACKGROUND for x in range(36, 42))
+            for y in range(60, bottom)
+        )
+
+    def ask_long():
+        long = " ".join(f"word{i}" for i in range(150))
+        return agent.start("terminal", "new", "--json", "--", "/bin/echo", long)
+
     before = cli.json("window", "get", "--window", cli.window)
     resize(540, 360)
-    long = " ".join(f"word{i}" for i in range(150))
-    base = agent.start("terminal", "new", "--json", "--", "/bin/echo", long)
-    place = wait("a visible answer", allow)
-    capture("permission-small")
+    for size in (14, 24):
+        cli.text("settings", "set", f"ui_size={size}")
+        base = ask_long()
+        place = wait("a visible answer", allow)
+        capture(f"permission-small-{size}")
+        assert command_height(place[1]) >= 2 * size
+        sleep(0.6)
+        click(*place)
+        code, out, err = agent.finish(base)
+        assert code == 0 and json.loads(out), err
+        wait("the question is gone", lambda: not asked())
+
+    # The long Hungarian answers leave no room for the command.
+    cli.text("settings", "set", "language=hu")
+    names = json.loads((ROOT / "native-ui/locales/hu.json").read_text())
+    base = ask_long()
+    once = wait("Allow once", lambda: button(names["Allow once"]))
+    capture("permission-hidden")
     sleep(0.6)
-    click(*place)
+    assert allow() is None
+    once.do_action(0)
+    x("key", "ctrl+alt+g", "Right", "sleep", 0.6, "key", "Return", "sleep", 0.6)
+    assert not Path(f"{base}.code").exists()
+    x("key", "Escape")
+    # A larger window shows the command, and the same answer counts.
+    resize(900, 800)
+    sleep(0.6)
+    assert button(names["Allow once"]).do_action(0)
     code, out, err = agent.finish(base)
     assert code == 0 and json.loads(out), err
-    wait("the question is gone", lambda: not asked())
+
+    # Deny needs no space.
+    resize(540, 360)
+    base = ask_long()
+    deny = wait("Deny", lambda: button(names["Deny"]))
+    sleep(0.6)
+    assert deny.do_action(0)
+    assert agent.finish(base)[0] == DENIED
+    cli.text("settings", "reset", "ui_size")
+    cli.text("settings", "set", "language=en")
     resize(before["width"], before["height"])
 
 

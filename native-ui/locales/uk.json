@@ -464,6 +464,7 @@
   "End {} sessions": "Завершити сеанси ({})",
   "Ending a session deletes its terminal history for everyone.": "Завершення сеансу видаляє його історію термінала для всіх користувачів.",
   "Enlarge the active terminal grid.": "Збільшити сітку активного термінала.",
+  "Enlarge the window to review this request.": "Збільште вікно, щоб перевірити цей запит.",
   "Enlarge this pane or close another view before splitting it again.": "Збільште цю панель або закрийте інше подання, перш ніж ділити її знову.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter: змінити   Esc: закрити",

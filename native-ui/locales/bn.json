@@ -464,6 +464,7 @@
   "End {} sessions": "{}টি সেশন শেষ করুন",
   "Ending a session deletes its terminal history for everyone.": "কোনো সেশন শেষ করলে সেটির টার্মিনাল ইতিহাস সবার জন্য মুছে যায়।",
   "Enlarge the active terminal grid.": "সক্রিয় টার্মিনালের গ্রিড বড় করুন।",
+  "Enlarge the window to review this request.": "এই অনুরোধটি পর্যালোচনা করতে উইন্ডো বড় করুন।",
   "Enlarge this pane or close another view before splitting it again.": "আবার ভাগ করার আগে এই প্যান বড় করুন বা অন্য একটি দৃশ্য বন্ধ করুন।",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   পরিবর্তন      Esc   বন্ধ",

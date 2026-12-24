@@ -464,6 +464,7 @@
   "End {} sessions": "{} munkamenet befejezése",
   "Ending a session deletes its terminal history for everyone.": "A munkamenet befejezése mindenkinél törli annak terminálelőzményeit.",
   "Enlarge the active terminal grid.": "Az aktív terminálrács nagyítása.",
+  "Enlarge the window to review this request.": "A kérés ellenőrzéséhez növelje az ablak méretét.",
   "Enlarge this pane or close another view before splitting it again.": "Újabb felosztás előtt növelje a panel méretét, vagy zárjon be egy másik nézetet.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Módosítás      Esc   Bezárás",

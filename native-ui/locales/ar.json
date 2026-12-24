@@ -464,6 +464,7 @@
   "End {} sessions": "إنهاء الجلسات ({})",
   "Ending a session deletes its terminal history for everyone.": "يؤدي إنهاء الجلسة إلى حذف سجل الطرفية الخاص بها لدى الجميع.",
   "Enlarge the active terminal grid.": "كبّر شبكة الطرفية النشطة.",
+  "Enlarge the window to review this request.": "كبّر النافذة لمراجعة هذا الطلب.",
   "Enlarge this pane or close another view before splitting it again.": "كبّر هذا الجزء أو أغلق عرضًا آخر قبل تقسيمه مجددًا.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   تغيير      Esc   إغلاق",

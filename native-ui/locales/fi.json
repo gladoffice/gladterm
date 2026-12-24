@@ -464,6 +464,7 @@
   "End {} sessions": "Lopeta istunnot ({})",
   "Ending a session deletes its terminal history for everyone.": "Istunnon lopettaminen poistaa sen päätehistorian kaikilta.",
   "Enlarge the active terminal grid.": "Suurenna aktiivisen päätteen ruudukkoa.",
+  "Enlarge the window to review this request.": "Suurenna ikkunaa, jotta voit tarkistaa tämän pyynnön.",
   "Enlarge this pane or close another view before splitting it again.": "Suurenna ruutua tai sulje toinen näkymä ennen uutta jakoa.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Muuta      Esc   Sulje",

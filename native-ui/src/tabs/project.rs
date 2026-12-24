@@ -790,6 +790,10 @@ impl Search {
             .scroll_to_item(self.selected, ScrollStrategy::Center);
     }
 
+    pub(super) fn reading_conversation(&self) -> bool {
+        self.detail.is_some()
+    }
+
     fn copy(&mut self, cx: &mut Context<SearchWindow>) {
         let text = if let Some(detail) = &self.detail {
             let text = detail.text();
@@ -1023,6 +1027,7 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
+        let copies = self.copies(e, cx);
         let Section::Project(p) = &mut self.section else {
             return;
         };
@@ -1086,11 +1091,7 @@ impl SearchWindow {
             }
             return;
         }
-        let secondary = Modifiers::secondary_key(cx);
-        // The page of a conversation has no text field that needs Ctrl+C.
-        if key == "c"
-            && (m == secondary | Modifiers::shift() || m == secondary && p.detail.is_some())
-        {
+        if copies {
             p.copy(cx);
         } else if let Some(back) = match_step(k)
             && p.detail.is_none()
@@ -1542,7 +1543,7 @@ impl Search {
         let footer = if self.copied {
             tr("Copied full line").to_owned()
         } else if self.status.is_empty() {
-            tr("Up/Down   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back").to_owned()
+            tr("Up/Down   Select     Enter   Jump     Ctrl C   Copy     F5   Refresh     Esc   Back").to_owned()
         } else {
             self.status.clone()
         };

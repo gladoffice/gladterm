@@ -78,7 +78,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
 | Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
-| Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
+| Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
 Click the magnifying glass or press **Ctrl+Alt+P** to open the **Terminal** search in its own window. It starts with the current terminal. Type text from a command’s output, a tab title or a PTY number. Use **Ctrl+Tab** to cycle through **Terminal**, **File**, **AI conversations**, **Commands** and **Help**. You can also hover over the magnifying glass to pick a section directly.

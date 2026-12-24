@@ -78,7 +78,7 @@ cargo build --release --locked
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Alt+F | 按文件名和内容[搜索文件](docs/guide/workspace.md#search-a-project)。按**Alt+1**可只搜文件名。可按需[为文件夹建立索引](docs/guide/index.md)或[跨文件替换文本](docs/guide/replace.md)。 |
 | Ctrl+Alt+A | 搜索所选文件夹中[已保存的AI对话](docs/agents.md#search-saved-claude-code-and-codex-messages)。按**Alt+A**可搜索本机所有项目。 |
-| Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索当前对话。 |
+| Ctrl+Shift+F | 在当前终端中搜索，并在终端里高亮所有匹配。按↑或↓选择，用**Ctrl+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索当前对话。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
 点击放大镜或按**Ctrl+Alt+P**打开**终端**搜索，默认只搜索当前终端。可输入标签页标题、PTY序号或命令输出中的文字。按**Ctrl+Tab**依次切换**终端**、**文件**、**AI对话**、**命令**和**帮助**。将鼠标悬停在放大镜上也可直接选择分区。

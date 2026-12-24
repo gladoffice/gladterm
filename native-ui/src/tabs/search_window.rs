@@ -12,7 +12,10 @@ use super::{
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::tr,
-    platform::window::{TitleDrag, with_own_title_bar},
+    platform::{
+        shortcuts::match_step,
+        window::{TitleDrag, with_own_title_bar},
+    },
     theme::{Preferences, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
@@ -182,6 +185,9 @@ pub(super) struct SearchWindow {
     pub(super) section: Section,
     /// What was searched last, for the next section.
     query: String,
+    /// The last key or click went to a result. The field keeps the keyboard
+    /// and may still show selected text.
+    pub(super) on_results: bool,
     pub(super) focus: FocusHandle,
     pub(super) input_menu: Option<Box<InputMenu>>,
     drag: TitleDrag,
@@ -450,6 +456,7 @@ impl SearchWindow {
             section: Section::new(request, main, cx),
             focus: cx.focus_handle(),
             query: String::new(),
+            on_results: false,
             input_menu: None,
             drag: TitleDrag::Idle,
             placing: None,
@@ -627,11 +634,31 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
+        let k = &e.keystroke;
+        if match_step(k).is_some()
+            || k.modifiers == Modifiers::default() && matches!(k.key.as_str(), "up" | "down")
+        {
+            self.on_results = true;
+        } else if k.key != "c" {
+            self.on_results = false;
+        }
         match self.section {
             Section::Find(_) => self.find_key(e, w, cx),
             Section::Project(_) => self.project_key(e, w, cx),
             Section::Commands(_) => self.palette_key(e, w, cx),
         }
+    }
+
+    /// Whether this key copies the selected result. Without Shift, selected
+    /// text in a field comes first, unless the user has moved to a result.
+    pub(super) fn copies(&self, e: &KeyDownEvent, cx: &App) -> bool {
+        let (k, secondary) = (&e.keystroke, Modifiers::secondary_key(cx));
+        let read = || matches!(&self.section, Section::Project(p) if p.reading_conversation());
+        let selected = |field: &&Entity<Draft>| field.read(cx).has_selection();
+        k.key == "c"
+            && (k.modifiers == secondary | Modifiers::shift()
+                || k.modifiers == secondary
+                    && (self.on_results || read() || !self.section.fields().iter().any(selected)))
     }
 
     fn section_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -786,6 +813,7 @@ impl Render for SearchWindow {
         let root = self
             .with_input_menu(root, cx)
             .capture_key_down(cx.listener(Self::key))
+            .capture_any_mouse_down(cx.listener(|s, _, _, _| s.on_results = false))
             .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
             .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
         self.drag.resume(w, cx, |s| &mut s.drag);

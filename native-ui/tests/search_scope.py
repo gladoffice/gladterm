@@ -206,6 +206,11 @@ def exercise(api):
         x("windowfocus", "--sync", wid, "key", "ctrl+shift+f")
         title(wid, "Find")
         copied("buildscope 1")
+        # Ctrl+C takes selected text, until the user moves to a result.
+        x("key", "ctrl+a", "ctrl+c")
+        wait("copied query", lambda: clipboard() == "buildscope")
+        x("key", "Down", "ctrl+c")
+        wait("copied line", lambda: clipboard().startswith("buildscope "))
         # The next section searches for the same text, which typing replaces.
         x("key", "ctrl+Tab")
         title(wid, "File")

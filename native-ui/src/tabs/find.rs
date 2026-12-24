@@ -900,7 +900,13 @@ impl Find {
             .cursor_pointer()
             .hover(|s| s.bg(rgb(ui.hover)))
             .when(index == self.selected, |s| s.bg(rgb(ui.selected)))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|search, _, w, _| {
+                    w.prevent_default();
+                    search.on_results = true;
+                }),
+            )
     }
 
     fn render_rows(
@@ -1017,9 +1023,9 @@ impl Find {
                 "Searching…"
             })),
             Notice::Shortcuts => footer.child(tr(if watching {
-                "Read only   ·   Up/Down   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+                "Read only   ·   Up/Down   Select     Ctrl C   Copy     F5   Refresh     Esc   Back"
             } else {
-                "Up/Down   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+                "Up/Down   Select     Enter   Jump     Ctrl C   Copy     F5   Refresh     Esc   Back"
             })),
         };
         let copy = if self.selected_pane().is_some() {
@@ -1035,6 +1041,7 @@ impl Find {
             .text_color(rgb(ui.text))
             .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr(copy))
+            .tooltip(super::tip(shortcut("Ctrl+C")))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|search, _, _, cx| {
                 if let Section::Find(f) = &mut search.section {
@@ -1377,6 +1384,7 @@ impl SearchWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let copies = self.copies(event, cx);
         let Section::Find(f) = &mut self.section else {
             return;
         };
@@ -1400,7 +1408,7 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        if k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()) && k.key == "c" {
+        if copies {
             f.copy(cx);
             cx.stop_propagation();
             return;

@@ -337,7 +337,7 @@ Press **Ctrl+Alt+A** to open **AI conversations**. Enter part of a prompt or rep
 - Choose **Open folder** or press **Ctrl+L** to enter a path. You can keep a **Fixed folder**, follow the **Active terminal in this window** or choose a local session such as **Session 12**. Results include conversations from subfolders.
 - **Alt+A** switches between all local projects and the selected folder.
 - Each result shows its local time to the second and the first part of its session ID. A search of all projects also names the project.
-- Use **↑** and **↓** to select a result and **Ctrl+Shift+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
+- Use **↑** and **↓** to select a result and **Ctrl+C** to copy its excerpt. Press **Enter** or click to open its session at that message.
 - A session page shows the title, project path, full session ID, first and last activity, Git branch and model where the CLI recorded them. Scroll up or down to load the rest. **Home** and **End** jump to the first and last message, **↑** and **↓** select a message. **Ctrl+click** adds or removes a message, and **Shift+click** or **Shift** with **↑** or **↓** selects a range. **Copy**, **Ctrl+C** or **Ctrl+Shift+C** copies all selected messages in order, each with its author and time. **Esc** returns to the results.
 - Press **F5** to search again after the CLI writes new messages. If a selected message has changed, refresh before opening it.
 

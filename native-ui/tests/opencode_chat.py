@@ -1,0 +1,233 @@
+"""The TUI of OpenCode 2 and Chat. Run with native-ui/tests/run.sh."""
+
+import json
+import os
+import shutil
+import subprocess as sp
+import sys
+import threading
+from contextlib import closing
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from crash import window
+from flow import CLI, ROOT, chat_active, screen, terminal_active, wait, x
+from workspace import send
+
+from tests import opencode_acp
+from tests.opencode_acp import action, copy_last_code, wait_ready
+from tests.test_daemon import visible
+from ui.wire import Connection
+
+ALLOW = (250, 193, 138)
+SETTINGS = '{\n  // Mine\n  "plugins": ["-opencode.notifications",],\n}\n'
+
+
+class Provider(opencode_acp.Provider):
+    """Only the model is local test data. The TUI and its service run unmodified."""
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        self.send_response(200)
+        self.send_header("Content-type", "text/event-stream")
+        self.end_headers()
+        last = body["messages"][-1]
+        text = last["content"]
+        if isinstance(text, list):
+            text = "".join(part.get("text", "") for part in text)
+        reason = "stop"
+        if not body.get("tools"):
+            self.chunk({"content": "Colors"})  # OpenCode names the session.
+        elif last["role"] == "tool":
+            self.server.results.append(text)
+            self.chunk({"content": f"```text\nresult {len(self.server.results)}\n```"})
+        else:
+            self.server.prompts.append(text)
+            if text == "slow":
+                self.chunk({"content": "Wait"})
+                self.server.go.wait(30)
+            calls = {
+                "approve": ("shell", {"command": "printf authorized > approve.txt"}),
+                "ask": (
+                    "question",
+                    {
+                        "questions": [
+                            {
+                                "question": "Which color?",
+                                "header": "Color",
+                                "options": [
+                                    {"label": "Red", "description": "Warm"},
+                                    {"label": "Blue", "description": "Cold"},
+                                ],
+                            }
+                        ]
+                    },
+                ),
+            }
+            if text in calls:
+                name, arguments = calls[text]
+                function = {"name": name, "arguments": json.dumps(arguments)}
+                call = {
+                    "index": 0,
+                    "id": f"call_{text}",
+                    "type": "function",
+                    "function": function,
+                }
+                self.chunk({"tool_calls": [call]})
+                reason = "tool_calls"
+            else:
+                n = len(self.server.prompts)
+                self.chunk({"content": f"```text\nreply {n}\n```"})
+        self.chunk({}, reason)
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+def exercise(api, sid, project, provider, log):
+    def raw():
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    def rows(name):
+        lines = log().read_text().splitlines()
+        return [row for row in map(json.loads, lines) if row["event"] == name]
+
+    def state():
+        sessions = api.call("overview")["sessions"]
+        return next(s for s in sessions if s["id"] == sid)["state"]
+
+    def ask(text, answer):
+        done = len(rows("finished"))
+        x("type", text)
+        x("key", "Return")
+        wait("approval", lambda: state() == "approval")
+        answer()
+        wait("next answer", lambda: len(rows("finished")) == done + 1)
+        wait("answered", lambda: state() == "ready")
+        wait_ready()
+
+    # OpenCode takes no message before it knows its model.
+    wait(
+        "home screen",
+        lambda: "Ask anything" in raw() and "OfflineDemo" in raw(),
+        timeout=60,
+    )
+    if terminal_active():
+        x("key", "F6")
+    wait_ready()
+
+    # The first message starts the conversation that the TUI then shows.
+    x("type", "Two")
+    x("key", "shift+Return")
+    x("type", "colors")
+    x("key", "Return")
+    wait("first message", lambda: provider.prompts == ["Two\ncolors"])
+    wait("finished", lambda: len(rows("finished")) == 1)
+    wait("the same conversation in Terminal", lambda: "reply 1" in raw())
+    wait_ready()
+    copy_last_code("reply 1")
+    assert state() == "ready"
+    first = rows("submitted")[-1]["data"]["session"]
+
+    # A message during a turn waits in the queue of OpenCode.
+    x("type", "slow")
+    x("key", "Return")
+    wait("second turn", lambda: provider.prompts[-1] == "slow")
+    x("type", "next")
+    x("key", "Return")
+    wait("queued", lambda: rows("queue") and rows("queue")[-1]["data"] == ["next"])
+    assert state() == "working" and provider.prompts[-1] == "slow"
+    provider.go.set()
+    wait("sent from the queue", lambda: provider.prompts[-1] == "next")
+    wait("ready", lambda: state() == "ready")
+    wait_ready()
+
+    def allow():
+        button = wait("permission", lambda: action(ALLOW, 490, 750))
+        assert not (project / "approve.txt").exists()
+        x("mousemove", *button, "click", 1)
+
+    ask("approve", allow)
+    assert (project / "approve.txt").read_text() == "authorized"
+
+    def choose():
+        x("key", "Tab", "2", "Return")
+
+    ask("ask", choose)
+    assert "Blue" in provider.results[-1] and "Red" not in provider.results[-1]
+
+    # Chat follows /new. The next message belongs to the new conversation.
+    x("key", "F6")
+    wait("Terminal", terminal_active)
+    x("type", "/new")
+    wait("command", lambda: "/new" in raw())
+    x("key", "Return")
+    wait("new view", lambda: rows("view")[-1]["data"]["session"] is None)
+    wait("empty prompt", lambda: "Ask anything" in raw())
+    x("key", "F6")
+    wait("Chat", chat_active)
+    wait_ready()
+    x("type", "again")
+    x("key", "Return")
+    wait("message in the new conversation", lambda: provider.prompts[-1] == "again")
+    wait("recorded", lambda: rows("submitted")[-1]["data"]["text"] == "again")
+    assert rows("submitted")[-1]["data"]["session"] != first
+    wait("reply in Terminal", lambda: f"reply {len(provider.prompts)}" in raw())
+    copy_last_code(f"reply {len(provider.prompts)}")
+    screen().save(ROOT / "native-ui/target/chat-opencode-tui.png")
+
+
+def main():
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    if not shutil.which("opencode"):
+        raise RuntimeError("Install OpenCode 2 and add opencode to PATH.")
+    home = Path.home()
+    project = home / "example"
+    project.mkdir()
+    control = home / f"gladterm-{os.getuid()}/control"
+    os.environ.update(
+        SHELL="/bin/bash",
+        FIXTURE_KEY="loopback-only",
+        OPENCODE_DISABLE_MODELS_FETCH="true",
+        OPENCODE_DISABLE_AUTOUPDATE="true",
+    )
+
+    def log():
+        return next(control.parent.glob("events-*/events.jsonl"))
+
+    inline = "--inline" in sys.argv
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
+        provider.prompts, provider.results = [], []
+        provider.go = threading.Event()
+        opencode_acp.configure(home, provider.server_port)
+        settings = home / ".config/opencode/cli.json"
+        settings.write_text(SETTINGS)
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
+            try:
+                wait("daemon", control.is_socket)
+                command = ["open", "--cd", project]
+                if not inline:
+                    command = ["run", "opencode", "--native", "--cd", project]
+                with (
+                    closing(Connection(str(control))) as api,
+                    window(cli=[CLI[0], *command]),
+                ):
+                    try:
+                        if inline:
+                            wait("shell", terminal_active)
+                            send("opencode")
+                        exercise(api, 1, project, provider, log)
+                    except Exception:
+                        screen().save(ROOT / "native-ui/target/opencode-chat-failed.png")
+                        raise
+                # The plugin is loaded for one process and installed nowhere.
+                assert settings.read_text() == SETTINGS
+            finally:
+                daemon.terminate()
+                sp.run(["opencode", "service", "stop"], check=False)
+                provider.shutdown()
+    print("OpenCode TUI and Chat: one conversation, queue, approval, question, /new.")
+
+
+if __name__ == "__main__":
+    main()

@@ -56,7 +56,8 @@ def exercise(api, wid):
     for sid, name in enumerate(
         ("opencode", "codebuddy", "qodercli", "qwen", "agy", "dsh", "freehand"), 2
     ):
-        send(name)
+        # `command` skips the shortcut of OpenCode, whose TUI has a Chat of its own.
+        send(f"command {name}" if name == "opencode" else name)
         wait("original TUI", lambda name=name: f"original {name}" in output())
         send("first")
         wait("original input", lambda name=name: f"{name} 1 FIRST" in output())

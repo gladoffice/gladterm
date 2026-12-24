@@ -39,6 +39,18 @@ struct Far {
     spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
 }
 
+impl Far {
+    /// Whether this still is the text at its place. The colors of other text
+    /// could end inside a character.
+    fn is_current(&self, text: &crop::Rope) -> bool {
+        let end = self.base + self.source.len();
+        end <= text.byte_len()
+            && text.is_char_boundary(self.base)
+            && text.is_char_boundary(end)
+            && text.byte_slice(self.base..end) == *self.source
+    }
+}
+
 /// The distances of the arrows and of the divider from the text.
 pub(super) const ARROW: Pixels = px(26.);
 pub(super) const NUMBERS: Pixels = px(8.);
@@ -386,7 +398,7 @@ impl Draft {
     pub(super) fn gutter(&self, start: usize, end: usize) -> Gutter {
         let code = self.code.as_ref().unwrap();
         let rope = self.file();
-        let (base, source, _) = code.excerpt(start..end);
+        let (base, source, _) = code.excerpt(rope, start..end);
         Gutter {
             first: (
                 rope.line_of_byte(start),
@@ -616,6 +628,7 @@ impl Code {
     #[allow(clippy::type_complexity)]
     fn excerpt(
         &self,
+        text: &crop::Rope,
         block: Range<usize>,
     ) -> (
         usize,
@@ -627,6 +640,7 @@ impl Code {
             && let Ok(i) = self.far.binary_search_by_key(&block.start, |far| far.base)
             // Painting drops the line break or adds a space at the end.
             && self.far[i].source.len().abs_diff(block.len()) <= 1
+            && self.far[i].is_current(text)
         {
             let far = &self.far[i];
             return (far.base, &far.source, &far.spans);
@@ -674,7 +688,6 @@ impl Code {
         self.schedule(self.task.is_some(), cx);
     }
 
-    /// An edit can leave old text here. Its colors must not reach the new one.
     pub(super) fn clear_far(&mut self) {
         self.far.clear();
         self.far_key = None;
@@ -760,7 +773,7 @@ impl Draft {
             }));
         }
         let selected = self.buffer.selection();
-        let (base, _, spans) = code.excerpt(start_byte..end_byte);
+        let (base, _, spans) = code.excerpt(self.file(), start_byte..end_byte);
         let start = spans.partition_point(|(range, _)| range.end + base <= start_byte);
         let runs = spans[start..]
             .iter()
@@ -900,6 +913,24 @@ fn rebase<T>(spans: &mut Vec<(Range<usize>, T)>, old: &str, new: &str) {
             range.end <= start
         }
     });
+}
+
+#[test]
+fn colors_beyond_the_window_need_the_same_text() {
+    let far = |base, source: &str| Far {
+        base,
+        source: source.into(),
+        spans: Vec::new(),
+    };
+    let text = crop::Rope::from("a\nlet b; // 中文\n");
+    let block = far(2, "let b; // 中文\n");
+    assert!(block.is_current(&text));
+    // One more letter before the comment, at the same place and length.
+    let edited = crop::Rope::from("a\nlet xb; // 中文\n");
+    assert!(!block.is_current(&edited));
+    assert!(!far(2, "let b; // 中\n").is_current(&edited));
+    assert!(!far(13, "文").is_current(&text));
+    assert!(!far(2, "let b; // 中文\nmore").is_current(&text));
 }
 
 #[test]

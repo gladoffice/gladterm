@@ -462,6 +462,7 @@ impl Client {
         if matches!(self.mode, Mode::Review { .. }) {
             self.pause("Screen changed. Review the new prompt.", window, cx);
         }
+        self.settle_permission(window, cx);
         cx.notify();
     }
 

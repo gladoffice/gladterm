@@ -106,6 +106,7 @@ fn shown(reader: &EventLog, screen: &Screen) -> Vec<String> {
                 "work" => format!("Work: {}", s.title),
                 "notice" => format!("Note: {}", s.title),
                 "plan" => format!("Plan: {}", text(s)),
+                "answers" => format!("Answers: {}", text(s)),
                 "message" if reader.source == Some(Source::Codex) => format!("Codex: {}", text(s)),
                 "message" => format!("Claude: {}", text(s)),
                 _ => panic!("{}", s.id),

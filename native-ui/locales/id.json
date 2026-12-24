@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Ketik jawaban Anda terlebih dahulu.",
   "Your answers": "Jawaban Anda",
   "Waiting for your answer": "Menunggu jawaban Anda",
-  "Answer the question above first.": "Jawab dulu pertanyaan di atas."
+  "Answer the question above first.": "Jawab dulu pertanyaan di atas.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Jawaban Anda untuk “{}” belum dikirim. Konfirmasi terlebih dahulu.",
+  "Send feedback": "Kirim masukan"
 }

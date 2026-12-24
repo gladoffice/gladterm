@@ -1674,5 +1674,7 @@
   "Type your answer first.": "โปรดพิมพ์คำตอบก่อน",
   "Your answers": "คำตอบของคุณ",
   "Waiting for your answer": "กำลังรอคำตอบของคุณ",
-  "Answer the question above first.": "โปรดตอบคำถามด้านบนก่อน"
+  "Answer the question above first.": "โปรดตอบคำถามด้านบนก่อน",
+  "Your answer to “{}” was not sent. Confirm it first.": "ยังไม่ได้ส่งคำตอบของคุณสำหรับ “{}” โปรดยืนยันก่อน",
+  "Send feedback": "ส่งความคิดเห็น"
 }

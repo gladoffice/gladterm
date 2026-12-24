@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Skriv først dit svar.",
   "Your answers": "Dine svar",
   "Waiting for your answer": "Venter på dit svar",
-  "Answer the question above first.": "Besvar først spørgsmålet ovenfor."
+  "Answer the question above first.": "Besvar først spørgsmålet ovenfor.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Dit svar på “{}” blev ikke sendt. Bekræft det først.",
+  "Send feedback": "Send feedback"
 }

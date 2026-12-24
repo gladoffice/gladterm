@@ -1674,5 +1674,7 @@
   "Type your answer first.": "पहले अपना जवाब टाइप करें।",
   "Your answers": "आपके जवाब",
   "Waiting for your answer": "आपके जवाब का इंतज़ार है",
-  "Answer the question above first.": "पहले ऊपर वाले सवाल का जवाब दें।"
+  "Answer the question above first.": "पहले ऊपर वाले सवाल का जवाब दें।",
+  "Your answer to “{}” was not sent. Confirm it first.": "“{}” पर आपका जवाब नहीं भेजा गया। पहले उसकी पुष्टि करें।",
+  "Send feedback": "फ़ीडबैक भेजें"
 }

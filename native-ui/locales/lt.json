@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Pirmiausia įveskite savo atsakymą.",
   "Your answers": "Jūsų atsakymai",
   "Waiting for your answer": "Laukiama jūsų atsakymo",
-  "Answer the question above first.": "Pirmiausia atsakykite į aukščiau pateiktą klausimą."
+  "Answer the question above first.": "Pirmiausia atsakykite į aukščiau pateiktą klausimą.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Jūsų atsakymas į „{}“ neišsiųstas. Pirmiausia jį patvirtinkite.",
+  "Send feedback": "Siųsti atsiliepimą"
 }

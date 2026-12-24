@@ -1674,5 +1674,7 @@
   "Type your answer first.": "ابتدا پاسخ خود را بنویسید.",
   "Your answers": "پاسخ‌های شما",
   "Waiting for your answer": "در انتظار پاسخ شما",
-  "Answer the question above first.": "ابتدا به سؤال بالا پاسخ دهید."
+  "Answer the question above first.": "ابتدا به سؤال بالا پاسخ دهید.",
+  "Your answer to “{}” was not sent. Confirm it first.": "پاسخ شما به «{}» ارسال نشد. ابتدا آن را تأیید کنید.",
+  "Send feedback": "ارسال بازخورد"
 }

@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Първо въведете отговора си.",
   "Your answers": "Вашите отговори",
   "Waiting for your answer": "Изчаква се отговорът ви",
-  "Answer the question above first.": "Първо отговорете на въпроса по-горе."
+  "Answer the question above first.": "Първо отговорете на въпроса по-горе.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Отговорът ви на „{}“ не е изпратен. Първо го потвърдете.",
+  "Send feedback": "Изпращане на коментари"
 }

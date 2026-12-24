@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Vispirms ierakstiet savu atbildi.",
   "Your answers": "Jūsu atbildes",
   "Waiting for your answer": "Gaida jūsu atbildi",
-  "Answer the question above first.": "Vispirms atbildiet uz iepriekš redzamo jautājumu."
+  "Answer the question above first.": "Vispirms atbildiet uz iepriekš redzamo jautājumu.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Jūsu atbilde uz “{}” netika nosūtīta. Vispirms apstipriniet to.",
+  "Send feedback": "Sūtīt atsauksmi"
 }

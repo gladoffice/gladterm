@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Primero escribe tu respuesta.",
   "Your answers": "Tus respuestas",
   "Waiting for your answer": "Esperando tu respuesta",
-  "Answer the question above first.": "Primero responde la pregunta de arriba."
+  "Answer the question above first.": "Primero responde la pregunta de arriba.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Tu respuesta a «{}» no se envió. Primero confírmala.",
+  "Send feedback": "Enviar comentarios"
 }

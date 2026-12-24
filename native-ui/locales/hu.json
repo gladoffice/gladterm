@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Először írja be a válaszát.",
   "Your answers": "Az Ön válaszai",
   "Waiting for your answer": "Várakozás az Ön válaszára",
-  "Answer the question above first.": "Először válaszoljon a fenti kérdésre."
+  "Answer the question above first.": "Először válaszoljon a fenti kérdésre.",
+  "Your answer to “{}” was not sent. Confirm it first.": "A(z) „{}” kérdésre adott válasza nem lett elküldve. Először erősítse meg.",
+  "Send feedback": "Visszajelzés küldése"
 }

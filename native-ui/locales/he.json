@@ -1674,5 +1674,7 @@
   "Type your answer first.": "יש להקליד תשובה תחילה.",
   "Your answers": "התשובות שלך",
   "Waiting for your answer": "בהמתנה לתשובה שלך",
-  "Answer the question above first.": "יש לענות תחילה על השאלה שלמעלה."
+  "Answer the question above first.": "יש לענות תחילה על השאלה שלמעלה.",
+  "Your answer to “{}” was not sent. Confirm it first.": "התשובה שלך על ״{}״ לא נשלחה. יש לאשר אותה תחילה.",
+  "Send feedback": "שליחת משוב"
 }

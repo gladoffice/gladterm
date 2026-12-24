@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Πληκτρολογήστε πρώτα την απάντησή σας.",
   "Your answers": "Οι απαντήσεις σας",
   "Waiting for your answer": "Αναμονή για την απάντησή σας",
-  "Answer the question above first.": "Απαντήστε πρώτα στην παραπάνω ερώτηση."
+  "Answer the question above first.": "Απαντήστε πρώτα στην παραπάνω ερώτηση.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Η απάντησή σας στο «{}» δεν στάλθηκε. Επιβεβαιώστε την πρώτα.",
+  "Send feedback": "Αποστολή σχολίων"
 }

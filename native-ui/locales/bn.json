@@ -1674,5 +1674,7 @@
   "Type your answer first.": "আগে আপনার উত্তর লিখুন।",
   "Your answers": "আপনার উত্তরসমূহ",
   "Waiting for your answer": "আপনার উত্তরের অপেক্ষায়",
-  "Answer the question above first.": "আগে উপরের প্রশ্নের উত্তর দিন।"
+  "Answer the question above first.": "আগে উপরের প্রশ্নের উত্তর দিন।",
+  "Your answer to “{}” was not sent. Confirm it first.": "“{}”-এর জন্য আপনার উত্তর পাঠানো হয়নি। আগে সেটি নিশ্চিত করুন।",
+  "Send feedback": "মতামত পাঠান"
 }

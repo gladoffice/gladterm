@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Najprije upišite svoj odgovor.",
   "Your answers": "Vaši odgovori",
   "Waiting for your answer": "Čeka se vaš odgovor",
-  "Answer the question above first.": "Najprije odgovorite na pitanje iznad."
+  "Answer the question above first.": "Najprije odgovorite na pitanje iznad.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Vaš odgovor na „{}” nije poslan. Najprije ga potvrdite.",
+  "Send feedback": "Pošalji povratne informacije"
 }

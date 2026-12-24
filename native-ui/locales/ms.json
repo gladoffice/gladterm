@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Taip jawapan anda dahulu.",
   "Your answers": "Jawapan anda",
   "Waiting for your answer": "Menunggu jawapan anda",
-  "Answer the question above first.": "Jawab soalan di atas dahulu."
+  "Answer the question above first.": "Jawab soalan di atas dahulu.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Jawapan anda untuk “{}” belum dihantar. Sahkannya dahulu.",
+  "Send feedback": "Hantar maklum balas"
 }

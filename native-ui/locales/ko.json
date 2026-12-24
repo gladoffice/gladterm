@@ -1674,5 +1674,7 @@
   "Type your answer first.": "먼저 답변을 입력하세요.",
   "Your answers": "내 답변",
   "Waiting for your answer": "답변을 기다리는 중",
-  "Answer the question above first.": "먼저 위의 질문에 답변하세요."
+  "Answer the question above first.": "먼저 위의 질문에 답변하세요.",
+  "Your answer to “{}” was not sent. Confirm it first.": "‘{}’에 대한 답변이 전송되지 않았습니다. 먼저 확인을 누르세요.",
+  "Send feedback": "의견 보내기"
 }

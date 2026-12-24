@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Сначала введите свой ответ.",
   "Your answers": "Ваши ответы",
   "Waiting for your answer": "Ожидание вашего ответа",
-  "Answer the question above first.": "Сначала ответьте на вопрос выше."
+  "Answer the question above first.": "Сначала ответьте на вопрос выше.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Ваш ответ на «{}» не отправлен. Сначала подтвердите его.",
+  "Send feedback": "Отправить замечания"
 }

@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Primer escriu la teva resposta.",
   "Your answers": "Les teves respostes",
   "Waiting for your answer": "S’espera la teva resposta",
-  "Answer the question above first.": "Primer respon la pregunta de dalt."
+  "Answer the question above first.": "Primer respon la pregunta de dalt.",
+  "Your answer to “{}” was not sent. Confirm it first.": "La teva resposta a «{}» no s’ha enviat. Primer confirma-la.",
+  "Send feedback": "Envia comentaris"
 }

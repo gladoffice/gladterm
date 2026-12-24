@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Tastează mai întâi răspunsul.",
   "Your answers": "Răspunsurile tale",
   "Waiting for your answer": "Se așteaptă răspunsul tău",
-  "Answer the question above first.": "Răspunde mai întâi la întrebarea de mai sus."
+  "Answer the question above first.": "Răspunde mai întâi la întrebarea de mai sus.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Răspunsul tău la „{}” nu a fost trimis. Confirmă-l mai întâi.",
+  "Send feedback": "Trimite feedback"
 }

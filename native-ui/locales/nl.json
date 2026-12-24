@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Typ eerst je antwoord.",
   "Your answers": "Je antwoorden",
   "Waiting for your answer": "Wachten op je antwoord",
-  "Answer the question above first.": "Beantwoord eerst de vraag hierboven."
+  "Answer the question above first.": "Beantwoord eerst de vraag hierboven.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Je antwoord op ‘{}’ is niet verzonden. Bevestig het eerst.",
+  "Send feedback": "Feedback verzenden"
 }

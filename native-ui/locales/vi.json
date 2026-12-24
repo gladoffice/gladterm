@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Hãy gõ câu trả lời trước.",
   "Your answers": "Câu trả lời của bạn",
   "Waiting for your answer": "Đang chờ bạn trả lời",
-  "Answer the question above first.": "Hãy trả lời câu hỏi phía trên trước."
+  "Answer the question above first.": "Hãy trả lời câu hỏi phía trên trước.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Câu trả lời của bạn cho “{}” chưa được gửi. Hãy xác nhận trước.",
+  "Send feedback": "Gửi phản hồi"
 }

@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Kirjoita ensin vastauksesi.",
   "Your answers": "Vastauksesi",
   "Waiting for your answer": "Odotetaan vastaustasi",
-  "Answer the question above first.": "Vastaa ensin yllä olevaan kysymykseen."
+  "Answer the question above first.": "Vastaa ensin yllä olevaan kysymykseen.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Vastaustasi kohtaan ”{}” ei lähetetty. Vahvista se ensin.",
+  "Send feedback": "Lähetä palaute"
 }

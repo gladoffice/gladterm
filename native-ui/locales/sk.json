@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Najprv napíšte svoju odpoveď.",
   "Your answers": "Vaše odpovede",
   "Waiting for your answer": "Čaká sa na vašu odpoveď",
-  "Answer the question above first.": "Najprv odpovedzte na otázku vyššie."
+  "Answer the question above first.": "Najprv odpovedzte na otázku vyššie.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Vaša odpoveď na „{}“ nebola odoslaná. Najprv ju potvrďte.",
+  "Send feedback": "Odoslať pripomienky"
 }

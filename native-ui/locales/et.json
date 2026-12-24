@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Sisesta kõigepealt oma vastus.",
   "Your answers": "Sinu vastused",
   "Waiting for your answer": "Oodatakse sinu vastust",
-  "Answer the question above first.": "Vasta kõigepealt ülalolevale küsimusele."
+  "Answer the question above first.": "Vasta kõigepealt ülalolevale küsimusele.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Sinu vastust küsimusele „{}“ ei saadetud. Kinnita see kõigepealt.",
+  "Send feedback": "Saada tagasiside"
 }

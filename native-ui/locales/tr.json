@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Önce yanıtınızı yazın.",
   "Your answers": "Yanıtlarınız",
   "Waiting for your answer": "Yanıtınız bekleniyor",
-  "Answer the question above first.": "Önce yukarıdaki soruyu yanıtlayın."
+  "Answer the question above first.": "Önce yukarıdaki soruyu yanıtlayın.",
+  "Your answer to “{}” was not sent. Confirm it first.": "“{}” için yanıtınız gönderilmedi. Önce onaylayın.",
+  "Send feedback": "Geri bildirim gönder"
 }

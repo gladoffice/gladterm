@@ -1674,5 +1674,7 @@
   "Type your answer first.": "اكتب إجابتك أولًا.",
   "Your answers": "إجاباتك",
   "Waiting for your answer": "بانتظار إجابتك",
-  "Answer the question above first.": "أجب عن السؤال أعلاه أولًا."
+  "Answer the question above first.": "أجب عن السؤال أعلاه أولًا.",
+  "Your answer to “{}” was not sent. Confirm it first.": "لم تُرسل إجابتك عن «{}». أكّدها أولًا.",
+  "Send feedback": "إرسال الملاحظات"
 }

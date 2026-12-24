@@ -1674,5 +1674,7 @@
   "Type your answer first.": "Спочатку введіть свою відповідь.",
   "Your answers": "Ваші відповіді",
   "Waiting for your answer": "Очікування вашої відповіді",
-  "Answer the question above first.": "Спочатку дайте відповідь на запитання вище."
+  "Answer the question above first.": "Спочатку дайте відповідь на запитання вище.",
+  "Your answer to “{}” was not sent. Confirm it first.": "Вашу відповідь на «{}» не надіслано. Спочатку підтвердьте її.",
+  "Send feedback": "Надіслати відгук"
 }

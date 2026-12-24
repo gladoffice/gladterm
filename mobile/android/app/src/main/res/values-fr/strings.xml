@@ -6,7 +6,7 @@
     <string name="paste_invite">Coller le code</string>
     <string name="pair_link">Code de connexion</string>
     <string name="pair_again">Générez un nouveau code sur l’ordinateur. Chaque code est à usage unique.</string>
-    <string name="pair_new">Revenir au jumelage</string>
+    <string name="pair_new">Revenir à l’association</string>
 
     <string name="back">Retour</string>
     <string name="device_key">Clé publique de l’appareil</string>
@@ -124,7 +124,7 @@
     <string name="core_session_refused">Impossible d’ouvrir une session SSH. Vérifiez les paramètres SSH et la ligne d’autorisation de cet appareil sur l’hôte.</string>
     <string name="core_invalid_code">Code non valide. Scannez un nouveau code dans GladTerm.</string>
     <string name="core_pair_failed">Connexion impossible. Vérifiez le réseau et scannez un nouveau code dans GladTerm.</string>
-    <string name="core_pair_refused">Jumelage refusé. Scannez un nouveau code dans GladTerm.</string>
+    <string name="core_pair_refused">Association refusée. Scannez un nouveau code dans GladTerm.</string>
     <string name="core_timed_out">Délai de connexion dépassé. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.</string>
     <string name="core_connection_lost">Connexion perdue. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.</string>
     <string name="core_host_closed">L’hôte a fermé la connexion. Vérifiez qu’il exécute une version à jour du service GladTerm.</string>

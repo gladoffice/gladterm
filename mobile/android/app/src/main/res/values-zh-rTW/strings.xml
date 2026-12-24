@@ -67,7 +67,7 @@
     </plurals>
     <string name="control_allowed">允許控制</string>
     <string name="read_only_access">只讀授權</string>
-    <string name="no_sessions">主機上還沒有會話。啟動一個GladTerm終端後點重新整理。</string>
+    <string name="no_sessions">主機上還沒有會話。啟動一個GladTerm終端，然後點選“重新整理”。</string>
     <string name="ended">已結束</string>
     <string name="in_use">使用中</string>
     <string name="idle">未佔用</string>
@@ -90,10 +90,10 @@
     <string name="agent_interrupted">已中斷</string>
     <string name="agent_failed">失敗</string>
     <string name="agent_unavailable">狀態未知</string>
-    <string name="key_left">向左鍵</string>
-    <string name="key_up">向上鍵</string>
-    <string name="key_down">向下鍵</string>
-    <string name="key_right">向右鍵</string>
+    <string name="key_left">左方向鍵</string>
+    <string name="key_up">上方向鍵</string>
+    <string name="key_down">下方向鍵</string>
+    <string name="key_right">右方向鍵</string>
     <string name="key_tab">Tab</string>
     <string name="key_enter">回車</string>
     <string name="key_interrupt">Ctrl+C</string>

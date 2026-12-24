@@ -67,7 +67,7 @@
     </plurals>
     <string name="control_allowed">允许控制</string>
     <string name="read_only_access">只读授权</string>
-    <string name="no_sessions">主机上还没有会话。启动一个GladTerm终端后点刷新。</string>
+    <string name="no_sessions">主机上还没有会话。启动一个GladTerm终端，然后点击“刷新”。</string>
     <string name="ended">已结束</string>
     <string name="in_use">使用中</string>
     <string name="idle">未占用</string>
@@ -90,10 +90,10 @@
     <string name="agent_interrupted">已中断</string>
     <string name="agent_failed">失败</string>
     <string name="agent_unavailable">状态未知</string>
-    <string name="key_left">向左键</string>
-    <string name="key_up">向上键</string>
-    <string name="key_down">向下键</string>
-    <string name="key_right">向右键</string>
+    <string name="key_left">左方向键</string>
+    <string name="key_up">上方向键</string>
+    <string name="key_down">下方向键</string>
+    <string name="key_right">右方向键</string>
     <string name="key_tab">Tab</string>
     <string name="key_enter">回车</string>
     <string name="key_interrupt">Ctrl+C</string>

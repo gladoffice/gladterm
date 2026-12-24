@@ -1,6 +1,9 @@
 //! GPUI installs the text backend through Platform. Intercept shaping before
 //! its line cache and wrapping, leaving the window system unchanged.
-use crate::spacing::Spacing;
+use crate::{
+    fonts,
+    spacing::{Spacing, mono_cell},
+};
 use futures_channel::oneshot;
 use gpui::*;
 use std::{
@@ -9,7 +12,7 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{Arc, RwLock},
+    sync::{Arc, OnceLock, RwLock},
 };
 
 pub struct Rasterizer(pub Arc<dyn PlatformTextSystem>);
@@ -41,6 +44,57 @@ struct Desktop(Rc<dyn Platform>);
 struct Text {
     inner: Arc<dyn PlatformTextSystem>,
     spacing: RwLock<HashMap<FontId, Spacing>>,
+    /// The fonts in use, each with the one for icons once a text has any.
+    fonts: RwLock<HashMap<FontId, (Font, OnceLock<FontId>)>>,
+}
+
+impl Text {
+    fn new(inner: Arc<dyn PlatformTextSystem>) -> Self {
+        Self {
+            inner,
+            spacing: Default::default(),
+            fonts: Default::default(),
+        }
+    }
+
+    /// A monospaced family keeps its own icons, which fit its cells. Terminal
+    /// fonts have the usual ones. Others use the same codes for anything.
+    fn icon_font(&self, id: FontId) -> FontId {
+        let fonts = self.fonts.read().unwrap();
+        let Some((font, icons)) = fonts.get(&id) else {
+            return id;
+        };
+        *icons.get_or_init(|| {
+            if mono_cell(self.inner.as_ref(), id).is_some() {
+                return id;
+            }
+            self.inner.font_id(&fonts::icons(font)).unwrap_or(id)
+        })
+    }
+
+    /// Give icons a run of their own.
+    fn split_icons(&self, text: &str, runs: &[FontRun]) -> Vec<FontRun> {
+        let mut result = Vec::with_capacity(runs.len() + 2);
+        let mut rest = text;
+        for run in runs {
+            let (mut part, after) = rest.split_at(run.len);
+            rest = after;
+            while let Some(first) = part.chars().next() {
+                let private = fonts::is_private(first);
+                let len = part
+                    .find(|ch| fonts::is_private(ch) != private)
+                    .unwrap_or(part.len());
+                let font_id = if private {
+                    self.icon_font(run.font_id)
+                } else {
+                    run.font_id
+                };
+                result.push(FontRun { len, font_id });
+                part = &part[len..];
+            }
+        }
+        result
+    }
 }
 
 macro_rules! forward {
@@ -53,10 +107,7 @@ macro_rules! forward {
 
 impl Platform for Desktop {
     fn text_system(&self) -> Arc<dyn PlatformTextSystem> {
-        Arc::new(Text {
-            inner: self.0.text_system(),
-            spacing: Default::default(),
-        })
+        Arc::new(Text::new(self.0.text_system()))
     }
 
     #[cfg(target_os = "macos")]
@@ -178,11 +229,16 @@ impl PlatformTextSystem for Text {
         if let Some(mode) = Spacing::resolve(font, id, self.inner.as_ref()) {
             self.spacing.write().unwrap().insert(id, mode);
         }
+        let entry = (font.clone(), OnceLock::new());
+        self.fonts.write().unwrap().insert(id, entry);
         Ok(id)
     }
 
     fn layout_line(&self, text: &str, size: Pixels, runs: &[FontRun]) -> LineLayout {
-        let mut line = self.inner.layout_line(text, size, runs);
+        let split = (!text.is_ascii() && text.contains(fonts::is_private))
+            .then(|| self.split_icons(text, runs));
+        let shaped = split.as_deref().unwrap_or(runs);
+        let mut line = self.inner.layout_line(text, size, shaped);
         if !text.is_ascii()
             && let Some(run) = runs.first()
             && let Some(mode) = self.spacing.read().unwrap().get(&run.font_id).copied()
@@ -205,5 +261,64 @@ impl PlatformTextSystem for Text {
         rasterize_glyph(params: &RenderGlyphParams, raster_bounds: Bounds<DevicePixels>) -> Result<(Size<DevicePixels>, Vec<u8>)>;
         recommended_rendering_mode(font_id: FontId, font_size: Pixels) -> TextRenderingMode;
         glyph_dilation_for_color(color: Hsla) -> u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The branch, a folder and a check of Nerd Fonts, as shells and tools print them.
+    const ICONS: &str = "\u{e0a0}\u{f07b}\u{f00c}";
+
+    fn system() -> WindowTextSystem {
+        let text = Arc::new(TextSystem::new(Arc::new(Text::new(rasterizer()))));
+        fonts::register(&text).unwrap();
+        WindowTextSystem::new(text)
+    }
+
+    fn shape(system: &WindowTextSystem, text: &str, font: Font) -> Arc<LineLayout> {
+        let run = TextRun {
+            len: text.len(),
+            font,
+            color: black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        system.layout_line(text, px(16.), &[run], None)
+    }
+
+    fn glyphs(line: &LineLayout) -> Vec<(usize, GlyphId)> {
+        let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
+        glyphs.map(|glyph| (glyph.index, glyph.id)).collect()
+    }
+
+    #[test]
+    fn proportional_text_takes_icons_from_the_icon_font() {
+        let system = system();
+        // This family has no icons, so its fallback supplies them.
+        let mut plain = font("Cascadia Code");
+        plain.fallbacks = Some(FontFallbacks::from_fonts(vec![
+            "Symbols Nerd Font Mono".into(),
+        ]));
+        let expected = glyphs(&shape(&system, ICONS, plain));
+        assert_eq!(expected.len(), 3);
+        for family in fonts::SANS {
+            for weight in [FontWeight::NORMAL, FontWeight::BOLD] {
+                let mut face = fonts::Face::Chat.font(&crate::theme::Preferences {
+                    chat_family: family.into(),
+                    ..Default::default()
+                });
+                face.weight = weight;
+                let text = format!("{ICONS} main");
+                let line = shape(&system, &text, face.clone());
+                assert_eq!(glyphs(&line)[..3], expected, "{family}");
+                // The letters after them do not change.
+                let letters = shape(&system, "main", face);
+                let last = |line: &LineLayout| glyphs(line).last().unwrap().1;
+                assert_eq!(last(&line), last(&letters), "{family}");
+            }
+        }
     }
 }

@@ -217,6 +217,24 @@ pub(crate) fn symbols(mut font: Font) -> Font {
     font
 }
 
+/// Whether a character has no meaning of its own. Programs use these for icons.
+pub(crate) fn is_private(ch: char) -> bool {
+    matches!(ch, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
+}
+
+/// Take icons from the icon font even if the family has glyphs of its own for
+/// these codes, as Inter does. GPUI loads no family without Latin letters by
+/// itself, so one without any icon goes first and the icon font follows.
+pub(crate) fn icons(font: &Font) -> Font {
+    let mut chain = vec![ICONS.to_owned(), font.family.to_string()];
+    chain.extend(font.fallbacks.iter().flat_map(|f| f.0.iter().cloned()));
+    Font {
+        family: MONO[2].into(),
+        fallbacks: Some(FontFallbacks::from_fonts(chain)),
+        ..font.clone()
+    }
+}
+
 /// Prefer the color font for text that a program wrote as emoji.
 pub(crate) fn emoji(mut font: Font) -> Font {
     let family = std::mem::replace(&mut font.family, EMOJI.as_str().into());

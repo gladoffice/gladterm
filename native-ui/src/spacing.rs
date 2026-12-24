@@ -57,7 +57,8 @@ pub fn features(face: Face, p: &Preferences, family: &str, ligatures: bool) -> F
     SETS[mode as usize][kind].clone()
 }
 
-fn mono_cell(backend: &dyn PlatformTextSystem, id: FontId) -> Option<f32> {
+/// The width of a cell of a monospaced font in em.
+pub fn mono_cell(backend: &dyn PlatformTextSystem, id: FontId) -> Option<f32> {
     let advance = |c| {
         let glyph = backend.glyph_for_char(id, c)?;
         Some(backend.advance(id, glyph).ok()?.width)

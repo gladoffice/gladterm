@@ -6,7 +6,7 @@ import subprocess as sp
 import classic
 from acp_fixture import at_prompt, chat, desktop, frame, kill, typing
 from crash import serve, window
-from editor import check_draft, keys
+from editor import check_draft, check_kept_draft, keys
 from flow import (
     CLI,
     ROOT,
@@ -197,7 +197,7 @@ def other_agent(api, wid):
     reattach()
     send('stty sane; "$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("the same agent", chat)
-    check_draft(text)
+    check_kept_draft(text)
     x("sleep", 0.5)
     hint = footer()
     detach_and_exit()
@@ -210,7 +210,7 @@ def other_agent(api, wid):
     wait("a different agent", chat)
     x("sleep", 0.5)
     assert footer() != hint, "The draft moved to another agent without a notice"
-    check_draft(text)
+    check_kept_draft(text)
     assert text not in visible(frame(api))
 
 

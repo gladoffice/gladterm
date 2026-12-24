@@ -7,7 +7,7 @@ import classic
 from builtin_views import ProjectDesktop, open_row
 from editor import check_draft, keys
 from file_edit import paste
-from flow import click, count, wait
+from flow import click, count, screen, wait
 
 
 class CodeSyntax(ProjectDesktop):
@@ -21,8 +21,12 @@ class CodeSyntax(ProjectDesktop):
             open_row(58, 1)
             wait("Rust syntax", lambda: keywords() > 5)
             changed = 'fn edited() { let greeting = "你好"; }'
+            before = screen().crop(area).tobytes()
             paste(changed)
-            wait("Rust keywords after editing", lambda: keywords() > 5)
+            wait(
+                "Rust keywords after editing",
+                lambda: screen().crop(area).tobytes() != before and keywords() > 5,
+            )
             keys("ctrl+shift+y", "t", "e", "x", "t", "Return")
             wait("plain text without Rust colors", lambda: keywords() == 0)
             keys("ctrl+shift+y", "Return")

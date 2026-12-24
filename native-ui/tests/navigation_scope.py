@@ -8,7 +8,7 @@ from cli import BASH, HOME, main
 from cli_host import SSH
 from crash import serve
 from editor import keys
-from flow import SOCKET, capture, click, screen, wait, x
+from flow import SOCKET, at_rest, capture, click, screen, wait, x
 
 WORK = HOME.resolve() / "work"
 MISSING = "This folder is not in a Git repository"
@@ -66,6 +66,7 @@ def exercise(cli):
         files = [f["path"] for f in shown(folder)["files"] if f["path"] == "a.txt"]
         assert files == ["a.txt"]
         x("sleep", 0.6)  # The command returns before the new list is drawn.
+        at_rest()
         click(920, 768)  # Stage the first changed file.
         wait("staged", lambda folder=folder: staged(folder) == "a.txt")
         assert not any(staged(other) for other in places[i + 1 :])

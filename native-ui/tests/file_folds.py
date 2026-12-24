@@ -168,9 +168,13 @@ class FileFolds(ProjectDesktop):
             wait("arrows", lambda: all(map(arrow_at, (1, 3, 6))))
             self.assertFalse(any(map(arrow_at, (2, 4, 5, 7, 8))))
 
-            hand = shape(arrow, row_y(3))
-            number = shape(arrow - 16, row_y(3))
             text = shape(left + 20, row_y(3))
+            x("mousemove", arrow, row_y(3))
+            wait("hand", lambda: cursor(display) != text)
+            hand = cursor(display)
+            x("mousemove", arrow - 16, row_y(3))
+            wait("no hand over the number", lambda: cursor(display) != hand)
+            number = cursor(display)
             self.assertNotIn(hand, (number, text))
             self.assertNotEqual(shape(arrow, row_y(4)), hand)
 

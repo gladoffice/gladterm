@@ -3,12 +3,13 @@
 import unittest
 from time import sleep
 
+import classic
 from builtin_views import ProjectDesktop, capture_view, open_row
 from crash import title
 from editor import check_draft, clipboard, keys
 from file_edit import error_message
 from file_previews import dominant
-from flow import click, count, drag, screen, wait, x
+from flow import at_rest, click, count, drag, screen, wait, x
 from PIL import Image, ImageChops, ImageDraw
 from primary import put
 from resize_corners import cursor, open_display, x11
@@ -139,6 +140,8 @@ class ImageEdit(ProjectDesktop):
             open_row(58, 1)
             self.edit()
             self.write("中文字号", 30, 40)
+            fourth, _ = self.spot(30 + 50, 40)
+            wait("pasted text", lambda: (box := self.ink()) and box[2] > fourth)
             click(*self.spot(30 + 32, 50))
             keys("A")
             check_draft("中文A字号")
@@ -273,29 +276,29 @@ class ImageEdit(ProjectDesktop):
             # The end of this text is outside the pane at first.
             put("clipboard", "中文字" * 2)
             keys("ctrl+v")
-            sleep(0.4)
-            right, _ = wait("caret at the end", self.caret)
-            self.assertGreater(right, 880)
+            wait("caret at the end", lambda: (at := self.caret()) and at[0] > 880)
             capture_view("image-edit-zoomed")
             keys("Return", "Return", "Return", "A")
             sleep(0.4)
             wait("caret below", self.caret)
             keys("Up", "Up", "Up", "End", "Home")
-            sleep(0.4)
-            left, _ = wait("caret at the start", self.caret)
-            self.assertLess(left, 660)
+            wait("caret at the start", lambda: (at := self.caret()) and at[0] < 660)
             # Choose the second row, then type on in the same text.
+            menu = (900, 500)
+            at_rest((600, 460, 940, 540))
+            closed = screen().getpixel(menu)
             click(*FONT)
-            sleep(0.4)
+            wait("font menu", lambda: screen().getpixel(menu) != closed)
             click(720, 294)
             keys("B")
             check_draft("B" + "中文字" * 2 + "\n" * 3 + "A")
             keys("Escape")
+            at_rest((600, 460, 940, 540))
+            closed = screen().getpixel(menu)
             click(*FONT)
-            sleep(0.4)
-            before = screen().getpixel((900, 500))
+            wait("font menu again", lambda: screen().getpixel(menu) != closed)
             click(*FONT)
-            wait("menu closed", lambda: screen().getpixel((900, 500)) != before)
+            wait("menu closed", lambda: screen().getpixel(menu) == closed)
             keys("ctrl+z")
             click(380, 380)
 
@@ -478,7 +481,9 @@ class ImageEdit(ProjectDesktop):
             self.edit()
             self.draw_rectangle()
             click(920, 110)  # Editor menu
-            x("sleep", 0.4)
+            wait(
+                "Editor menu", lambda: screen().getpixel((929, 180)) == classic.TOOLBAR
+            )
             capture_view("image-edit-menu")
             click(830, 153)  # Save as…
             x("sleep", 0.4)

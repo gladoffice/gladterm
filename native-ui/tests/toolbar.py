@@ -9,7 +9,7 @@ from time import monotonic, sleep
 import classic
 import numpy as np
 from crash import serve, shell
-from flow import CLI, click, wait, x
+from flow import CLI, click, compositor_window, wait, x
 from PIL import ImageGrab
 
 
@@ -238,8 +238,7 @@ if __name__ == "__main__":
     ) as compositor:
         try:
             wait("weston", (Path.home() / "wltest").is_socket)
-            sleep(0.6)
-            wid = x("search", "--onlyvisible", "--name", ".*").splitlines()[-1]
+            wid = compositor_window()
             x("windowfocus", wid, "mousemove", 130, 90)
             env = os.environ | {
                 "XDG_SESSION_TYPE": "wayland",

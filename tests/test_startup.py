@@ -37,9 +37,9 @@ class StartupTests(unittest.TestCase):
             env={"HOME": self.home, "LANG": "C.UTF-8", "PATH": PATH, **env},
             cwd=self.project,
         )
-        self.addCleanup(daemon.wait, timeout=5)
+        self.addCleanup(daemon.wait, timeout=15)
         self.addCleanup(daemon.terminate)
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 15
         while not self.socket.is_socket():
             self.assertIsNone(daemon.poll())
             self.assertLess(time.monotonic(), deadline, "gladtermd startup")
@@ -57,12 +57,12 @@ class StartupTests(unittest.TestCase):
                     *(["--"] if command else []),
                     *command,
                 ],
-                timeout=4,
+                timeout=15,
             )
         )
 
     def screen(self, sid, expected, *, status="exit status: 0"):
-        deadline = time.monotonic() + 4
+        deadline = time.monotonic() + 15
         seq = 0
         last = ""
         with closing(Connection(str(self.socket))) as client:

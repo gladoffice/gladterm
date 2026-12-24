@@ -292,9 +292,18 @@ class FileMoves(ProjectDesktop):
             wait("collision warning", dialog_error)
             self.assertEqual(other.read_text(), "unchanged")
             self.assertTrue(self.source.exists())
+
+            def message():
+                area = screen().crop((240, 380, 700, 545)).get_flattened_data()
+                return [r - g > 60 and r - b > 40 for r, g, b in area]
+
+            collision = message()
             paste("../escape.rs")
             keys("Return")
-            wait("cannot leave the parent folder", dialog_error)
+            wait(
+                "cannot leave the parent folder",
+                lambda: message() != collision and dialog_error(),
+            )
             self.assertFalse(Path("escape.rs").exists())
             paste("fixed.rs")
             keys("Return")

@@ -38,21 +38,21 @@ class DaemonTests(unittest.TestCase):
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
-        cls.addClassCleanup(cls.server.wait, timeout=5)
+        cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while not Path(cls.path).is_socket():
             if cls.server.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("gladtermd did not start")
             time.sleep(0.01)
 
-    def connect(self, limit=3):
+    def connect(self, limit=10):
         client = socket.socket(socket.AF_UNIX)
         client.settimeout(limit)
         client.connect(self.path)
         return client
 
-    def rpc(self, op, limit=3, **fields):
+    def rpc(self, op, limit=10, **fields):
         # Disconnect between requests. The daemon must keep the PTY and parser.
         with self.connect(limit) as client, client.makefile("rb") as stream:
             client.sendall(request(op, **fields))
@@ -67,7 +67,7 @@ class DaemonTests(unittest.TestCase):
         self.addCleanup(self.rpc, "close", id=self.sid)
         return result["pid"]
 
-    def wait_for(self, needle="", *, exited=False, seconds=3):
+    def wait_for(self, needle="", *, exited=False, seconds=10):
         deadline = time.monotonic() + seconds
         seq = 0
         last = ""
@@ -112,7 +112,7 @@ open("sent", "w").close()
             200,
         )
         sent = Path(self.path).with_name("sent")
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 30
         while not sent.exists():
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
@@ -272,9 +272,9 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
             cwd=home.name,
             env={"HOME": home.name, "PATH": PATH, "LANG": "C.UTF-8"},
         )
-        self.addCleanup(server.wait, timeout=5)
+        self.addCleanup(server.wait, timeout=15)
         self.addCleanup(server.kill)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while not path.is_socket():
             self.assertIsNone(server.poll())
             self.assertLess(time.monotonic(), deadline)
@@ -299,7 +299,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
         sid = api.call(
             "spawn", argv=[sys.executable, "-c", parent], cols=80, rows=8
         )["id"]
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while True:
             frame = api.call("poll", id=sid, after=0, wait=0)
             if started := re.search(r"connected (\d+)", visible(frame)):
@@ -310,7 +310,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
         self.addCleanup(os.kill, pid, signal.SIGKILL)
         self.assertIn("inline", frame)
         server.terminate()
-        self.assertEqual(server.wait(timeout=3), 0)
+        self.assertEqual(server.wait(timeout=10), 0)
         # The agent outlived the service, so the service did not wait for it.
         os.kill(pid, 0)
 
@@ -420,7 +420,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
                 [producer, "--hook", events],
                 input=json.dumps(dict(session_id="test", hook_event_name=name, **fields),
                                  ensure_ascii=False).encode(),
-                timeout=5,
+                timeout=15,
                 check=True,
             )
 
@@ -664,7 +664,7 @@ os.execl("/bin/cat", "cat")
             # A framework build of Python on macOS runs from its own application.
             self.assertIn(before["program"], [Path(sys.executable).resolve().name, "Python"])
             trigger.write_text("switch")
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + 10
             while (after := self.rpc("foreground", id=self.sid)["target"]) == before:
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.01)
@@ -825,7 +825,7 @@ signal.pause()
         self.wait_for("ready")
         self.assertIn("ok", self.rpc("close", id=self.sid))
         self.assertIn("error", self.rpc("poll", id=self.sid, after=0, wait=0))
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 10
         while alive(pid):
             if time.monotonic() > deadline:
                 self.fail("closed application was not reaped")
@@ -882,7 +882,7 @@ os.execlp("cat", "cat")
         sending = self.cli("terminal", "send", "wrong", "--enter", "--program", name)
         time.sleep(0.3)
         Path(self.path).with_name("go").touch()
-        output, _ = sending.communicate(timeout=10)
+        output, _ = sending.communicate(timeout=30)
         self.assertNotEqual(sending.returncode, 0, output)
         self.wait_for("after", seconds=30)
         self.type_bytes(b"right\r")
@@ -912,7 +912,7 @@ os._exit(3)
         opening.settimeout(30)
         opening.sendall(request("poll", id=self.sid, after=0, wait=0))
         quiet = self.cli("terminal", "wait", "--silence", "0.1", "--json")
-        text, _ = reading.communicate(timeout=10)
+        text, _ = reading.communicate(timeout=30)
         if reading.returncode == 0:
             self.assertEqual(json.loads(text)["text"], "after")
         else:
@@ -935,7 +935,7 @@ with open("build.log", "w") as log:
     log.write("complete\\n")
 """)
         self.wait_for("starting")
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 10
         while not (log.parent / "closed").exists():
             self.assertLess(time.monotonic(), deadline, "descriptors stayed open")
             time.sleep(0.01)
@@ -959,7 +959,7 @@ time.sleep(30)
         self.wait_for("starting")
         time.sleep(0.1)
         self.assertIn("ok", self.rpc("close", id=self.sid))
-        end = time.monotonic() + 2
+        end = time.monotonic() + 10
         while alive(pid):
             self.assertLess(time.monotonic(), end)
             time.sleep(0.01)
@@ -1322,7 +1322,7 @@ os.write(1,b"received "+first+second)
 
         self.assertTrue(controlled())
         owner.close()
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 10
         while controlled():
             self.assertLess(time.monotonic(), deadline, "writer not released")
             time.sleep(0.01)

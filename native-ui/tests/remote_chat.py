@@ -14,7 +14,6 @@ import claude_chat
 import codex_chat
 from codex_chat import copy_last, ready
 from crash import shell, window
-from editor import clipboard
 from flow import (
     CLI,
     Connection,
@@ -124,9 +123,7 @@ end
         wait("remote Chat ready again", ready)
         assert any("Explain rain" in body for body in inputs)
         assert "Explain rain" not in raw(local) and "Live reply" not in raw(remote)
-        sleep(0.3)
-        copy_last()
-        wait("live response copied from Chat", lambda: clipboard() == "Live reply")
+        wait("live response copied from Chat", lambda: copy_last() == "Live reply")
         close_window(wid)
         wait("controller released", lambda: not session()["controlled"])
 
@@ -137,8 +134,10 @@ end
         wait("read-only Chat", chat_active)
         sleep(0.3)
         assert not ready()
-        copy_last(watching=True)
-        wait("remote history copied", lambda: clipboard() == "Restored reply")
+        wait(
+            "remote history copied",
+            lambda: copy_last(watching=True) == "Restored reply",
+        )
         x("type", "should never run")
         x("key", "Return")
         sleep(0.3)

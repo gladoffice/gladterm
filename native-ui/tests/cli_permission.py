@@ -32,7 +32,7 @@ def asked():
 def answer(name):
     node = wait(name, lambda: button(name))
     # A press right after the question appears does not count.
-    sleep(0.6)
+    sleep(1)
     assert node.do_action(0), name
     wait("the question is gone", lambda: not asked())
 
@@ -49,7 +49,7 @@ def keyboard(cli, agent, pane):
     def ask_again():
         base = agent.start("pane", "list", "--json")
         wait("question", asked)
-        sleep(0.6)
+        sleep(1)
         return base
 
     def typed(text):
@@ -88,14 +88,14 @@ def keyboard(cli, agent, pane):
 
     # The arrows and Tab select. Enter answers.
     base = ask_again()
-    x("key", "ctrl+alt+g", "Right", "Tab", "shift+Tab", "sleep", 0.6, "key", "Return")
+    x("key", "ctrl+alt+g", "Right", "Tab", "shift+Tab", "sleep", 1, "key", "Return")
     code, out, err = agent.finish(base)
     assert code == 0 and json.loads(out), err
     typed("allowed")
 
     # Back from Allow once is Deny, not Always allow.
     base = ask_again()
-    x("key", "ctrl+alt+g", "shift+Tab", "Right", "sleep", 0.6, "key", "Return")
+    x("key", "ctrl+alt+g", "shift+Tab", "Right", "sleep", 1, "key", "Return")
     assert agent.finish(base)[0] == DENIED
     typed("returned")
 
@@ -118,7 +118,7 @@ def keyboard(cli, agent, pane):
     typed("escaped")
     x("key", "ctrl+alt+g", "ctrl+alt+g")
     typed("switched")
-    x("key", "ctrl+alt+g", "Right", "sleep", 0.6, "key", "y", "Return")
+    x("key", "ctrl+alt+g", "Right", "sleep", 1, "key", "y", "Return")
     typed("continued")
     assert asked()
     answer("Deny")
@@ -234,11 +234,11 @@ def small_window(cli, agent):
         place = wait("a visible answer", allow)
         capture(f"permission-small-{size}")
         assert command_height(left, place[1]) >= 2 * size
-        sleep(0.6)
+        sleep(1)
         if size == 24:
             # The note about lasting answers has no room, so they do not count.
             button("Always allow").do_action(0)
-            sleep(0.6)
+            sleep(1)
             assert asked()
         click(*place)
         code, out, err = agent.finish(base)
@@ -251,15 +251,15 @@ def small_window(cli, agent):
     base = ask_long()
     once = wait("Allow once", lambda: button(names["Allow once"]))
     capture("permission-hidden")
-    sleep(0.6)
+    sleep(1)
     assert allow() is None
     once.do_action(0)
-    x("key", "ctrl+alt+g", "Right", "sleep", 0.6, "key", "Return", "sleep", 0.6)
+    x("key", "ctrl+alt+g", "Right", "sleep", 1, "key", "Return", "sleep", 1)
     assert not Path(f"{base}.code").exists()
     x("key", "Escape")
     # A larger window shows the command, and the same answer counts.
     resize(900, 800)
-    sleep(0.6)
+    sleep(1)
     assert button(names["Allow once"]).do_action(0)
     code, out, err = agent.finish(base)
     assert code == 0 and json.loads(out), err
@@ -268,7 +268,7 @@ def small_window(cli, agent):
     resize(540, 360)
     base = ask_long()
     deny = wait("Deny", lambda: button(names["Deny"]))
-    sleep(0.6)
+    sleep(1)
     assert deny.do_action(0)
     assert agent.finish(base)[0] == DENIED
     cli.text("settings", "reset", "ui_size")

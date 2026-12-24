@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess as sp
 from pathlib import Path
 
 import classic
@@ -23,6 +24,8 @@ def exercise(wid):
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
+    # The interface has the same family, so the clipboard must hold another text.
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
     x("key", "alt+7", "ctrl+c")
     wait("status bar defaults to Inter", lambda: clipboard() == "Inter")
     x("key", "alt+8", "ctrl+c")

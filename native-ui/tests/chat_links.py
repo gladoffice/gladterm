@@ -72,7 +72,8 @@ def exercise():
         opened = home / "browser"
         drag(52, 253, 176, 253)
         keys("ctrl+c")
-        assert "example" in clipboard() and not opened.exists()
+        wait("copied part of the URL", lambda: "example" in clipboard())
+        assert not opened.exists()
         click(78, 253)
         wait("default browser received the URL", opened.is_file)
         assert opened.read_text().strip() == URL

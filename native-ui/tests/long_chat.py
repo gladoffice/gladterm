@@ -146,9 +146,7 @@ end
 
     def answer(label):
         wait("Chat ready", ready)
-        sleep(0.3)
-        copy_last(bottom=674)
-        wait(label, lambda: clipboard() == label)
+        wait(label, lambda: copy_last(bottom=674) == label)
         assert received.read_bytes() == expected
 
     def both_badges(color):

@@ -925,7 +925,8 @@ mod tests {
         assert_eq!(header["closed"], json!(["open"]));
         let first: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
         assert_eq!(first, json!({"event":"submitted","session_id":"two"}));
-        let kept = lines.filter(|line| *line == first.to_string()).count() + 1;
+        let first = first.to_string();
+        let kept = lines.filter(|line| *line == first).count() + 1;
         assert_eq!(header["prompts"].as_u64().unwrap() as usize + kept, 45);
         // A second program does not follow from this conversation.
         write("three", "SessionStart", json!({"source":"startup"}));

@@ -4,7 +4,7 @@ import json
 from time import sleep
 
 from cli import FAILED, HOME, main
-from flow import screen, settings_window, title, visible_windows, wait, x
+from flow import at_rest, screen, settings_window, title, visible_windows, wait, x
 from PIL import ImageChops
 
 CONFIG = HOME / ".config/gladterm"
@@ -57,7 +57,7 @@ def exercise(cli):
 
     # An invalid file changes nothing and nothing overwrites it.
     x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid)
-    sleep(0.5)
+    at_rest()
     clean = screen()
     broken = '{\n  "font_size": 22,\n  "wheel'
     replace(SETTINGS, broken)
@@ -96,7 +96,7 @@ def exercise(cli):
     replace(SETTINGS, json.dumps(settings | {"color_scheme": "user:Mine"}))
     wait("the theme in use", lambda: value("color_scheme") == "user:Mine")
     x("windowraise", cli.wid, "windowfocus", "--sync", cli.wid)
-    sleep(0.5)
+    at_rest()
     plain = screen()
     for mode in ("light", "dark"):
         theme[mode]["ui"]["background"] = "#7a1020"

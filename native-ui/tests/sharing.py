@@ -1,12 +1,12 @@
 """Move one real Bash between a local window and an OpenSSH observer."""
 
 import os
-import subprocess as sp
 from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, SOCKET, capture, screen, take_control, wait, x
+from editor import clipboard
+from flow import CLI, SOCKET, at_rest, capture, screen, take_control, wait, x
 
 from tests.ssh_tunnel import tunnel
 from tests.test_daemon import visible
@@ -35,10 +35,9 @@ def exercise(api):
         x("type", command)
         x("key", "Return")
 
-    def copy_result():
-        x("mousemove", 30, 90, "click", "--repeat", 2, 1, "key", "ctrl+shift+c")
-        sleep(0.15)
-        return sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
+    def copy_result(ypos, expected):
+        x("mousemove", 30, ypos, "click", "--repeat", 2, 1, "key", "ctrl+shift+c")
+        wait(f"copied {expected}", lambda: clipboard() == expected)
 
     with tunnel(SOCKET, local), window(1) as owner:
         send("n=14; echo $((n*3))")
@@ -52,7 +51,7 @@ def exercise(api):
                 lambda: screen().crop((20, 84, 38, 103)).getextrema()[0][1] > 170,
             )
             capture("watch")
-            assert copy_result() == b"42"
+            copy_result(90, "42")
             before = frame()
             send("echo should-never-run")
             x("key", "ctrl+shift+v", "shift+Home", "Return")
@@ -62,6 +61,7 @@ def exercise(api):
             assert frame() == before and state()
             x("windowsize", viewer, 940, 866)
             sleep(0.25)
+            at_rest()
             take_control()
             title(viewer, "Connection failed")
             x("key", "Escape")
@@ -94,12 +94,7 @@ def exercise(api):
                 "local observer updated",
                 lambda: screen().crop((20, 122, 38, 141)).getextrema()[0][1] > 170,
             )
-            x("mousemove", 30, 129, "click", "--repeat", 2, 1, "key", "ctrl+shift+c")
-            sleep(0.15)
-            assert (
-                sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
-                == b"56"
-            )
+            copy_result(129, "56")
         wait("SSH window closed", lambda: not state())
         focus(owner)
         take_control()

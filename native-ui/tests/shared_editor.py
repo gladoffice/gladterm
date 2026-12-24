@@ -14,7 +14,7 @@ from builtin_views import (
     text_at,
 )
 from crash import title
-from editor import check_draft, clipboard, keys
+from editor import check_draft, check_kept_draft, clipboard, keys
 from file_edit import paste
 from file_previews import dominant
 from flow import child_window, click, count, drag, screen, wait, x
@@ -196,7 +196,7 @@ class SharedEditor(ProjectDesktop):
             title(wid, "Close window")
             keys("Escape")
             click(616, 68)
-            check_draft("second")
+            check_kept_draft("second")
             keys("ctrl+a", "BackSpace")
             click(380, 380)
             self.assertEqual(path.read_text(), "first")
@@ -214,9 +214,9 @@ class SharedEditor(ProjectDesktop):
             keys("Escape")
             self.assertEqual(self.source.read_text(), original)
             click(616, 68)
-            check_draft("keep both")
+            check_kept_draft("keep both")
             click(74, 148)
-            check_draft("keep both")
+            check_kept_draft("keep both")
             keys("ctrl+s")
             wait(
                 "both buffers retained",

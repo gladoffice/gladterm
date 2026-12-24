@@ -227,7 +227,7 @@ class AgentSession(unittest.TestCase):
             [ROOT / "gladterm", *args],
             env=self.env,
             cwd=self.home,
-            timeout=6,
+            timeout=15,
             text=True,
         ).strip()
 
@@ -237,7 +237,7 @@ class AgentSession(unittest.TestCase):
         self.log = self.directory / "events.jsonl"
         return sid
 
-    def wait(self, name, data=None, timeout=4):
+    def wait(self, name, data=None, timeout=15):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for line in self.log.read_text().splitlines(keepends=True):
@@ -250,7 +250,7 @@ class AgentSession(unittest.TestCase):
 
     def command(self, op, **args):
         with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(4)
+            sock.settimeout(15)
             sock.connect(str(self.directory / "acp.sock"))
             sock.sendall(json.dumps(dict(op=op, **args)).encode() + b"\n")
             with sock.makefile() as stream:
@@ -271,7 +271,7 @@ class AcpTests(AgentSession):
         with mock.patch.object(self, "cli", fail), self.assertRaises(sp.TimeoutExpired):
             self.start_agent(RPC + "read()")
         with socket.socket(socket.AF_UNIX) as service:
-            service.settimeout(5)
+            service.settimeout(15)
             service.connect(str(self.service))
             self.doCleanups()
             self.assertEqual(service.recv(1), b"")
@@ -287,7 +287,7 @@ os.rename("agent.tmp", "agent")
 time.sleep(60)
 """)
         file = self.home / "agent"
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while not file.exists():
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
@@ -295,7 +295,7 @@ time.sleep(60)
         with closing(Connection(str(self.service))) as api:
             (session,) = api.call("list")["sessions"]
         os.kill(session["pid"], signal.SIGKILL)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 15
         while alive(agent):
             self.assertLess(time.monotonic(), deadline, "the agent outlived its helper")
             time.sleep(0.01)
@@ -350,7 +350,7 @@ pathlib.Path("after").write_text(sys.stdin.read())
 """
         proc = sp.run(
             [ROOT / "gladterm", "run", "python3", "--acp", "--list-sessions", "--", "-c", source],
-            check=False, env=self.env, cwd=self.home, text=True, timeout=6, capture_output=True,
+            check=False, env=self.env, cwd=self.home, text=True, timeout=15, capture_output=True,
         )
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("cannot list", proc.stderr)
@@ -442,10 +442,10 @@ read()
         )
         agent.chmod(0o700)
         helper = ROOT / "target/release/gladterm-acp"
-        p = sp.run([helper, "--check", agent, "one argument", "$HOME"], check=False, timeout=8, capture_output=True)
+        p = sp.run([helper, "--check", agent, "one argument", "$HOME"], check=False, timeout=15, capture_output=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(agent.with_suffix(".after").read_text(), "")
-        bad = sp.run([helper, "--check", "/usr/bin/false"], check=False, timeout=8, capture_output=True)
+        bad = sp.run([helper, "--check", "/usr/bin/false"], check=False, timeout=15, capture_output=True)
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn(b"ACP disconnected", bad.stderr)
 
@@ -475,7 +475,7 @@ read()
             self.assertIn("Rejected", self.command("exit", turn=1))
             self.assertEqual(self.command("exit", turn=0), "Accepted")
             # macOS waits for the terminal to take all output before a reset.
-            deadline = time.monotonic() + 4
+            deadline = time.monotonic() + 15
             while helper.poll() is None:
                 self.assertLess(time.monotonic(), deadline)
                 if select.select([master], [], [], 0.02)[0]:

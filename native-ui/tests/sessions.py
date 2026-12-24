@@ -2,10 +2,10 @@
 
 import ctypes as c
 import os
-import subprocess as sp
 from contextlib import closing
 
 from crash import serve, shell, window
+from editor import clipboard
 from flow import (
     SOCKET,
     Connection,
@@ -112,10 +112,7 @@ def exercise(api):
             lambda: screen().crop((20, 64, 92, 82)).getextrema()[0][1] > 160,
         )
         x("mousemove", 40, 72, "click", "--repeat", 2, 1, "key", "ctrl+shift+c")
-        assert (
-            sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
-            == b"archived"
-        )
+        wait("copied word", lambda: clipboard() == "archived")
         x("key", "ctrl+shift+w")
         title("Session 3")
         wait("released finished PTY", lambda: not sessions()[5]["controlled"])

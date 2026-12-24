@@ -68,7 +68,7 @@ class MarkdownPreview(ProjectDesktop):
     def test_select_copy_follow_links_and_find(self):
         with self.project_window():
             self.open_document()
-            self.assertEqual(copied(680, 231, 2), "paragraph")
+            wait("word", lambda: copied(680, 231, 2) == "paragraph")
             press("ctrl+a", "ctrl+c")
             wait("source", lambda: clipboard() == self.document.read_text())
 
@@ -110,7 +110,8 @@ class MarkdownPreview(ProjectDesktop):
             self.open_document()
             drag(604, 172, 900, 600)
             press("ctrl+c")
-            x("sleep", 0.2)
+            # Opening the document copied the title alone.
+            wait("copied blocks", lambda: clipboard() != "Title")
             lines = [line.strip() for line in clipboard().splitlines() if line.strip()]
             cell = ["• one", "• two", "1. three", "2. four"]
             self.assertEqual(lines[:5], ["Title", *cell])
@@ -148,10 +149,10 @@ class MarkdownPreview(ProjectDesktop):
             out.write("```\n" + "x" * 1_000_000 + "\n```\n\nLast words.\n")
         with self.project_window():
             open_row(58, 7)
-            x("sleep", 0.6)
+            wait("source", lambda: copied(680, 156, 3).strip() == "<!-- A comment")
             click(PREVIEW, 110)
             wait("logo", lambda: count((0x25, 0x63, 0xEB), PAGE) > 4000)
-            self.assertEqual(copied(620, 172, 3), "Start")
+            wait("title", lambda: copied(620, 172, 3) == "Start")
             capture_view("markdown-hostile")
             press("End")
             wait("end of the document", lambda: copied(620, 800, 3) == "Last words.")

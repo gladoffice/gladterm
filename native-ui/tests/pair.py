@@ -63,7 +63,7 @@ def exercise():
             )
             assert scanned.startswith("gladterm://pair/")
             click(530, 205 + box[3] + 61)
-            assert clipboard() == scanned
+            wait("copied invitation", lambda: clipboard() == scanned)
             shell(api)
             with window(2, cli=[CLI[0]]) as viewer:
                 joining = open_hosts(viewer, 2)

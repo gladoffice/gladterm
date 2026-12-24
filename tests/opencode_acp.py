@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import classic
 from crash import window
-from editor import clipboard
+from editor import check_changed_draft, clipboard
 from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
 from workspace import send
 
@@ -262,8 +262,8 @@ end
         wait_ready()
         x("type", "review")
         x("key", "Return")
-        x("sleep", "0.35", "key", "ctrl+a", "ctrl+c")
-        assert clipboard() == "approve" and not provider.prompts
+        check_changed_draft("approve")
+        assert not provider.prompts
         x("key", "End", "Return")
         wait("pending tool", permit)
 

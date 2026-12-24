@@ -6,7 +6,7 @@ import classic
 from builtin_views import text_at
 from cli import HOME, main
 from editor import clipboard, keys
-from flow import capture, click, count, screen, terminal_active, wait, x
+from flow import at_rest, capture, click, count, screen, terminal_active, wait, x
 from navigation_scope import git, repository, staged
 from workspace import send
 
@@ -83,6 +83,7 @@ def exercise(cli):
     assert draft() == "Not done"
     wait("list of lib", lambda: view("git")["files"])
     x("sleep", 0.6)
+    at_rest()
     click(920, 810)
     wait("staged in lib", lambda: staged(lib) == "a.txt")
     assert staged(shop) == ""

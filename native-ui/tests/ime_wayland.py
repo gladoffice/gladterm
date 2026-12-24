@@ -11,7 +11,7 @@ from time import sleep
 import classic
 from cli import APP, Agent
 from crash import serve
-from flow import CLI, ROOT, count, screen, wait, x
+from flow import CLI, ROOT, compositor_window, count, screen, wait, x
 from toolbar import origin
 
 from tests.test_daemon import Connection, visible
@@ -58,7 +58,7 @@ def held_enter(api):
     x("key", *keys)
     code = Path(f"{base}.code")
     assert not code.exists(), ("a held Enter answered", agent.finish(base))
-    x("key", "Right", "sleep", 0.6, "key", "Return")
+    x("key", "Right", "sleep", 1, "key", "Return")
     code, _, err = agent.finish(base)
     assert code == 0, err
 
@@ -88,7 +88,7 @@ exec tee received""",
 
         def expect(text):
             try:
-                wait(text, lambda: received.read_bytes() == text.encode(), timeout=5)
+                wait(text, lambda: received.read_bytes() == text.encode())
             except TimeoutError:
                 print("received", received.read_bytes(), flush=True)
                 raise
@@ -216,8 +216,8 @@ Layout=
         )
         env = dict(os.environ, WAYLAND_DISPLAY=socket.name, XDG_SESSION_TYPE="wayland")
         del env["DISPLAY"]
-        sleep(1)
-        window = x("search", "--onlyvisible", "--name", ".*").splitlines()[-1]
+        sleep(0.4)
+        window = compositor_window()
         x("windowfocus", window, "mousemove", 200, 110)
         with process(["fcitx5", "-D", "--disable", "xcb,notificationitem"], env):
             wait("Rime", (rime / "user.yaml").exists, timeout=100)

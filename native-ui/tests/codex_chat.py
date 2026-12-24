@@ -13,7 +13,7 @@ from pathlib import Path
 import classic
 from conflict import conflict
 from crash import window
-from editor import check_draft, clipboard
+from editor import check_changed_draft, check_draft, clipboard
 from flow import CLI, ROOT, chat_active, click, count, screen, terminal_active, wait, x
 from launch_menu import hover_plus
 
@@ -131,15 +131,25 @@ def ready():
 
 
 def copy_last(*, watching=False, bottom=629):
-    img = screen()
-    # Locate Copy and Quote, or Source and Copy when watching.
-    y = next(
-        y
-        for y in range(bottom, 110, -1)
-        if any(img.getpixel((x, y))[0] > 110 for x in range(806, 836))
-        and any(img.getpixel((x, y))[0] > 110 for x in range(859, 890))
-    )
+    """Copy the lowest reply. Returns None while the replies still move."""
+
+    def buttons():
+        img = screen()
+        # Locate Copy and Quote, or Source and Copy when watching.
+        for y in range(bottom, 110, -1):
+            if any(img.getpixel((x, y))[0] > 110 for x in range(806, 836)) and any(
+                img.getpixel((x, y))[0] > 110 for x in range(859, 890)
+            ):
+                return y
+
+    y = buttons()
+    time.sleep(0.15)
+    if y is None or y != buttons():
+        return None
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
     click(875 if watching else 821, y - 4)
+    wait("copied reply", lambda: clipboard() != "unchanged")
+    return clipboard()
 
 
 def exercise_hooks(log, raw):
@@ -166,8 +176,7 @@ end
         wait("reloaded", ready)
 
     reload_chat()
-    copy_last()
-    wait("old reply copied", lambda: clipboard() == "Old reply")
+    wait("old reply copied", lambda: copy_last() == "Old reply")
     x("type", "PRIVATE: blocked")
     x("key", "Return")
     time.sleep(0.45)
@@ -175,9 +184,7 @@ end
     wait("blocked draft copied", lambda: clipboard() == "PRIVATE: blocked")
     x("type", "private@example.com")
     x("key", "Return")
-    time.sleep(0.6)
-    x("key", "ctrl+a", "ctrl+c")
-    wait("reviewed prompt copied", lambda: clipboard() == "check [email]")
+    check_changed_draft("check [email]")
     assert log.read_text().count('"turn/completed"') == 2
     x("key", "End", "Return")
     wait("reviewed and sent", lambda: log.read_text().count('"turn/completed"') == 3)
@@ -187,9 +194,7 @@ end
         "PRIVATE: blocked" not in body and "private@example.com" not in body
         for body in inputs
     )
-    time.sleep(0.3)
-    copy_last()
-    wait("new reply copied", lambda: clipboard() == "New reply")
+    wait("new reply copied", lambda: copy_last() == "New reply")
     assert "separate conversation" in raw(2)
     assert "New reply" not in log.read_text()
     policy.write_text(

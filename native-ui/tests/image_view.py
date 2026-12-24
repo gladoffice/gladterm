@@ -14,7 +14,7 @@ from builtin_views import (
     open_row,
 )
 from editor import check_draft
-from flow import click, count, screen, wait, x
+from flow import at_rest, click, count, screen, wait, x
 from PIL import Image
 
 
@@ -101,6 +101,7 @@ class ImageView(ProjectDesktop):
             seen = set()
             for _ in range(12):
                 x("click", 4, "sleep", 0.1)
+                at_rest(pane)
                 seen.add(pixels())
             x("keyup", "ctrl")
             # Smoothing can blend the outermost pixels.

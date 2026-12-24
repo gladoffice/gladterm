@@ -8,7 +8,7 @@ from time import sleep, time
 
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import clipboard, keys
-from flow import capture, click, count, wait, x
+from flow import at_rest, capture, click, count, wait, x
 from PIL import Image
 
 VIEW = (106, 103)
@@ -197,6 +197,7 @@ class FileViews(ProjectDesktop):
             wait("copy", copy.exists)
             self.assertEqual(copy.read_bytes(), Path("file0.txt").read_bytes())
             sleep(0.4)
+            at_rest()
             keys("ctrl+d")
             wait("second copy", Path("file0 copy 2.txt").exists)
             keys("Home", "alt+Return")
@@ -254,9 +255,13 @@ class FileViews(ProjectDesktop):
             capture("files-dimensions")
             click(200, TITLES)
             wait("sorted", lambda: saved().get("sort") == "dimensions")
-            sleep(0.3)
-            pictures = [n for n in names() if n.endswith(".png")]
-            self.assertEqual(pictures, ["tiny.png", "large.png"])
+            wait(
+                "order of the pictures",
+                lambda: (
+                    [n for n in names() if n.endswith(".png")]
+                    == ["tiny.png", "large.png"]
+                ),
+            )
             click(370, 340)
 
 

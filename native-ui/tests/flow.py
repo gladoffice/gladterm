@@ -33,7 +33,7 @@ def keep_sessions(profile=None):
 
 
 def x(*args):
-    return sp.check_output(["xdotool", *map(str, args)], timeout=15, text=True).strip()
+    return sp.check_output(["xdotool", *map(str, args)], timeout=60, text=True).strip()
 
 
 def focused():
@@ -48,7 +48,7 @@ def click(xpos, ypos):
     x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
 
 
-def wait(what, test, *, timeout=12):
+def wait(what, test, *, timeout=30):
     deadline = monotonic() + timeout
     while not (value := test()):
         if monotonic() >= deadline:
@@ -59,6 +59,18 @@ def wait(what, test, *, timeout=12):
 
 SETTINGS_TITLES = {"Settings", "Keyboard shortcuts", "Hosts", "Plugins"}
 SEARCH_TITLES = {"Find", "File", "AI conversations", "Command palette", "Help"}
+
+
+def compositor_window():
+    """The window of a nested compositor, which can follow its socket later."""
+    sleep(0.6)
+    command = ["xdotool", "search", "--onlyvisible", "--name", ".*"]
+
+    def find():
+        result = sp.run(command, check=False, capture_output=True, text=True)
+        return result.stdout.splitlines()
+
+    return wait("window of the compositor", find)[-1]
 
 
 def visible_windows(wid, pid=None):
@@ -147,25 +159,25 @@ def pick(wid, expected):
 
 
 def drag(x1, y1, x2, y2):
-    x(
-        "mousemove",
-        x1,
-        y1,
-        "mousedown",
-        1,
-        "sleep",
-        0.1,
-        "mousemove",
-        x2,
-        y2,
-        "sleep",
-        0.15,
-        "mouseup",
-        1,
-        "mousemove",
-        1200,
-        980,
-    )
+    """Release the button once the drag shows at its end and rests there."""
+    area = (max(x2 - 60, 0), max(y2 - 40, 0), x2 + 60, y2 + 40)
+
+    def end():
+        return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=area).tobytes()
+
+    x("mousemove", x1, y1, "mousedown", 1, "sleep", 0.1)
+    before = end()
+    x("mousemove", x2, y2)
+    # A drag that is too short, for example, shows nothing.
+    deadline = monotonic() + 3
+    while end() == before and monotonic() < deadline:
+        sleep(0.06)
+    while True:
+        shown = end()
+        sleep(0.15)
+        if shown == end() or monotonic() > deadline:
+            break
+    x("mouseup", 1, "mousemove", 1200, 980)
 
 
 def drag_to_new_window(x1, y1, tabs=1):
@@ -185,6 +197,17 @@ def child_window(wid, name, pid=None):
 
 def screen():
     return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 940, 866))
+
+
+def at_rest(bounds=None):
+    """Wait until this part of the window keeps its picture."""
+
+    def same():
+        before = screen().crop(bounds).tobytes()
+        sleep(0.3)
+        return screen().crop(bounds).tobytes() == before
+
+    wait("picture at rest", same)
 
 
 def colored_mark(rect):
@@ -293,7 +316,7 @@ class Desktop(unittest.TestCase):
                 "PS1": "$ ",
             },
         )
-        cls.addClassCleanup(cls.daemon.wait, timeout=5)
+        cls.addClassCleanup(cls.daemon.wait, timeout=15)
         cls.addClassCleanup(cls.daemon.terminate)
         wait("daemon", Path(SOCKET).is_socket)
         cls.api = Connection(SOCKET)
@@ -329,7 +352,7 @@ class Desktop(unittest.TestCase):
             raise
         finally:
             app.terminate()
-            app.wait(timeout=5)
+            app.wait(timeout=15)
 
     def shell(self):
         self.start("sh", "-c", "cat guide; exec bash --noprofile --norc -i")

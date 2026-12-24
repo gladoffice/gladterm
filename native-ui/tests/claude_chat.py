@@ -468,9 +468,8 @@ if __name__ == "__main__":
                     assert log.read_text().count('"submitted"') == 1
                     top = code_header()
                     click(891, top + 14)
-                    assert (
-                        clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
-                    )
+                    code = RESPONSE.split("```rust\n")[1].split("\n```")[0]
+                    wait("copied code", lambda: clipboard() == code)
                     markdown_source(top)
                     selection_actions(top - 126)
                     click(TERMINAL_X, 25)

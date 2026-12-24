@@ -36,7 +36,8 @@ def held_enter(api):
     # The first Enter comes too fast and only selects Deny.
     keys = "ctrl+alt+g", "Right", "keydown", "Return", "sleep", 1.5, "keyup", "Return"
     x("key", *keys)
-    assert not Path(f"{base}.code").exists(), "a held Enter answered"
+    code = Path(f"{base}.code")
+    assert not code.exists(), ("a held Enter answered", agent.finish(base))
     x("key", "Right", "sleep", 0.6, "key", "Return")
     code, _, err = agent.finish(base)
     assert code == 0, err

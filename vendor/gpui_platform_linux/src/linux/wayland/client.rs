@@ -2317,10 +2317,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                         if state.repeat.current_keycode == Some(keycode) {
                             state.repeat.current_keycode = None;
                         }
-                        state.repeat.released = Some((keycode, time, Instant::now()));
 
                         drop(state);
                         focused_window.handle_input(input);
+                        // GladTerm: without the time that the window took.
+                        client.borrow_mut().repeat.released =
+                            Some((keycode, time, Instant::now()));
                     }
                     _ => {}
                 }

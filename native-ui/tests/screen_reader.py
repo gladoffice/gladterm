@@ -104,11 +104,15 @@ def focused(node):
     return node.get_state_set().contains(Atspi.StateType.FOCUSED)
 
 
+# The places of a menu are toggles.
+BUTTONS = Atspi.Role.BUTTON, Atspi.Role.TOGGLE_BUTTON
+
+
 def pressed_by_enter():
     """The name of the button with the focus."""
     for node in nodes():
         try:
-            if node.get_role() == Atspi.Role.BUTTON and focused(node):
+            if node.get_role() in BUTTONS and focused(node):
                 return node.get_name()
         except GLib.Error:
             pass
@@ -255,7 +259,9 @@ def launcher():
         wait(f"focus on {name}", lambda name=name: pressed_by_enter() == name)
         x("key", key)
     x("key", "Escape")
-    wait("launcher closed", lambda: find(Atspi.Role.BUTTON, "Split left") is None)
+    wait(
+        "launcher closed", lambda: find(Atspi.Role.TOGGLE_BUTTON, "Split left") is None
+    )
     wait("focus back in the terminal", lambda: focused(terminal()))
 
 

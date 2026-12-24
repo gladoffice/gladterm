@@ -18,6 +18,8 @@ import zipfile
 from ctypes import wintypes
 from pathlib import Path
 
+from windows import rights
+
 LOCAL = Path(os.environ["LOCALAPPDATA"])
 ROAMING = Path(os.environ["APPDATA"])
 APP = LOCAL / "Programs/GladTerm"
@@ -300,6 +302,18 @@ def test_previous(package, previous):
     wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
 
 
+def test_administrator(package):
+    """Setup with more rights than the service cannot end its sessions."""
+    package.install()
+    start()
+    with rights.separate():
+        package.install("/SESSIONS=end", code=7)
+        assert "runs as administrator" in package.log.read_text("utf-8-sig")
+        assert package.uninstall("/SESSIONS=end") != 0
+    assert services() == [APP / "gladtermd.exe"] and entry()
+    end()
+
+
 def test_uninstall(package):
     settings = [STATE / "settings", ROAMING / "gladterm/settings"]
     for file in settings:
@@ -535,6 +549,8 @@ if __name__ == "__main__":
     set_path(r"%USERPROFILE%\tools")
     PICTURES = args.pictures.resolve()
     tests = [test_files, test_install, test_update, test_folder_menu, test_uninstall]
+    if not PLACEHOLDER:
+        tests.insert(-1, test_administrator)
     if DESKTOP:
         tests.insert(1, test_desktop)
     tests.append(test_window)

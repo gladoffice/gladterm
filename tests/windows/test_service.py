@@ -17,6 +17,8 @@ import time
 import unittest
 from pathlib import Path
 
+import rights
+
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
@@ -94,29 +96,14 @@ class Client:
         self.process.stdout.close()
 
 
+@unittest.skipUnless(rights.DISPOSABLE, "changes settings of the computer")
 class Rights(unittest.TestCase):
-    def test_administrator_rights_that_other_programs_lack_are_refused(self):
-        security = ctypes.WinDLL("advapi32", use_last_error=True)
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        token, kind, size = ctypes.c_void_p(), ctypes.c_int(), ctypes.c_uint32()
-        process = ctypes.c_void_p(kernel.GetCurrentProcess())
-        self.assertTrue(security.OpenProcessToken(process, 8, ctypes.byref(token)))
-        self.assertTrue(
-            security.GetTokenInformation(
-                token, 18, ctypes.byref(kind), ctypes.sizeof(kind), ctypes.byref(size)
-            )
-        )
-        kernel.CloseHandle(token)
-        # Runners have no User Account Control, so all programs are equal there.
-        # An elevated terminal of a usual account has kind 2.
-        refused = kind.value == 2
-        admin = ctypes.WinDLL("shell32").IsUserAnAdmin()
-        print(f"token kind {kind.value}, administrator {admin}", flush=True)
+    def check(self, refused):
         folder = ROOT / "target/release"
         for program, args, code in (
             ("gladterm.exe", ["--version"], 0),
             ("gladterm.exe", ["--help"], 77 if refused else 0),
+            ("gladterm.exe", ["serve", "--engine", "none"], 77 if refused else 1),
             # Without arguments the service only says how to start it.
             ("gladtermd.exe", [], 1),
         ):
@@ -128,12 +115,19 @@ class Rights(unittest.TestCase):
                 timeout=60,
                 creationflags=NO_WINDOW,
             )
-            self.assertEqual(done.returncode, code, done.stderr)
-            self.assertEqual(
-                "does not run as administrator" in done.stderr,
-                refused and args != ["--version"],
-                done.stderr,
-            )
+            with self.subTest(program=program, args=args, refused=refused):
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertEqual(
+                    "does not run as administrator" in done.stderr,
+                    refused and args != ["--version"],
+                    done.stderr,
+                )
+
+    def test_administrators_are_refused_only_if_other_programs_have_fewer_rights(self):
+        self.check(False)
+        with rights.separate():
+            self.check(True)
+        self.check(False)
 
 
 class Service(unittest.TestCase):
@@ -282,6 +276,11 @@ class Service(unittest.TestCase):
         done = self.cli("terminal", "run", "echo one; echo 声音", "--session", sid)
         self.assertEqual(done["exit_code"], 0)
         self.assertEqual(done["output"]["text"].split(), ["one", "声音"])
+        # A log or another computer can print marks of its own.
+        foreign = r'[Console]::Write("$([char]27)]133;D;0$([char]27)\$([char]27)]133;A$([char]27)\")'
+        command = f"{foreign}; Start-Sleep 2; cmd /c exit 6"
+        done = self.cli("terminal", "run", command, "--session", sid)
+        self.assertEqual((done["exit_code"], done["source"]), (6, "shell"))
         self.cli("terminal", "run", "cd $env:SystemRoot", "--session", sid)
         place = self.get(sid)["current_directory"]
         self.assertEqual(place.lower(), os.environ["SystemRoot"].lower())
@@ -291,6 +290,21 @@ class Service(unittest.TestCase):
 
     def test_windows_powershell(self):
         self.check_powershell(["Windows PowerShell"], "powershell")
+
+    def test_powershell_without_psreadline_has_no_marks(self):
+        script = ROOT / "shell/gladterm.ps1"
+        sid, _ = self.new(
+            "powershell", "-NoProfile", "-NoExit", "-Command",
+            "Remove-Module PSReadLine -Force -ErrorAction Ignore; "
+            f". ([scriptblock]::Create((Get-Content -Raw '{script}'))); "
+            "'hook ' + [bool]$function:PSConsoleHostReadLine",
+        )
+        self.wait_text(sid, "hook False", 60)
+        self.wait_text(sid, "PS ")
+        self.assertNotIn(self.get(sid).get("shell"), ("prompt", "running"))
+        done = self.cli("terminal", "run", "echo one", "--timeout", 30, "--session", sid)
+        self.assertNotEqual(done["source"], "shell")
+        self.assertIn("one", done["output"]["text"])
 
     def test_a_command_inside_powershell_is_not_idle(self):
         sid, _ = self.new(self.program, "--internal-shell")

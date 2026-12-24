@@ -97,6 +97,8 @@ Type: dirifempty; Name: "{app}"
 [Code]
 const
   Service = 'gladtermd.exe';
+  { The exit code of gladterm.exe if it refuses to run as administrator. }
+  Elevated = 77;
 
 var
   SessionsPage: TInputOptionWizardPage;
@@ -133,14 +135,13 @@ begin
     end;
 end;
 
-{ GladTerm refuses to run as administrator with this code. Setup that was
-  started that way would start it with the same rights. }
+{ Setup that was started as administrator starts GladTerm the same way. }
 function MayLaunch: Boolean;
 var
   Code: Integer;
 begin
   Result := not Exec(ExpandConstant('{app}\gladterm.exe'), '--help', '', SW_HIDE,
-    ewWaitUntilTerminated, Code) or (Code <> 77);
+    ewWaitUntilTerminated, Code) or (Code <> Elevated);
 end;
 
 function SessionsParameter: String;
@@ -148,15 +149,23 @@ begin
   Result := Lowercase(ExpandConstant('{param:SESSIONS|}'));
 end;
 
-{ Ends every session of this user like the command line does. }
-function EndSessions(Folder: String): Boolean;
+{ Ends every session of this user like the command line does. Returns why that
+  failed. }
+function EndSessions(Folder: String): String;
 var
   Cli, ID: String;
   Output: TExecOutput;
   Code, I: Integer;
 begin
   Cli := Folder + '\gladterm.exe';
-  if ExecAndCaptureOutput(Cli, 'list', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) and (Code = 0) then
+  if not ExecAndCaptureOutput(Cli, 'list', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+    Code := -1;
+  if Code = Elevated then begin
+    Result := CustomMessage('Elevated');
+    Log(Result);
+    Exit;
+  end;
+  if Code = 0 then
     for I := 0 to GetArrayLength(Output.StdOut) - 1 do begin
       ID := Trim(Output.StdOut[I]);
       if Pos(' ', ID) > 0 then
@@ -166,12 +175,12 @@ begin
     end;
   Exec(Cli, 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 100 do begin
-    Result := not Running(Folder, Service + '*');
-    if Result then
+    if not Running(Folder, Service + '*') then
       Exit;
     Sleep(100);
   end;
   Log('The session service is still running.');
+  Result := CustomMessage('SessionsLeft');
 end;
 
 { Adds the folder to PATH of this user or removes it, and keeps the rest. }
@@ -265,8 +274,8 @@ begin
     Exit;
   if WizardSilent and (SessionsParameter = 'cancel') then
     Result := CustomMessage('SessionsRunning')
-  else if (SessionsPage.SelectedValueIndex = 1) and not EndSessions(Folder) then
-    Result := CustomMessage('SessionsLeft');
+  else if SessionsPage.SelectedValueIndex = 1 then
+    Result := EndSessions(Folder);
 end;
 
 procedure MakeWay;
@@ -325,7 +334,7 @@ end;
 { Called after the confirmation and before anything is removed. }
 procedure StopPrograms;
 var
-  Folder: String;
+  Folder, Problem: String;
   Tries: Integer;
 begin
   Folder := ExpandConstant('{app}');
@@ -334,9 +343,10 @@ begin
       if TaskDialogMsgBox(CustomMessage('SessionsRunning'), CustomMessage('UninstallText'), mbConfirmation,
         MB_OKCANCEL, [CustomMessage('UninstallEnd')], 0) <> IDOK then
         Abort;
-    if not EndSessions(Folder) then begin
+    Problem := EndSessions(Folder);
+    if Problem <> '' then begin
       if not UninstallSilent then
-        MsgBox(CustomMessage('SessionsLeft'), mbError, MB_OK);
+        MsgBox(Problem, mbError, MB_OK);
       Abort;
     end;
   end;

@@ -48,10 +48,15 @@ Name: "zhcn"; MessagesFile: "compiler:Default.isl,{#SourcePath}en.isl,{#SourcePa
 Name: "zhtw"; MessagesFile: "compiler:Default.isl,{#SourcePath}en.isl,{#SourcePath}zh-TW.isl"
 
 [LangOptions]
+; Setup takes Segoe UI if Windows does not have one of these fonts.
 zhcn.LanguageName=简体中文
 zhcn.LanguageID=$0804
+zhcn.DialogFontName=Microsoft YaHei UI
+zhcn.WelcomeFontName=Microsoft YaHei UI
 zhtw.LanguageName=繁體中文
 zhtw.LanguageID=$0404
+zhtw.DialogFontName=Microsoft JhengHei UI
+zhtw.WelcomeFontName=Microsoft JhengHei UI
 
 [Tasks]
 Name: "path"; Description: "{cm:PathTask}"

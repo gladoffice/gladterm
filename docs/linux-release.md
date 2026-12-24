@@ -236,7 +236,13 @@ For a per-user install, run the uninstaller from the extracted directory or chec
 
 This removes the installed application, menu entry and icon. Configuration, plugins and saved layouts remain. If the installer reports extra files in its install directory, inspect and move the files you want to keep before continuing.
 
-For rollback, run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. Restore your private configuration and state copies if the older build cannot read the new settings. Keep the newer files separately. Launch `~/.local/bin/gladterm open` and check a new shell.
+For rollback, run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. Keep the newer configuration and state separately. Launch `~/.local/bin/gladterm open` and check a new shell.
+
+**dev.8 and earlier do not open a window with settings that a newer version saved.** A change in Settings, another view in Files or **Remember my choice** is enough. Restore your copy of the configuration directory before you open the older version. Without a copy, move the file away, and the older version starts with its defaults:
+
+```bash
+mv ~/.config/gladterm/settings.json ~/.config/gladterm/settings-newer.json
+```
 
 **Returning to dev.3?** Its deb and rpm packages have a [directory permissions issue](#install-a-system-package). Use the [dev.3 tar.gz archive](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.3) instead. If you need a fresh copy, verify and extract it in a separate directory before removing the newer version.
 

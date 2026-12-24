@@ -1,0 +1,112 @@
+# Earlier GladTerm previews
+
+What changed in dev.4 to dev.8. The instructions were updated for v1.0.0-alpha.1. For the current version, read the [release notes](alpha-notes.md).
+
+## Changes in dev.8
+
+- **Copying from Claude Code and other programs works reliably.** Earlier versions ignored OSC 52, the terminal's own way to copy. Claude Code could show **copied** although its `wl-copy` helper had failed. The program in the focused pane now copies through GladTerm, also over SSH. Programs can never read your clipboard. See [Select, copy and paste](guide/terminal.md#select-copy-and-paste) to turn this off. After an upgrade, this needs a [restarted service](linux-release.md#switch-the-daemon).
+
+## Changes in dev.7
+
+### Terminal and windows
+
+- **Save a screenshot.** Press **Ctrl+Shift+S** to select any part of your screens in the system dialog. Point at the wrench beside the tabs and open **Screenshot** to save **All scrollback** of any open terminal. A notice shows where the PNG went. **Scroll select**, an experiment, joins a long page while you scroll it. **Pick a color** is in the same menu. Choose the folder in **Settings → Tools → Screenshot folder**. After an upgrade, scrollback screenshots need a [restarted service](linux-release.md#switch-the-daemon).
+- **Search in one place.** The magnifying glass covers terminals, project files, saved AI conversations, commands and help. [Optional indexes](guide/index.md) speed up repeated searches in large folders.
+- **Work across windows.** Drag tabs and panes into another open window without restarting their shells. Turn on **Restore additional windows** to bring back several windows at the next launch.
+- **Quick Select is gone.** The **Alt+Q** mode of terminal search and the `terminal.quick_select` action were removed. Search the output and copy the line, or select the text on the grid. A leftover key binding appears as an unknown action in Keyboard shortcuts.
+- **Open a tool more than once.** Each Files, Editor or Git pane can show a different folder, file or repository.
+
+### Chat
+
+- Claude Code Chat shows Claude’s short progress summaries and lists the messages it has not read yet as **Queued**.
+- You can send a follow-up while Claude Code is working. Chat checks the original prompt again right before sending and never repeats a write with an unknown result.
+- Chat cleans pasted text before sending, removing color codes, invisible characters and trailing newlines. Drafts can contain up to 64 KiB.
+- The **JSON**, **SDK** and **RPC** launchers in the **+** menu started a Claude Code or Codex conversation without a terminal interface. They were removed in alpha.1.
+
+### Files, Editor and Git
+
+- [Read Markdown](guide/workspace.md#read-markdown) as a formatted document with tables, highlighted code, formulas and Mermaid diagrams. Switch between **Code** and **Preview** beside the path. Preview never uses the network.
+- [Copy a file tree](guide/workspace.md#copy-a-file-tree) as text from the new Files menu or a folder's context menu.
+- Use the new Editor menu to open a file in its default app, select it in Files or show its folder.
+- Edit UTF-8 files over 64 MiB [one page at a time](guide/large-files.md), use [multiple selections](guide/editing.md#multiple-selections-in-the-file-editor) and fold indented code.
+- Review and [replace text across a project](guide/replace.md).
+- [Stage files or single hunks](guide/git.md), commit, manage local branches and see who last changed a line.
+
+## Changes in dev.6
+
+### Move a running shell to a second window
+
+Start a build in one pane and keep editing in another. Drag the build pane’s header or the six-dot grip beside its PTY number to **New window** in the title bar. The same shell keeps running in a separate window. Drag the top-level tab instead to take the whole split layout with you. Moving an Editor pane carries its unsaved text.
+
+To start fresh, hover over **+** for a program or **New pane** for a tool. Choose **New window** at the end of the bottom row, then click what you want to open. You can position the new window independently, give it its own tabs and docks, and keep it open after closing the original window.
+
+By default, only the main window saves its layout for the next launch. To reopen the others too, turn on **Settings → Terminal → Startup → Restore additional windows** and close the main window first. Save your edits before closing a window. To reconnect to a shell left running in another window, choose **Keep running** when closing it, then use **Ctrl+Shift+O** in the remaining window.
+
+For automation, run `gladterm window list` and use the listed number with `--window N`. The first window in a process uses its process ID. Additional windows have their own IDs. The list includes workspaces with only tools or no tabs.
+
+### Split a pinned dock
+
+Click **New pane** to add **Files**, **Sessions** and **Git** on the left. Files is selected. It follows the working directory of the selected local session, even when you change tabs. With no terminal selected, Files opens at `/`.
+
+Open a text file and drag the **Editor** header to the right edge of **Files**. The two tools stay side by side when you switch terminal tabs. Drop on the bottom edge to stack panes vertically, or in the center to share the same space as tabs. The main window restores dock splits on its next launch when layout restoration is enabled.
+
+### Search tabs, output and commands
+
+Click the magnifying glass or press **Ctrl+Alt+P** to open **Terminal**. The search starts with the current terminal. Press **Alt+A** to include all sessions and find tabs, panes and retained output with one query. Hover over the magnifying glass to pick **Terminal**, **File**, **AI conversations**, **Commands** or **Help**. Press **Ctrl+Shift+P** for Commands. In the search window, **Ctrl+Tab** cycles through the sections.
+
+In narrow windows the tabs shrink to icons. Hover for the title, or press **Ctrl+Alt+P** and then **Alt+A** to find a tab. Terminal and Chat controls appear when there is another view to switch to.
+
+### Type Chinese after opening an X11 window
+
+An early focus event could interrupt the X11 input method connection and leave the terminal typing literal pinyin. GladTerm now waits for the relevant input method replies before sending focus and caret requests. This change does not delay opening the window. See the [Linux input checks](https://gladterm.com/docs/ime/) for the Fcitx5 and Rime cases.
+
+## Changes in dev.5
+
+Linux downloads now cover x64 and ARM64. Both architectures offer DEB, RPM, pacman, AppImage and tar.gz. Run `uname -m` and use the [package guide](linux-release.md#choose-a-package) to pick one. Existing x64 installations can stay on their current format. The AppImage keeps a local copy of its tools so a background session can continue when the last window closes.
+
+## Changes in dev.4
+
+### Launch a system installation
+
+The dev.3 deb and rpm packages installed their program directory with access restricted to root. The dev.4 packaging scripts use `/usr/libexec/gladterm` with permissions that let regular users launch `/usr/bin/gladterm`. To [roll back](linux-release.md#remove-or-roll-back) to dev.3, use its tar.gz archive.
+
+### Resume a workspace
+
+The first launch opens one terminal. Click **New pane** to add Files, Sessions and Git on the left. Hover over **+**, choose **Split right** and click **Terminal**. Close the whole window with the tabs still open and choose **Keep running**. Click the desktop icon or run `gladterm` to return to the split and the original shells.
+
+- **Settings → Terminal → Startup** controls layout restoration, window geometry and the optional sidebar separately. On Wayland the compositor chooses the window position.
+- **New terminal window** and `gladterm open` start a fresh window without replacing the saved layout.
+- Drag a dialog by its top edge to see the live panes behind it. If you close all tabs and docks, **New terminal** and **Show sidebar** let you start again.
+
+### Choose what keeps running
+
+**Settings → Terminal → Closing** has separate choices for a tab or pane and for a whole window. Both default to **Ask every time**. **Remember my choice** changes only the corresponding setting.
+
+- Press **Enter** to keep the sessions running or **Esc** to cancel. Press **Ctrl+Shift+O** to open Sessions, select a detached shell and press **Enter** to reconnect.
+- **End sessions** stops all affected programs and deletes their terminal history immediately. Only running sessions are affected. To delete the history of an exited session, remove it in Sessions. Check the total on the red button. The warning lists only sessions that may still be busy. Read-only views and sessions controlled elsewhere are excluded.
+- If you choose automatic termination, GladTerm still asks by default before ending sessions that may be busy. That prompt starts on **Cancel**.
+
+### Edit larger files
+
+Text mode can edit UTF-8 files beyond the old 256 KiB limit. It lays out the visible rows as you scroll. Files up to 64 MiB load in full. Larger UTF-8 files open in [editable pages](guide/large-files.md) of about 2 MiB, and Find, Replace all and undo apply to the current page. Hex editing remains limited to 256 KiB and overwrites bytes without changing the file length.
+
+- Right-click an entry in **Files** or text in **Editor** for grouped commands and shortcuts. Press **F2** in Files to rename an entry.
+- In Text mode, press **Ctrl+G** to jump to a line or **Ctrl+End** to reach the end. Use **Ctrl+/** to toggle comments on the current line or selection in supported languages. When a programming ligature wraps across rows, each row shows its own characters.
+- If a file has unsaved edits, closing it or switching files prompts you to **Save**, **Don’t save** or **Cancel**. Save can refuse to replace a file with metadata it cannot preserve, including custom access control lists.
+- Moves, renames and copies require a destination filesystem that supports atomic rename without overwriting existing entries. If it lacks this support, GladTerm leaves the original in place. Use your file manager instead.
+
+### Customize the desktop
+
+Click the logo or press **Ctrl+,** to open **Settings**. In **Fonts & layout**, change **Tool panes** to adjust pane titles, lists and address bars independently. Seven of the eight font roles default to 14 px. **Status bar** defaults to 12 px. In **Terminal**, choose a solid block, hollow block or vertical bar cursor and set blinking separately. Open **About** to check the desktop version.
+
+### Switch between Terminal and Chat
+
+In a new default local Bash or Zsh pane, type `claude` or `codex` without arguments. The original interface appears first. Press **F6** to switch views on the same conversation. Handle sign-in and approvals in Terminal. Exit the agent to resume the shell.
+
+Claude Code now tracks parallel approval requests by agent and batch. After a confirmed stop, a late tool result no longer pauses Chat input if the original prompt is ready.
+
+For `opencode` and other recognized ACP programs, click **Chat** to start a separate conversation in a new tab. Your original interface stays in its own tab.
+
+### End sessions with an older daemon
+
+In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.

@@ -119,9 +119,9 @@ read()
 ACTIVITY_AGENT = (
     RPC
     + """
-def update(kind, **fields):
+def update(event, /, **fields):
     send(method="session/update", params={"sessionId": "active",
-         "update": {"sessionUpdate": kind, **fields}})
+         "update": {"sessionUpdate": event, **fields}})
 
 def child(id, parent, depth):
     return {"opencode/child-session": {

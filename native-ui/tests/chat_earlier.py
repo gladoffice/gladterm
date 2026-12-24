@@ -55,7 +55,7 @@ def exercise(api):
         image = screen()
         return next(
             at
-            for at in range(y, 560)
+            for at in range(y, 680)
             if not any(
                 image.getpixel((i, j))[0] > 110
                 for i in range(806, 836)
@@ -67,7 +67,8 @@ def exercise(api):
         """Select a few rows below this height, past any prompt, and copy them."""
         sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"none", check=True)
         y = text_row(y)
-        drag(29, y, 700, y + 130)
+        # One jump of the pointer to a header would select nothing.
+        drag(29, y, 700, text_row(y + 100))
         keys("ctrl+c")
         wait("copied rows", lambda: clipboard() != "none")
         return clipboard()
@@ -90,11 +91,11 @@ def exercise(api):
     hook("SessionStart")
     for number in range(REPLIES):
         turn(str(number), reply(number))
-    last = reply(REPLIES - 1).strip()
 
     with chat_window():
         wait("Chat ready", ready)
-        wait("last reply", lambda: copy_last(bottom=674) == last)
+        # The name of the last reply, with its Copy button, is above the window.
+        wait("last reply", lambda: f"Reply {REPLIES - 1} line" in copied(400))
 
         # The first page starts inside a reply. The rows at its top stay where
         # they are while more appear above them.

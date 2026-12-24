@@ -768,6 +768,9 @@ impl Tabs {
             .aria_label(tr("Sessions"))
             .flex_1()
             .min_h_0()
+            // The scrollbar runs in the margin of the pane, beside the buttons.
+            .mr(px(-8.))
+            .pr(px(12.))
             .overflow_y_scroll()
             .track_scroll(&picker.scroll);
         if picker.items.is_empty() {

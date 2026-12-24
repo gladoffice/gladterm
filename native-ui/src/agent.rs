@@ -14,6 +14,8 @@ mod adapters;
 mod approvals;
 #[path = "worker/calls.rs"]
 pub(crate) mod calls;
+#[path = "../../shared/claude_session.rs"]
+mod claude_session;
 #[path = "../../shared/claude_notice.rs"]
 pub(crate) mod notice;
 #[cfg(test)]
@@ -126,6 +128,8 @@ pub(super) struct EventLog {
     source: Option<Source>,
     expected: Option<Source>,
     session: Option<String>,
+    // The conversations that Claude showed in this process.
+    sessions: claude_session::Sessions,
     turn: Option<String>,
     // The Codex turn is over, and the last message in it that the user wrote.
     ended: bool,
@@ -222,9 +226,16 @@ impl EventLog {
         let closed = serde_json::from_value::<Option<_>>(header["closed"].clone())
             .map_err(|_| "Invalid Chat checkpoint.")?
             .unwrap_or_default();
+        let left = serde_json::from_value::<Option<_>>(header["left"].clone())
+            .map_err(|_| "Invalid Chat checkpoint.")?
+            .unwrap_or_default();
         *self = Self {
             live,
             closed,
+            sessions: claude_session::Sessions {
+                left,
+                ..Default::default()
+            },
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
             expected: self.expected,
@@ -1935,6 +1946,46 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn chat_follows_another_conversation_of_the_same_program() {
+        let row = |id: &str, event: &str| json!({"event":event,"session_id":id});
+        let start = |id: &str| {
+            let mut row = row(id, "ready");
+            row["source"] = "resume".into();
+            row
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        reader
+            .consume(vec![
+                row("one", "ready"),
+                row("one", "submitted"),
+                batch(0, "Before", true),
+            ])
+            .unwrap();
+        let screen = reader.update(vec![start("two")]).unwrap();
+        assert!(!screen.readonly && reader.conversation.idle);
+        assert_eq!(replies(&reader), Vec::<String>::new());
+        assert_eq!(reader.held().session, "two");
+        // A late hook changes nothing.
+        reader.update(vec![row("one", "interrupt")]).unwrap();
+        assert_eq!(reader.conversation.status, "Session started");
+        reader.update(vec![row("two", "submitted")]).unwrap();
+        // The number of a prompt sent earlier is never used again.
+        assert_eq!(reader.conversation.prompts, 2);
+        // And back.
+        reader.update(vec![start("one")]).unwrap();
+        assert_eq!(reader.held().session, "one");
+        reader.update(vec![row("two", "interrupt")]).unwrap();
+        assert!(reader.update(vec![row("three", "ready")]).is_err());
+        let mut late = EventLog::default();
+        late.resume(&json!({"event":"checkpoint","prompts":2,"left":["two"]}))
+            .unwrap();
+        late.update(vec![row("one", "submitted"), row("two", "interrupt")])
+            .unwrap();
+        assert!(!late.conversation.idle);
     }
 
     #[test]

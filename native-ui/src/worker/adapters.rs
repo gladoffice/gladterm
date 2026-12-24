@@ -1,6 +1,6 @@
 //! Protocol details stop here. All sources share one transcript, approval set,
 //! draft reconciliation and renderer. Preserve source-specific ordering.
-use super::*;
+use super::{claude_session::Row, *};
 
 /// Phases of a permission request from a subagent. The call is not the parent's.
 pub(super) const ASKED: &str = "SubagentRequest";
@@ -62,6 +62,21 @@ impl EventLog {
                 return Err(tr("Invalid host event stream. Use F6 for Terminal.").into());
             }
         };
+        if source == Source::Claude {
+            match self.sessions.follow(&r) {
+                Some(Row::Switched) => {
+                    // Numbers of prompts and entries go on, so nothing that this
+                    // window sent can appear in the other conversation.
+                    self.session = Some(session.into());
+                    self.discard(self.entries.len());
+                    self.event_line(tr("Session started"));
+                }
+                // A subagent can go on and still ask for approval.
+                Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
+                Some(Row::Late) => return Ok(()),
+                Some(Row::Own) | None => {}
+            }
+        }
         self.bind(source, session)?;
         match source {
             Source::Claude => self.claude(name, &r)?,

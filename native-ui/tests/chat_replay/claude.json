@@ -433,6 +433,31 @@
   "You: next",
   "Claude: Resumed. 继续"
  ]},
+{"name": "another conversation with /resume and a new one with /clear",
+ "steps": [
+  {"in": {"hook_event_name": "SessionStart", "source": "resume"}, "idle": true},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "one"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m1", "index": 0, "final": true, "delta": "First."}},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 0, "final": false, "delta": "Cut"}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false}, "idle": true},
+  {"in": {"hook_event_name": "SessionStart", "source": "resume", "session_id": "t"}, "idle": true},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m2", "index": 1, "final": true, "delta": " off"}},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "two", "session_id": "t"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m3", "index": 0, "final": true, "delta": "Second.", "session_id": "t"}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "session_id": "t"}, "idle": true},
+  {"in": {"hook_event_name": "SessionStart", "source": "clear", "session_id": "u"}, "idle": true},
+  {"in": {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"x": "PRIVATE"}, "agent_id": "kid", "session_id": "t"}, "waits": true},
+  {"in": {"hook_event_name": "PostToolBatch", "agent_id": "kid", "session_id": "t"}, "waits": false},
+  {"in": {"hook_event_name": "UserPromptSubmit", "prompt": "three", "session_id": "u"}, "idle": false},
+  {"in": {"hook_event_name": "MessageDisplay", "message_id": "m4", "index": 0, "final": true, "delta": "Third.", "session_id": "u"}},
+  {"in": {"hook_event_name": "Stop", "stop_hook_active": false, "session_id": "u"}, "idle": true}
+ ],
+ "chat": [
+  "Note: Session started",
+  "Work: Agent · Bash",
+  "You",
+  "Claude: Third."
+ ]},
 {"name": "slash and shell commands",
  "steps": [
   {"in": {"hook_event_name": "SessionStart", "source": "startup"}, "idle": true},

@@ -15,7 +15,7 @@ mod replay;
 mod summary;
 
 use gladterm_control::{Note, exec, file::private};
-use journal::{Journal, Kind};
+use journal::{Journal, Kind, claude_session::switches};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -179,7 +179,14 @@ fn project(h: Hook) -> Result<Option<Value>> {
         }),
         // Automatic compaction can restart the session in the middle of a turn.
         "SessionStart" if h.source.as_deref() == Some("compact") => return Ok(None),
-        "SessionStart" => json!({"event":"ready"}),
+        "SessionStart" => {
+            let mut event = json!({"event":"ready"});
+            // Only these replace the conversation on screen. See claude_session.rs.
+            if let Some(source) = h.source.filter(|source| switches(source)) {
+                event["source"] = source.into();
+            }
+            event
+        }
         "MessageDisplay" => json!({
             "event":"message",
             "message_id":h.message_id.ok_or("Missing message ID")?,
@@ -248,7 +255,16 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     let len = file
         .as_ref()
         .map_or(Ok(0), |f| f.metadata().map(|m| m.len()))?;
-    let mut offset = saved.parse().unwrap_or(len).min(len);
+    // The history of a conversation that was just opened is not news. Older
+    // versions saved no path.
+    let path = transcript.to_string_lossy();
+    let (offset, known) = saved.split_once('\n').unwrap_or((saved.as_str(), &*path));
+    let mut offset = offset
+        .parse()
+        .ok()
+        .filter(|_| known == path)
+        .unwrap_or(len)
+        .min(len);
     let mut found = Vec::new();
     // A long gap has nothing current to show. Hooks must stay quick.
     if len - offset > 4 * 1024 * 1024 {
@@ -274,7 +290,7 @@ fn summaries(log: &Path, transcript: &Path) -> Result<Vec<Value>> {
     }
     state.set_len(0)?;
     state.rewind()?;
-    write!(state, "{offset}")?;
+    write!(state, "{offset}\n{path}")?;
     Ok(found)
 }
 
@@ -399,7 +415,9 @@ mod tests {
     fn every_hook_records_the_replayed_journal() {
         replay::check("claude", |log, hook| {
             let mut hook = hook.clone();
-            hook["session_id"] = "s".into();
+            if hook["session_id"].is_null() {
+                hook["session_id"] = "s".into();
+            }
             record(log, hook.to_string().as_bytes()).unwrap();
         });
     }
@@ -820,6 +838,84 @@ mod tests {
         assert!(checkpoint["closed"].is_null());
         assert_eq!(lines.next().unwrap()["event"], "submitted");
         assert!(lines.next().is_none());
+    }
+
+    #[test]
+    fn a_journal_rolls_after_the_conversation_changed() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |id: &str, name: &str, mut hook: Value| {
+            hook["session_id"] = id.into();
+            hook["hook_event_name"] = name.into();
+            record(file.path(), hook.to_string().as_bytes()).unwrap();
+        };
+        let read = || fs::read_to_string(file.path()).unwrap();
+        let reply = |id: &str, message: &str| {
+            let text = "a".repeat(256 * 1024);
+            let hook = json!({"message_id":message,"index":0,"delta":text,"final":true});
+            write(id, "MessageDisplay", hook);
+        };
+        write("one", "SessionStart", json!({"source":"startup"}));
+        for n in 0..5 {
+            write("one", "UserPromptSubmit", json!({}));
+            reply("one", &format!("one{n}"));
+        }
+        let open = json!({"message_id":"open","index":0,"delta":"","final":false});
+        write("one", "MessageDisplay", open);
+        write("two", "SessionStart", json!({"source":"resume"}));
+        for n in 0..40 {
+            write("two", "UserPromptSubmit", json!({}));
+            reply("two", &format!("two{n}"));
+            // Hooks of the conversation before can still finish.
+            reply("one", &format!("late{n}"));
+            write("one", "UserPromptSubmit", json!({}));
+            assert!(read().len() < 4 * 1024 * 1024, "{n}");
+        }
+        let text = read();
+        let mut lines = text.lines();
+        let header: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        assert_eq!(header["event"], "checkpoint");
+        assert_eq!(header["left"], json!(["one"]));
+        assert_eq!(header["closed"], json!(["open"]));
+        let first: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+        assert_eq!(first, json!({"event":"submitted","session_id":"two"}));
+        let kept = lines.filter(|line| *line == first.to_string()).count() + 1;
+        assert_eq!(header["prompts"].as_u64().unwrap() as usize + kept, 45);
+        // A second program does not follow from this conversation.
+        write("three", "SessionStart", json!({"source":"startup"}));
+        for n in 40..50 {
+            reply("two", &format!("two{n}"));
+        }
+        write("two", "UserPromptSubmit", json!({}));
+        assert!(read().as_bytes().ends_with(journal::ERROR));
+    }
+
+    #[test]
+    fn progress_updates_from_before_a_change_stay_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        File::create(&log).unwrap();
+        let row = |id: &str| {
+            let block = json!({"type":"thinking","thinking":id});
+            json!({"type":"assistant","sessionId":"two","uuid":id,
+                "thinkingDisplay":"updates","message":{"content":[block]}})
+        };
+        let hook = |id: &str, name: &str, source: &str| {
+            let event = json!({"session_id":id,"hook_event_name":name,"source":source,
+                "tool_name":"Bash","transcript_path":dir.path().join(id)});
+            record(&log, event.to_string().as_bytes()).unwrap();
+        };
+        File::create(dir.path().join("one")).unwrap();
+        fs::write(dir.path().join("two"), format!("{}\n", row("earlier"))).unwrap();
+        hook("one", "SessionStart", "startup");
+        hook("two", "SessionStart", "resume");
+        let mut file = File::options()
+            .append(true)
+            .open(dir.path().join("two"))
+            .unwrap();
+        writeln!(file, "{}", row("later")).unwrap();
+        hook("two", "PreToolUse", "");
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(text.contains("summary-later") && !text.contains("earlier"));
     }
 
     #[test]

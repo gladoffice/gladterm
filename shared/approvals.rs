@@ -22,7 +22,8 @@ impl Approvals {
                     self.0.remove(task);
                 }
             }
-            Some("submitted" | "interrupt") => self.0.clear(),
+            // An open dialog keeps the user from changing the conversation.
+            Some("submitted" | "interrupt" | "ready") => self.0.clear(),
             Some("tool") if row["phase"] == "PermissionRequest" => {
                 self.0.insert(agent.to_owned());
             }

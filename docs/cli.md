@@ -150,7 +150,7 @@ position=$(gladterm terminal send "npm run dev" --enter --session 3 --json | jq 
 gladterm terminal wait --text "ready in" --after "$position" --timeout 60 --session 3
 ```
 
-- **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. New Bash and Zsh tabs [do this by themselves](startup.md#marks-of-prompts-and-commands). Without marks, `run` still waits for the end, but `exit_code` is null.
+- **Commands and exit codes.** `run` types at an empty shell prompt. The output of the last command and the exit code of `run` need a shell that marks its commands with OSC 133. New Bash and Zsh tabs [do this by themselves](startup.md#marks-of-prompts-and-commands). Without marks, `run` still waits for the end, but `exit_code` is null. A command that the shell itself runs without any output for about two seconds can then count as finished too early.
 - **Positions.** Row numbers stay with their text while it scrolls. If the history has already dropped a part, `gap` is true. A new width changes the numbers, but positions from recent answers stay valid. The screen of a full-screen program always counts as new.
 - **Limits.** One answer has up to 1,000 lines or 256 KiB, and `find` 100 lines, unless you choose another number of lines. `earlier` and `more` say what is missing. One `send` takes up to 128 KiB. Several lines need a program with bracketed paste.
 - **Refused.** If a client on another device controls the terminal, nothing is typed without `--shared`. `--program NAME` types only while that program is in the foreground. `run` refuses if unfinished text stands at a marked prompt. `close` needs `--force` while something runs.

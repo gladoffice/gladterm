@@ -34,12 +34,14 @@ def mapped_window(app):
     # Software rendering can take longer to start than subsequent interactions.
     deadline = monotonic() + 60
     while app.poll() is None and monotonic() < deadline:
-        if bounds := origin():
+        # While Weston's desktop fades in, the border of the window has the color
+        # of the title bar for a moment, and the pointer reaches nothing.
+        bounds = origin()
+        sleep(0.4)
+        if bounds and bounds == origin():
             break
-        sleep(0.25)
     else:
         raise TimeoutError("GladTerm failed to paint its first title bar")
-    # Weston delivers no pointer events while its desktop fades in.
     left, top, width = bounds
     x("mousemove", left + 27, top + 25)
     wait(
@@ -47,8 +49,7 @@ def mapped_window(app):
         lambda: tuple(pixels()[top + 26, left + 13]) != classic.TOOLBAR,
     )
     x("mousemove", left + width // 2, top + 300)
-    # A fading wallpaper can have the color of the title bar next to it.
-    return wait("bounds at rest", origin)
+    return bounds
 
 
 def maximized_drag(api, desktop, bounds):
@@ -110,8 +111,7 @@ def exercise(api, bounds):
         return
 
     def choose(xpos):
-        # Nobody clicks in the moment the pointer arrives.
-        x("mousemove", left + xpos, top + 25, "sleep", 0.2, "click", 1)
+        click(left + xpos, top + 25)
         x("mousemove", left + 180, top + 30)
 
     def settings_visible():

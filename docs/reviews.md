@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Final candidate of alpha.1
+
+| | |
+|---|---|
+| Code read | `19f08e73` and `c1de8cf1` with the surrounding code, and all changes from there to `35e0afd2`, which are one line for macOS, a workflow setting and tests |
+| Models | One Claude Opus 5.6 reviewer that had not read this code before |
+| Not reviewed | The change to `toolbar.py` in the commit that adds this entry. Nothing was built or run |
+| Findings | No P0, P1 or P2, all from reading the code. The fixes of the earlier findings hold. Two notes on tests: a pause before each click in `toolbar.py` hid clicks at the moment of arrival, and the warm-up command of a PowerShell test avoids a known limit. |
+| Outcome | The pause is gone. The test had clicked while the test desktop still faded in, which a delayed desktop reproduces. The command line guide now states the limit of shells without marks. |
+
 ### 2026-12-24 · Core of the terminal and the limits of its work
 
 | | |

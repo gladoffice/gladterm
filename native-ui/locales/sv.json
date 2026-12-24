@@ -229,6 +229,8 @@
   "Clear": "Rensa",
   "Clear all": "Rensa allt",
   "Clear filter": "Rensa filter",
+  "Filters in use: {}": "Filter som används: {}",
+  "Clear filters": "Rensa filter",
   "Clear scrollback": "Rensa rullningshistoriken",
   "Clear the original draft in Terminal before sending from Chat.": "Rensa det ursprungliga utkastet i terminalen innan du skickar från chatten.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Rensa originalet i terminalen och tryck sedan på F6 för att skicka från chatten.",

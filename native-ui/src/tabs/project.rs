@@ -1057,6 +1057,9 @@ impl SearchWindow {
                 }
                 return true;
             }
+            "f" if !p.active_filters(cx).is_empty() => {
+                p.clear_filters(cx);
+            }
             "a" if p.related.is_none() && p.indexing.is_none() => {
                 p.flags.all ^= true;
                 p.current = None;
@@ -1648,6 +1651,7 @@ impl Search {
                 card = card.child(div().flex_none().whitespace_normal().text_color(rgb(ui.muted)).child(tr("Search visible messages in local Claude Code and Codex history. A private index with the text of prompts and replies stays on this computer.")));
             }
         }
+        card = card.children(self.filter_hint(cx));
         let results = uniform_list(
             "project-results",
             self.rows.len(),

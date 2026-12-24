@@ -229,6 +229,8 @@
   "Clear": "Esborra",
   "Clear all": "Esborra-ho tot",
   "Clear filter": "Esborra el filtre",
+  "Filters in use: {}": "Filtres en ús: {}",
+  "Clear filters": "Esborra els filtres",
   "Clear scrollback": "Esborra l’historial de desplaçament",
   "Clear the original draft in Terminal before sending from Chat.": "Esborra l’esborrany original al terminal abans d’enviar des del xat.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Esborra l’original al terminal i prem F6 per enviar des del xat.",

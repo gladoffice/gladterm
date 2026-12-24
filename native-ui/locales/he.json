@@ -229,6 +229,8 @@
   "Clear": "ניקוי",
   "Clear all": "ניקוי הכול",
   "Clear filter": "ניקוי הסינון",
+  "Filters in use: {}": "מסננים בשימוש: {}",
+  "Clear filters": "ניקוי המסננים",
   "Clear scrollback": "ניקוי היסטוריית הגלילה",
   "Clear the original draft in Terminal before sending from Chat.": "יש לנקות את הטיוטה המקורית במסוף לפני שליחה מהצ׳אט.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "יש לנקות את המקור במסוף ואז ללחוץ על F6 כדי לשלוח מהצ׳אט.",

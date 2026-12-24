@@ -229,6 +229,8 @@
   "Clear": "지우기",
   "Clear all": "모두 지우기",
   "Clear filter": "필터 지우기",
+  "Filters in use: {}": "사용 중인 필터: {}",
+  "Clear filters": "필터 지우기",
   "Clear scrollback": "스크롤 기록 지우기",
   "Clear the original draft in Terminal before sending from Chat.": "채팅에서 보내기 전에 터미널에서 원래 초안을 지우세요.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "터미널에서 원본을 지운 다음 F6을 눌러 채팅에서 보내세요.",

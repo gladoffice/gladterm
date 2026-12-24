@@ -229,6 +229,8 @@
   "Clear": "Törlés",
   "Clear all": "Összes törlése",
   "Clear filter": "Szűrő törlése",
+  "Filters in use: {}": "Használt szűrők: {}",
+  "Clear filters": "Szűrők törlése",
   "Clear scrollback": "Görgetési előzmények törlése",
   "Clear the original draft in Terminal before sending from Chat.": "Mielőtt a csevegésből küldene, törölje az eredeti piszkozatot a terminálban.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Törölje az eredetit a terminálban, majd az F6-tal küldjön a csevegésből.",

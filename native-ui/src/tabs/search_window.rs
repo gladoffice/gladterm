@@ -157,8 +157,8 @@ impl Section {
                 project(Cmd::HistorySearch, Some(path), &Default::default(), cx)
             }
             Some(Request::Section(Cmd::Palette)) => {
-                let query = &saved.commands.query;
-                Self::Commands(Box::new(Palette::new(Cmd::Palette, query, main, cx)))
+                // Enter runs the first match, so an old text never waits here.
+                Self::Commands(Box::new(Palette::new(Cmd::Palette, "", main, cx)))
             }
             _ => {
                 let query = &saved.help.query;

@@ -229,6 +229,8 @@
   "Clear": "Εκκαθάριση",
   "Clear all": "Εκκαθάριση όλων",
   "Clear filter": "Εκκαθάριση φίλτρου",
+  "Filters in use: {}": "Φίλτρα σε χρήση: {}",
+  "Clear filters": "Εκκαθάριση φίλτρων",
   "Clear scrollback": "Εκκαθάριση ιστορικού εξόδου",
   "Clear the original draft in Terminal before sending from Chat.": "Αδειάστε το αρχικό πρόχειρο μήνυμα στο τερματικό πριν στείλετε από τη συνομιλία.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Αδειάστε το πρωτότυπο στο τερματικό και πατήστε F6 για αποστολή από τη συνομιλία.",

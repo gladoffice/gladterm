@@ -229,6 +229,8 @@
   "Clear": "クリア",
   "Clear all": "すべてクリア",
   "Clear filter": "絞り込みを解除",
+  "Filters in use: {}": "使用中のフィルター: {}",
+  "Clear filters": "フィルターをクリア",
   "Clear scrollback": "スクロール履歴を消去",
   "Clear the original draft in Terminal before sending from Chat.": "チャットから送信する前に、端末で元の下書きを消去してください。",
   "Clear the original in Terminal, then press F6 to send from Chat.": "端末で元の内容を消去し、F6を押してチャットから送信してください。",

@@ -229,6 +229,8 @@
   "Clear": "Cancella",
   "Clear all": "Cancella tutto",
   "Clear filter": "Cancella filtro",
+  "Filters in use: {}": "Filtri in uso: {}",
+  "Clear filters": "Cancella filtri",
   "Clear scrollback": "Cancella cronologia di scorrimento",
   "Clear the original draft in Terminal before sending from Chat.": "Svuota la bozza originale nel terminale prima di inviare dalla chat.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Cancella l’originale nel terminale, poi premi F6 per inviare dalla chat.",

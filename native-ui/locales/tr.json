@@ -229,6 +229,8 @@
   "Clear": "Temizle",
   "Clear all": "Tümünü temizle",
   "Clear filter": "Filtreyi temizle",
+  "Filters in use: {}": "Kullanılan filtreler: {}",
+  "Clear filters": "Filtreleri temizle",
   "Clear scrollback": "Kaydırma geçmişini temizle",
   "Clear the original draft in Terminal before sending from Chat.": "Sohbetten göndermeden önce terminaldeki özgün taslağı temizleyin.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Terminaldeki özgün metni temizleyin, sonra sohbetten göndermek için F6’ya basın.",

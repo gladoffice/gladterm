@@ -1,5 +1,5 @@
 //! Which agents, senders, times and sessions a search of conversations covers.
-use super::{Scope, Search, SearchWindow, Section, tr};
+use super::{Scope, Search, SearchWindow, Section, msg, shortcut, tr};
 use crate::{
     button,
     chat_view::Draft,
@@ -9,8 +9,8 @@ use crate::{
     theme::Theme,
 };
 use gpui::{
-    ClickEvent, Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton, Pixels,
-    Point, Stateful, Window, div, prelude::*, px, rgb,
+    App, ClickEvent, Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton,
+    Pixels, Point, Stateful, Window, div, prelude::*, px, rgb,
 };
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
@@ -126,6 +126,77 @@ impl Search {
         self.bar
             .session
             .update(cx, |field, cx| field.set_text(session, cx));
+    }
+
+    /// The names of what can hide results. A regex is part of the query.
+    pub(super) fn active_filters(&self, cx: &App) -> Vec<&'static str> {
+        if self.related.is_some() {
+            return Vec::new();
+        }
+        let mut names = Vec::new();
+        if self.scope == Scope::History {
+            let first = usize::from(self.current.is_some());
+            let choices = self.choices().into_iter().skip(first);
+            names.extend(choices.filter(|c| c.active()).map(Choice::label));
+            if first == 0 && !self.filters.session.trim().is_empty() {
+                names.push(tr("Session ID"));
+            }
+        } else {
+            if self.scope == Scope::Names {
+                names.push(tr("Search filenames only"));
+            }
+            if !self.glob.read(cx).text().trim().is_empty() {
+                names.push(tr("File pattern"));
+            }
+        }
+        names.extend(self.flags.case.then(|| tr("Match case")));
+        names.extend(self.flags.word.then(|| tr("Whole word")));
+        names
+    }
+
+    /// The caller searches again.
+    pub(in crate::tabs) fn clear_filters(&mut self, cx: &mut Context<SearchWindow>) {
+        self.flags.case = false;
+        self.flags.word = false;
+        if self.scope == Scope::History {
+            self.set_filters(Filters::default(), cx);
+        } else {
+            self.scope = Scope::Contents;
+            self.glob
+                .update(cx, |field, cx| field.set_text(String::new(), cx));
+        }
+    }
+
+    /// Remembered filters are easy to forget when nothing is found.
+    pub(super) fn filter_hint(&self, cx: &Context<SearchWindow>) -> Option<Div> {
+        if !self.complete || !self.rows.is_empty() {
+            return None;
+        }
+        let names = self.active_filters(cx);
+        if names.is_empty() {
+            return None;
+        }
+        let ui = Theme::get(cx).ui();
+        let text = msg("Filters in use: {}", &[&names.join(" · ")]);
+        let clear = crate::tabs::picker::button(ui, "Clear filters")
+            .flex_none()
+            .tooltip(tip(format!(
+                "{}    {}",
+                tr("Clear filters"),
+                shortcut("Alt+F")
+            )))
+            .on_click(cx.listener(|search, _, w, cx| {
+                search.project_option("f", w, cx);
+            }));
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_2()
+                .child(div().min_w_0().whitespace_normal().child(text))
+                .child(clear),
+        )
     }
 
     fn has_filters(&self) -> bool {

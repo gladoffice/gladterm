@@ -229,6 +229,8 @@
   "Clear": "Очистить",
   "Clear all": "Очистить всё",
   "Clear filter": "Очистить фильтр",
+  "Filters in use: {}": "Используемые фильтры: {}",
+  "Clear filters": "Сбросить фильтры",
   "Clear scrollback": "Очистить буфер прокрутки",
   "Clear the original draft in Terminal before sending from Chat.": "Очистите исходный черновик в терминале, прежде чем отправлять из чата.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Очистите оригинал в терминале, затем нажмите F6 для отправки из чата.",

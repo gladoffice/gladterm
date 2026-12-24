@@ -229,6 +229,8 @@
   "Clear": "Kosongkan",
   "Clear all": "Kosongkan semua",
   "Clear filter": "Kosongkan penapis",
+  "Filters in use: {}": "Penapis yang digunakan: {}",
+  "Clear filters": "Kosongkan penapis",
   "Clear scrollback": "Kosongkan sejarah tatalan",
   "Clear the original draft in Terminal before sending from Chat.": "Kosongkan draf asal di Terminal sebelum menghantar melalui Sembang.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Kosongkan teks asal di Terminal, kemudian tekan F6 untuk menghantar melalui Sembang.",

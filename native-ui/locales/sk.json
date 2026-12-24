@@ -229,6 +229,8 @@
   "Clear": "Vymazať",
   "Clear all": "Vymazať všetko",
   "Clear filter": "Vymazať filter",
+  "Filters in use: {}": "Použité filtre: {}",
+  "Clear filters": "Vymazať filtre",
   "Clear scrollback": "Vymazať históriu výstupu",
   "Clear the original draft in Terminal before sending from Chat.": "Pred odoslaním z chatu vymažte pôvodný koncept v termináli.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Vymažte originál v termináli a stlačte F6 na odoslanie z chatu.",

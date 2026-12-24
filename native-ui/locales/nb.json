@@ -229,6 +229,8 @@
   "Clear": "Tøm",
   "Clear all": "Tøm alle",
   "Clear filter": "Fjern filter",
+  "Filters in use: {}": "Filtre i bruk: {}",
+  "Clear filters": "Tøm filtre",
   "Clear scrollback": "Tøm rullehistorikken",
   "Clear the original draft in Terminal before sending from Chat.": "Tøm det opprinnelige utkastet i terminalen før du sender fra chatten.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Tøm originalen i terminalen og trykk så F6 for å sende fra chatten.",

@@ -229,6 +229,8 @@
   "Clear": "Bersihkan",
   "Clear all": "Bersihkan semua",
   "Clear filter": "Hapus saringan",
+  "Filters in use: {}": "Filter yang digunakan: {}",
+  "Clear filters": "Hapus filter",
   "Clear scrollback": "Hapus riwayat gulir",
   "Clear the original draft in Terminal before sending from Chat.": "Kosongkan draf asli di Terminal sebelum mengirim dari Obrolan.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Hapus teks asli di Terminal, lalu tekan F6 untuk mengirim dari Obrolan.",

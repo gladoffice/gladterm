@@ -229,6 +229,8 @@
   "Clear": "پاک کردن",
   "Clear all": "پاک کردن همه",
   "Clear filter": "پاک کردن پالایه",
+  "Filters in use: {}": "فیلترهای در حال استفاده: {}",
+  "Clear filters": "پاک کردن فیلترها",
   "Clear scrollback": "پاک کردن تاریخچهٔ پیمایش",
   "Clear the original draft in Terminal before sending from Chat.": "پیش از ارسال از گفتگو، پیش‌نویس اصلی را در پایانه پاک کنید.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "اصل را در پایانه پاک کنید و سپس برای ارسال از گفتگو F6 را بزنید.",

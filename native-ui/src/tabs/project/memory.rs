@@ -3,14 +3,11 @@ use super::{Filters, Flags, Location, Scope, Search};
 use crate::{
     tabs::{
         Tabs,
-        search_window::{
-            SearchWindow,
-            memory::{lenient, text},
-        },
+        search_window::memory::{lenient, text},
     },
     views::Follow,
 };
-use gpui::{App, Context};
+use gpui::App;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -61,11 +58,6 @@ impl Search {
     /// Without a Chat the folder counts, but the choice stays remembered.
     pub(in crate::tabs) fn miss_current(&mut self) {
         self.absent = true;
-    }
-
-    /// Show everything of the conversation that Chat opens.
-    pub(in crate::tabs) fn clear_filters(&mut self, cx: &mut Context<SearchWindow>) {
-        self.set_filters(Filters::default(), cx);
     }
 
     pub(in crate::tabs) fn keep(&self, saved: &mut Saved, cx: &App) {

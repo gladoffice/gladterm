@@ -229,6 +229,8 @@
   "Clear": "Wyczyść",
   "Clear all": "Wyczyść wszystko",
   "Clear filter": "Wyczyść filtr",
+  "Filters in use: {}": "Używane filtry: {}",
+  "Clear filters": "Wyczyść filtry",
   "Clear scrollback": "Wyczyść bufor przewijania",
   "Clear the original draft in Terminal before sending from Chat.": "Przed wysłaniem z czatu wyczyść pierwotny szkic w terminalu.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Wyczyść oryginał w terminalu, a potem naciśnij F6, aby wysłać z czatu.",

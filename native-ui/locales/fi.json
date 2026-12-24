@@ -229,6 +229,8 @@
   "Clear": "Tyhjennä",
   "Clear all": "Tyhjennä kaikki",
   "Clear filter": "Tyhjennä suodatin",
+  "Filters in use: {}": "Käytössä olevat suodattimet: {}",
+  "Clear filters": "Tyhjennä suodattimet",
   "Clear scrollback": "Tyhjennä vierityshistoria",
   "Clear the original draft in Terminal before sending from Chat.": "Tyhjennä alkuperäinen luonnos päätteessä ennen lähettämistä keskustelusta.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Tyhjennä alkuperäinen päätteessä ja paina sitten F6 lähettääksesi keskustelusta.",

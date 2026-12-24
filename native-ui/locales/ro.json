@@ -229,6 +229,8 @@
   "Clear": "Golește",
   "Clear all": "Golește tot",
   "Clear filter": "Șterge filtrul",
+  "Filters in use: {}": "Filtre folosite: {}",
+  "Clear filters": "Șterge filtrele",
   "Clear scrollback": "Golește istoricul derulării",
   "Clear the original draft in Terminal before sending from Chat.": "Golește ciorna originală în terminal înainte de a trimite din chat.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Golește originalul în terminal, apoi apasă F6 pentru a trimite din chat.",

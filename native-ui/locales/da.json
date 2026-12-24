@@ -229,6 +229,8 @@
   "Clear": "Ryd",
   "Clear all": "Ryd alle",
   "Clear filter": "Ryd filter",
+  "Filters in use: {}": "Filtre i brug: {}",
+  "Clear filters": "Ryd filtre",
   "Clear scrollback": "Ryd rullehistorik",
   "Clear the original draft in Terminal before sending from Chat.": "Ryd den oprindelige kladde i terminalen, før du sender fra chatten.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Ryd originalen i terminalen, og tryk derefter F6 for at sende fra chatten.",

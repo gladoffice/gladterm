@@ -229,6 +229,8 @@
   "Clear": "Išvalyti",
   "Clear all": "Išvalyti viską",
   "Clear filter": "Išvalyti filtrą",
+  "Filters in use: {}": "Naudojami filtrai: {}",
+  "Clear filters": "Išvalyti filtrus",
   "Clear scrollback": "Išvalyti slinkimo istoriją",
   "Clear the original draft in Terminal before sending from Chat.": "Prieš siųsdami iš pokalbio išvalykite pradinį juodraštį terminale.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Išvalykite originalą terminale, tada spauskite F6, kad išsiųstumėte iš pokalbio.",

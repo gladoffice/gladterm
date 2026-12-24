@@ -229,6 +229,8 @@
   "Clear": "清空",
   "Clear all": "全部清空",
   "Clear filter": "清除篩選",
+  "Filters in use: {}": "正在使用的篩選：{}",
+  "Clear filters": "清除篩選",
   "Clear scrollback": "清空滾動歷史",
   "Clear the original draft in Terminal before sending from Chat.": "請先清空終端裡的草稿，再從對話傳送。",
   "Clear the original in Terminal, then press F6 to send from Chat.": "請清空終端裡的原稿，再按F6返回對話傳送。",

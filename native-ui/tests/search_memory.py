@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess as sp
 from pathlib import Path
 
 from crash import serve, shell, window
@@ -11,6 +12,10 @@ from settings_files import wait_for_form
 
 # The clear button at the end of the query in Terminal, Commands and Help.
 CLEAR = (878, 198)
+
+
+def copy(text):
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
 
 
 def exercise():
@@ -89,7 +94,13 @@ def exercise():
             search(wid, "ctrl+shift+p", "Command palette")
             paste("split")
             leave(wid)
-            saved("commands", query="split")
+            # Enter would run an old text at once, so commands start empty.
+            search(wid, "ctrl+shift+p", "Command palette")
+            copy("no text")
+            keys("ctrl+a", "ctrl+c", "sleep", 0.3)
+            assert clipboard() == "no text"
+            leave(wid)
+            assert "commands" not in json.loads(file.read_text())
             search(wid, "ctrl+alt+h", "Help")
             paste("chat")
             # Clearing keeps the keyboard in the field and can be undone.
@@ -128,7 +139,6 @@ def exercise():
             keys("alt+r")
             for section in ("terminal", "files", "conversations"):
                 saved(section, query="", case=False, all=False)
-            saved("commands", query="")
             screen().save("native-ui/target/search-reset.png")
             keys("Escape")
             return_to_main(wid)

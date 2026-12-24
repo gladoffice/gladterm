@@ -31,8 +31,6 @@ pub(in crate::tabs) struct Memory {
     #[serde(deserialize_with = "lenient")]
     pub conversations: project::Saved,
     #[serde(deserialize_with = "lenient")]
-    pub commands: Topic,
-    #[serde(deserialize_with = "lenient")]
     pub help: Topic,
 }
 
@@ -234,7 +232,7 @@ impl Section {
             }
             Self::Project(p) => p.keep(&mut memory.files, cx),
             Self::Commands(p) if p.mode == Cmd::Help => memory.help.query = text(&p.input, cx),
-            Self::Commands(p) => memory.commands.query = text(&p.input, cx),
+            Self::Commands(_) => {}
         }
     }
 }
@@ -272,7 +270,6 @@ mod tests {
                 "query": "cursor", "word": true, "all": true,
                 "place": {"Session": {"instance": "i", "id": 7}},
             },
-            "commands": {"query": "split"},
             "help": {"query": "chat"},
         }))
         .unwrap()

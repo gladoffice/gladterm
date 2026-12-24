@@ -229,6 +229,8 @@
   "Clear": "Notīrīt",
   "Clear all": "Notīrīt visu",
   "Clear filter": "Notīrīt filtru",
+  "Filters in use: {}": "Izmantotie filtri: {}",
+  "Clear filters": "Notīrīt filtrus",
   "Clear scrollback": "Notīrīt ritināšanas vēsturi",
   "Clear the original draft in Terminal before sending from Chat.": "Pirms sūtīšanas no tērzēšanas notīriet sākotnējo melnrakstu terminālī.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Notīriet oriģinālu terminālī un tad nospiediet F6, lai sūtītu no tērzēšanas.",

@@ -229,6 +229,8 @@
   "Clear": "Wissen",
   "Clear all": "Alles wissen",
   "Clear filter": "Filter wissen",
+  "Filters in use: {}": "Filters in gebruik: {}",
+  "Clear filters": "Filters wissen",
   "Clear scrollback": "Scrollgeschiedenis wissen",
   "Clear the original draft in Terminal before sending from Chat.": "Wis het oorspronkelijke concept in de terminal voordat je vanuit de chat verzendt.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Wis het origineel in de terminal en druk op F6 om vanuit de chat te verzenden.",

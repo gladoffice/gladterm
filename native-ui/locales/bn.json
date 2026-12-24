@@ -229,6 +229,8 @@
   "Clear": "সাফ করুন",
   "Clear all": "সব সাফ করুন",
   "Clear filter": "ফিল্টার মুছুন",
+  "Filters in use: {}": "ব্যবহৃত ফিল্টার: {}",
+  "Clear filters": "ফিল্টারগুলো মুছুন",
   "Clear scrollback": "স্ক্রলের ইতিহাস সাফ করুন",
   "Clear the original draft in Terminal before sending from Chat.": "চ্যাট থেকে পাঠানোর আগে টার্মিনালে মূল খসড়া সাফ করুন।",
   "Clear the original in Terminal, then press F6 to send from Chat.": "টার্মিনালে মূল লেখাটি সাফ করে চ্যাট থেকে পাঠাতে F6 টিপুন।",

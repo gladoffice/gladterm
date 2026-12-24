@@ -229,6 +229,8 @@
   "Clear": "Očisti",
   "Clear all": "Očisti sve",
   "Clear filter": "Očisti filtar",
+  "Filters in use: {}": "Filtri u upotrebi: {}",
+  "Clear filters": "Očisti filtre",
   "Clear scrollback": "Očisti prethodni ispis",
   "Clear the original draft in Terminal before sending from Chat.": "Prije slanja iz razgovora očistite izvornu skicu u terminalu.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Očistite izvornik u terminalu, zatim pritisnite F6 za slanje iz razgovora.",

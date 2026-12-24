@@ -229,6 +229,8 @@
   "Clear": "Xóa",
   "Clear all": "Xóa tất cả",
   "Clear filter": "Xóa bộ lọc",
+  "Filters in use: {}": "Bộ lọc đang dùng: {}",
+  "Clear filters": "Xóa bộ lọc",
   "Clear scrollback": "Xóa lịch sử đầu ra",
   "Clear the original draft in Terminal before sending from Chat.": "Xóa bản nháp gốc trong terminal trước khi gửi từ Trò chuyện.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "Xóa nội dung gốc trong terminal rồi nhấn F6 để gửi từ Trò chuyện.",

@@ -116,9 +116,11 @@ To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search 
 
 ### What Search remembers
 
-Each section opens with the text, options and folder that you used there last, also after a restart. The old text is selected, so typing replaces it. **Terminal** remembers whether you searched the current terminal or **All** sessions, but no other selection. If a session that **File** or **AI conversations** followed has ended, they follow the active terminal instead.
+Each section opens with the text, options and folder that you used there last, also after a restart. The old text is selected, so typing replaces it. **Commands** always starts empty. **Terminal** remembers whether you searched the current terminal or **All** sessions, but no other selection. If a session that **File** or **AI conversations** followed has ended, they follow the active terminal instead.
 
 Some searches bring their own scope, such as **Ctrl+Shift+F**, **Related conversations** and `gladterm search window` with a query. They leave the remembered one alone until you change something. To forget everything, press **Reset** (**Alt+R**) in **Settings → Search**.
+
+If **File** or **AI conversations** finds nothing while filters are on, it names them. Choose **Clear filters** or press **Alt+F**.
 
 Search keeps this in the unencrypted file `~/.local/state/gladterm/search.json`, which only your account can read. Texts over 4 KiB are not kept.
 

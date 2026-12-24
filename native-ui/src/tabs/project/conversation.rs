@@ -473,23 +473,32 @@ impl Conversation {
         )
         .child(facts)
         .child(
-            div().flex().flex_1().min_h_0().child(
-                list(
-                    self.list.clone(),
-                    cx.processor(|search, index, w, cx| {
-                        if let Section::Project(p) = &mut search.section
-                            && let Some(page) = &mut p.detail
-                            && index < page.entries.len()
-                        {
-                            page.row(index, w, cx)
-                        } else {
-                            div().into_any_element()
-                        }
-                    }),
-                )
+            // The same line as the border of the window.
+            div()
+                .flex()
                 .flex_1()
-                .pr_3(),
-            ),
+                .min_h_0()
+                .border_1()
+                .border_color(rgb(Theme::get(cx).divider().0))
+                .rounded_md()
+                .overflow_hidden()
+                .child(
+                    list(
+                        self.list.clone(),
+                        cx.processor(|search, index, w, cx| {
+                            if let Section::Project(p) = &mut search.section
+                                && let Some(page) = &mut p.detail
+                                && index < page.entries.len()
+                            {
+                                page.row(index, w, cx)
+                            } else {
+                                div().into_any_element()
+                            }
+                        }),
+                    )
+                    .flex_1()
+                    .pr_3(),
+                ),
         )
         .children(crate::scrollbar::vertical(&self.list, cx))
     }

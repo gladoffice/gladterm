@@ -229,6 +229,8 @@
   "Clear": "مسح",
   "Clear all": "مسح الكل",
   "Clear filter": "مسح التصفية",
+  "Filters in use: {}": "عوامل التصفية المستخدمة: {}",
+  "Clear filters": "مسح عوامل التصفية",
   "Clear scrollback": "مسح سجل تمرير الطرفية",
   "Clear the original draft in Terminal before sending from Chat.": "امسح المسودة الأصلية في الطرفية قبل الإرسال من الدردشة.",
   "Clear the original in Terminal, then press F6 to send from Chat.": "امسح الأصل في الطرفية، ثم اضغط F6 للإرسال من الدردشة.",

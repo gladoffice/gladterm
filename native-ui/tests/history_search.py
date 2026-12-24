@@ -8,7 +8,7 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import RESULTS, capture, click, count, paste, title, wait, x
+from flow import RESULTS, capture, click, count, paste, sleep, title, wait, x
 
 
 def transcript(path, *rows):
@@ -185,6 +185,13 @@ def exercise():
             copied_result(both[0])
             # The beginning of a session ID is enough, also without a query.
             keys("Tab", "Tab")
+            paste("ffff")
+            wait("no matches", lambda: count(classic.ACCENT, RESULTS) == 0)
+            sleep(0.5)
+            capture("conversation-no-matches")
+            keys("alt+f")
+            copied_result(both[0])
+            keys("shift+Tab")
             paste("ARCH")
             copied_result(both[1])
             keys("Tab", "ctrl+a", "BackSpace")

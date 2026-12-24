@@ -114,7 +114,7 @@ Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab
 | It held an agent with a conversation | The last conversation, or a new shell if you had quit the agent. This works only if [**Continue agent conversations**](../agents.md) is on. |
 | It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
 
-A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`.
+A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`. It skips tabs with a terminal on another host and opens the last closed tab that is entirely on this computer. The shortcut and the menu bring back the skipped tabs.
 
 ## Docks and project tools
 

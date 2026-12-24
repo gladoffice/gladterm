@@ -84,8 +84,14 @@ impl ClosedTabs {
         self.0.is_empty()
     }
 
-    pub fn last(&self) -> Option<&Closed> {
-        self.0.last()
+    /// The tab closed last with everything on this computer. Commands reopen
+    /// only such tabs.
+    fn last_local(&self) -> Option<usize> {
+        self.0.iter().rposition(|tab| tab.traits(false).0)
+    }
+
+    pub fn local(&self) -> Option<&Closed> {
+        self.last_local().map(|index| &self.0[index])
     }
 
     pub fn take(&mut self) -> Vec<Closed> {
@@ -408,18 +414,22 @@ impl Tabs {
         Ok(self.open_again(tab, jobs, Some(beside), focus, w, cx))
     }
 
-    /// Bring back the tab that was closed last. The result is its selected pane.
+    /// Bring back the tab that was closed last, or with `local` the last one on
+    /// this computer. The result is its selected pane.
     pub(super) fn reopen_tab(
         &mut self,
+        local: bool,
         focus: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<u64>>> {
-        let tab = self
-            .closed
-            .0
-            .pop()
-            .ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
+        let index = if local {
+            self.closed.last_local()
+        } else {
+            self.closed.0.len().checked_sub(1)
+        };
+        let index = index.ok_or_else(|| anyhow!(tr("No closed tab to reopen")))?;
+        let tab = self.closed.0.remove(index);
         let mut open = None;
         let mut routes = Vec::new();
         let jobs: Result<Vec<_>> = tab
@@ -761,6 +771,27 @@ mod tests {
         assert!(!ids(&closed).contains(&vec![99]));
         closed.add(vec![tab(&[20])]);
         assert_eq!((closed.0.len(), ids(&closed)[0][0]), (LIMIT, 1));
+    }
+
+    #[test]
+    fn a_command_skips_tabs_of_another_host() {
+        let remote = |id| {
+            let mut tab = tab(&[id, id + 1]);
+            // One pane on another host is enough.
+            if let Part::Terminal(terminal) = &mut tab.parts[1].1 {
+                terminal.host = Some(Host {
+                    target: "workstation".into(),
+                    socket: "/control".into(),
+                });
+            }
+            tab
+        };
+        let mut closed = ClosedTabs::default();
+        closed.add(vec![remote(1)]);
+        assert!(closed.local().is_none());
+        closed.add(vec![tab(&[3]), tab(&[4]), remote(5), remote(7)]);
+        assert_eq!(closed.last_local(), Some(2));
+        assert_eq!(closed.local().unwrap().parts[0].0, 4);
     }
 
     #[test]

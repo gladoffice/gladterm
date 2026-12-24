@@ -1531,7 +1531,11 @@ async fn write_commands(
                 continue;
             };
             // From here to the write nothing waits.
-            if abandoned(&done) || inline != latest.inline || !harness.accepts_prompt(&latest) {
+            if abandoned(&done)
+                || inline != latest.inline
+                || !harness.accepts_prompt(&latest)
+                || !review.holds(target.group)
+            {
                 refuse(done);
                 continue;
             }

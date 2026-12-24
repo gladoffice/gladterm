@@ -405,7 +405,7 @@ impl Session {
         }
         let events = Events::new(directory, reader, Some(cwd))?;
         let path = events.dir.path().to_owned();
-        let tty = if matches!(events.reader.as_str(), "claude" | "codex") {
+        let tty = if matches!(events.reader.as_str(), "claude" | "codex" | "opencode") {
             let (inline, tty) = Inline::open(self.replies.size.get())?;
             self.inline_pty.replace(Some(inline));
             self.switch_input();

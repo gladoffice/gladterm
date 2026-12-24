@@ -1,0 +1,119 @@
+{
+"about": "Hand-written after the events of OpenCode 2.6.6. PRIVATE marks text that must never be recorded. waits: a request is open. idle: the program takes a prompt. history: what the service had when Chat joined.",
+"cases": [
+{"name": "a command, an edit and one line for both",
+ "steps": [
+  {"log": {"event": "view", "data": {"view": 1, "session": "ses_a"}}, "idle": false},
+  {"log": {"event": "ready"}, "idle": true},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_1", "item": {"type": "user", "payload": {"text": "Fix it.\n第二行"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.execution.started", "data": {"sessionID": "ses_a"}}, "idle": false},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_1"}}},
+  {"in": {"type": "session.step.started", "data": {"sessionID": "ses_a", "agent": "build", "model": {"id": "fake", "providerID": "fake"}, "assistantMessageID": "msg_2"}}},
+  {"in": {"type": "session.text.started", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0, "delta": "先"}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0, "delta": "看看。"}}},
+  {"in": {"type": "session.text.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0, "text": "先看看。"}}},
+  {"in": {"type": "session.tool.input.started", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "name": "shell"}}},
+  {"in": {"type": "session.tool.called", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "input": {"command": "make test"}, "executed": false}}},
+  {"in": {"type": "permission.asked", "data": {"sessionID": "ses_a", "id": "per_1", "action": "shell", "resources": ["make test"], "save": ["*"], "metadata": {"files": [{"file": "make test", "patch": "PRIVATE"}]}}}, "waits": true},
+  {"in": {"type": "permission.replied", "data": {"sessionID": "ses_a", "requestID": "per_1", "reply": "once"}}, "waits": false},
+  {"in": {"type": "session.tool.success", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "content": [{"type": "text", "text": "PRIVATE"}], "metadata": {"exit": 0}}}},
+  {"in": {"type": "session.step.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "tokens": {"input": 100, "output": 20}}}},
+  {"in": {"type": "session.step.started", "data": {"sessionID": "ses_a", "agent": "build", "model": {"id": "fake", "providerID": "fake"}, "assistantMessageID": "msg_3"}}},
+  {"in": {"type": "session.tool.input.started", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_3", "id": "c2", "name": "edit"}}},
+  {"in": {"type": "session.tool.called", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_3", "id": "c2", "input": {"path": "a.txt", "oldString": "PRIVATE", "newString": "PRIVATE"}, "executed": false}}},
+  {"in": {"type": "session.tool.success", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_3", "id": "c2", "content": [{"type": "text", "text": "PRIVATE"}], "metadata": {"files": [{"file": "a.txt", "additions": 2, "deletions": 1}]}}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 0, "delta": "Do"}}},
+  {"in": {"type": "session.text.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 0, "text": "Done."}}},
+  {"in": {"type": "session.execution.succeeded", "data": {"sessionID": "ses_a"}}, "idle": true}
+ ],
+ "chat": [
+  "You: Fix it. 第二行",
+  "OpenCode: 先看看。",
+  "Work: Ran 1 command, edited 1 file, +2 −1",
+  "OpenCode: Done."
+ ]},
+{"name": "a message in the queue, and Esc",
+ "steps": [
+  {"log": {"event": "view", "data": {"view": 1, "session": "ses_a"}}, "idle": false},
+  {"log": {"event": "ready"}, "idle": true},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_1", "item": {"type": "user", "payload": {"text": "one"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.execution.started", "data": {"sessionID": "ses_a"}}, "idle": false},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_1"}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0, "delta": "First"}}},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_3", "item": {"type": "user", "payload": {"text": "two"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.text.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "ordinal": 0, "text": "First."}}},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_3"}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 0, "delta": "Sec"}}},
+  {"in": {"type": "session.execution.interrupted", "data": {"sessionID": "ses_a", "reason": "user"}}, "idle": true}
+ ],
+ "chat": [
+  "You: one",
+  "OpenCode: First.",
+  "You: two",
+  "OpenCode: Sec",
+  "Note: Interrupted"
+ ]},
+{"name": "a declined edit and an error",
+ "steps": [
+  {"log": {"event": "view", "data": {"view": 1, "session": "ses_a"}}, "idle": false},
+  {"log": {"event": "ready"}, "idle": true},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_1", "item": {"type": "user", "payload": {"text": "write"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.execution.started", "data": {"sessionID": "ses_a"}}, "idle": false},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_1"}}},
+  {"in": {"type": "session.tool.input.started", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "name": "write"}}},
+  {"in": {"type": "session.tool.called", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "input": {"path": "new.txt", "content": "PRIVATE"}, "executed": false}}},
+  {"in": {"type": "permission.asked", "data": {"sessionID": "ses_a", "id": "per_1", "action": "edit", "resources": ["new.txt"], "save": ["*"], "metadata": {"files": [{"file": "new.txt", "patch": "PRIVATE"}]}}}, "waits": true},
+  {"in": {"type": "permission.replied", "data": {"sessionID": "ses_a", "requestID": "per_1", "reply": "reject"}}, "waits": false},
+  {"in": {"type": "session.tool.failed", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "error": {"type": "aborted", "message": "The user declined this tool call"}}}},
+  {"in": {"type": "session.execution.interrupted", "data": {"sessionID": "ses_a", "reason": "user"}}, "idle": true},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_3", "item": {"type": "user", "payload": {"text": "again"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.execution.started", "data": {"sessionID": "ses_a"}}, "idle": false},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_3"}}},
+  {"in": {"type": "session.execution.failed", "data": {"sessionID": "ses_a", "error": {"type": "provider", "message": "No credit left."}}}, "idle": true}
+ ],
+ "chat": [
+  "You: write",
+  "Work: write · new.txt · Failed",
+  "Note: Interrupted",
+  "You: again",
+  "Note: No credit left."
+ ]},
+{"name": "a question and its answer",
+ "steps": [
+  {"log": {"event": "view", "data": {"view": 1, "session": "ses_a"}}, "idle": false},
+  {"log": {"event": "ready"}, "idle": true},
+  {"in": {"type": "session.inbox.enqueued", "data": {"sessionID": "ses_a", "inboxID": "msg_1", "item": {"type": "user", "payload": {"text": "ask me"}, "delivery": "steer"}}}},
+  {"in": {"type": "session.execution.started", "data": {"sessionID": "ses_a"}}, "idle": false},
+  {"in": {"type": "session.inbox.delivered", "data": {"sessionID": "ses_a", "inboxID": "msg_1"}}},
+  {"in": {"type": "session.tool.input.started", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "name": "question"}}},
+  {"in": {"type": "session.tool.called", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "input": {"questions": [{"question": "Which color?", "header": "Color", "options": [{"label": "Red"}, {"label": "Blue"}]}]}, "executed": false}}},
+  {"in": {"type": "form.created", "data": {"form": {"id": "frm_1", "sessionID": "ses_a", "title": "Questions", "metadata": {"kind": "question"}, "fields": [{"key": "q0", "title": "PRIVATE", "description": "PRIVATE", "type": "string", "options": [{"value": "Red", "label": "Red", "description": "r"}], "custom": true}]}}}, "waits": true},
+  {"in": {"type": "form.replied", "data": {"sessionID": "ses_a", "id": "frm_1", "answer": {"q0": "PRIVATE"}}}, "waits": false},
+  {"in": {"type": "session.tool.success", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_2", "id": "c1", "content": [{"type": "text", "text": "PRIVATE"}], "metadata": {"answers": [["Blue"]]}}}},
+  {"in": {"type": "session.text.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_3", "ordinal": 0, "text": "You chose."}}},
+  {"in": {"type": "session.execution.succeeded", "data": {"sessionID": "ses_a"}}, "idle": true}
+ ],
+ "chat": [
+  "You: ask me",
+  "Work: Question · Which color?",
+  "Answers: Which color?\n→ Blue",
+  "OpenCode: You chose."
+ ]},
+{"name": "a conversation that was there before, in the middle of a turn",
+ "steps": [
+  {"in": {"history": {"data": [{"id": "msg_4", "type": "assistant", "agent": "build", "model": {"id": "fake"}, "time": {"created": 4}, "content": [{"type": "reasoning", "text": "PRIVATE"}, {"type": "text", "text": "Half a"}]}, {"id": "msg_3", "type": "user", "text": "two", "time": {"created": 3}}, {"id": "msg_2", "type": "assistant", "agent": "build", "model": {"id": "fake"}, "time": {"created": 2, "completed": 3}, "content": [{"type": "tool", "id": "c1", "name": "read", "state": {"status": "completed", "input": {"path": "a.txt"}, "content": [{"type": "text", "text": "PRIVATE"}], "metadata": {}}}, {"type": "text", "text": "First."}]}, {"id": "msg_1", "type": "user", "text": "one", "time": {"created": 1}}], "cursor": {}}}, "idle": false},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 1, "delta": "a"}}},
+  {"in": {"type": "session.text.delta", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 1, "delta": " reply"}}},
+  {"in": {"type": "session.text.ended", "data": {"sessionID": "ses_a", "assistantMessageID": "msg_4", "ordinal": 1, "text": "Half a reply."}}},
+  {"in": {"type": "session.execution.succeeded", "data": {"sessionID": "ses_a"}}, "idle": true}
+ ],
+ "chat": [
+  "You: one",
+  "Work: read · a.txt",
+  "OpenCode: First.",
+  "You: two",
+  "OpenCode: Half a reply."
+ ]}
+]
+}

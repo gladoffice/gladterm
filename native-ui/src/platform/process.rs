@@ -20,6 +20,8 @@ use std::{
     },
 };
 
+#[cfg(target_os = "linux")]
+pub(super) use system::locked_files;
 pub(super) use system::{Processes, arguments, kill_with_parent, limit_memory, started_at};
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
@@ -44,6 +46,15 @@ pub fn pipe<T: std::os::fd::AsFd>(pipe: T) -> io::Result<Pipe<T>> {
 #[cfg(unix)]
 pub fn adopt(_: &Child) -> io::Result<()> {
     Ok(())
+}
+
+/// Neither macOS nor Windows tells which process holds a lock.
+#[cfg(not(target_os = "linux"))]
+pub(super) fn locked_files(
+    _: u32,
+    _: impl Fn(&std::path::Path) -> bool,
+) -> io::Result<Vec<std::path::PathBuf>> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// Let this thread work in the background.
@@ -225,6 +236,11 @@ pub(super) fn output_within(
 // scripts. They unset it so a nested shell doesn't inherit the marker.
 pub fn gladterm_shell(group: u32) -> bool {
     system::has_environment(group, b"GLADTERM_FOLDER_WIDGET=1")
+}
+
+/// The process that started this one.
+pub fn parent(pid: u32) -> Option<u32> {
+    Processes::new().parent(pid).ok()
 }
 
 // npm, Python and shell launchers can keep the interpreter as the group

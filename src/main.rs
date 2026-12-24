@@ -362,7 +362,7 @@ impl Server {
                     .ok_or_else(|| io::Error::other("Open a shell on this GladTerm service."))?;
                 if !std::path::Path::new(&cwd).is_absolute()
                     || !valid_label(&reader)
-                    || !(matches!(reader.as_str(), "claude" | "codex")
+                    || !(matches!(reader.as_str(), "claude" | "codex" | "opencode")
                         || reader.strip_prefix("acp:").is_some_and(|name| {
                             name.starts_with(|c: char| c.is_ascii_alphanumeric())
                                 && !name.ends_with(".lua")
@@ -423,7 +423,7 @@ impl Server {
                     reply["events"] =
                         json!(events.dir.path().file_name().unwrap().to_str().unwrap());
                     reply["reader"] = json!(events.reader);
-                    if events.reader.starts_with("acp:") {
+                    if events.reader.starts_with("acp:") || events.reader == "opencode" {
                         reply["directory"] = json!(session.cwd);
                     }
                 }

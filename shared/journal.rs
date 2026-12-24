@@ -211,7 +211,8 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
         // A prompt settles every Claude request, but a background task does not.
         claude.apply(&row);
         let prompt = starts_turn(name, &row, &mut turn)?;
-        if prompt || name == "submitted" {
+        // Another view of OpenCode starts Chat afresh.
+        if prompt || matches!(name, "submitted" | "view") {
             if cut.is_none()
                 && offset >= old.len() - KEEP
                 && pending.is_empty()

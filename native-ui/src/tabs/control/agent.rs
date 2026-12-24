@@ -86,7 +86,7 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
         Some((log, reader)) => Check::Note(log.parent()?.to_owned(), reader),
         None => {
             let name = agent.agent.clone()?;
-            Harness::lookup(&name)?;
+            Harness::followed(&name)?;
             Check::Process(agent.target()?.group, name)
         }
     };
@@ -728,7 +728,7 @@ impl Tabs {
             return Err(Failure::missing(format!("There is no folder {dir}.")).into());
         }
         if let Some(model) = &model {
-            if Harness::lookup(&name).is_none() {
+            if Harness::followed(&name).is_none() {
                 return Err(Failure::usage("Only claude and codex accept --model.").into());
             }
             // It becomes an argument of the original program.

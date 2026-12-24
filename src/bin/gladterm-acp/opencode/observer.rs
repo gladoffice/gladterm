@@ -1,0 +1,1282 @@
+//! Follow the conversation that the TUI shows, and act in exactly that one.
+use super::{
+    Folders, Log, MAJOR, Note, Result, Route, Service,
+    acp::{Command, Question, Reply, Review, Status},
+    connect,
+    event::{Event, Tool},
+    http::{Status as Refused, Strange},
+    local_socket::UnixListener,
+    text,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tokio::{sync::mpsc, task::JoinHandle, time::sleep};
+
+/// Chat shows this many messages of a conversation that was there before.
+const HISTORY: usize = 100;
+/// The log keeps this much text of them.
+const KEPT: usize = 512 * 1024;
+const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
+const CHILD: &str = "Open the main conversation in Terminal to send a message.";
+const UNKNOWN: &str = "Delivery unknown. Check the terminal before continuing.";
+const SETTLED: &str = "Request changed. Check Chat before trying again.";
+const LOST: &str = "Waiting for the OpenCode service…";
+pub const STRANGE: &str = "Chat does not know this version of OpenCode. Terminal keeps working.";
+
+/// Everything that the observer reads. The service sends events of all its
+/// conversations, but not the many that no window needs.
+const EVENTS: &[&str] = &[
+    "session.inbox.enqueued",
+    "session.inbox.delivered",
+    "session.inbox.cancelled",
+    "session.execution.started",
+    "session.execution.succeeded",
+    "session.execution.interrupted",
+    "session.execution.failed",
+    "session.step.started",
+    "session.step.ended",
+    "session.text.started",
+    "session.text.delta",
+    "session.text.ended",
+    "session.tool.input.started",
+    "session.tool.called",
+    "session.tool.success",
+    "session.tool.failed",
+    "session.shell.started",
+    "session.shell.ended",
+    "session.usage.updated",
+    "session.retry.scheduled",
+    "session.compaction.ended",
+    "session.revert.staged",
+    "session.revert.cleared",
+    "session.revert.committed",
+    "session.created",
+    "permission.asked",
+    "permission.replied",
+    "form.created",
+    "form.replied",
+    "form.cancelled",
+];
+
+#[derive(Deserialize)]
+struct Data<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct Session {
+    #[serde(rename = "parentID")]
+    parent: Option<String>,
+    #[serde(default)]
+    cost: f64,
+    revert: Option<Revert>,
+}
+
+#[derive(Deserialize)]
+struct Revert {
+    #[serde(rename = "messageID")]
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct Page {
+    data: Vec<Message>,
+    cursor: Cursor,
+}
+
+#[derive(Deserialize)]
+struct Cursor {
+    next: Option<String>,
+}
+
+/// Unknown fields, such as the bytes of a picture, are skipped without a copy.
+#[derive(Deserialize)]
+struct Message {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    content: Vec<Part>,
+    #[serde(default)]
+    time: Times,
+    agent: Option<String>,
+    model: Option<Model>,
+    tokens: Option<Tokens>,
+    error: Option<Fault>,
+    outcome: Option<String>,
+    status: Option<String>,
+    command: Option<String>,
+    #[serde(rename = "shellID")]
+    shell: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct Times {
+    completed: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Part {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    state: State,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct State {
+    status: String,
+    input: Value,
+    metadata: Value,
+    error: Option<Fault>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Fault {
+    #[serde(rename = "type")]
+    kind: String,
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    variant: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Tokens {
+    input: f64,
+    output: f64,
+    #[serde(default)]
+    reasoning: f64,
+    #[serde(default)]
+    cache: Cache,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Cache {
+    read: f64,
+    write: f64,
+}
+
+/// A piece of a reply that can still grow.
+struct Piece {
+    message: String,
+    /// Unknown for a piece that was there before the first event.
+    ordinal: Option<u64>,
+    id: String,
+    text: String,
+    done: bool,
+    /// The first events after joining can repeat the end of the text.
+    joining: Option<String>,
+}
+
+#[derive(Default)]
+struct View {
+    number: usize,
+    session: String,
+    /// The TUI can show a conversation that starts with its first message.
+    exists: bool,
+    readonly: bool,
+    running: bool,
+    status: Status,
+    /// Messages that Chat has in full. Late events about them say nothing new.
+    known: HashSet<String>,
+    pieces: Vec<Piece>,
+    /// Open calls and their input.
+    tools: HashMap<String, (Tool, Value)>,
+    /// What waits for its turn, and what Chat shows of it.
+    inbox: Vec<(String, Item)>,
+    queued: Vec<String>,
+}
+
+enum Item {
+    User(String),
+    /// The result of a background task and its name.
+    Task(String),
+    Other,
+}
+
+impl Item {
+    fn read(item: &Value) -> Self {
+        let text = |key: &str| item["payload"][key].as_str().unwrap_or_default().to_owned();
+        match item["type"].as_str() {
+            Some("user") => Self::User(text("text")),
+            Some("synthetic") => Self::Task(text("description")),
+            _ => Self::Other,
+        }
+    }
+}
+
+/// A request that waits for the user.
+struct Pending {
+    session: String,
+    id: String,
+    kind: Kind,
+}
+
+enum Kind {
+    Permission(Review),
+    Question(Question),
+}
+
+enum Update {
+    Event(Value),
+    /// One event was too large. Only the history has it.
+    Gap,
+    End,
+}
+
+/// The task that reads the events. It ends with this.
+struct Reader(JoinHandle<()>);
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+struct Loaded {
+    view: View,
+    records: Vec<Event>,
+    /// Open requests, and whether each one is a form.
+    requests: Vec<(bool, Value)>,
+    updates: mpsc::Receiver<Update>,
+    reader: Reader,
+}
+
+pub struct Observer {
+    dir: PathBuf,
+    folders: Folders,
+    route: Route,
+    note: Note,
+    listener: UnixListener,
+    /// The conversation on screen as the TUI last reported it.
+    shown: Option<String>,
+    views: usize,
+    view: Option<View>,
+    service: Option<Service>,
+    updates: mpsc::Receiver<Update>,
+    reader: Option<Reader>,
+    /// Requests by the number that Chat uses.
+    pending: BTreeMap<u64, Pending>,
+    /// Whether another conversation is a subagent of this one.
+    family: HashMap<String, bool>,
+    next_key: u64,
+    /// How often in a row the service could not be read.
+    failures: u32,
+}
+
+/// An ID of the service becomes a part of an address.
+fn plain(id: &str) -> Result<&str> {
+    let safe = !id.is_empty()
+        && id.len() <= 200
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c));
+    if safe { Ok(id) } else { Err(Strange.into()) }
+}
+
+fn missing(error: &(dyn std::error::Error + 'static)) -> bool {
+    error.downcast_ref::<Refused>() == Some(&Refused(404))
+}
+
+impl Observer {
+    pub fn new(dir: &Path, folders: Folders, route: Route, note: Note) -> Result<Self> {
+        Ok(Self {
+            dir: dir.to_owned(),
+            folders,
+            route,
+            note,
+            listener: UnixListener::bind(dir.join("acp.sock"))?,
+            shown: None,
+            views: 0,
+            view: None,
+            service: None,
+            updates: mpsc::channel(1).1,
+            reader: None,
+            pending: BTreeMap::new(),
+            family: HashMap::new(),
+            next_key: 0,
+            failures: 0,
+        })
+    }
+
+    /// Follow the TUI until the log cannot take more. A problem with the
+    /// service is not an error, because it can go away.
+    pub async fn run(&mut self, log: &mut Log) -> Result<()> {
+        // The TUI can take long to start on a busy computer.
+        let patience = sleep(Duration::from_secs(90));
+        tokio::pin!(patience);
+        let mut reported = false;
+        loop {
+            // Nothing to follow on the home screen, so nothing is read.
+            let waiting = self.reader.is_none() && self.shown.is_some();
+            let pause = Duration::from_millis(500 << self.failures.min(5));
+            tokio::select! {
+                row = self.route.next() => {
+                    let row = row.ok_or(STRANGE)?;
+                    let first = !std::mem::replace(&mut reported, true);
+                    self.follow(row, first, log).await?;
+                }
+                update = self.updates.recv(), if self.reader.is_some() => match update {
+                    Some(Update::Event(event)) => self.event(&event, log).await?,
+                    Some(Update::Gap) => self.load(log).await?,
+                    Some(Update::End) | None => {
+                        self.leave(log)?;
+                        log.append(Event::Issue(LOST.into()))?;
+                        self.failures = 1;
+                    }
+                },
+                () = sleep(pause), if waiting => self.load(log).await?,
+                client = self.listener.accept() => {
+                    let mut stream = client?.0;
+                    let reply = match crate::receive(&mut stream).await {
+                        Some(command) => self.command(command, log).await?,
+                        None => Reply::Rejected("Invalid command. Reopen this tab.".into()),
+                    };
+                    crate::answer(&mut stream, &reply).await?;
+                }
+                // The TUI runs, but without our plugin.
+                () = &mut patience, if !reported => return Err(STRANGE.into()),
+            }
+        }
+    }
+
+    async fn follow(&mut self, row: super::route::Row, first: bool, log: &mut Log) -> Result<()> {
+        if !row.version.starts_with(MAJOR) {
+            return Err(STRANGE.into());
+        }
+        let session = match row.kind.as_str() {
+            "home" => None,
+            "session" => Some(row.session.ok_or(STRANGE)?),
+            // A page of a plugin. The conversation behind it stays.
+            _ if !first => return Ok(()),
+            _ => None,
+        };
+        if !first && session == self.shown {
+            return Ok(());
+        }
+        self.shown = session;
+        self.failures = 0;
+        self.note.id.clone_from(&self.shown);
+        // Losing the note only means that this pane cannot be continued.
+        let _ = self.note.write(&self.dir);
+        if self.shown.is_some() {
+            return self.load(log).await;
+        }
+        self.leave(log)?;
+        self.views += 1;
+        log.append(Event::View {
+            view: self.views,
+            session: None,
+            readonly: false,
+        })?;
+        log.append(Event::Ready)
+    }
+
+    /// Forget the view. Its requests can still be answered in the TUI.
+    fn leave(&mut self, log: &mut Log) -> Result<()> {
+        self.reader = None;
+        self.view = None;
+        self.family.clear();
+        for key in std::mem::take(&mut self.pending).into_keys() {
+            log.append(Event::Resolved(key))?;
+        }
+        Ok(())
+    }
+
+    fn settle(&mut self, id: &str, log: &mut Log) -> Result<()> {
+        let found = self.pending.iter().find(|(_, request)| request.id == id);
+        if let Some(key) = found.map(|(key, _)| *key) {
+            self.pending.remove(&key);
+            log.append(Event::Resolved(key))?;
+        }
+        Ok(())
+    }
+
+    /// Show the conversation as the service has it now, and follow it.
+    async fn load(&mut self, log: &mut Log) -> Result<()> {
+        let Some(session) = self.shown.clone() else {
+            return Ok(());
+        };
+        let loaded = match self.fetch(&session).await {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                let strange = error.is::<Strange>() || error.is::<serde_json::Error>();
+                // One line for all attempts. A restart takes some seconds.
+                if self.failures == 0 || strange && self.failures == 1 {
+                    self.leave(log)?;
+                    log.append(Event::Issue(if strange { STRANGE } else { LOST }.into()))?;
+                }
+                self.reader = None;
+                self.failures += 1;
+                return Ok(());
+            }
+        };
+        self.failures = 0;
+        self.show(session, loaded, log)
+    }
+
+    fn show(&mut self, session: String, loaded: Loaded, log: &mut Log) -> Result<()> {
+        self.leave(log)?;
+        self.views += 1;
+        self.updates = loaded.updates;
+        self.reader = Some(loaded.reader);
+        let mut view = loaded.view;
+        view.number = self.views;
+        log.append(Event::View {
+            view: self.views,
+            // Its first message has to be typed.
+            session: view.exists.then_some(session),
+            readonly: view.readonly,
+        })?;
+        for record in loaded.records {
+            log.append(record)?;
+        }
+        log.append(Event::Status(view.status.clone()))?;
+        log.append(if view.running {
+            Event::Working
+        } else {
+            Event::Ready
+        })?;
+        self.view = Some(view);
+        self.queue(log)?;
+        for (form, request) in loaded.requests {
+            self.request(form, &request, log)?;
+        }
+        Ok(())
+    }
+
+    async fn fetch(&mut self, session: &str) -> Result<Loaded> {
+        let id = plain(session)?;
+        let service = connect(&self.folders).await?;
+        // Listen first, so that nothing can happen in between.
+        let types: Vec<_> = EVENTS.iter().map(|name| format!("types={name}")).collect();
+        let path = format!("/api/event?{}", types.join("&"));
+        let mut events = service.events(&path).await?;
+        let hello = tokio::time::timeout(Duration::from_secs(5), events.next()).await??;
+        if hello.is_none_or(|event| event["type"] != "server.connected") {
+            return Err(Strange.into());
+        }
+        let (send, updates) = mpsc::channel(64);
+        let reader = Reader(tokio::spawn(async move {
+            loop {
+                let update = match events.next().await {
+                    Ok(Some(event)) => Update::Event(event),
+                    Ok(None) => Update::Gap,
+                    Err(_) => Update::End,
+                };
+                let end = matches!(update, Update::End);
+                if send.send(update).await.is_err() || end {
+                    break;
+                }
+            }
+        }));
+        self.service = Some(service.clone());
+        let mut view = View {
+            session: session.to_owned(),
+            ..View::default()
+        };
+        let mut loaded = Loaded {
+            view: View::default(),
+            records: Vec::new(),
+            requests: Vec::new(),
+            updates,
+            reader,
+        };
+        let path = format!("/api/session/{id}");
+        let info = match service.get::<Data<Session>>(&path).await {
+            Ok(info) => info.data,
+            Err(error) if missing(&*error) => {
+                loaded.view = view;
+                return Ok(loaded);
+            }
+            Err(error) => return Err(error),
+        };
+        view.exists = true;
+        view.readonly = info.parent.is_some();
+        view.status.cost = cost(info.cost);
+        let page: Page = service
+            .get(&format!("{path}/message?order=desc&limit={HISTORY}"))
+            .await?;
+        // Every open request belongs to a conversation at work.
+        let active: Data<HashMap<String, Value>> = service.get("/api/session/active").await?;
+        view.running = active.data.contains_key(session);
+        loaded.records = history(&mut view, page, info.revert);
+        let inbox: Data<Vec<Value>> = service.get(&format!("{path}/inbox")).await?;
+        for item in &inbox.data {
+            let id = item["id"].as_str().ok_or(Strange)?;
+            view.inbox.push((id.to_owned(), Item::read(item)));
+        }
+        self.family.clear();
+        for other in active.data.keys() {
+            if other != session && !self.related(session, other).await {
+                continue;
+            }
+            for (form, name) in [(false, "permission"), (true, "form")] {
+                let path = format!("/api/session/{}/{name}", plain(other)?);
+                let open: Data<Vec<Value>> = service.get(&path).await?;
+                let open = open.data.into_iter().map(|request| (form, request));
+                loaded.requests.extend(open);
+            }
+        }
+        loaded.view = view;
+        Ok(loaded)
+    }
+
+    /// Whether `other` works for `session`. Its requests then appear there too.
+    async fn related(&mut self, session: &str, other: &str) -> bool {
+        if let Some(known) = self.family.get(other) {
+            return *known;
+        }
+        let Some(service) = self.service.clone() else {
+            return false;
+        };
+        let mut current = other.to_owned();
+        let mut found = false;
+        // Subagents can start others, but not without an end.
+        for _ in 0..8 {
+            let Ok(id) = plain(&current) else { break };
+            let path = format!("/api/session/{id}");
+            let Ok(info) = service.get::<Data<Session>>(&path).await else {
+                // Ask again next time.
+                return false;
+            };
+            match info.data.parent {
+                Some(parent) if parent == session => {
+                    found = true;
+                    break;
+                }
+                Some(parent) => current = parent,
+                None => break,
+            }
+        }
+        self.family.insert(other.to_owned(), found);
+        found
+    }
+
+    fn request(&mut self, form: bool, request: &Value, log: &mut Log) -> Result<()> {
+        let (Some(id), Some(session), Some(view)) = (
+            request["id"].as_str(),
+            request["sessionID"].as_str(),
+            &self.view,
+        ) else {
+            return Ok(());
+        };
+        if self.pending.len() >= 64 || self.pending.values().any(|old| old.id == id) {
+            return Ok(());
+        }
+        self.next_key += 1;
+        let key = self.next_key;
+        let kind = if form {
+            Kind::Question(Question {
+                key,
+                fields: text::questions(request),
+            })
+        } else {
+            Kind::Permission(text::review(key, request, session != view.session))
+        };
+        let request = Pending {
+            session: plain(session)?.to_owned(),
+            id: plain(id)?.to_owned(),
+            kind,
+        };
+        self.pending.insert(key, request);
+        log.append(Event::Permission(key))
+    }
+
+    fn queue(&mut self, log: &mut Log) -> Result<()> {
+        let Some(view) = &mut self.view else {
+            return Ok(());
+        };
+        let items = view.inbox.iter().filter_map(|(_, item)| match item {
+            // Without a turn there is nothing to wait for.
+            Item::User(text) if view.running => Some(text.clone()),
+            _ => None,
+        });
+        let queued: Vec<_> = items.collect();
+        if queued != view.queued {
+            view.queued.clone_from(&queued);
+            log.append(Event::Queue(queued))?;
+        }
+        Ok(())
+    }
+
+    async fn event(&mut self, event: &Value, log: &mut Log) -> Result<()> {
+        let data = &event["data"];
+        let kind = event["type"].as_str().unwrap_or_default();
+        let form = &data["form"];
+        let from = data["sessionID"].as_str().or(form["sessionID"].as_str());
+        let (Some(from), Some(shown)) = (from, self.shown.clone()) else {
+            return Ok(());
+        };
+        match kind {
+            "permission.asked" | "form.created" => {
+                if from == shown || self.related(&shown, from).await {
+                    let form = (kind == "form.created").then_some(form);
+                    self.request(form.is_some(), form.unwrap_or(data), log)?;
+                }
+                return Ok(());
+            }
+            "permission.replied" => {
+                return self.settle(data["requestID"].as_str().unwrap_or_default(), log);
+            }
+            "form.replied" | "form.cancelled" => {
+                return self.settle(data["id"].as_str().unwrap_or_default(), log);
+            }
+            _ if from != shown => return Ok(()),
+            // Undo and redo change what the TUI shows of the past.
+            "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" => {
+                return self.load(log).await;
+            }
+            _ => {}
+        }
+        let Some(view) = &mut self.view else {
+            return Ok(());
+        };
+        if !view.exists {
+            // The first message created it.
+            return self.load(log).await;
+        }
+        let word = |key: &str| data[key].as_str().unwrap_or_default();
+        match kind {
+            "session.inbox.enqueued" => {
+                let item = Item::read(&data["item"]);
+                let id = word("inboxID");
+                if !view.known.contains(id) && !view.inbox.iter().any(|(old, _)| old == id) {
+                    view.inbox.push((id.to_owned(), item));
+                    self.queue(log)?;
+                }
+            }
+            "session.inbox.cancelled" => {
+                view.inbox.retain(|(id, _)| id != word("inboxID"));
+                self.queue(log)?;
+            }
+            "session.inbox.delivered" => {
+                let id = word("inboxID");
+                if view.known.contains(id) {
+                    return Ok(());
+                }
+                let Some(at) = view.inbox.iter().position(|(old, _)| old == id) else {
+                    return self.load(log).await;
+                };
+                view.known.insert(id.to_owned());
+                match view.inbox.remove(at).1 {
+                    Item::User(text) => log.append(Event::Submitted {
+                        view: view.number,
+                        session: shown,
+                        text,
+                    })?,
+                    Item::Task(name) if !name.is_empty() => log.append(Event::Note(name))?,
+                    _ => {}
+                }
+                self.queue(log)?;
+            }
+            "session.execution.started" => {
+                if !std::mem::replace(&mut view.running, true) {
+                    log.append(Event::Working)?;
+                }
+            }
+            "session.execution.succeeded"
+            | "session.execution.interrupted"
+            | "session.execution.failed" => {
+                if !std::mem::take(&mut view.running) {
+                    return Ok(());
+                }
+                view.pieces.clear();
+                view.tools.clear();
+                let reason = match kind {
+                    "session.execution.succeeded" => "end_turn",
+                    "session.execution.interrupted" => "cancelled",
+                    _ => {
+                        fault(&data["error"], log)?;
+                        "failed"
+                    }
+                };
+                self.queue(log)?;
+                log.append(Event::Finished(reason.into()))?;
+            }
+            "session.retry.scheduled" if data["attempt"] == 1 => fault(&data["error"], log)?,
+            "session.compaction.ended" => log.append(Event::Compacted)?,
+            "session.step.started" => {
+                let mut status = view.status.clone();
+                if let Ok(model) = Model::deserialize(&data["model"]) {
+                    status.of(&model);
+                }
+                status.mode = data["agent"].as_str().map(str::to_owned);
+                view.report(status, log)?;
+            }
+            "session.step.ended" => {
+                let mut status = view.status.clone();
+                if let Ok(tokens) = Tokens::deserialize(&data["tokens"]) {
+                    status.used = tokens.sum();
+                }
+                view.report(status, log)?;
+            }
+            "session.usage.updated" => {
+                let mut status = view.status.clone();
+                status.cost = cost(data["cost"].as_f64().unwrap_or(0.));
+                view.report(status, log)?;
+            }
+            "session.shell.started" | "session.shell.ended" => {
+                let shell = &data["shell"];
+                let word = |key: &str| shell[key].as_str().unwrap_or_default();
+                log.append(command(word("id"), word("command"), word("status")))?;
+            }
+            _ if view.known.contains(word("assistantMessageID")) => {}
+            "session.text.started" => view.piece_done(word("assistantMessageID")),
+            "session.text.delta" | "session.text.ended" => {
+                let whole = kind == "session.text.ended";
+                let text = word(if whole { "text" } else { "delta" });
+                let Some(ordinal) = data["ordinal"].as_u64() else {
+                    return Err(STRANGE.into());
+                };
+                if let Some(event) = view.piece(word("assistantMessageID"), ordinal, text, whole) {
+                    log.append(event)?;
+                }
+            }
+            "session.tool.input.started"
+            | "session.tool.called"
+            | "session.tool.success"
+            | "session.tool.failed" => {
+                view.piece_done(word("assistantMessageID"));
+                let id = word("id");
+                let (tool, input) = view.tools.entry(id.to_owned()).or_default();
+                id.clone_into(&mut tool.id);
+                match kind {
+                    "session.tool.input.started" => {
+                        word("name").clone_into(&mut tool.name);
+                        tool.status = "pending".into();
+                    }
+                    "session.tool.called" => {
+                        input.clone_from(&data["input"]);
+                        tool.line = text::call(&tool.name, input);
+                        tool.status = "in_progress".into();
+                    }
+                    "session.tool.success" => {
+                        text::result(tool, input, &data["metadata"]);
+                        tool.status = "completed".into();
+                    }
+                    _ => {
+                        tool.error = text::shown(data["error"]["message"].as_str().unwrap_or(""));
+                        tool.status = "failed".into();
+                    }
+                }
+                let event = Event::Tool(tool.clone());
+                if ["completed", "failed"].contains(&tool.status.as_str()) {
+                    view.tools.remove(id);
+                }
+                log.append(event)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn command(&mut self, command: Command, log: &mut Log) -> Result<Reply> {
+        let rejected = |text: &str| Ok(Reply::Rejected(text.into()));
+        let (service, method, path, body) = match command {
+            Command::Send { view, text } => {
+                if text.trim().is_empty() || text.len() > 65536 {
+                    return rejected("Enter a non-empty message up to 64 KiB.");
+                }
+                // The user can have switched the TUI a moment ago.
+                if let Some(row) = self.route.latest().await {
+                    self.follow(row, false, log).await?;
+                }
+                let Some((shown, service)) = self.current(view) else {
+                    return rejected(CHANGED);
+                };
+                if shown.readonly {
+                    return rejected(CHILD);
+                }
+                // This also starts a turn if none runs, and never steers one.
+                let body = json!({"text": text, "delivery": "queue"});
+                let path = format!("/api/session/{}/prompt", shown.session);
+                (service, "POST", path, Some(body))
+            }
+            Command::Stop { view } => {
+                let Some((shown, service)) = self.current(view) else {
+                    return rejected(SETTLED);
+                };
+                let path = format!("/api/session/{}/interrupt", shown.session);
+                (service, "POST", path, None)
+            }
+            Command::Inspect { key } => {
+                return Ok(match self.pending.get(&key).map(|request| &request.kind) {
+                    Some(Kind::Permission(review)) => Reply::Review(review.clone()),
+                    Some(Kind::Question(question)) => Reply::Question(question.clone()),
+                    None => Reply::Rejected(SETTLED.into()),
+                });
+            }
+            Command::Decide { key, allow } => match (self.pending.get(&key), &self.service) {
+                (
+                    Some(Pending {
+                        session,
+                        id,
+                        kind: Kind::Permission(review),
+                    }),
+                    Some(service),
+                ) if !allow || review.can_allow => {
+                    let path = format!("/api/session/{session}/permission/{id}/reply");
+                    let decision = if allow { "once" } else { "reject" };
+                    let body = json!({"decision": decision});
+                    (service.clone(), "POST", path, Some(body))
+                }
+                _ => return rejected(SETTLED),
+            },
+            Command::Answer { key, answers } => match (self.pending.get(&key), &self.service) {
+                (
+                    Some(Pending {
+                        session,
+                        id,
+                        kind: Kind::Question(_),
+                    }),
+                    Some(service),
+                ) => {
+                    let path = format!("/api/session/{session}/form/{id}");
+                    match answers {
+                        Some(answers) => {
+                            let body = json!({"answer": answers});
+                            let path = format!("{path}/reply");
+                            (service.clone(), "POST", path, Some(body))
+                        }
+                        None => (service.clone(), "DELETE", path, None),
+                    }
+                }
+                _ => return rejected(SETTLED),
+            },
+            _ => return rejected(SETTLED),
+        };
+        // Once only. The events say what happened with it.
+        let error = match service.change(method, &path, body.as_ref()).await {
+            Ok(()) => return Ok(Reply::Accepted),
+            Err(error) => error,
+        };
+        let refused = error.downcast_ref::<std::io::Error>();
+        rejected(match error.downcast_ref::<Refused>() {
+            Some(Refused(404 | 409)) => SETTLED,
+            Some(_) => "OpenCode refused this. Check Terminal.",
+            None if refused.is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused) => {
+                LOST
+            }
+            None => UNKNOWN,
+        })
+    }
+
+    /// The view that a command was meant for, if the TUI still shows it.
+    fn current(&self, number: usize) -> Option<(&View, Service)> {
+        let view = self.view.as_ref();
+        let view = view.filter(|view| view.number == number && view.exists)?;
+        Some((view, self.service.clone()?))
+    }
+}
+
+fn cost(amount: f64) -> Option<String> {
+    (amount.is_finite() && amount > 0.).then(|| format!("{amount:.4} USD"))
+}
+
+fn fault(error: &Value, log: &mut Log) -> Result<()> {
+    let text = text::shown(error["message"].as_str().unwrap_or_default());
+    if text.is_empty() {
+        return Ok(());
+    }
+    log.append(Event::Notice(text))
+}
+
+fn command(id: &str, line: &str, status: &str) -> Event {
+    Event::Tool(Tool {
+        id: id.into(),
+        name: "shell".into(),
+        status: match status {
+            "running" => "in_progress",
+            "exited" => "completed",
+            _ => "failed",
+        }
+        .into(),
+        line: text::call("shell", &json!({"command": line})),
+        ..Tool::default()
+    })
+}
+
+impl Tokens {
+    /// What the last answer had in its context, as the TUI counts it.
+    fn sum(&self) -> Option<u64> {
+        let sum = self.input + self.output + self.reasoning + self.cache.read + self.cache.write;
+        (sum > 0. && sum < 1e15).then_some(sum as u64)
+    }
+}
+
+impl Status {
+    fn of(&mut self, model: &Model) {
+        self.model = Some(model.id.clone());
+        self.effort.clone_from(&model.variant);
+    }
+}
+
+impl View {
+    fn report(&mut self, status: Status, log: &mut Log) -> Result<()> {
+        if status != self.status {
+            self.status = status;
+            log.append(Event::Status(self.status.clone()))?;
+        }
+        Ok(())
+    }
+
+    /// Another part of this message starts, so the one from the history that
+    /// has no number is complete.
+    fn piece_done(&mut self, message: &str) {
+        for piece in &mut self.pieces {
+            piece.done |= piece.message == message && piece.ordinal.is_none();
+        }
+    }
+
+    /// Add text to a part of a reply. `whole` replaces what Chat has.
+    fn piece(&mut self, message: &str, ordinal: u64, text: &str, whole: bool) -> Option<Event> {
+        let own = |piece: &Piece| piece.message == message && piece.ordinal == Some(ordinal);
+        let open =
+            |piece: &Piece| piece.message == message && piece.ordinal.is_none() && !piece.done;
+        let at = self.pieces.iter().position(own);
+        let at = at.or_else(|| self.pieces.iter().position(open));
+        let piece = match at {
+            Some(at) => &mut self.pieces[at],
+            None => {
+                self.pieces.push(Piece {
+                    message: message.into(),
+                    ordinal: None,
+                    id: format!("{message}:{ordinal}"),
+                    text: String::new(),
+                    done: false,
+                    joining: None,
+                });
+                self.pieces.last_mut()?
+            }
+        };
+        piece.ordinal = Some(ordinal);
+        if piece.done {
+            return None;
+        }
+        if whole {
+            piece.done = true;
+            let known = std::mem::take(&mut piece.text) == text;
+            return (!known || text.is_empty()).then(|| Event::Reply {
+                id: piece.id.clone(),
+                text: text.into(),
+            });
+        }
+        let mut text = text;
+        let joined;
+        if let Some(seen) = &mut piece.joining {
+            seen.push_str(text);
+            if piece.text.ends_with(seen.as_str()) {
+                return None;
+            }
+            joined = seen.split_off(text::overlap(&piece.text, seen));
+            piece.joining = None;
+            text = &joined;
+        }
+        piece.text.push_str(text);
+        Some(Event::Text {
+            id: piece.id.clone(),
+            text: text.into(),
+        })
+    }
+}
+
+/// What Chat shows of the messages so far.
+fn history(view: &mut View, page: Page, revert: Option<Revert>) -> Vec<Event> {
+    let mut size = 0;
+    let mut kept = Vec::new();
+    let mut earlier = page.data.len() >= HISTORY && page.cursor.next.is_some();
+    // The newest message comes first.
+    let mut hidden = revert.is_some();
+    for message in page.data {
+        if hidden {
+            hidden = revert.as_ref().is_some_and(|r| r.message != message.id);
+            continue;
+        }
+        size += message.text.len() + message.content.iter().map(|p| p.text.len()).sum::<usize>();
+        if size > KEPT && !kept.is_empty() {
+            earlier = true;
+            break;
+        }
+        kept.push(message);
+    }
+    let mut records = Vec::new();
+    if earlier {
+        records.push(Event::Earlier);
+    }
+    for message in kept.into_iter().rev() {
+        view.remember(message, &mut records);
+    }
+    records
+}
+
+impl View {
+    fn remember(&mut self, message: Message, records: &mut Vec<Event>) {
+        let mut open = false;
+        let notice = |fault: Option<Fault>| {
+            // An interruption has a line of its own.
+            let fault = fault.filter(|fault| fault.kind != "aborted")?;
+            Some(Event::Notice(text::shown(&fault.message)))
+        };
+        match message.kind.as_str() {
+            "user" => records.push(Event::Said(message.text)),
+            "synthetic" if !message.description.is_empty() => {
+                records.push(Event::Note(message.description));
+            }
+            "compaction" if message.status.as_deref() == Some("completed") => {
+                records.push(Event::Compacted);
+            }
+            "shell" => records.push(command(
+                message.shell.as_deref().unwrap_or(&message.id),
+                message.command.as_deref().unwrap_or_default(),
+                message.status.as_deref().unwrap_or_default(),
+            )),
+            "idle" => match message.outcome.as_deref() {
+                Some("interrupted") => records.push(Event::Interrupted),
+                Some("failed") => records.extend(notice(message.error)),
+                _ => {}
+            },
+            "assistant" => {
+                open = self.running && message.time.completed.is_none();
+                if let Some(model) = &message.model {
+                    self.status.of(model);
+                }
+                self.status.mode = message.agent;
+                if let Some(used) = message.tokens.as_ref().and_then(Tokens::sum) {
+                    self.status.used = Some(used);
+                }
+                let last = message.content.len();
+                for (i, part) in message.content.into_iter().enumerate() {
+                    if part.kind == "text" {
+                        let id = format!("{}/{i}", message.id);
+                        if !open || i + 1 < last {
+                            let text = part.text;
+                            records.push(Event::Reply { id, text });
+                            continue;
+                        }
+                        records.push(Event::Text {
+                            id: id.clone(),
+                            text: part.text.clone(),
+                        });
+                        self.pieces.push(Piece {
+                            message: message.id.clone(),
+                            ordinal: None,
+                            id,
+                            text: part.text,
+                            done: false,
+                            joining: Some(String::new()),
+                        });
+                    } else if part.kind == "tool" {
+                        let tool = self.call(part);
+                        records.push(Event::Tool(tool));
+                    }
+                }
+                records.extend(notice(message.error));
+            }
+            _ => {}
+        }
+        if !open {
+            self.known.insert(message.id);
+        }
+    }
+
+    fn call(&mut self, part: Part) -> Tool {
+        let state = part.state;
+        let mut tool = Tool {
+            line: text::call(&part.name, &state.input),
+            id: part.id,
+            name: part.name,
+            ..Tool::default()
+        };
+        tool.status = match state.status.as_str() {
+            "completed" => {
+                text::result(&mut tool, &state.input, &state.metadata);
+                "completed"
+            }
+            "error" => {
+                tool.error = text::shown(&state.error.unwrap_or_default().message);
+                "failed"
+            }
+            "running" => "in_progress",
+            _ => "pending",
+        }
+        .into();
+        if ["in_progress", "pending"].contains(&tool.status.as_str()) {
+            let open = (tool.clone(), state.input);
+            self.tools.insert(tool.id.clone(), open);
+        }
+        tool
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../shared/replay.rs"]
+mod replay;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    /// An observer whose TUI shows this conversation. It has no service.
+    fn observer(dir: &Path, session: &str) -> Observer {
+        let folders = Folders {
+            config: dir.join("config"),
+            state: dir.join("state"),
+        };
+        let route = Route::listen(dir).unwrap();
+        let mut observer = Observer::new(dir, folders, route, Note::default()).unwrap();
+        observer.shown = Some(session.into());
+        observer
+    }
+
+    fn view(session: &str) -> View {
+        View {
+            number: 1,
+            session: session.into(),
+            exists: true,
+            ..View::default()
+        }
+    }
+
+    fn log(path: &Path) -> Log {
+        Log(super::super::journal::Journal::open(path).unwrap())
+    }
+
+    fn names(path: &Path) -> Vec<Value> {
+        let text = std::fs::read_to_string(path).unwrap();
+        let rows = text.lines().map(serde_json::from_str::<Value>);
+        rows.map(|row| row.unwrap()["event"].take()).collect()
+    }
+
+    #[test]
+    fn the_observer_records_the_replayed_journal() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _guard = runtime.enter();
+        let mut open: Option<(OsString, tempfile::TempDir, Observer)> = None;
+        replay::check("opencode", |path, event| {
+            if open.as_ref().is_none_or(|(old, ..)| old != path) {
+                let dir = tempfile::tempdir().unwrap();
+                let mut observer = observer(dir.path(), "ses_a");
+                observer.view = Some(view("ses_a"));
+                open = Some((path.into(), dir, observer));
+            }
+            let observer = &mut open.as_mut().unwrap().2;
+            let mut log = log(path);
+            if event["history"].is_null() {
+                return runtime.block_on(observer.event(event, &mut log)).unwrap();
+            }
+            let mut view = view("ses_a");
+            view.running = true;
+            let page = Page::deserialize(&event["history"]).unwrap();
+            let loaded = Loaded {
+                records: history(&mut view, page, None),
+                view,
+                requests: Vec::new(),
+                updates: mpsc::channel(1).1,
+                reader: Reader(runtime.spawn(async {})),
+            };
+            observer.show("ses_a".into(), loaded, &mut log).unwrap();
+        });
+    }
+
+    #[tokio::test]
+    async fn events_of_other_conversations_change_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        for kind in ["session.execution.started", "permission.asked"] {
+            let data = json!({"id": "per_1", "sessionID": "ses_b"});
+            let event = json!({"type": kind, "data": data});
+            observer.event(&event, &mut log).await.unwrap();
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"");
+    }
+
+    #[tokio::test]
+    async fn a_message_is_only_for_the_view_that_the_user_saw() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        // Nothing listens there, so a message that goes out is an error.
+        observer.service = Service::new("http://127.0.0.1:1", "x");
+        observer.view = Some(View {
+            number: 2,
+            ..view("ses_a")
+        });
+        let mut send = async |observer: &mut Observer, view| {
+            let text = "hello".into();
+            let command = Command::Send { view, text };
+            match observer.command(command, &mut log).await.unwrap() {
+                Reply::Rejected(text) => text,
+                _ => panic!(),
+            }
+        };
+        assert_eq!(send(&mut observer, 1).await, CHANGED);
+        assert_eq!(send(&mut observer, 2).await, LOST);
+        observer.view.as_mut().unwrap().readonly = true;
+        assert_eq!(send(&mut observer, 2).await, CHILD);
+        // The user pressed /new, and Chat does not show it yet.
+        observer.view.as_mut().unwrap().readonly = false;
+        let row = json!({"pid": 1, "version": "2.6.6", "type": "home"});
+        let route = std::fs::File::options()
+            .write(true)
+            .open(&observer.route.address);
+        std::io::Write::write_all(&mut route.unwrap(), format!("{row}\n").as_bytes()).unwrap();
+        assert_eq!(send(&mut observer, 2).await, CHANGED);
+        assert_eq!(names(&path), ["view", "ready"]);
+    }
+
+    #[tokio::test]
+    async fn a_long_log_starts_again_at_a_new_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let text = |n: usize| Event::Reply {
+            id: n.to_string(),
+            text: "长".repeat(100 * 1024),
+        };
+        let view = |view| Event::View {
+            view,
+            session: Some("ses_a".into()),
+            readonly: false,
+        };
+        log.append(view(1)).unwrap();
+        for n in 0..8 {
+            log.append(text(n)).unwrap();
+        }
+        log.append(view(2)).unwrap();
+        assert_eq!(names(&path), ["checkpoint", "view"]);
+    }
+}

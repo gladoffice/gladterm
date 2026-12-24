@@ -166,9 +166,9 @@ AI智能体也用同一套命令。智能体要读取其他终端、向其中输
 
 在项目目录中运行`gladterm run agy --acp --list-sessions "发布说明"`，即可搜索已保存的[ACP会话标题和ID](docs/agents.md#continuing-a-saved-acp-conversation)。可以把`agy`换成支持列出会话的其他代理。
 
-请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`或`codex`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。对于`opencode`、`agy`、`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
+请先用原版CLI登录。**设置→ACP**中的Google Antigravity使用`agy`命令。[Freehand](docs/acp-agents.md)使用`freehand acp`，执行命令时不会通过ACP请求批准。在新开的默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，先显示原版TUI，点击**对话**或按**F6**即可在同一会话中切换。在Linux上，[`agy`](docs/agents.md#google-antigravity-in-its-terminal)发送第一条消息后也可以这样切换。对于`dsh`等已识别的ACP程序，右键点击标签页并选择**新建ACP对话**，会在前台程序的目录下新开标签页，开始独立对话。切回原标签页即可继续使用原版TUI。[Shell说明](docs/agents.md#bash-and-zsh-shortcuts)。
 
-点击左侧的**对话**和右侧的**终端**可在同一Claude Code或Codex进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
+点击左侧的**对话**和右侧的**终端**可在同一Claude Code、Codex、[OpenCode](docs/agents.md#opencode-in-chat)或（Linux上的）Google Antigravity进程上切换视图。Bash和Zsh快捷函数在启动时隔离智能体和Shell的输入，切换视图时不新建PTY。未加载快捷函数时，对话会优先读取能核对到当前Claude进程的本地记录，无法核对时仅显示当前TUI的可见输出。消息仍发送给原进程。
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用终端的当前工作目录，原程序和草稿留在原窗格。
 
@@ -186,7 +186,7 @@ Claude Code或Codex需要原生操作时，对话中会显示[**原始输入**](
 |---|---|---|
 | Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上，点击**OpenCode**。右键点击可选择对话 | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#opencode-in-chat) | 将鼠标悬停在＋上，点击**OpenCode**。按**F6**切换到对话 | `./gladterm run opencode --native` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 
@@ -196,7 +196,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 - **在对话中查找**（**Ctrl+Shift+F**）可搜索当前对话中[你的消息和回复](docs/agents.md#long-conversations-and-search)。按**Ctrl+Alt+P**可搜索各终端的原始屏幕和保留的回滚内容。
 - **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
 - **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点复制图标可复制代码、网址或路径。[点网址](docs/agents.md#open-links-and-files)会打开浏览器，点本地文件路径会在文件窗格中定位并在编辑器中打开。超过8列或含图片、HTML的表格保留文本布局。
-- Claude Code和Codex的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
+- Claude Code、Codex和OpenCode的对话用一行显示[智能体正在做什么](docs/agents.md#follow-what-the-agent-is-doing)，做完后变成一行小结，例如“执行了3条命令，读取了2个文件”。点击这一行可列出每次调用。
 - 服务或电脑重启后，打开Claude Code、Codex和受支持的ACP智能体的标签页，即可[继续原来的对话](docs/agents.md#continuing-after-a-restart)。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 - 如果代理支持[已保存的ACP会话](docs/agents.md#continuing-a-saved-acp-conversation)，在项目目录运行`./gladterm run agy --acp --list-sessions`列出会话，再用`./gladterm run agy --acp --resume ID`继续对话。请把`agy`换成已安装的代理名称。

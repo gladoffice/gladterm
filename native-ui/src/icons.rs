@@ -202,6 +202,8 @@ mod brands {
             let handle = match self {
                 Self::Claude => CLAUDE.clone(),
                 Self::Codex => CODEX.clone(),
+                Self::OpenCode => return agent_mark("opencode", size).unwrap(),
+                Self::Agy => acp_icon(self.program()).unwrap(),
             };
             div()
                 .flex_none()

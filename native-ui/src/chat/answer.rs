@@ -74,6 +74,10 @@ impl Then {
 /// The next key on the way to the goal. None when it is reached.
 pub fn next(form: &Form, goal: &Goal) -> Result<Option<Step>, &'static str> {
     let step = match goal {
+        // Escape does not close every permission dialog. Its last option refuses.
+        Goal::Cancel if form.kind == Kind::Permission => {
+            go(form, form.options.len() - 1).unwrap_or_else(|| leave(ENTER))
+        }
         Goal::Cancel => leave(ESCAPE),
         Goal::Tab(tab) if form.tab == *tab => return Ok(None),
         Goal::Tab(tab) => switch(form, *tab)?,
@@ -168,7 +172,7 @@ fn write(form: &Form, text: &str) -> Result<Option<Step>, &'static str> {
 }
 
 fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'static str> {
-    let last = form.options.len() - 1;
+    let last = form.text_row().unwrap_or(form.options.len());
     if form.kind != Kind::Multiple || checked.len() != last {
         return Err(CHANGED);
     }
@@ -176,6 +180,15 @@ fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'sta
     if let Some(i) = differs {
         return Ok(go(form, i)
             .unwrap_or_else(|| page(SPACE, form, |form| form.options[i].checked ^= true)));
+    }
+    if !form.takes_text {
+        // Enter confirms on every option, but the row below them can open a
+        // field for text.
+        return match (text, form.cursor < last) {
+            (Some(_), _) => Err(CHANGED),
+            (None, true) => Ok(leave(ENTER)),
+            (None, false) => Ok(go(form, last - 1).unwrap()),
+        };
     }
     match text {
         // The arrow has already left the row for the button below it.
@@ -197,6 +210,7 @@ fn fill(form: &Form, checked: &[bool], text: Option<&str>) -> Result<Step, &'sta
 
 #[cfg(test)]
 mod tests {
+    use super::super::form::agy::tests as agy;
     use super::super::form::tests::{MULTIPLE, PLAN, SINGLE, SUBMIT, TABS, form};
     use super::*;
 
@@ -258,6 +272,30 @@ mod tests {
             play(form(MULTIPLE), &fill([false, true], Some("abc"))),
             ["^[A", " ", "^[B", " ", "^[B", "abc", "^[B", "\r"]
         );
+    }
+
+    #[test]
+    fn dialogs_of_antigravity_are_confirmed_on_an_option() {
+        let command = || agy::form(agy::COMMAND);
+        assert_eq!(play(command(), &Goal::Choose(0)), ["\r"]);
+        assert_eq!(play(command(), &Goal::Cancel), ["^[B", "^[B", "^[B", "\r"]);
+        let colors = || agy::form(agy::COLORS);
+        let fill = |checked: [bool; 2]| Goal::Fill {
+            checked: checked.into(),
+            text: None,
+        };
+        assert_eq!(play(colors(), &fill([true, true])), ["^[B", " ", "\r"]);
+        assert_eq!(play(colors(), &fill([true, false])), ["\r"]);
+        assert_eq!(play(colors(), &Goal::Cancel), ["^"]);
+        let mut below = colors();
+        below.cursor = 2;
+        assert_eq!(play(below.clone(), &fill([true, false])), ["^[A", "\r"]);
+        let text = Goal::Fill {
+            checked: vec![true, false],
+            text: Some("Blue".into()),
+        };
+        assert_eq!(next(&below, &text), Err(CHANGED));
+        assert_eq!(next(&below, &Goal::Text("Blue".into())), Err(CHANGED));
     }
 
     #[test]

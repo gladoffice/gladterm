@@ -158,9 +158,11 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 ## Chat
 
-Run `claude` or `codex` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
+Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation.
 
-A recognized ACP program such as OpenCode or Google Antigravity has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.
+[OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Google Antigravity (`agy`) after your first message. Chat shows each of its answers when it is complete, and edits without a diff. See [Google Antigravity in its terminal](../agents.md#google-antigravity-in-its-terminal).
+
+Another recognized ACP program has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.
 
 A conversation over ACP has a **Connection log** in the same menu and in the command palette. **F6** switches between Chat and the log. **Return to Chat** in the title bar also closes the log.
 

@@ -1,6 +1,6 @@
 # GladTerm Chat adapter for OpenCode 2
 
-To send messages directly from a separate composer, use [`gladterm run opencode --acp`](../../docs/agents.md#two-way-acp). Use the Lua adapter below to switch between Chat and the original OpenCode TUI in the same session.
+To send messages directly from a separate composer, use [`gladterm run opencode --acp`](../../docs/agents.md#two-way-acp). For daily use, [Chat of the original TUI](../../docs/agents.md#opencode-in-chat) is built in and needs nothing from this folder. The Lua adapter below is an example of an adapter with a plugin of its own.
 
 This setup was tested on Linux with OpenCode 2.0.32. Build the CLI, daemon and GPUI client from this repository first. Make sure the daemon can find `opencode` on its `PATH`. From the repository root, install both files and start OpenCode.
 

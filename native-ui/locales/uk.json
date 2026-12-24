@@ -1656,7 +1656,6 @@
   "Inputs and filters were reset.": "Введені дані та фільтри скинуто.",
   "Change this answer": "Змінити цю відповідь",
   "Choose an answer first.": "Спочатку виберіть відповідь.",
-  "Claude did not react as expected. Check the original prompt.": "Claude відреагував не так, як очікувалося. Перевірте початковий рядок введення.",
   "Confirm": "Підтвердити",
   "Next": "Далі",
   "Plan approval": "Затвердження плану",

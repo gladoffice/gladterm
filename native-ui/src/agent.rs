@@ -28,6 +28,8 @@ pub(crate) mod summary;
 pub(super) enum Source {
     Claude,
     Codex,
+    OpenCode,
+    Agy,
     Acp,
     Adapter,
 }
@@ -37,6 +39,8 @@ impl From<Harness> for Source {
         match h {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
+            Harness::OpenCode => Self::OpenCode,
+            Harness::Agy => Self::Agy,
         }
     }
 }
@@ -145,6 +149,13 @@ pub struct Live {
     pub cancelling: bool,
     pub review: Option<u64>,
     pub issue: Option<String>,
+    /// Which view of the OpenCode TUI this is. Commands name it.
+    pub view: usize,
+    /// Everything that was there before is loaded.
+    pub ready: bool,
+    /// The conversation of a subagent takes no message.
+    pub readonly: bool,
+    pub queue: Vec<String>,
 }
 
 #[derive(Default)]
@@ -224,7 +235,12 @@ impl EventLog {
 
     pub(super) fn consume(&mut self, records: Vec<Value>) -> Result<(), String> {
         for r in records {
-            if self.live.is_some() {
+            if self.expected == Some(Source::OpenCode) {
+                self.opencode_event(
+                    serde_json::from_value(r)
+                        .map_err(|e| msg("Invalid OpenCode event. {}", &[&e]))?,
+                )?;
+            } else if self.live.is_some() {
                 self.live_event(
                     serde_json::from_value(r).map_err(|e| msg("Invalid ACP event. {}", &[&e]))?,
                 )?;
@@ -334,12 +350,12 @@ impl EventLog {
         }
     }
 
-    /// Claude Code and Codex show a run of calls as one line. The progress
-    /// updates between them belong to the same run.
+    /// The agents show a run of calls as one line. The progress updates of
+    /// Claude Code between them belong to the same run.
     fn is_work(&self, entry: &Entry) -> bool {
         matches!(
             self.source.or(self.expected),
-            Some(Source::Claude | Source::Codex)
+            Some(Source::Claude | Source::Codex | Source::OpenCode | Source::Agy)
         ) && match entry {
             Entry::Tool { .. } => true,
             Entry::Message { id, .. } => id.starts_with(summary::ID),
@@ -680,6 +696,8 @@ impl EventLog {
             native: match self.source {
                 Some(Source::Claude) => Some(history::Agent::Claude),
                 Some(Source::Codex) => Some(history::Agent::Codex),
+                Some(Source::OpenCode) => Some(history::Agent::OpenCode),
+                Some(Source::Agy) => Some(history::Agent::Antigravity),
                 _ => None,
             },
             session: self.session.clone().unwrap_or_default(),
@@ -844,11 +862,17 @@ impl EventLog {
         let (max_rows, max_bytes) = (MAX_BLOCKS * pages, MAX_TEXT * pages);
         // A running native Claude turn can take another explicit message
         // through its own input box. Never enable a pending approval.
-        let can_queue = self.expected == Some(Source::Claude)
+        let claude = self.expected == Some(Source::Claude)
             && self.source == Some(Source::Claude)
             && (self.conversation.prompts > 0 || self.began.is_some());
+        // OpenCode queues in every turn. Its other states are not idle.
+        let live = self.live.as_ref();
+        let opencode = self.expected == Some(Source::OpenCode) && live.is_some_and(|l| l.running);
+        let can_queue = claude || opencode;
         let mut screen = Screen {
-            readonly: self.conversation.permission || !(self.conversation.idle || can_queue),
+            readonly: self.conversation.permission
+                || live.is_some_and(|live| live.readonly)
+                || !(self.conversation.idle || can_queue),
             ..Screen::default()
         };
         // Keep the most recent complete messages in the virtual list. Never

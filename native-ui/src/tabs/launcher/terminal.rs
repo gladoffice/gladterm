@@ -4,6 +4,7 @@ use super::acp;
 use crate::{
     agents::{Agent, acp_label},
     i18n::tr,
+    opencode_config::Folders,
 };
 use gladterm_control::{AgentPath, commands::agent::InstalledAgent};
 
@@ -49,10 +50,12 @@ pub fn only(name: &str) -> bool {
     !matches!(name, "claude" | "codex") && known(name) && !acp::known(name)
 }
 
-/// What starts this program. Claude Code and Codex also send events.
+/// What starts this program. These also send events.
 pub fn reader(program: &str) -> String {
     match program {
         "claude" | "codex" => program.into(),
+        // Without Chat if nobody can tell which plugins the user has.
+        "opencode" if Folders::detect().is_some_and(|folders| folders.ready()) => program.into(),
         _ => format!("tui:{program}"),
     }
 }

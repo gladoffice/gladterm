@@ -42,7 +42,7 @@ impl ChatAdapter {
         }
         let prompt = config.raw_get::<Option<String>>("prompt")?;
         if let Some(s) = &prompt
-            && (super::profile::Harness::lookup(&program).is_some()
+            && (super::profile::Harness::followed(&program).is_some()
                 || s.trim().is_empty()
                 || s.len() > 128
                 || !s.bytes().all(|b| (b' '..=b'~').contains(&b)))
@@ -66,7 +66,7 @@ impl ChatAdapter {
                 super::profile::Profile::custom(title, program, None),
             ),
             Some(name) => {
-                let h = super::profile::Harness::lookup(name)
+                let h = super::profile::Harness::followed(name)
                     .filter(|_| name == program && prompt.is_none())
                     .ok_or_else(|| Error::runtime("Choose acp for read-only updates, or match the built-in source to its program. Omit prompt."))?;
                 let mut profile = super::profile::Profile::native(h);

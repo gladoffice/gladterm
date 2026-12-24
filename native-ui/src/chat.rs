@@ -7,7 +7,7 @@ mod queue;
 use crate::feed::Review;
 use crate::history::{Agent, Held, Transcript};
 use crate::i18n::{msg, tr};
-use crate::platform::transcript::{Claude, QueueBookmark};
+use crate::platform::transcript::{Claude, Dialog, Phase, QueueBookmark, Request};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, AppContext, Context, Task, Window};
@@ -27,6 +27,10 @@ pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
 
 const CONVERSATION_CHANGED: &str = "Conversation changed. Check the latest message before sending.";
+
+const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
+
+const CHECK_PROMPT: &str = "F6: check the prompt or move to the end of a single line.";
 
 // These refusals all come before the first byte reaches the program. Any other
 // failure leaves delivery unknown and must never be tried again.
@@ -49,9 +53,7 @@ impl Blocker {
     pub fn message(&self) -> &'static str {
         match self {
             Self::Paused(message) => message,
-            Self::OriginalDraft(_) => {
-                "Clear the original draft in Terminal before sending from Chat."
-            }
+            Self::OriginalDraft(_) => CLEAR_DRAFT,
         }
     }
 }
@@ -67,11 +69,15 @@ impl Harness {
         match self {
             Self::Claude if claude_prompt(frame).is_some() => return None,
             Self::Codex if codex_prompt(frame) => return None,
+            // Only the home screen takes typed text. It has no other draft.
+            Self::OpenCode if opencode_prompt(frame) => return None,
+            Self::OpenCode => return Some(Blocker::Paused("F6: check the prompt in Terminal.")),
+            Self::Agy => return agy_blocker(frame),
             _ => {}
         }
         Some(match original_draft(frame, self) {
             Some(text) => Blocker::OriginalDraft(text),
-            None => Blocker::Paused("F6: check the prompt or move to the end of a single line."),
+            None => Blocker::Paused(CHECK_PROMPT),
         })
     }
 
@@ -85,7 +91,9 @@ impl Harness {
                     && a.mode("bracketed") == b.mode("bracketed")
                     && input(a) == input(b)
             }
-            Self::Codex => self.prompt_blocker(a) == self.prompt_blocker(b),
+            Self::Codex | Self::OpenCode | Self::Agy => {
+                self.prompt_blocker(a) == self.prompt_blocker(b)
+            }
         };
         same_input && status_lines(a, self).eq(status_lines(b, self))
     }
@@ -94,12 +102,15 @@ impl Harness {
 // Bind to the last framed prompt, never to an arbitrary row number. Scrolling
 // away from live output disqualifies both the status extraction and input.
 fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
-    if f.exit.is_some() || f.offset != 0 {
+    if f.exit.is_some() || f.offset != 0 || h == Harness::OpenCode {
         return None;
     }
     if h == Harness::Codex {
         let (_, row) = f.cursor?;
         return f.lines.get(row)?.first()?.1.starts_with('›').then_some(row);
+    }
+    if h == Harness::Agy {
+        return agy_input(f).map(|(row, _)| row);
     }
     let divider = |row: usize, upper: bool| {
         let line = &f.lines[row];
@@ -135,6 +146,82 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
             && divider(y + 1, false)
             && f.wraps.binary_search(&y).is_err()
     })
+}
+
+// The input of Antigravity stands between two unbroken rules. A draft of several
+// lines goes on below the arrow with an indent. Returns the rows of the arrow
+// and of the lower rule.
+fn agy_input(f: &Frame) -> Option<(usize, usize)> {
+    let rule = |row: usize| {
+        let line = &f.lines[row];
+        let ends = line.last().map(|run| run.0 + run.5);
+        ends == Some(f.cols) && line.iter().all(|run| run.1.chars().all(|c| c == '─'))
+    };
+    // A blank row belongs to the conversation above, which has rules too.
+    let indented = |row: usize| {
+        let mut runs = f.lines[row].iter();
+        runs.find(|run| !run.1.trim().is_empty())
+            .is_some_and(|run| run.0 + run.1.len() - run.1.trim_start().len() >= 2)
+    };
+    let mut below = None;
+    for row in (1..f.lines.len()).rev() {
+        let first = f.lines[row].first();
+        if rule(row) {
+            below = Some(row);
+        } else if let Some(end) = below
+            && first.is_some_and(|run| run.0 == 0 && (run.1 == ">" || run.1.starts_with("> ")))
+        {
+            return rule(row - 1).then_some((row, end));
+        } else if !indented(row) {
+            below = None;
+        }
+    }
+    None
+}
+
+// Antigravity paints a hint in the color of its rules, and typed text in the
+// normal one. Only an idle, empty prompt has the line for shortcuts below it.
+fn agy_blocker(f: &Frame) -> Option<Blocker> {
+    let input = if f.exit.is_none() && f.offset == 0 && f.mode("bracketed") {
+        agy_input(f)
+    } else {
+        None
+    };
+    let Some((row, end)) = input else {
+        return Some(Blocker::Paused(CHECK_PROMPT));
+    };
+    let line = &f.lines[row];
+    let muted = f.lines[end][0].2;
+    let hint = line[1..]
+        .iter()
+        .all(|run| run.1.trim().is_empty() || run.2 == muted);
+    if end != row + 1 || line[0].1.trim_end() != ">" || !hint || muted == line[0].2 {
+        return Some(Blocker::Paused(CLEAR_DRAFT));
+    }
+    let idle = f.lines[end + 1..].iter().any(|line| {
+        let first = line.first();
+        first.is_some_and(|run| run.0 == 0 && run.1.starts_with("? for shortcuts"))
+    });
+    let ready = idle && f.cursor == Some((2, row));
+    (!ready).then_some(Blocker::Paused(CHECK_PROMPT))
+}
+
+/// What Antigravity does now, from its own report. A plan to review counts as
+/// a request there, but leaves the prompt free.
+pub(crate) fn agy_phase(f: &Frame) -> Phase {
+    use crate::overview::State;
+    let Some(report) = &f.terminal.report else {
+        return Phase::Unknown;
+    };
+    match report.state {
+        State::Working => Phase::Working,
+        State::Failed => Phase::Failed,
+        State::Ready | State::Completed => Phase::Free,
+        State::Approval | State::Blocked if agy_input(f).is_some() => Phase::Free,
+        State::Approval => Phase::Asks(Dialog::Approval),
+        State::Blocked => Phase::Asks(Dialog::Question),
+        _ => Phase::Unknown,
+    }
 }
 
 // A shared app-server can own many Codex threads. Without a verified
@@ -209,6 +296,30 @@ fn codex_prompt(f: &Frame) -> bool {
             .all(|r| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty())
 }
 
+// The home screen of OpenCode shows a hint with an example while its prompt is
+// empty. Its color, and so the start of its run, tells it from typed text.
+// OpenCode ignores Enter until the line below names a model.
+fn opencode_prompt(f: &Frame) -> bool {
+    let Some((x, y)) = f.cursor else {
+        return false;
+    };
+    let line = f.lines.get(y).map_or(&[][..], |line| line);
+    let Some(at) = line.iter().position(|run| run.0 == x) else {
+        return false;
+    };
+    let mut before = line[..at].iter().filter(|run| !run.1.trim().is_empty());
+    let model = f.lines.get(y + 2).map_or(&[][..], |line| line);
+    let model: String = model.iter().map(|run| &*run.1).collect();
+    f.exit.is_none()
+        && f.offset == 0
+        && f.mode("bracketed")
+        && model.contains('·')
+        && !model.contains("No provider selected")
+        && line[at].1.starts_with("Ask anything")
+        && before.next().is_some_and(|run| run.1.trim() == "┃")
+        && before.next().is_none()
+}
+
 // Only copy visible, single-line text up to an end caret. A terminal row
 // cannot recover hidden paste buffers, attachments or an application's model.
 fn original_draft(f: &Frame, h: Harness) -> Option<String> {
@@ -218,6 +329,9 @@ fn original_draft(f: &Frame, h: Harness) -> Option<String> {
     let row = match h {
         Harness::Claude => prompt_row(f, h)?,
         Harness::Codex => codex_input_row(f)?,
+        Harness::OpenCode => return None,
+        // Nobody tested a key that clears its draft.
+        Harness::Agy => return None,
     };
     let line = &f.lines[row];
     let (end, runs) = match f.cursor {
@@ -343,7 +457,7 @@ impl Profile {
 
 pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crate::wire::Run]> {
     let start = prompt_row(f, h).map_or(f.lines.len(), |y| {
-        y + if h == Harness::Claude { 2 } else { 1 }
+        y + if h == Harness::Codex { 1 } else { 2 }
     });
     f.lines[start..]
         .iter()
@@ -391,8 +505,23 @@ impl Profile {
                 Ok(())
             };
         }
+        if self.is_opencode() {
+            let first = trimmed.split_whitespace().next().unwrap_or_default();
+            // A path has more than one slash.
+            if trimmed.starts_with('!') || first.rfind('/') == Some(0) {
+                return Err("Use F6 to run commands in the original terminal.");
+            }
+            if text.len() > 65536 {
+                return Err("Enter a non-empty message up to 64 KiB.");
+            }
+            return chat_view::check_paste(text, true);
+        }
         let multiline = matches!(self.detector, Detector::Native(_));
-        if trimmed.starts_with(['!', '/']) && (!multiline || !text.starts_with(['!', '/'])) {
+        let commands = matches!(
+            self.detector,
+            Detector::Native(Harness::Claude | Harness::Codex)
+        );
+        if trimmed.starts_with(['!', '/']) && (!commands || !text.starts_with(['!', '/'])) {
             return Err("Use F6 to run commands in the original terminal.");
         }
         if !multiline && text.contains('\n') {
@@ -403,6 +532,18 @@ impl Profile {
 
     pub(crate) fn is_acp(&self) -> bool {
         matches!(self.detector, Detector::Acp(_))
+    }
+
+    /// The process that takes commands for this Chat. It is the terminal
+    /// program itself, or for OpenCode the one that started it.
+    pub(crate) fn helper(&self, target: &crate::Foreground) -> Option<u32> {
+        if self.is_opencode() {
+            (target.program == self.program)
+                .then(|| crate::platform::process::parent(target.group))
+                .flatten()
+        } else {
+            (self.is_acp() && target.acp_helper()).then_some(target.group)
+        }
     }
 
     pub(crate) fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
@@ -454,9 +595,12 @@ pub(crate) struct Chat {
     pub state: Conversation,
     pub live: Option<Live>,
     pub review: Option<acp::Review>,
+    pub question: Option<acp::Question>,
     pub details_open: bool,
     pub original: chat_view::OriginalPrompt,
-    /// The dialog of Claude on screen as a form.
+    /// Calls in the transcript that a dialog of Antigravity can ask about.
+    pub requests: Vec<Request>,
+    /// The dialog on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
@@ -491,7 +635,7 @@ impl Chat {
                 program: "gladterm-acp".into(),
                 detector: Detector::Acp(name.into()),
             }
-        } else if let Some(h) = Harness::lookup(name) {
+        } else if let Some(h) = Harness::in_terminal(name) {
             Profile::native(h)
         } else {
             // Metadata is loaded off the UI thread, once per ChatView activation.
@@ -508,8 +652,10 @@ impl Chat {
             state: Conversation::default(),
             live: None,
             review: None,
+            question: None,
             details_open: false,
             original: Default::default(),
+            requests: Vec::new(),
             form: None,
             answered: None,
             sending: false,
@@ -524,6 +670,7 @@ impl Chat {
         self.open_when_ready = false;
         // A request may have expired while the feed was suspended.
         self.review = None;
+        self.question = None;
         Composer {
             label: tr("Message").into(),
             placeholder: String::new(),
@@ -537,10 +684,21 @@ impl Chat {
     /// the answer. Claude replaces its prompt with the dialog, so an empty live
     /// prompt shows that nothing is waiting for the user.
     pub fn permission_blocks(&self, frame: &Frame) -> bool {
-        let answered = matches!(self.harness.detector, Detector::Native(Harness::Claude))
-            && self.asking.is_none()
-            && Harness::Claude.accepts_prompt(frame);
+        let answered = match self.harness.detector {
+            Detector::Native(Harness::Claude) => {
+                self.asking.is_none() && Harness::Claude.accepts_prompt(frame)
+            }
+            // Its report comes with the screen.
+            Detector::Native(Harness::Agy) => !matches!(agy_phase(frame), Phase::Asks(_)),
+            _ => false,
+        };
         self.state.permission && !answered
+    }
+
+    /// The service of OpenCode takes a message for the conversation on screen.
+    /// Only the first one is typed into the home screen.
+    pub fn sends_directly(&self) -> bool {
+        self.harness.is_opencode() && self.state.session.is_some()
     }
 
     /// The task belongs to the window that sent the message, so its page must
@@ -550,7 +708,7 @@ impl Chat {
     }
 
     pub fn leave_pty_chat(&mut self) {
-        if !self.sending || self.harness.is_acp() {
+        if !self.sending || self.harness.is_acp() || self.sends_directly() {
             return;
         }
         // Terminal or a new controller may submit a different prompt at the
@@ -654,7 +812,10 @@ impl Client {
                 c.open_when_ready
                     && frame.exit.is_none()
                     && match c.harness.detector {
-                        Detector::Native(h) => h.prompt_blocker(frame).is_none(),
+                        // Its prompt looks the same with and without a draft.
+                        Detector::Native(h) if h != Harness::OpenCode => {
+                            h.prompt_blocker(frame).is_none()
+                        }
                         _ => frame.mode("bracketed") && frame.offset == 0,
                     }
             })
@@ -713,6 +874,7 @@ impl Client {
         doc: &mut Screen,
         cx: &mut Context<Self>,
     ) {
+        let direct = self.direct_group().is_some();
         let chat = self.chat.as_mut().unwrap();
         // On startup Codex can show a valid prompt while still redrawing
         // its welcome screen. Wait for one quiet interval before showing
@@ -743,6 +905,13 @@ impl Client {
         } else if !state.idle || state.prompts > 0 {
             chat.starting = None;
         }
+        // Another conversation in the same terminal has its own numbers. Nothing
+        // in it can confirm what was sent before.
+        let moved = direct && chat.state.left(state.session) && {
+            chat.sent.clear();
+            chat.pending = None;
+            std::mem::take(&mut chat.sending)
+        };
         if state.prompts < chat.state.prompts {
             // A reloaded stream lost part of its tail. Do not assign an old
             // message to the next terminal submission or clear an unsent draft.
@@ -762,10 +931,17 @@ impl Client {
             }));
         }
         chat.state = state;
-        // Direct transcripts already contain the user's text. On reload,
-        // a different slice of history can reuse the same prompt numbers.
-        if self.direct_group().is_none() {
+        if chat.harness.is_opencode() {
+            let queue = chat.live.as_ref().map(|live| live.queue.clone());
+            self.conversation
+                .set_queue(queue.unwrap_or_default(), false);
+        } else if self.direct_group().is_none() {
+            // Direct transcripts already contain the user's text. On reload,
+            // a different slice of history can reuse the same prompt numbers.
             self.chat.as_ref().unwrap().populate(doc);
+        }
+        if moved {
+            self.status(CONVERSATION_CHANGED, cx);
         }
         self.finish_send(cx);
     }
@@ -852,10 +1028,12 @@ impl Client {
             "Session ended. Open a new tab."
         } else if self.view.watching() {
             "Read-only. Reattach with control to send messages."
-        } else if chat.harness.is_acp() && chat.state.permission {
-            "Review the tool request above."
+        } else if chat.question.is_some() && !self.form_visible() {
+            "F6: answer this question in Terminal."
         } else if self.form_visible() {
             "Answer the question above first."
+        } else if chat.harness.has_helper() && chat.state.permission {
+            "Review the tool request above."
         } else if chat.permission_blocks(&self.frame) {
             "F6: review the permission request."
         } else if chat.harness.draft_only() {
@@ -866,6 +1044,8 @@ impl Client {
             "Checking the draft…"
         } else if chat.sending {
             "Waiting for submission. Check F6 before retrying."
+        } else if chat.live.as_ref().is_some_and(|live| live.readonly) {
+            "Open the main conversation in Terminal to send a message."
         } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
             "Wait for the reply or click Stop."
         } else if chat.harness.is_acp() && !chat.state.idle {
@@ -880,11 +1060,16 @@ impl Client {
             "F6: check the foreground app, then reload with F5."
         } else if review.is_none()
             || (!chat.state.idle
-                && !matches!(chat.harness.detector, Detector::Native(Harness::Claude)))
+                && !matches!(
+                    chat.harness.detector,
+                    Detector::Native(Harness::Claude | Harness::OpenCode)
+                ))
         {
             "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
             "Ctrl+Shift+E: open the composer."
+        } else if chat.sends_directly() {
+            return None;
         } else {
             return chat.harness.prompt_blocker(&self.frame);
         };
@@ -929,7 +1114,8 @@ impl Client {
                 cx,
             );
         }
-        let native = matches!(harness.detector, Detector::Native(_));
+        // OpenCode runs no command from here.
+        let native = matches!(harness.detector, Detector::Native(_)) && !harness.is_opencode();
         let intent = if complete {
             if !native || !slash_token(&text) {
                 return;
@@ -957,7 +1143,8 @@ impl Client {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
-            let seen = (!native).then(|| (revision.clone(), self.frame.seq));
+            let typed = matches!(harness.detector, Detector::Native(_));
+            let seen = (!typed).then(|| (revision.clone(), self.frame.seq));
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
@@ -1075,14 +1262,14 @@ impl Client {
         if !self.active
             || !window.is_window_active()
             || self.view.watching()
-            || !chat.harness.is_acp()
-            || !target.acp_helper()
             || self.frame.exit.is_some()
             || chat.pending.is_some()
         {
             return;
         }
-        let pid = target.group;
+        let Some(pid) = chat.harness.helper(target) else {
+            return;
+        };
         let Some(path) = self.feed.as_ref().and_then(crate::feed::Source::local_path) else {
             return;
         };
@@ -1092,6 +1279,11 @@ impl Client {
             chat.sending = true;
             chat.remember(*after, text.clone());
         }
+        let queued = match &cmd {
+            acp::Command::Send { text, .. } => Some(text.clone()),
+            _ => None,
+        };
+        chat.sending |= queued.is_some();
         chat.exiting = matches!(cmd, acp::Command::Exit { .. });
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let result = crate::wire::acp(&path, pid, &cmd).await;
@@ -1100,7 +1292,13 @@ impl Client {
                     return;
                 };
                 chat.pending = None;
+                chat.sending &= queued.is_none();
                 match result {
+                    Ok(acp::Reply::Accepted) if queued.is_some() => {
+                        // The service has it, now or for the end of the turn.
+                        this.conversation.clear_sent_draft(&queued.unwrap(), cx);
+                        this.status("Sent   ·   F6   Original terminal", cx);
+                    }
                     Ok(acp::Reply::Accepted) => {
                         if chat.sent.len() > 32 {
                             chat.sent.pop_front();
@@ -1115,6 +1313,9 @@ impl Client {
                         }
                         let message = match other {
                             Ok(acp::Reply::Rejected(message)) => message,
+                            _ if chat.harness.is_opencode() => {
+                                "Delivery unknown. Check the terminal before continuing.".into()
+                            }
                             _ => "ACP delivery unknown. Check F6 before trying again.".into(),
                         };
                         this.status(message, cx);
@@ -1239,7 +1440,13 @@ impl Client {
         if self.chat.as_ref().unwrap().state.left(session) {
             return self.status(CONVERSATION_CHANGED, cx);
         }
-        let native = match self.chat.as_ref().unwrap().harness.detector {
+        let chat = self.chat.as_ref().unwrap();
+        if chat.sends_directly() {
+            // The helper refuses this if the TUI shows another view now.
+            let view = chat.live.as_ref().map_or(0, |live| live.view);
+            return self.acp_command(acp::Command::Send { view, text }, window, cx);
+        }
+        let native = match chat.harness.detector {
             Detector::Native(h) => Some(h),
             _ => None,
         };
@@ -1780,6 +1987,33 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn only_the_empty_home_screen_of_opencode_with_a_model_takes_text() {
+        let mut f = idle();
+        let run = |x, text: &str, fg| Run(x, text.into(), fg, 0, 0, text.len(), [None; 2]);
+        let row = |runs: Vec<Run>| runs.into();
+        f.lines = vec![
+            row(vec![
+                run(2, "┃", 3),
+                run(3, "  ", 1),
+                run(5, "Ask anything… \"Fix\"", 2),
+            ]),
+            row(vec![run(2, "┃", 3)]),
+            row(vec![run(2, "┃", 3), run(3, "  Build · Fake", 1)]),
+        ];
+        f.cursor = Some((5, 0));
+        assert!(opencode_prompt(&f));
+        let mut typed = f.clone();
+        typed.lines[0] = row(vec![run(2, "┃", 3), run(3, "  Ask anything", 1)]);
+        assert!(!opencode_prompt(&typed));
+        let mut loading = f.clone();
+        loading.lines[2] = row(vec![run(2, "┃", 3)]);
+        assert!(!opencode_prompt(&loading));
+        loading.lines[2] = row(vec![run(3, "Build · No provider selected", 1)]);
+        assert!(!opencode_prompt(&loading));
+        assert!(Harness::OpenCode.prompt_blocker(&loading).is_some());
+    }
+
+    #[test]
     fn same_codex_text_without_dim_is_a_real_draft() {
         let mut f = idle();
         f.modes.push("alt".into());
@@ -1900,6 +2134,91 @@ pub(super) mod tests {
             let mut changed = f.clone();
             mutate(&mut changed);
             assert!(claude_prompt(&changed).is_none());
+        }
+    }
+
+    /// The prompt of Antigravity after an answer. `#` starts muted text.
+    fn agy(input: &str, below: &str) -> Frame {
+        let text = format!("[RULE]\n> Earlier\n\n  Answer\n\n[RULE]\n{input}\n[RULE]\n{below}");
+        let mut frame = form::tests::frame(40, &text.replace('#', ""));
+        let hints = text.lines().map(|line| line.contains(['#', '[']));
+        for (row, muted) in hints.enumerate().filter(|(_, muted)| *muted) {
+            let mut line = frame.lines[row].to_vec();
+            for run in &mut line {
+                if muted && run.1 != ">" {
+                    run.2 = 0x808080;
+                }
+            }
+            frame.lines[row] = line.into();
+        }
+        frame.cursor = Some((2, 6));
+        frame
+    }
+
+    const AGY_IDLE: &str = "#? for shortcuts          Model · low";
+
+    #[test]
+    fn only_an_idle_empty_prompt_of_antigravity_takes_a_message() {
+        let blocker = |frame: &Frame| Harness::Agy.prompt_blocker(frame);
+        for input in [">", "> #Ask anything"] {
+            for below in [AGY_IDLE.to_owned(), format!("{AGY_IDLE}\nstatus line")] {
+                assert_eq!(blocker(&agy(input, &below)), None, "{input}, {below}");
+            }
+        }
+        // A tray of subagents has a rule of its own.
+        let tray = format!("  ● Agent(Look)\n[RULE]\n{AGY_IDLE}");
+        assert_eq!(blocker(&agy(">", &tray)), None);
+        for input in ["> Draft", "> Two\n  lines"] {
+            let draft = agy(input, "#                         Model · low");
+            assert_eq!(blocker(&draft), Some(Blocker::Paused(CLEAR_DRAFT)));
+        }
+        let wait = Some(Blocker::Paused(CHECK_PROMPT));
+        assert_eq!(blocker(&agy(">", "#esc to cancel      Model · low")), wait);
+        assert_eq!(blocker(&agy("Resume a conversation", AGY_IDLE)), wait);
+        for mutate in [
+            |f: &mut Frame| f.cursor = None,
+            |f: &mut Frame| f.cursor = Some((3, 6)),
+            |f: &mut Frame| f.offset = 1,
+            |f: &mut Frame| f.modes.clear(),
+            |f: &mut Frame| f.exit = Some("Exited".into()),
+        ] {
+            let mut changed = agy(">", AGY_IDLE);
+            mutate(&mut changed);
+            assert_eq!(blocker(&changed), wait);
+        }
+    }
+
+    #[test]
+    fn a_request_of_antigravity_is_a_dialog_only_without_its_prompt() {
+        use crate::overview::State;
+        let phase = |mut frame: Frame, state: State| {
+            frame.terminal.report = Some(crate::terminal::Report {
+                state,
+                progress: None,
+                label: String::new(),
+            });
+            agy_phase(&frame)
+        };
+        let prompt = || agy(">", AGY_IDLE);
+        let dialog = || form::tests::frame(100, form::agy::tests::COMMAND);
+        assert_eq!(agy_phase(&prompt()), Phase::Unknown);
+        assert_eq!(phase(prompt(), State::Ready), Phase::Free);
+        assert_eq!(phase(prompt(), State::Working), Phase::Working);
+        assert_eq!(phase(prompt(), State::Failed), Phase::Failed);
+        // A plan waits for a review, and the prompt takes the answer.
+        assert_eq!(phase(prompt(), State::Approval), Phase::Free);
+        let asks = phase(dialog(), State::Approval);
+        assert_eq!(asks, Phase::Asks(Dialog::Approval));
+        let asks = phase(dialog(), State::Blocked);
+        assert_eq!(asks, Phase::Asks(Dialog::Question));
+    }
+
+    #[test]
+    fn commands_for_antigravity_stay_in_its_terminal() {
+        let profile = Profile::native(Harness::Agy);
+        assert!(profile.check_draft("Explain this").is_ok());
+        for text in ["/new", "!ls", "/new\nmore", " /new"] {
+            assert!(profile.check_draft(text).is_err(), "{text}");
         }
     }
 }

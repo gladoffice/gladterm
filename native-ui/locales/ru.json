@@ -1656,7 +1656,6 @@
   "Inputs and filters were reset.": "Введённые данные и фильтры сброшены.",
   "Change this answer": "Изменить этот ответ",
   "Choose an answer first.": "Сначала выберите ответ.",
-  "Claude did not react as expected. Check the original prompt.": "Claude отреагировал не так, как ожидалось. Проверьте исходную строку ввода.",
   "Confirm": "Подтвердить",
   "Next": "Далее",
   "Plan approval": "Утверждение плана",

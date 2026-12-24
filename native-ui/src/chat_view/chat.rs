@@ -627,8 +627,10 @@ impl Client {
             "Watching"
         } else if self.form_visible() {
             "Waiting for your answer"
+        } else if chat.question.is_some() {
+            "Answer in Terminal"
         } else if chat.permission_blocks(&self.frame) {
-            if h.is_acp() {
+            if h.has_helper() {
                 "Permission required"
             } else {
                 "Check permissions in Terminal"
@@ -663,6 +665,10 @@ impl Client {
             .as_ref()
             .is_some_and(|live| live.running && !live.cancelling);
         let turn = s.prompts;
+        let stop = match &chat.live {
+            Some(live) if h.is_opencode() => Some(live.view),
+            _ => None,
+        };
         let paused = blocker.is_some() && s.idle && !h.draft_only();
         let alert = !watching && (chat.permission_blocks(&self.frame) || conflict || paused);
         let signal = Color(color);
@@ -772,7 +778,11 @@ impl Client {
                         .text_color(rgb(0xffb7ac))
                         .bg(rgb(0x3c282d))
                         .on_click(cx.listener(move |client, _, w, cx| {
-                            client.acp_command(crate::worker::acp::Command::Cancel { turn }, w, cx);
+                            let command = match stop {
+                                Some(view) => crate::worker::acp::Command::Stop { view },
+                                None => crate::worker::acp::Command::Cancel { turn },
+                            };
+                            client.acp_command(command, w, cx);
                         })),
                 )
             })
@@ -1078,7 +1088,7 @@ impl Client {
                 matches!(
                     chat.harness.detector,
                     crate::worker::profile::Detector::Native(_)
-                )
+                ) && !chat.harness.is_opencode()
             })
     }
 

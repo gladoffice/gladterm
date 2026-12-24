@@ -1,13 +1,14 @@
-//! Replay hand-written recordings of Claude Code and Codex. Chat must show what
+//! Replay hand-written recordings of Claude Code, Codex and OpenCode. Chat must show what
 //! the program showed, and never look free while the program is not.
 use super::*;
 use crate::{event_log::Batch, platform::transcript};
+use serde_json::json;
 use std::{fs::File, io::Write, time::Instant};
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../shared/journal.rs"]
 mod journal;
 
-const RECORDINGS: [(Source, &str, &str); 2] = [
+const RECORDINGS: [(Source, &str, &str); 3] = [
     (
         Source::Claude,
         include_str!("../../tests/chat_replay/claude.json"),
@@ -17,6 +18,11 @@ const RECORDINGS: [(Source, &str, &str); 2] = [
         Source::Codex,
         include_str!("../../tests/chat_replay/codex.json"),
         include_str!("../../tests/chat_replay/codex-journal.json"),
+    ),
+    (
+        Source::OpenCode,
+        include_str!("../../tests/chat_replay/opencode.json"),
+        include_str!("../../tests/chat_replay/opencode-journal.json"),
     ),
 ];
 
@@ -34,6 +40,9 @@ impl Case {
     fn reader(&self) -> EventLog {
         let mut reader = EventLog::default();
         reader.expect(self.source);
+        if self.source == Source::OpenCode {
+            reader.live = Some(Live::default());
+        }
         reader
     }
 
@@ -108,6 +117,10 @@ fn shown(reader: &EventLog, screen: &Screen) -> Vec<String> {
                 "plan" => format!("Plan: {}", text(s)),
                 "answers" => format!("Answers: {}", text(s)),
                 "message" if reader.source == Some(Source::Codex) => format!("Codex: {}", text(s)),
+                "message" if reader.source == Some(Source::OpenCode) => {
+                    format!("OpenCode: {}", text(s))
+                }
+                "message" if reader.expected == Some(Source::Agy) => format!("Agy: {}", text(s)),
                 "message" => format!("Claude: {}", text(s)),
                 _ => panic!("{}", s.id),
             }
@@ -209,6 +222,64 @@ fn chat_shows_the_transcript_of_a_claude_that_runs_in_a_shell() {
     finish(problems);
 }
 
+#[test]
+fn chat_shows_the_transcript_of_antigravity() {
+    use transcript::agy_rows::{answer, replay, result, user};
+    let call = |name: &str, args: Value| json!([{"name": name, "args": args}]);
+    let plan = json!({"Path":"/x/plan.md", "Content":"1. Look",
+        "ArtifactMetadata":{"RequestFeedback":true}});
+    let ask = json!({"questions":[
+        {"question":"Which fruit?", "options":["Apple", "Pear"], "is_multi_select":false},
+        {"question":"Which colors?", "options":["Red", "Dark, blue"], "is_multi_select":true}]});
+    let mut stopped = answer("Half", json!(null));
+    stopped["status"] = "CANCELED".into();
+    let rows = [
+        user("Look at it"),
+        answer("Looking", call("run_command", json!({"CommandLine":"ls"}))),
+        result("Command exited with code 0.\n\nCommand output:\nPRIVATE"),
+        answer("", call("write_file", plan)),
+        result("Created file."),
+        answer("", call("ask_question", ask)),
+        result("A1: Pear\nA2: Red, Dark, blue"),
+        answer("Done", json!(null)),
+        user("More"),
+        stopped,
+    ];
+    let mut screens = Vec::new();
+    for step in [rows.len(), 1] {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Agy);
+        let mut last = None;
+        for (events, details, _) in replay(&rows, step) {
+            let batch = super::super::Direct::Transcript(events, details);
+            last = Some(reader.direct(batch).unwrap());
+        }
+        let chat = shown(&reader, &last.unwrap());
+        assert_eq!(reader.conversation.prompts, 2);
+        assert!(reader.conversation.idle);
+        assert!(!format!("{chat:?}").contains("PRIVATE"));
+        screens.push(chat);
+    }
+    assert_eq!(screens[0], screens[1]);
+    let rest: Vec<_> = screens[0]
+        .iter()
+        .filter(|line| !line.starts_with("Work: "))
+        .collect();
+    assert_eq!(
+        rest,
+        [
+            "You: Look at it",
+            "Agy: Looking",
+            "Plan: 1. Look",
+            "Answers: Which fruit?\n→ Pear\nWhich colors?\n→ Red\n→ Dark, blue",
+            "Agy: Done",
+            "You: More",
+            "Agy: Half",
+            "Note: Interrupted",
+        ]
+    );
+}
+
 fn decode(text: &str) -> Vec<Value> {
     let lines = text.lines();
     lines
@@ -255,7 +326,9 @@ fn round(case: &Case, n: usize) -> Vec<Value> {
 
 fn turns(case: &Case) -> bool {
     // These end with a pending turn or start in the middle of one.
-    !["two requests at once", "joining after the first message"].contains(&case.name.as_str())
+    let part = ["two requests at once", "joining after the first message"];
+    // Every view of OpenCode starts afresh. The helper has a test for that.
+    case.source != Source::OpenCode && !part.contains(&case.name.as_str())
 }
 
 #[test]

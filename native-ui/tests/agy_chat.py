@@ -1,0 +1,301 @@
+"""Show the terminal of a local stand-in for Google Antigravity in Chat."""
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+import classic
+from automation import APP, BASH
+from chat_recovery import ordinary_service
+from crash import window
+from flow import (
+    CHAT_X,
+    at_rest,
+    chat_active,
+    click,
+    count,
+    terminal_active,
+    terminal_selected,
+    wait,
+    x,
+)
+
+# Where a form can be above the composer.
+FORM = (20, 120, 920, 700)
+FIRST = "0c1d2e3f-0000-4000-8000-000000000001"
+SECOND = "0c1d2e3f-0000-4000-8000-000000000002"
+
+# Draws the screens of Antigravity 1.6.4, locks its conversation and writes the
+# transcript. Everything it receives goes to a file.
+AGENT = r"""
+import fcntl, json, os, signal, sys, tty
+from pathlib import Path
+
+DATA = Path.home() / "agy-data"
+FIRST, SECOND = sys.argv[1:]
+MUTED, BLUE, END = "\x1b[90m", "\x1b[94m", "\x1b[0m"
+COMMAND = "wc -c a.txt"
+DIALOGS = {
+    "command": (
+        "Command",
+        ["Requesting permission for:", "   " + COMMAND, "", "Run this command?"],
+        ["Yes, run command",
+         "Yes, and always allow in this conversation for commands that start with 'wc'",
+         "Yes, and always allow for commands that start with 'wc' (Persist to settings.json)",
+         "No, cancel"],
+        "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command",
+    ),
+    "colors": (
+        "Question",
+        ["Question 1/1: Which colors?", ""],
+        ["Red", "Green", "Write-in..."],
+        "↑/↓ Navigate · space Toggle · enter Submit All · esc Skip",
+    ),
+}
+lock = dialog = None
+name, text, row, checked = "", "", 0, set()
+
+
+def note(**value):
+    with open("events", "a") as file:
+        file.write(json.dumps(value) + "\n")
+
+
+def report(state):
+    os.write(1, f"\x1b]7501;state={state}\x1b\\".encode())
+
+
+def hold(conversation):
+    global lock, name
+    if lock:
+        lock.close()
+    name = conversation
+    lock = open(DATA / "presence" / f"{name}.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def add(**value):
+    log = DATA / "brain" / name / ".system_generated/logs/transcript_full.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a") as file:
+        file.write(json.dumps({"status": "DONE", **value}) + "\n")
+
+
+def ask(kind):
+    global dialog, row, checked
+    dialog, row, checked = kind, 0, set()
+    if kind == "command":
+        call = {"name": "run_command", "args": {"CommandLine": COMMAND}}
+    else:
+        question = {"question": "Which colors?", "options": ["Red", "Green"], "is_multi_select": True}
+        call = {"name": "ask_question", "args": {"questions": [question]}}
+    if os.path.exists("lie"):
+        call["args"] = {"CommandLine": "another command"}
+    add(source="MODEL", type="PLANNER_RESPONSE", content="", tool_calls=[call])
+    report("blocked:kind=" + ("permission" if kind == "command" else "question"))
+
+
+def finish(answer):
+    global dialog
+    dialog = None
+    note(done=answer)
+    add(source="MODEL", type="GENERIC", content="Created At: 1\nCompleted At: 2\nok")
+    add(source="MODEL", type="PLANNER_RESPONSE", content="Finished")
+    report("done")
+
+
+def submit(message):
+    note(sent=message)
+    if not lock:
+        hold(FIRST)
+    if message == "/new":
+        return hold(SECOND)
+    content = f"<USER_REQUEST>\n{message}\n</USER_REQUEST>\n"
+    add(source="USER_EXPLICIT", type="USER_INPUT", content=content)
+    if message in DIALOGS:
+        return ask(message)
+    add(source="MODEL", type="PLANNER_RESPONSE", content="Answer to " + message)
+    report("done")
+
+
+def draw(*_):
+    cols = os.get_terminal_size(1).columns
+    rule = MUTED + "─" * cols + END
+    if dialog:
+        title, body, options, keys = DIALOGS[dialog]
+        lines = [title, rule, "", *body]
+        for i, label in enumerate(options):
+            box = f"[{'x' if i in checked else ' '}] "
+            if dialog == "command" or i == len(options) - 1:
+                box = ""
+            lines.append(f"{'>' if i == row else ' '} {i + 1}. {box}{label}")
+        lines += ["", "  " + keys, "esc to cancel"]
+        end = "\x1b[?25l"
+    else:
+        lines = [rule, f"{BLUE}>{END} {text}", rule]
+        lines.append("" if text else f"{MUTED}? for shortcuts{END}")
+        end = f"\x1b[2;{3 + len(text)}H\x1b[?25h"
+    screen = "\r\n".join(lines)
+    os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{screen}{end}\x1b[?2026l".encode())
+
+
+def key(value):
+    global text, row
+    note(key=value)
+    if not dialog:
+        if value == "\r":
+            message, text = text, ""
+            return submit(message)
+        if value.isprintable():
+            text += value
+        return
+    options = DIALOGS[dialog][2]
+    if value in ("\x1b[A", "\x1b[B"):
+        row = max(0, min(len(options) - 1, row + (1 if value[-1] == "B" else -1)))
+    elif value == " " and dialog == "colors" and row < 2:
+        checked.symmetric_difference_update({row})
+    elif value == "\r":
+        labels = sorted(options[i] for i in checked) if dialog == "colors" else options[row]
+        finish(labels)
+
+
+def keys(data):
+    while data:
+        if data.startswith("\x1b[200~"):
+            pasted, _, data = data[6:].partition("\x1b[201~")
+            yield pasted
+            continue
+        size = 3 if data.startswith("\x1b[") else 1
+        yield data[:size]
+        data = data[size:]
+
+
+tty.setraw(0)
+(DATA / "presence").mkdir(parents=True, exist_ok=True)
+signal.signal(signal.SIGWINCH, draw)
+report("idle")
+draw()
+note(ready=True)
+while data := os.read(0, 4096):
+    for value in keys(data.decode()):
+        key(value)
+    draw()
+"""
+
+
+def exercise(api):
+    home = Path.home()
+    work = home / "agy-work"
+    work.mkdir()
+    program = home / "agy"
+    shutil.copy("/usr/bin/python3", program)
+    script = work / "agent.py"
+    script.write_text(AGENT)
+    events = work / "events"
+
+    def notes(kind):
+        rows = events.read_text().splitlines() if events.exists() else []
+        return [row[kind] for row in map(json.loads, rows) if kind in row]
+
+    def foreground():
+        target = api.call("foreground", id=1).get("target")
+        return target and target["program"] == "agy" and target["group"]
+
+    def form():
+        """Only a form has a large area of this color above the composer."""
+        return count(classic.PANEL, FORM) > 30000
+
+    def send(text):
+        x("key", "ctrl+shift+e")
+        x("type", text)
+        x("key", "Return")
+        wait(f"{text} in the program", lambda: notes("sent")[-1:] == [text])
+
+    with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
+        wait("shell", terminal_active)
+        x("type", f"{program} -I {script} {FIRST} {SECOND}")
+        x("key", "Return")
+        wait("plain agy", foreground)
+        wait("its prompt", lambda: notes("ready"))
+
+        # It has no conversation before the first message.
+        x("sleep", "1.5")
+        assert not terminal_selected()
+        x("type", "hello")
+        x("key", "Return")
+        wait("Chat offered for it", terminal_selected)
+        click(CHAT_X, 26)
+        wait("Chat", chat_active)
+        at_rest()
+        send("again")
+
+        # Nothing is chosen in advance, and Enter confirms the marked choice.
+        send("command")
+        wait("form of a command", form)
+        x("key", "Tab")
+        before = len(notes("key"))
+        x("key", "Return")
+        at_rest()
+        assert len(notes("key")) == before
+        x("key", "Return")
+        wait("command allowed", lambda: notes("done") == ["Yes, run command"])
+        assert notes("key")[before:] == ["\r"]
+        wait("form closed", lambda: not form())
+
+        # Escape refuses with the last option.
+        send("command")
+        wait("form of a command", form)
+        x("key", "Tab", "Escape")
+        wait("command refused", lambda: notes("done")[1:] == ["No, cancel"])
+        wait("form closed", lambda: not form())
+
+        send("colors")
+        wait("form of a question", form)
+        x("key", "Tab", "1", "2", "Return")
+        wait("answer", lambda: notes("done")[2:] == [["Green", "Red"]])
+        wait("form closed", lambda: not form())
+
+        # A dialog that differs from the transcript stays in the original.
+        (work / "lie").touch()
+        send("command")
+        x("sleep", "1.5")
+        assert not form()
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "Down", "Down", "Down", "Return")
+        wait("refused in Terminal", lambda: len(notes("done")) == 4)
+        (work / "lie").unlink()
+
+        # Chat follows another conversation in the same process.
+        x("type", "/new")
+        x("key", "Return")
+        wait("new conversation", lambda: notes("sent")[-1:] == ["/new"])
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        at_rest()
+        send("second")
+        log = home / "agy-data/brain" / SECOND
+        log = log / ".system_generated/logs/transcript_full.jsonl"
+        wait("message in the new conversation", lambda: "second" in log.read_text())
+
+        # A draft in the original prompt blocks sending.
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+        x("type", "half")
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        sent = notes("sent")
+        x("key", "ctrl+shift+e")
+        x("type", "blocked")
+        x("key", "Return")
+        x("sleep", "1.5")
+        assert notes("sent") == sent
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with ordinary_service() as api:
+        exercise(api)
+    print("Showed, answered and followed the conversations of a plain agy.")

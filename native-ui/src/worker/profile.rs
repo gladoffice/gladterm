@@ -3,25 +3,45 @@
 pub enum Harness {
     Claude,
     Codex,
+    OpenCode,
+    /// Google Antigravity. GladTerm has no launcher for it.
+    Agy,
 }
 
 impl Harness {
+    /// An agent that a launcher of GladTerm can start.
     pub fn lookup(program: &str) -> Option<Self> {
-        [Self::Claude, Self::Codex]
+        [Self::Claude, Self::Codex, Self::OpenCode]
             .into_iter()
             .find(|h| h.program() == program)
+    }
+
+    /// An agent that Chat can also follow without our launcher.
+    pub fn followed(program: &str) -> Option<Self> {
+        Self::lookup(program).filter(|h| *h != Self::OpenCode)
+    }
+
+    /// An agent whose terminal Chat can show, however it was started.
+    pub fn in_terminal(program: &str) -> Option<Self> {
+        // Only Linux tells which conversation the program holds.
+        let agy = cfg!(target_os = "linux") && program == Self::Agy.program();
+        Self::followed(program).or(agy.then_some(Self::Agy))
     }
 
     pub fn program(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Agy => "agy",
         }
     }
     pub fn title(self) -> &'static str {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::OpenCode => "OpenCode",
+            Self::Agy => "Google Antigravity",
         }
     }
 }
@@ -58,6 +78,15 @@ impl Profile {
             program,
             detector: prompt.map_or(Detector::Draft, Detector::Exact),
         }
+    }
+
+    pub fn is_opencode(&self) -> bool {
+        self.detector == Detector::Native(Harness::OpenCode)
+    }
+
+    /// Our helper answers requests and stops turns. No key does that.
+    pub fn has_helper(&self) -> bool {
+        self.is_opencode() || matches!(self.detector, Detector::Acp(_))
     }
 
     pub fn draft_only(&self) -> bool {

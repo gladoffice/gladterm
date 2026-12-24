@@ -164,8 +164,10 @@ impl Check {
             Self::Process(pid, agent) => {
                 let found = if agent == "claude" {
                     Claude::conversation(pid).map(|(id, directory)| (id, directory.into()))
-                } else {
+                } else if agent == "codex" {
                     conversation::codex_argument(pid).zip(process::working_directory(pid).ok())
+                } else {
+                    None
                 };
                 found.map(|(id, directory)| Conversation {
                     agent,
@@ -446,7 +448,12 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
     let mut argv = Vec::new();
     if conversation.launcher {
         let acp = conversation.acp().is_some();
-        let helper = if acp { "acp" } else { &conversation.agent };
+        let opencode = conversation.agent == "opencode";
+        let helper = if acp || opencode {
+            "acp"
+        } else {
+            &conversation.agent
+        };
         let helper = launchers.join(format!("gladterm-{helper}{}", std::env::consts::EXE_SUFFIX));
         if !helper.is_file() {
             return Err(msg(
@@ -460,6 +467,9 @@ fn command(conversation: &Conversation, launchers: &Path) -> Result<Vec<String>,
             argv.extend([directory, program]);
             argv.extend(extra);
             return Ok(argv);
+        }
+        if opencode {
+            argv.push("--opencode".into());
         }
         argv.push(directory);
     }

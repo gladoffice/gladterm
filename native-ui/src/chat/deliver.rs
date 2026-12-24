@@ -5,7 +5,8 @@ use super::*;
 use crate::{
     feed::{Log, Review},
     overview::State,
-    wire::{self, Access, Agents, Foreground, View},
+    platform::transcript::Session,
+    wire::{self, Access, Agents, View},
 };
 use async_io::Timer;
 use futures_lite::future;
@@ -269,7 +270,7 @@ impl Recipient {
         }
         match reader {
             Some(reader) => Chat::new(&reader, None).map(|chat| chat.harness),
-            None => Harness::lookup(agent.agent.as_deref()?).map(Profile::native),
+            None => Harness::in_terminal(agent.agent.as_deref()?).map(Profile::native),
         }
     }
 
@@ -375,8 +376,24 @@ impl Recipient {
         let Some(target) = agent.target().cloned() else {
             return later("The agent is still starting.");
         };
-        if profile.is_acp() {
-            return self.send_acp(&agent, target, index, text, cx).await;
+        let view = self.log.as_ref().map(|log| log.view);
+        let direct = match view.filter(|_| profile.is_opencode() && session.is_some()) {
+            Some(view) => Some(acp::Command::Send {
+                view,
+                text: text.clone(),
+            }),
+            None => profile.is_acp().then(|| acp::Command::Prompt {
+                after: index,
+                text: text.clone(),
+            }),
+        };
+        if let Some(command) = direct {
+            let Some(helper) = profile.helper(&target) else {
+                return later("The agent is still starting.");
+            };
+            return self
+                .send_direct(&agent, helper, command, index, text, cx)
+                .await;
         }
         if target.program != profile.program {
             return later("Another program runs in front of the agent.");
@@ -404,11 +421,11 @@ impl Recipient {
         }
         let review = match (&self.log, native) {
             (Some(log), _) => log.revision.clone(),
-            (None, Some(Harness::Claude)) => {
+            (None, Some(harness @ (Harness::Claude | Harness::Agy))) => {
                 let group = target.group;
-                cx.background_spawn(async move { Claude::locate(group) })
+                cx.background_spawn(async move { Session::locate(harness, group, Phase::Unknown) })
                     .await
-                    .map(|claude| Review::Transcript(claude.into()))
+                    .map(|session| Review::Transcript(session.into()))
             }
             (None, _) => Some(Review::Viewport(frame.seq)),
         };
@@ -467,25 +484,22 @@ impl Recipient {
         }))
     }
 
-    async fn send_acp(
+    async fn send_direct(
         &mut self,
         agent: &wire::Agent,
-        target: Foreground,
+        helper: u32,
+        command: acp::Command,
         after: usize,
         text: String,
         cx: &mut AsyncApp,
     ) -> Result<Attempt, Failure> {
-        let Some((path, _)) = agent.log(&self.socket).filter(|_| target.acp_helper()) else {
+        let Some((path, _)) = agent.log(&self.socket) else {
             return later("The agent is still starting.");
         };
-        let prompt = acp::Command::Prompt {
-            after,
-            text: text.clone(),
-        };
-        match wire::acp(&path, target.group, &prompt).await {
+        match wire::acp(&path, helper, &command).await {
             Ok(acp::Reply::Accepted) => {}
             Ok(acp::Reply::Rejected(reason)) => return Err(Failure::denied(reason)),
-            Ok(acp::Reply::Review(_)) => return Err(unknown("unexpected reply")),
+            Ok(_) => return Err(unknown("unexpected reply")),
             Err(e) => return Err(unknown(&e.to_string())),
         }
         self.reported(&text, after, 0).await;
@@ -662,16 +676,22 @@ impl Recipient {
                 ));
             }
             let sent = match (&profile.detector, &self.log) {
-                (Detector::Acp(_), Some(log)) => {
-                    let (path, _) = agent
+                (_, Some(log)) if profile.has_helper() => {
+                    let ((path, _), helper) = agent
                         .log(&self.socket)
-                        .filter(|_| target.acp_helper())
+                        .zip(profile.helper(&target))
                         .ok_or_else(|| failed("The connection to the agent is missing."))?;
-                    let turn = log.state.prompts;
-                    match wire::acp(&path, target.group, &acp::Command::Cancel { turn }).await {
+                    let command = if profile.is_opencode() {
+                        acp::Command::Stop { view: log.view }
+                    } else {
+                        acp::Command::Cancel {
+                            turn: log.state.prompts,
+                        }
+                    };
+                    match wire::acp(&path, helper, &command).await {
                         Ok(acp::Reply::Accepted) => true,
                         Ok(acp::Reply::Rejected(reason)) => return Err(Failure::denied(reason)),
-                        Ok(acp::Reply::Review(_)) => return Err(unknown("unexpected reply")),
+                        Ok(_) => return Err(unknown("unexpected reply")),
                         Err(e) => return Err(unknown(&e.to_string())),
                     }
                 }

@@ -1,0 +1,285 @@
+//! A question of OpenCode. Its service describes every field, so all pages are
+//! known at once and one answer settles them all.
+use super::*;
+use crate::worker::acp;
+use serde_json::{Map, Value};
+
+pub(super) struct Asked {
+    question: acp::Question,
+    pages: Vec<Form>,
+    picks: Vec<Picks>,
+}
+
+fn page(kind: Kind, title: &str, question: &str) -> Form {
+    Form {
+        title: title.into(),
+        question: question.into(),
+        ..Form::new(kind)
+    }
+}
+
+fn choice(label: &str, detail: &str) -> Choice {
+    Choice {
+        label: label.into(),
+        detail: detail.into(),
+        checked: false,
+    }
+}
+
+fn pages(question: &acp::Question) -> Vec<Form> {
+    let fields = &question.fields;
+    let title = |field: &acp::Field, i: usize| {
+        if field.title.is_empty() {
+            format!("{}", i + 1)
+        } else {
+            field.title.clone()
+        }
+    };
+    let mut pages: Vec<_> = fields
+        .iter()
+        .map(|field| {
+            let kind = if field.several {
+                Kind::Multiple
+            } else {
+                Kind::Single
+            };
+            let title = Some(&field.title).filter(|title| **title != field.text);
+            let mut form = page(kind, title.map_or("", |title| title), &field.text);
+            let options = field.options.iter();
+            form.options = options.map(|o| choice(&o.label, &o.detail)).collect();
+            form.takes_text = field.custom;
+            if field.custom {
+                form.options.push(choice(tr("Type your answer"), ""));
+            }
+            form
+        })
+        .collect();
+    if pages.len() > 1 {
+        let mut submit = page(Kind::Submit, "", "");
+        submit.options.push(choice(tr("Submit"), ""));
+        pages.push(submit);
+        let mut tabs: Vec<_> = fields
+            .iter()
+            .enumerate()
+            .map(|(i, field)| form::Tab {
+                label: title(field, i),
+                answered: false,
+            })
+            .collect();
+        tabs.push(form::Tab {
+            label: tr("Submit").into(),
+            answered: false,
+        });
+        for (i, page) in pages.iter_mut().enumerate() {
+            // The tab already has the title.
+            page.title.clear();
+            page.tabs.clone_from(&tabs);
+            page.tab = i;
+        }
+    }
+    pages
+}
+
+impl Asked {
+    fn new(question: acp::Question) -> Self {
+        let pages = pages(&question);
+        Self {
+            picks: pages.iter().map(Picks::of).collect(),
+            question,
+            pages,
+        }
+    }
+
+    /// The answer to one field, if there is one.
+    fn answer(&self, i: usize) -> Result<Option<Value>, &'static str> {
+        let (field, picks) = (&self.question.fields[i], &self.picks[i]);
+        let mut values: Vec<_> = field
+            .options
+            .iter()
+            .zip(&picks.checked)
+            .filter(|(_, checked)| **checked)
+            .map(|(option, _)| option.value.clone())
+            .collect();
+        let own = self.pages[i].text_row();
+        if own.is_some_and(|row| picks.checked[row]) {
+            let text = answer_text(&picks.text)?;
+            if text.is_empty() {
+                return Ok(None);
+            }
+            values.push(text.into());
+        }
+        Ok(if values.is_empty() {
+            None
+        } else if field.several {
+            Some(values.into())
+        } else {
+            values.pop()
+        })
+    }
+
+    /// All answers, or the first field without one.
+    fn answers(&self) -> Result<Map<String, Value>, (usize, &'static str)> {
+        let fields = self.question.fields.iter().enumerate();
+        fields
+            .map(|(i, field)| match self.answer(i) {
+                Ok(Some(value)) => Ok((field.key.clone(), value)),
+                Ok(None) => Err((i, "Choose an answer first.")),
+                Err(message) => Err((i, message)),
+            })
+            .collect()
+    }
+
+    /// A page with what is chosen on all of them.
+    fn page(&self, i: usize) -> Form {
+        let mut form = self.pages[i].clone();
+        if form.tabs.is_empty() {
+            return form;
+        }
+        for i in 0..self.question.fields.len() {
+            let answered = matches!(self.answer(i), Ok(Some(_)));
+            form.tabs[i].answered = answered;
+            if form.kind == Kind::Submit {
+                let text = if answered {
+                    self.picks[i].answer(&self.pages[i])
+                } else {
+                    tr("Not answered").into()
+                };
+                form.answers.push((form.tabs[i].label.clone(), text));
+            }
+        }
+        form
+    }
+}
+
+impl FormView {
+    fn turn_to(&mut self, i: usize, cx: &mut Context<Client>) {
+        // All pages keep their choices here, sent or not.
+        self.picks.touched = false;
+        let asked = self.asked.as_ref().unwrap();
+        let (form, picks) = (asked.page(i), asked.picks[i].clone());
+        self.show(form, cx);
+        self.row = self.form.start(picks.chosen());
+        self.picks = picks;
+        self.fill(cx);
+    }
+}
+
+impl Client {
+    /// Show the question that OpenCode waits for, if every part is known.
+    pub(super) fn sync_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let in_chat = self.in_chat();
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
+        let shown = chat.form.as_ref().and_then(|view| view.asked.as_ref());
+        let shown = shown.map(|asked| asked.question.key);
+        match &chat.question {
+            Some(question) if shown == Some(question.key) => {}
+            Some(question) if !question.fields.is_empty() => {
+                let asked = Asked::new(question.clone());
+                let mut view = FormView::new(asked.page(0), TextRows::default(), cx);
+                view.asked = Some(asked);
+                chat.form = Some(Box::new(view));
+                cx.notify();
+            }
+            // While Terminal is open the choices wait here.
+            _ if shown.is_some()
+                && in_chat
+                && !(chat.state.permission && chat.review.is_none()) =>
+            {
+                self.close_form(w, cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// Everything stays here until the user submits all answers together.
+    pub(super) fn answer_question(&mut self, goal: Goal, w: &mut Window, cx: &mut Context<Self>) {
+        let view = self.form().unwrap();
+        let tab = view.form.tab;
+        let asked = view.asked.as_mut().unwrap();
+        asked.picks[tab] = view.picks.clone();
+        let key = asked.question.key;
+        let last = asked.pages.len() - 1;
+        let next = match goal {
+            Goal::Tab(next) => next,
+            _ if goal != Goal::Cancel && tab < last => tab + 1,
+            _ => {
+                let answers = match (goal, asked.answers()) {
+                    (Goal::Cancel, _) => None,
+                    (_, Ok(answers)) => Some(answers),
+                    (_, Err((missing, message))) => {
+                        view.turn_to(missing, cx);
+                        return self.status(message, cx);
+                    }
+                };
+                return self.acp_command(acp::Command::Answer { key, answers }, w, cx);
+            }
+        };
+        view.turn_to(next, cx);
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn asked() -> Asked {
+        let option = |value: &str, label: &str| acp::Choice {
+            value: value.into(),
+            label: label.into(),
+            detail: String::new(),
+        };
+        let field = |key: &str, title: &str, several, custom| acp::Field {
+            key: key.into(),
+            title: title.into(),
+            text: format!("Which {title}?"),
+            options: vec![option("a", "First"), option("b", "Second")],
+            several,
+            custom,
+        };
+        Asked::new(acp::Question {
+            key: 4,
+            fields: vec![
+                field("q0", "color", false, true),
+                field("q1", "sizes", true, false),
+            ],
+        })
+    }
+
+    #[test]
+    fn all_fields_are_answered_together_with_their_own_values() {
+        let mut asked = asked();
+        assert_eq!(asked.pages.len(), 3);
+        assert_eq!(asked.pages[0].text_row(), Some(2));
+        assert_eq!(asked.pages[1].text_row(), None);
+        assert_eq!(asked.answers().unwrap_err().0, 0);
+        asked.picks[0].checked[2] = true;
+        // The text row alone is no answer.
+        assert_eq!(asked.answers().unwrap_err().0, 0);
+        asked.picks[0].text = " dark\n blue ".into();
+        assert_eq!(asked.answers().unwrap_err().0, 1);
+        asked.picks[1].checked = vec![true, true];
+        assert_eq!(
+            Value::Object(asked.answers().unwrap()),
+            json!({"q0": "dark blue", "q1": ["a", "b"]})
+        );
+        let submit = asked.page(2);
+        assert_eq!(submit.answers[1], ("sizes".into(), "First, Second".into()));
+        assert!(submit.tabs[0].answered && submit.tabs[1].answered);
+        asked.picks[0].checked = vec![false, true, false];
+        assert_eq!(asked.answers().unwrap()["q0"], "b");
+    }
+
+    #[test]
+    fn one_question_needs_no_tabs() {
+        let mut one = asked().question;
+        one.fields.truncate(1);
+        let asked = Asked::new(one);
+        assert_eq!(asked.pages.len(), 1);
+        assert!(asked.pages[0].tabs.is_empty());
+        assert_eq!(asked.pages[0].title, "color");
+    }
+}

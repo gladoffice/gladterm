@@ -15,6 +15,7 @@ mod history;
 mod journal;
 #[path = "../../../shared/local_socket.rs"]
 mod local_socket;
+mod opencode;
 mod permission;
 mod status;
 
@@ -119,6 +120,24 @@ async fn read_line(
     let value = serde_json::from_slice(buf)?;
     buf.clear();
     Ok(value)
+}
+
+/// The command of one tab.
+async fn receive(stream: &mut UnixStream) -> Option<Command> {
+    let read = async {
+        let mut input = BufReader::new(stream);
+        let value = read_line(&mut input, &mut Vec::new(), 512 * 1024).await?;
+        Ok::<_, Box<dyn std::error::Error>>(serde_json::from_value(value)?)
+    };
+    timeout(Duration::from_secs(1), read).await.ok()?.ok()
+}
+
+async fn answer(stream: &mut UnixStream, reply: &Reply) -> Result<()> {
+    let mut bytes = serde_json::to_vec(reply)?;
+    bytes.push(b'\n');
+    // A tab may detach before reading. Never retry a command.
+    let _ = timeout(Duration::from_secs(1), stream.write_all(&bytes)).await;
+    Ok(())
 }
 
 struct Agent {
@@ -536,24 +555,11 @@ impl Agent {
     }
 
     async fn control(&mut self, mut stream: UnixStream) -> Result<()> {
-        let read = async {
-            let value = read_line(
-                &mut BufReader::new(&mut stream),
-                &mut Vec::new(),
-                512 * 1024,
-            )
-            .await?;
-            Ok::<_, Box<dyn std::error::Error>>(serde_json::from_value(value)?)
+        let reply = match receive(&mut stream).await {
+            Some(command) => self.command(command).await?,
+            None => Reply::Rejected("Invalid ACP command. Reopen this tab.".into()),
         };
-        let reply = match timeout(Duration::from_secs(1), read).await {
-            Ok(Ok(command)) => self.command(command).await?,
-            _ => Reply::Rejected("Invalid ACP command. Reopen this tab.".into()),
-        };
-        let mut bytes = serde_json::to_vec(&reply)?;
-        bytes.push(b'\n');
-        // A tab may detach before reading. Never retry a command.
-        let _ = timeout(Duration::from_secs(1), stream.write_all(&bytes)).await;
-        Ok(())
+        answer(&mut stream, &reply).await
     }
 
     async fn run(&mut self, listener: UnixListener, resume: Option<String>) -> Result<()> {
@@ -714,6 +720,17 @@ async fn serve(
 async fn main() -> ExitCode {
     if bound_child::guarded() {
         return ExitCode::SUCCESS;
+    }
+    // What the TUI of OpenCode leaves behind can be its service, which other
+    // windows use.
+    if env::args_os().nth(1).is_some_and(|arg| arg == "--opencode") {
+        return match opencode::run(env::args_os().skip(2)).await {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("GladTerm: {}", diagnostic(&e.to_string()));
+                ExitCode::FAILURE
+            }
+        };
     }
     let result = run().await;
     bound_child::end_rest();

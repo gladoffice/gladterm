@@ -67,7 +67,7 @@ impl EventLog {
                 Some(Row::Switched) => {
                     // Numbers of prompts and entries go on, so nothing that this
                     // window sent can appear in the other conversation.
-                    self.session = Some(session.into());
+                    self.session = None;
                     self.discard(self.entries.len());
                     self.event_line(tr("Session started"));
                 }
@@ -147,7 +147,11 @@ impl EventLog {
         self.conversation.idle = match name {
             "turn/completed" | "error" => over,
             // A short first turn can end before the observer joins its thread.
-            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
+            "observer/ready" => {
+                r["status"] == "idle"
+                    && self.approvals.is_empty()
+                    && (self.turn.is_none() || self.ended)
+            }
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };

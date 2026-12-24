@@ -111,8 +111,9 @@ pub fn lock_to_save(file: &File) -> Result<(), fs::TryLockError> {
 }
 
 /// Put a finished file in the place of one that may be open.
-pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
-    Ok(file.persist(target)?)
+pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
+    file.persist(target)?;
+    Ok(())
 }
 
 /// The text that `OsStr::as_encoded_bytes` returned.

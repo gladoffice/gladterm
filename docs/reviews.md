@@ -26,6 +26,26 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Last changes before alpha.1
+
+| | |
+|---|---|
+| Code read | `4a4a246e` to `e0b911dc`: `e2aa70c0`, `b32ac012`, `4d51e6bf`, `3689b107`, `c81d510d`, `10c8877a`, `e1841121` and `e0b911dc` with parts of the surrounding code |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | `theme/exchange.rs`, the generated color comparison in `f51e098b` and translations. Commits that only change tests were skimmed. Nothing was built or run |
+| Findings | No P0 or P1, 3 P2, all from reading the code. Someone who never saved Settings gets the new default colors. On Windows, a save could be reported as failed although the file was written, and a layout file that stays unwritable holds the window for 200 ms every 15 seconds. |
+| Outcome | The new default is intended, and the alpha notes now state this case. The false failure is fixed in the commit that adds this entry. The short pause remains and is planned for after alpha.1. The earlier findings that `e2aa70c0` and `b32ac012` fix are closed. |
+
+### 2026-12-24 · Fixes for folding, Open with and the Windows restart
+
+| | |
+|---|---|
+| Code read | `a872ffcd`, `4485140e`, `cbbf1f06`, `3671e114`, `dc6df42b`, `e708c67a`, the branch up to `0401d58d` and the merge `e700a490`, with parts of the surrounding code |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | Permission code in the service, grammars, `gladterm-start` and installers beyond these changes |
+| Findings | No P0, 1 P1, 2 P2. After an edit, colors far down in a large file could belong to older text. A range could then end inside a character and crash the desktop, which lost unsaved edits. One window that did not answer kept files from the others, and the refusal of a long command suggested hiding its text in a file. |
+| Outcome | Fixed in `e2aa70c0` and `b32ac012`. The crash was reproduced with programs built before the fix, and `file_folds.py` covers it. |
+
 ### 2026-12-24 · Folding and the visible permission question
 
 | | |

@@ -724,7 +724,7 @@ fn replace_by(
 }
 
 /// Put a finished file in the place of one that may be open.
-pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File> {
+pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
     let staged = file.into_temp_path();
     let name = wide(&*staged);
     // SAFETY: the path ends with zero.
@@ -734,7 +734,7 @@ pub fn publish(file: tempfile::NamedTempFile, target: &Path) -> io::Result<File>
         fs::rename(&*staged, target)
     })?;
     std::mem::forget(staged);
-    retry(|| File::open(target))
+    Ok(())
 }
 
 /// The text that `OsStr::as_encoded_bytes` returned. Names that are not valid

@@ -79,7 +79,7 @@ The first section lists what is new in alpha.1, the first public alpha. The sect
 
 - **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three. Files that GladTerm exports for Alacritty and WezTerm can be imported again.
 - **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
-- **Graphite Gray is the new default color scheme.** Its dark background is slightly darker than before. If Settings already saved your colors, they stay. Choose the scheme in **Settings → Appearance**.
+- **Graphite Gray is the new default color scheme.** Its dark background is slightly darker than before. If Settings already saved your colors, they stay. If you never saved Settings, you get the new default. Choose the scheme in **Settings → Appearance**.
 
 ### First macOS preview
 

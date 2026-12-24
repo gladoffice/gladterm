@@ -290,6 +290,7 @@ impl Tabs {
 
     fn search_closed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.stop_typing(w, cx);
+        crate::history::stop_indexing();
         self.search.window = None;
         self.search.request = None;
         self.search.then = None;

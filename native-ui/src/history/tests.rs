@@ -1,4 +1,4 @@
-use super::*;
+use super::{index::Builder, *};
 use crate::chat::Harness;
 use serde_json::json;
 use std::io::Write;
@@ -39,7 +39,14 @@ fn lookup(home: &Path, target: Target) -> Vec<Hit> {
     hits
 }
 
-/// Search without an index, while it is made and with it.
+fn build(folder: &Path, sources: &[Source]) {
+    let mut builder = Builder::open(folder.into()).unwrap();
+    for source in sources {
+        builder.update(source).unwrap();
+    }
+}
+
+/// Search without an index, before it is updated and with it.
 fn same_with_index(home: &Path, target: &Target) -> (Vec<Hit>, usize) {
     let search = |index| {
         let mut hits = vec![];
@@ -53,12 +60,14 @@ fn same_with_index(home: &Path, target: &Target) -> (Vec<Hit>, usize) {
             Some(&home.join(".codex")),
             index,
         );
-        (hits, report.skipped)
+        ((hits, report.skipped), report.unindexed)
     };
-    let live = search(None);
-    for _ in 0..2 {
-        let indexed = search(Some(home.join("index")));
+    let live = search(None).0;
+    for step in 0..2 {
+        let (indexed, unindexed) = search(Some(home.join("index")));
         assert_eq!(format!("{indexed:?}"), format!("{live:?}"));
+        assert!(step == 0 || unindexed.is_empty());
+        build(&home.join("index"), &unindexed);
     }
     live
 }
@@ -459,13 +468,16 @@ fn list(transcript: &Transcript, query: &Query) -> Vec<Hit> {
             hits.push(hit);
             true
         });
-        assert_eq!(report.unwrap().skipped, 0);
-        hits
+        let report = report.unwrap();
+        assert_eq!(report.skipped, 0);
+        (hits, report.unindexed)
     };
-    let live = search(None);
+    let live = search(None).0;
+    let index = folder.path().join("index");
     for _ in 0..2 {
-        let indexed = search(Some(folder.path().join("index")));
+        let (indexed, unindexed) = search(Some(index.clone()));
         assert_eq!(format!("{indexed:?}"), format!("{live:?}"));
+        build(&index, &unindexed);
     }
     live
 }
@@ -778,6 +790,13 @@ fn an_index_gives_the_same_results_through_every_change_of_a_transcript() {
         compare();
     }
 
+    // An edit in the middle with new text after it.
+    let text = fs::read_to_string(&mine).unwrap();
+    let edited =
+        text.replacen("ſharp", "ſHARP", 40) + &format!("{}\n", said(1, &"x ".repeat(2000)));
+    fs::write(&mine, edited).unwrap();
+    compare();
+
     // The same length, a shorter file, another file and a longer rewrite.
     let text = fs::read_to_string(&mine).unwrap();
     fs::write(&mine, text.replace("added", "ADDEX")).unwrap();
@@ -850,39 +869,218 @@ fn a_damaged_old_or_missing_index_is_replaced_and_never_needed() {
         );
         count
     };
-    // A file where the folder should be, and no space for one more index.
+    // A file where the folder should be.
     let blocked = home.join("blocked");
     fs::write(&blocked, "").unwrap();
     assert_eq!(search(blocked, &never), 2);
-    let full = Index::open(home.join("full"), None).unwrap();
-    full.room.set(10);
-    let source = &sources(
-        Some(&home.join(".claude")),
-        None,
-        &never,
-        &mut Report::default(),
-    )[0];
-    let mut file = source.open().unwrap();
-    assert!(full.update(source, &mut file, None, &never).is_some());
-    assert!(full.update(source, &mut file, None, &never).is_none());
-    assert_eq!(fs::read_dir(home.join("full")).unwrap().count(), 0);
-    // A canceled search saves nothing.
-    let fresh = Index::open(home.join("fresh"), None).unwrap();
-    let stop = AtomicBool::new(true);
-    assert!(fresh.update(source, &mut file, None, &stop).is_none());
-    assert_eq!(fs::read_dir(home.join("fresh")).unwrap().count(), 0);
 
     // Several windows at the same time.
+    let claude = home.join(".claude");
+    let sources = sources(Some(&claude), None, &never, &mut Report::default());
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
                 for _ in 0..50 {
                     let _ = fs::remove_file(path);
                     assert_eq!(search(home.join("index"), &never), 2);
+                    build(&home.join("index"), &sources);
                 }
             });
         }
     });
     assert_eq!(find(home, "针", None).len(), 2);
     assert_eq!(&fs::read(path).unwrap(), good);
+}
+
+#[test]
+fn an_edit_of_the_indexed_part_is_found_when_the_transcript_grows() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| json!({"type":"user","message":{"content":text}});
+    let mut rows = vec![said(&"start ".repeat(1000)), said("secret word")];
+    rows.push(said(&"end ".repeat(2000)));
+    let path = log(home, ".claude/projects/demo/s.jsonl", &rows);
+    assert_eq!(find(home, "secret", None).len(), 1);
+    let mut text = fs::read_to_string(&path).unwrap();
+    text = text.replace("secret", "public");
+    text.push_str(&format!("{}\n", said(&"more ".repeat(1000))));
+    fs::write(&path, text).unwrap();
+    let search = |text: &str| {
+        let mut count = 0;
+        let report = target(text, None).search_roots(
+            &AtomicBool::new(false),
+            |_| {
+                count += 1;
+                true
+            },
+            Some(&home.join(".claude")),
+            None,
+            Some(home.join("index")),
+        );
+        (count, report.unindexed)
+    };
+    let (secret, unindexed) = search("secret");
+    assert_eq!((secret, unindexed.len()), (0, 1));
+    build(&home.join("index"), &unindexed);
+    assert_eq!(search("public").0, 1);
+    for (_, index) in index_files(home) {
+        assert!(!index.windows(6).any(|part| part == b"secret"));
+    }
+}
+
+#[test]
+fn broken_and_large_records_do_not_make_an_index_grow() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let said = |text: &str| json!({"type":"user","message":{"content":text}});
+    let path = log(home, ".claude/projects/demo/s.jsonl", &[said("first 针")]);
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    file.write_all("x\n".repeat(200_000).as_bytes()).unwrap();
+    writeln!(file, "{}", said("last 针")).unwrap();
+    assert_eq!(find(home, "针", None).len(), 2);
+    let size = index_files(home)[0].1.len();
+    assert!(size < 1024, "{size}");
+    // Each edit makes the broken record before it matter.
+    let edit = json!({"type":"assistant","message":{"content":[
+        {"type":"tool_use","name":"Write","input":{"file_path":"/a"}}]}});
+    file.write_all(format!("x\n{edit}\n").repeat(5000).as_bytes())
+        .unwrap();
+    assert_eq!(find(home, "针", None).len(), 2);
+    let size = index_files(home)[0].1.len();
+    assert!((60_000..70_000).contains(&size), "{size}");
+}
+
+#[test]
+fn a_full_index_keeps_the_most_recent_transcripts() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let text = "word ".repeat(2000);
+    let row = json!({"type":"user","message":{"content":text}});
+    let day = |n: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(n * 86_400);
+    let write = |n: u64, count: usize| {
+        let path = format!(".claude/projects/demo/{n}.jsonl");
+        let path = log(home, &path, &vec![row.clone(); count]);
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(day(n)).unwrap();
+    };
+    let list = || {
+        let claude = home.join(".claude");
+        let never = AtomicBool::new(false);
+        sources(Some(&claude), None, &never, &mut Report::default())
+    };
+    // Which transcripts have their text in the index, by day.
+    let indexed = || {
+        let mut days = vec![];
+        for (path, data) in index_files(home) {
+            if data.len() > 4096 {
+                let time = path.metadata().unwrap().modified().unwrap();
+                days.push(time.duration_since(day(0)).unwrap().as_secs() / 86_400);
+            }
+        }
+        days.sort();
+        days
+    };
+    let builder = || {
+        let mut builder = Builder::open(home.join("index")).unwrap();
+        builder.limit = 35_000;
+        builder
+    };
+    for n in 1..=4 {
+        write(n, 1);
+    }
+    // The oldest one does not fit, and the others are not affected.
+    let mut first = builder();
+    for source in list() {
+        first.update(&source).unwrap();
+    }
+    assert_eq!(indexed(), [2, 3, 4]);
+    // A new one takes the place of the oldest. A large one does not fit, which
+    // costs no other its index.
+    write(5, 1);
+    write(6, 5);
+    let mut second = builder();
+    for source in &list()[..2] {
+        second.update(source).unwrap();
+    }
+    assert_eq!(indexed(), [3, 4, 5]);
+    let hits = || {
+        let mut hits = 0;
+        let claude = home.join(".claude");
+        let report = target("word", None).search_roots(
+            &AtomicBool::new(false),
+            |_| {
+                hits += 1;
+                true
+            },
+            Some(&claude),
+            None,
+            Some(home.join("index")),
+        );
+        (hits, report.unindexed.len())
+    };
+    // Only the one that had to go is tried once more.
+    assert_eq!(hits(), (10, 1));
+    let mut third = builder();
+    for source in list() {
+        third.update(&source).unwrap();
+    }
+    assert_eq!(indexed(), [3, 4, 5]);
+    assert_eq!(hits(), (10, 0));
+
+    // Files of another version do not take up room.
+    let old = index_files(home);
+    for (path, data) in &old {
+        fs::write(path, [b"GladTerm messages 0\n", data.as_slice()].concat()).unwrap();
+    }
+    drop(builder());
+    assert_eq!(index_files(home).len(), 0);
+}
+
+#[test]
+fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let row = json!({"type":"user","message":{"content":"some words"}});
+    log(home, ".claude/projects/demo/s.jsonl", &vec![row; 3000]);
+    let claude = home.join(".claude");
+    let folder = home.join("index");
+    let search = |cancel_after: usize| {
+        let cancelled = AtomicBool::new(false);
+        let mut hits = 0;
+        let report = target("words", None).search_roots(
+            &cancelled,
+            |_| {
+                hits += 1;
+                assert_eq!(index_files(home).len(), 0);
+                cancelled.store(hits == cancel_after, Ordering::Relaxed);
+                true
+            },
+            Some(&claude),
+            None,
+            Some(folder.clone()),
+        );
+        (hits, report.unindexed)
+    };
+    // The next letter cancels the search, and its transcript still gets an index.
+    for _ in 0..5 {
+        let (hits, unindexed) = search(1);
+        assert_eq!((hits, unindexed.len()), (1, 1));
+    }
+    let (_, unindexed) = search(1);
+    index::build_later(folder.clone(), unindexed);
+    let start = std::time::Instant::now();
+    while !index_files(home)
+        .iter()
+        .any(|(path, _)| path.extension().is_some_and(|ext| ext == "messages"))
+    {
+        assert!(start.elapsed().as_secs() < 30);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(find(home, "words", None).len(), 3000);
+}
+
+#[test]
+fn an_empty_query_in_a_conversation_needs_no_index() {
+    assert!(transcript::index_folder(&query("")).is_none());
+    assert!(transcript::index_folder(&query(" ")).is_some());
 }

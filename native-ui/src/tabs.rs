@@ -234,6 +234,9 @@ pub struct Tabs {
     dialog: Option<gpui::Entity<dialog::Dialog>>,
     panel_focus: gpui::FocusHandle,
     inbox_focus: gpui::FocusHandle,
+    /// Takes no text. The keyboard waits here after the tab of an open dialog or
+    /// menu closed, so that the rest of the typing reaches no program.
+    nowhere: gpui::FocusHandle,
     /// The button of a panel that has the keyboard first.
     panel_first: gpui::FocusHandle,
     /// The dock that had the keyboard before the panel.
@@ -335,6 +338,7 @@ impl Tabs {
             dialog: None,
             panel_focus: cx.focus_handle(),
             inbox_focus: cx.focus_handle(),
+            nowhere: cx.focus_handle(),
             panel_first: cx.focus_handle().tab_stop(true),
             panel_return: None,
             scroll_shot: None,

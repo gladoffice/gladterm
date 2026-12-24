@@ -2,9 +2,9 @@
 //! commands that show a tab change the selection.
 use super::{Answer, Order, custom_title, pane::needs_focus};
 use crate::{
-    Access, Handoff, Mode,
+    Access, Mode,
     tabs::{
-        Drag, LaunchOrigin, Panel, Quiet, Tabs,
+        LaunchOrigin, Quiet, Tabs,
         docks::Item,
         layout::Group,
         pane_drag::Source,
@@ -842,32 +842,9 @@ impl Tabs {
         })
     }
 
-    /// End what refers to positions of tabs before they change. It can only be
-    /// new since the check, while the command waited.
-    pub(super) fn forget_positions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.panel, Some(Panel::Titles(_))) {
-            self.show(w, cx);
-        }
-        self.dismiss_menu(w, cx);
-        // The divider belongs to the visible tab.
-        if matches!(self.drag, Some(Drag::Split(None, _))) {
-            self.drag = None;
-        }
-        // An input method can hold back what the user chose in a menu.
-        if let Some((_, page)) = self.active_page().cloned() {
-            page.update(cx, |page, cx| {
-                if matches!(&page.handoff, Some(Handoff::Tab(action)) if action.names_position()) {
-                    page.handoff = None;
-                    page.ime_check = None;
-                    cx.notify();
-                }
-            });
-        }
-    }
-
     /// Remove panes and leave the keyboard where it is, unless it was in them.
     fn drop_panes(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
-        self.forget_positions(w, cx);
+        let dialog = self.panel.is_some();
         let visible = self
             .groups
             .get(self.group)
@@ -879,10 +856,11 @@ impl Tabs {
                 .focused_views(w, cx)
                 .and_then(|view| self.tool_id(&self.editor_item(&view)?))
                 .is_some_and(|key| keys.contains(&key));
-        let keyboard = w.focused(cx).filter(|_| !typing);
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
-        if visible && self.panel.is_none() {
+        // Only now, as the dialog or menu of a closed tab gives it away.
+        let keyboard = w.focused(cx).filter(|_| !typing);
+        if self.panel.is_none() && (visible || dialog) {
             self.show(w, cx);
             if let Some(keyboard) = keyboard {
                 w.focus(&keyboard, cx);

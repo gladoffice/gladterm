@@ -716,6 +716,7 @@ impl Render for Tabs {
         }
         // An overlay owns input above the same live workspace as a normal frame.
         root.child(toolbar)
+            .child(div().absolute().track_focus(&self.nowhere))
             .map(|root| Self::take_files(root, cx))
             .children(super::toolbar::window_edges(window, cx))
             .child(crate::platform::window::hover_end())

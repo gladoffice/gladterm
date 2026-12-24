@@ -14,6 +14,8 @@ from threading import Event, Thread
 from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
 
+from tests.test_daemon import visible
+
 
 def panes(cli, *args):
     return {p["pane"]: p for p in cli.json("pane", "list", *args)["panes"]}
@@ -348,7 +350,7 @@ class SlowEnd(socketserver.StreamRequestHandler):
 
 
 def waiting(cli, first):
-    """What opens while a session ends must not stay for another tab."""
+    """What opens while a session ends follows its tab. Its keys reach no program."""
     path = HOME / f"gladterm-{os.getuid()}/control"
     service = path.with_name("service")
     rename = "GladTerm · Rename tab"
@@ -370,18 +372,51 @@ def waiting(cli, first):
             _, error = closing.communicate(timeout=30)
         assert closing.returncode == 0, error
         assert pane not in panes(cli)
-        # This needs a window without a menu or dialog.
-        assert cli.json("tab", "focus", "--pane", first)["pane"] == first
-        assert x("getwindowname", cli.wid) != rename and cli.active() == first
+
+    def renaming():
+        return x("getwindowname", cli.wid) == rename
 
     def rename_tab():
         x("key", "ctrl+shift+r")
-        wait("dialog", lambda: x("getwindowname", cli.wid) == rename)
+        wait("dialog", renaming)
+        x("type", "--delay", 20, "typed")
 
     def tab_menu():
         x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
         x("sleep", 0.3)
 
+    def output():
+        return visible(cli.api.call("poll", id=session, after=0, wait=0)).strip()
+
+    def follows(pane):
+        """The dialog for the first pane's tab outlives another pane."""
+        close_during(pane, rename_tab)
+        assert renaming()
+        x("type", "--delay", 20, " later")
+        x("key", "Return")
+        wait("name", lambda: tab_of(first)["name"] == "typed later")
+        assert not renaming() and "typed" not in output() and "later" not in output()
+        cli.text("tab", "rename", "--reset", "--pane", first)
+
+    def tab_of(pane):
+        return next(t for t in cli.json("tab", "list")["tabs"] if pane in t["panes"])
+
+    def parked(before):
+        """No program gets these keys. A shortcut of the window still works."""
+        x("type", "--delay", 20, " later")
+        x("key", "Return", "sleep", 0.5)
+        assert output() == before and not renaming()
+        assert tab_of(first)["name"] is None and cli.active() == first
+        x("key", "ctrl+shift+r")
+        wait("shortcut", renaming)
+        x("key", "Escape")
+        wait("dialog closed", lambda: not renaming())
+        x("type", "k")
+        wait("keyboard in the terminal", lambda: output() != before)
+        x("key", "BackSpace")
+        wait("prompt as before", lambda: output() == before)
+
+    session = panes(cli)[first]["session"]
     # Open connections stay with the service. New ones go through the relay.
     path.rename(service)
     try:
@@ -392,12 +427,28 @@ def waiting(cli, first):
             thread = Thread(target=relay.serve_forever)
             thread.start()
             try:
-                # The last tab, which is the visible one, and then the first.
-                made = cli.json("tab", "new", "--focus", "--", *BASH)
-                close_during(made["pane"], rename_tab)
+                # Another tab before this one, and a pane of the same tab.
                 made = cli.json("tab", "new", "--position", 1, "--", *BASH)
                 assert made["tab"] == 1
+                follows(made["pane"])
+                follows(cli.json("pane", "split", "down", "--pane", first)["pane"])
+
+                # The menu still means the first pane's tab.
+                made = cli.json("tab", "new", "--", *BASH)
                 close_during(made["pane"], tab_menu)
+                x("key", "Home", "Return")
+                wait("name from the menu", renaming)
+                x("key", "Escape")
+                wait("dialog closed", lambda: not renaming())
+
+                # The tab of the dialog or the menu itself.
+                before = output()
+                made = cli.json("tab", "new", "--focus", "--", *BASH)
+                close_during(made["pane"], rename_tab)
+                parked(before)
+                made = cli.json("tab", "new", "--position", 1, "--", *BASH)
+                close_during(made["pane"], tab_menu)
+                parked(before)
             finally:
                 relay.shutdown()
                 thread.join()

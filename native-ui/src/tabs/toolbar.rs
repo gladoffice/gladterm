@@ -897,7 +897,7 @@ pub(super) enum Content {
 pub(super) struct ViewMenu {
     pub(super) content: Content,
     previous_focus: FocusHandle,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
 }
 
 impl Tabs {

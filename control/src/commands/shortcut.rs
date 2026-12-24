@@ -1,5 +1,5 @@
 //! `gladterm shortcut`
-use super::{FilePath, Reply, settings::Exported, values::table};
+use super::{FilePath, Reply, settings::{Exported, Schema}, values::table};
 
 record! {
     pub struct Shortcut {
@@ -180,5 +180,10 @@ commands! {
         }
     }
     service {}
-    launcher {}
+    launcher {
+        /// Print a JSON Schema of keys.json.
+        ///
+        /// It has the ID of every action. No window is needed.
+        Schema "schema" Layout on Nothing -> Schema, covers [] {}
+    }
 }

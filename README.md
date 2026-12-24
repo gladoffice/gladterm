@@ -147,7 +147,7 @@ Everything you can do in the window is meant to have a [command](docs/cli.md). W
 
 `./gladterm --help` lists the groups, and the [reference](docs/commands.md) has every option. Add `--json` in scripts. The older `gladterm cli` commands still work.
 
-AI agents can use the same commands. GladTerm [asks you](docs/cli.md#permissions-of-agents) before an agent reads other terminals, types in them, starts programs, changes settings or ends sessions. This prevents mistakes, but it does not stop a hostile program that runs as your user. `gladterm skill --install claude` or `gladterm skill --install codex` teaches an agent the commands.
+AI agents can use the same commands. GladTerm [asks you](docs/cli.md#permissions-of-agents) before an agent reads other terminals, types in them, starts programs, changes settings or ends sessions. This prevents mistakes, but it does not stop a hostile program that runs as your user. `gladterm skill --install claude` or `gladterm skill --install codex` teaches an agent the commands. Then you can also ask it to [change GladTerm](docs/guide/configuration.md#let-an-agent-change-gladterm), such as its font or shortcuts.
 
 The [example script](examples/window.lua) opens a **Development** tab with three shells. Run it with `./gladterm lua examples/window.lua "$PWD"`.
 

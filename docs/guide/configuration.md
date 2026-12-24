@@ -18,6 +18,17 @@ The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts an
 
 The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. [GladTerm Daily](../daily.md#what-stays-separate) has its own directories.
 
+## Let an agent change GladTerm
+
+Ask Claude Code or Codex in a GladTerm terminal, for example "make the terminal font larger" or "write me a startup script". [Teach the agent](../cli.md#teach-an-agent) the commands once, or tell it to run `gladterm guide`.
+
+- `gladterm guide TOPIC` prints the guide of the installed version, without a window or network. The topics include `settings`, `shortcuts`, `themes`, `lua` and `plugins`.
+- `gladterm settings set font_size=16` checks the value and saves it. GladTerm [asks you first](#agent-permissions). An agent that edits the files with its own tools follows its own permissions instead.
+- `gladterm settings export FILE` saves the current settings. Go back with `gladterm settings import FILE` or `gladterm settings reset font_size`.
+- `gladterm settings schema` and `gladterm shortcut schema` print a JSON Schema for `settings.json` and `keys.json`. If your editor needs a `"$schema"` entry in these files, GladTerm keeps it.
+
+When GladTerm creates the settings folder, it adds a short `AGENTS.md` and `CLAUDE.md` that point agents to these commands. You can change or delete them. GladTerm does not write them again.
+
 ## Startup
 
 Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save your changes with **Ctrl+S**.

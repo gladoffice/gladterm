@@ -7,7 +7,17 @@ from cli import DENIED, HOME, USAGE, Agent, main
 from flow import ROOT, wait
 
 
+def guide(cli):
+    names = [line.split()[0] for line in cli.text("guide").splitlines() if line[:2] == "  "]
+    assert {"settings", "shortcuts", "lua", "plugins", "themes"} <= set(names)
+    for name in names:
+        assert cli.json("guide", name)["topic"] == name
+    assert "startup.lua" in cli.text("guide", "lua")
+    cli.fails(USAGE, "guide", "nothing")
+
+
 def exercise(cli):
+    guide(cli)
     text = cli.text("skill")
     assert text.startswith("---\nname: gladterm\n")
     # The script in the checkout starts the program by its path.

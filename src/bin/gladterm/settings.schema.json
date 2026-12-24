@@ -1,0 +1,618 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GladTerm settings.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "appearance": {
+      "type": "string",
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "title": "Color mode",
+      "description": "Choose light or dark colors.",
+      "default": "dark"
+    },
+    "use_scheme_background": {
+      "type": "boolean",
+      "title": "Always use scheme background",
+      "description": "Use the current color scheme’s background for the terminal and editor. Keep their text and syntax colors.",
+      "default": true
+    },
+    "color_scheme": {
+      "type": "string",
+      "title": "Color scheme",
+      "description": "Apply a palette or edit individual colors. See gladterm theme list.",
+      "default": "classic"
+    },
+    "terminal_theme": {
+      "type": "string",
+      "title": "Terminal theme",
+      "description": "Choose the foreground, background and ANSI colors for the terminal. See gladterm theme list.",
+      "default": "gladterm"
+    },
+    "editor_theme": {
+      "type": "string",
+      "title": "Editor theme",
+      "description": "Choose text and syntax colors for the editor and code previews. See gladterm theme list.",
+      "default": "follow_terminal"
+    },
+    "background_blur": {
+      "type": "boolean",
+      "title": "Background blur",
+      "description": "Blur the desktop behind translucent panes.",
+      "default": false
+    },
+    "background_opacity": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 100,
+      "title": "Background opacity",
+      "description": "Adjust the background opacity of Terminal, Chat and other panes.",
+      "default": 100
+    },
+    "vertical_scrollbars": {
+      "type": "boolean",
+      "title": "Vertical scrollbars",
+      "description": "Show scrollbars when content overflows.",
+      "default": true
+    },
+    "file_icons": {
+      "type": "string",
+      "title": "File icon theme",
+      "description": "Choose the icons for files and folders in Files and Editor. Import themes from VS Code extensions. See gladterm icons list.",
+      "default": "material"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en",
+        "fr",
+        "de",
+        "es",
+        "zh-CN",
+        "zh-TW",
+        "ja",
+        "ko",
+        "pt-BR",
+        "pt-PT",
+        "ar",
+        "bg",
+        "bn",
+        "ca",
+        "cs",
+        "da",
+        "el",
+        "et",
+        "fa",
+        "fi",
+        "he",
+        "hi",
+        "hr",
+        "hu",
+        "id",
+        "it",
+        "lt",
+        "lv",
+        "ms",
+        "nb",
+        "nl",
+        "pl",
+        "ro",
+        "ru",
+        "sk",
+        "sl",
+        "sr",
+        "sv",
+        "th",
+        "tr",
+        "uk",
+        "vi"
+      ],
+      "title": "Language",
+      "description": "Choose the interface language."
+    },
+    "cjk": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "cn",
+        "tw",
+        "hk",
+        "jp",
+        "kr"
+      ],
+      "title": "CJK form",
+      "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",
+      "default": "auto"
+    },
+    "chinese_punctuation": {
+      "type": "boolean",
+      "title": "Use Chinese quotes and ellipses",
+      "description": "When enabled, input fields use Source Han Sans for curly quotes (“ ” ‘ ’) and paired ellipses (……), overriding the font order above. The text itself stays unchanged.",
+      "default": false
+    },
+    "editor_cjk_columns": {
+      "type": "boolean",
+      "title": "Align CJK characters to two columns in Editor",
+      "description": "With a monospaced font, each wide CJK character occupies two columns. Terminal always uses its own grid.",
+      "default": false
+    },
+    "auto_spacing": {
+      "type": "boolean",
+      "title": "Automatic spacing between CJK and Latin text",
+      "description": "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.",
+      "default": true
+    },
+    "normalize_spaces": {
+      "type": "boolean",
+      "title": "Apply automatic spacing to existing spaces between CJK and Latin text or numbers",
+      "description": "With automatic spacing on, display a single ordinary space at these boundaries as the same narrow gap. Copied text stays unchanged.",
+      "default": true
+    },
+    "font_family": {
+      "type": "string",
+      "title": "Terminal · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "JetBrains Mono"
+    },
+    "editor_family": {
+      "type": "string",
+      "title": "Editor · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "JetBrains Mono"
+    },
+    "ui_family": {
+      "type": "string",
+      "title": "Global UI · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Inter"
+    },
+    "pane_family": {
+      "type": "string",
+      "title": "Tool panes · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Inter"
+    },
+    "chat_family": {
+      "type": "string",
+      "title": "Chat · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Inter"
+    },
+    "composer_family": {
+      "type": "string",
+      "title": "Input · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Inter"
+    },
+    "bar_family": {
+      "type": "string",
+      "title": "Status bar · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Inter"
+    },
+    "status_family": {
+      "type": "string",
+      "title": "Chat statusline · Font name",
+      "description": "Choose a font for each part of the window. See gladterm settings fonts.",
+      "default": "Geist Mono"
+    },
+    "font_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Terminal · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "editor_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Editor · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "ui_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Global UI · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "pane_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Tool panes · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "chat_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Chat · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "composer_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Input · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "bar_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Status bar · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "status_fallbacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "title": "Chat statusline · Second and third font",
+      "description": "Choose a font for each part of the window. Two names, empty for automatic.",
+      "default": [
+        "",
+        ""
+      ]
+    },
+    "font_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 32,
+      "title": "Terminal · Font size (px)",
+      "description": "Size of terminal text in pixels.",
+      "default": 14
+    },
+    "editor_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 32,
+      "title": "Editor · Font size (px)",
+      "description": "Set the text editor font size.",
+      "default": 14
+    },
+    "ui_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Global UI · Font size (px)",
+      "description": "Size of interface text in pixels.",
+      "default": 14
+    },
+    "pane_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Tool panes · Font size (px)",
+      "description": "Set the font size for tool pane titles, lists and address bars.",
+      "default": 14
+    },
+    "chat_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Chat · Font size (px)",
+      "description": "Size of chat messages in pixels.",
+      "default": 14
+    },
+    "composer_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Input · Font size (px)",
+      "description": "Size of composer text in pixels.",
+      "default": 14
+    },
+    "bar_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Status bar · Font size (px)",
+      "description": "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.",
+      "default": 12
+    },
+    "status_size": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "title": "Chat statusline · Font size (px)",
+      "description": "Set the font size for CLI and ACP status lines in Chat.",
+      "default": 14
+    },
+    "font_ligatures": {
+      "type": "boolean",
+      "title": "Terminal · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": false
+    },
+    "editor_ligatures": {
+      "type": "boolean",
+      "title": "Editor · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "ui_ligatures": {
+      "type": "boolean",
+      "title": "Global UI · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "pane_ligatures": {
+      "type": "boolean",
+      "title": "Tool panes · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "chat_ligatures": {
+      "type": "boolean",
+      "title": "Chat · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "composer_ligatures": {
+      "type": "boolean",
+      "title": "Input · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "bar_ligatures": {
+      "type": "boolean",
+      "title": "Status bar · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "status_ligatures": {
+      "type": "boolean",
+      "title": "Chat statusline · Ligatures",
+      "description": "Join characters such as -> when the selected font supports it.",
+      "default": true
+    },
+    "full_width": {
+      "type": "boolean",
+      "title": "Chat width",
+      "description": "Limit the width of long replies. true is Full width, false is Reading width.",
+      "default": true
+    },
+    "editor_wrap": {
+      "type": "boolean",
+      "title": "Wrap lines in text editor",
+      "description": "Wrap long lines in the text editor.",
+      "default": true
+    },
+    "right_click_copy_paste": {
+      "type": "boolean",
+      "title": "Right-click to copy or paste",
+      "description": "Copy the selection and clear it, or paste when nothing is selected. Shift+right-click opens the menu.",
+      "default": false
+    },
+    "ctrl_v_paste": {
+      "type": "boolean",
+      "title": "Ctrl+V to paste",
+      "description": "Ctrl+V pastes from the clipboard. Ctrl+Shift+V still works.",
+      "default": false
+    },
+    "ctrl_c_copy": {
+      "type": "boolean",
+      "title": "Ctrl+C to copy when text is selected",
+      "description": "Ctrl+Shift+C still copies. With no selection, Ctrl+C still goes to the terminal to interrupt the running program.",
+      "default": false
+    },
+    "wheel_lines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "title": "Wheel lines",
+      "description": "Lines to scroll per wheel step.",
+      "default": 3
+    },
+    "cursor_shape": {
+      "type": "string",
+      "enum": [
+        "solid_block",
+        "hollow_block",
+        "vertical_bar"
+      ],
+      "title": "Cursor shape",
+      "description": "Choose the default terminal cursor. Programs can override its shape.",
+      "default": "solid_block"
+    },
+    "always_blink": {
+      "type": "boolean",
+      "title": "Always blink",
+      "description": "Blink while the terminal has focus. Programs can still hide the cursor.",
+      "default": false
+    },
+    "program_copy": {
+      "type": "boolean",
+      "title": "Let programs copy to the clipboard",
+      "description": "Programs in the focused pane can copy text, for example when you select text in Claude Code. They can never read the clipboard.",
+      "default": true
+    },
+    "restore_layout": {
+      "type": "boolean",
+      "title": "Restore previous layout",
+      "description": "Save and reopen tabs, splits and pinned panes when you close the main window. Takes effect when GladTerm starts the next time.",
+      "default": true
+    },
+    "resume_agents": {
+      "type": "boolean",
+      "title": "Continue agent conversations",
+      "description": "With Restore previous layout on, continue saved conversations after GladTerm or the computer restarts. Each one starts when you open its tab. Takes effect when GladTerm starts the next time.",
+      "default": true
+    },
+    "restore_windows": {
+      "type": "boolean",
+      "title": "Restore additional windows",
+      "description": "With Restore previous layout on, reopen the other local windows that were open when you closed the main window. Takes effect when GladTerm starts the next time.",
+      "default": false
+    },
+    "remember_window": {
+      "type": "boolean",
+      "title": "Remember window size and position",
+      "description": "Restore the window size and maximized state. The desktop may choose the position. Takes effect when GladTerm starts the next time.",
+      "default": true
+    },
+    "default_sidebar": {
+      "type": "boolean",
+      "title": "Show Sessions and Files by default",
+      "description": "Open both tools on the left when starting without a saved layout or resetting the layout. Takes effect when GladTerm starts the next time.",
+      "default": false
+    },
+    "close_tab": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "keep",
+        "end"
+      ],
+      "title": "When closing a tab or pane",
+      "description": "Choose whether to detach or end running sessions when closing a tab or pane.",
+      "default": "ask"
+    },
+    "close_window": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "keep",
+        "end"
+      ],
+      "title": "When closing a window",
+      "description": "Choose what happens to running sessions you control in this window. Ending a session deletes its history.",
+      "default": "ask"
+    },
+    "confirm_running": {
+      "type": "boolean",
+      "title": "Confirm before automatically ending sessions",
+      "description": "When End sessions is the default, ask first if a program may still be running.",
+      "default": true
+    },
+    "screenshot_folder": {
+      "type": "string",
+      "title": "Screenshot folder",
+      "description": "Choose where screenshots are saved. Empty is GladTerm in Pictures.",
+      "default": ""
+    },
+    "agent_layout": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "deny"
+      ],
+      "title": "Arrange tabs and panes",
+      "description": "Agents may list, focus, split, move and rename tabs and panes. An agent cannot change it.",
+      "default": "allow"
+    },
+    "agent_read": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "deny"
+      ],
+      "title": "Read other terminals",
+      "description": "Agents may read conversations and the text of terminals other than their own. An agent cannot change it.",
+      "default": "ask"
+    },
+    "agent_input": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "deny"
+      ],
+      "title": "Type in terminals and start programs",
+      "description": "Agents may send text, keys and messages, or open a pane with a program. An agent cannot change it.",
+      "default": "ask"
+    },
+    "agent_manage": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "deny"
+      ],
+      "title": "Change settings and end sessions",
+      "description": "Agents may end sessions, clear history, change settings and use remote hosts. An agent cannot change it.",
+      "default": "ask"
+    },
+    "check_updates": {
+      "type": "boolean",
+      "title": "Check for updates",
+      "description": "Ask GitHub once a day for the latest release. The request says nothing about you or your version.",
+      "default": true
+    },
+    "agent_permissions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "title": "Always allowed",
+      "description": "See gladterm permission list. An agent cannot change it.",
+      "default": []
+    },
+    "files": {
+      "type": "object",
+      "description": "How new Files panes show folders. The menus of Files change it."
+    }
+  },
+  "additionalProperties": false
+}

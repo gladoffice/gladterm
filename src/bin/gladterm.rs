@@ -5,6 +5,8 @@ mod automation;
 mod commands;
 #[path = "../../shared/desktop_shell.rs"]
 mod desktop_shell;
+#[path = "gladterm/guide.rs"]
+mod guide;
 #[path = "gladterm/launch.rs"]
 mod launch;
 #[path = "gladterm/mcp.rs"]

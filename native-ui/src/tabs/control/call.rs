@@ -647,6 +647,7 @@ impl Tabs {
             Host(request) => self.host_command(request, order, w, cx),
             Update(request) => self.update_command(request, order, w, cx),
             Permission(request) => self.permission_command(request, order, w, cx),
+            Guide(request) => self.guide_command(request, order, w, cx),
             Skill(request) => self.skill_command(request, order, w, cx),
             Status(request) => self.status_command(request, order, w, cx),
         }

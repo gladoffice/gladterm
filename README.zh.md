@@ -147,7 +147,7 @@ cargo build --release --locked
 
 `./gladterm --help`列出所有命令组，[命令参考](docs/commands.md)列出全部选项。在脚本中请加`--json`。旧的`gladterm cli`命令仍可使用。
 
-AI智能体也用同一套命令。智能体要读取其他终端、向其中输入、启动程序、更改设置或结束会话时，GladTerm会[先询问你](docs/cli.md#permissions-of-agents)。这能防止误操作，但拦不住以你的用户身份运行的恶意程序。运行`gladterm skill --install claude`或`gladterm skill --install codex`，可让智能体学会这些命令。
+AI智能体也用同一套命令。智能体要读取其他终端、向其中输入、启动程序、更改设置或结束会话时，GladTerm会[先询问你](docs/cli.md#permissions-of-agents)。这能防止误操作，但拦不住以你的用户身份运行的恶意程序。运行`gladterm skill --install claude`或`gladterm skill --install codex`，可让智能体学会这些命令。之后也可以让它[更改GladTerm](docs/guide/configuration.md#let-an-agent-change-gladterm)，例如字体或快捷键。
 
 [示例脚本](examples/window.lua)会新建一个名为**Development**的标签页，里面有三个Shell。用`./gladterm lua examples/window.lua "$PWD"`运行。
 

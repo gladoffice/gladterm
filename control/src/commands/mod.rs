@@ -456,6 +456,7 @@ groups! {
     host Host;
     update Update;
     permission Permission;
+    guide Guide;
     skill Skill;
     status Status;
 }

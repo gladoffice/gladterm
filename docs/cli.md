@@ -277,6 +277,7 @@ gladterm icons import icons.vsix --theme "Magenta"
 ```
 
 - **Settings.** The commands check values like the Settings window and save the same file. If one value is wrong, nothing changes. Most changes apply at once in every window of the process. `applies` in the JSON says `next_start` for the others. `settings import` leaves alone what the file does not contain. `settings reset --all` also resets shortcuts and removes saved permissions of agents.
+- **Guides and schemas.** `gladterm guide settings` prints the guide of the installed version, and `gladterm guide` lists the other topics. `settings schema` and `shortcut schema` print a JSON Schema for editors. None of them needs a window.
 - **Open Settings window.** It keeps its unsaved edits. A command refuses to change a setting that you are editing there. Close the window before `settings reset --all`. Commands for themes and icons stop with exit code 5 while it has unsaved edits of themes.
 - **ACP agents.** `settings agents` and `settings set-agent` manage the [agents that Chat starts](acp-agents.md#custom-acp-launchers). The list shows `***` for arguments that look like secrets.
 - **Shortcuts.** A shortcut needs Ctrl or Alt. Your key replaces all default keys of the action. If another action has the key, change that one first. `shortcut conflicts` lists default keys that you gave to another action. `shortcut import` replaces all your shortcuts.

@@ -119,7 +119,7 @@ extern "C-unwind" fn should_handle_reopen(
 ) -> Bool {
     let opened = OPEN_MAIN.with(|hook| {
         hook.get()
-            .is_some_and(|(cx, open_main)| cx.update(|cx| open_main(cx)))
+            .is_some_and(|(cx, open_main)| cx.update(*open_main))
     });
     Bool::new(!opened)
 }

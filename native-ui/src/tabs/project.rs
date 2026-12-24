@@ -982,7 +982,12 @@ impl Search {
     ) -> Self {
         let (root, waiting) = saved.start(tabs.read(cx), cx);
         let hint = tr("Enter a local folder path.");
-        let folder = search_field("Folder path", hint, &root, cx);
+        // Without a clear button, because a search always needs a folder.
+        let folder = cx.new(|cx| {
+            let mut field = Draft::field(tr("Folder path"), hint, cx);
+            field.set_text(root.clone(), cx);
+            field
+        });
         let input = search_field("Search", tr("Search"), &saved.query, cx);
         let glob = search_field("File pattern", tr("File pattern"), &saved.glob, cx);
         let replacement = search_field("Replace", tr("Replace"), &saved.replacement, cx);

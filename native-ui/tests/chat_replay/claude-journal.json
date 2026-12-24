@@ -112,7 +112,7 @@
   [{"event":"hook","name":"Stop","session_id":"s"}]
  ],
  "a background task reports before the first prompt, and a subagent is stopped while it asks": [
-  [{"event":"ready","session_id":"s"}],
+  [{"event":"ready","session_id":"s","source":"resume"}],
   [{"event":"submitted","notice":"Background command \"Build\" completed (exit code 0)","session_id":"s","task":"b1"}],
   [{"delta":"Build is done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
   [{"event":"hook","name":"Stop","session_id":"s"}],
@@ -151,10 +151,28 @@
   [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}]
  ],
  "a resumed conversation": [
-  [{"event":"ready","session_id":"s"}],
+  [{"event":"ready","session_id":"s","source":"resume"}],
   [{"event":"submitted","session_id":"s"}],
   [{"delta":"Resumed. 继续","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
   [{"event":"hook","name":"Stop","session_id":"s"}]
+ ],
+ "another conversation with /resume and a new one with /clear": [
+  [{"event":"ready","session_id":"s","source":"resume"}],
+  [{"event":"submitted","session_id":"s"}],
+  [{"delta":"First.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
+  [{"delta":"Cut","event":"message","final":false,"index":0,"message_id":"m2","session_id":"s"}],
+  [{"event":"hook","name":"Stop","session_id":"s"}],
+  [{"event":"ready","session_id":"t","source":"resume"}],
+  [{"delta":" off","event":"message","final":true,"index":1,"message_id":"m2","session_id":"s"}],
+  [{"event":"submitted","session_id":"t"}],
+  [{"delta":"Second.","event":"message","final":true,"index":0,"message_id":"m3","session_id":"t"}],
+  [{"event":"hook","name":"Stop","session_id":"t"}],
+  [{"event":"ready","session_id":"u","source":"clear"}],
+  [{"agent":"kid","event":"tool","name":"Bash","phase":"PermissionRequest","session_id":"t"}],
+  [{"agent":"kid","event":"hook","name":"PostToolBatch","session_id":"t"}],
+  [{"event":"submitted","session_id":"u"}],
+  [{"delta":"Third.","event":"message","final":true,"index":0,"message_id":"m4","session_id":"u"}],
+  [{"event":"hook","name":"Stop","session_id":"u"}]
  ],
  "slash and shell commands": [
   [{"event":"ready","session_id":"s"}],

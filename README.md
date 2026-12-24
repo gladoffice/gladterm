@@ -77,7 +77,7 @@ On a Mac, most of these shortcuts use Command instead of Ctrl, for example **Com
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Alt+F | [Search files](docs/guide/workspace.md#search-a-project) by name and contents. Press **Alt+1** for filenames only. You can [index folders](docs/guide/index.md) or [replace text across files](docs/guide/replace.md). |
-| Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-claude-code-and-codex-messages) in the selected folder. Press **Alt+A** for all local projects. |
+| Ctrl+Alt+A | Search [saved AI conversations](docs/agents.md#search-saved-conversations) in the selected folder. Press **Alt+A** for all local projects. |
 | Ctrl+Shift+F | Search the current terminal and highlight every match in it. Select with **↑** or **↓**, copy the line with **Ctrl+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search the current conversation. |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
@@ -200,7 +200,7 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 - After a restart of the service or computer, Claude Code, Codex and supported ACP agents [continue their conversations](docs/agents.md#continuing-after-a-restart) when you open their tabs.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 - For agents that support [saved ACP sessions](docs/agents.md#continuing-a-saved-acp-conversation), use `./gladterm run agy --acp --list-sessions` in your project and `./gladterm run agy --acp --resume ID` to continue a conversation. Replace `agy` with the installed agent.
-- Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-claude-code-and-codex-messages) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
+- Press **Ctrl+Alt+A** to find a [saved conversation](docs/agents.md#search-saved-conversations) and **Enter** to read its whole session from that message. Copying text from several messages names each speaker.
 
 For the original CLI without managed observers, use `./gladterm open -- codex` or `./gladterm open -- claude`. You can start other installed programs the same way, such as `./gladterm open -- vim`. Applications keep their own sign-in and permission flows.
 

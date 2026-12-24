@@ -92,9 +92,14 @@ def pictures(cli):
 
     # The whole history is taller than the screen.
     run("seq 200; echo done-$((40+2))")
+    # Output that arrives during the picture would refuse it, the prompt too.
     wait(
-        "output",
-        lambda: "done-42" in cli.text("cli", "get-text", "--pane-id", pane),
+        "the prompt after the output",
+        lambda: (
+            cli.text("cli", "get-text", "--pane-id", pane)
+            .partition("done-42")[2]
+            .strip()
+        ),
     )
     whole = cli.json("screenshot", "pane", "--all")
     assert whole["scale"] == terminal["scale"] == window["scale"]

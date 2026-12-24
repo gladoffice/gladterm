@@ -133,7 +133,8 @@ brew style --cask "$name" || failed=1
 brew audit --cask --strict "$name" || failed=1
 # The latest release on GitHub, whatever it is, keeps its suffix.
 latest=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName)
-brew livecheck --cask --json "$name" | tee "$work/livecheck" || true
+# Anonymous requests share a small limit with other jobs at the same address.
+HOMEBREW_GITHUB_API_TOKEN="${GH_TOKEN:-}" brew livecheck --cask --json "$name" | tee "$work/livecheck" || true
 if ! grep -qF "\"latest\": \"${latest#v}\"" "$work/livecheck"; then
     echo "::error::livecheck does not find $latest"
     failed=1

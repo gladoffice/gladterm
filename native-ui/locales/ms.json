@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Tutup paparan pemalam dahulu. Permulaan semula tidak mengembalikannya.",
   "The service already is the installed version. A restart does not change it.": "Perkhidmatan ini sudah pun versi yang dipasang. Permulaan semula tidak mengubahnya.",
   "Another program runs now. Check the list again.": "Satu lagi program sedang berjalan. Semak senarai itu semula.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Salinan GladTerm ini sentiasa memulakan versi yang sama. Tutup tetingkapnya, buka versi baharu dan mulakan semula perkhidmatan di sana jika perlu."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Salinan GladTerm ini sentiasa memulakan versi yang sama. Tutup tetingkapnya, buka versi baharu dan mulakan semula perkhidmatan di sana jika perlu.",
+  "Fold": "Kuncupkan",
+  "Unfold": "Kembangkan",
+  "Fold all": "Kuncupkan semua",
+  "Unfold all": "Kembangkan semua",
+  "Fold to level 1": "Kuncupkan hingga aras 1",
+  "Fold to level 2": "Kuncupkan hingga aras 2",
+  "Fold to level 3": "Kuncupkan hingga aras 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Sembunyikan blok di sekeliling kursor. Jalankan sekali lagi untuk blok di luarnya.",
+  "Show the block that is folded at the caret.": "Tunjukkan blok yang dikuncupkan pada kursor.",
+  "Fold all headings and blocks in the document.": "Kuncupkan semua tajuk dan blok dalam dokumen.",
+  "Show all hidden lines in the document.": "Tunjukkan semua baris tersembunyi dalam dokumen.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Dalam Markdown, tunjukkan tajuk hingga aras ini. Dalam kod, kuncupkan blok mulai kedalaman ini.",
+  "Open a text file in the Editor first": "Buka fail teks dalam Penyunting dahulu",
+  "Folding": "Penguncupan",
+  "Hidden lines: {}": "Baris tersembunyi: {}"
 }

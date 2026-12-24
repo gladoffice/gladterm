@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "আগে প্লাগইনের ভিউগুলো বন্ধ করুন। পুনরায় চালু করলে সেগুলো ফিরে আসে না।",
   "The service already is the installed version. A restart does not change it.": "পরিষেবাটি ইতিমধ্যেই ইনস্টল করা সংস্করণ। পুনরায় চালু করলে তা বদলায় না।",
   "Another program runs now. Check the list again.": "এখন আরেকটি প্রোগ্রাম চলছে। তালিকাটি আবার দেখুন।",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm-এর এই কপি সবসময় একই সংস্করণ চালু করে। এর উইন্ডোগুলো বন্ধ করুন, তারপর নতুন সংস্করণ খুলুন এবং প্রয়োজনে সেখানে পরিষেবা পুনরায় চালু করুন।"
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm-এর এই কপি সবসময় একই সংস্করণ চালু করে। এর উইন্ডোগুলো বন্ধ করুন, তারপর নতুন সংস্করণ খুলুন এবং প্রয়োজনে সেখানে পরিষেবা পুনরায় চালু করুন।",
+  "Fold": "গুটান",
+  "Unfold": "খুলুন",
+  "Fold all": "সব গুটান",
+  "Unfold all": "সব খুলুন",
+  "Fold to level 1": "স্তর 1 পর্যন্ত গুটান",
+  "Fold to level 2": "স্তর 2 পর্যন্ত গুটান",
+  "Fold to level 3": "স্তর 3 পর্যন্ত গুটান",
+  "Hide the block around the caret. Run it again for the block outside it.": "কার্সরের চারপাশের ব্লকটি লুকান। তার বাইরের ব্লকের জন্য আবার চালান।",
+  "Show the block that is folded at the caret.": "কার্সরের জায়গায় গুটানো ব্লকটি দেখান।",
+  "Fold all headings and blocks in the document.": "নথির সব শিরোনাম ও ব্লক গুটান।",
+  "Show all hidden lines in the document.": "নথির সব লুকানো লাইন দেখান।",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown-এ এই স্তর পর্যন্ত শিরোনাম দেখায়। কোডে এই গভীরতা থেকে ব্লক গুটায়।",
+  "Open a text file in the Editor first": "আগে সম্পাদকে একটি টেক্সট ফাইল খুলুন",
+  "Folding": "ব্লক গুটানো",
+  "Hidden lines: {}": "লুকানো লাইন: {}"
 }

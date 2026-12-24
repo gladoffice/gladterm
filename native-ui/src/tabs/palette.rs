@@ -471,6 +471,11 @@ impl Tabs {
         Ok(())
     }
 
+    /// The key of an action for a menu outside of this module.
+    pub(crate) fn key_label(&self, action: Cmd) -> String {
+        self.keys.label(action)
+    }
+
     fn keys_changed(&self, cx: &mut Context<Self>) {
         self.changed("shortcut.changed", || serde_json::json!({}));
         cx.notify();

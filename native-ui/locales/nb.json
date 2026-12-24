@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Lukk først visningene til programtillegg. En omstart henter dem ikke tilbake.",
   "The service already is the installed version. A restart does not change it.": "Tjenesten er allerede den installerte versjonen. En omstart endrer den ikke.",
   "Another program runs now. Check the list again.": "Et annet program kjører nå. Se gjennom listen på nytt.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Denne kopien av GladTerm starter alltid den samme versjonen. Lukk vinduene, åpne den nye versjonen, og start tjenesten på nytt der om nødvendig."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Denne kopien av GladTerm starter alltid den samme versjonen. Lukk vinduene, åpne den nye versjonen, og start tjenesten på nytt der om nødvendig.",
+  "Fold": "Fold sammen",
+  "Unfold": "Fold ut",
+  "Fold all": "Fold sammen alt",
+  "Unfold all": "Fold ut alt",
+  "Fold to level 1": "Fold sammen til nivå 1",
+  "Fold to level 2": "Fold sammen til nivå 2",
+  "Fold to level 3": "Fold sammen til nivå 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Skjul blokken rundt markøren. Kjør på nytt for blokken utenfor.",
+  "Show the block that is folded at the caret.": "Vis blokken som er foldet sammen ved markøren.",
+  "Fold all headings and blocks in the document.": "Fold sammen alle overskrifter og blokker i dokumentet.",
+  "Show all hidden lines in the document.": "Vis alle skjulte linjer i dokumentet.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "I Markdown vises overskriftene til og med dette nivået. I kode foldes blokker sammen fra denne dybden.",
+  "Open a text file in the Editor first": "Åpne en tekstfil i Tekstredigering først",
+  "Folding": "Folding",
+  "Hidden lines: {}": "Skjulte linjer: {}"
 }

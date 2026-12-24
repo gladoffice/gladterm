@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Fermez d’abord les vues des extensions. Un redémarrage ne les rétablit pas.",
   "The service already is the installed version. A restart does not change it.": "Le service est déjà la version installée. Un redémarrage ne la change pas.",
   "Another program runs now. Check the list again.": "Un autre programme est maintenant en cours. Vérifiez de nouveau la liste.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Cette copie de GladTerm lance toujours la même version. Fermez ses fenêtres, ouvrez la nouvelle version et redémarrez-y le service si nécessaire."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Cette copie de GladTerm lance toujours la même version. Fermez ses fenêtres, ouvrez la nouvelle version et redémarrez-y le service si nécessaire.",
+  "Fold": "Replier",
+  "Unfold": "Déplier",
+  "Fold all": "Tout replier",
+  "Unfold all": "Tout déplier",
+  "Fold to level 1": "Replier jusqu’au niveau 1",
+  "Fold to level 2": "Replier jusqu’au niveau 2",
+  "Fold to level 3": "Replier jusqu’au niveau 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Masque le bloc autour du curseur. Répétez l’action pour le bloc qui l’entoure.",
+  "Show the block that is folded at the caret.": "Affiche le bloc replié à la ligne du curseur.",
+  "Fold all headings and blocks in the document.": "Replie tous les titres et les blocs du document.",
+  "Show all hidden lines in the document.": "Affiche toutes les lignes masquées du document.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "En Markdown, affiche les titres jusqu’à ce niveau. Dans le code, replie les blocs à partir de cette profondeur.",
+  "Open a text file in the Editor first": "Ouvrez d’abord un fichier texte dans l’Éditeur",
+  "Folding": "Repli des blocs",
+  "Hidden lines: {}": "Lignes masquées : {}"
 }

@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Vispirms aizveriet spraudņu skatus. Restartēšana tos neatjauno.",
   "The service already is the installed version. A restart does not change it.": "Pakalpojums jau ir instalētā versija. Restartēšana to nemaina.",
   "Another program runs now. Check the list again.": "Tagad darbojas vēl viena programma. Pārbaudiet sarakstu vēlreiz.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Šī GladTerm kopija vienmēr palaiž to pašu versiju. Aizveriet tās logus, atveriet jauno versiju un vajadzības gadījumā restartējiet pakalpojumu tur."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Šī GladTerm kopija vienmēr palaiž to pašu versiju. Aizveriet tās logus, atveriet jauno versiju un vajadzības gadījumā restartējiet pakalpojumu tur.",
+  "Fold": "Sakļaut",
+  "Unfold": "Izvērst",
+  "Fold all": "Sakļaut visu",
+  "Unfold all": "Izvērst visu",
+  "Fold to level 1": "Sakļaut līdz 1. līmenim",
+  "Fold to level 2": "Sakļaut līdz 2. līmenim",
+  "Fold to level 3": "Sakļaut līdz 3. līmenim",
+  "Hide the block around the caret. Run it again for the block outside it.": "Paslēpt bloku ap kursoru. Izpildiet vēlreiz, lai paslēptu to aptverošo bloku.",
+  "Show the block that is folded at the caret.": "Rādīt pie kursora sakļauto bloku.",
+  "Fold all headings and blocks in the document.": "Sakļaut visus dokumenta virsrakstus un blokus.",
+  "Show all hidden lines in the document.": "Rādīt visas paslēptās dokumenta rindas.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown failā rādīt virsrakstus līdz šim līmenim. Kodā sakļaut blokus no šī dziļuma.",
+  "Open a text file in the Editor first": "Vispirms atveriet teksta failu redaktorā",
+  "Folding": "Bloku sakļaušana",
+  "Hidden lines: {}": "Paslēptās rindas: {}"
 }

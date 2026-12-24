@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Tanca primer les vistes de connectors. Un reinici no les recupera.",
   "The service already is the installed version. A restart does not change it.": "El servei ja és la versió instal·lada. Un reinici no la canvia.",
   "Another program runs now. Check the list again.": "Ara s’executa un altre programa. Torna a comprovar la llista.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Aquesta còpia de GladTerm sempre inicia la mateixa versió. Tanca’n les finestres, obre la versió nova i reinicia-hi el servei si cal."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Aquesta còpia de GladTerm sempre inicia la mateixa versió. Tanca’n les finestres, obre la versió nova i reinicia-hi el servei si cal.",
+  "Fold": "Replega",
+  "Unfold": "Desplega",
+  "Fold all": "Replega-ho tot",
+  "Unfold all": "Desplega-ho tot",
+  "Fold to level 1": "Replega fins al nivell 1",
+  "Fold to level 2": "Replega fins al nivell 2",
+  "Fold to level 3": "Replega fins al nivell 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Amaga el bloc al voltant del cursor. Repeteix l’ordre per al bloc que el conté.",
+  "Show the block that is folded at the caret.": "Mostra el bloc replegat a la línia del cursor.",
+  "Fold all headings and blocks in the document.": "Replega tots els títols i blocs del document.",
+  "Show all hidden lines in the document.": "Mostra totes les línies amagades del document.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "En Markdown, mostra els títols fins a aquest nivell. En codi, replega els blocs a partir d’aquesta profunditat.",
+  "Open a text file in the Editor first": "Obre primer un fitxer de text a l’Editor",
+  "Folding": "Plegament",
+  "Hidden lines: {}": "Línies amagades: {}"
 }

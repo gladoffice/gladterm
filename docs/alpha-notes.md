@@ -128,7 +128,7 @@ We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-tes
 - [Read Markdown](guide/workspace.md#read-markdown) as a formatted document with tables, highlighted code, formulas and Mermaid diagrams. Switch between **Code** and **Preview** beside the path. Preview never uses the network.
 - [Copy a file tree](guide/workspace.md#copy-a-file-tree) as text from the new Files menu or a folder's context menu.
 - Use the new Editor menu to open a file in its default app, select it in Files or show its folder.
-- Edit UTF-8 files over 64 MiB [one page at a time](guide/large-files.md), use [multiple selections](guide/editing.md#multiple-selections-in-the-file-editor) and fold indented code.
+- Edit UTF-8 files over 64 MiB [one page at a time](guide/large-files.md), use [multiple selections](guide/editing.md#multiple-selections-in-the-file-editor) and [fold code and Markdown](guide/editing.md#fold-code-in-the-file-editor).
 - Review and [replace text across a project](guide/replace.md).
 - [Stage files or single hunks](guide/git.md), commit, manage local branches and see who last changed a line.
 

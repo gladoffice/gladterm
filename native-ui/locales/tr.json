@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Önce eklenti görünümlerini kapatın. Yeniden başlatma onları geri getirmez.",
   "The service already is the installed version. A restart does not change it.": "Hizmet zaten kurulu sürüm. Yeniden başlatma bunu değiştirmez.",
   "Another program runs now. Check the list again.": "Şimdi başka bir program çalışıyor. Listeyi yeniden kontrol edin.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Bu GladTerm kopyası her zaman aynı sürümü başlatır. Pencerelerini kapatın, yeni sürümü açın ve gerekirse hizmeti orada yeniden başlatın."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Bu GladTerm kopyası her zaman aynı sürümü başlatır. Pencerelerini kapatın, yeni sürümü açın ve gerekirse hizmeti orada yeniden başlatın.",
+  "Fold": "Daralt",
+  "Unfold": "Genişlet",
+  "Fold all": "Tümünü daralt",
+  "Unfold all": "Tümünü genişlet",
+  "Fold to level 1": "1. düzeye kadar daralt",
+  "Fold to level 2": "2. düzeye kadar daralt",
+  "Fold to level 3": "3. düzeye kadar daralt",
+  "Hide the block around the caret. Run it again for the block outside it.": "İmlecin çevresindeki bloğu gizler. Onu çevreleyen blok için yeniden çalıştırın.",
+  "Show the block that is folded at the caret.": "İmlecin bulunduğu satırda daraltılmış bloğu gösterir.",
+  "Fold all headings and blocks in the document.": "Belgedeki tüm başlıkları ve blokları daraltır.",
+  "Show all hidden lines in the document.": "Belgedeki tüm gizli satırları gösterir.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown’da bu düzeye kadar olan başlıkları gösterir. Kodda blokları bu derinlikten başlayarak daraltır.",
+  "Open a text file in the Editor first": "Önce Düzenleyicide bir metin dosyası açın",
+  "Folding": "Blokları daraltma",
+  "Hidden lines: {}": "Gizli satırlar: {}"
 }

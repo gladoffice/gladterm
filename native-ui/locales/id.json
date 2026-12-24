@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Tutup dahulu tampilan plugin. Memulai ulang tidak mengembalikannya.",
   "The service already is the installed version. A restart does not change it.": "Layanan ini sudah merupakan versi yang terpasang. Memulai ulang tidak mengubahnya.",
   "Another program runs now. Check the list again.": "Program lain sedang berjalan. Periksa lagi daftarnya.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Salinan GladTerm ini selalu memulai versi yang sama. Tutup jendelanya, buka versi baru, lalu mulai ulang layanan di sana jika perlu."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Salinan GladTerm ini selalu memulai versi yang sama. Tutup jendelanya, buka versi baru, lalu mulai ulang layanan di sana jika perlu.",
+  "Fold": "Ciutkan",
+  "Unfold": "Bentangkan",
+  "Fold all": "Ciutkan semua",
+  "Unfold all": "Bentangkan semua",
+  "Fold to level 1": "Ciutkan hingga tingkat 1",
+  "Fold to level 2": "Ciutkan hingga tingkat 2",
+  "Fold to level 3": "Ciutkan hingga tingkat 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Sembunyikan blok di sekitar kursor. Jalankan lagi untuk blok di luarnya.",
+  "Show the block that is folded at the caret.": "Tampilkan blok yang diciutkan di kursor.",
+  "Fold all headings and blocks in the document.": "Ciutkan semua judul dan blok dalam dokumen.",
+  "Show all hidden lines in the document.": "Tampilkan semua baris tersembunyi dalam dokumen.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Di Markdown, tampilkan judul hingga tingkat ini. Di kode, ciutkan blok mulai kedalaman ini.",
+  "Open a text file in the Editor first": "Buka file teks di Editor dahulu",
+  "Folding": "Penciutan",
+  "Hidden lines: {}": "Baris tersembunyi: {}"
 }

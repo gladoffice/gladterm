@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Stäng först tilläggens vyer. En omstart tar inte tillbaka dem.",
   "The service already is the installed version. A restart does not change it.": "Tjänsten är redan den installerade versionen. En omstart ändrar den inte.",
   "Another program runs now. Check the list again.": "Ett annat program körs nu. Kontrollera listan igen.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Den här kopian av GladTerm startar alltid samma version. Stäng dess fönster, öppna den nya versionen och starta om tjänsten där vid behov."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Den här kopian av GladTerm startar alltid samma version. Stäng dess fönster, öppna den nya versionen och starta om tjänsten där vid behov.",
+  "Fold": "Fäll ihop",
+  "Unfold": "Fäll ut",
+  "Fold all": "Fäll ihop alla",
+  "Unfold all": "Fäll ut alla",
+  "Fold to level 1": "Fäll ihop till nivå 1",
+  "Fold to level 2": "Fäll ihop till nivå 2",
+  "Fold to level 3": "Fäll ihop till nivå 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Dölj blocket runt markören. Kör igen för blocket utanför.",
+  "Show the block that is folded at the caret.": "Visa blocket som är hopfällt vid markören.",
+  "Fold all headings and blocks in the document.": "Fäll ihop alla rubriker och block i dokumentet.",
+  "Show all hidden lines in the document.": "Visa alla dolda rader i dokumentet.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "I Markdown visas rubrikerna till och med den här nivån. I kod fälls block ihop från det här djupet.",
+  "Open a text file in the Editor first": "Öppna först en textfil i Redigerare",
+  "Folding": "Hopfällning",
+  "Hidden lines: {}": "Dolda rader: {}"
 }

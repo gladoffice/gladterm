@@ -33,6 +33,8 @@ record! {
         pub lines: Option<usize>,
         /// Length of the selection in bytes
         pub selected: usize,
+        /// Number of folded blocks, with those inside other folded blocks
+        pub folds: usize,
         /// Language for the colors
         pub language: Option<String>,
         /// Text encoding for the next save
@@ -260,9 +262,46 @@ commands! {
             /// Number of an Editor view.
             view: Option<u64> = "--view N",
         }
+        /// Fold a block. Without LINE, fold the innermost open block around the cursor.
+        ///
+        /// Markdown folds by headings, code by indentation. A cursor in hidden lines moves to their header. Refused while somebody edits in that Editor, unless you add --focus.
+        Fold "fold" Layout on Window focus -> DocumentInfo, covers [
+            "editor.fold", "editor.fold_all", "editor.fold_level_1", "editor.fold_level_2",
+            "editor.fold_level_3", "menu.editor.Fold"
+        ] {
+            /// First line of the block, from 1.
+            line: Option<usize> = "LINE",
+            /// Fold all blocks.
+            all: bool = "--all",
+            /// Fold the blocks from this level down and unfold the others. In Markdown, show the headings up to level N.
+            level: Option<usize> = "--level N",
+            /// Open document. Without it, the one that the view shows.
+            file: Option<FilePath> = "--file PATH",
+            /// The document without a name.
+            untitled: bool = "--untitled",
+            /// Number of an Editor view.
+            view: Option<u64> = "--view N",
+        }
+        /// Unfold the block that starts at LINE, or at the line of the cursor.
+        ///
+        /// Refused while somebody edits in that Editor, unless you add --focus.
+        Unfold "unfold" Layout on Window focus -> DocumentInfo, covers [
+            "editor.unfold", "editor.unfold_all"
+        ] {
+            /// First line of the block, from 1.
+            line: Option<usize> = "LINE",
+            /// Unfold all blocks.
+            all: bool = "--all",
+            /// Open document. Without it, the one that the view shows.
+            file: Option<FilePath> = "--file PATH",
+            /// The document without a name.
+            untitled: bool = "--untitled",
+            /// Number of an Editor view.
+            view: Option<u64> = "--view N",
+        }
         /// Change how a document is shown. --wrap applies to all Editors.
         ///
-        /// While somebody works in that Editor, --preview, --page and --fold are refused.
+        /// While somebody works in that Editor, --preview and --page are refused.
         Set "set" Layout on Window -> DocumentInfo, covers ["menu.editor.Wrap"] {
             /// Open document. Without it, the one that the view shows.
             file: Option<FilePath> = "PATH",
@@ -274,10 +313,6 @@ commands! {
             language: Option<String> = "--language NAME",
             /// Size of a picture: width, pane, or percent of its original size.
             zoom: Option<String> = "--zoom SIZE",
-            /// Fold the block that starts at this line.
-            fold: Option<usize> = "--fold LINE",
-            /// Unfold the block that starts at this line.
-            unfold: Option<usize> = "--unfold LINE",
             /// Page of a PDF, or first, previous, next or last. The words also turn the pages of a large file.
             page: Option<String> = "--page PAGE",
             /// The document without a name.

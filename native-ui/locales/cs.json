@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Nejprve zavřete zobrazení doplňků. Restart je neobnoví.",
   "The service already is the installed version. A restart does not change it.": "Služba už je nainstalovaná verze. Restart ji nezmění.",
   "Another program runs now. Check the list again.": "Nyní běží další program. Zkontrolujte seznam znovu.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Tato kopie GladTerm vždy spouští stejnou verzi. Zavřete její okna, otevřete novou verzi a v případě potřeby tam restartujte službu."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Tato kopie GladTerm vždy spouští stejnou verzi. Zavřete její okna, otevřete novou verzi a v případě potřeby tam restartujte službu.",
+  "Fold": "Sbalit",
+  "Unfold": "Rozbalit",
+  "Fold all": "Sbalit vše",
+  "Unfold all": "Rozbalit vše",
+  "Fold to level 1": "Sbalit na úroveň 1",
+  "Fold to level 2": "Sbalit na úroveň 2",
+  "Fold to level 3": "Sbalit na úroveň 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Skryje blok kolem kurzoru. Dalším spuštěním skryjete blok, který ho obklopuje.",
+  "Show the block that is folded at the caret.": "Zobrazí blok sbalený na řádku s kurzorem.",
+  "Fold all headings and blocks in the document.": "Sbalí všechny nadpisy a bloky v dokumentu.",
+  "Show all hidden lines in the document.": "Zobrazí všechny skryté řádky v dokumentu.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "V Markdownu zobrazí nadpisy až po tuto úroveň. V kódu sbalí bloky od této hloubky.",
+  "Open a text file in the Editor first": "Nejprve otevřete textový soubor v editoru",
+  "Folding": "Sbalování",
+  "Hidden lines: {}": "Skryté řádky: {}"
 }

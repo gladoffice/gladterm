@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Първо затворете изгледите на приставки. Рестартирането не ги връща.",
   "The service already is the installed version. A restart does not change it.": "Услугата вече е инсталираната версия. Рестартирането не я променя.",
   "Another program runs now. Check the list again.": "Сега работи друга програма. Проверете списъка отново.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Това копие на GladTerm винаги стартира същата версия. Затворете прозорците му, отворете новата версия и при нужда рестартирайте услугата там."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Това копие на GladTerm винаги стартира същата версия. Затворете прозорците му, отворете новата версия и при нужда рестартирайте услугата там.",
+  "Fold": "Свиване",
+  "Unfold": "Разгъване",
+  "Fold all": "Свиване на всичко",
+  "Unfold all": "Разгъване на всичко",
+  "Fold to level 1": "Свиване до ниво 1",
+  "Fold to level 2": "Свиване до ниво 2",
+  "Fold to level 3": "Свиване до ниво 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Скрива блока около курсора. Изпълнете отново за блока извън него.",
+  "Show the block that is folded at the caret.": "Показва блока, който е свит при курсора.",
+  "Fold all headings and blocks in the document.": "Свива всички заглавия и блокове в документа.",
+  "Show all hidden lines in the document.": "Показва всички скрити редове в документа.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "В Markdown показва заглавията до това ниво. В код свива блоковете от тази дълбочина.",
+  "Open a text file in the Editor first": "Първо отворете текстов файл в редактора",
+  "Folding": "Свиване на блокове",
+  "Hidden lines: {}": "Скрити редове: {}"
 }

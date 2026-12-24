@@ -68,6 +68,7 @@ Command belongs to GladTerm and Control to the program in the terminal. Option t
 | Focus a pane by direction | Cmd+Option+arrow |
 | Zoom a pane | Cmd+Shift+Enter |
 | Copy, paste | Cmd+C, Cmd+V. Also Cmd+Shift+C, Cmd+Shift+V |
+| Fold, unfold in the Editor | Cmd+Option+[, Cmd+Option+] |
 | Find in the terminal, Chat or Editor | Cmd+F |
 | Next match | Cmd+G or F3. Shift+F3 goes back |
 | Clear scrollback | Cmd+K in a terminal |

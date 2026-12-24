@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "先にプラグインのビューを閉じてください。再起動しても元に戻りません。",
   "The service already is the installed version. A restart does not change it.": "サービスはすでにインストール済みのバージョンです。再起動しても変わりません。",
   "Another program runs now. Check the list again.": "別のプログラムが実行中になりました。一覧をもう一度確認してください。",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "このGladTermは常に同じバージョンを起動します。ウィンドウを閉じてから新しいバージョンを開き、必要ならそこでサービスを再起動してください。"
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "このGladTermは常に同じバージョンを起動します。ウィンドウを閉じてから新しいバージョンを開き、必要ならそこでサービスを再起動してください。",
+  "Fold": "折りたたむ",
+  "Unfold": "展開",
+  "Fold all": "すべて折りたたむ",
+  "Unfold all": "すべて展開",
+  "Fold to level 1": "レベル1まで折りたたむ",
+  "Fold to level 2": "レベル2まで折りたたむ",
+  "Fold to level 3": "レベル3まで折りたたむ",
+  "Hide the block around the caret. Run it again for the block outside it.": "カーソルを囲むブロックを隠します。もう一度実行すると、その外側のブロックを隠します。",
+  "Show the block that is folded at the caret.": "カーソル位置で折りたたまれているブロックを表示します。",
+  "Fold all headings and blocks in the document.": "文書内のすべての見出しとブロックを折りたたみます。",
+  "Show all hidden lines in the document.": "文書内の隠れている行をすべて表示します。",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownではこのレベルまでの見出しを表示します。コードではこの深さ以降のブロックを折りたたみます。",
+  "Open a text file in the Editor first": "先にエディターでテキストファイルを開いてください",
+  "Folding": "折りたたみ",
+  "Hidden lines: {}": "隠れている行：{}"
 }

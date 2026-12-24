@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Κλείστε πρώτα τις προβολές προσθέτων. Η επανεκκίνηση δεν τις επαναφέρει.",
   "The service already is the installed version. A restart does not change it.": "Η υπηρεσία είναι ήδη η εγκατεστημένη έκδοση. Η επανεκκίνηση δεν την αλλάζει.",
   "Another program runs now. Check the list again.": "Τώρα εκτελείται άλλο πρόγραμμα. Ελέγξτε ξανά τη λίστα.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Αυτό το αντίγραφο του GladTerm ξεκινά πάντα την ίδια έκδοση. Κλείστε τα παράθυρά του, ανοίξτε τη νέα έκδοση και, αν χρειάζεται, επανεκκινήστε εκεί την υπηρεσία."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Αυτό το αντίγραφο του GladTerm ξεκινά πάντα την ίδια έκδοση. Κλείστε τα παράθυρά του, ανοίξτε τη νέα έκδοση και, αν χρειάζεται, επανεκκινήστε εκεί την υπηρεσία.",
+  "Fold": "Σύμπτυξη",
+  "Unfold": "Ανάπτυξη",
+  "Fold all": "Σύμπτυξη όλων",
+  "Unfold all": "Ανάπτυξη όλων",
+  "Fold to level 1": "Σύμπτυξη έως το επίπεδο 1",
+  "Fold to level 2": "Σύμπτυξη έως το επίπεδο 2",
+  "Fold to level 3": "Σύμπτυξη έως το επίπεδο 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Απόκρυψη του μπλοκ γύρω από τον δρομέα. Εκτελέστε την ξανά για το μπλοκ που το περιέχει.",
+  "Show the block that is folded at the caret.": "Εμφάνιση του μπλοκ που είναι συμπτυγμένο στον δρομέα.",
+  "Fold all headings and blocks in the document.": "Σύμπτυξη όλων των επικεφαλίδων και των μπλοκ στο έγγραφο.",
+  "Show all hidden lines in the document.": "Εμφάνιση όλων των κρυφών γραμμών στο έγγραφο.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Στο Markdown εμφανίζει τις επικεφαλίδες έως αυτό το επίπεδο. Στον κώδικα συμπτύσσει τα μπλοκ από αυτό το βάθος.",
+  "Open a text file in the Editor first": "Ανοίξτε πρώτα ένα αρχείο κειμένου στον Επεξεργαστή",
+  "Folding": "Σύμπτυξη μπλοκ",
+  "Hidden lines: {}": "Κρυφές γραμμές: {}"
 }

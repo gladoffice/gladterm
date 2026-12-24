@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Sulje ensin lisäosien näkymät. Uudelleenkäynnistys ei palauta niitä.",
   "The service already is the installed version. A restart does not change it.": "Palvelu on jo asennettu versio. Uudelleenkäynnistys ei muuta sitä.",
   "Another program runs now. Check the list again.": "Nyt on käynnissä toinen ohjelma. Tarkista luettelo uudelleen.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Tämä GladTermin kopio käynnistää aina saman version. Sulje sen ikkunat, avaa uusi versio ja käynnistä palvelu tarvittaessa siellä uudelleen."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Tämä GladTermin kopio käynnistää aina saman version. Sulje sen ikkunat, avaa uusi versio ja käynnistä palvelu tarvittaessa siellä uudelleen.",
+  "Fold": "Supista",
+  "Unfold": "Laajenna",
+  "Fold all": "Supista kaikki",
+  "Unfold all": "Laajenna kaikki",
+  "Fold to level 1": "Supista tasolle 1",
+  "Fold to level 2": "Supista tasolle 2",
+  "Fold to level 3": "Supista tasolle 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Piilota kohdistinta ympäröivä lohko. Suorita uudelleen sitä ympäröivälle lohkolle.",
+  "Show the block that is folded at the caret.": "Näytä kohdistimen kohdalla supistettu lohko.",
+  "Fold all headings and blocks in the document.": "Supista kaikki asiakirjan otsikot ja lohkot.",
+  "Show all hidden lines in the document.": "Näytä kaikki asiakirjan piilotetut rivit.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownissa näytä otsikot tälle tasolle asti. Koodissa supista lohkot tästä syvyydestä alkaen.",
+  "Open a text file in the Editor first": "Avaa ensin tekstitiedosto editorissa",
+  "Folding": "Lohkojen supistaminen",
+  "Hidden lines: {}": "Piilotettuja rivejä: {}"
 }

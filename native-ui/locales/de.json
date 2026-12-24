@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Schließe zuerst die Plugin-Ansichten. Ein Neustart bringt sie nicht zurück.",
   "The service already is the installed version. A restart does not change it.": "Der Dienst ist bereits die installierte Version. Ein Neustart ändert sie nicht.",
   "Another program runs now. Check the list again.": "Jetzt läuft ein weiteres Programm. Prüfe die Liste erneut.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Diese Kopie von GladTerm startet immer dieselbe Version. Schließe ihre Fenster, öffne die neue Version und starte dort bei Bedarf den Dienst neu."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Diese Kopie von GladTerm startet immer dieselbe Version. Schließe ihre Fenster, öffne die neue Version und starte dort bei Bedarf den Dienst neu.",
+  "Fold": "Einklappen",
+  "Unfold": "Ausklappen",
+  "Fold all": "Alles einklappen",
+  "Unfold all": "Alles ausklappen",
+  "Fold to level 1": "Bis Ebene 1 einklappen",
+  "Fold to level 2": "Bis Ebene 2 einklappen",
+  "Fold to level 3": "Bis Ebene 3 einklappen",
+  "Hide the block around the caret. Run it again for the block outside it.": "Blendet den Block um die Einfügemarke aus. Führe den Befehl erneut aus, um den Block darum auszublenden.",
+  "Show the block that is folded at the caret.": "Zeigt den Block, der an der Einfügemarke eingeklappt ist.",
+  "Fold all headings and blocks in the document.": "Klappt alle Überschriften und Blöcke im Dokument ein.",
+  "Show all hidden lines in the document.": "Zeigt alle ausgeblendeten Zeilen im Dokument.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Zeigt in Markdown die Überschriften bis zu dieser Ebene. Klappt in Code die Blöcke ab dieser Tiefe ein.",
+  "Open a text file in the Editor first": "Öffne zuerst eine Textdatei im Editor",
+  "Folding": "Einklappen und ausklappen",
+  "Hidden lines: {}": "Ausgeblendete Zeilen: {}"
 }

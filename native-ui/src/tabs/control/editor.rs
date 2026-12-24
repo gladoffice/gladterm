@@ -1,6 +1,7 @@
 //! `gladterm editor`
 use super::{Answer, Order, file::local};
 use crate::{
+    chat_view::Folding,
     platform::process::CancelOnDrop,
     tabs::{Tabs, docks::Item},
     theme::Preferences,
@@ -198,6 +199,29 @@ impl Tabs {
         let task = cx.spawn_in(w, async move |tabs, cx| {
             let found = reach(&tabs, which, how, focus, cx).await?;
             work(&tabs, &found, how, focus, cx, change)?;
+            document_answer(&tabs, &found, cx).await
+        });
+        Answer::later(task, cx)
+    }
+
+    fn fold_document(
+        &mut self,
+        which: Which,
+        what: Folding,
+        order: &Order,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer> {
+        let (focus, how) = (order.focus, Use::ShownCursor);
+        let task = cx.spawn_in(w, async move |tabs, cx| {
+            let found = reach(&tabs, which, how, focus, cx).await?;
+            let before = work(&tabs, &found, how, focus, cx, |v, focus, w, cx| {
+                v.fold_document(focus, what, w, cx)
+            })?;
+            settle(&found.pane, |v, cx| v.folds_ready(&found.focus, cx), cx).await?;
+            found
+                .pane
+                .read_with(cx, |v, cx| v.check_folds(&found.focus, what, before, cx))?;
             document_answer(&tabs, &found, cx).await
         });
         Answer::later(task, cx)
@@ -414,21 +438,56 @@ impl Tabs {
                     v.step_edits(focus, true, w, cx)
                 })
             }
+            InWindow::Fold {
+                line,
+                all,
+                level,
+                file,
+                untitled,
+                view,
+            } => {
+                let what = match (line, all, level) {
+                    (line, false, None) if line != Some(0) => Folding::Fold(line),
+                    (None, true, None) => Folding::FoldAll,
+                    (None, false, Some(level @ 1..)) => Folding::Level(level),
+                    _ => {
+                        let message = "Use only one of LINE, --all and --level. They start at 1.";
+                        return Err(Failure::usage(message).into());
+                    }
+                };
+                self.fold_document(Which::new(file, untitled, view)?, what, order, w, cx)
+            }
+            InWindow::Unfold {
+                line,
+                all,
+                file,
+                untitled,
+                view,
+            } => {
+                ensure!(
+                    line != Some(0) && !(all && line.is_some()),
+                    Failure::usage("Use LINE, from 1, or --all.")
+                );
+                let what = if all {
+                    Folding::UnfoldAll
+                } else {
+                    Folding::Unfold(line)
+                };
+                self.fold_document(Which::new(file, untitled, view)?, what, order, w, cx)
+            }
             InWindow::Set {
                 file,
                 wrap,
                 preview,
                 language,
                 zoom,
-                fold,
-                unfold,
                 page,
                 untitled,
                 view,
             } => {
                 let which = Which::new(file, untitled, view)?;
                 // These put something else under the keyboard.
-                let how = if page.is_some() || preview.is_some() || fold.is_some() {
+                let how = if page.is_some() || preview.is_some() {
                     Use::ShownCursor
                 } else {
                     Use::Shown
@@ -442,11 +501,6 @@ impl Tabs {
                     }
                     if let Some(zoom) = zoom {
                         v.zoom_picture(&zoom, w, cx)?;
-                    }
-                    for (line, folded) in [(fold, true), (unfold, false)] {
-                        if let Some(line) = line {
-                            v.fold_line(focus, line, folded, w, cx)?;
-                        }
                     }
                     if let Some(page) = page {
                         v.turn_page(&page, cx)?;

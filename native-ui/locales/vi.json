@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Trước tiên hãy đóng các khung xem của phần bổ trợ. Việc khởi động lại không đưa chúng trở lại.",
   "The service already is the installed version. A restart does not change it.": "Dịch vụ đã là phiên bản được cài đặt. Khởi động lại không thay đổi phiên bản.",
   "Another program runs now. Check the list again.": "Hiện có một chương trình khác đang chạy. Hãy kiểm tra lại danh sách.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Bản GladTerm này luôn khởi động cùng một phiên bản. Hãy đóng các cửa sổ của nó, mở phiên bản mới và khởi động lại dịch vụ ở đó nếu cần."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Bản GladTerm này luôn khởi động cùng một phiên bản. Hãy đóng các cửa sổ của nó, mở phiên bản mới và khởi động lại dịch vụ ở đó nếu cần.",
+  "Fold": "Thu gọn",
+  "Unfold": "Mở rộng",
+  "Fold all": "Thu gọn tất cả",
+  "Unfold all": "Mở rộng tất cả",
+  "Fold to level 1": "Thu gọn đến cấp 1",
+  "Fold to level 2": "Thu gọn đến cấp 2",
+  "Fold to level 3": "Thu gọn đến cấp 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Ẩn khối quanh con trỏ. Chạy lại để ẩn khối bao ngoài.",
+  "Show the block that is folded at the caret.": "Hiện khối đang thu gọn tại con trỏ.",
+  "Fold all headings and blocks in the document.": "Thu gọn mọi tiêu đề và khối trong tài liệu.",
+  "Show all hidden lines in the document.": "Hiện mọi dòng đang ẩn trong tài liệu.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Trong Markdown, hiện các tiêu đề đến cấp này. Trong mã, thu gọn các khối từ độ sâu này.",
+  "Open a text file in the Editor first": "Mở một tệp văn bản trong Trình soạn thảo trước",
+  "Folding": "Thu gọn khối",
+  "Hidden lines: {}": "Số dòng đang ẩn: {}"
 }

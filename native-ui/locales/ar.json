@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "أغلق عروض الإضافات أولًا. لا تعيدها إعادة التشغيل.",
   "The service already is the installed version. A restart does not change it.": "الخدمة هي الإصدار المثبت بالفعل. إعادة التشغيل لا تغيّره.",
   "Another program runs now. Check the list again.": "يعمل برنامج آخر الآن. راجع القائمة مرة أخرى.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "تشغّل هذه النسخة من GladTerm الإصدار نفسه دائمًا. أغلق نوافذها، ثم افتح الإصدار الجديد وأعد تشغيل الخدمة هناك عند الحاجة."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "تشغّل هذه النسخة من GladTerm الإصدار نفسه دائمًا. أغلق نوافذها، ثم افتح الإصدار الجديد وأعد تشغيل الخدمة هناك عند الحاجة.",
+  "Fold": "طيّ",
+  "Unfold": "بسط",
+  "Fold all": "طيّ الكل",
+  "Unfold all": "بسط الكل",
+  "Fold to level 1": "طيّ حتى المستوى 1",
+  "Fold to level 2": "طيّ حتى المستوى 2",
+  "Fold to level 3": "طيّ حتى المستوى 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "إخفاء الكتلة المحيطة بالمؤشر. كرّر الأمر لإخفاء الكتلة التي تحيط بها.",
+  "Show the block that is folded at the caret.": "إظهار الكتلة المطوية عند المؤشر.",
+  "Fold all headings and blocks in the document.": "طيّ كل العناوين والكتل في المستند.",
+  "Show all hidden lines in the document.": "إظهار كل الأسطر المخفية في المستند.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "في Markdown، تظهر العناوين حتى هذا المستوى. وفي الشيفرة، تُطوى الكتل بدءًا من هذا العمق.",
+  "Open a text file in the Editor first": "افتح ملفًا نصيًا في المحرر أولًا",
+  "Folding": "الطيّ",
+  "Hidden lines: {}": "الأسطر المخفية: {}"
 }

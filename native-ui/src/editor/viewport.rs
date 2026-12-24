@@ -2,7 +2,7 @@
 //! from the rope, so inserting a line does not rebuild a document-wide map.
 use super::{Buffer, Draft, code, fold::Fold};
 use crate::views::mark_directions;
-use crop::Rope;
+use crop::{Rope, RopeSlice};
 use gpui::{
     AnyElement, Bounds, Context, ElementInputHandler, Font, ListAlignment, ListOffset, ListState,
     Pixels, Point, TextLayout, TextRun, Window, canvas, div, fill, list, prelude::*, px, rgb, size,
@@ -20,11 +20,11 @@ const BLOCK: usize = 2048;
 // On either side of the line numbers and text.
 const PADDING: f32 = 12.;
 
-fn count(text: &Rope) -> usize {
+fn count(text: RopeSlice) -> usize {
     text.byte_len().div_ceil(BLOCK).max(1)
 }
 
-fn boundary(text: &Rope, i: usize) -> usize {
+fn boundary(text: RopeSlice, i: usize) -> usize {
     if i == 0 {
         return 0;
     }
@@ -59,7 +59,7 @@ fn boundary(text: &Rope, i: usize) -> usize {
     at
 }
 
-fn block_of(text: &Rope, at: usize) -> usize {
+fn block_of(text: RopeSlice, at: usize) -> usize {
     let i = (at / BLOCK).min(count(text).saturating_sub(1));
     if at < boundary(text, i) {
         i - 1
@@ -72,16 +72,16 @@ fn block_of(text: &Rope, at: usize) -> usize {
 
 /// The layout blocks of a file, cut to a range of whole lines.
 pub(super) fn blocks(text: &Rope, bytes: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
+    let text = text.byte_slice(..);
     let last = block_of(text, bytes.end.saturating_sub(1).max(bytes.start));
     (block_of(text, bytes.start)..=last)
         .map(move |i| boundary(text, i).max(bytes.start)..boundary(text, i + 1).min(bytes.end))
 }
 
-// One region per visible run between folds. Split individual layout items at
-// the fold edges so all offsets within an item stay in original file bytes.
+// One region per visible run between folds. Each has its own layout blocks, so
+// an edit only moves the regions below it. Offsets stay in original file bytes.
 struct Region {
     bytes: Range<usize>,
-    block: usize,
     item: usize,
 }
 
@@ -92,15 +92,14 @@ impl Regions {
     fn rebuild(&mut self, text: &Rope, folds: &[Fold]) -> usize {
         self.0.clear();
         if folds.is_empty() {
-            return count(text);
+            return count(text.byte_slice(..));
         }
         let mut item = 0;
         let mut start = 0;
         let mut add = |bytes: Range<usize>| {
-            let block = block_of(text, bytes.start);
-            let stop = block_of(text, bytes.end - 1) + 1;
-            self.0.push(Region { bytes, block, item });
-            item += stop - block;
+            let blocks = bytes.len().div_ceil(BLOCK);
+            self.0.push(Region { bytes, item });
+            item += blocks;
         };
         for fold in folds {
             if fold.header >= start {
@@ -114,23 +113,36 @@ impl Regions {
         item
     }
 
+    fn at(&self, at: usize) -> Option<&Region> {
+        self.0.get(
+            self.0
+                .partition_point(|r| r.bytes.start <= at)
+                .wrapping_sub(1),
+        )
+    }
+
+    /// Whether no fold hides a position.
+    fn shows(&self, text: &Rope, at: usize) -> bool {
+        self.at(at)
+            .is_none_or(|r| at < r.bytes.end || at == text.byte_len() && at == r.bytes.end)
+    }
+
     fn item(&self, text: &Rope, at: usize) -> usize {
-        let block = block_of(text, at);
-        if self.0.is_empty() {
-            return block;
+        match self.at(at) {
+            None => block_of(text.byte_slice(..), at),
+            Some(r) => r.item + block_of(text.byte_slice(r.bytes.clone()), at - r.bytes.start),
         }
-        let region = &self.0[self.0.partition_point(|r| r.bytes.start <= at) - 1];
-        region.item + block - region.block
     }
 
     fn range(&self, text: &Rope, item: usize) -> Range<usize> {
-        if self.0.is_empty() {
-            return boundary(text, item)..boundary(text, item + 1);
-        }
-        let region = &self.0[self.0.partition_point(|r| r.item <= item) - 1];
-        let block = region.block + item - region.item;
-        boundary(text, block).max(region.bytes.start)
-            ..boundary(text, block + 1).min(region.bytes.end)
+        let (bytes, block) = if self.0.is_empty() {
+            (0..text.byte_len(), item)
+        } else {
+            let region = &self.0[self.0.partition_point(|r| r.item <= item) - 1];
+            (region.bytes.clone(), item - region.item)
+        };
+        let part = text.byte_slice(bytes.clone());
+        bytes.start + boundary(part, block)..bytes.start + boundary(part, block + 1)
     }
 
     /// Move to the next visible line without a layout. `row` is the start of
@@ -206,7 +218,7 @@ pub(super) struct Style {
 impl Viewport {
     fn new(text: &Rope, style: Style) -> Self {
         let rows = ListState::new(0, ListAlignment::Top, px(120.));
-        let n = count(text);
+        let n = count(text.byte_slice(..));
         // Initial height estimate is replaced by actual layout as we scroll.
         let lines = text.line_of_byte(text.byte_len()) + 1;
         rows.reset_with_uniform_height(n, style.line * (lines as f32 / n as f32).max(1.));
@@ -229,10 +241,30 @@ impl Viewport {
         self.frames.borrow().is_empty()
     }
 
-    pub(super) fn refold(&mut self, buf: &Buffer) {
-        self.frames.borrow_mut().clear();
-        let top = self.rows.logical_scroll_top();
+    /// The first line on the screen, once it was painted.
+    fn first(&self) -> Option<usize> {
+        let top = self.rows.viewport_bounds().top() + px(10.);
+        let frames = self.frames.borrow();
+        let frame = frames.iter().find(|f| f.layout.bounds().bottom() > top)?;
+        let bounds = frame.layout.bounds();
+        let at = frame
+            .layout
+            .index_for_position(gpui::point(bounds.left(), top.max(bounds.top())))
+            .unwrap_or_else(|i| i);
+        Some(frame.base + at.min(frame.len))
+    }
+
+    /// Show other lines after a fold opened or closed. The first line stays in
+    /// place, or its header if a fold now hides it. After an edit the known
+    /// regions belong to the text before it.
+    pub(super) fn refold(&mut self, buf: &Buffer, edited: bool) {
         let text = buf.text.file();
+        let top = self.rows.logical_scroll_top();
+        let last = self.rows.item_count().saturating_sub(1);
+        let old = (!edited).then(|| self.regions.range(text, top.item_ix.min(last)).start);
+        let first = self.first().or(old).unwrap_or(buf.head);
+        let first = first.min(text.byte_len());
+        self.frames.borrow_mut().clear();
         let n = self.regions.rebuild(text, &buf.folds);
         let lines = if self.regions.0.is_empty() {
             text.line_of_byte(text.byte_len()) + 1
@@ -249,19 +281,34 @@ impl Viewport {
         };
         self.rows
             .reset_with_uniform_height(n, self.style.line * (lines as f32 / n as f32).max(1.));
-        self.rows.scroll_to(top);
+        let shown = match self.regions.at(first) {
+            Some(region) if !self.regions.shows(text, first) => region.bytes.end - 1,
+            _ => first,
+        };
+        let item_ix = self.regions.item(text, shown);
+        let start = self.regions.range(text, item_ix).start;
+        let offset_in_item = if (Some(start), shown) == (old, first) {
+            top.offset_in_item
+        } else {
+            self.style.line * (text.line_of_byte(shown) - text.line_of_byte(start)) as f32
+        };
+        self.rows.scroll_to(ListOffset {
+            item_ix,
+            offset_in_item,
+        });
         self.width.set(px(0.));
     }
 
     pub(super) fn edited(&mut self, buf: &Buffer) {
-        if buf.folds.is_empty() && !self.regions.0.is_empty() {
-            self.refold(buf);
-            return;
-        }
         let text = buf.text.file();
+        let mut next = Regions::default();
+        let new = next.rebuild(text, &buf.folds);
+        if next.0.len() != self.regions.0.len() {
+            return self.refold(buf, true);
+        }
+        self.regions = next;
         self.frames.borrow_mut().clear();
         let old = self.rows.item_count();
-        let new = self.regions.rebuild(text, &buf.folds);
         if old != new {
             self.rows.splice(new.min(old)..old, new.saturating_sub(old));
         }
@@ -272,7 +319,7 @@ impl Viewport {
 }
 
 impl Draft {
-    /// Line, byte column and the top of the view, unless folds hide lines.
+    /// Line, byte column and the top of the view.
     pub(crate) fn place(&self) -> (usize, usize, Option<ListOffset>) {
         let text = &self.buffer.text;
         let row = text.line(self.buffer.head);
@@ -280,7 +327,6 @@ impl Draft {
         let top = self
             .viewport
             .as_ref()
-            .filter(|_| self.buffer.folds.is_empty())
             .map(|view| view.rows.logical_scroll_top())
             // The file can change again before the next frame.
             .or(self.top);
@@ -445,15 +491,25 @@ impl Draft {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.layout = None;
-        if self.buffer.reveal_folds()
-            && let Some(viewport) = &mut self.viewport
-        {
-            viewport.refold(&self.buffer);
-        }
+        // A caret in a visible line needs no search through all folds.
+        let hidden = !self.buffer.folds.is_empty()
+            && (!self.buffer.extra.is_empty()
+                || self.viewport.as_ref().is_none_or(|view| {
+                    !view
+                        .regions
+                        .shows(self.buffer.text.file(), self.buffer.head)
+                }));
+        let opened = hidden && self.buffer.reveal_folds();
+        self.refresh_outline(cx);
         let rope = self.buffer.text.file();
+        let new = self.viewport.is_none();
         let view = self
             .viewport
             .get_or_insert_with(|| Box::new(Viewport::new(rope, style.clone())));
+        // A file that was read again keeps its folds.
+        if opened || new && !self.buffer.folds.is_empty() {
+            view.refold(&self.buffer, false);
+        }
         if let Some(top) = self.top.take() {
             view.rows.scroll_to(top);
         }
@@ -610,9 +666,18 @@ impl Draft {
         let active = head >= base && (head < end || (end == rope.byte_len() && head == end));
         let gutter = style.gutter;
         let nowrap = style.nowrap;
+        let unfold = self.fold_marker(end, len, layout.clone(), cx);
+        let arrows = layout.clone();
+        let clip = scroll.clone();
+        let gutter_info = Rc::new(gutter_info);
+        let prepared = gutter_info.clone();
         let cursor = canvas(
-            |_, _, _| (),
-            move |_, (), window, cx| {
+            move |_, window, _| {
+                let bounds = arrows.bounds();
+                let left = bounds.left() - clip.offset().x;
+                prepared.arrows(&arrows, clip.bounds(), left, window)
+            },
+            move |_, arrows, window, cx| {
                 let bounds = layout.bounds();
                 let clip = scroll.bounds();
                 let left = bounds.left() - scroll.offset().x;
@@ -671,7 +736,9 @@ impl Draft {
                     &gutter_info,
                     window,
                     cx,
-                ) {
+                )
+                .and_then(|()| code::paint_arrows(&arrows, left, window, cx))
+                {
                     eprintln!("Cannot draw line numbers: {e}");
                 }
                 frames.borrow_mut().push(Painted { base, len, layout });
@@ -689,6 +756,7 @@ impl Draft {
             .when(!nowrap, |d| d.whitespace_normal())
             .children(background)
             .child(styled)
+            .children(unfold)
             .child(cursor)
             .into_any_element()
     }
@@ -790,18 +858,19 @@ mod tests {
     fn layout_blocks_keep_unicode_and_line_ends_intact() {
         for unit in ["a\r\n", "中文🙂e\u{301}", "abc\t\n😄\r\n.", "x"] {
             let input = unit.repeat(INLINE / unit.len() + 8);
-            let rope = Rope::from(input.as_str());
+            let whole = Rope::from(input.as_str());
+            let rope = whole.byte_slice(..);
             let mut rebuilt = String::new();
-            for i in 0..count(&rope) {
-                let start = boundary(&rope, i);
-                let end = boundary(&rope, i + 1);
+            for i in 0..count(rope) {
+                let start = boundary(rope, i);
+                let end = boundary(rope, i + 1);
                 assert!(rope.is_grapheme_boundary(start));
-                assert_eq!(block_of(&rope, start), i);
-                assert_eq!(block_of(&rope, end - 1), i);
+                assert_eq!(block_of(rope, start), i);
+                assert_eq!(block_of(rope, end - 1), i);
                 rebuilt.push_str(&rope.byte_slice(start..end).to_string());
             }
             assert_eq!(rebuilt, input);
-            assert_eq!(block_of(&rope, rope.byte_len()), count(&rope) - 1);
+            assert_eq!(block_of(rope, rope.byte_len()), count(rope) - 1);
         }
     }
 

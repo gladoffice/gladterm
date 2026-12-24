@@ -9,7 +9,7 @@ use super::super::{
 };
 use super::{Buffer, Edit, Load, Page, Parked, Views};
 use crate::{
-    chat_view::{Draft, TextEdit},
+    chat_view::{Draft, Folding, TextEdit},
     views::{
         OpenFile, View,
         control::{Place, failed},
@@ -255,6 +255,7 @@ impl Views {
             (info.line, info.column) = (Some(line), Some(column));
             info.lines = Some(code.line_count());
             info.selected = code.file_selection().len();
+            info.folds = code.folds();
             // The colors of a chosen language follow in the background.
             let (chosen, active) = code.code_language();
             info.language = Some(chosen.unwrap_or(active).into());
@@ -601,17 +602,56 @@ impl Views {
         Ok(())
     }
 
-    pub(crate) fn fold_line(
+    /// Fold or unfold. Returns the number of folded blocks before.
+    pub(crate) fn fold_document(
         &mut self,
         focus: &FocusHandle,
-        line: usize,
-        folded: bool,
+        what: Folding,
         w: &Window,
         cx: &mut Context<Self>,
+    ) -> Result<usize> {
+        let code = self.code_of(focus, cx)?;
+        let before = code.read(cx).folds();
+        if let Folding::Unfold(Some(line)) = what {
+            ensure!(
+                code.read(cx).folded(line),
+                failed(format!("Line {line} is not folded."))
+            );
+        }
+        code.update(cx, |code, cx| code.fold(what, w, cx));
+        Ok(before)
+    }
+
+    /// `editor fold` found its blocks.
+    pub(crate) fn folds_ready(&self, focus: &FocusHandle, cx: &App) -> bool {
+        self.code_of(focus, cx)
+            .map_or(true, |code| !code.read(cx).folding())
+    }
+
+    /// Check that `fold_document` folded something.
+    pub(crate) fn check_folds(
+        &self,
+        focus: &FocusHandle,
+        what: Folding,
+        before: usize,
+        cx: &App,
     ) -> Result<()> {
         let code = self.code_of(focus, cx)?;
-        let found = code.update(cx, |code, cx| code.set_fold(line, folded, w, cx));
-        ensure!(found, failed(format!("No block starts at line {line}.")));
+        let code = code.read(cx);
+        match what {
+            Folding::Fold(Some(line)) => ensure!(
+                code.folded(line),
+                failed(format!("No block starts at line {line}."))
+            ),
+            Folding::Fold(None) => ensure!(
+                code.folds() > before,
+                failed("There is no open block around the cursor.")
+            ),
+            Folding::FoldAll => {
+                ensure!(code.folds() > 0, failed("There is nothing to fold."));
+            }
+            _ => {}
+        }
         Ok(())
     }
 

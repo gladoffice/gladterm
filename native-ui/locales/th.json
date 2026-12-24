@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "ปิดมุมมองปลั๊กอินก่อน การเริ่มใหม่จะไม่นำกลับมา",
   "The service already is the installed version. A restart does not change it.": "บริการเป็นเวอร์ชันที่ติดตั้งไว้อยู่แล้ว การเริ่มใหม่จะไม่เปลี่ยนเวอร์ชัน",
   "Another program runs now. Check the list again.": "ตอนนี้มีโปรแกรมอื่นทำงานอยู่ ตรวจสอบรายการอีกครั้ง",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm ชุดนี้เริ่มเวอร์ชันเดิมเสมอ ปิดหน้าต่างของชุดนี้ แล้วเปิดเวอร์ชันใหม่ และเริ่มบริการใหม่ที่นั่นหากจำเป็น"
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "GladTerm ชุดนี้เริ่มเวอร์ชันเดิมเสมอ ปิดหน้าต่างของชุดนี้ แล้วเปิดเวอร์ชันใหม่ และเริ่มบริการใหม่ที่นั่นหากจำเป็น",
+  "Fold": "ยุบ",
+  "Unfold": "ขยาย",
+  "Fold all": "ยุบทั้งหมด",
+  "Unfold all": "ขยายทั้งหมด",
+  "Fold to level 1": "ยุบถึงระดับ 1",
+  "Fold to level 2": "ยุบถึงระดับ 2",
+  "Fold to level 3": "ยุบถึงระดับ 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "ซ่อนบล็อกรอบเคอร์เซอร์ เรียกใช้อีกครั้งเพื่อซ่อนบล็อกที่อยู่ด้านนอก",
+  "Show the block that is folded at the caret.": "แสดงบล็อกที่ยุบไว้ตรงเคอร์เซอร์",
+  "Fold all headings and blocks in the document.": "ยุบหัวเรื่องและบล็อกทั้งหมดในเอกสาร",
+  "Show all hidden lines in the document.": "แสดงบรรทัดที่ซ่อนอยู่ทั้งหมดในเอกสาร",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "ใน Markdown จะแสดงหัวเรื่องจนถึงระดับนี้ ในโค้ดจะยุบบล็อกตั้งแต่ความลึกนี้",
+  "Open a text file in the Editor first": "เปิดไฟล์ข้อความในโปรแกรมแก้ไขก่อน",
+  "Folding": "การยุบบล็อก",
+  "Hidden lines: {}": "บรรทัดที่ซ่อนอยู่: {}"
 }

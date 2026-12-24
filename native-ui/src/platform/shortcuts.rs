@@ -78,6 +78,9 @@ pub fn defaults(row: &Spec, mac: bool) -> Vec<Cow<'static, str>> {
         FileSearch => &["cmd-shift-f"],
         HistorySearch => &["cmd-shift-y"],
         Find => &["cmd-f"],
+        // Command and Shift with a bracket select a tab.
+        Fold => &["cmd-alt-["],
+        Unfold => &["cmd-alt-]"],
         ClearScrollback => &["cmd-k"],
         Copy => &["cmd-c", "cmd-shift-c", "cmd-insert"],
         Paste => &["cmd-v", "cmd-shift-v"],
@@ -410,7 +413,10 @@ mod tests {
                     | "shift-home" | "shift-end" => continue,
                     text => text
                         .split('-')
-                        .map(|part| part[..1].to_uppercase() + &part[1..])
+                        .map(|part| match part {
+                            "alt" => "Option".into(),
+                            part => part[..1].to_uppercase() + &part[1..],
+                        })
                         .collect::<Vec<_>>()
                         .join("+"),
                 };

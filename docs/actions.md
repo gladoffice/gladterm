@@ -74,6 +74,18 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `view.editor` | ctrl-shift-k | **Editor** Edit text or binary files. |
 | `view.git` | ctrl-shift-g | **Git** Browse commits and review changes. |
 
+## Editor
+
+| Action | Default keys | Description |
+|---|---|---|
+| `editor.fold` | ctrl-{ | **Fold** Hide the block around the caret. Run it again for the block outside it. |
+| `editor.unfold` | ctrl-} | **Unfold** Show the block that is folded at the caret. |
+| `editor.fold_all` |  | **Fold all** Fold all headings and blocks in the document. |
+| `editor.unfold_all` |  | **Unfold all** Show all hidden lines in the document. |
+| `editor.fold_level_1` |  | **Fold to level 1** In Markdown, show the headings up to this level. In code, fold blocks from this depth. |
+| `editor.fold_level_2` |  | **Fold to level 2** In Markdown, show the headings up to this level. In code, fold blocks from this depth. |
+| `editor.fold_level_3` |  | **Fold to level 3** In Markdown, show the headings up to this level. In code, fold blocks from this depth. |
+
 ## Terminal
 
 | Action | Default keys | Description |

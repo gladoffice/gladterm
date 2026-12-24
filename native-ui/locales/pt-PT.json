@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "Feche primeiro as vistas de módulos. Reiniciar não as repõe.",
   "The service already is the installed version. A restart does not change it.": "O serviço já é a versão instalada. Reiniciar não a altera.",
   "Another program runs now. Check the list again.": "Outro programa está agora em execução. Verifique novamente a lista.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Esta cópia do GladTerm inicia sempre a mesma versão. Feche as respetivas janelas, abra a nova versão e reinicie aí o serviço, se necessário."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Esta cópia do GladTerm inicia sempre a mesma versão. Feche as respetivas janelas, abra a nova versão e reinicie aí o serviço, se necessário.",
+  "Fold": "Recolher",
+  "Unfold": "Expandir",
+  "Fold all": "Recolher tudo",
+  "Unfold all": "Expandir tudo",
+  "Fold to level 1": "Recolher até ao nível 1",
+  "Fold to level 2": "Recolher até ao nível 2",
+  "Fold to level 3": "Recolher até ao nível 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "Oculta o bloco à volta do cursor. Execute novamente para o bloco que o contém.",
+  "Show the block that is folded at the caret.": "Mostra o bloco recolhido na linha do cursor.",
+  "Fold all headings and blocks in the document.": "Recolhe todos os títulos e blocos do documento.",
+  "Show all hidden lines in the document.": "Mostra todas as linhas ocultas do documento.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Em Markdown, mostra os títulos até este nível. Em código, recolhe os blocos a partir desta profundidade.",
+  "Open a text file in the Editor first": "Abra primeiro um ficheiro de texto no Editor",
+  "Folding": "Recolha de blocos",
+  "Hidden lines: {}": "Linhas ocultas: {}"
 }

@@ -1632,5 +1632,20 @@
   "Close the plugin views first. A restart does not bring them back.": "יש לסגור תחילה את תצוגות התוספים. הפעלה מחדש אינה מחזירה אותן.",
   "The service already is the installed version. A restart does not change it.": "השירות הוא כבר הגרסה המותקנת. הפעלה מחדש אינה משנה אותה.",
   "Another program runs now. Check the list again.": "תוכנה נוספת פועלת כעת. יש לבדוק שוב את הרשימה.",
-  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "עותק זה של GladTerm מפעיל תמיד את אותה גרסה. יש לסגור את חלונותיו, לפתוח את הגרסה החדשה ולהפעיל שם מחדש את השירות לפי הצורך."
+  "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "עותק זה של GladTerm מפעיל תמיד את אותה גרסה. יש לסגור את חלונותיו, לפתוח את הגרסה החדשה ולהפעיל שם מחדש את השירות לפי הצורך.",
+  "Fold": "כיווץ",
+  "Unfold": "הרחבה",
+  "Fold all": "כיווץ הכול",
+  "Unfold all": "הרחבת הכול",
+  "Fold to level 1": "כיווץ עד רמה 1",
+  "Fold to level 2": "כיווץ עד רמה 2",
+  "Fold to level 3": "כיווץ עד רמה 3",
+  "Hide the block around the caret. Run it again for the block outside it.": "הסתרת הבלוק שסביב הסמן. הפעלה נוספת תסתיר את הבלוק שמקיף אותו.",
+  "Show the block that is folded at the caret.": "הצגת הבלוק המכווץ במקום הסמן.",
+  "Fold all headings and blocks in the document.": "כיווץ כל הכותרות והבלוקים במסמך.",
+  "Show all hidden lines in the document.": "הצגת כל השורות המוסתרות במסמך.",
+  "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "ב־Markdown מוצגות הכותרות עד רמה זו. בקוד מכווצים הבלוקים החל מעומק זה.",
+  "Open a text file in the Editor first": "תחילה יש לפתוח קובץ טקסט בעורך",
+  "Folding": "כיווץ בלוקים",
+  "Hidden lines: {}": "שורות מוסתרות: {}"
 }

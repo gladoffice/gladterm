@@ -963,10 +963,9 @@ async fn deliver(
 ) -> Result<(), String> {
     const GONE: &str = "Chat was closed.";
     if let Some((path, text)) = plan {
-        let group = target.group;
-        let now = cx
-            .background_spawn(async move { transcript::plan(group, path.file_name()?.to_str()?) });
-        if now.await.is_none_or(|(_, now)| now != text) {
+        let (group, name) = (target.group, form.file.clone());
+        let now = cx.background_spawn(async move { transcript::plan(group, &name) });
+        if now.await != Some((path, text)) {
             return Err(PLAN_CHANGED.into());
         }
     }

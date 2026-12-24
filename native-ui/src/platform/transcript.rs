@@ -284,19 +284,27 @@ fn claude_home() -> Option<PathBuf> {
 }
 
 /// The plan that the live session of this process asks to approve, with its
-/// path. The dialog shows only the name of the file.
-pub(crate) fn plan(group: u32, name: &str) -> Option<(PathBuf, String)> {
+/// path. The dialog shows the path of the file, or only the end of it.
+pub(crate) fn plan(group: u32, shown: &str) -> Option<(PathBuf, String)> {
     let claude = Claude::locate(group)?;
-    read_plan(&claude_home()?.join("plans"), claude.id(), name)
+    read_plan(&claude_home()?.join("plans"), claude.id(), shown)
 }
 
-fn read_plan(folder: &Path, session: &str, name: &str) -> Option<(PathBuf, String)> {
+fn read_plan(folder: &Path, session: &str, shown: &str) -> Option<(PathBuf, String)> {
     const LIMIT: u64 = 256 * 1024;
-    let own = name.strip_suffix(".md")?.strip_suffix(session)?;
-    if session.is_empty() || !own.ends_with("-of-") || own.contains(['/', '\\', ':']) {
+    let name = plan_name(folder, shown)?;
+    let stem = name.strip_suffix(".md")?;
+    if stem.is_empty() || name.contains(['/', '\\', ':']) {
         return None;
     }
-    let path = folder.join(name);
+    // Some names end with the session. Then it must be this one.
+    let own = stem
+        .strip_suffix(session)
+        .is_some_and(|own| own.ends_with("-of-") && !session.is_empty());
+    if !own && stem.contains("-of-") {
+        return None;
+    }
+    let path = folder.join(&name);
     let file = open_no_follow(&path).ok()?;
     let info = file.info().ok()?;
     if !info.is_file() || info.len() > LIMIT {
@@ -305,6 +313,36 @@ fn read_plan(folder: &Path, session: &str, name: &str) -> Option<(PathBuf, Strin
     let mut text = String::new();
     file.take(LIMIT).read_to_string(&mut text).ok()?;
     (!text.trim().is_empty()).then_some((path, text))
+}
+
+/// The name of the file at a path that can lack its start, such as `…lake.md`.
+fn plan_name(folder: &Path, shown: &str) -> Option<String> {
+    let end = crate::chat::form::shown(shown);
+    let cut = end.len() < shown.len();
+    if let Some((parent, name)) = end.rsplit_once(['/', '\\']) {
+        // Plans can be kept elsewhere, where the same name is another file.
+        let same = if cut {
+            folder.to_str()?.ends_with(parent)
+        } else if let Some(rest) = parent.strip_prefix('~') {
+            env::home_dir()?.join(rest.trim_start_matches(['/', '\\'])) == folder
+        } else {
+            Path::new(parent) == folder
+        };
+        return same.then(|| name.to_owned());
+    }
+    if !cut || end == ".md" {
+        return None;
+    }
+    let mut found = None;
+    for entry in std::fs::read_dir(folder).ok()? {
+        let name = entry.ok()?.file_name();
+        if let Some(name) = name.to_str().filter(|name| name.ends_with(end))
+            && found.replace(name.to_owned()).is_some()
+        {
+            return None;
+        }
+    }
+    found
 }
 
 impl Claude {
@@ -836,24 +874,44 @@ mod tests {
     #[test]
     fn a_plan_must_belong_to_the_session() {
         let home = tempfile::tempdir().unwrap();
-        let folder = home.path();
-        std::fs::write(folder.join("calm-lake-of-f00.md"), "# Plan").unwrap();
-        std::fs::write(folder.join("calm-lake-of-f01.md"), "# Other").unwrap();
-        let read = |name| read_plan(folder, "f00", name).map(|(_, text)| text);
-        assert_eq!(read("calm-lake-of-f00.md").as_deref(), Some("# Plan"));
-        for name in [
-            "calm-lake-of-f01.md",
-            "../calm-lake-of-f00.md",
-            "f00.md",
-            "no-of-f00.md",
+        let folder = home.path().join("plans");
+        std::fs::create_dir(&folder).unwrap();
+        for (name, text) in [
+            ("calm-lake-of-f00.md", "# Plan"),
+            ("calm-lake-of-f01.md", "# Other"),
+            ("make-plan-old-boat.md", "# Boat"),
+            ("make-plan-new-boat.md", "# New"),
         ] {
-            assert_eq!(read(name), None, "{name}");
+            std::fs::write(folder.join(name), text).unwrap();
+        }
+        let read = |shown: &str| read_plan(&folder, "f00", shown).map(|(_, text)| text);
+        let whole = |name: &str| read(&format!("{}/{name}", folder.display()));
+        assert_eq!(whole("calm-lake-of-f00.md").as_deref(), Some("# Plan"));
+        assert_eq!(whole("make-plan-old-boat.md").as_deref(), Some("# Boat"));
+        assert_eq!(whole("calm-lake-of-f01.md"), None);
+        for (shown, text) in [
+            ("~…/calm-lake-of-f00.md", Some("# Plan")),
+            ("~…lans/make-plan-old-boat.md", Some("# Boat")),
+            ("…-f00.md", Some("# Plan")),
+            ("…old-boat.md", Some("# Boat")),
+            // Two files end like this.
+            ("…boat.md", None),
+            ("…f01.md", None),
+            ("….md", None),
+            ("…lost.md", None),
+            ("…/../calm-lake-of-f00.md", None),
+            ("~…/other/make-plan-old-boat.md", None),
+            ("/other/plans/make-plan-old-boat.md", None),
+            ("make-plan-old-boat.md", None),
+            ("…/no-of-f00.md", None),
+        ] {
+            assert_eq!(read(shown).as_deref(), text, "{shown}");
         }
         #[cfg(unix)]
         {
-            let link = folder.join("link-of-f00.md");
-            std::os::unix::fs::symlink(folder.join("calm-lake-of-f00.md"), link).unwrap();
-            assert_eq!(read("link-of-f00.md"), None);
+            let link = folder.join("link.md");
+            std::os::unix::fs::symlink(folder.join("make-plan-old-boat.md"), link).unwrap();
+            assert_eq!((whole("link.md"), read("…link.md")), (None, None));
         }
     }
 }

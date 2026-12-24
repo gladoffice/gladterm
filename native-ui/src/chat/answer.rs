@@ -125,9 +125,10 @@ fn switch(form: &Form, tab: usize) -> Result<Step, &'static str> {
         return Err(CHANGED);
     }
     if !form.switches {
-        // In the text row the arrows move the caret.
+        // In the text row the arrows move the caret, and the button below it
+        // does not offer to switch.
         return match form.text_row() {
-            Some(row) if row > 0 && form.cursor == row => Ok(go(form, row - 1).unwrap()),
+            Some(row) if row > 0 && form.cursor >= row => Ok(go(form, row - 1).unwrap()),
             _ => Err(CHANGED),
         };
     }
@@ -257,6 +258,16 @@ mod tests {
             play(form(MULTIPLE), &fill([false, true], Some("abc"))),
             ["^[A", " ", "^[B", " ", "^[B", "abc", "^[B", "\r"]
         );
+    }
+
+    #[test]
+    fn a_tab_is_reached_from_the_button_below_the_list() {
+        let mut now = form(TABS);
+        (now.cursor, now.switches) = (now.options.len(), false);
+        let step = next(&now, &Goal::Tab(1)).unwrap().unwrap();
+        assert_eq!(step.keys, UP);
+        now.kind = Kind::Submit;
+        assert_eq!(next(&now, &Goal::Tab(1)), Err(CHANGED));
     }
 
     #[test]

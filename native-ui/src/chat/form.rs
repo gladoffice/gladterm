@@ -57,7 +57,8 @@ pub struct Form {
     /// The row below several choices: Next or Submit.
     pub finish: String,
     pub answers: Vec<(String, String)>,
-    /// The name of the plan file.
+    /// The path of the plan file as the footer shows it. A narrow window cuts
+    /// its start, such as `…lake.md`.
     pub file: String,
     /// What Shift+Tab does in a plan approval, in the words of the dialog.
     pub approve: String,
@@ -84,7 +85,7 @@ impl Form {
             && same_text(&self.question, &other.question)
             && self.answers.len() == other.answers.len()
             && answers.all(|(a, b)| a.0 == b.0 && same_text(&a.1, &b.1))
-            && self.file == other.file
+            && same_file(&self.file, &other.file)
             && self.options.len() == other.options.len()
             && options
                 .all(|(a, b)| same_text(&a.label, &b.label) && same_text(&a.detail, &b.detail))
@@ -114,6 +115,17 @@ impl Form {
 pub fn same_text(a: &str, b: &str) -> bool {
     let letters = |text: &str| -> String { text.split_whitespace().collect() };
     letters(a) == letters(b)
+}
+
+/// The part of a path that is on screen for certain, after any cut.
+pub fn shown(path: &str) -> &str {
+    path.rsplit('…').next().unwrap_or_default()
+}
+
+/// Another width can cut the same path at another place.
+fn same_file(a: &str, b: &str) -> bool {
+    let (a, b) = (shown(a), shown(b));
+    a.ends_with(b) || b.ends_with(a)
 }
 
 /// The pages whose last row was seen before anybody typed there. Only then is
@@ -273,14 +285,14 @@ impl Footer {
     /// Every hint must be known, because each one can change what a key does.
     fn ask(text: &str) -> Option<Self> {
         let mut footer = Self::default();
-        let hints = text
-            .strip_prefix("↑/↓ to navigate · ")?
-            .strip_suffix("esc to cancel")?;
-        for part in hints.split_terminator(" · ") {
+        // A narrow window leaves out the first hint.
+        let hints = text.strip_suffix(" · esc to cancel")?;
+        for part in hints.split(" · ") {
             match part {
+                "↑/↓ to navigate" => {}
                 "←/→ to switch" => footer.switches = true,
                 "space to toggle" => footer.toggles = true,
-                "enter to select" | "enter to confirm" => {}
+                "enter to select" | "enter to confirm" | "enter to submit" => {}
                 _ if part.starts_with("ctrl+g to edit in ") => {}
                 _ => return None,
             }
@@ -336,7 +348,8 @@ fn ask(body: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
     let start = rest
         .iter()
         .position(|line| Item::read(line, 2).is_some_and(|item| item.number == 1))?;
-    let bar = form.tabs.is_empty();
+    // A single question can have a bar on its left.
+    let bar = form.tabs.is_empty() && rest[0].body().starts_with('│');
     let question = rest[..start].iter().map(|line| {
         let text = line.body();
         let text = if bar {
@@ -644,7 +657,7 @@ fn plan_file(footer: &str) -> Option<String> {
         && parts.next().is_none()
         && file.ends_with(".md")
         && !file.contains(char::is_whitespace);
-    known.then(|| file.to_owned())
+    known.then(|| path.to_owned())
 }
 
 fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
@@ -895,13 +908,49 @@ pub(super) mod tests {
         let form = form(PLAN);
         assert_eq!(
             (form.kind, form.file.as_str()),
-            (Kind::Plan, "calm-lake-of-f00.md")
+            (Kind::Plan, "~…/calm-lake-of-f00.md")
         );
         assert_eq!(form.approve, "shift+tab to approve with this feedback");
         assert_eq!(form.options.len(), 3);
         let typed = self::form(&PLAN.replace("Tell Claude what to change", "Use tabs"));
         assert!(typed.typed && typed.options[2].label == "Use tabs");
         refused(&PLAN.replace("calm-lake-of-f00.md", "calm-lake"));
+        // Another width shows more or less of the same path.
+        let other = |path| self::form(&PLAN.replace("~…/calm-lake-of-f00.md", path));
+        assert_eq!(other("…f00.md").file, "…f00.md");
+        assert!(form.same_page(&other("…f00.md")));
+        assert!(form.same_page(&other("~/.claude/plans/calm-lake-of-f00.md")));
+        assert!(!form.same_page(&other("…f01.md")));
+    }
+
+    #[test]
+    fn a_question_can_stand_without_a_bar() {
+        let form = form(&SINGLE.replace("│ ", ""));
+        assert_eq!(form.question, "今天吃什么？");
+        assert!(form.same_page(&self::form(SINGLE)));
+        // One row with a bar and one without could be something else.
+        refused(&SINGLE.replace("  ❯ 1.", "  Sure?\n  ❯ 1."));
+    }
+
+    #[test]
+    fn the_footer_depends_on_the_row_and_the_width() {
+        let (navigate, select) = ("↑/↓ to navigate · ", "enter to select");
+        let submit = "enter to submit · ctrl+g to edit in Editor";
+        let typing = SINGLE.replace(select, submit);
+        assert_eq!(form(&typing), form(SINGLE));
+        let narrow = typing
+            .replace(navigate, "")
+            .replace("esc to ", "esc to\n  ");
+        assert_eq!(form(&narrow), form(SINGLE));
+        assert_eq!(form(&TABS.replace(navigate, "")), form(TABS));
+        assert_eq!(form(&SUBMIT.replace(navigate, "")), form(SUBMIT));
+        refused(&SINGLE.replace(select, "enter to erase"));
+        refused(
+            &SINGLE
+                .replace(navigate, "")
+                .replace("enter to select · ", ""),
+        );
+        refused(&SINGLE.replace(" · esc to cancel", ""));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # GladTerm notices and third-party credits
 
-Copyright 2026 Tom Chen and GladTerm contributors (https://gladterm.com). Original GladTerm code and documentation are available under the [Apache License, Version 2.0](LICENSE). Third-party works retain their own licenses and copyright notices. Product names and trademarks belong to their respective owners.
+Copyright 2026 Tom Chen & GladTerm contributors (https://gladterm.com). Original GladTerm code and documentation are available under the [Apache License, Version 2.0](LICENSE). Third-party works retain their own licenses and copyright notices. Product names and trademarks belong to their respective owners.
 
 See the [dependency inventory](#dependency-inventory), [palette credits](#editor-and-terminal-palettes), [artwork and font sources](#artwork-fonts-and-screenshots), and [launcher icon inventory](#product-names-trademarks-and-fair-use).
 

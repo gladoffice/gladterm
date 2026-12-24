@@ -35,7 +35,7 @@ cat > debian/control <<CONTROL
 Source: gladterm
 Section: utils
 Priority: optional
-Maintainer: GladTerm contributors <gladoffice@users.noreply.github.com>
+Maintainer: Tom Chen & GladTerm contributors <packages@gladterm.com>
 
 Package: gladterm
 Architecture: $debarch
@@ -50,7 +50,7 @@ Version: $revision
 Architecture: $debarch
 Section: utils
 Priority: optional
-Maintainer: GladTerm contributors <gladoffice@users.noreply.github.com>
+Maintainer: Tom Chen & GladTerm contributors <packages@gladterm.com>
 Homepage: https://github.com/gladoffice/gladterm
 Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
 Depends: ${deps#shlibs:Depends=}, libvulkan1, libfontconfig1, libwayland-client0
@@ -72,6 +72,7 @@ Release: 1
 Summary: GPU-accelerated terminal with persistent sessions
 License: Apache-2.0
 URL: https://github.com/gladoffice/gladterm
+Packager: Tom Chen & GladTerm contributors <packages@gladterm.com>
 Requires: libvulkan.so.1()(64bit), libfontconfig.so.1()(64bit), libwayland-client.so.0()(64bit)
 
 %description
@@ -110,7 +111,7 @@ package() {
     cp -a "$work/$pkg/usr" "\$pkgdir/"
 }
 PKG
-CARCH="$arch" PKGEXT=.pkg.tar.zst PACKAGER='GladTerm contributors <gladoffice@users.noreply.github.com>' \
+CARCH="$arch" PKGEXT=.pkg.tar.zst PACKAGER='Tom Chen & GladTerm contributors <packages@gladterm.com>' \
     makepkg --nodeps --nosign --noconfirm
 pacman=gladterm-$pkgver-1-$arch.pkg.tar.zst
 mv "$pacman" "$out/"

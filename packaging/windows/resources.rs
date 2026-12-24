@@ -54,11 +54,11 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "GladTerm contributors"
+      VALUE "CompanyName", "Tom Chen & GladTerm contributors"
       VALUE "FileDescription", "{title}"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "{program}"
-      VALUE "LegalCopyright", "Copyright 2026 GladTerm contributors. Apache License 2.0."
+      VALUE "LegalCopyright", "Copyright 2026 Tom Chen & GladTerm contributors. Apache License 2.0."
       VALUE "OriginalFilename", "{program}.exe"
       VALUE "ProductName", "GladTerm"
       VALUE "ProductVersion", "{version}"

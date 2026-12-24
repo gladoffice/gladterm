@@ -2,7 +2,7 @@
 PackageIdentifier: GladOffice.GladTerm
 PackageVersion: "@VERSION@"
 PackageLocale: en-US
-Publisher: GladTerm contributors
+Publisher: Tom Chen & GladTerm contributors
 PublisherUrl: https://gladterm.com
 PublisherSupportUrl: https://github.com/gladoffice/gladterm/issues
 PackageName: GladTerm

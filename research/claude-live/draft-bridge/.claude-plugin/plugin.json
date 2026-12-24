@@ -2,5 +2,5 @@
   "name": "draft-bridge",
   "description": "Send draft metadata and displayed lines to a private local viewer. Read or insert draft text on demand.",
   "version": "0.1.0",
-  "author": { "name": "GladTerm" }
+  "author": { "name": "Tom Chen & GladTerm contributors" }
 }

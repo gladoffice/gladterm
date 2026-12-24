@@ -1,7 +1,9 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
 use super::transfer::{Change, Transfer};
-use super::{Follow, Kind, Load, Mode, Open, ReturnFocus, UiColors, Views, msg, strip, tip, tr};
+use super::{
+    Follow, Kind, Load, Mode, Open, OpenFile, ReturnFocus, UiColors, Views, msg, strip, tip, tr,
+};
 use crate::chat_view::{Draft, TextEdit};
 use crate::context_menu::matches_shortcut;
 use crate::platform::files;
@@ -319,6 +321,8 @@ impl Views {
             tr("New file")
         };
         let views = cx.weak_entity();
+        // The pane can follow a terminal to another folder in the meantime.
+        let root = self.root.clone();
         Dialog::open(
             title,
             super::display_path(&parent),
@@ -333,21 +337,28 @@ impl Views {
             move |name, dialog, _, cx| {
                 let path = named_path(&parent, &name.unwrap()).map_err(anyhow::Error::msg)?;
                 views.update(cx, |v, cx| {
-                    v.cancel_navigation();
-                    v.pin_directory(cx);
-                    let root = v.root.clone();
+                    let root = root.clone();
                     let job = cx.background_spawn(async move {
-                        create_entry(&root, &path, is_dir).map(|_| path)
+                        create_entry(&root, &path, is_dir).map(|_| (root, path))
                     });
                     cx.spawn(async move |this, cx| {
                         let result = job.await;
                         let _ = this.update(cx, |v, cx| {
                             match result {
-                                Ok(path) => {
+                                Ok((root, path)) => {
                                     v.notice = None;
-                                    v.expand(path.parent().unwrap().to_owned(), cx);
-                                    if !is_dir {
-                                        v.open_file(path, cx);
+                                    if v.root == root {
+                                        v.expand(path.parent().unwrap().to_owned(), cx);
+                                        if !is_dir {
+                                            v.open_file(path, cx);
+                                        }
+                                    } else if !is_dir {
+                                        cx.emit(OpenFile {
+                                            root,
+                                            path,
+                                            how: Open::Go,
+                                            location: None,
+                                        });
                                     }
                                     Dialog::finish(dialog, Ok(()), cx);
                                 }
@@ -464,7 +475,6 @@ impl Views {
                 };
                 views.update(cx, |v, cx| {
                     anyhow::ensure!(!v.busy(), tr("Updating files…"));
-                    v.pin_directory(cx);
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
                     if !matches!(change, Change::Trash)

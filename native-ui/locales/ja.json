@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{}をごみ箱に移動できません。{}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "このドライブにはごみ箱がありません。エクスプローラーで削除してください。",
   "Windows could not finish replacing the file. Your version is in {}.": "Windowsはファイルの置き換えを完了できませんでした。変更後の内容は{}にあります。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTermのウィンドウを開けません。macOSがグラフィックスのエラーを報告しました。",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTermは管理者として実行できません。スタートメニューから開いてください。管理者権限が必要なコマンドには、タブでsudoを使用してください。"
 }

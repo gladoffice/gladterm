@@ -94,6 +94,48 @@ class Client:
         self.process.stdout.close()
 
 
+class Rights(unittest.TestCase):
+    def test_administrator_rights_that_other_programs_lack_are_refused(self):
+        security = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        token, kind, size = ctypes.c_void_p(), ctypes.c_int(), ctypes.c_uint32()
+        process = ctypes.c_void_p(kernel.GetCurrentProcess())
+        self.assertTrue(security.OpenProcessToken(process, 8, ctypes.byref(token)))
+        self.assertTrue(
+            security.GetTokenInformation(
+                token, 18, ctypes.byref(kind), ctypes.sizeof(kind), ctypes.byref(size)
+            )
+        )
+        kernel.CloseHandle(token)
+        # Runners have no User Account Control, so all programs are equal there.
+        # An elevated terminal of a usual account has kind 2.
+        refused = kind.value == 2
+        admin = ctypes.WinDLL("shell32").IsUserAnAdmin()
+        print(f"token kind {kind.value}, administrator {admin}", flush=True)
+        folder = ROOT / "target/release"
+        for program, args, code in (
+            ("gladterm.exe", ["--version"], 0),
+            ("gladterm.exe", ["--help"], 77 if refused else 0),
+            # Without arguments the service only says how to start it.
+            ("gladtermd.exe", [], 1),
+        ):
+            done = subprocess.run(
+                [folder / program, *args],
+                check=False,
+                capture_output=True,
+                encoding="utf-8",
+                timeout=60,
+                creationflags=NO_WINDOW,
+            )
+            self.assertEqual(done.returncode, code, done.stderr)
+            self.assertEqual(
+                "does not run as administrator" in done.stderr,
+                refused and args != ["--version"],
+                done.stderr,
+            )
+
+
 class Service(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

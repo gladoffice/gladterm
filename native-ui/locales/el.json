@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Αδυναμία μετακίνησης στον Κάδο Ανακύκλωσης: {}. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Αυτή η μονάδα δεν έχει Κάδο Ανακύκλωσης. Διαγράψτε το στοιχείο από την Εξερεύνηση.",
   "Windows could not finish replacing the file. Your version is in {}.": "Τα Windows δεν ολοκλήρωσαν την αντικατάσταση του αρχείου. Η έκδοσή σας βρίσκεται στο {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "Το GladTerm δεν μπορεί να ανοίξει το παράθυρό του. Το macOS ανέφερε σφάλμα γραφικών.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "Το GladTerm δεν εκτελείται ως διαχειριστής. Ανοίξτε το από το μενού Έναρξη. Για εντολές που χρειάζονται δικαιώματα διαχειριστή, χρησιμοποιήστε το sudo σε μια καρτέλα."
 }

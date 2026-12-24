@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "انتقال {} به سطل بازیافت ممکن نیست. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "این درایو سطل بازیافت ندارد. مورد را در Explorer حذف کنید.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows نتوانست جایگزینی فایل را کامل کند. نسخهٔ شما در {} است.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm نمی‌تواند پنجرهٔ خود را باز کند. macOS یک خطای گرافیکی گزارش کرد.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm با دسترسی مدیر اجرا نمی‌شود. آن را از منوی شروع باز کنید. برای فرمان‌هایی که به دسترسی مدیر نیاز دارند، در یک زبانه از sudo استفاده کنید."
 }

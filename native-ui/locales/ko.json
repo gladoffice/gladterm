@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{}을(를) 휴지통으로 이동할 수 없습니다. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "이 드라이브에는 휴지통이 없습니다. 탐색기에서 항목을 삭제하세요.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows에서 파일 바꾸기를 완료하지 못했습니다. 수정한 버전은 {}에 있습니다.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm 창을 열 수 없습니다. macOS에서 그래픽 오류를 보고했습니다.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm은 관리자 권한으로 실행되지 않습니다. 시작 메뉴에서 여세요. 관리자 권한이 필요한 명령에는 탭에서 sudo를 사용하세요."
 }

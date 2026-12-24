@@ -10,6 +10,8 @@ use std::{
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MB_ICONERROR: u32 = 0x10;
+/// `gladterm.exe` ends with it if it refuses to run as administrator.
+const ELEVATED: i32 = 77;
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -34,8 +36,15 @@ fn run() -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", program.display()));
     let message = fs::read(&log).unwrap_or_default();
     let _ = fs::remove_file(&log);
-    if status?.success() {
+    let status = status?;
+    if status.success() {
         return Ok(());
+    }
+    // The desktop refuses too, and says so in the language of the user.
+    if status.code() == Some(ELEVATED)
+        && let Ok(shown) = Command::new(program.with_file_name("gladterm-ui.exe")).status()
+    {
+        std::process::exit(shown.code().unwrap_or(1));
     }
     let message = String::from_utf8_lossy(&message).trim().to_owned();
     Err(if message.is_empty() {

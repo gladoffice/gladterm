@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "تعذّر نقل {} إلى سلة المحذوفات. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "لا توجد سلة محذوفات على محرك الأقراص هذا. احذف العنصر من مستكشف الملفات.",
   "Windows could not finish replacing the file. Your version is in {}.": "لم يتمكن Windows من إكمال استبدال الملف. نسختك محفوظة في {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "يتعذر على GladTerm فتح نافذته. أبلغ macOS عن خطأ في الرسومات."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "يتعذر على GladTerm فتح نافذته. أبلغ macOS عن خطأ في الرسومات.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "لا يعمل GladTerm بصلاحيات المسؤول. افتحه من قائمة ابدأ. للأوامر التي تحتاج إلى صلاحيات المسؤول، استخدم sudo في علامة تبويب."
 }

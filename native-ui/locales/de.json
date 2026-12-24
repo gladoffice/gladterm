@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{} lässt sich nicht in den Papierkorb verschieben. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Dieses Laufwerk hat keinen Papierkorb. Lösche das Element im Explorer.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows konnte das Ersetzen der Datei nicht abschließen. Deine Version liegt in {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kann sein Fenster nicht öffnen. macOS hat einen Grafikfehler gemeldet."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kann sein Fenster nicht öffnen. macOS hat einen Grafikfehler gemeldet.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm läuft nicht als Administrator. Öffne es über das Startmenü. Verwende für Befehle, die Administratorrechte brauchen, sudo in einem Tab."
 }

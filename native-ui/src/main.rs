@@ -855,7 +855,20 @@ impl Render for Client {
 
 fn main() -> Result<()> {
     #[cfg(windows)]
-    if !platform::process::use_console() {
+    let command = platform::process::use_console();
+    #[cfg(windows)]
+    if let Err(e) = gladterm_control::refuse_elevated() {
+        if command {
+            return Err(e.into());
+        }
+        // Without the settings, which every program of the user can change.
+        i18n::set_language(i18n::Language::default());
+        return platform::window::windows::report(Err(anyhow::anyhow!(
+            i18n::tr(&e.to_string()).to_owned()
+        )));
+    }
+    #[cfg(windows)]
+    if !command {
         platform::process::keep_log();
         return platform::window::windows::report(match std::env::args_os().len() {
             // Started from Explorer. The service opens the window.

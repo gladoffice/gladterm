@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "ย้าย {} ไปที่ถังรีไซเคิลไม่ได้ {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "ไดรฟ์นี้ไม่มีถังรีไซเคิล ลบรายการใน Explorer แทน",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows แทนที่ไฟล์ไม่สำเร็จสมบูรณ์ เวอร์ชันของคุณอยู่ที่ {}",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm เปิดหน้าต่างไม่ได้ macOS รายงานข้อผิดพลาดด้านกราฟิก"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm เปิดหน้าต่างไม่ได้ macOS รายงานข้อผิดพลาดด้านกราฟิก",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm ไม่ทำงานในฐานะผู้ดูแลระบบ เปิดจากเมนูเริ่ม สำหรับคำสั่งที่ต้องใช้สิทธิ์ผู้ดูแลระบบ ให้ใช้ sudo ในแท็บ"
 }

@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Kan ikke flytte {} til papirkurven. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Denne stasjonen har ingen papirkurv. Slett elementet i Filutforsker.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows kunne ikke fullføre erstatningen av filen. Din versjon ligger i {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan ikke åpne vinduet sitt. macOS meldte om en grafikkfeil.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm kjører ikke som administrator. Åpne det fra Start-menyen. Bruk sudo i en fane for kommandoer som krever administratorrettigheter."
 }

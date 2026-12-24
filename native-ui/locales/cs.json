@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{} nelze přesunout do koše. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Tato jednotka nemá koš. Odstraňte položku v Průzkumníku.",
   "Windows could not finish replacing the file. Your version is in {}.": "Systém Windows nedokončil nahrazení souboru. Vaše verze je v {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemůže otevřít své okno. Systém macOS ohlásil chybu grafiky."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm nemůže otevřít své okno. Systém macOS ohlásil chybu grafiky.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm se nespouští jako správce. Otevřete ho z nabídky Start. Pro příkazy, které vyžadují oprávnění správce, použijte sudo na kartě."
 }

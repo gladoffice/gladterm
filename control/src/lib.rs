@@ -17,15 +17,19 @@ pub use client::{
     agent_command, app_id, bind_window, exchange, runtime_dir, stream,
 };
 pub use conversation::{Conversation, Note, plain_program};
+#[cfg(windows)]
+pub use platform::{
+    ELEVATED_CODE, batch, find_program, ignore_interrupts, program_command, refuse_elevated,
+    short_path, thread_time,
+};
 pub use platform::{
     Listening, SocketFile, UnixListener, UnixStream, config_home, exec, executable, file,
     hand_over, is_private, peer_pid, private_dir, privileged, program_name, random, shells,
     spawn_service, without_console,
 };
-#[cfg(windows)]
-pub use platform::{
-    batch, find_program, ignore_interrupts, program_command, short_path, thread_time,
-};
+
+/// Why GladTerm on Windows does not start. The desktop translates it.
+pub const ELEVATED: &str = "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.";
 
 /// A shell that the user can choose for a new terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]

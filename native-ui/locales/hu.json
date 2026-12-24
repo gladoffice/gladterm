@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Nem helyezhető a Lomtárba: {}. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Ezen a meghajtón nincs Lomtár. Törölje az elemet az Intézőben.",
   "Windows could not finish replacing the file. Your version is in {}.": "A Windows nem tudta befejezni a fájl cseréjét. Az Ön verziója itt található: {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "A GladTerm nem tudja megnyitni az ablakát. A macOS grafikai hibát jelzett.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "A GladTerm nem fut rendszergazdaként. Nyissa meg a Start menüből. A rendszergazdai jogot igénylő parancsokhoz használja a sudo parancsot egy lapon."
 }

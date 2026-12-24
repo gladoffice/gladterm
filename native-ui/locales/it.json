@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Impossibile spostare {} nel Cestino. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Questa unità non ha un Cestino. Elimina l'elemento in Esplora file.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows non ha potuto completare la sostituzione del file. La tua versione si trova in {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm non può aprire la sua finestra. macOS ha segnalato un errore grafico."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm non può aprire la sua finestra. macOS ha segnalato un errore grafico.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm non viene eseguito come amministratore. Aprilo dal menu Start. Per i comandi che richiedono diritti di amministratore, usa sudo in una scheda."
 }

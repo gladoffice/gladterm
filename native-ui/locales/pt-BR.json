@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Não é possível mover {} para a Lixeira. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Esta unidade não tem Lixeira. Exclua o item no Explorador.",
   "Windows could not finish replacing the file. Your version is in {}.": "O Windows não conseguiu concluir a substituição do arquivo. Sua versão está em {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "O GladTerm não consegue abrir a janela. O macOS informou um erro gráfico."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "O GladTerm não consegue abrir a janela. O macOS informou um erro gráfico.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "O GladTerm não é executado como administrador. Abra-o pelo menu Iniciar. Para comandos que precisam de direitos de administrador, use sudo em uma aba."
 }

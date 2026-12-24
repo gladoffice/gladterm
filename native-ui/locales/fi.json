@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Kohdetta {} ei voi siirtää roskakoriin. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Tällä asemalla ei ole roskakoria. Poista kohde Resurssienhallinnassa.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows ei voinut viimeistellä tiedoston korvaamista. Versiosi on kohteessa {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm ei voi avata ikkunaansa. macOS ilmoitti grafiikkavirheestä.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTermiä ei voi käyttää järjestelmänvalvojana. Avaa se Käynnistä-valikosta. Käytä järjestelmänvalvojan oikeuksia vaativiin komentoihin sudoa välilehdessä."
 }

@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "無法將{}移到回收站。{}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "此驅動器沒有回收站，請在資源管理器中刪除該專案。",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows未能完成檔案替換。你的版本儲存在{}。",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm無法開啟視窗。macOS報告了圖形錯誤。"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm無法開啟視窗。macOS報告了圖形錯誤。",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm不能以管理員身份執行。請從“開始”選單開啟。需要管理員許可權的命令，請在標籤頁中使用sudo。"
 }

@@ -37,7 +37,7 @@ fn main() -> io::Result<()> {
             fs::remove_file(&sessions)?;
             fs::remove_file(&stop)?;
         }
-        ("gladterm", ["--version"]) => println!("GladTerm {name} placeholder"),
+        ("gladterm", ["--version" | "--help"]) => println!("GladTerm {name} placeholder"),
         ("gladterm", ["list"]) => {
             for id in list().lines() {
                 println!("{id} pid 1 running detached");

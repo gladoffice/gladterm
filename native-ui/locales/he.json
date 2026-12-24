@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "לא ניתן להעביר את {} לסל המיחזור. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "לכונן זה אין סל מיחזור. מחק את הפריט בסייר הקבצים.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows לא הצליחה להשלים את החלפת הקובץ. הגרסה שלך נמצאת ב-{}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm לא יכול לפתוח את החלון שלו. macOS דיווח על שגיאת גרפיקה.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm לא פועל כמנהל מערכת. פתח אותו מתפריט התחל. לפקודות שדורשות הרשאות מנהל, יש להשתמש ב-sudo בלשונית."
 }

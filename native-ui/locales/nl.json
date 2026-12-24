@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "Kan {} niet naar de Prullenbak verplaatsen. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Dit station heeft geen Prullenbak. Verwijder het item in Verkenner.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows kon het vervangen van het bestand niet voltooien. Je versie staat in {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan zijn venster niet openen. macOS meldde een grafische fout."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm kan zijn venster niet openen. macOS meldde een grafische fout.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm werkt niet als administrator. Open het via het menu Start. Gebruik sudo in een tabblad voor opdrachten die administratorrechten nodig hebben."
 }

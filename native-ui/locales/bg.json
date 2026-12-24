@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{} не може да се премести в кошчето. {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "Това устройство няма кошче. Изтрийте елемента от Explorer.",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows не успя да завърши замяната на файла. Вашата версия е в {}.",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори прозореца си. macOS съобщи за графична грешка."
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm не може да отвори прозореца си. macOS съобщи за графична грешка.",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm не работи като администратор. Отворете го от менюто „Старт“. За команди, които изискват администраторски права, използвайте sudo в раздел."
 }

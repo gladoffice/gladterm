@@ -1584,5 +1584,6 @@
   "Cannot move {} to the Recycle Bin. {}": "{} রিসাইকেল বিনে সরানো যায়নি। {}",
   "This drive has no Recycle Bin. Delete the item in Explorer instead.": "এই ড্রাইভে রিসাইকেল বিন নেই। Explorer থেকে আইটেমটি মুছুন।",
   "Windows could not finish replacing the file. Your version is in {}.": "Windows ফাইলটি প্রতিস্থাপন শেষ করতে পারেনি। আপনার সংস্করণটি {}-এ আছে।",
-  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।"
+  "GladTerm cannot open its window. macOS reported a graphics error.": "GladTerm তার উইন্ডো খুলতে পারছে না। macOS একটি গ্রাফিক্স ত্রুটি জানিয়েছে।",
+  "GladTerm does not run as administrator. Open it from the Start menu. For commands that need administrator rights, use sudo in a tab.": "GladTerm প্রশাসক হিসেবে চলে না। স্টার্ট মেনু থেকে এটি খুলুন। যেসব কমান্ডে প্রশাসকের অধিকার লাগে, সেগুলোর জন্য একটি ট্যাবে sudo ব্যবহার করুন।"
 }

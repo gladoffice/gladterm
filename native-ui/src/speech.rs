@@ -480,6 +480,8 @@ pub struct Speech {
     cells: Rc<Cell<Cells>>,
     timer: Option<Task<()>>,
     notice: Option<String>,
+    /// The selected answer of a paste review.
+    answer: Option<&'static str>,
     /// The last Chat section that was read or was there before.
     section: Option<Option<String>>,
     said: Option<(u64, String)>,
@@ -619,6 +621,20 @@ impl Client {
             {
                 speech.say(notice);
             }
+        }
+        // The answers are in the title bar, outside of the terminal with the focus.
+        let answer = match self.mode {
+            crate::Mode::Review { paste: true, .. } => Some("Paste once"),
+            crate::Mode::Review { .. } => Some("Cancel"),
+            _ => None,
+        };
+        let before = std::mem::replace(&mut speech.answer, answer);
+        if let Some(answer) = answer.filter(|_| heard && before != answer) {
+            let answer = crate::i18n::tr(answer).to_owned();
+            speech.say(match before {
+                Some(_) => answer,
+                None => format!("{} {answer}", crate::i18n::tr(&self.notice)),
+            });
         }
         if !heard {
             // Do not announce an old line again when this pane comes back.

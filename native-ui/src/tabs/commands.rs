@@ -330,7 +330,7 @@ impl Tabs {
                 self.show_when_open(work, w, cx);
             }
             ReopenTab => {
-                let work = self.reopen_tab(false, w, cx);
+                let work = self.reopen_tab(false, false, w, cx);
                 self.show_when_open(work, w, cx);
             }
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),

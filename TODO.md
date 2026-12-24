@@ -46,12 +46,12 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
 - [ ] Try the marks of prompts and commands with Zsh 5.10 and on macOS.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
-- [ ] Let `gladterm tab reopen` open an older local tab when the tab closed last belongs to another host. It refuses now.
-- [ ] Run the desktop test for hosts, `native-ui/tests/hosts.py`, in CI with a private SSH server as in `tests/ssh_tunnel.py`. It covers the SSH connection of a closed and reopened tab.
+- [x] Let `gladterm tab reopen` [open an older local tab](docs/guide/workspace.md#reopen-a-closed-tab) when the tab closed last belongs to another host. The shortcut still reopens the last tab of any host.
+- [x] Run the [desktop test for hosts](native-ui/tests/hosts.py) in CI with [a private SSH server](tests/ssh_tunnel.py). It covers the SSH connection of a closed and reopened tab.
 - [x] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji. Still open: ⚡ in Chat code blocks and the Nerd Font branch icon.
-- [ ] Name the focused launcher icon.
-- [ ] Check held Enter on Wayland and macOS. A repeat must never answer a permission question.
-- [ ] Let a screen reader follow the selected answer of a permission question and of a paste review.
+- [x] Name the [launcher icon that has the keyboard](docs/guide/workspace.md#launch-a-tab-or-split).
+- [ ] Hold Enter on a permission question on a real Mac. A repeat must never answer it. [Tests](native-ui/tests/ime_wayland.py) cover X11 and Wayland with Fcitx5, and GPUI passes on the repeat flag of macOS and Windows.
+- [x] Let a [screen reader](docs/guide/terminal.md#use-a-screen-reader) follow the selected answer of a permission question and of a paste review.
 
 ## Before beta
 
@@ -59,8 +59,8 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Extend [Claude Code and Codex replay](docs/chat-adapters.md#replay-claude-code-and-codex) beyond drafts, approval and rejection. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Try OSC 99 notifications and the pixel mouse over a real SSH connection and on macOS. Check the pixel mouse in splits and with fractional scaling.
-- [ ] Compare the speed of plain text output before and after the picture protocols.
-- [ ] Decide whether [NOTICE.md](NOTICE.md) names Kitty's `rowcolumn-diacritics.txt`.
+- [x] Compare the speed of plain text output [before and after the picture protocols](bench/daemon.md#plain-output-before-and-after-the-picture-protocols). The service shows no clear change.
+- [x] Name Kitty's `rowcolumn-diacritics.txt` in [NOTICE.md](NOTICE.md#dependency-inventory).
 - [x] Support [Files multi-selection](native-ui/tests/file_moves.py) across folders with shared actions, mixed permissions, the total size of selected files and conflict checks before moving entries.
 - [x] Support [indentation-based code folding](docs/guide/editing.md#fold-code-in-the-file-editor) without an LSP. Verify nested blocks, navigation, selection and editing in [the desktop test](native-ui/tests/file_folds.py).
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).

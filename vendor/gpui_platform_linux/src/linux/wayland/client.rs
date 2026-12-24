@@ -555,6 +555,8 @@ pub(crate) struct KeyRepeat {
     delay: Duration,
     current_id: u64,
     current_keycode: Option<xkb::Keycode>,
+    /// GladTerm: the last release, with its time from the event and from here.
+    released: Option<(xkb::Keycode, u32, Instant)>,
 }
 
 pub(crate) enum PendingActivation {
@@ -1136,6 +1138,7 @@ impl WaylandConnection {
                 delay: Duration::from_millis(500),
                 current_id: 0,
                 current_keycode: None,
+                released: None,
             },
             modifiers: Modifiers {
                 shift: false,
@@ -2177,6 +2180,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             }
             wl_keyboard::Event::Key {
                 serial,
+                time,
                 key,
                 state: WEnum::Value(key_state),
                 ..
@@ -2249,7 +2253,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                         }
                         let input = PlatformInput::KeyDown(KeyDownEvent {
                             keystroke: keystroke.clone(),
-                            is_held: false,
+                            is_held: resent(state.repeat.released, keycode, time, Instant::now()),
                             prefer_character_input: false,
                         });
 
@@ -2313,6 +2317,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                         if state.repeat.current_keycode == Some(keycode) {
                             state.repeat.current_keycode = None;
                         }
+                        state.repeat.released = Some((keycode, time, Instant::now()));
 
                         drop(state);
                         focused_window.handle_input(input);
@@ -3306,6 +3311,24 @@ impl Dispatch<XdgDialogV1, ()> for WaylandClientStatePtr {
     }
 }
 
+/// GladTerm: whether a press is the repeat of a key that is still down. Fcitx5
+/// repeats a held key itself and sends each repeat as a release and a press with
+/// the same time. The time alone says too little, because some programs that type
+/// always send zero and KWin does not renew it for keys of an input method.
+fn resent(
+    released: Option<(xkb::Keycode, u32, Instant)>,
+    keycode: xkb::Keycode,
+    time: u32,
+    now: Instant,
+) -> bool {
+    released.is_some_and(|(key, at, since)| {
+        key == keycode
+            && at == time
+            && time != 0
+            && now.saturating_duration_since(since) < Duration::from_millis(10)
+    })
+}
+
 /// GladTerm: after the whole system stalls, the compositor may not have sent a
 /// key release yet. Wait for the initial delay again instead of repeating a key
 /// that the user tapped once.
@@ -3331,6 +3354,21 @@ mod tests {
         assert!(stalled(due, after(2000), interval));
         assert_eq!(next_repeat(due, after(10), interval), after(30));
         assert_eq!(next_repeat(due, after(45), interval), after(75));
+    }
+
+    #[test]
+    fn a_repeat_of_an_input_method_is_not_a_new_press() {
+        use super::{Duration, Instant, resent, xkb::Keycode};
+        let (enter, other) = (Keycode::from(36u32), Keycode::from(37u32));
+        let now = Instant::now();
+        let later = now + Duration::from_millis(40);
+        let released = Some((enter, 500, now));
+        assert!(resent(released, enter, 500, now));
+        assert!(!resent(None, enter, 500, now));
+        assert!(!resent(released, other, 500, now));
+        assert!(!resent(released, enter, 501, now));
+        assert!(!resent(released, enter, 500, later));
+        assert!(!resent(Some((enter, 0, now)), enter, 0, now));
     }
 
     use std::cell::Cell;

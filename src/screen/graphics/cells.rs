@@ -175,7 +175,7 @@ impl Tiles {
 }
 
 /// The combining marks that count rows and columns, from
-/// rowcolumn-diacritics.txt of the Kitty graphics protocol.
+/// rowcolumn-diacritics.txt of the Kitty graphics protocol. See NOTICE.md.
 #[rustfmt::skip]
 pub(super) const DIGITS: [u32; 297] = [
     0x0305, 0x030D, 0x030E, 0x0310, 0x0312, 0x033D, 0x033E, 0x033F, 0x0346, 0x034A, 0x034B, 0x034C,

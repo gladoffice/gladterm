@@ -14,7 +14,7 @@ use crate::{
     views::{Kind, Views},
     wire,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use gladterm_control::{
     commands::{
         Failure, FilePath, Nothing,
@@ -334,11 +334,14 @@ impl Tabs {
                     let index = tabs.tab_with(pane).ok_or_else(gone)?;
                     tabs.describe_tab(index, cx).traits(true)
                 }
+                Again::Closed if tabs.closed.is_empty() => {
+                    bail!(Failure::missing("This window has no closed tab to reopen."))
+                }
+                // Skip the tabs of other hosts. Only a person reopens those.
                 Again::Closed => tabs
                     .closed
-                    .last()
-                    .ok_or_else(|| Failure::missing("This window has no closed tab to reopen."))?
-                    .traits(false),
+                    .local()
+                    .map_or((false, false), |tab| tab.traits(false)),
             };
             ensure!(
                 local,
@@ -366,7 +369,7 @@ impl Tabs {
                         let index = tabs.tab_with(pane).ok_or_else(gone)?;
                         tabs.duplicate_tab(index, order.focus, w, cx)
                     }
-                    Again::Closed => tabs.reopen_tab(order.focus, w, cx),
+                    Again::Closed => tabs.reopen_tab(true, order.focus, w, cx),
                 }
             })??;
             let key = work.await?;

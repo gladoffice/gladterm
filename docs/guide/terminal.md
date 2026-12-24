@@ -50,6 +50,7 @@ GladTerm describes its window to Orca on Linux, VoiceOver on macOS and NVDA or N
 - On Linux and macOS, while a program reads a password without showing it, the terminal becomes a password field without any text. This includes the text above the prompt. It returns after **Enter**.
 - Full-screen programs such as Vim offer their text for review. On macOS and Windows their changes are not read aloud.
 - Chat offers each message below a heading with its author. A reply is read once it is complete, up to 1,000 characters. Permission requests are read at once. Tool calls are not read aloud.
+- When you choose an answer with the keyboard, on a request of an agent for GladTerm or before a paste, the selected answer is read.
 - Tabs and panes that you cannot see offer nothing.
 
 GladTerm cannot detect a password prompt on Windows, inside SSH, tmux or a program that reads single keys, such as `sudo` when it shows asterisks. GladTerm gives out no characters that the program does not show, but the text around the prompt remains readable. A screen reader that speaks keys itself, such as NVDA or VoiceOver, can still speak what you type there. Turn off its key echo first. A session service from before an upgrade reports no hidden input until you [restart it](../linux-release.md#switch-the-daemon).

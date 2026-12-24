@@ -174,10 +174,22 @@ def exercise(local, remote, accept, unknown=None):
             title("Session 2")
             x("key", "ctrl+Page_Up")
             title("Session 1 · workstation")
-            x("key", "ctrl+shift+w")
+            # Close a local tab before the remote one.
+            x("key", "ctrl+Page_Down")
             title("Session 2")
+            x("key", "ctrl+shift+w")
+            title("Session 1 · workstation")
+            x("key", "ctrl+shift+w")
+            title("Session 1")
             wait("last tab closes tunnel", lambda: not path.parent.exists())
-        # The closed tab connects again, and its tunnel ends with it as well.
+        # A command skips the remote tab and never connects.
+        reopen = [CLI[0], "tab", "reopen", "--focus"]
+        sp.run(reopen, check=True, timeout=30)
+        title("Session 2")
+        denied = sp.run(reopen, capture_output=True, check=False, timeout=30, text=True)
+        assert denied.returncode == 5 and "another host" in denied.stderr, denied
+        assert not path.parent.exists()
+        # The shortcut connects again, and its tunnel ends with the tab as well.
         x("key", "ctrl+alt+shift+t")
         with accept():
             title("Session 1 · workstation")

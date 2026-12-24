@@ -49,7 +49,7 @@ To choose the position yourself, hover over **+** for programs or **New pane** f
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel.
 
-With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+N** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were. To start an agent in a new tab by its name, press **Ctrl+Shift+P** and type its name with `terminal` or `acp`.
+With the keyboard, open the **+** menu with **Ctrl+Alt+Shift+N** and the **New pane** menu with **Ctrl+Alt+Shift+P**. **↑** and **↓** change the row, **←**, **→** and **Tab** the icon. The name of the selected icon appears below the icons. **Enter** selects a destination or starts the program or tool. **Esc** returns to where you were. To start an agent in a new tab by its name, press **Ctrl+Shift+P** and type its name with `terminal` or `acp`.
 
 To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**. Each explicit choice creates a new instance, even in a dock that already contains that tool. Inbox is the exception: a window has one, and choosing it again moves it. For example, open two Files panes to follow different sessions, or filter two Sessions lists independently. A shortcut returns to the most recently used instance in this window. To move an editor with its unsaved text, [drag its header](#move-work-to-another-window).
 
@@ -114,7 +114,7 @@ Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen closed tab
 | It held an agent with a conversation | The last conversation, or a new shell if you had quit the agent. This works only if [**Continue agent conversations**](../agents.md) is on. |
 | It showed Files, Editor, Git or Sessions | The same folder, and all files of Editor. Text that you discarded is gone. |
 
-A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`.
+A closed SSH tab connects to its host again. If a tab cannot open, for example because its host is out of reach, it moves to the end of the list. A session that you attach in another way leaves the list. A single pane that you close inside a tab is not on it. If the last tab closes its window, another open window with the same host can bring the tab back. Closing a whole window forgets its closed tabs. Find sessions that still run in [Sessions](#reattach-and-restore). The command line has `gladterm tab reopen`. It skips tabs with a terminal on another host and opens the last closed tab that is entirely on this computer. The shortcut and the menu bring back the skipped tabs.
 
 ## Docks and project tools
 

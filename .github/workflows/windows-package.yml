@@ -10,6 +10,10 @@ on:
       release:
         description: Leave the mark of a test build out of the filenames
         type: boolean
+    outputs:
+      cpus:
+        description: The CPUs with packages, separated by a space
+        value: ${{ jobs.package.outputs.cpus }}
   workflow_dispatch:
     inputs:
       arch:
@@ -31,6 +35,8 @@ concurrency:
 
 jobs:
   package:
+    outputs:
+      cpus: ${{ inputs.arch && inputs.arch != 'both' && inputs.arch || 'x86_64 aarch64' }}
     strategy:
       fail-fast: false
       matrix:

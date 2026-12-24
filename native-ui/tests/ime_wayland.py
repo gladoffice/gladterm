@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep
 
 import classic
+from cli import APP, Agent
 from crash import serve
 from flow import CLI, ROOT, count, screen, wait, x
 from toolbar import origin
@@ -24,6 +25,21 @@ def process(args, env):
             yield
         finally:
             child.terminate()
+
+
+def held_enter(api):
+    """Fcitx5 repeats a held key itself. No repeat may answer an agent."""
+    agent = Agent(api)
+    app = "env", f"XDG_RUNTIME_DIR={HOME}", APP
+    base = agent.start("pane", "list", "--json", app=app)
+    sleep(2)
+    # The first Enter comes too fast and only selects Deny.
+    keys = "ctrl+alt+g", "Right", "keydown", "Return", "sleep", 1.5, "keyup", "Return"
+    x("key", *keys)
+    assert not Path(f"{base}.code").exists(), "a held Enter answered"
+    x("key", "Right", "sleep", 0.6, "key", "Return")
+    code, _, err = agent.finish(base)
+    assert code == 0, err
 
 
 def exercise(api, env):
@@ -128,8 +144,12 @@ exec tee received""",
         wait("Sessions dock closed", lambda: frame(1)["cols"] == cols)
         x("key", "w")
         expect("x你好z\x1b[200~甲\n乙\x1b[201~vw")
+        held_enter(api)
+        x("key", "x")
+        expect("x你好z\x1b[200~甲\n乙\x1b[201~vwx")
         print(
-            "Rime, multiline paste, keyboard tab switching and Sessions search passed."
+            "Rime, multiline paste, keyboard tab switching, Sessions search and a "
+            "held Enter passed."
         )
 
 
@@ -154,6 +174,9 @@ Layout=
 [GroupOrder]
 0=Default
 """)
+    settings = HOME / ".config/gladterm/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text('{"agent_layout": "ask"}')
     rime = HOME / ".local/share/fcitx5/rime"
     rime.mkdir(parents=True)
     (rime / "default.custom.yaml").write_text(

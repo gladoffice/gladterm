@@ -12,7 +12,7 @@ use super::{
 use crate::views::Kind;
 use crate::{
     Handoff,
-    button::{first_stop, step, stop},
+    button::{first_stop, step},
     chat::Harness,
     context_menu,
     i18n::{msg, tr},
@@ -21,9 +21,15 @@ use crate::{
 use gladterm_control::{Action as Cmd, program_name};
 use gpui::{
     Context, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, Pixels,
-    ScrollHandle, Task, Window, div, prelude::*, px, rgb,
+    ScrollHandle, SharedString, Task, Window, div, prelude::*, px, rgb,
 };
-use std::{io, path::Path, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    io,
+    path::Path,
+    time::Duration,
+};
 
 /// The rows of tiles from top to bottom, as tab indices. The rows of installed
 /// agents have the numbers between these.
@@ -58,6 +64,8 @@ impl Default for Destination {
 struct Keyboard {
     focus: FocusHandle,
     first: FocusHandle,
+    /// The other tiles that were drawn, to name the one with the focus.
+    tiles: RefCell<HashMap<SharedString, FocusHandle>>,
     previous: Option<FocusHandle>,
 }
 
@@ -218,6 +226,7 @@ impl Tabs {
                 focus: cx.focus_handle(),
                 previous: w.focused(cx),
                 first: first.clone(),
+                tiles: RefCell::default(),
             }),
             ..Default::default()
         };
@@ -370,11 +379,13 @@ impl Tabs {
     ) -> impl IntoElement {
         let ui = Theme::get(cx).ui();
         let keyboard = self.launcher.keyboard.as_ref();
-        let first = std::cell::Cell::new(keyboard.map(|keyboard| &keyboard.first));
-        let tile = |id: gpui::SharedString, row: isize| {
+        let first = Cell::new(keyboard.map(|keyboard| &keyboard.first));
+        let focused = Cell::new(None);
+        let tile = |id: SharedString, label: SharedString, row: isize| {
             div()
-                .id(id)
+                .id(id.clone())
                 .role(gpui::Role::Button)
+                .aria_label(label.clone())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -383,14 +394,21 @@ impl Tabs {
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .active(|s| s.bg(rgb(ui.selected)))
-                .when(keyboard.is_some() && row != DISABLED, |tile| {
-                    match first.get().filter(|first| row == first.tab_index) {
+                .when_some(keyboard.filter(|_| row != DISABLED), |tile, keyboard| {
+                    let mut tiles = keyboard.tiles.borrow_mut();
+                    let focus = match first.get().filter(|first| row == first.tab_index) {
                         Some(focus) => {
                             first.set(None);
-                            first_stop(tile, focus, cx)
+                            focus
                         }
-                        None => stop(tile, cx).tab_index(row),
+                        None => tiles
+                            .entry(id)
+                            .or_insert_with(|| cx.focus_handle().tab_stop(true).tab_index(row)),
+                    };
+                    if focus.is_focused(w) {
+                        focused.set(Some(label));
                     }
+                    first_stop(tile, focus, cx)
                 })
         };
         let width = if self.launcher.search { 306. } else { 260. };
@@ -465,8 +483,7 @@ impl Tabs {
         if self.command_unavailable(Cmd::NewTab, cx).is_none() {
             let label = tr("Terminal");
             programs = programs.child(
-                tile(Cmd::NewTab.id().into(), programs_row)
-                    .aria_label(label)
+                tile(Cmd::NewTab.id().into(), label.into(), programs_row)
                     .tooltip(tip(label))
                     .child(icons::terminal(ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
@@ -477,8 +494,7 @@ impl Tabs {
         let agent_tile = |agent: &terminal::Tile, row: isize| {
             let choices = agent.choices();
             let reader = choices[0].1.clone();
-            tile(reader.clone().into(), row)
-                .aria_label(agent.label())
+            tile(reader.clone().into(), agent.label().into(), row)
                 .tooltip(tip(agent.hint()))
                 .child(
                     crate::icons::agent_mark(agent.id(), 22.)
@@ -510,13 +526,14 @@ impl Tabs {
                     .map(|agent| agent_tile(agent, programs_row)),
             );
         }
+        let name_line = if keyboard.is_some() { 27. } else { 0. };
         let mut extras = div()
             .id("installed-agents")
             .flex()
             .flex_col()
             .gap_1()
             // Leave both fixed rows reachable even at the minimum window height.
-            .max_h((w.viewport_size().height - px(215.)).clamp(px(36.), px(156.)))
+            .max_h((w.viewport_size().height - px(215. + name_line)).clamp(px(36.), px(156.)))
             .track_scroll(&self.launcher.scroll)
             .overflow_y_scroll();
         for (group, i) in installed.agents.chunks(5).zip(1..) {
@@ -535,10 +552,9 @@ impl Tabs {
             Item::Builtin(Kind::Git, 0),
             Item::Inbox,
         ] {
-            let label = gpui::SharedString::from(item.title().to_owned());
+            let label = SharedString::from(item.title().to_owned());
             tools = tools.child(
-                tile(label.clone(), tools_row)
-                    .aria_label(label.clone())
+                tile(label.clone(), label.clone(), tools_row)
                     .tooltip(tip(label))
                     .child(item.icon(21.))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
@@ -579,36 +595,38 @@ impl Tabs {
                 "Enlarge this pane or close another view before splitting it again."
             });
             targets = targets.child(
-                tile(name.into(), if enabled { TARGETS } else { DISABLED })
-                    .aria_label(tr(name))
-                    .aria_toggled((selected == Destination::Local(split)).into())
-                    .tooltip(tip(hint))
-                    .when(selected == Destination::Local(split), |s| {
-                        s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
-                    })
-                    .child(icons::target(
-                        split,
-                        if selected == Destination::Local(split) {
-                            ui.link
-                        } else {
-                            ui.text
-                        },
-                    ))
-                    .when(!enabled, |s| {
-                        s.aria_description(hint).opacity(0.35).cursor_default()
-                    })
-                    .when(enabled, |s| {
-                        s.on_click(cx.listener(move |tabs, _, _, cx| {
-                            tabs.launcher.target = Destination::Local(split);
-                            cx.notify();
-                        }))
-                    }),
+                tile(
+                    name.into(),
+                    tr(name).into(),
+                    if enabled { TARGETS } else { DISABLED },
+                )
+                .aria_toggled((selected == Destination::Local(split)).into())
+                .tooltip(tip(hint))
+                .when(selected == Destination::Local(split), |s| {
+                    s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
+                })
+                .child(icons::target(
+                    split,
+                    if selected == Destination::Local(split) {
+                        ui.link
+                    } else {
+                        ui.text
+                    },
+                ))
+                .when(!enabled, |s| {
+                    s.aria_description(hint).opacity(0.35).cursor_default()
+                })
+                .when(enabled, |s| {
+                    s.on_click(cx.listener(move |tabs, _, _, cx| {
+                        tabs.launcher.target = Destination::Local(split);
+                        cx.notify();
+                    }))
+                }),
             );
         }
         let active = selected == Destination::Window;
         targets = targets.child(
-            tile("new-window".into(), TARGETS)
-                .aria_label(tr("New window"))
+            tile("new-window".into(), tr("New window").into(), TARGETS)
                 .aria_toggled(active.into())
                 .tooltip(tip(tr("New window")))
                 .when(active, |s| {
@@ -653,8 +671,7 @@ impl Tabs {
                     };
                     let active = selected == Destination::Fixed(side);
                     fixed = fixed.child(
-                        tile(name.into(), DOCKS)
-                            .aria_label(tr(name))
+                        tile(name.into(), tr(name).into(), DOCKS)
                             .aria_toggled(active.into())
                             .tooltip(tip(tr(name)))
                             .when(active, |s| {
@@ -670,5 +687,16 @@ impl Tabs {
                 popup.child(fixed)
             })
             .child(targets)
+            // The mouse gets the names from tooltips.
+            .when(keyboard.is_some(), |popup| {
+                popup.child(
+                    div()
+                        .h(px(20.))
+                        .line_height(px(20.))
+                        .text_center()
+                        .truncate()
+                        .children(focused.take()),
+                )
+            })
     }
 }

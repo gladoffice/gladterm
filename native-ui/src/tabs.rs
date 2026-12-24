@@ -20,6 +20,8 @@ mod preferences;
 pub(crate) use preferences::{Families, Spectrum, Track};
 mod program_notices;
 mod project;
+mod reload;
+mod restart;
 mod scroll_shot;
 mod search_window;
 mod settings_window;
@@ -48,7 +50,9 @@ mod workspace;
 use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
+pub(crate) use reload::watch_settings;
 pub(super) use remote::Route;
+pub(crate) use restart::Handover;
 pub(crate) use resume::Memory;
 pub(crate) use workspace::SavedWindow;
 

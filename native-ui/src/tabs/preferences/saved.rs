@@ -73,6 +73,17 @@ impl Editor {
             })
     }
 
+    pub(in crate::tabs) fn edited(&self, cx: &App) -> bool {
+        self.composing(cx)
+            || self.source.is_some()
+            || self.looks_edited(cx)
+            || self
+                .opened
+                .as_ref()
+                .is_ok_and(|opened| !difference(opened, &self.options).is_empty())
+            || self.acp.as_ref().is_some_and(|form| form.edited(cx))
+    }
+
     /// Whether an unsaved edit concerns the same settings.
     fn conflicts(&self, change: &Change, cx: &App) -> bool {
         let edits = match &self.opened {
@@ -121,7 +132,11 @@ impl Tabs {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Saved) -> Result<T>,
     ) -> Result<T> {
-        let before = Preferences::load()?;
+        // Without a file the values in use count, not the defaults.
+        let before = Preferences::read()?.map_or_else(
+            || cx.global::<Preferences>().clone(),
+            |(settings, _)| settings,
+        );
         let mut saved = Saved {
             options: before.clone(),
             library: Library::load()?,
@@ -164,6 +179,74 @@ impl Tabs {
         }
         Ok(result)
     }
+
+    /// Apply settings.json and the themes in use after another program changed
+    /// them. The values in use stay if the file or a new theme is unusable. The
+    /// next save reads the file again, so it never overwrites it unnoticed.
+    pub(in crate::tabs) fn reload_preferences(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        // An editor can remove the file just before it writes the new one.
+        let Some((mut options, problem)) = Preferences::read()? else {
+            return Ok(());
+        };
+        let current = cx.global::<Preferences>().clone();
+        let problem = keep_colors(&current, &mut options, problem)?;
+        if options.file_icons != current.file_icons {
+            crate::theme::file_icons::Set::load(&options.file_icons)?;
+        }
+        let settings = difference(&current, &options);
+        let change = Change {
+            look: current.paint != options.paint
+                || LOOK.iter().any(|key| settings.contains_key(*key)),
+            settings,
+        };
+        if change.look || !change.settings.is_empty() {
+            self.apply_preferences(options.clone(), w, cx);
+            if let Some(open) = SettingsWindow::find(cx) {
+                let themes = Library::load().and_then(|lib| Ok((lib, IconLibrary::load()?)));
+                let _ = open.update(cx, |s, _, cx| {
+                    match themes {
+                        Ok((library, icons)) if !s.editor.conflicts(&change, cx) => {
+                            let saved = Saved {
+                                options,
+                                library,
+                                icons,
+                            };
+                            s.editor.adopt(&change, saved, cx);
+                        }
+                        // Its unsaved edits stay. Save refuses to overwrite the file.
+                        _ => s.editor.error = Some(source::changed(Page::Appearance)),
+                    }
+                    cx.notify();
+                });
+            }
+        }
+        problem.map_or(Ok(()), |text| Err(anyhow::Error::msg(text)))
+    }
+}
+
+/// The colors in use stay while a theme file is missing or broken. Refuse a
+/// file that chooses such a theme. Returns the problem if it is a new one.
+fn keep_colors(
+    current: &Preferences,
+    options: &mut Preferences,
+    problem: Option<String>,
+) -> Result<Option<String>> {
+    let Some(problem) = problem else {
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        Layer::ALL
+            .into_iter()
+            .all(|l| current.id(l) == options.id(l)),
+        problem
+    );
+    let new = options.paint != current.paint;
+    options.paint = current.paint;
+    Ok(new.then_some(problem))
 }
 
 #[cfg(test)]
@@ -192,5 +275,25 @@ mod tests {
         for key in LOOK {
             assert!(values(&before).contains_key(key), "{key}");
         }
+    }
+    #[test]
+    fn a_broken_theme_keeps_the_colors_in_use() {
+        let mut current = Preferences::default();
+        current.set_id(Layer::Ui, "user:Mine".into());
+        let mut options = current.clone();
+        let problem = Some("Mine is broken".to_owned());
+        // It was already missing at startup.
+        let kept = keep_colors(&current, &mut options, problem.clone()).unwrap();
+        assert_eq!(kept, None);
+        // It broke while in use.
+        current.paint[0].ui.as_mut().unwrap().accent = Color(1);
+        options.wheel_lines = 7;
+        let kept = keep_colors(&current, &mut options, problem.clone()).unwrap();
+        assert_eq!(kept, problem);
+        assert!(options.paint == current.paint && options.wheel_lines == 7);
+        // The edit chose it.
+        options.set_id(Layer::Terminal, "user:Other".into());
+        assert!(keep_colors(&current, &mut options, problem).is_err());
+        assert_eq!(keep_colors(&current, &mut options, None).unwrap(), None);
     }
 }

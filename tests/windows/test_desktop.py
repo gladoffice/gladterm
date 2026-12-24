@@ -482,6 +482,28 @@ class Desktop(unittest.TestCase):
         self.cli("dock", "new", "git")
         self.picture("git")
 
+    def test_a_restarted_window_keeps_its_session(self):
+        sid = self.terminal()
+        before = {handle for handle, _, _ in windows()}
+        self.assertEqual(self.cli("restart", "window"), {"state": "restarted"})
+
+        def follows():
+            now = windows()
+            if any(handle == self.window for handle, _, _ in now):
+                return None
+            return [w for w in now if w[0] not in before and w[2] == "Zed::Window"]
+
+        type(self).window = until(follows, "next window", 40)[0][0]
+        self.focus()
+
+        def sessions():
+            done = self.run_cli("pane", "list", "--json")
+            if done.returncode:
+                return []
+            return [pane["session"] for pane in json.loads(done.stdout)["panes"]]
+
+        until(lambda: sid in sessions(), "the same session", 30)
+
     def test_a_second_start_uses_the_same_service(self):
         self.terminal()
         count = len(self.cli("window", "list")["windows"])

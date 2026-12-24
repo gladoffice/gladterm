@@ -286,7 +286,7 @@ impl Tabs {
         self.close_after_edits(window, cx)
     }
 
-    fn drafts(&self, cx: &gpui::App) -> usize {
+    pub(super) fn drafts(&self, cx: &gpui::App) -> usize {
         let pages = self.pages.iter();
         let drafts = pages.filter(|(_, c)| c.read(cx).conversation.has_draft(cx));
         drafts.count() + self.kept_drafts.len()

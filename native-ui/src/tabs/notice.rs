@@ -134,6 +134,13 @@ impl Tabs {
         self.set_notice(Some(Notice::message(message)), cx);
     }
 
+    /// Take back a message whose reason is gone, if it is still there.
+    pub(super) fn clear_message(&mut self, message: &str, cx: &mut Context<Self>) {
+        if self.notice.as_ref().is_some_and(|n| n.message == message) {
+            self.clear_notice(cx);
+        }
+    }
+
     pub(super) fn show_progress(&mut self, message: &'static str, cx: &mut Context<Self>) {
         self.set_notice(Some(Notice::message(tr(message).into())), cx);
     }

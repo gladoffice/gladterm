@@ -459,6 +459,7 @@ groups! {
     plugin Plugin;
     host Host;
     update Update;
+    restart Restart;
     permission Permission;
     guide Guide;
     skill Skill;

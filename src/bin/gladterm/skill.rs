@@ -51,7 +51,7 @@ pub fn run(
 
 /// The service knows which processes belong to an agent. Without it no terminal
 /// of GladTerm runs.
-fn started_by_agent(socket: &std::path::Path, call: &Call) -> crate::Result<bool> {
+pub fn started_by_agent(socket: &std::path::Path, call: &Call) -> crate::Result<bool> {
     let query = Query {
         pid: std::process::id(),
         call: call.clone(),

@@ -18,9 +18,9 @@ Use **F6** to switch between the original program and Chat in a managed Claude C
 
 ## A new feature is missing after an update
 
-Check the launcher first. `gladterm --version` prints the installed version. [GladTerm Daily](../daily.md) is a separate installation with its own command. Reopen the desktop window to load an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
+Check the launcher first. `gladterm --version` prints the installed version. [GladTerm Daily](../daily.md) is a separate installation with its own command. **Restart window** in **Settings → About** loads an updated client. An already running service keeps its old code and PTYs. For example, the new desktop can [save a selected area](terminal.md#save-a-screenshot) while an old service still lacks scrollback export.
 
-Use the same profile to list sessions and check for work in detached shells. When all sessions have finished and the list is empty, follow the [service update steps](README.md#update-or-uninstall) or [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
+Use the same profile to list sessions and check for work in detached shells. To replace the service, use [Restart service](README.md#restart-after-an-update), which asks before it ends anything, or follow the [Daily instructions](../daily.md#update-or-remove). For SSH, check the service on the remote host. Never end a session merely to diagnose a version mismatch.
 
 ## Bash leaves text behind after resizing
 
@@ -45,7 +45,7 @@ To check a specific Bash build from a checkout, run `native-ui/tests/run.sh nati
 
 - **Typing paused.** Finish or cancel any [input method composition](terminal.md#input-methods), then follow the footer. After a slow connection or rejected input, inspect the program for partial commands before pressing Enter.
 - **Send paused.** Open **Adapter**, copy the local draft and use **F6** to inspect the prompt. Resolve any pending approval or existing input in the program itself. A foreground match alone cannot establish that the agent is ready.
-- **Unexpected shortcuts.** Check **Ctrl+Alt+K**. GladTerm skips entries in `keys.json` that it cannot use and names them when you open the palette. A file that is not valid JSON leaves every shortcut at its default. Correct the file or move it aside and reopen the window.
+- **Unexpected shortcuts.** Check **Ctrl+Alt+K**. GladTerm skips entries in `keys.json` that it cannot use and names them when you open the palette. A file that is not valid JSON leaves every shortcut at its default. Correct the file, and open windows apply it at once.
 - **Settings prevent startup.** Launch from a shell to see the file and error. Correct unknown fields, invalid colors or out-of-range values in [settings.json](configuration.md#edit-settingsjson). Move the file aside to load defaults.
 - **Missing symbols or a blank desktop.** Check that the configured font family is installed and includes the required glyphs. Verify the display session, graphics driver and [build prerequisites](README.md#build-and-install). A headless host can use `gladterm open --detach` with a separate desktop.
 - **New controls appear but a feature is unavailable.** An old service can still be running after installation. Keep active work intact and [try the new version separately](README.md#isolate-a-development-build). [Switch services](README.md#update-or-uninstall) after finishing the old sessions.

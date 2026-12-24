@@ -94,7 +94,7 @@ The rules cover Amp, Antigravity, Claude Code, Cline, Codex, Cursor, Devin, Droi
 
 The names come from the packages and documentation of each project. None of these programs was started for a test.
 
-The service reads the screens, so a service started before an upgrade needs a [restart](linux-release.md#switch-the-daemon) first.
+The service reads the screens, so a service started before an upgrade needs a [restart](guide/README.md#restart-after-an-update) first.
 
 **Find out why.** Run `gladterm explain ID` to see the agent, the source and the rule with its file. Add `--screen` to print the text the rules read. That can include your conversation, so check it before sharing.
 
@@ -167,7 +167,7 @@ In the second shell, replace the path below with the absolute path printed above
 gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 ```
 
-You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
+You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, save your work and [restart the service](guide/README.md#restart-after-an-update). This ends all sessions on the original daemon. Existing PTYs cannot move between daemons.
 
 ### Let an agent use GladTerm
 

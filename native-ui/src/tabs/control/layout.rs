@@ -174,7 +174,7 @@ impl Tabs {
                     Failure::usage("Use --replace with a name or --file.")
                 );
                 // `Call::level` already covers --file and --replace.
-                let layouts = self.describe_layouts(all, w, cx)?;
+                let layouts = self.describe_layouts(all, false, w, cx)?;
                 let work = cx.spawn(async move |_, cx| {
                     let (layouts, omitted) = layouts.await?;
                     let (windows, panes) = (layouts.windows(), layouts.panes());
@@ -238,6 +238,7 @@ impl Tabs {
                     here: here || replace,
                     replace,
                     focus: order.focus,
+                    finished: false,
                 };
                 // A dry run needs no permission itself, but it shows what is in the file.
                 let permit = (dry_run && matches!(place, Place::File(_)))

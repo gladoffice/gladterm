@@ -112,6 +112,8 @@ pub(super) enum Control {
     About,
     CheckUpdates,
     CheckNow,
+    RestartWindow,
+    RestartService,
     Face,
     Font,
     FontList,
@@ -248,6 +250,8 @@ impl Menu {
     }
 }
 pub(super) struct Editor {
+    /// What to know before a restart of the service.
+    pub(super) service_note: Option<&'static str>,
     // The keyboard position. A pointer press clears it until the next Tab.
     // On a text field that field has focus, otherwise the panel does.
     cursor: Option<Control>,
@@ -768,6 +772,7 @@ impl SettingsWindow {
             })
             .collect();
         Editor {
+            service_note: None,
             cursor: None,
             face: None,
             spectrum: None,
@@ -967,6 +972,8 @@ impl SettingsWindow {
             Control::CheckNow if !cx.global::<Updates>().checking() => {
                 crate::update::check(cx).detach()
             }
+            Control::RestartWindow => self.restart(false, cx),
+            Control::RestartService => self.restart(true, cx),
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::CloseTab | Control::CloseWindow => {
@@ -1931,7 +1938,24 @@ impl Editor {
                         )
                     })
             }
-            Widget::Button => div().child(self.command(c, button(cx, ui, name), cx)),
+            Widget::Button
+                if matches!(c, Control::RestartWindow | Control::RestartService)
+                    && super::restart::State::get(cx) != super::restart::State::Idle =>
+            {
+                let handing = super::restart::State::get(cx) == super::restart::State::Leaving;
+                row().child(label(
+                    cx,
+                    ui,
+                    if handing { tr("Restarting…") } else { name },
+                ))
+            }
+            Widget::Button => row()
+                .flex_wrap()
+                .child(self.command(c, button(cx, ui, name), cx))
+                .when_some(
+                    self.service_note.filter(|_| c == Control::RestartService),
+                    |s, text| s.child(label(cx, ui, tr(text)).min_w_0().whitespace_normal()),
+                ),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
                 let check = row()

@@ -38,6 +38,9 @@ Read the help of a command before its first use. Do not guess names.
 - Print `settings export` before larger changes. Undo with `settings import FILE`
   or `settings reset NAME`. `shortcut` has the same commands.
 
+After an update, `restart window` loads the new version and keeps the sessions.
+Only the user can restart the service. `restart service` shows the question.
+
 ## Permissions
 
 Reading or typing in other terminals, starting programs and changing settings

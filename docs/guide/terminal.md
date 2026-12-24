@@ -66,7 +66,7 @@ Bind **Screenshot the whole view** (`screenshot.all`) in Keyboard shortcuts to s
 
 Pictures go to the local **Pictures/GladTerm** folder. Choose another one in **Settings → Tools → Screenshot folder**. A notice at the top right shows the path for ten seconds, with **Open**, **Copy image**, **Copy path** and **Open containing folder**. **Open** shows the picture in Editor, where the pencil below it lets you [crop and annotate it](workspace.md#edit-a-picture). Pictures over 8,192 pixels in height or width, 32 MiB or 128 MiB in memory are too large for Editor and open in the default app instead. The notice never takes the keyboard. If saving fails, it explains why and stays until you close it. Pictures of terminals, files and diffs are as sharp as their window: at a display scale of 200% they have twice the pixels in each direction. Above 160 million pixels GladTerm uses a smaller scale, down to 100%. A terminal picture contains only the grid, without tabs, selection or the blinking cursor. Review the image for private data before sharing it.
 
-Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, let your sessions finish before running `gladterm stop` and reopening GladTerm. Until then the notice reports that the session service is too old. **Select an area** works with any service.
+Scrollback export needs the default Alacritty backend and a session service with screenshot support. After upgrading, [restart the service](README.md#restart-after-an-update). Until then the notice reports that the session service is too old. **Select an area** works with any service.
 
 ### Save a whole file or diff
 

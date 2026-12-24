@@ -376,7 +376,13 @@ class Service(unittest.TestCase):
         # A service with sessions does not stop.
         self.assertNotEqual(run("stop").returncode, 0)
         self.assertIn(f"{sid} pid", run("list").stdout)
-        self.assertEqual(run("close", sid).returncode, 0)
+        # Without a window a restart needs the value of the list.
+        asked = run("restart", "service")
+        self.assertEqual(asked.returncode, 6, asked.stderr)
+        value = asked.stderr.split("--yes ")[1].split()[0]
+        done = run("restart", "service", "--yes", value)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(run("list").stdout.strip(), "")
         stopped = run("stop")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
 

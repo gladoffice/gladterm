@@ -29,7 +29,7 @@ gladterm terminal read --session 3 --lines 50
 
 Quote spaces and text that your shell would expand. Arguments must be UTF-8. Keep secrets out of arguments, because other programs and the shell history can show them. Commands that change tabs or views do not wait for you: while a dialog, a drag or unfinished input is in the way, they fail and say so.
 
-After an update, a window or service that was already running does not know the new commands. Close and reopen the window. For the service, end its sessions and [restart it](linux-release.md#switch-the-daemon).
+After an update, a window or service that was already running does not know the new commands. [Restart them](guide/README.md#restart-after-an-update). `gladterm restart service` also works with a service that is older than this command.
 
 ## Permissions of agents
 
@@ -302,6 +302,7 @@ gladterm update status
 - **SSH hosts.** OpenSSH owns ports, keys and trust. Set up key-based login in `~/.ssh/config` first. GladTerm must [run on the host](guide/remote.md). A failed login is the answer of the command and opens no dialog. A host is `connected`, `lost` while its terminals wait for a reconnect, or `closed`. The connection belongs to one window and ends with its last terminal or Sessions view. Programs on the host keep running. `host folders` lists mounted remote folders, for example of SSHFS.
 - **Pairing.** `host pairing` tells whether a phone or computer is paired in Settings and may type. It shows no code or address. Pair and disconnect devices in Settings.
 - **Updates.** `update status` compares the open window, the installed program and the running service. Each keeps its version until it restarts. A window from a development build does not know its commit. `update check` asks GitHub also if automatic checks are off. GladTerm never downloads or installs an update.
+- **Restart.** `restart window` starts the installed desktop with the same windows and sessions. `restart service` ends every terminal, so the window asks you first. See [what stays](guide/README.md#restart-after-an-update).
 
 ## Shell completion
 
@@ -403,7 +404,7 @@ The plain list shows the identifier, label and default shortcuts. JSON returns a
 
 Press **Ctrl+Shift+P** to find an action by name, ID or shortcut. Use **Ctrl+Alt+K** to edit shortcuts. While recording a binding, **Delete** unbinds it, **Backspace** restores the default and **Esc** cancels. In Keyboard shortcuts, click **Reset all keys** or press **Alt+R** and confirm to clear every override. **Ctrl+Alt+H** opens Help.
 
-To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladterm/keys.json` with an absolute configuration root. Merge entries into the existing object. Open a new window to load manual edits.
+To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladterm/keys.json` with an absolute configuration root. Merge entries into the existing object. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) when you save it.
 
 ```json
 {

@@ -131,7 +131,7 @@ New shells are login shells, as in Terminal. Zsh also reads `~/.zprofile`. Bash 
 
 ## Update or uninstall
 
-End your sessions and stop the service first. Replacing the application does not change a running service.
+End your sessions and stop the service first. Replacing the application does not change a running service. If you replaced it already, [restart the window and the service](guide/README.md#restart-after-an-update).
 
 ```bash
 gladterm list

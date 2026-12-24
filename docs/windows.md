@@ -51,7 +51,7 @@ To use the ZIP, extract its folder to a place you can write to and open `gladter
 
 Run the new installer over the old version. If the session service is running, the installer asks what to do.
 
-- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch the service, end your sessions and run `gladterm stop`. The next update removes the old files.
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch, [restart the window and the service](guide/README.md#restart-after-an-update). The next update removes the old files.
 - **End all sessions** also ends the programs in them. If a session does not end, no files change.
 - **Cancel** changes nothing.
 
@@ -59,7 +59,7 @@ The installer asks before it replaces a newer version. A silent installation rep
 
 Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself.
 
-For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder.
+For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder. Windows does not replace programs that run, so a restart cannot update this copy.
 
 ## Uninstall
 

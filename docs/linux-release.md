@@ -74,7 +74,7 @@ gladterm --version
 
 The flake uses the same published x64 or ARM64 archive as the website installer. Nix checks the archive and adjusts the executables to find libraries in the Nix store. First use may also download graphics libraries. A graphical desktop is required to open a window. On a headless machine, `nix run github:gladoffice/gladterm -- --version` checks the CLI.
 
-Before upgrading or removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
+To upgrade, use the new `gladterm` from a new window and [restart the service](guide/README.md#restart-after-an-update) there. Before removing the profile entry, [stop the daemon](#switch-the-daemon) using `gladterm stop`. Check the entry name with `nix profile list`, then use `nix profile upgrade gladterm` or `nix profile remove gladterm`. Settings and session data use the regular GladTerm profile.
 
 ## Install a system package
 
@@ -210,6 +210,8 @@ Keep the previous extracted directory or working checkout and its built files. I
 Extract the new archive in a separate directory or build both components in a separate checkout. When switching between different preview builds, first run `./scripts/install.sh --uninstall` from the previous directory to remove retired helpers. This leaves running programs, settings and saved layouts in place. If it reports extra files, inspect them before continuing. Then run `./scripts/install.sh` from the new directory. You can reinstall the same build directly. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
 
 ### Switch the daemon
+
+To continue with an installed update, use [Restart service](guide/README.md#restart-after-an-update). It lists what it ends and brings the layout back. To remove GladTerm or go back to an older version, stop the daemon yourself.
 
 Substitute `/usr/bin/gladterm` for system packages or the path to your AppImage for `~/.local/bin/gladterm` below.
 

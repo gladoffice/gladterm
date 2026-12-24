@@ -102,7 +102,7 @@ impl Form {
     }
 
     pub(super) fn can_leave(&mut self, cx: &mut Context<SettingsWindow>) -> bool {
-        if self.values(cx) == self.saved {
+        if !self.edited(cx) {
             return true;
         }
         self.report(Err(anyhow::anyhow!(tr(
@@ -110,6 +110,10 @@ impl Form {
         ))));
         cx.notify();
         false
+    }
+
+    pub(super) fn edited(&self, cx: &App) -> bool {
+        self.values(cx) != self.saved
     }
 
     fn values(&self, cx: &App) -> [String; 5] {
@@ -378,7 +382,16 @@ impl SettingsWindow {
     pub(in crate::tabs) fn edits_agent(&self, id: &str, cx: &App) -> bool {
         let form = self.editor.acp.as_ref();
         self.source_open(Page::Acp)
-            || form.is_some_and(|f| f.selected.as_deref() == Some(id) && f.values(cx) != f.saved)
+            || form.is_some_and(|f| f.selected.as_deref() == Some(id) && f.edited(cx))
+    }
+
+    /// Show what another program wrote to acp.json. Unsaved edits stay.
+    pub(in crate::tabs) fn show_agents(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let form = self.editor.acp.as_ref();
+        if let Some(id) = form.and_then(|form| form.selected.clone()) {
+            self.show_agent(&id, w, cx);
+        }
+        cx.notify();
     }
 
     /// Show an agent that changed outside this window.

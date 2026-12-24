@@ -64,10 +64,7 @@ impl Install {
             or_homebrew(Self::MacApp)
         } else if dir.ends_with(".local/lib/gladterm") {
             Self::Script
-        } else if dir
-            .parent()
-            .is_some_and(|p| p.ends_with("gladterm/appimage"))
-        {
+        } else if gladterm_control::in_appimage_cache(dir) {
             or_homebrew(Self::AppImage)
         } else if exists(&dir.join("unins000.exe")) {
             // Inno Setup puts its uninstaller beside the programs.

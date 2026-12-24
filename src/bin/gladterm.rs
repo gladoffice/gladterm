@@ -17,6 +17,11 @@ mod mcp;
 mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
+#[allow(dead_code)]
+#[path = "../process.rs"]
+mod process;
+#[path = "gladterm/restart.rs"]
+mod restart;
 #[path = "gladterm/share.rs"]
 mod share;
 #[path = "gladterm/skill.rs"]
@@ -138,6 +143,23 @@ fn lock_runtime(path: &Path) -> io::Result<fs::File> {
     let dir = private_dir(path)?;
     dir.lock()?;
     Ok(dir)
+}
+
+/// Stop a service without sessions. The caller holds the lock of the folder.
+fn stop_idle(socket: &Path) -> Result<()> {
+    let node = SocketFile::open(socket)
+        .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
+    call(socket, json!({"op":"stop_idle"}))?;
+    // Wait for this socket to disappear, not for a replacement
+    // service that may already be accepting connections.
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline {
+        if !node.is_at(socket) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Err("Still waiting for the local service to stop. Check gladterm list.".into())
 }
 
 /// macOS runs an application in a disk image, or a download that was never
@@ -323,6 +345,21 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
     };
     cmd.env_remove("GLADTERM_WINDOW_STARTUP");
     Ok(cmd)
+}
+
+/// Let the desktop take the place of this process and keep its pipes.
+#[cfg(unix)]
+fn replace(command: &mut Command) -> io::Error {
+    exec(command)
+}
+
+/// The desktop inherits the pipes, so nobody needs this process.
+#[cfg(windows)]
+fn replace(command: &mut Command) -> io::Error {
+    match command.spawn() {
+        Ok(_) => std::process::exit(0),
+        Err(e) => e,
+    }
 }
 
 /// Wait for a command of the desktop program.
@@ -546,6 +583,23 @@ fn run(args: &[String]) -> Result<()> {
         let error = exec(agent.args(rest));
         return Err(format!("Cannot start {program}. {error}").into());
     }
+    // A window hands over to the installed desktop, see tabs/restart.rs there.
+    if let [flag, socket, rest @ ..] = args
+        && flag == "--internal-restart"
+    {
+        let mut window = client(bin, "gpui")?;
+        local_window(&mut window, bin, false);
+        return Err(replace(window.arg(socket).args(rest)).into());
+    }
+    if let [flag, socket, instance, ids @ ..] = args
+        && flag == "--internal-restart-service"
+    {
+        let ids = ids
+            .iter()
+            .map(|id| session_id(id))
+            .collect::<Result<Vec<_>>>()?;
+        return restart::from_desktop(bin, Path::new(socket), instance, &ids);
+    }
     if let [action, rest @ ..] = args
         && action == "inline"
     {
@@ -642,19 +696,7 @@ fn run(args: &[String]) -> Result<()> {
         }
         ("stop", []) if local => {
             let _shutdown = lock_runtime(&runtime)?;
-            let node = SocketFile::open(&socket)
-                .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
-            call(&socket, json!({"op":"stop_idle"}))?;
-            // Wait for this socket to disappear, not for a replacement
-            // service that may already be accepting connections.
-            let deadline = Instant::now() + Duration::from_secs(4);
-            while Instant::now() < deadline {
-                if !node.is_at(&socket) {
-                    return Ok(());
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err("Still waiting for the local service to stop. Check gladterm list.".into())
+            stop_idle(&socket)
         }
         ("list", [flag]) if matches!(flag.as_str(), "--details" | "--json") => {
             let response = overview(&socket)?;

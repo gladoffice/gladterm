@@ -15,7 +15,7 @@ use gpui::{
 use image::{Rgb, RgbImage};
 use std::{io::Write, path::PathBuf, sync::Arc};
 
-const OLD_SERVICE: &str = "Scrollback screenshots need a newer session service. Finish your sessions, stop the service and reopen GladTerm.";
+const OLD_SERVICE: &str = "Scrollback screenshots need a newer session service. Open Settings > About and choose Restart service.";
 
 impl Client {
     pub(crate) fn can_capture(&self) -> bool {

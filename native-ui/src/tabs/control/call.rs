@@ -200,7 +200,7 @@ async fn permit(
         Err(e) if older_service(&e) => {
             if query.level > Level::Layout {
                 return Err(Failure::denied(
-                    "The running GladTerm service is older than this command and cannot check the permission. End its sessions and restart it.",
+                    "The running GladTerm service is older than this command and cannot check the permission. Restart it with gladterm restart service.",
                 ));
             }
             return Ok(());
@@ -646,6 +646,7 @@ impl Tabs {
             Plugin(request) => self.plugin_command(request, order, w, cx),
             Host(request) => self.host_command(request, order, w, cx),
             Update(request) => self.update_command(request, order, w, cx),
+            Restart(request) => self.restart_command(request, order, w, cx),
             Permission(request) => self.permission_command(request, order, w, cx),
             Guide(request) => self.guide_command(request, order, w, cx),
             Skill(request) => self.skill_command(request, order, w, cx),

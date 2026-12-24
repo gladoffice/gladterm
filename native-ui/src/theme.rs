@@ -503,34 +503,48 @@ impl Preferences {
         Ok(())
     }
 
+    /// The saved settings, or the defaults without a file.
     pub fn load() -> Result<Self> {
+        Ok(Self::read()?.map_or_else(Self::default, |(settings, _)| settings))
+    }
+
+    /// Load at startup. This is the only place that creates the file.
+    pub fn start() -> Result<Self> {
+        if let Some((settings, _)) = Self::read()? {
+            return Ok(settings);
+        }
+        let settings = Self::default();
+        // Pin only the initial language. Read-only profiles can still open a terminal.
+        let initial = serde_json::json!({ "language": settings.language });
+        let path = Self::path()?;
+        let dir = path.parent().filter(|dir| !dir.exists());
+        if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
+            let _ = file.persist_noclobber(&path);
+        }
+        if let Some(dir) = dir {
+            point_agents(dir);
+        }
+        Ok(settings)
+    }
+
+    /// The saved settings and what is wrong with their themes. `None` without
+    /// a file.
+    pub fn read() -> Result<Option<(Self, Option<String>)>> {
         let path = Self::path()?;
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                let settings = Self::default();
-                let dir = path.parent().filter(|dir| !dir.exists());
-                // Pin only the initial language. Read-only profiles can still open a terminal.
-                let initial = serde_json::json!({ "language": settings.language });
-                if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
-                    let _ = file.persist_noclobber(&path);
-                }
-                if let Some(dir) = dir {
-                    point_agents(dir);
-                }
-                return Ok(settings);
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
                 return Err(e).with_context(|| msg("Check permissions for {}", &[&path.display()]));
             }
         };
         let mut settings: Self = serde_json::from_slice(&bytes)
             .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
-        settings.load_themes();
+        let problem = settings.load_themes();
         settings
             .validate()
             .with_context(|| msg("Edit {}", &[&path.display()]))?;
-        Ok(settings)
+        Ok(Some((settings, problem)))
     }
 
     fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {

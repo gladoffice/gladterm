@@ -32,6 +32,8 @@ pub(in crate::tabs) struct Wish {
     /// And remove what it had.
     pub replace: bool,
     pub focus: bool,
+    /// Also show sessions whose program has ended.
+    pub finished: bool,
 }
 
 enum How {
@@ -107,6 +109,7 @@ impl Workspace {
         instance: &str,
         live: &[wire::Entry],
         resume: bool,
+        finished: bool,
         here: &HashMap<(String, u64), u64>,
         exists: impl Fn(&Path) -> bool,
     ) -> Vec<Step> {
@@ -116,7 +119,7 @@ impl Workspace {
             let running = (saved == instance && tab.id < SLEEPING)
                 .then(|| live.iter().find(|entry| entry.id == tab.id))
                 .flatten()
-                .filter(|entry| entry.exit.is_none());
+                .filter(|entry| finished || entry.exit.is_none());
             let how = if let Some(key) = here.get(&(saved.clone(), tab.id)) {
                 How::Keep(*key)
             } else if running.is_some_and(|entry| !entry.controlled || tab.access == Access::Watch)
@@ -181,6 +184,37 @@ impl Layouts {
         );
         all.iter_mut().for_each(Workspace::clean);
         Ok(Self(all))
+    }
+
+    /// Read what `describe_layouts` wrote for the next process of this program.
+    pub fn own(data: &[u8]) -> Result<Self> {
+        let SavedWindow::Layout { layout, windows } = serde_json::from_slice(data)? else {
+            bail!("This file has no layout.");
+        };
+        Ok(Self(std::iter::once(*layout).chain(windows).collect()))
+    }
+
+    pub fn placement(&self) -> Option<super::WindowPlacement> {
+        self.0[0].window
+    }
+
+    /// The first window and the others.
+    pub fn split(mut self) -> (Self, Option<Self>) {
+        let others = self.0.split_off(1);
+        (self, (!others.is_empty()).then_some(Self(others)))
+    }
+
+    /// Whether another client still controls a terminal that belongs here.
+    pub fn held(&self, list: &wire::SessionList) -> bool {
+        self.0
+            .iter()
+            .filter(|layout| layout.instance == list.instance)
+            .flat_map(|layout| &layout.tabs)
+            .filter(|tab| tab.access == Access::Control)
+            .any(|tab| {
+                let found = list.entries.binary_search_by_key(&tab.id, |e| e.id);
+                found.is_ok_and(|i| list.entries[i].controlled)
+            })
     }
 
     pub fn json(self) -> Result<Value> {
@@ -256,7 +290,13 @@ async fn discard(path: String, instance: String, started: Vec<u64>) {
 }
 
 impl Tabs {
-    fn portable(&self, list: &wire::SessionList, w: &Window, cx: &App) -> (Workspace, usize) {
+    fn portable(
+        &self,
+        list: &wire::SessionList,
+        own: bool,
+        w: &Window,
+        cx: &App,
+    ) -> (Workspace, usize) {
         let window = super::WindowPlacement::capture(w, cx);
         let mut layout = self.layout(&list.instance, Some(window), cx);
         for tab in &mut layout.tabs {
@@ -266,7 +306,9 @@ impl Tabs {
                 tab.agent.as_ref().map(|agent| agent.directory.clone())
             };
         }
-        layout.clean();
+        if !own {
+            layout.clean();
+        }
         let remote = self
             .pages
             .iter()
@@ -276,9 +318,12 @@ impl Tabs {
     }
 
     /// Describe this window, or all of them. Also counts what cannot be saved.
+    /// `own` is for the next process of this program: it keeps the commands of
+    /// agents and empty windows and begins with the main window.
     pub(in crate::tabs) fn describe_layouts(
         &self,
         all: bool,
+        own: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Task<Result<(Layouts, usize)>>> {
@@ -293,18 +338,18 @@ impl Tabs {
             agents.await;
             let list = list.await?;
             tabs.update_in(cx, |tabs, w, cx| {
-                let (own, mut omitted) = tabs.portable(&list, w, cx);
-                let mut layouts = vec![own];
-                let own = w.window_handle().window_id();
+                let (first, mut omitted) = tabs.portable(&list, own, w, cx);
+                let mut layouts = vec![(tabs.temporary, first)];
+                let this = w.window_handle().window_id();
                 let others = cx.windows().into_iter().filter(|_| all);
-                for other in others.filter(|other| other.window_id() != own) {
+                for other in others.filter(|other| other.window_id() != this) {
                     let Some(other) = other.downcast::<Self>() else {
                         continue;
                     };
                     let (layout, more) = other.update(cx, |other, w, cx| {
                         if other.primary == tabs.primary {
-                            let (layout, more) = other.portable(&list, w, cx);
-                            (Some(layout), more)
+                            let (layout, more) = other.portable(&list, own, w, cx);
+                            (Some((other.temporary, layout)), more)
                         } else {
                             (None, other.pages.len() + other.tools.len())
                         }
@@ -312,12 +357,17 @@ impl Tabs {
                     layouts.extend(layout);
                     omitted += more;
                 }
-                layouts.retain(|layout| layout.panes() > 0);
+                if own {
+                    layouts.sort_by_key(|(temporary, _)| *temporary);
+                } else {
+                    layouts.retain(|(_, layout)| layout.panes() > 0);
+                }
                 ensure!(
                     !layouts.is_empty(),
                     "Nothing to save. Open a tab or a view first."
                 );
-                Ok((Layouts(layouts), omitted))
+                let layouts = layouts.into_iter().map(|(_, layout)| layout);
+                Ok((Layouts(layouts.collect()), omitted))
             })?
         }))
     }
@@ -409,9 +459,14 @@ impl Tabs {
             let list = wire::SessionList::load(&service).await?;
             let plans = layouts.into_iter().map(|mut layout| {
                 layout.rename_views();
-                let steps = layout.plan(&list.instance, &list.entries, resume, &here, |path| {
-                    path.is_dir()
-                });
+                let steps = layout.plan(
+                    &list.instance,
+                    &list.entries,
+                    resume,
+                    wish.finished,
+                    &here,
+                    |path| path.is_dir(),
+                );
                 let kept = steps.iter().filter(|s| matches!(s.how, How::Keep(_)));
                 let report = RestoredWindow {
                     window: own,
@@ -622,7 +677,9 @@ mod tests {
         .unwrap();
         let actions = |instance: &str, resume, here: &HashMap<_, _>| {
             read(&saved)
-                .plan(instance, &live, resume, here, |path| path == Path::new(a))
+                .plan(instance, &live, resume, false, here, |path| {
+                    path == Path::new(a)
+                })
                 .into_iter()
                 .map(|step| step.pane.action)
                 .collect::<Vec<_>>()

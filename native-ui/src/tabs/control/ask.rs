@@ -10,13 +10,15 @@ use crate::{
     theme::{Preferences, Theme},
 };
 use async_channel::{Receiver, Sender};
+use futures_lite::future;
 use gladterm_control::{
     Action,
     permission::{ANSWER_LIMIT, Caller, Level, Question, Saved},
 };
 use gpui::{
-    Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, ScrollHandle,
-    SharedString, Subscription, SystemNotification, Window, div, prelude::*, px, relative, rgb,
+    AsyncWindowContext, Context, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton,
+    Role, ScrollHandle, SharedString, Subscription, SystemNotification, WeakEntity, Window, div,
+    prelude::*, px, relative, rgb,
 };
 use std::{
     rc::Rc,
@@ -49,6 +51,27 @@ static CHOICES: [(&str, Choice); 4] = [
     ("Always allow", Choice::Always),
 ];
 
+static RESTART: [(&str, Choice); 2] = [("Cancel", Choice::Deny), ("Restart service", Choice::Once)];
+
+/// What the card asks.
+enum Subject {
+    Permission(Question),
+    /// A command wants to restart the service. The card lists what ends.
+    Restart {
+        detail: String,
+        warning: Option<String>,
+    },
+}
+
+impl Subject {
+    fn choices(&self) -> &'static [(&'static str, Choice)] {
+        match self {
+            Self::Permission(question) => choices(question.level),
+            Self::Restart { .. } => &RESTART,
+        }
+    }
+}
+
 fn choices(level: Level) -> &'static [(&'static str, Choice)] {
     if level.can_last() {
         &CHOICES
@@ -59,8 +82,10 @@ fn choices(level: Level) -> &'static [(&'static str, Choice)] {
 
 /// The buttons from left to right with their place in [`choices`]. People
 /// expect Deny at the left end and Allow once at the right end.
-fn buttons(level: Level) -> Vec<(usize, &'static (&'static str, Choice))> {
-    let mut buttons: Vec<_> = choices(level).iter().enumerate().collect();
+fn buttons(
+    choices: &'static [(&'static str, Choice)],
+) -> Vec<(usize, &'static (&'static str, Choice))> {
+    let mut buttons: Vec<_> = choices.iter().enumerate().collect();
     buttons[1..].reverse();
     buttons
 }
@@ -106,8 +131,9 @@ struct Keyboard {
 }
 
 struct Card {
-    question: Question,
-    command: SharedString,
+    subject: Subject,
+    /// The command or the list of sessions.
+    text: SharedString,
     scroll: ScrollHandle,
     since: Instant,
     reply: Sender<Choice>,
@@ -221,12 +247,29 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Receiver<Choice> {
+        let text = shortened(question.call.line());
+        self.show_card(Subject::Permission(question), text, w, cx)
+    }
+
+    fn show_card(
+        &mut self,
+        subject: Subject,
+        text: SharedString,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Receiver<Choice> {
         let (reply, answer) = async_channel::bounded(1);
         if !w.is_window_active() {
+            let (title, body) = match &subject {
+                Subject::Permission(question) => {
+                    ("An agent asks for permission", kind(question.level).into())
+                }
+                Subject::Restart { detail, .. } => ("Restart service", detail.clone().into()),
+            };
             cx.show_system_notification(SystemNotification {
                 tag: TAG.into(),
-                title: tr("An agent asks for permission").into(),
-                body: kind(question.level).into(),
+                title: tr(title).into(),
+                body,
                 actions: vec![],
             });
         }
@@ -243,9 +286,9 @@ impl Tabs {
             }
         });
         self.questions.card = Some(Card {
-            command: shortened(question.call.line()),
+            subject,
+            text,
             scroll: ScrollHandle::new(),
-            question,
             since: Instant::now(),
             reply,
             focus,
@@ -356,7 +399,7 @@ impl Tabs {
             return true;
         }
         let card = self.questions.card.as_mut().unwrap();
-        let answers = choices(card.question.level);
+        let answers = card.subject.choices();
         let Some(keyboard) = &mut card.keyboard else {
             // A click on the card, which has no selected answer.
             self.leave_question(w, cx);
@@ -418,13 +461,16 @@ impl Tabs {
         let Some(card) = self.questions.card.take() else {
             return;
         };
-        self.questions.settle(&card.question, choice);
+        if let Subject::Permission(question) = &card.subject {
+            self.questions.settle(question, choice);
+        }
         if choice == Choice::Always
-            && let Some(agent) = card.question.caller.agent
+            && let Subject::Permission(question) = card.subject
+            && let Some(agent) = question.caller.agent
         {
             let saved = Saved {
                 agent,
-                level: card.question.level,
+                level: question.level,
             };
             // Without the file it still counts for this session.
             if let Err(e) = remember(saved, cx) {
@@ -460,8 +506,8 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let Card {
-            question,
-            command,
+            subject,
+            text,
             scroll,
             focus,
             keyboard,
@@ -473,11 +519,6 @@ impl Tabs {
             .map(|keyboard| keyboard.selected);
         let key = self.keys.label(Action::Permission);
         let ui = Theme::get(cx).ui();
-        let agent = question.caller.agent.as_deref().unwrap_or_default();
-        let mut asked_by = agent_title(agent);
-        if let Some(session) = question.caller.session {
-            asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
-        }
         let detail = |name: &'static str, value: String| {
             div()
                 .flex()
@@ -485,6 +526,7 @@ impl Tabs {
                 .child(div().flex_none().text_color(rgb(ui.muted)).child(tr(name)))
                 .child(div().flex_1().min_w_0().truncate().child(value))
         };
+        let permission = matches!(subject, Subject::Permission(_));
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
                 .px_3()
@@ -494,7 +536,7 @@ impl Tabs {
                 .bg(rgb(ui.control))
                 .hover(|s| s.bg(rgb(ui.hover)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .when(choice == Choice::Once, |s| {
+                .when(permission && choice == Choice::Once, |s| {
                     s.bg(rgb(ui.accent))
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
@@ -503,12 +545,33 @@ impl Tabs {
                 .on_click(cx.listener(move |tabs, _, w, cx| tabs.answer_question(choice, w, cx)))
                 .child(tr(label))
         };
-        let lasting = question.level.can_last();
-        let title = tr("An agent asks for permission");
+        let mut lasting = false;
+        let mut details = vec![];
+        let mut warnings = None;
+        let (title, about, spoken) = match subject {
+            Subject::Permission(question) => {
+                lasting = question.level.can_last();
+                let agent = question.caller.agent.as_deref().unwrap_or_default();
+                let mut asked_by = agent_title(agent);
+                if let Some(session) = question.caller.session {
+                    asked_by = format!("{asked_by} · {}", self.session_name(session, cx));
+                }
+                details.push(detail("Asked by", asked_by.clone()));
+                if let Some(session) = question.session {
+                    details.push(detail("Terminal", self.session_name(session, cx)));
+                }
+                let title = tr("An agent asks for permission");
+                (title, kind(question.level).to_owned(), asked_by)
+            }
+            Subject::Restart { detail, warning } => {
+                warnings = warning.clone();
+                (tr("Restart service"), detail.clone(), String::new())
+            }
+        };
         let card = popup(cx)
             .id("permission-question")
             .role(Role::AlertDialog)
-            .aria_label(format!("{title}. {asked_by}. {command}"))
+            .aria_label(format!("{title}. {about} {spoken}. {text}"))
             .track_focus(focus)
             // Only the shortcut moves the keyboard here.
             .on_any_mouse_down(|_, w, _| w.prevent_default())
@@ -527,13 +590,14 @@ impl Tabs {
                     .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
             )
-            .child(div().whitespace_normal().child(kind(question.level)))
-            .child(detail("Asked by", asked_by))
-            .children(
-                question
-                    .session
-                    .map(|session| detail("Terminal", self.session_name(session, cx))),
-            )
+            .child(div().whitespace_normal().child(about))
+            .children(details)
+            .children(warnings.map(|text| {
+                div()
+                    .whitespace_normal()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text)
+            }))
             .child(
                 div()
                     .relative()
@@ -549,7 +613,7 @@ impl Tabs {
                             .bg(rgb(ui.field))
                             .font(crate::fonts::Face::Terminal.current(cx))
                             .whitespace_normal()
-                            .child(command.clone()),
+                            .child(text.clone()),
                     )
                     .children(crate::scrollbar::vertical(scroll, cx)),
             )
@@ -565,7 +629,7 @@ impl Tabs {
                     .justify_end()
                     .gap_2()
                     .pt_1()
-                    .children(buttons(question.level).into_iter().map(answer)),
+                    .children(buttons(subject.choices()).into_iter().map(answer)),
             )
             .when(!key.is_empty(), |card| {
                 let title = tr(Action::Permission.spec().title);
@@ -582,6 +646,33 @@ impl Tabs {
                 .child(card),
         )
     }
+}
+
+/// Ask in the window for a command that wants to restart the service. Like a
+/// permission it takes no focus. No answer means no.
+pub(in crate::tabs) async fn confirm_restart(
+    tabs: &WeakEntity<Tabs>,
+    detail: String,
+    warning: Option<String>,
+    list: String,
+    cx: &mut AsyncWindowContext,
+) -> anyhow::Result<bool> {
+    let turn = tabs.update(cx, |tabs, _| tabs.questions.turn())?;
+    let _turn = turn
+        .ok_or_else(|| anyhow::anyhow!("Too many questions wait for the user already."))?
+        .await;
+    let answer = tabs.update_in(cx, |tabs, w, cx| {
+        let subject = Subject::Restart { detail, warning };
+        tabs.show_card(subject, list.into(), w, cx)
+    })?;
+    let choice = future::or(async { answer.recv().await.ok() }, async {
+        async_io::Timer::after(ANSWER_LIMIT).await;
+        None
+    })
+    .await;
+    drop(answer);
+    tabs.update_in(cx, |tabs, w, cx| tabs.drop_question(w, cx))?;
+    Ok(choice == Some(Choice::Once))
 }
 
 fn remember(saved: Saved, cx: &mut Context<Tabs>) -> anyhow::Result<()> {
@@ -642,7 +733,12 @@ mod tests {
             let expected = Press::Select(to);
             assert_eq!(press(&key(text, false), from, 4), expected, "{text} {from}");
         }
-        let order = |level| buttons(level).iter().map(|(i, _)| *i).collect::<Vec<_>>();
+        let order = |level| {
+            buttons(choices(level))
+                .iter()
+                .map(|(i, _)| *i)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(CHOICES.map(|(_, choice)| choice), {
             use Choice::*;
             [Deny, Once, Session, Always]

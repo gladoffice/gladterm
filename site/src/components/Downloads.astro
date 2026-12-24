@@ -5,6 +5,7 @@ import tux from '../assets/tux.png';
 import Icon from './Icon.astro';
 import PackageTable from './PackageTable.astro';
 import { release, url, version, phase } from '../lib/links';
+import { space } from '../lib/languages';
 import { translator } from '../lib/locales';
 
 const { locale } = Astro.props;
@@ -79,11 +80,11 @@ const windows = [
       <Icon icon={Monitor} size={28} />
     </PackageTable>
     <p class="muted">
-      {t('GladTerm is made for Linux first. The macOS preview needs macOS 11 or later and was tested only on macOS 11 and 15 with Intel. The Apple silicon version has never been run. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{' '}
+      {t('GladTerm is made for Linux first. The macOS preview needs macOS 11 or later and was tested only on macOS 11 and 15 with Intel. The Apple silicon version has never been run. Apple has not notarized it, so macOS blocks the first launch until you allow it.')}{space(locale)}
       <a href={url('docs/macos/')}>{t('macOS guide')}</a>
     </p>
     <p class="muted">
-      {t('The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64 and ARM64. The installer is not signed, so Windows warns about an unknown publisher.')}{' '}
+      {t('The Windows version is new and has hardly been tried on real computers. It is made for Windows 11 on x64 and ARM64. The installer is not signed, so Windows warns about an unknown publisher.')}{space(locale)}
       <a href={url('docs/windows/')}>{t('Windows guide')}</a>
     </p>
     <a href={url('docs/#build-and-install')}>

@@ -1,5 +1,5 @@
 import { guides } from './guides';
-import { languages, homePath } from './languages';
+import { languages, homePath, space } from './languages';
 import { translator } from './locales';
 
 export const homes = Object.keys(languages).map((locale) => {
@@ -8,7 +8,7 @@ export const homes = Object.keys(languages).map((locale) => {
   return {
     locale,
     headline,
-    title: 'GladTerm · ' + headline.join(/^(zh|ja)/.test(locale) ? '' : ' '),
+    title: 'GladTerm · ' + headline.join(space(locale)),
     description: t(
       'Customize your terminal on Linux, macOS and Windows with Lua, themes and fonts. Keep shells running across windows and switch between Terminal and Chat for Claude Code and Codex.',
     ),

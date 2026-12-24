@@ -435,6 +435,20 @@ test('the demo has the sidebar and title bar buttons of the app', async ({ page 
   await expect(page).toHaveURL(/docs\/guide\/terminal\/#pick-a-color$/);
 });
 
+test('read the names of all docks in a demo on a tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/#tour');
+  for (const name of await page.locator('.screen [data-side]').all())
+    expect(await name.evaluate((tab) => tab.scrollWidth - tab.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('show the space before the options of a command', async ({ page }) => {
+  // The ligature for two dashes in Geist Mono covers a space before them.
+  await page.goto('/docs/cli/');
+  for (const code of ['article p code', 'article pre code'])
+    await expect(page.locator(code).first()).toHaveCSS('font-variant-ligatures', 'none');
+});
+
 test('find a file, resize panes and switch to hex in a maximized demo', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');

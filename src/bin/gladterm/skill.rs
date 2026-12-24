@@ -34,7 +34,7 @@ pub fn run(
         };
         return serde_json::to_value(skill).map_err(|e| Failure::new(Code::Failed, e.to_string()));
     };
-    if started_by_agent(socket, call).map_err(|e| Failure::new(Code::Failed, e.to_string()))? {
+    if started_by_agent(socket, call).map_err(crate::failure)? {
         return Err(Failure::denied(format!(
             "Only the user installs a skill. Ask the user to run {} skill --install {}.",
             program(),

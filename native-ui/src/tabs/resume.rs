@@ -25,6 +25,7 @@ use gpui::{
 };
 use std::{
     collections::{HashMap, HashSet},
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -259,6 +260,8 @@ async fn reports(path: &str, panes: &[Pane]) -> Option<wire::Programs> {
 enum Refusal {
     Unsure,
     Reason(String),
+    /// The service did not start it, or its answer was lost.
+    Service(io::Error),
 }
 
 impl From<String> for Refusal {
@@ -272,6 +275,7 @@ impl From<Refusal> for State {
         match refusal {
             Refusal::Unsure => Self::Unsure,
             Refusal::Reason(reason) => Self::Failed(reason, vec![]),
+            Refusal::Service(e) => Self::Failed(e.to_string(), vec![]),
         }
     }
 }
@@ -483,7 +487,7 @@ async fn open(
     let reported = if conversation.argv.is_empty() {
         None
     } else {
-        Some(wire::programs(socket).await.map_err(|e| e.to_string())?)
+        Some(wire::programs(socket).await.map_err(Refusal::Service)?)
     };
     let reported: Vec<_> = reported
         .iter()
@@ -521,7 +525,7 @@ async fn open(
         Some(&directory),
     )
     .await
-    .map_err(|e| e.to_string().into())
+    .map_err(Refusal::Service)
 }
 
 /// None while it is too early to tell. A hidden pane learns only later that its
@@ -699,6 +703,7 @@ impl Tabs {
                 .await
                 .map_err(|refusal| match refusal {
                     Refusal::Reason(reason) => Failure::denied(reason),
+                    Refusal::Service(e) => control::failure(e.into()),
                     Refusal::Unsure => Failure::new(
                         Code::Unknown,
                         "GladTerm cannot check whether this conversation is open in another program. Make sure that it is closed everywhere else and add --closed-elsewhere.",

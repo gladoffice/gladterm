@@ -2,7 +2,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 home=$(mktemp -d)
-trap 'rm -rf "$home"' EXIT
+# An agent that was just ended can still write its state for a moment.
+trap 'rm -rf "$home" 2>/dev/null || { sleep 1; rm -rf "$home"; }' EXIT
 # Mesa packages ship either a generic or an architecture-specific Lavapipe manifest.
 icd=/usr/share/vulkan/icd.d/lvp_icd
 if [[ ! -f $icd.json ]]; then

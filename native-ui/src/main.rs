@@ -927,6 +927,7 @@ fn main() -> Result<()> {
         #[cfg(target_os = "macos")]
         platform::menu::install(cx, Tabs::settings_from_menu, Tabs::quit, Tabs::may_quit);
         update::start(cx);
+        tabs::watch_settings(cx);
         let bounds = saved
             .as_ref()
             .ok()

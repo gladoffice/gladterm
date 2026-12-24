@@ -395,6 +395,27 @@ impl Tabs {
         Ok(())
     }
 
+    /// Use keys.json after another program changed it. Entries that cannot be
+    /// used are refused unless they are the ones known from startup.
+    pub(super) fn reload_keys(&mut self, w: &Window, cx: &mut Context<Self>) -> Result<()> {
+        if !Bindings::path()?.try_exists()? {
+            return Ok(());
+        }
+        let mut keys = Bindings::read(self.keys.os)?;
+        if keys.entries == self.keys.entries {
+            return Ok(());
+        }
+        if let Some(error) = keys.error.take()
+            && self.keys.problem().as_ref() != Some(&error)
+        {
+            anyhow::bail!(error);
+        }
+        self.keys = Rc::new(keys);
+        self.keys_changed(cx);
+        self.share_keys(w, cx);
+        Ok(())
+    }
+
     fn keys_changed(&self, cx: &mut Context<Self>) {
         self.changed("shortcut.changed", || serde_json::json!({}));
         cx.notify();

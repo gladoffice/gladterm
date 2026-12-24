@@ -29,8 +29,9 @@ def wait_for_form(number):
 def keep_changes_on_disk(wid, config):
     settings = config / "settings.json"
     changed = json.dumps(json.loads(settings.read_text()) | {"font_size": 17})
-    # Change the file while Settings is open, then break it before Settings opens.
-    for text, before_open in ((changed, False), ('{"font_size": 17,', True)):
+    # Break the file while Settings is open and before it opens.
+    text = '{"font_size": 17,'
+    for before_open in (False, True):
         if before_open:
             settings.write_text(text)
         x("key", "ctrl+comma")

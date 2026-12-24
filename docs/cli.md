@@ -398,7 +398,7 @@ The plain list shows the identifier, label and default shortcuts. JSON returns a
 
 Press **Ctrl+Shift+P** to find an action by name, ID or shortcut. Use **Ctrl+Alt+K** to edit shortcuts. While recording a binding, **Delete** unbinds it, **Backspace** restores the default and **Esc** cancels. In Keyboard shortcuts, click **Reset all keys** or press **Alt+R** and confirm to clear every override. **Ctrl+Alt+H** opens Help.
 
-To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladterm/keys.json` with an absolute configuration root. Merge entries into the existing object. Open a new window to load manual edits.
+To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladterm/keys.json` with an absolute configuration root. Merge entries into the existing object. Open windows [apply the file](guide/configuration.md#changes-from-other-programs) when you save it.
 
 ```json
 {

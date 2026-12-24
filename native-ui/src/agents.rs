@@ -125,6 +125,18 @@ pub fn error() -> Option<String> {
     saved.as_ref().err().map(|e| format!("acp.json · {e:#}"))
 }
 
+/// Read acp.json again. The agents in use stay if it is missing or unusable.
+pub fn reload() -> Result<()> {
+    if crate::plugin_paths::config_dir()?
+        .join("acp.json")
+        .try_exists()?
+    {
+        let new = load().map_err(|e| anyhow::anyhow!("acp.json · {e:#}"))?;
+        *SAVED.write().unwrap() = Ok(new);
+    }
+    Ok(())
+}
+
 pub fn custom() -> Vec<Agent> {
     SAVED.read().unwrap().as_ref().cloned().unwrap_or_default()
 }

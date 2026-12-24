@@ -383,6 +383,15 @@ impl SettingsWindow {
             || form.is_some_and(|f| f.selected.as_deref() == Some(id) && f.values(cx) != f.saved)
     }
 
+    /// Show what another program wrote to acp.json. Unsaved edits stay.
+    pub(in crate::tabs) fn show_agents(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let form = self.editor.acp.as_ref();
+        if let Some(id) = form.and_then(|form| form.selected.clone()) {
+            self.show_agent(&id, w, cx);
+        }
+        cx.notify();
+    }
+
     /// Show an agent that changed outside this window.
     pub(in crate::tabs) fn show_agent(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
         let form = self.editor.acp.as_ref();

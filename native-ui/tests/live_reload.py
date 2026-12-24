@@ -1,0 +1,119 @@
+"""Change the files of the settings folder outside of GladTerm while windows are open."""
+
+import json
+from time import sleep
+
+from cli import FAILED, HOME, main
+from flow import return_to_main, screen, settings_window, title, wait, x
+from PIL import ImageChops
+
+CONFIG = HOME / ".config/gladterm"
+SETTINGS = CONFIG / "settings.json"
+KEYS = CONFIG / "keys.json"
+THEME = CONFIG / "themes/Mine.gladtheme.json"
+
+
+def replace(path, text):
+    """Many editors write a new file and rename it."""
+    path.parent.mkdir(exist_ok=True)
+    other = path.with_name(".new")
+    other.write_text(text)
+    other.rename(path)
+
+
+def differs(before):
+    image = ImageChops.difference(screen().convert("L"), before.convert("L"))
+    return sum(image.point(lambda v: v > 16 and 255).histogram()[128:])
+
+
+def exercise(cli):
+    second = cli.json("window", "new", "--window", cli.window)["window"]
+    windows = [cli.window, second]
+
+    def columns():
+        sizes = {s["id"]: s for s in map(size, (1, 2))}
+        return [sizes[1]["cols"], sizes[2]["cols"]]
+
+    def size(sid):
+        frame = cli.api.call("poll", id=sid, after=0, wait=0)
+        return {"id": sid, "cols": frame["cols"]}
+
+    def value(name, window=cli.window):
+        found = cli.json("settings", "get", name, "--window", window)
+        return found["value"]
+
+    settings = json.loads(SETTINGS.read_text())
+    wait("both windows drawn", lambda: all(c != 80 for c in columns()))
+    before = columns()
+    replace(SETTINGS, json.dumps(settings | {"font_size": 22}))
+    wait(
+        "larger text in both windows",
+        lambda: all(new < old for new, old in zip(columns(), before)),
+    )
+    large = columns()
+    # Writing in place counts, too.
+    SETTINGS.write_text(json.dumps(settings))
+    wait("the old size again", lambda: columns() == before)
+
+    # An invalid file changes nothing and nothing overwrites it.
+    x("windowfocus", "--sync", cli.wid)
+    sleep(0.5)
+    clean = screen()
+    broken = '{\n  "font_size": 22,\n  "wheel'
+    replace(SETTINGS, broken)
+    wait("the error", lambda: differs(clean) > 1000)
+    assert columns() == before
+    cli.fails(FAILED, "settings", "set", "wheel_lines=5", "--window", cli.window)
+    assert SETTINGS.read_text() == broken
+    replace(SETTINGS, json.dumps(settings | {"font_size": 99}))
+    sleep(0.6)
+    assert columns() == before
+    replace(SETTINGS, json.dumps(settings | {"font_size": 22}))
+    wait("the corrected file", lambda: columns() == large)
+    replace(SETTINGS, json.dumps(settings))
+    wait("no error left", lambda: columns() == before and differs(clean) < 500)
+
+    def key(window):
+        rows = cli.json("shortcut", "list", "--window", window)["shortcuts"]
+        return next(row["keys"] for row in rows if row["action"] == "tab.new")
+
+    replace(KEYS, '{"tab.new": "ctrl-shift-y"}')
+    wait("the shortcut", lambda: all(key(w) == ["ctrl-shift-y"] for w in windows))
+    replace(KEYS, '{"tab.new": "ctrl-shift-y", "no.action": "ctrl-shift-u"}')
+    sleep(0.6)
+    assert all(key(w) == ["ctrl-shift-y"] for w in windows)
+    replace(KEYS, "{}")
+    wait("the default shortcut", lambda: all("ctrl-shift-y" not in key(w) for w in windows))
+
+    # A color theme that is in use.
+    cli.text("theme", "export", THEME, "--window", cli.window)
+    theme = json.loads(THEME.read_text()) | {"name": "Mine"}
+    replace(THEME, json.dumps(theme))
+    replace(SETTINGS, json.dumps(settings | {"color_scheme": "user:Mine"}))
+    wait("the theme in use", lambda: value("color_scheme") == "user:Mine")
+    x("windowfocus", "--sync", cli.wid)
+    sleep(0.5)
+    plain = screen()
+    for mode in ("light", "dark"):
+        theme[mode]["ui"]["background"] = "#7a1020"
+    replace(THEME, json.dumps(theme))
+    wait("the new color", lambda: differs(plain) > 20000)
+    replace(SETTINGS, json.dumps(settings))
+    wait("the old color", lambda: value("color_scheme") != "user:Mine")
+
+    # An open Settings window keeps its unsaved edit and takes the rest.
+    cli.text("settings", "open", "terminal", "--window", cli.window)
+    settings_window(cli.wid, "GladTerm · Settings")
+    x("key", "ctrl+8", "Tab", "space", "sleep", 0.3)
+    replace(SETTINGS, json.dumps(settings | {"font_size": 22}))
+    wait("text behind Settings", lambda: columns() == large)
+    title(cli.wid, "Settings")
+    x("key", "ctrl+s")
+    return_to_main(cli.wid)
+    saved = json.loads(SETTINGS.read_text())
+    assert saved["font_size"] == 22 and saved["right_click_copy_paste"] is True, saved
+    print("Every window applied changed files and kept its values for invalid ones.")
+
+
+if __name__ == "__main__":
+    main(exercise)

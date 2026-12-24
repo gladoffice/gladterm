@@ -38,6 +38,7 @@ impl Tabs {
             all.extend(changes);
             let mut new: Preferences = serde_json::from_value(all.into())?;
             new.paint = old.paint;
+            new.kept = old.kept.clone();
             source::select_themes(&mut new, &old, &saved.library)?;
             if new.file_icons != old.file_icons {
                 saved.icons.get(&new.file_icons)?;

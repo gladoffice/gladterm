@@ -44,10 +44,12 @@ fn difference(old: &Preferences, new: &Preferences) -> Map<String, Value> {
 /// Set these values. The colors stay as they are.
 fn merge(options: &mut Preferences, changes: &Map<String, Value>) {
     let paint = options.paint;
+    let kept = std::mem::take(&mut options.kept);
     let mut all = values(options);
     all.extend(changes.clone());
     *options = serde_json::from_value(Value::Object(all)).unwrap();
     options.paint = paint;
+    options.kept = kept;
 }
 
 /// The change of a command, for an open Settings window.
@@ -185,13 +187,22 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         // An editor can remove the file just before it writes the new one.
-        let Some((mut options, problem)) = Preferences::read()? else {
+        let Some((mut options, problem, error)) = Preferences::read()? else {
             return Ok(());
         };
         let current = cx.global::<Preferences>().clone();
+        // Entries that were there at the start are no news.
+        if let Some(error) = error
+            && !options.keeps_only(&current)
+        {
+            return Err(error);
+        }
         let problem = keep_colors(&current, &mut options, problem)?;
         if options.file_icons != current.file_icons {
             crate::theme::file_icons::Set::load(&options.file_icons)?;
+        }
+        if options.kept != current.kept {
+            cx.global_mut::<Preferences>().kept = options.kept.clone();
         }
         let settings = difference(&current, &options);
         let change = Change {

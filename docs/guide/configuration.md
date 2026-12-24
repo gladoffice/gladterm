@@ -22,7 +22,7 @@ The last window layout lives separately in `~/.local/state/gladterm/last-window.
 
 When an editor, an agent or a script changes `settings.json`, `keys.json`, `acp.json` or a color theme that you use, all open windows apply it at once. GladTerm reads `hosts.json` whenever it needs the hosts. The options under [Startup](#startup) still count from the next start. The service reads the [rules for agents](#agent-permissions) from the file for each command.
 
-If the file has an error, the windows keep the values in use and one of them shows the file and the place of the error. A theme that is missing or broken keeps the current colors. GladTerm does not save over a `settings.json` or `keys.json` that it cannot read. Only **Reset all** and **Reset all keys** replace it. Deleting a file changes nothing until the next start.
+If the file has an error, the windows keep the values in use and one of them shows the file and the place of the error. A theme that is missing or broken keeps the current colors. GladTerm does not save over a `settings.json` or `keys.json` that it cannot read. Only **Reset all** and **Reset all keys** replace it. If a newer version of GladTerm wrote `settings.json`, an older one still opens. It uses the defaults for entries that it does not know, names them when it starts and keeps them in the file when it saves. Deleting a file changes nothing until the next start.
 
 The files can be links. On Linux, a change of the linked file applies at once too. On macOS and Windows it applies with the next change in the settings folder.
 
@@ -91,7 +91,7 @@ With **End sessions** as the default, GladTerm asks once with **Cancel** selecte
 | Change settings and end sessions | `agent_manage` | `"ask"` (default), `"allow"`, `"deny"` |
 | Always allowed | `agent_permissions` | A list of `{"agent": NAME, "level": LEVEL}` |
 
-If one of these rules has an invalid value in the file, the service asks for that level and keeps the other rules, but GladTerm opens no new window until you correct the file. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
+If one of these rules has an unknown value in the file, the service refuses that level and keeps the other rules. If it cannot read the file, it refuses all of them. **Always allowed** lists the agents for which you chose **Always allow** in a question. **Remove** takes the permission back after you save. An agent already reads its own terminal without a question. For answers that last only for a session, use `gladterm permission list` and `gladterm permission revoke`. These rules prevent mistakes, but a program that runs as your user can bypass them. The [command line guide](../cli.md#permissions-of-agents) explains the question and the limits.
 
 ## ACP agents
 

@@ -405,7 +405,9 @@ impl Editor {
             }
         }
         let paint = self.options.paint;
+        let kept = std::mem::take(&mut self.options.kept);
         self.options = serde_json::from_value(current).unwrap();
+        self.options.kept = kept;
         if page != Page::Appearance {
             self.options.paint = paint;
         }

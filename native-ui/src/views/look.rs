@@ -139,7 +139,7 @@ pub(super) struct Order {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Look {
     pub mode: Mode,
     pub sort: Column,

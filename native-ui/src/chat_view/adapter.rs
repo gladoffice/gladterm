@@ -386,17 +386,20 @@ impl Client {
                     }
                 }))
         };
+        let line = crate::theme::terminal_text(cx) + px(5.);
+        // Even a low pane shows two lines above the answers.
+        let height = px((self.area.unwrap().h * 0.28).min(210.)).max(line * 2.);
         let details = div()
             .id(("request", key))
             .spoken(p.detail.clone())
-            .max_h(px((self.area.unwrap().h * 0.28).min(210.)))
+            .max_h(height)
+            .pr_3()
             .overflow_y_scroll()
-            .overflow_x_scroll()
             .text_color(rgb(0xeee4d9))
             .font(crate::fonts::Face::Terminal.current(cx))
             .text_size(crate::theme::terminal_text(cx))
-            .line_height(crate::theme::terminal_text(cx) + px(5.))
-            .whitespace_nowrap()
+            .line_height(line)
+            .whitespace_normal()
             .child(p.detail.clone());
         let title = tr("Tool permission requested");
         div()
@@ -422,7 +425,7 @@ impl Client {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
-            .child(crate::scrollbar::Panel(details))
+            .child(crate::scrollbar::Reading(details))
             .child(
                 div()
                     .id(("decide", key))

@@ -22,6 +22,14 @@ enum Visit {
     File,
     History(usize),
     Follow,
+    /// Follow another Files pane, which reports its own errors.
+    Files,
+}
+
+impl Visit {
+    fn follows(self) -> bool {
+        matches!(self, Self::Follow | Self::Files)
+    }
 }
 
 struct History {
@@ -594,6 +602,12 @@ impl Views {
         }
     }
 
+    /// Show the folder of a Files pane. If it is gone, this pane keeps its own.
+    pub(crate) fn follow_files(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.cancel_navigation();
+        self.visit_folder(path, Visit::Files, cx);
+    }
+
     fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
         let field = if visit == Visit::File {
             self.nav.file_error = None;
@@ -629,6 +643,8 @@ impl Views {
                     }
                     Ok(folder) => v.show_folder(folder, visit, cx),
                     Err(error) if visit == Visit::File => v.nav.file_error = Some(error),
+                    // The address still names the folder that this pane shows.
+                    Err(_) if visit == Visit::Files => {}
                     Err(error) => v.notice = Some(error),
                 }
                 cx.notify();
@@ -639,7 +655,7 @@ impl Views {
 
     fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
         if self.kind == Kind::Git {
-            if visit != Visit::Follow {
+            if !visit.follows() {
                 self.pin_directory(cx);
             }
             if folder.repository {
@@ -675,7 +691,7 @@ impl Views {
     }
 
     fn set_folder(&mut self, root: PathBuf, visit: Visit, cx: &mut Context<Self>) {
-        if visit != Visit::Follow {
+        if !visit.follows() {
             self.pin_directory(cx);
         }
         self.menu = None;

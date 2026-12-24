@@ -440,10 +440,7 @@ impl Tabs {
         fill: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> io::Result<Task<anyhow::Result<WindowHandle<Self>>>> {
         let app_id = gladterm_control::app_id()?;
-        let bounds = placement.map_or_else(
-            || gpui::WindowBounds::Windowed(gpui::Bounds::centered(None, grid::initial_size(), cx)),
-            |placement| placement.restore(cx),
-        );
+        let bounds = crate::window_bounds(placement, cx);
         let mut options = crate::desktop_options(app_id, bounds, cx);
         options.focus = focus;
         let primary = self.primary.clone();

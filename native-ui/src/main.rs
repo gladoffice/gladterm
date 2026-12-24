@@ -50,8 +50,8 @@ mod worker;
 use anyhow::{Context as _, Result, bail};
 use chat_view::ChatView;
 use gpui::{
-    App, Bounds, Context, FocusHandle, KeyDownEvent, Task, Window, WindowBounds, WindowOptions,
-    div, prelude::*, px, rgb, size,
+    App, Context, FocusHandle, KeyDownEvent, Task, Window, WindowBounds, WindowOptions, div,
+    prelude::*, px, rgb, size,
 };
 use grid::Grid;
 use platform::{
@@ -1128,7 +1128,7 @@ fn placement(saved: &Saved, cx: &App) -> Option<platform::window::Placement> {
 
 fn window_bounds(placement: Option<platform::window::Placement>, cx: &App) -> WindowBounds {
     placement.map_or_else(
-        || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
+        || WindowBounds::Windowed(platform::window::first_bounds(grid::initial_size(), cx)),
         |placement| placement.restore(cx),
     )
 }

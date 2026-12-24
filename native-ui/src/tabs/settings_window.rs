@@ -89,7 +89,7 @@ pub(super) fn scroll_gutter(area: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
 pub(super) fn centered(desired: Size<Pixels>, w: &Window, cx: &App) -> Bounds<Pixels> {
     let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
     if let Some(display) = w.display(cx) {
-        let visible = display.visible_bounds();
+        let visible = crate::platform::window::room(display.visible_bounds());
         bounds.size = desired.min(&visible.size);
         let last = gpui::point(
             visible.right() - bounds.size.width,

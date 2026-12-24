@@ -1,5 +1,6 @@
 """Use native-ui/tests/run.sh native-ui/tests/ime_wayland.py on Linux with Sway."""
 
+import json
 import os
 import subprocess as sp
 import sys
@@ -31,7 +32,10 @@ def held_enter(api):
     """Fcitx5 repeats a held key itself. No repeat may answer an agent."""
     agent = Agent(api)
     app = "env", f"XDG_RUNTIME_DIR={HOME}", APP
-    base = agent.start("pane", "list", "--json", app=app)
+    # No window shows this terminal, so the command names one.
+    listed = sp.check_output([*app, "window", "list", "--json"])
+    window = json.loads(listed)["windows"][0]["window"]
+    base = agent.start("pane", "list", "--window", window, "--json", app=app)
     sleep(2)
     # The first Enter comes too fast and only selects Deny.
     keys = "ctrl+alt+g", "Right", "keydown", "Return", "sleep", 1.5, "keyup", "Return"

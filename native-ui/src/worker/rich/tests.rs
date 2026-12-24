@@ -804,19 +804,52 @@ fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
 
 #[test]
 fn plain_chat_links_exclude_delimiters_and_do_not_split_url_paths() {
-    let text = "到 https://example.org/src/中文.rs?goto=src/file.rs#L5。See (https://example.org/Rust_(语言)), 'src/my file.ts', \"/tmp/a b.rs\" and ../notes.txt!";
+    let text = "到 https://example.org/src/a.rs?goto=src/file.rs#L5。See (https://example.org/Rust_(language)), 'src/my file.ts', \"/tmp/a b.rs\" and ../notes.txt!";
     let block = paragraph(text.into(), "body");
     assert_eq!(
         link_texts(&block),
         [
-            "https://example.org/src/中文.rs?goto=src/file.rs#L5",
-            "https://example.org/Rust_(语言)",
+            "https://example.org/src/a.rs?goto=src/file.rs#L5",
+            "https://example.org/Rust_(language)",
             "src/my file.ts",
             "/tmp/a b.rs",
             "../notes.txt",
         ]
     );
     assert_eq!(block.text, text);
+}
+
+#[test]
+fn chinese_text_ends_paths_and_urls() {
+    for (text, links) in [
+        ("请先更新README.md。然后：", &["README.md"][..]),
+        ("“请先更新README.md”", &["README.md"]),
+        (
+            "从示例的assets/icons/取logo-v2.png（共3个：",
+            &["assets/icons/", "logo-v2.png"],
+        ),
+        (
+            "错误在src/main.rs:12里，見/tmp/a.rsです",
+            &["src/main.rs:12", "/tmp/a.rs"],
+        ),
+        ("파일src/main.rs를", &["src/main.rs"]),
+        (
+            "打开https://example.org/a?b=1查看",
+            &["https://example.org/a?b=1"],
+        ),
+        (
+            "`报告.md`和“~/文档/报告.md”",
+            &["报告.md", "~/文档/报告.md"],
+        ),
+        ("`https://example.org/中文`", &["https://example.org/中文"]),
+        ("<https://example.org/中文>", &["https://example.org/中文"]),
+        (
+            "[a](https://example.org/中文)",
+            &["https://example.org/中文"],
+        ),
+    ] {
+        assert_eq!(link_texts(&paragraph(text.into(), "body")), links, "{text}");
+    }
 }
 
 #[test]

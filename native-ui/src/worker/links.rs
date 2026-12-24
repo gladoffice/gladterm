@@ -137,8 +137,26 @@ fn end_quote(c: char) -> Option<char> {
     }
 }
 
+/// Chinese, Japanese and Korean text with its punctuation. It has no spaces, so
+/// it touches the names in it.
+fn is_cjk(c: char) -> bool {
+    matches!(c, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{a4cf}' | '\u{ac00}'..='\u{d7ff}'
+        | '\u{f900}'..='\u{faff}' | '\u{fe30}'..='\u{fe4f}' | '\u{ff00}'..='\u{ffef}'
+        | '\u{20000}'..='\u{3ffff}')
+}
+
 fn separator(c: char) -> bool {
-    c.is_whitespace() || "\"'`*<>()[]{}|,;“”‘’（）【】，。：；！？、《》".contains(c)
+    c.is_whitespace() || is_cjk(c) || "\"'`*<>()[]{}|,;“”‘’".contains(c)
+}
+
+/// Whether quotes hold a path and not a sentence that names one. Code and
+/// complete paths can have Chinese names.
+fn quoted_path(quote: char, text: &str) -> bool {
+    let named = quote == '`'
+        || !text.contains(is_cjk)
+        || ["/", "./", "../", "~/"].iter().any(|s| text.starts_with(s))
+        || after_drive(text).len() < text.len();
+    named && chat_path(text).is_some()
 }
 
 fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
@@ -151,7 +169,7 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
             if let Some(close) = end_quote(first)
                 && let Some(n) = text[at..].find([first, close])
                 && text[at + n..].starts_with(close)
-                && chat_path(&text[at..at + n]).is_some()
+                && quoted_path(first, &text[at..at + n])
             {
                 ranges.push(base + at..base + at + n);
                 at += n + close.len_utf8();
@@ -172,7 +190,8 @@ fn paths(text: &str, base: usize, ranges: &mut Vec<Range<usize>>) {
 
 // URL destinations in Markdown keep every literal character, including a
 // final question mark. Plain URLs omit sentence punctuation and unmatched ')'.
-fn url_end(tail: &str, markdown: bool) -> usize {
+// They end at Chinese text, unless `code` marks where they end.
+fn url_end(tail: &str, markdown: bool, code: bool) -> usize {
     let mut depth = 0;
     let end = tail
         .find(|c: char| match c {
@@ -185,13 +204,8 @@ fn url_end(tail: &str, markdown: bool) -> usize {
                 false
             }
             ')' | '<' | '>' => true,
-            '"' | '\'' | '`' | '”' | '’' | '，' | '。' | '；' | '！' | '？' | '、' | '）'
-            | '】'
-                if !markdown =>
-            {
-                true
-            }
-            _ => c.is_whitespace(),
+            '"' | '\'' | '`' | '”' | '’' if !markdown => true,
+            _ => c.is_whitespace() || !markdown && !code && is_cjk(c),
         })
         .unwrap_or(tail.len());
     if markdown && tail[end..].starts_with(')') {
@@ -220,7 +234,8 @@ pub(crate) fn detect(text: &str) -> Vec<Link> {
             continue;
         }
         paths(&text[start..at], start, &mut ranges);
-        cursor = at + url_end(tail, text[..at].ends_with("]("));
+        let before = &text[..at];
+        cursor = at + url_end(tail, before.ends_with("]("), before.ends_with(['`', '<']));
         if ranges.len() < MAX_LINKS && !text[at..cursor].ends_with("://") {
             ranges.push(at..cursor);
         }

@@ -9,7 +9,7 @@ use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, anyhow, ensure};
 use gladterm_control::{
     commands::tab::TabColor,
-    permission::{Policy, Rule, Saved},
+    permission::{Policy, Rule, Saved, broken_link},
 };
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -583,7 +583,7 @@ impl Preferences {
         }
         let path = Self::path()?;
         ensure!(
-            !path.is_symlink(),
+            !path.parent().is_some_and(broken_link),
             msg("Check permissions for {}", &[&path.display()])
         );
         let settings = Self::default();

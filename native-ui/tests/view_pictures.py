@@ -4,7 +4,7 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
-from builtin_views import ProjectDesktop, added_row, click, open_row, text_at
+from builtin_views import ProjectDesktop, click, committed_row, open_row, text_at
 from editor import keys
 from flow import capture, wait, x
 from PIL import Image
@@ -56,7 +56,7 @@ class ViewPictures(ProjectDesktop):
             keys("ctrl+shift+g")
             wait("history", lambda: text_at((10, 738, 215, 783)))
             click(96, 709)
-            wait("patch", added_row)
+            wait("patch", committed_row)
             diff = self.save("git", "Down")
             self.assertGreater(diff.height, LINES * 12)
             click(380, 380)

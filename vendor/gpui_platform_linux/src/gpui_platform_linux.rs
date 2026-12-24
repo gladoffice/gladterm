@@ -1,3 +1,4 @@
+// Modified by GladTerm. See NOTICE.md.
 #![cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 

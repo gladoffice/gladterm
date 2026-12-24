@@ -1,3 +1,4 @@
+// Modified by GladTerm. See NOTICE.md.
 mod capture;
 mod cosmic_text_system;
 mod wgpu_atlas;

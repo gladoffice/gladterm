@@ -1,3 +1,4 @@
+// Modified by GladTerm. See NOTICE.md.
 use std::{
     cell::{Cell, Ref, RefCell, RefMut},
     ffi::c_void,

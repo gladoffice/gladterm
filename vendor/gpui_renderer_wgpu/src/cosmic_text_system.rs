@@ -1,3 +1,4 @@
+// Modified by GladTerm. See NOTICE.md.
 use anyhow::{Context as _, Ok, Result};
 use cosmic_text::{
     Attrs, AttrsList, Ellipsize, Family, Font as CosmicTextFont,

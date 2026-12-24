@@ -1,3 +1,4 @@
+// Modified by GladTerm. See NOTICE.md.
 #![cfg(target_os = "windows")]
 
 mod clipboard;

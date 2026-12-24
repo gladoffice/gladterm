@@ -834,6 +834,10 @@ fn chinese_text_ends_paths_and_urls() {
         ),
         ("파일src/main.rs를", &["src/main.rs"]),
         (
+            "解压data-2.tar.gz和backup.zip",
+            &["data-2.tar.gz", "backup.zip"],
+        ),
+        (
             "打开https://example.org/a?b=1查看",
             &["https://example.org/a?b=1"],
         ),

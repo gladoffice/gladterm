@@ -235,7 +235,7 @@ pub(super) fn readable(line: String) -> Result<SharedString, String> {
     let count = line.chars().count();
     if count > LONGEST {
         return Err(format!(
-            "This command has {count} characters. The user can only be asked about {LONGEST} at once. Use a shorter command, for example with the text in a file."
+            "This command has {count} characters. The user can only be asked about {LONGEST} at once. Use a shorter command."
         ));
     }
     Ok(line.into())

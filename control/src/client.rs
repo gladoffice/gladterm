@@ -596,40 +596,43 @@ fn converse(
 fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
     let mut windows = Vec::new();
     for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let Some(id) = entry
-            .file_name()
-            .to_str()
-            .and_then(|s| s.parse::<u64>().ok())
-        else {
-            continue;
-        };
-        if !platform::is_socket(&entry) {
-            continue;
-        }
-        let client = match Client::pin(entry.path()) {
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            result => result?,
-        };
-        let reply = match client.call(Request::List) {
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
-                clear_stale(&client.path)?;
-                continue;
-            }
-            Err(_) if client.closes() => continue,
-            result => result?,
-        };
-        let info: WindowInfo = serde_json::from_value(reply)?;
-        if info.window != id {
-            return Err(io::Error::other(
-                "Unexpected window ID. Reopen the affected desktop window.",
-            ));
-        }
-        windows.push((client, info));
+        windows.extend(discover_one(&entry?)?);
     }
     windows.sort_by_key(|(_, info)| info.window);
     Ok(windows)
+}
+
+fn discover_one(entry: &fs::DirEntry) -> io::Result<Option<(Client, WindowInfo)>> {
+    let Some(id) = entry
+        .file_name()
+        .to_str()
+        .and_then(|s| s.parse::<u64>().ok())
+    else {
+        return Ok(None);
+    };
+    if !platform::is_socket(entry) {
+        return Ok(None);
+    }
+    let client = match Client::pin(entry.path()) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
+    let reply = match client.call(Request::List) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
+            clear_stale(&client.path)?;
+            return Ok(None);
+        }
+        Err(_) if client.closes() => return Ok(None),
+        result => result?,
+    };
+    let info: WindowInfo = serde_json::from_value(reply)?;
+    if info.window != id {
+        return Err(io::Error::other(
+            "Unexpected window ID. Reopen the affected desktop window.",
+        ));
+    }
+    Ok(Some((client, info)))
 }
 
 fn last_active(dir: &Path) -> io::Result<Option<Client>> {
@@ -640,9 +643,12 @@ fn last_active(dir: &Path) -> io::Result<Option<Client>> {
     {
         return Ok(Some(client));
     }
-    // Files can open in a new window if one of the others does not answer.
-    let last = discover(dir).unwrap_or_default().pop();
-    Ok(last.map(|(client, _)| client))
+    // A window that does not answer must not keep files from the others.
+    Ok(fs::read_dir(dir)?
+        .flatten()
+        .filter_map(|entry| discover_one(&entry).ok().flatten())
+        .max_by_key(|(_, info)| info.window)
+        .map(|(client, _)| client))
 }
 
 fn select(

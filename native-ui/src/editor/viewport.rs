@@ -557,6 +557,8 @@ impl Draft {
             let blocks = (first..last).map(|i| view.regions.range(rope, i));
             let code = self.code.as_mut().unwrap();
             code.refresh_far(rope, (ends, count), blocks, cx);
+        } else {
+            self.code.as_mut().unwrap().clear_far();
         }
         view.frames = Default::default();
         let width = view.width.clone();

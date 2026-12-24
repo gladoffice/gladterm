@@ -644,7 +644,11 @@ impl Code {
         cx: &mut Context<Draft>,
     ) {
         let window = self.base + self.source.len();
-        if key.0.end <= window || self.far_key.as_ref() == Some(&key) {
+        if key.0.end <= window {
+            self.clear_far();
+            return;
+        }
+        if self.far_key.as_ref() == Some(&key) {
             return;
         }
         self.far_key = Some(key);
@@ -668,6 +672,12 @@ impl Code {
             });
         }
         self.schedule(self.task.is_some(), cx);
+    }
+
+    /// An edit can leave old text here. Its colors must not reach the new one.
+    pub(super) fn clear_far(&mut self) {
+        self.far.clear();
+        self.far_key = None;
     }
 
     /// Keep the colors below an edit in place until the next frame. `caret` is

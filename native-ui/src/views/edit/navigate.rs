@@ -102,8 +102,8 @@ impl Edit {
         };
         let submit = |label, icon, action| {
             let key = match action {
-                Action::Next | Action::Replace => "Enter",
-                Action::Previous => "Shift+Enter",
+                Action::Next | Action::Replace => shortcut("Enter"),
+                Action::Previous => shortcut("Shift+Enter"),
                 Action::ReplaceAll => shortcut("Ctrl+Alt+Enter"),
                 Action::SelectAll => shortcut("Alt+Enter"),
             };

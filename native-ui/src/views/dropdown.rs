@@ -4,6 +4,7 @@ use super::browser::{Action, CONTAINING, COPY_TREE, Menu, OPEN_EXTERNAL, tool_ic
 use super::multi::Batch;
 use super::{Div, Kind, UiColors, Views, tr};
 use crate::context_menu::{Actions, MENU_MARGIN, matches_shortcut};
+use crate::i18n::shortcut;
 use gpui::{
     Anchor, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Task, Window,
     anchored, deferred, point, prelude::*, px, rgb,
@@ -46,7 +47,7 @@ impl Views {
         bar.child(
             tool_icon("Menu", crate::icon!("menu", 16.), ui)
                 .aria_expanded(open)
-                .aria_keyshortcuts(SHORTCUT)
+                .aria_keyshortcuts(crate::platform::shortcuts::words(shortcut(SHORTCUT)))
                 .when(open, |s| s.bg(rgb(ui.hover)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_hover(cx.listener(|v, over: &bool, w, cx| {

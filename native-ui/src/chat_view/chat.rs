@@ -1229,7 +1229,9 @@ impl Client {
                             .id(if can_send { "send" } else { "send-paused" })
                             .role(gpui::Role::Button)
                             .aria_label(tr("Send"))
-                            .when(!can_send, |s| s.aria_description(hint))
+                            .when(!can_send, |s| {
+                                s.aria_description(crate::platform::shortcuts::words(hint))
+                            })
                             .rounded_lg()
                             .flex()
                             .flex_none()

@@ -1,6 +1,6 @@
 //! What every button shares: an identity, a role, a spoken label and a pointer.
 //! Callers own size, colors and whether a press may take keyboard focus.
-use crate::theme::Theme;
+use crate::{platform::shortcuts::words, theme::Theme};
 use gpui::{
     App, BoxShadow, Div, ElementId, FocusHandle, MouseButton, Role, SharedString, Stateful, Window,
     div, prelude::*, px, rgb,
@@ -10,7 +10,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> State
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(words(label))
         .cursor_pointer()
 }
 

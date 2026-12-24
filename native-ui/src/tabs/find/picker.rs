@@ -133,11 +133,11 @@ impl Find {
             }))
             .hover(|s| s.bg(rgb(ui.hover)))
             .when(self.picker.is_none(), |s| {
-                s.tooltip(crate::tabs::tip(format!(
-                    "{}{}",
-                    shortcut("Alt+"),
-                    tr("Down")
-                )))
+                s.tooltip(crate::tabs::tip(if cfg!(target_os = "macos") {
+                    shortcut("Alt+Down").to_owned()
+                } else {
+                    format!("Alt+{}", tr("Down"))
+                }))
             })
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|search, _, _, cx| {

@@ -95,7 +95,7 @@ impl Indexes {
                 })
                 .child(
                     button(cx, ui, tr("Cancel"))
-                        .tooltip(tip("Esc"))
+                        .tooltip(tip(shortcut("Esc")))
                         .on_click(cx.listener(|s, _, _, cx| s.indexes.cancel(cx))),
                 );
         } else {

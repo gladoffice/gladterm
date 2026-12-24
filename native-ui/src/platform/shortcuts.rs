@@ -1,8 +1,9 @@
 //! The keys of macOS. The code writes every shortcut the way Linux has it.
 //! Command belongs to GladTerm there, Control to the program in the terminal,
 //! and Option types characters.
+use crate::i18n::tr;
 use gladterm_control::{Action, Spec};
-use gpui::{KeyDownEvent, Keystroke, Modifiers};
+use gpui::{KeyDownEvent, Keystroke, Modifiers, SharedString};
 use std::borrow::Cow;
 
 const MAC: bool = cfg!(target_os = "macos");
@@ -119,7 +120,225 @@ pub fn defaults(row: &Spec, mac: bool) -> Vec<Cow<'static, str>> {
 
 /// Name a shortcut from the code the way this system does.
 pub fn label(keys: &str) -> Cow<'_, str> {
-    if MAC { mac(keys).into() } else { keys.into() }
+    if MAC {
+        symbols(&mac(keys)).into()
+    } else {
+        keys.into()
+    }
+}
+
+/// The modifiers in the order of macOS menus, with the word for a screen
+/// reader and the names in texts and keys.json. Translations rename Shift.
+const SYMBOLS: [(char, &str, &[&str]); 4] = [
+    ('⌃', "Control", &["Ctrl"]),
+    ('⌥', "Option", &["Option", "Alt"]),
+    ('⇧', "Shift", &["Shift", "Mayús", "Maj", "Maiusc"]),
+    ('⌘', "Command", &["Cmd"]),
+];
+
+/// The other keys with a symbol. GPUI's name comes first, those of
+/// translations last.
+const KEYS: [(&str, &str, &[&str]); 13] = [
+    (
+        "↩",
+        "Return",
+        &[
+            "enter", "Entrée", "Intro", "Invio", "Retorn", "回车", "回車",
+        ],
+    ),
+    ("⎋", "Escape", &["escape", "Esc"]),
+    ("⌫", "Delete", &["backspace"]),
+    ("⌦", "Forward Delete", &["delete", "Supr", "Suppr", "Canc"]),
+    ("⇥", "Tab", &["tab"]),
+    ("←", "Left Arrow", &["left"]),
+    ("→", "Right Arrow", &["right"]),
+    ("↑", "Up Arrow", &["up"]),
+    ("↓", "Down Arrow", &["down"]),
+    ("⇞", "Page Up", &["pageup"]),
+    ("⇟", "Page Down", &["pagedown"]),
+    ("↖", "Home", &["home"]),
+    ("↘", "End", &["end"]),
+];
+
+/// Which of `SYMBOLS` a shortcut holds.
+type Held = [bool; SYMBOLS.len()];
+
+fn held_symbols(held: Held) -> String {
+    let modifiers = SYMBOLS.iter().zip(held);
+    modifiers
+        .filter_map(|((symbol, ..), held)| held.then_some(*symbol))
+        .collect()
+}
+
+/// Read the modifier symbols at the start of a label.
+fn take_symbols(label: &str) -> (Held, &str) {
+    let (mut held, mut rest) = (Held::default(), label);
+    while let Some((i, after)) = SYMBOLS
+        .iter()
+        .enumerate()
+        .find_map(|(i, (symbol, ..))| Some((i, rest.strip_prefix(*symbol)?)))
+    {
+        held[i] = true;
+        rest = after;
+    }
+    (held, rest)
+}
+
+/// The macOS label of a key as GPUI and keys.json write it.
+pub fn mac_key(key: &str) -> String {
+    let (mut held, mut rest) = (Held::default(), key);
+    while let Some((modifier, key)) = rest.split_once('-').filter(|(m, _)| !m.is_empty()) {
+        // "super" and "win" are other names of Command.
+        let i = SYMBOLS
+            .iter()
+            .position(|(.., names)| names.iter().any(|name| name.eq_ignore_ascii_case(modifier)));
+        held[i.unwrap_or(SYMBOLS.len() - 1)] = true;
+        rest = key;
+    }
+    // The keys that people press. Layouts report the upper symbol.
+    if let Some(key) = [("{", "["), ("}", "]")]
+        .iter()
+        .find_map(|(upper, key)| (rest == *upper).then_some(*key))
+    {
+        held[2] = true;
+        rest = key;
+    }
+    let name = match KEYS.iter().find(|(.., names)| names[0] == rest) {
+        Some((symbol, ..)) => (*symbol).to_owned(),
+        None if rest == "space" => tr("Space").to_owned(),
+        None if rest == "insert" => "Ins".to_owned(),
+        None => rest.to_uppercase(),
+    };
+    held_symbols(held) + &name
+}
+
+/// Write the shortcuts in a text of macOS with symbols. Modifiers without a
+/// known key, as in Cmd+click, keep their names. So do keys without a modifier,
+/// unless the text is nothing else.
+pub fn symbols(text: &str) -> String {
+    if let Some((key, len)) = key_at(text, false)
+        && len == text.len()
+    {
+        return key.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let (mut last, mut rest) = (' ', text);
+    while let Some(ch) = rest.chars().next() {
+        if !last.is_ascii_alphanumeric()
+            && last != '+'
+            && let Some((keys, len)) = keys_at(rest)
+        {
+            out.push_str(&keys);
+            rest = &rest[len..];
+            last = ' ';
+        } else {
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+            last = ch;
+        }
+    }
+    out
+}
+
+/// A shortcut such as Cmd+Shift+E or Cmd C at the start of a text, with its
+/// length there.
+fn keys_at(text: &str) -> Option<(String, usize)> {
+    let (mut held, mut at, mut spaced) = (Held::default(), 0, false);
+    while let Some((i, len)) = SYMBOLS.iter().enumerate().find_map(|(i, (.., names))| {
+        let name = names.iter().find(|name| {
+            let after = text[at..].strip_prefix(**name);
+            after.is_some_and(|after| after.starts_with(['+', ' ']))
+        })?;
+        Some((i, name.len()))
+    }) {
+        held[i] = true;
+        spaced = text[at + len..].starts_with(' ');
+        at += len + 1;
+    }
+    if at == 0 {
+        return None;
+    }
+    let (key, len) = key_at(&text[at..], spaced)?;
+    Some((held_symbols(held) + key, at + len))
+}
+
+/// The key at the start of a text and the length of its name. After a space
+/// only a capital or a name counts, not the punctuation of a sentence.
+fn key_at(text: &str, spaced: bool) -> Option<(&str, usize)> {
+    // Lowercase letters begin a word such as click.
+    let first = text.chars().next().filter(|ch| !ch.is_ascii_lowercase())?;
+    let ends = |len: usize| {
+        text.get(len..)
+            .is_some_and(|after| !after.starts_with(|ch: char| ch.is_ascii_alphanumeric()))
+    };
+    for (symbol, _, names) in KEYS {
+        for name in names {
+            let start = text.get(..name.len());
+            if start.is_some_and(|start| start.eq_ignore_ascii_case(name)) && ends(name.len()) {
+                return Some((symbol, name.len()));
+            }
+        }
+    }
+    let alone = if spaced {
+        first.is_ascii_uppercase()
+    } else {
+        first.is_ascii_graphic()
+    };
+    // F1 to F35 have digits.
+    let digits = text.strip_prefix('F').map_or(0, |after| {
+        after.bytes().take_while(u8::is_ascii_digit).count()
+    });
+    let len = 1 + digits;
+    (alone && ends(len)).then(|| (&text[..len], len))
+}
+
+/// The words of a label or text for a screen reader.
+pub fn words(text: impl Into<SharedString>) -> SharedString {
+    let text = text.into();
+    if !MAC {
+        return text;
+    }
+    match KEYS.iter().find(|(symbol, ..)| *symbol == text.as_str()) {
+        Some((_, name, _)) => (*name).into(),
+        None => spell(&text, false).into(),
+    }
+}
+
+/// A text that people can search by symbols and by names such as cmd or
+/// command.
+pub fn searchable(text: String) -> String {
+    let spelled = spell(&text, false);
+    if spelled == text {
+        return text;
+    }
+    format!("{text} {spelled} {}", spell(&text, true))
+}
+
+/// Replace the symbols of shortcuts. The short names follow the order of the
+/// guide, Cmd+Shift+E.
+fn spell(text: &str, short: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(ch) = rest.chars().next() {
+        let (held, after) = take_symbols(rest);
+        if held == Held::default() {
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+            continue;
+        }
+        let order = if short { [0, 3, 1, 2] } else { [0, 1, 2, 3] };
+        for i in order.into_iter().filter(|&i| held[i]) {
+            let (_, name, names) = SYMBOLS[i];
+            out.push_str(if short { names[0] } else { name });
+            out.push('+');
+        }
+        rest = after;
+        if let Some((symbol, name, names)) = KEYS.iter().find(|key| after.starts_with(key.0)) {
+            out.push_str(if short { names[0] } else { name });
+            rest = &after[symbol.len()..];
+        }
+    }
+    out
 }
 
 /// The order of the modifiers in every label, as `CHANGED` writes them.
@@ -207,14 +426,20 @@ pub fn key_name(name: &str) -> String {
     }
 }
 
-/// Compare a key with its label.
+/// Compare a key with its label, in words or symbols.
 pub fn matches(k: &Keystroke, label: &str) -> bool {
-    if label == FINDER_HIDDEN {
+    if label == FINDER_HIDDEN || label == "⇧⌘." {
         // macOS reports the upper symbol, which depends on the layout.
         return k.modifiers == Modifiers::command() && matches!(k.key.as_str(), ">" | ":");
     }
-    let mut modifiers = Modifiers::default();
-    let mut key = label;
+    let ([control, alt, shift, platform], mut key) = take_symbols(label);
+    let mut modifiers = Modifiers {
+        control,
+        alt,
+        shift,
+        platform,
+        ..Modifiers::default()
+    };
     while let Some((prefix, rest)) = key.split_once('+') {
         modifiers |= match prefix {
             "Ctrl" => Modifiers::control(),
@@ -225,6 +450,10 @@ pub fn matches(k: &Keystroke, label: &str) -> bool {
         };
         key = rest;
     }
+    let key = KEYS
+        .iter()
+        .find(|(symbol, ..)| *symbol == key)
+        .map_or(key, |(.., names)| names[0]);
     !key.is_empty() && k.modifiers == modifiers && k.key.eq_ignore_ascii_case(key)
 }
 
@@ -360,6 +589,9 @@ mod tests {
                 }
                 let k = press(&name);
                 assert!(matches(&k, &name), "{name} does not match its key");
+                let shown = symbols(&name);
+                assert!(!shown.contains('+'), "{name} has no symbols");
+                assert!(matches(&k, &shown), "{shown} does not match its key");
                 assert!(!reserved(&k) && k != key("cmd-m"), "{view}: {name}");
                 assert!(
                     used.insert(format!("{k:?}")),
@@ -376,6 +608,7 @@ mod tests {
     fn hidden_files_use_the_key_of_finder() {
         for text in ["cmd->", "cmd-:"] {
             assert!(matches(&key(text), FINDER_HIDDEN) && !reserved(&key(text)));
+            assert!(matches(&key(text), &symbols(FINDER_HIDDEN)));
         }
         assert!(!matches(&key("cmd-."), FINDER_HIDDEN));
         assert_eq!(sentence(FINDER_HIDDEN), FINDER_HIDDEN);
@@ -454,6 +687,57 @@ mod tests {
         ] {
             assert_eq!(sentence(text), expected);
         }
+    }
+
+    #[test]
+    fn macos_shows_shortcuts_with_the_symbols_of_its_menus() {
+        for (text, expected) in [
+            ("Cmd+Shift+O", "⇧⌘O"),
+            ("Ctrl+Cmd+Option+Shift+X", "⌃⌥⇧⌘X"),
+            ("Cmd+Option+Enter", "⌥⌘↩"),
+            ("Enter", "↩"),
+            ("Esc", "⎋"),
+            ("Cmd+Backspace", "⌘⌫"),
+            ("Option+Delete   Skip", "⌥⌦   Skip"),
+            ("Option+PageUp", "⌥⇞"),
+            ("Shift+F6 sends F6 directly.", "⇧F6 sends F6 directly."),
+            ("Cmd+1…9", "⌘1…9"),
+            ("Cmd+,", "⌘,"),
+            ("Cmd+[", "⌘["),
+            ("Cmd+R / Cmd+S", "⌘R / ⌘S"),
+            (
+                "Ctrl+Tab   Switch     Esc   Close",
+                "⌃⇥   Switch     Esc   Close",
+            ),
+            ("Again with Cmd Shift F.", "Again with ⇧⌘F."),
+            (
+                "Up/Down   Select     Cmd C   Copy",
+                "Up/Down   Select     ⌘C   Copy",
+            ),
+            ("Maj+Entrée insère", "⇧↩ insère"),
+            ("Mayús Intro para una línea", "⇧↩ para una línea"),
+            ("按Shift+回车换行。", "按⇧↩换行。"),
+            ("按Cmd+Shift+E打开输入区。", "按⇧⌘E打开输入区。"),
+            // Without a key the names stay.
+            ("Cmd+click to open", "Cmd+click to open"),
+            ("Shift+drag", "Shift+drag"),
+            ("Shift+right-click", "Shift+right-click"),
+            ("Usa Cmd o Option", "Usa Cmd o Option"),
+            ("Cmd or Option + key", "Cmd or Option + key"),
+            ("", ""),
+        ] {
+            assert_eq!(symbols(text), expected);
+            assert_eq!(symbols(expected), expected);
+        }
+    }
+
+    #[test]
+    fn symbols_have_words_for_speech_and_search() {
+        assert_eq!(spell("⇧⌘O", false), "Shift+Command+O");
+        assert_eq!(spell("Undo    ⌥⌘⌫", false), "Undo    Option+Command+Delete");
+        assert_eq!(spell("⇧⌘O", true), "Cmd+Shift+O");
+        assert_eq!(spell("main → dev", false), "main → dev");
+        assert_eq!(searchable("Ctrl+Shift+O".into()), "Ctrl+Shift+O");
     }
 
     #[test]

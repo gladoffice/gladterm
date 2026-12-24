@@ -1363,7 +1363,7 @@ impl Editor {
                     cx.listener(move |tabs, _, w, cx| tabs.pick_preference(control, i, w, cx)),
                 );
                 let el = el
-                    .aria_label(format!("{} · {name}", tr(control.name())))
+                    .aria_label(keys::words(format!("{} · {name}", tr(control.name()))))
                     .aria_toggled(on.into());
                 if on { self.mark(control, el) } else { el }
             })
@@ -2239,7 +2239,7 @@ impl Editor {
             .child(div().flex_1())
             .child(self.command(
                 Control::Cancel,
-                button(cx, ui, tr("Cancel")).tooltip(tip("Esc")),
+                button(cx, ui, tr("Cancel")).tooltip(tip(shortcut("Esc"))),
                 cx,
             ))
             .child(self.command(Control::Save, save, cx));

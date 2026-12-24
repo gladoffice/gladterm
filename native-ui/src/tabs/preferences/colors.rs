@@ -265,6 +265,7 @@ impl Editor {
         };
         let close =
             cx.listener(|tabs, _, w, cx| tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None));
+        let esc = shortcut("Esc");
         let popup =
             div()
                 .id("color-spectrum")
@@ -288,7 +289,7 @@ impl Editor {
                     row()
                         .child(div().size(px(24.)).rounded_md().bg(rgb(s.color().0)))
                         .child(div().flex_1().child(String::from(s.color())))
-                        .child(button(cx, ui, tr("Restore")).tooltip(tip("Esc")).on_click(
+                        .child(button(cx, ui, tr("Restore")).tooltip(tip(esc)).on_click(
                             cx.listener(|tabs, _, w, cx| {
                                 tabs.edit_preferences(w, cx, |p, _, cx| {
                                     p.spectrum_key("escape", Modifiers::default(), cx);

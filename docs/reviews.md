@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Dropped files, interface fixes and Windows jobs
+
+| | |
+|---|---|
+| Code read | `c568c754`: `451cd604`, `765b66d0`, `6be7569e`, `4f2b14b0`, the seven commits up to `01b8f9ee`, `2ac53b44` and the four merges, with the surrounding code |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | How macOS reports dropped files, translations and the window tests except `file_drop.py`. The drop code for Windows, X11 and Wayland, the project row, Settings and the SVG changes were read in part. Nothing was built or run |
+| Findings | No P0 or P1, 4 P2, all from reading the code. In a small window with large text, a permission could be allowed while its command was out of view. A drop over a notice did nothing although the place was highlighted, a link to a folder counted as a file, and a process ID that Windows gave to another program in the meantime could end that program. |
+| Outcome | Fixed in `1fcea442`, `86d7e595` and `2ccb8a13`. Later reviews read these fixes and found gaps only in the first one. |
+
 ### 2026-12-24 · Limits for pictures and pairing, and fixes of two reviews
 
 | | |
@@ -55,6 +65,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 | Not reviewed | Translations, CI results, the merged branches in full, `speech.rs`, the picture decoder, most of `palette.rs`, the service side of the restart, and the Windows package and test scripts beyond the diff. Nothing was built or run |
 | Findings | No P0, 1 P1, 3 P2, all from reading the code. **Related conversations** misses a prompt that is in the index if its edit is in the newer text that is not. On macOS, the thread for the index lowers the priority of the whole application, and a service restarted from it inherits that. PowerShell stays "running" after something replaces its prompt function. A transcript that a full index left out never gets its old part indexed. |
 | Outcome | The other fixes of the earlier findings hold, and the merges lost nothing in their conflicts. The four findings were fixed in `e82af7ee` with tests for the index and PowerShell. The fixes were not reviewed. |
+
+### 2026-12-24 · Files that earlier reviews skipped
+
+| | |
+|---|---|
+| Code read | Candidate `52a02e1d`. Completely: `background.rs`, `follow.rs`, `again.rs` and `terminal.rs` of the tabs, `mcp.rs`, `launch.rs`, `mobile.rs`, `share.rs` and `restart.rs` of the command, `src/main.rs`, `src/process/`, `src/bound_child/`, `src/pty/unix.rs`, the Markdown parser and its assets, the plugin API with the limits of Lua and workers, `pair/src/lib.rs`, `mobile/core/src/lib.rs` and `research/display/gnome.py`. In part: `src/session.rs`, `src/commands.rs`, `src/commands/terminal.rs`, `src/pty/windows.rs`, the Codex and ACP helpers, `worker/adapters.rs`, and `image.rs`, `markdown.rs` and `blocks.rs` of the views |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | `worker/rich/`, `worker/agent.rs`, `markdown/flow.rs`, `pair/src/tunnel.rs`, `src/screen/`, the Claude helper, the phone apps, other experiments, the window tests, the vendored GPUI code, drawing libraries, translations, the packaging scripts for Windows and the file watcher for macOS. Nothing was built or run |
+| Findings | 1 P0, 2 P1, 2 P2, all from reading the code. On Windows, the end of a Codex or ACP helper also ended programs with windows that the agent had opened. A cmd or Git Bash tab counted as idle while a built-in command ran. Drawing a picture had no limit for its memory, pairing handled one connection at a time, and a GNOME test script did not check for an empty home folder. |
+| Outcome | Fixed in `6be7569e`, `4f2b14b0`, `7f7bc9be`, `c5e0d20d` and `81297204`, each read by a later review. New tests on Windows failed before the first fix, as intended. |
 
 ### 2026-12-24 · Translations new since dev.8
 

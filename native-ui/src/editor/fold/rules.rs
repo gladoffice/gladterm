@@ -576,9 +576,15 @@ fn marker(line: &str) -> Option<usize> {
         .then_some(digits + 1 + if (1..5).contains(&spaces) { spaces } else { 1 })
 }
 
-/// Keep the folds that an edit does not touch. `line` tells whether the text
-/// after the edit starts a line.
-pub(super) fn shift(folds: &mut Vec<Fold>, range: &Range<usize>, inserted: usize, line: bool) {
+/// Keep the folds that an edit does not touch. `starts` tells whether the edit
+/// starts a line, `line` whether the text after it does.
+pub(super) fn shift(
+    folds: &mut Vec<Fold>,
+    range: &Range<usize>,
+    inserted: usize,
+    starts: bool,
+    line: bool,
+) {
     folds.retain_mut(|f| {
         if range.end < f.header || line && range.end == f.header {
             let shift = |at: usize| at - range.len() + inserted;
@@ -586,7 +592,8 @@ pub(super) fn shift(folds: &mut Vec<Fold>, range: &Range<usize>, inserted: usize
             f.hidden = shift(f.hidden.start)..shift(f.hidden.end);
             true
         } else {
-            range.start >= f.hidden.end
+            // At the end of the file, the last hidden line can lack its break.
+            range.start > f.hidden.end || starts && range.start == f.hidden.end
         }
     });
 }
@@ -603,8 +610,9 @@ pub(super) fn follow(folds: &mut Vec<Fold>, old: &Rope, new: &Rope) {
         return;
     }
     let end = common(old.chunks().rev(), new.chunks().rev(), true).min(from.min(to) - start);
+    let starts = start == 0 || old.byte(start - 1) == b'\n';
     let line = to == end || new.byte(to - end - 1) == b'\n';
-    shift(folds, &(start..from - end), to - end - start, line);
+    shift(folds, &(start..from - end), to - end - start, starts, line);
 }
 
 /// The number of equal bytes at the start, or at the end with `back`.
@@ -836,6 +844,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_fold_ends_with_a_whole_line() {
+        let after = |old: &str, new: &str| {
+            let (old, new) = (Rope::from(old), Rope::from(new));
+            let mut folds: Vec<_> = blocks(&old, true).into_iter().map(|b| b.fold).collect();
+            follow(&mut folds, &old, &new);
+            folds.len()
+        };
+        assert_eq!(
+            after("# a\none\n# c\nthree", "# a\none\n# c\nthree\nfour"),
+            1
+        );
+        assert_eq!(after("# c\nthree", "# c\nthree more"), 0);
+        assert_eq!(after("# c\nthree\n", "# c\nthree\n# d\n"), 1);
+    }
+
     /// Run with `--ignored --nocapture` and a release build.
     #[test]
     #[ignore = "a measurement"]
@@ -892,7 +916,7 @@ mod tests {
                 start.elapsed()
             );
             let start = Instant::now();
-            shift(&mut folds, &(0..0), 1, true);
+            shift(&mut folds, &(0..0), 1, true, true);
             println!("  one typed character {:?}", start.elapsed());
             let mut other = text.clone();
             other.insert(text.byte_len() / 2, "x");

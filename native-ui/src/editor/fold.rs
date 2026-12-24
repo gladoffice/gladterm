@@ -104,11 +104,9 @@ impl Buffer {
     /// header or its body opens it.
     pub(super) fn replace_range(&mut self, range: Range<usize>, value: &str) {
         if !self.folds.is_empty() {
-            let line = match value.bytes().last() {
-                Some(last) => last == b'\n',
-                None => range.start == 0 || self.text.byte(range.start - 1) == b'\n',
-            };
-            rules::shift(&mut self.folds, &range, value.len(), line);
+            let starts = range.start == 0 || self.text.byte(range.start - 1) == b'\n';
+            let line = value.bytes().last().map_or(starts, |last| last == b'\n');
+            rules::shift(&mut self.folds, &range, value.len(), starts, line);
         }
         self.text.replace_range(range, value);
     }
@@ -144,11 +142,19 @@ impl Buffer {
         }
     }
 
+    /// Open the folds in which a selection starts or ends. One that spans a
+    /// whole fold leaves it closed.
     pub(super) fn reveal_folds(&mut self) -> bool {
         let old = self.folds.len();
         self.folds.retain(|fold| {
             let i = self.extra.partition_point(|r| r.end < fold.hidden.start);
+            let from = self.extra.partition_point(|r| r.start < fold.hidden.start);
             !fold.hides(self.head, self.text.len())
+                && !fold.hidden.contains(&self.anchor)
+                && !self
+                    .extra
+                    .get(from)
+                    .is_some_and(|r| fold.hidden.contains(&r.start))
                 && !self
                     .extra
                     .get(i)
@@ -483,6 +489,43 @@ mod tests {
         buf.collapse(all(&text, true));
         assert_eq!(buf.selection(), 2..2);
         assert_eq!(buf.folds.len(), 2);
+    }
+
+    #[test]
+    fn text_after_an_unfinished_last_line_opens_its_fold() {
+        let text = Rope::from("# a\none\n# c\nthree");
+        let longer = Rope::from("# a\none\n# c\nthree\nfour");
+        let mut buf = buffer(&text);
+        buf.collapse(all(&text, true));
+        let mut typed = buffer(&text);
+        typed.folds = buf.folds.clone();
+        buf.swap_file(longer.clone());
+        typed.replace_range(text.byte_len()..text.byte_len(), "\nfour");
+        assert_eq!(buf.folds, all(&longer, true)[..1]);
+        assert_eq!(typed.folds, buf.folds);
+        // With a line break at the end, the block stays folded.
+        let text = Rope::from("# c\nthree\n");
+        let mut buf = buffer(&text);
+        buf.collapse(all(&text, true));
+        buf.swap_file(Rope::from("# c\nthree\n# d\nfour"));
+        assert_eq!(buf.folds, all(&text, true));
+    }
+
+    #[test]
+    fn a_selection_opens_the_folds_of_both_its_ends() {
+        let text = Rope::from("# a\none\n# b\ntwo\n# c\nthree\n");
+        let mut buf = buffer(&text);
+        buf.collapse(all(&text, true));
+        // From "ne" to the start of the last heading, over all of b.
+        buf.set_selection(5..16);
+        assert!(buf.reveal_folds());
+        assert_eq!(buf.folds, all(&text, true)[1..]);
+        assert!(!buf.reveal_folds());
+        // The same for one more selection, from "wo" to the last heading.
+        buf.set_selection(0..0);
+        buf.extra.push(13..16);
+        assert!(buf.reveal_folds());
+        assert_eq!(buf.folds, all(&text, true)[2..]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! The tar of Windows prints names in the code page of the system and fails
 //! at names outside of it, so read the table of contents of a ZIP file here.
+use super::zip;
 use crate::platform::{files, preview};
 use std::{
     fmt::Write as _,
@@ -11,12 +12,11 @@ use windows::Win32::Globalization::{
     LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_RETURN_NUMBER, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
     MultiByteToWideChar,
 };
-use zip::ZipArchive;
 
 pub fn list(file: &File, program: &str, max_bytes: usize) -> io::Result<Vec<u8>> {
     let mut input = BufReader::new(files::reopen(file)?);
     if input.fill_buf()?.starts_with(b"PK") {
-        return zip(ZipArchive::new(input)?, max_bytes);
+        return rows(&zip::table(&mut input)?, max_bytes);
     }
     // Without this option the names in a tar file count as old text.
     let options = "hdrcharset=UTF-8";
@@ -28,17 +28,17 @@ pub fn list(file: &File, program: &str, max_bytes: usize) -> io::Result<Vec<u8>>
 }
 
 /// Rows like those of tar.
-fn zip(mut archive: ZipArchive<BufReader<File>>, max_bytes: usize) -> io::Result<Vec<u8>> {
+fn rows(table: &[u8], max_bytes: usize) -> io::Result<Vec<u8>> {
     let mut rows = String::new();
-    for i in 0..archive.len() {
-        let entry = archive.by_index_raw(i)?;
+    for file in zip::files(table) {
+        let (name, size) = file?;
         // Old programs wrote names in the code page of their system.
-        let name = match std::str::from_utf8(entry.name_raw()) {
+        let name = match std::str::from_utf8(name) {
             Ok(name) => name.to_owned(),
-            Err(_) => decode(LOCALE_IDEFAULTCODEPAGE, entry.name_raw()),
+            Err(_) => decode(LOCALE_IDEFAULTCODEPAGE, name),
         };
         let name = name.replace(['\r', '\n'], "\u{fffd}");
-        _ = writeln!(rows, "- 0 0 0 {} 0 0 0 {name}", entry.size());
+        _ = writeln!(rows, "- 0 0 0 {size} 0 0 0 {name}");
         if rows.len() > max_bytes {
             return Err(ErrorKind::FileTooLarge.into());
         }

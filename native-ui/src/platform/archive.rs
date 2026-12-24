@@ -7,6 +7,8 @@ use std::{
 
 #[cfg(windows)]
 mod windows;
+#[cfg(any(windows, test))]
+mod zip;
 
 /// Windows has the same tar.
 const BSD: bool = cfg!(any(target_os = "macos", windows));

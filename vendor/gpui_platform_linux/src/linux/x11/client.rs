@@ -4,6 +4,7 @@ use ashpd::WindowIdentifier;
 use calloop::{
     LoopHandle, RegistrationToken,
     generic::{FdWrapper, Generic},
+    ping::Ping,
 };
 use core::str;
 use gpui::{Capslock, GraphicalEnvironment};
@@ -82,6 +83,15 @@ pub(crate) const XINPUT_ALL_DEVICES: xinput::DeviceId = 0;
 /// In XInput 2's interface, these are referred to as "master devices", but that
 /// terminology is both archaic and unclear.
 pub(crate) const XINPUT_ALL_DEVICE_GROUPS: xinput::DeviceId = 1;
+
+/// GladTerm: the refresh timer rests once no frame was requested for this long, and then
+/// ticks only this often.
+///
+/// While a present is pending, a thread of the Vulkan driver can read events of our connection
+/// into xcb's queue. They don't wake the loop there, so a tick has to handle them. The slow
+/// ticks do that for drivers that read at other times. They also draw a frame whose request
+/// was missed.
+const REST_INTERVAL: Duration = Duration::from_millis(250);
 
 const GPUI_X11_SCALE_FACTOR_ENV: &str = "GPUI_X11_SCALE_FACTOR";
 
@@ -194,6 +204,8 @@ pub struct X11ClientState {
     registrations: Vec<RegistrationToken>,
     /// The environment this connection was made in, without its activation token.
     graphical_environment: GraphicalEnvironment,
+    /// Restarts the resting refresh timers of windows that requested a frame.
+    frame_ping: Ping,
 
     pub(crate) last_click: Instant,
     pub(crate) last_mouse_button: Option<MouseButton>,
@@ -514,6 +526,9 @@ impl X11Connection {
             None
         };
 
+        let (frame_ping, frame_ping_source) =
+            calloop::ping::make_ping().context("Failed to create X11 frame ping")?;
+
         let background_executor = common.borrow().background_executor.clone();
         let connection = X11Connection(X11Client(Rc::new_cyclic(|this| {
             RefCell::new(X11ClientState {
@@ -523,6 +538,7 @@ impl X11Connection {
                     activation_token: None,
                     ..environment.clone()
                 },
+                frame_ping,
                 modifiers: Modifiers::default(),
                 capslock: Capslock::default(),
                 last_modifiers_changed_event: Modifiers::default(),
@@ -577,7 +593,7 @@ impl X11Connection {
             })
         })));
         // From here on, `Drop` removes whatever was registered if a later step fails.
-        connection.register_sources(&handle, background_executor)?;
+        connection.register_sources(&handle, background_executor, frame_ping_source)?;
         let xcb_connection = connection.0.0.borrow().xcb_connection.clone();
         xcb_flush(&xcb_connection);
         Ok(connection)
@@ -592,6 +608,7 @@ impl X11Client {
         &self,
         handle: &LoopHandle<'static, ()>,
         background_executor: gpui::BackgroundExecutor,
+        frame_ping_source: calloop::ping::PingSource,
     ) -> anyhow::Result<()> {
         let this = self.0.borrow().this.clone();
         let xcb_connection = self.0.borrow().xcb_connection.clone();
@@ -617,6 +634,18 @@ impl X11Client {
                 },
             )
             .map_err(|err| anyhow!("Failed to initialize X11 event source: {err:?}"))?;
+        self.0.borrow_mut().registrations.push(token);
+
+        let token = handle
+            .insert_source(frame_ping_source, {
+                let this = this.clone();
+                move |_, _, _| {
+                    if let Some(client) = this.get_client() {
+                        client.0.borrow_mut().wake_refresh_loops();
+                    }
+                }
+            })
+            .map_err(|err| anyhow!("Failed to initialize X11 frame source: {err:?}"))?;
         self.0.borrow_mut().registrations.push(token);
 
         let token = handle
@@ -1863,6 +1892,7 @@ impl X11Client {
             parent_window,
             supports_xinput_gestures,
             is_bgr,
+            state.frame_ping.clone(),
         )?;
         check_reply(
             || "Failed to set XdndAware property",
@@ -2181,6 +2211,39 @@ impl X11ClientState {
         }
     }
 
+    /// Lets the resting timers of windows that requested a frame tick now.
+    fn wake_refresh_loops(&mut self) {
+        let waiting = self
+            .windows
+            .iter()
+            .filter(|(_, window)| window.frames.is_waiting())
+            .map(|(x_window, _)| *x_window)
+            .collect::<Vec<_>>();
+        for x_window in waiting {
+            // A hidden window has no timer. It gets one when it becomes visible.
+            let Some(WindowRef {
+                refresh_state:
+                    Some(RefreshState::PeriodicRefresh {
+                        refresh_rate,
+                        event_loop_token,
+                    }),
+                ..
+            }) = self.windows.get(&x_window)
+            else {
+                continue;
+            };
+            let (refresh_rate, resting_token) = (*refresh_rate, *event_loop_token);
+            self.loop_handle.remove(resting_token);
+            let event_loop_token = self.start_refresh_loop(x_window, refresh_rate);
+            if let Some(window) = self.windows.get_mut(&x_window) {
+                window.refresh_state = Some(RefreshState::PeriodicRefresh {
+                    refresh_rate,
+                    event_loop_token,
+                });
+            }
+        }
+    }
+
     #[must_use]
     fn start_refresh_loop(
         &self,
@@ -2190,16 +2253,20 @@ impl X11ClientState {
         self.loop_handle
             .insert_source(calloop::timer::Timer::immediate(), {
                 let this = self.this.clone();
+                let mut last_demand = Instant::now();
                 move |mut instant, (), _| {
                     let Some(client) = this.get_client() else {
                         return calloop::timer::TimeoutAction::Drop;
                     };
+                    let mut frames = None;
                     let xcb_connection = {
                         let mut state = client.0.borrow_mut();
                         let xcb_connection = state.xcb_connection.clone();
                         if let Some(window) = state.windows.get_mut(&x_window) {
                             let window = window.window.clone();
                             drop(state);
+                            window.frames.begin_tick();
+                            frames = Some(window.frames.clone());
                             window.refresh(RequestFrameOptions {
                                 require_presentation: false,
                                 force_render: false,
@@ -2211,8 +2278,17 @@ impl X11ClientState {
                     };
                     client.process_x11_events(&xcb_connection).log_err();
 
-                    // Take into account that some frames have been skipped
                     let now = Instant::now();
+                    if let Some(frames) = frames {
+                        if frames.is_requested() {
+                            last_demand = now;
+                        } else if now.duration_since(last_demand) >= REST_INTERVAL {
+                            frames.rest();
+                            return calloop::timer::TimeoutAction::ToInstant(now + REST_INTERVAL);
+                        }
+                    }
+
+                    // Take into account that some frames have been skipped
                     while instant < now {
                         instant += refresh_rate;
                     }

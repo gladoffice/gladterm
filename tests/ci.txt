@@ -139,6 +139,7 @@
 1 native-ui/tests/run.sh native-ui/tests/symlink_project.py
 8 native-ui/tests/run.sh native-ui/tests/protocols.py
 15 native-ui/tests/run.sh native-ui/tests/pictures.py
+12 native-ui/tests/run.sh native-ui/tests/resting.py
 8 native-ui/tests/run.sh native-ui/tests/acp_tui.py
 9 native-ui/tests/run.sh native-ui/tests/custom_acp.py
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py

@@ -1,5 +1,6 @@
 // Modified by GladTerm for private, same-process workspace drags. See NOTICE.md.
 use anyhow::{Context as _, anyhow};
+use calloop::ping::Ping;
 use x11rb::connection::RequestConnection;
 
 use crate::linux::X11ClientStatePtr;
@@ -30,7 +31,13 @@ use x11rb::{
 };
 
 use std::{
-    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    fmt::Display,
+    num::NonZeroU32,
+    ptr::NonNull,
+    rc::Rc,
+    sync::Arc,
 };
 
 use super::{X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
@@ -312,10 +319,47 @@ impl X11WindowState {
     }
 }
 
+/// GladTerm: whether a window needs its refresh timer.
+///
+/// GPUI can request a frame while the client or the window is borrowed, so this uses neither.
+pub(crate) struct FrameDemand {
+    /// A frame was requested or drawn since the last tick began.
+    requested: Cell<bool>,
+    /// The timer ticks slowly. A request has to wake it.
+    resting: Cell<bool>,
+    ping: Ping,
+}
+
+impl FrameDemand {
+    fn request(&self) {
+        if !self.requested.replace(true) && self.resting.get() {
+            self.ping.ping();
+        }
+    }
+
+    pub(crate) fn begin_tick(&self) {
+        self.requested.set(false);
+        self.resting.set(false);
+    }
+
+    pub(crate) fn rest(&self) {
+        self.resting.set(true);
+    }
+
+    pub(crate) fn is_requested(&self) -> bool {
+        self.requested.get()
+    }
+
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.requested.get() && self.resting.get()
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct X11WindowStatePtr {
     pub state: Rc<RefCell<X11WindowState>>,
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
+    pub(crate) frames: Rc<FrameDemand>,
     xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
 }
@@ -940,6 +984,7 @@ impl X11Window {
         parent_window: Option<X11WindowStatePtr>,
         supports_xinput_gestures: bool,
         is_bgr: bool,
+        frame_ping: Ping,
     ) -> anyhow::Result<Self> {
         let ptr = X11WindowStatePtr {
             state: Rc::new(RefCell::new(X11WindowState::new(
@@ -961,6 +1006,11 @@ impl X11Window {
                 is_bgr,
             )?)),
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
+            frames: Rc::new(FrameDemand {
+                requested: Cell::new(false),
+                resting: Cell::new(false),
+                ping: frame_ping,
+            }),
             xcb: xcb.clone(),
             x_window,
         };
@@ -1779,7 +1829,14 @@ impl PlatformWindow for X11Window {
         self.0.callbacks.borrow_mut().button_layout_changed = Some(callback);
     }
 
+    fn schedule_frame(&self) {
+        self.0.frames.request();
+    }
+
     fn draw(&self, scene: &Scene) {
+        // The next tick repeats a frame that the renderer lost, and handles events that the
+        // graphics driver reads until this one is on the screen.
+        self.0.frames.request();
         let mut inner = self.0.state.borrow_mut();
         let inner = &mut *inner;
         let Some(renderer) = &mut inner.renderer else {

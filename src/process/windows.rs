@@ -456,17 +456,18 @@ mod tests {
         let pid = child.id();
         // The program loader needs a moment.
         let end = Instant::now() + Duration::from_secs(10);
-        while directory(pid).is_none() || arguments(pid).is_none() {
+        // It can also change what was just read, so each value is kept.
+        let (place, args) = loop {
+            if let (Some(place), Some(args)) = (directory(pid), arguments(pid)) {
+                break (place, args);
+            }
             assert!(Instant::now() < end);
             std::thread::sleep(Duration::from_millis(50));
-        }
-        let place = directory(pid).unwrap().canonicalize().unwrap();
+        };
+        let place = place.canonicalize().unwrap();
         assert_eq!(place, dir.path().canonicalize().unwrap());
         assert_eq!(program(&executable(pid).unwrap()).unwrap(), "cmd");
-        assert_eq!(
-            arguments(pid).unwrap()[1..],
-            [&b"/d"[..], b"/k", b"rem", b"a b"]
-        );
+        assert_eq!(args[1..], [&b"/d"[..], b"/k", b"rem", b"a b"]);
         assert_eq!(variable(pid, "GLADTERM_LAST").unwrap(), "声音");
         let own = std::process::id();
         assert_eq!(identity(pid).unwrap().parent, own);

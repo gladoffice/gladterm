@@ -23,6 +23,22 @@ pub(in crate::tabs) fn session_title(id: u64) -> String {
     msg("Session {}", &[&format!("(PTY) {id}")])
 }
 
+/// What ends: the name in the list, the number, the folder and the process.
+pub(super) fn summary(entry: &wire::Entry) -> String {
+    let state = if entry.exit.is_some() {
+        tr("Finished").to_owned()
+    } else {
+        format!("PID  {}", entry.pid)
+    };
+    let session = session_title(entry.id);
+    let parts = [&session, filter::folder(entry), &state];
+    let name = entry.name.as_deref();
+    name.into_iter()
+        .chain(parts)
+        .collect::<Vec<_>>()
+        .join("    ·    ")
+}
+
 use filter::{Field, Filters};
 
 const FIELDS: [(Field, &str); 5] = [
@@ -1271,4 +1287,33 @@ impl Tabs {
 #[test]
 fn the_picker_identifies_the_pty_number() {
     assert_eq!(session_title(129), "Session (PTY) 129");
+}
+
+#[test]
+fn the_end_question_names_the_session_and_its_folder() {
+    let mut entry = wire::Entry {
+        state: crate::overview::State::Running,
+        id: 2,
+        name: Some("dev server".into()),
+        workspace: None,
+        directory: Some("/home/sam/work/shop".into()),
+        program: None,
+        agent: None,
+        pid: 96,
+        exit: None,
+        controlled: false,
+    };
+    let parts = |entry: &wire::Entry| {
+        summary(entry)
+            .split("    ·    ")
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        parts(&entry),
+        ["dev server", "Session (PTY) 2", "shop", "PID  96"]
+    );
+    entry.name = None;
+    entry.exit = Some("0".into());
+    assert_eq!(parts(&entry), ["Session (PTY) 2", "shop", tr("Finished")]);
 }

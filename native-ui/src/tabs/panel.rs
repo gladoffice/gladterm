@@ -990,26 +990,23 @@ impl Tabs {
                                 .is_some_and(|t| {
                                     self.pages[t].1.read(cx).conversation.has_draft(cx)
                                 });
-                        let (prompt, detail, message, action) = if entry.exit.is_some() {
+                        let (prompt, message, action) = if entry.exit.is_some() {
                             (
                                 "Remove finished session?",
-                                tr("Finished").to_owned(),
                                 "This deletes the finished session and its terminal history for everyone.",
                                 "Remove session",
                             )
                         } else {
                             (
                                 "End session?",
-                                format!("PID  {}", entry.pid),
                                 "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.",
                                 "End session",
                             )
                         };
-                        let session = sessions::session_title(entry.id);
                         (
                             prompt,
                             action,
-                            format!("{session}    ·    {detail}"),
+                            sessions::summary(entry),
                             tr(message),
                             draft.then(|| tr("The local draft will also be lost.").to_owned()),
                         )
@@ -1048,15 +1045,17 @@ impl Tabs {
                     .child(
                         div()
                             .flex()
+                            // A long name moves the computer to the next line.
+                            .flex_wrap()
                             .flex_none()
                             .items_center()
                             .gap_2()
                             .text_color(rgb(ui.link))
-                            .child(summary)
+                            .child(div().min_w_0().child(summary))
                             .child(
                                 div()
                                     .id("session-host")
-                                    .min_w_0()
+                                    .min_w(crate::theme::ui_text(cx) * 8.)
                                     .flex_1()
                                     .truncate()
                                     .tooltip(super::toolbar::tip(host.clone()))

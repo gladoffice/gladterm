@@ -374,6 +374,10 @@ def background_command(api):
         # A dialog of Claude keeps the message back.
         report("waiting")
         wait("not ready during a dialog", lambda: chat_active() and not ready())
+        report("a later status")
+        wait("ready with an unknown status", ready)
+        report("waiting")
+        wait("not ready during another dialog", lambda: chat_active() and not ready())
         # Claude Code reports "shell" instead of "idle" while a command runs.
         report("shell")
         wait("ready with a background command", ready)

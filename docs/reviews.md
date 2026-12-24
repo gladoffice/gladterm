@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Chat beside background commands
+
+| | |
+|---|---|
+| Code read | `0050db3e`, the fixes after the second review below, and `a91360cf`, which lets Chat send while a background command of Claude Code runs |
+| Models | One Claude Opus 5.6 reviewer that had written none of it |
+| Not reviewed | The window test and the fix for the first finding |
+| Findings | No P0 to P2, 2 P3 that are older than these commits. A status that a later Claude Code adds would block Chat while it lasts. After Claude was killed in the middle of a transcript row, Chat waits until the next row. |
+| Outcome | The first is fixed in the next commit: only a dialog holds a message back. The second was only read, never seen, and is left as it is. A message typed in Terminal ends the wait. |
+
 ### 2026-12-24 · Scope of searches, active filters and line breaks in tables
 
 | | |

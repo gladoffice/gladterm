@@ -365,8 +365,10 @@ impl Claude {
         matches!(self.status.as_str(), "idle" | "shell")
     }
 
+    /// Only a dialog holds a message back. A status that a later version adds
+    /// must not block Chat, and every write still needs an empty prompt.
     pub fn can_queue(&self, offset: u64) -> bool {
-        self.status == "busy" && self.revision.is_none_or(|r| r.bytes == offset)
+        self.status != "waiting" && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
     pub fn events(&self, offset: &mut u64) -> Result<Batch> {
@@ -670,11 +672,12 @@ mod tests {
         let mut file = File::create(&log).unwrap();
         writeln!(file, "{{\"type\":\"user\"}}").unwrap();
         let stamp = Revision::new(&file.metadata().unwrap());
-        for (status, free) in [
-            ("idle", true),
-            ("shell", true),
-            ("busy", false),
-            ("waiting", false),
+        for (status, free, accepts) in [
+            ("idle", true, true),
+            ("shell", true, true),
+            ("busy", false, true),
+            ("a later status", false, true),
+            ("waiting", false, false),
         ] {
             let claude = Claude {
                 session: log.clone(),
@@ -683,8 +686,10 @@ mod tests {
                 revision: Some(stamp),
                 status: status.into(),
             };
-            let (events, ..) = claude.events(&mut 0).unwrap();
+            let mut offset = 0;
+            let (events, ..) = claude.events(&mut offset).unwrap();
             assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
+            assert_eq!(claude.can_queue(offset), accepts, "{status}");
         }
     }
 

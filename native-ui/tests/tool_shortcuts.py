@@ -182,9 +182,12 @@ def asks_for_a_commit_message(cli, shown):
     assert "Commit message" in cli.fails(FAILED, "restart", "window", *here)
     reset = cli.fails(FAILED, "layout", "reset", "--yes", *here)
     assert "Commit message" in reset
+    middle = (311, 394, 612, 477)
+    before_question = screen().crop(middle).tobytes()
     close_window(cli.wid)
-    wait("question of the window", lambda: text_at((311, 394, 612, 477)))
+    wait("question of the window", lambda: text_at(middle))
     keys("Escape")
+    wait("question closed", lambda: screen().crop(middle).tobytes() == before_question)
     for answer in (["Escape"], ["Tab", "Return"]):
         check_draft("Draft")
         keys("ctrl+shift+w")
@@ -197,6 +200,7 @@ def asks_for_a_commit_message(cli, shown):
 
 def asks_for_unsaved_text(cli, edit, shown, tabs):
     count = tabs()
+    name = x("getwindowname", cli.wid)
     for answer in (["Escape"], ["Left", "Return"]):
         edit()
         x("type", "unsaved")
@@ -208,7 +212,7 @@ def asks_for_unsaved_text(cli, edit, shown, tabs):
         assert tabs() == count
         title(cli.wid, "Unsaved changes")
         keys(*answer)
-        title(cli.wid, "Session 1")
+        wait("no question", lambda: x("getwindowname", cli.wid) == name)
         assert shown("editor") == (answer == ["Escape"])
     assert tabs() == count
 

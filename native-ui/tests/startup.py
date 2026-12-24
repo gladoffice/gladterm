@@ -146,14 +146,14 @@ def exercise(api):
         wait("a window despite broken settings", lambda: attached() == {7})
         before = frame(7)["cols"]
         assert config.read_text() == "{"
-        config.write_text('{"font_size": 22}')
+        config.write_text('{"close_window": "keep", "font_size": 22}')
         wait("the corrected settings", lambda: frame(7)["cols"] < before)
         close(wid)
-    config.write_text('{"font_size": 0}')
+    config.write_text('{"close_window": "keep", "font_size": 0}')
     with window() as wid:
         wait("a window despite an impossible size", lambda: attached() == {7})
         close(wid)
-    config.write_text('{"font_size": 22, "future": 1}')
+    config.write_text('{"close_window": "keep", "font_size": 22, "future": 1}')
     with window() as wid:
         wait("a window with newer settings", lambda: attached() == {7})
         close(wid)

@@ -260,7 +260,8 @@ def small_window(cli, agent):
     # A larger window shows the command, and the same answer counts.
     resize(900, 800)
     sleep(1)
-    assert button(names["Allow once"]).do_action(0)
+    once = wait("Allow once again", lambda: button(names["Allow once"]))
+    assert once.do_action(0)
     code, out, err = agent.finish(base)
     assert code == 0 and json.loads(out), err
 

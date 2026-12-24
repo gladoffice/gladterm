@@ -76,9 +76,14 @@ def exercise(api):
         x("key", "Up", "Return")
         title("Connection failed")
         before = raw(2)
-        # Space and Enter press Retry list. Escape counts while the list loads, too.
+        # Space and Enter press Retry list. Escape cancels it while it loads and
+        # returns to the list. Once it is loaded, Escape closes the list.
         x("type", "do-not-execute")
         x("key", "Return", "Escape")
+        names = [f"GladTerm · {name}" for name in ("Sessions", "Session 2")]
+        wait("no more error", lambda: x("getwindowname", wid) in names)
+        if x("getwindowname", wid) == names[0]:
+            x("key", "Escape")
         title("Session 2")
         assert raw(2) == before and "do-not-execute" not in raw(1)
 

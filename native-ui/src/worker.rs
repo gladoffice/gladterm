@@ -36,6 +36,29 @@ use std::{
 };
 const LIMIT: usize = 1024 * 1024;
 const MAX_BLOCKS: usize = 200;
+/// Blank lines have no part in the limit, unless they are the most of a text.
+#[derive(Clone, Copy, Default)]
+struct Height {
+    filled: usize,
+    lines: usize,
+}
+
+impl Height {
+    fn add(&mut self, line: &str) {
+        self.lines += 1;
+        self.filled += usize::from(!line.trim().is_empty());
+    }
+
+    fn of(text: &str) -> usize {
+        let mut height = Self::default();
+        text.lines().for_each(|line| height.add(line));
+        height.rows()
+    }
+
+    fn rows(self) -> usize {
+        self.filled.max(self.lines.div_ceil(2))
+    }
+}
 const MAX_LINKS: usize = 64;
 pub(crate) const BUSY: &str = "Chat busy. Check the latest message and try again.";
 
@@ -108,8 +131,11 @@ fn validate(document: &Screen) -> Result<(), String> {
             calls[section.start..section.start + section.count].fill(true);
         }
     }
-    let listed = calls.iter().filter(|call| **call).count();
-    if blocks.len() - listed > MAX_BLOCKS || listed > agent::MAX_ENTRIES {
+    let mut height = Height::default();
+    for (block, _) in blocks.iter().zip(&calls).filter(|(_, call)| !**call) {
+        height.add(&block.text);
+    }
+    if height.rows() > MAX_BLOCKS || blocks.len() - height.lines > agent::MAX_ENTRIES {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
     let mut size = 0;

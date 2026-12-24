@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "I Markdown vises overskrifterne til og med dette niveau. I kode foldes blokke sammen fra denne dybde.",
   "Open a text file in the Editor first": "Åbn først en tekstfil i Editor",
   "Folding": "Foldning",
-  "Hidden lines: {}": "Skjulte linjer: {}"
+  "Hidden lines: {}": "Skjulte linjer: {}",
+  "Find earlier messages": "Find tidligere beskeder"
 }

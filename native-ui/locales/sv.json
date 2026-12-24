@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "I Markdown visas rubrikerna till och med den här nivån. I kod fälls block ihop från det här djupet.",
   "Open a text file in the Editor first": "Öppna först en textfil i Redigerare",
   "Folding": "Hopfällning",
-  "Hidden lines: {}": "Dolda rader: {}"
+  "Hidden lines: {}": "Dolda rader: {}",
+  "Find earlier messages": "Sök tidigare meddelanden"
 }

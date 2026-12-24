@@ -1362,6 +1362,8 @@ impl Client {
             client.bind_events(location, plugin, directory);
         }
         client.notice = client.terminal_help().into();
+        cx.subscribe(&client.conversation.editor, Client::refuse_picture)
+            .detach();
 
         client
     }
@@ -1421,6 +1423,7 @@ impl Client {
         self.grid.drop_layouts();
         self.view.set_pacing(false, None);
         if matches!(self.mode, Mode::Chat(_)) {
+            self.conversation.keep_place();
             self.switch(Mode::Sleeping, window, cx);
         }
     }

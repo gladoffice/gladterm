@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "ใน Markdown จะแสดงหัวเรื่องจนถึงระดับนี้ ในโค้ดจะยุบบล็อกตั้งแต่ความลึกนี้",
   "Open a text file in the Editor first": "เปิดไฟล์ข้อความในโปรแกรมแก้ไขก่อน",
   "Folding": "การยุบบล็อก",
-  "Hidden lines: {}": "บรรทัดที่ซ่อนอยู่: {}"
+  "Hidden lines: {}": "บรรทัดที่ซ่อนอยู่: {}",
+  "Find earlier messages": "ค้นหาข้อความก่อนหน้า"
 }

@@ -64,15 +64,34 @@ fn diagnostic(message: &str) -> String {
         .collect()
 }
 
+/// Agents use -32000 for a missing login and for other errors of their own.
 fn rpc_error(error: &Value) -> String {
+    const SIGN_IN: &str = "Sign in with the agent's supported login command in Terminal, then open a new ACP session.";
+    let message = error["message"].as_str().unwrap_or_default().trim();
+    let text = message.to_lowercase();
+    let about_login = [
+        "auth",
+        "log in",
+        "login",
+        "logged",
+        "sign in",
+        "signed",
+        "credential",
+        "api key",
+    ];
     if error["code"] == -32000 {
-        return "Sign in with the agent's supported login command in Terminal, then open a new ACP session.".into();
+        if message.is_empty() {
+            return SIGN_IN.into();
+        }
+        if about_login.iter().any(|word| text.contains(word)) {
+            let message = diagnostic(message);
+            return format!("{}. {SIGN_IN}", message.trim_end_matches('.'));
+        }
     }
-    diagnostic(
-        error["message"]
-            .as_str()
-            .unwrap_or("ACP request failed. Check your agent configuration."),
-    )
+    if message.is_empty() {
+        return "ACP request failed. Check your agent configuration.".into();
+    }
+    diagnostic(message)
 }
 
 async fn read_line(
@@ -724,6 +743,16 @@ async fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn sign_in_advice_never_replaces_another_error() {
+        let shown = |message: &str| rpc_error(&json!({"code": -32000, "message": message}));
+        assert_eq!(shown("Rate limit reached."), "Rate limit reached.");
+        assert!(shown("Authentication required").starts_with("Authentication required. Sign in"));
+        assert!(shown("").starts_with("Sign in"));
+        let other = json!({"code": -32603, "message": "Login\nserver down"});
+        assert_eq!(rpc_error(&other), "Login server down");
+    }
 
     #[test]
     fn rolling_preserves_absolute_offsets_turn_numbers_and_last_prior_status() {

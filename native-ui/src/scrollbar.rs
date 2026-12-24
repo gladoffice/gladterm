@@ -280,6 +280,19 @@ impl RenderOnce for Panel {
     }
 }
 
+/// A panel with text that the user must read whole before an answer.
+#[derive(IntoElement)]
+pub struct Reading(pub gpui::Stateful<gpui::Div>);
+
+impl RenderOnce for Reading {
+    fn render(self, w: &mut gpui::Window, cx: &mut App) -> impl IntoElement {
+        let id = gpui::Element::id(&self.0).unwrap();
+        let scroll = w.use_keyed_state(id, cx, |_, _| ScrollHandle::new());
+        let handle = scroll.read(cx);
+        self.0.track_scroll(handle).child(always(handle, cx))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

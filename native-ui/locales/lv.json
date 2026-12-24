@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdown datnē rādīt virsrakstus līdz šim līmenim. Kodā sakļaut blokus no šī dziļuma.",
   "Open a text file in the Editor first": "Vispirms atveriet teksta datni redaktorā",
   "Folding": "Bloku sakļaušana",
-  "Hidden lines: {}": "Paslēptās rindas: {}"
+  "Hidden lines: {}": "Paslēptās rindas: {}",
+  "Find earlier messages": "Meklēt agrākas ziņas"
 }

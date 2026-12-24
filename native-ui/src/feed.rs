@@ -217,7 +217,7 @@ impl Client {
         }
     }
 
-    fn event_hint(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn event_hint(&mut self, cx: &mut Context<Self>) {
         if self.in_chat() && self.chat.as_ref().unwrap().harness.is_acp() {
             return self.status(
                 "ACP   ·   F6   Diagnostics   ·   Ctrl+Shift+E   Composer   ·   Ctrl+R   History",
@@ -351,6 +351,7 @@ impl Client {
                             }
                             // Confirm a delivered prompt before leaving Chat.
                             this.receive_chat(state, &mut doc, cx);
+                            this.settle_permission(window, cx);
                             if asked && this.native_target().is_some() && !this.composing(cx) {
                                 if matches!(this.handoff, Some(crate::Handoff::OriginalPrompt(true))) {
                                     this.handoff = None;
@@ -369,7 +370,7 @@ impl Client {
                         }
                         this.conversation.document(doc.blocks, doc.sections, lines);
                         if initial && this.in_chat() {
-                            this.conversation.follow_chat();
+                            this.conversation.return_to_place();
                         }
                         if initial {
                             // Never move the editor under the user's caret on a live update.

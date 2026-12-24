@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "در Markdown عنوان‌ها را تا این سطح نشان می‌دهد. در کد بلوک‌ها را از این عمق تا می‌کند.",
   "Open a text file in the Editor first": "ابتدا یک پروندهٔ متنی را در ویرایشگر باز کنید",
   "Folding": "تا کردن بلوک‌ها",
-  "Hidden lines: {}": "سطرهای پنهان: {}"
+  "Hidden lines: {}": "سطرهای پنهان: {}",
+  "Find earlier messages": "یافتن پیام‌های قبلی"
 }

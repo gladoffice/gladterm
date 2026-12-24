@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Trong Markdown, hiện các tiêu đề đến cấp này. Trong mã, thu gọn các khối từ độ sâu này.",
   "Open a text file in the Editor first": "Mở một tệp văn bản trong Trình soạn thảo trước",
   "Folding": "Thu gọn khối",
-  "Hidden lines: {}": "Số dòng đang ẩn: {}"
+  "Hidden lines: {}": "Số dòng đang ẩn: {}",
+  "Find earlier messages": "Tìm tin nhắn cũ hơn"
 }

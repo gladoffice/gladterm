@@ -1641,5 +1641,6 @@
   "In Markdown, show the headings up to this level. In code, fold blocks from this depth.": "Markdownis näita pealkirju kuni selle tasemeni. Koodis ahenda plokid alates sellest sügavusest.",
   "Open a text file in the Editor first": "Ava esmalt redaktoris tekstifail",
   "Folding": "Ahendamine",
-  "Hidden lines: {}": "Peidetud ridu: {}"
+  "Hidden lines: {}": "Peidetud ridu: {}",
+  "Find earlier messages": "Otsi varasemaid sõnumeid"
 }

@@ -192,6 +192,15 @@ def exercise(daemon, api):
         sleep(0.4)
         wait("ready after late tool and display hooks", ready)
         check_kept_draft(DRAFT)
+        # Once the original prompt has the answer, the composer returns.
+        ask()
+        y = wait("original prompt of the next request", prompt_y)
+        click(90, y)
+        wait("focus it for the answer", lambda: (prompt_y() or 0) > y + 50)
+        finish()
+        wait("composer after the answer", ready)
+        check_kept_draft(DRAFT)
+        assert received.read_bytes() == b""
         # The same program opens another conversation and comes back. Chat
         # follows, keeps the draft and never sends it. A late hook of the
         # conversation before changes nothing.

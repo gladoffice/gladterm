@@ -1,10 +1,10 @@
 //! A local editor. Nothing here knows how to send data to a terminal.
 use crate::{fonts::Face, i18n::tr};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Edges, ElementInputHandler, EntityInputHandler,
-    FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px,
-    rgb, size,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
+    EntityInputHandler, FocusHandle, HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div,
+    fill, prelude::*, px, rgb, size,
 };
 use std::{borrow::Cow, cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
@@ -40,6 +40,11 @@ use motion::Motion;
 pub(crate) use stage::Stage;
 use storage::Text;
 use suggestions::Suggestions;
+
+/// The user pasted a picture. A draft holds text only.
+pub(crate) struct PictureRefused;
+
+impl gpui::EventEmitter<PictureRefused> for Draft {}
 
 struct Composition {
     range: Range<usize>,
@@ -537,7 +542,10 @@ impl Draft {
             }
             TextEdit::SelectAll => self.select_prefix(self.buffer.text.len(), window, cx),
             TextEdit::Paste => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                let Some(item) = cx.read_from_clipboard() else {
+                    return;
+                };
+                if let Some(text) = item.text() {
                     if self.one_line() {
                         self.insert(&join_lines(&text), cx);
                     } else if self.code.is_some() {
@@ -546,6 +554,12 @@ impl Draft {
                     } else {
                         self.insert(&text, cx);
                     }
+                } else if item
+                    .entries()
+                    .iter()
+                    .any(|entry| matches!(entry, ClipboardEntry::Image(_)))
+                {
+                    cx.emit(PictureRefused);
                 }
             }
             TextEdit::Copy | TextEdit::Cut => {

@@ -12,6 +12,8 @@ while IFS= read -r line; do
     keychains+=("${line%\"*}")
 done < <(security list-keychains -d user)
 cleanup() {
+    # A failed command wrote its reason to a file that goes away below.
+    if (($?)); then cat "$work/message" "$work/log" >&2 2>/dev/null || true; fi
     security list-keychains -d user -s "${keychains[@]}"
     security delete-keychain "$work/keys/signing.keychain-db" 2>/dev/null || true
     rm -rf "$work"

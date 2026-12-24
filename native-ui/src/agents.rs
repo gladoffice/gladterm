@@ -69,8 +69,19 @@ pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
         },
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(source, &opts)
-        .map_err(|e| anyhow::anyhow!(msg("Cannot preview {}. {}", &[&"SVG", &e])))?;
+    let invalid =
+        |e: &dyn std::fmt::Display| anyhow::anyhow!(msg("Cannot preview {}. {}", &[&"SVG", e]));
+    let xml = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    let document = roxmltree::Document::parse_with_options(source, xml).map_err(|e| invalid(&e))?;
+    ensure!(
+        crate::svg::ICON.holds(&document),
+        "{}",
+        tr("Image too large. Open a smaller image or inspect the source.")
+    );
+    let tree = usvg::Tree::from_xmltree(&document, &opts).map_err(|e| invalid(&e))?;
     let size = tree.size();
     let scale = 96. / size.width().max(size.height());
     let transform = usvg::Transform::from_scale(scale, scale).post_translate(

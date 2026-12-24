@@ -317,7 +317,9 @@ end
 
         # Claude submits the result of a background task by itself. The next
         # message must still be confirmed as its own.
-        task = "<task-notification><summary>Build finished</summary></task-notification>"
+        task = (
+            "<task-notification><summary>Build finished</summary></task-notification>"
+        )
         hook("UserPromptSubmit", prompt=task)
         message("noted", "Answer 4")
         hook("Stop")

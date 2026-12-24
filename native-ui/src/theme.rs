@@ -448,6 +448,10 @@ fn point_agents(dir: &std::path::Path) {
     }
 }
 
+/// The saved settings, what is wrong with their themes and with entries that
+/// were set aside.
+type Loaded = (Preferences, Option<String>, Option<anyhow::Error>);
+
 impl Preferences {
     pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;
 
@@ -724,9 +728,8 @@ impl Preferences {
         serde_json::to_string_pretty(&all)
     }
 
-    /// The saved settings, what is wrong with their themes and with entries
-    /// that were set aside. `None` without a file.
-    pub fn read() -> Result<Option<(Self, Option<String>, Option<anyhow::Error>)>> {
+    /// `None` without a file.
+    pub fn read() -> Result<Option<Loaded>> {
         let path = Self::path()?;
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,

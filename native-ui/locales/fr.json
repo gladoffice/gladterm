@@ -464,6 +464,7 @@
   "End {} sessions": "Terminer {} sessions",
   "Ending a session deletes its terminal history for everyone.": "Terminer une session supprime son historique du terminal pour tout le monde.",
   "Enlarge the active terminal grid.": "Agrandir les caractères du terminal actif.",
+  "Enlarge the window to review this request.": "Agrandissez la fenêtre pour vérifier cette demande.",
   "Enlarge this pane or close another view before splitting it again.": "Agrandissez ce volet ou fermez une autre vue avant de le scinder à nouveau.",
   "Enter": "Entrée",
   "Enter   Change      Esc   Close": "Entrée   Modifier      Échap   Fermer",

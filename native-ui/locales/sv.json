@@ -464,6 +464,7 @@
   "End {} sessions": "Avsluta {} sessioner",
   "Ending a session deletes its terminal history for everyone.": "När du avslutar en session raderas dess terminalhistorik för alla.",
   "Enlarge the active terminal grid.": "Förstora den aktiva terminalens rutnät.",
+  "Enlarge the window to review this request.": "Förstora fönstret för att granska den här begäran.",
   "Enlarge this pane or close another view before splitting it again.": "Gör panelen större eller stäng en annan vy innan du delar den igen.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Ändra      Esc   Stäng",

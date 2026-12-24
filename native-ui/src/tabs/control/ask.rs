@@ -22,6 +22,7 @@ use gpui::{
     prelude::*, px, relative, rgb,
 };
 use std::{
+    cell::Cell,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -136,6 +137,11 @@ struct Card {
     /// The command or the list of sessions.
     text: SharedString,
     scroll: ScrollHandle,
+    /// Everything else above the answers.
+    details: ScrollHandle,
+    /// Whether the last frame showed enough of the text. Until then the only
+    /// answer is no: nobody can allow what they cannot see.
+    seen: Rc<Cell<bool>>,
     since: Instant,
     reply: Sender<Choice>,
     focus: FocusHandle,
@@ -293,6 +299,8 @@ impl Tabs {
             subject,
             text,
             scroll: ScrollHandle::new(),
+            details: ScrollHandle::new(),
+            seen: Rc::default(),
             since: Instant::now(),
             reply,
             focus,
@@ -453,12 +461,9 @@ impl Tabs {
     }
 
     fn answer_question(&mut self, choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
-        if !self
-            .questions
-            .card
-            .as_ref()
-            .is_some_and(|card| card.since.elapsed() > SETTLE)
-        {
+        if !self.questions.card.as_ref().is_some_and(|card| {
+            card.since.elapsed() > SETTLE && (choice == Choice::Deny || card.seen.get())
+        }) {
             return;
         }
         self.leave_question(w, cx);
@@ -513,6 +518,8 @@ impl Tabs {
             subject,
             text,
             scroll,
+            details: details_scroll,
+            seen,
             focus,
             keyboard,
             ..
@@ -532,6 +539,7 @@ impl Tabs {
                 .child(div().flex_1().min_w_0().truncate().child(value))
         };
         let permission = matches!(subject, Subject::Permission(_));
+        let allowed = seen.get();
         let answer = |(i, &(label, choice)): (usize, &(&'static str, Choice))| {
             button(label, tr(label))
                 .px_3()
@@ -545,6 +553,9 @@ impl Tabs {
                     s.bg(rgb(ui.accent))
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
+                })
+                .when(!allowed && choice != Choice::Deny, |s| {
+                    s.opacity(0.4).cursor_default()
                 })
                 .when(selected == Some(i), |s| {
                     // Screen readers follow the answer, as the card keeps the focus.
@@ -576,15 +587,35 @@ impl Tabs {
                 (tr("Restart service"), detail.clone(), String::new())
             }
         };
-        let mut body = div()
-            .id("permission-body")
+        // The details and the hint give way before the command does.
+        let first = 1000.;
+        let line = crate::theme::ui_text(cx) * 1.4;
+        let details = div()
+            .id("permission-details")
             .flex()
             .flex_col()
             .min_h_0()
             .gap_2()
-            // The command gives way first. In the lowest windows the rest
-            // scrolls too, so that the answers stay visible.
             .overflow_y_scroll()
+            .track_scroll(details_scroll)
+            .when(!allowed, |s| {
+                s.child(
+                    div()
+                        .flex_none()
+                        .whitespace_normal()
+                        .text_color(rgb(ui.warning))
+                        .child(tr("Enlarge the window to review this request.")),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
+            )
             .child(div().flex_none().whitespace_normal().child(about.clone()))
             .children(details)
             .children(warnings.map(|text| {
@@ -594,36 +625,24 @@ impl Tabs {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text)
             }))
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .min_h(px(44.))
-                    .child(
-                        div()
-                            .id("permission-command")
-                            .min_h_0()
-                            .max_h(px(160.))
-                            .overflow_y_scroll()
-                            .track_scroll(scroll)
-                            .px_3()
-                            .py_2()
-                            .rounded_md()
-                            .bg(rgb(ui.field))
-                            .font(crate::fonts::Face::Terminal.current(cx))
-                            .whitespace_normal()
-                            .child(text.clone()),
-                    )
-                    .children(crate::scrollbar::vertical(scroll, cx)),
-            );
-        if lasting {
-            body = body.child(help_text(cx, ui).flex_none().whitespace_normal().child(tr(
-                "The answers for this session and for always cover every command of this kind.",
-            )));
-        }
+            .when(lasting, |s| {
+                s.child(help_text(cx, ui).flex_none().whitespace_normal().child(tr(
+                    "The answers for this session and for always cover every command of this kind.",
+                )))
+            });
         let top = px(crate::BAR + 8.);
+        let (shown, seen) = (scroll.clone(), seen.clone());
         let card = popup(cx)
+            .on_children_prepainted(move |children, w, _| {
+                // The command is the second child, below the details.
+                let visible = shown.bounds().intersect(&children[1]).size.height;
+                let hidden = shown.max_offset().y + shown.bounds().size.height - visible;
+                // Two lines with their padding, or all of a shorter text.
+                let enough = visible >= line * 2. + px(14.) || hidden < px(2.);
+                if seen.replace(enough) != enough {
+                    w.request_animation_frame();
+                }
+            })
             .id("permission-question")
             .role(Role::AlertDialog)
             .aria_label(format!("{title}. {about} {spoken}. {text}"))
@@ -640,14 +659,37 @@ impl Tabs {
             .line_height(relative(1.4))
             .child(
                 div()
+                    .relative()
                     .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_2()
-                    .child(crate::icon!("shield-check", 18.).text_color(rgb(ui.accent)))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title)),
+                    .flex_col()
+                    .flex_shrink(first)
+                    .min_h(line)
+                    .child(details)
+                    .children(crate::scrollbar::vertical(details_scroll, cx)),
             )
-            .child(body)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .id("permission-command")
+                            .min_h_0()
+                            .max_h(px(160.))
+                            .overflow_y_scroll()
+                            .track_scroll(scroll)
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(ui.field))
+                            .font(crate::fonts::Face::Terminal.current(cx))
+                            .whitespace_normal()
+                            .child(text.clone()),
+                    )
+                    .children(crate::scrollbar::vertical(scroll, cx)),
+            )
             .child(
                 div()
                     .flex()
@@ -662,7 +704,9 @@ impl Tabs {
                 let title = tr(Action::Permission.spec().title);
                 card.child(
                     help_text(cx, ui)
-                        .flex_none()
+                        .flex_shrink(first)
+                        .min_h_0()
+                        .overflow_hidden()
                         .child(format!("{key}   {title}")),
                 )
             });

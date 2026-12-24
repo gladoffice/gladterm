@@ -464,6 +464,7 @@
   "End {} sessions": "{}個のセッションを終了",
   "Ending a session deletes its terminal history for everyone.": "セッションを終了すると、その端末の履歴が削除されて誰も見られなくなります。",
   "Enlarge the active terminal grid.": "アクティブな端末の文字グリッドを拡大します。",
+  "Enlarge the window to review this request.": "このリクエストを確認するには、ウィンドウを広げてください。",
   "Enlarge this pane or close another view before splitting it again.": "再分割する前に、このペインを広げるか、別のビューを閉じてください。",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter：変更／Esc：閉じる",

@@ -464,6 +464,7 @@
   "End {} sessions": "Lõpeta {} seanssi",
   "Ending a session deletes its terminal history for everyone.": "Seansi lõpetamine kustutab selle terminaliajaloo kõigi kasutajate jaoks.",
   "Enlarge the active terminal grid.": "Suurenda aktiivse terminali ruudustikku.",
+  "Enlarge the window to review this request.": "Selle taotluse ülevaatamiseks suurenda akent.",
   "Enlarge this pane or close another view before splitting it again.": "Enne uut poolitamist suurenda paani või sulge mõni muu vaade.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter   Muuda      Esc   Sulge",

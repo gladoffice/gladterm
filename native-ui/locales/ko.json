@@ -464,6 +464,7 @@
   "End {} sessions": "세션{}개 종료",
   "Ending a session deletes its terminal history for everyone.": "세션을 종료하면 모든 사용자의 해당 세션 터미널 기록이 삭제됩니다.",
   "Enlarge the active terminal grid.": "활성 터미널 격자를 확대합니다.",
+  "Enlarge the window to review this request.": "이 요청을 검토하려면 창을 넓히세요.",
   "Enlarge this pane or close another view before splitting it again.": "다시 분할하기 전에 이 창 영역을 넓히거나 다른 보기를 닫으세요.",
   "Enter": "Enter",
   "Enter   Change      Esc   Close": "Enter 변경   Esc 닫기",

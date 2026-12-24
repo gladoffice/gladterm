@@ -464,6 +464,7 @@
   "End {} sessions": "结束{}个会话",
   "Ending a session deletes its terminal history for everyone.": "结束会话会删除其终端历史记录，所有用户都将无法再查看这些记录。",
   "Enlarge the active terminal grid.": "增大当前终端的字号。",
+  "Enlarge the window to review this request.": "请放大窗口以核对此请求。",
   "Enlarge this pane or close another view before splitting it again.": "请先放大此窗格或关闭其他视图，再进行分屏。",
   "Enter": "回车",
   "Enter   Change      Esc   Close": "回车修改·Esc关闭",

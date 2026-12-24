@@ -238,12 +238,27 @@ impl Tabs {
     }
 
     fn close_pane(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
-        self.forget_positions(w, cx);
+        let dialog = self.panel.is_some();
         let before = self.before(w, cx);
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
+        if self.panel.is_some() {
+            // It opened while the session ended, and keeps the keyboard.
+            return self.refresh_layout(w, cx);
+        }
+        // So does a menu, or the place without text after either closed.
+        let keyboard = w.focused(cx).filter(|focus| {
+            let menu = self.view_menu.as_ref().map(|menu| &menu.focus);
+            *focus == self.nowhere || menu == Some(focus)
+        });
         // The pane is gone, so there is none to select in its place.
         self.restore(before, 0, false, w, cx);
+        if dialog {
+            self.show(w, cx);
+        }
+        if let Some(keyboard) = keyboard {
+            w.focus(&keyboard, cx);
+        }
     }
 }
 

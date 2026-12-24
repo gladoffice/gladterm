@@ -420,17 +420,42 @@ impl Tabs {
         })
     }
 
-    pub(in crate::tabs) fn show_in_files(
+    fn show_in_files(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        self.show_file_in(self.shown_files(), path, w, cx);
+    }
+
+    /// An archive in Chat has nothing to show in Editor.
+    pub(in crate::tabs) fn open_chat_archive(
         &mut self,
         path: PathBuf,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let files = self.shown_files();
+        self.show_file_in(self.free_files(cx), path, w, cx);
+    }
+
+    fn show_file_in(&mut self, files: Item, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
         self.open_tool(files.clone(), w, cx);
         self.docks.panes[&files]
             .view
             .update(cx, |v, cx| v.show_file(path, cx));
+    }
+
+    /// The Files pane for a path in Chat. Never pin one that is following a
+    /// terminal or interrupt a move, an address edit, or an unfinished
+    /// composition.
+    fn free_files(&self, cx: &App) -> Item {
+        self.recent()
+            .find(|item| {
+                matches!(item, Item::Builtin(Kind::Files, _))
+                    && self
+                        .docks
+                        .panes
+                        .get(*item)
+                        .is_some_and(|p| p.view.read(cx).can_reveal_path(cx))
+            })
+            .cloned()
+            .unwrap_or_else(|| Item::Builtin(Kind::Files, 0).fresh())
     }
 
     pub(in crate::tabs) fn open_chat_path(
@@ -441,20 +466,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Never pin a Files pane that is following a terminal or interrupt
-        // a move, an address edit, or an unfinished composition.
-        let files = self
-            .recent()
-            .find(|item| {
-                matches!(item, Item::Builtin(Kind::Files, _))
-                    && self
-                        .docks
-                        .panes
-                        .get(*item)
-                        .is_some_and(|p| p.view.read(cx).can_reveal_path(cx))
-            })
-            .cloned()
-            .unwrap_or_else(|| Item::Builtin(Kind::Files, 0).fresh());
+        let files = self.free_files(cx);
         self.open_tool(files.clone(), w, cx);
         self.docks.panes[&files]
             .view

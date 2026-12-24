@@ -965,7 +965,7 @@ impl Tabs {
                     return Err(Failure::missing("The search window closed."));
                 }
                 // Without any option the section shows its last inputs.
-                let given = preset != Preset::default() || hit.is_some();
+                let given = preset != Preset::default();
                 let mut preset = preset;
                 if given && preset.folder.is_none() {
                     preset.folder = Some(tabs.project_root(cx).display().to_string());
@@ -980,6 +980,7 @@ impl Tabs {
                     (Section::Help, _) => Request::Section(Cmd::Help),
                 };
                 let related = matches!(request, Request::Related(_));
+                let found = hit.is_some();
                 tabs.show_search(
                     request,
                     focus,
@@ -991,6 +992,8 @@ impl Tabs {
                             Shows::Project(project) if !related => {
                                 if given {
                                     project.preset(preset, cx);
+                                } else if found {
+                                    project.leave_current(cx);
                                 }
                                 if let Some(hit) = hit {
                                     project.open_conversation(hit, w, cx);
@@ -998,7 +1001,8 @@ impl Tabs {
                             }
                             _ => {}
                         }
-                        if given {
+                        search.follow_waiting(cx);
+                        if given || found {
                             search.borrow(cx);
                         }
                         let _ = done.try_send(());

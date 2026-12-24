@@ -80,10 +80,12 @@ fn merge(memory: &mut Memory, before: &Memory, after: &Memory) -> serde_json::Re
             "place" => fields["all"] != true && fields["current"] != true,
             _ => false,
         };
+        // The first place comes from Files, not from a choice.
         let moved = fields.get("place").is_some()
-            && ["all", "current", "place"]
-                .iter()
-                .any(|name| before[section][name] != fields[*name]);
+            && ["all", "current", "place"].iter().any(|name| {
+                let was = &before[section][name];
+                !was.is_null() && *was != fields[*name]
+            });
         for (name, value) in fields.as_object().into_iter().flatten() {
             if before[section][name] != *value || (moved && scope(name)) {
                 merged[section][name] = value.clone();

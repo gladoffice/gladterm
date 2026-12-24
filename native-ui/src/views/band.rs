@@ -39,8 +39,7 @@ impl Views {
                 .map(|item| item.path.clone())
                 .collect()
         } else {
-            self.multi.clear();
-            self.selection = None;
+            self.select_nothing();
             HashSet::new()
         };
         if self.look.mode == Mode::Icons {

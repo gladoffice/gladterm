@@ -191,6 +191,16 @@ impl Views {
                 self.file_status = Status::default();
                 self.relocate_root(next, cx);
             }
+            if let Some(filter) = &mut self.filter
+                && let Some(path) = filter.hidden.take()
+                && self.selection.is_none()
+            {
+                filter.hidden = if path.starts_with(from) {
+                    relocate(&path)
+                } else {
+                    Some(path)
+                };
+            }
             if let Some(path) = self.selection.as_deref().filter(|p| p.starts_with(from)) {
                 self.selection = relocate(path).filter(|p| p.starts_with(&self.root));
                 self.selected_info = None;

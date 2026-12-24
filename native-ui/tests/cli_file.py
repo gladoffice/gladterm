@@ -72,6 +72,10 @@ def exercise(cli):
     for text, selected in (("a.t", True), ("b.t", False), ("", True)):
         view = cli.json("file", "set", "--filter", text)
         assert view["selected"] == [str(ROOT / "a.txt")] * selected, (text, view)
+    # It does not return after the user selected nothing.
+    cli.json("file", "set", "--filter", "b.t")
+    cli.json("file", "select")
+    assert cli.json("file", "set", "--filter", "")["selected"] == []
 
     # Another folder, back, up and a reveal.
     assert cli.json("file", "folder", ROOT / "src")["folder"] == str(ROOT / "src")

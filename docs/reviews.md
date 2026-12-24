@@ -34,7 +34,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | One Claude Opus 5.6 reviewer that had written none of it |
 | Not reviewed | `editor.rs`, `chat_view/layout.rs` and the layout code of GPUI. Of the translations, three texts were compared in ten languages. |
 | Findings | No P0 or P1, 1 P2 and 8 P3, read from the code. The P2: `gladterm search window --conversation` could open a conversation and close it again if the search last showed the current one. Examples of the others: a folder chosen after a command-line search was not remembered, and a tab inside an HTML tag moved the columns of a table. |
-| Outcome | All fixed in the next commit, which no other reviewer has read. |
+| Outcome | All fixed in the next commit. A second reviewer read these fixes and three changes in Files up to `6ebde43c`: 1 P2 and 4 P3. The P2: a click on an archive in Chat could stop Files from following its terminal. All but one are fixed. Left as it was: after an agent starts a new conversation in the same tab, Ctrl+Shift+F keeps the visible query. |
 
 ### 2026-12-24 · Filters and memory of the search window
 

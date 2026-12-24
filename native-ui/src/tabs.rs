@@ -661,7 +661,7 @@ impl Tabs {
             }
             Action::ChatArchive(path) => {
                 if !self.tool_composing(cx) {
-                    self.show_in_files(path, window, cx);
+                    self.open_chat_archive(path, window, cx);
                 }
             }
             Action::OpenLocation(path, line, column) => {

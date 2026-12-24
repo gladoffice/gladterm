@@ -602,6 +602,13 @@ impl Search {
         }
     }
 
+    /// The next text comes from elsewhere. Query and filters stay.
+    pub(super) fn leave_current(&mut self, cx: &mut Context<SearchWindow>) {
+        if self.current.is_some() || self.absent {
+            self.search_all(false, cx);
+        }
+    }
+
     /// Leave the current conversation for all projects or for a folder.
     fn search_all(&mut self, all: bool, cx: &mut Context<SearchWindow>) {
         self.flags.all = all;

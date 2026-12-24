@@ -99,6 +99,15 @@ impl Views {
         cx.notify();
     }
 
+    /// Also forget the entry that would return without the filter.
+    pub(super) fn select_nothing(&mut self) {
+        self.selection = None;
+        self.multi.clear();
+        if let Some(filter) = &mut self.filter {
+            filter.hidden = None;
+        }
+    }
+
     /// Show all names before the filter goes, so that a hidden selection returns.
     fn remove_filter(&mut self) {
         if let Some(filter) = &mut self.filter {

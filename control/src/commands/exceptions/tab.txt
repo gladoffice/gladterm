@@ -1,6 +1,7 @@
 menu.tab.Run = Runs an action. Each action has its own entry here
 menu.tab.OpenLocation = A click on a file link in a terminal. The editor commands open a file at a line
 menu.tab.OpenPicture = A click on a picture link in a terminal. The editor commands open pictures
+menu.tab.ChatArchive = A click on an archive link in Chat. The command file show does it
 menu.tab.ChatPath = A click on a folder link in Chat. The file commands show folders
 menu.tab.Capture = The button of a pane for the screenshot commands
 menu.tab.Access = Decides who may type into a session. A person makes this choice in the window

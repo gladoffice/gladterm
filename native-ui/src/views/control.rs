@@ -692,8 +692,7 @@ impl Views {
 
     pub(crate) fn select_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) -> Result<()> {
         if paths.is_empty() {
-            self.selection = None;
-            self.multi.clear();
+            self.select_nothing();
             cx.notify();
             return Ok(());
         }

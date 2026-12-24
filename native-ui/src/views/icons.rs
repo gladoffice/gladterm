@@ -46,9 +46,7 @@ impl Icons {
         let id = cx.global::<Preferences>().file_icons.clone();
         let icons = Set::load(&id).map_or_else(
             |e| {
-                if !cx.has_global::<LoadNotice>() {
-                    cx.set_global(LoadNotice(format!("{e:#}")));
-                }
+                LoadNotice::add(&format!("{e:#}"), cx);
                 Self::fallback(&id)
             },
             |set| Self::new(&id, set),

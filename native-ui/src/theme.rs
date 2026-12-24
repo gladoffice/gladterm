@@ -299,6 +299,16 @@ impl gpui::Global for Preferences {}
 /// Shown once, over the first terminal the user sees.
 pub struct LoadNotice(pub String);
 impl gpui::Global for LoadNotice {}
+impl LoadNotice {
+    pub fn add(message: &str, cx: &mut App) {
+        let text = if cx.has_global::<Self>() {
+            format!("{}\n{message}", cx.remove_global::<Self>().0)
+        } else {
+            message.to_owned()
+        };
+        cx.set_global(Self(text));
+    }
+}
 pub const DEFAULT_FONT_SIZE: u8 = 14;
 
 impl Default for Preferences {
@@ -532,15 +542,39 @@ impl Preferences {
         Ok(Self::read()?.map_or_else(in_use, |(settings, ..)| settings))
     }
 
-    /// Load at startup. This is the only place that creates the file.
-    pub fn start() -> Result<Self> {
+    /// Load at startup. A window opens in any case, so that people see what is
+    /// wrong. Every save reads the file first and does not replace it then.
+    pub fn start() -> (Self, Option<String>) {
+        Self::or_defaults(Self::load_or_create())
+    }
+
+    fn or_defaults(loaded: Result<Self>) -> (Self, Option<String>) {
+        match loaded {
+            Ok(settings) => (settings, None),
+            Err(e) => {
+                // The file could have turned them off.
+                let settings = Self {
+                    check_updates: false,
+                    ..Self::default()
+                };
+                (settings, Some(format!("{e:#}")))
+            }
+        }
+    }
+
+    /// This is the only place that creates the file.
+    fn load_or_create() -> Result<Self> {
         if let Some((settings, ..)) = Self::read()? {
             return Ok(settings);
         }
+        let path = Self::path()?;
+        ensure!(
+            !path.is_symlink(),
+            msg("Check permissions for {}", &[&path.display()])
+        );
         let settings = Self::default();
         // Pin only the initial language. Read-only profiles can still open a terminal.
         let initial = serde_json::json!({ "language": settings.language });
-        let path = Self::path()?;
         let dir = path.parent().filter(|dir| !dir.exists());
         if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
             let _ = file.persist_noclobber(&path);
@@ -817,6 +851,15 @@ mod tests {
         assert!(now["wheel_lines"] == 3 && now["agent_read"] == "never" && now["future"] == 1);
         settings.choose("agent_read", false);
         assert_eq!(saved(&settings)["agent_read"], "deny");
+    }
+
+    #[test]
+    fn a_broken_file_gives_the_defaults_without_update_checks_and_a_reason() {
+        let broken = Preferences::parse(b"{", "settings.json").map(|(settings, _)| settings);
+        let (settings, error) = Preferences::or_defaults(broken);
+        assert!(!settings.check_updates && settings.kept.0.is_empty());
+        assert!(settings.font_size == DEFAULT_FONT_SIZE);
+        assert!(error.unwrap().contains("settings.json"));
     }
 
     #[test]

@@ -139,6 +139,21 @@ def exercise(api):
             assert state.read_bytes() == previous
         close(wid)
 
+    # Nobody sees an error on standard error after a start from a menu.
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.write_text("{")
+    with window() as wid:
+        wait("a window despite broken settings", lambda: attached() == {7})
+        before = frame(7)["cols"]
+        assert config.read_text() == "{"
+        config.write_text('{"font_size": 22}')
+        wait("the corrected settings", lambda: frame(7)["cols"] < before)
+        close(wid)
+    config.write_text('{"font_size": 22, "future": 1}')
+    with window() as wid:
+        wait("a window with newer settings", lambda: attached() == {7})
+        close(wid)
+
     print(
         "Layout reset, temporary window isolation and all four startup policies passed."
     )

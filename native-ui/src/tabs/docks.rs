@@ -852,6 +852,13 @@ impl Tabs {
         let ui = crate::theme::Theme::get(cx).ui();
         let mut tabs = div()
             .id(("dock-tabs", side.map_or(3, |s| s as usize)))
+            .role(gpui::Role::TabList)
+            .aria_label(tr(match side {
+                Some(Side::Left) => "Fixed left dock",
+                Some(Side::Right) => "Fixed right dock",
+                Some(Side::Bottom) => "Fixed bottom dock",
+                None => "Tabs",
+            }))
             .flex()
             .flex_1()
             .min_w_0()
@@ -872,6 +879,11 @@ impl Tabs {
             tabs = tabs.child(super::pane_drag::draggable(
                 div()
                     .id(("view", i))
+                    .role(gpui::Role::Tab)
+                    .aria_label(title.clone())
+                    .aria_selected(selected == pos)
+                    .aria_position_in_set(pos)
+                    .aria_size_of_set(items.len())
                     .px_2()
                     .flex_none()
                     .h(px(STRIP))

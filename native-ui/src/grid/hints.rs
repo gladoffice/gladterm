@@ -1,5 +1,6 @@
 mod location;
 use super::{Cell, Client, Frame, Grid};
+use crate::speech::Spoken;
 use crate::{
     Mode,
     i18n::msg,
@@ -206,6 +207,7 @@ impl Client {
         Some(
             div()
                 .id("program-hints")
+                .spoken(text.clone())
                 .max_w(px(width * 0.41))
                 .truncate()
                 .text_color(rgb(color))
@@ -248,6 +250,8 @@ impl Client {
             bar = bar.child(
                 div()
                     .id(("pty-link", i))
+                    .role(gpui::Role::Link)
+                    .aria_label(uri.clone())
                     .flex_none()
                     .max_w(px(280.))
                     .truncate()

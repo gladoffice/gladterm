@@ -412,6 +412,32 @@ impl Draft {
         Some(self.caret_boundary(self.buffer.text.floor_char_boundary(start + index)))
     }
 
+    /// The lines around the caret for a screen reader. The range moves in steps,
+    /// so that reading on does not change the text every time.
+    fn spoken_lines(&self) -> crate::speech::Text {
+        const STEP: usize = 100;
+        const BYTES: usize = 64 * 1024;
+        let rope = self.buffer.text.file();
+        let head = self.buffer.head;
+        let first = (rope.line_of_byte(head) / STEP).saturating_sub(1) * STEP;
+        let start = rope.byte_of_line(first);
+        let end = rope.byte_of_line((first + 3 * STEP).min(rope.line_len()));
+        // One line can hold a whole file.
+        let start = start.max(
+            self.buffer
+                .text
+                .floor_char_boundary(head.saturating_sub(BYTES)),
+        );
+        let end = end.min(self.buffer.text.floor_char_boundary(head + BYTES));
+        let selection = self.buffer.selection();
+        let place = |at: usize| at.clamp(start, end) - start;
+        crate::speech::Text::field(
+            &rope.byte_slice(start..end).to_string(),
+            Some(place(head)),
+            place(selection.start)..place(selection.end),
+        )
+    }
+
     pub(super) fn render_file(
         &mut self,
         style: Style,
@@ -481,7 +507,11 @@ impl Draft {
             .id("file-viewport")
             .role(gpui::Role::MultilineTextInput)
             .aria_label(crate::i18n::tr("Editor"))
-            .track_focus(&self.focus)
+            .when(window.is_a11y_active(), |s| {
+                let text = self.spoken_lines();
+                s.a11y_synthetic_children(move |tree| text.expose(tree))
+            })
+            .when(!self.menu.get(), |s| s.track_focus(&self.focus))
             .relative()
             .flex_1()
             .min_h_0()

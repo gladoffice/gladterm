@@ -1047,12 +1047,14 @@ impl Tabs {
             .map(|s| match &menu.content {
                 Content::Tools(menu) => s.child(self.render_tools(menu, cx)),
                 Content::Update(details) => s.child(self.render_update(details, cx)),
-                Content::Actions(actions) => {
-                    s.child(actions.render(cx, |tabs, target, w, cx| match target {
+                Content::Actions(actions) => s.child(actions.render_focused(
+                    Some(&menu.focus),
+                    cx,
+                    |tabs, target, w, cx| match target {
                         Some(target) => tabs.menu_action(target, false, w, cx),
                         None => tabs.dismiss_menu(w, cx),
-                    }))
-                }
+                    },
+                )),
             })
     }
 }

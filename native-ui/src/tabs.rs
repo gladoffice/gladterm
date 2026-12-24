@@ -1278,6 +1278,7 @@ impl Client {
             grid: Grid::new(settings.metrics),
             conversation: ChatView::new(cx),
             agent: Default::default(),
+            speech: None,
         };
         if let Some(inline) = client.frame.clone().inline.as_deref() {
             client.bind_inline(inline);

@@ -33,7 +33,7 @@ use crate::theme::{Preferences, Theme};
 #[derive(Clone, Copy, PartialEq)]
 pub struct Metrics {
     pub(super) font: f32,
-    cw: f32,
+    pub(crate) cw: f32,
     pub(crate) ch: f32,
 }
 
@@ -488,6 +488,10 @@ impl Client {
     }
 
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {
+        self.speaking_grid(self.plain_grid(cx))
+    }
+
+    fn plain_grid(&self, cx: &mut Context<Self>) -> Div {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
@@ -497,8 +501,16 @@ impl Client {
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
         let preview = self.in_chat() && !self.original_active();
         let page = cx.weak_entity();
+        // The text of a cropped prompt gets its place while it is painted.
+        let locate = self.speech.as_ref().map(|speech| speech.locate());
+        let locate_crop = self.speech.as_ref().map(|speech| speech.locate());
+        let cropped = origin.is_some();
         let canvas = canvas(
-            |_, _, _| (),
+            move |bounds, _, _| {
+                if let Some(locate) = locate.filter(|_| !cropped) {
+                    locate(bounds.origin);
+                }
+            },
             move |mut bounds, (), window, cx| {
                 if let Some(origin) = origin {
                     // Clip the original grid, keeping its caret, mouse coordinates
@@ -511,6 +523,9 @@ impl Client {
                     let left = x.saturating_sub(cols.saturating_sub(1));
                     bounds.origin -= m.offset(left, top);
                     origin.set(bounds.origin);
+                    if let Some(locate) = locate_crop {
+                        locate(bounds.origin);
+                    }
                 }
                 if let Some(entity) = input {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
@@ -613,6 +628,9 @@ impl Client {
     }
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(speech) = &mut self.speech {
+            speech.typed = Some(std::time::Instant::now());
+        }
         if !data.is_empty()
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))

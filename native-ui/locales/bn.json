@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "নতুন ট্যাব খোলে। আপনার ব্যবহারকারীর অনুমতি দেওয়ার মতো বিশ্বস্ত অ্যাডাপ্টারই চালান।",
   "Orchid": "অর্কিড",
   "Original prompt": "মূল প্রম্পট",
+  "Password": "পাসওয়ার্ড",
   "Out-of-order Codex turn. Check the original terminal.": "Codex-এর পালা সঠিক ক্রমে নেই। মূল টার্মিনাল দেখুন।",
   "Output changed. Select the text again.": "আউটপুট বদলে গেছে। টেক্সট আবার নির্বাচন করুন।",
   "Output changed. Take the screenshot again.": "আউটপুট বদলেছে। আবার স্ক্রিনশট নিন।",

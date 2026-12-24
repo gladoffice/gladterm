@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "เปิดแท็บใหม่ ตัวเชื่อมต่อจะทำงานด้วยสิทธิ์ของคุณ ให้เรียกใช้เฉพาะตัวที่ไว้ใจได้",
   "Orchid": "กล้วยไม้",
   "Original prompt": "พรอมต์ต้นทาง",
+  "Password": "รหัสผ่าน",
   "Out-of-order Codex turn. Check the original terminal.": "รอบของ Codex ไม่เรียงตามลำดับ ตรวจสอบเทอร์มินัลต้นทาง",
   "Output changed. Select the text again.": "เอาต์พุตเปลี่ยนไปแล้ว เลือกข้อความอีกครั้ง",
   "Output changed. Take the screenshot again.": "ผลลัพธ์เปลี่ยนไป จับภาพหน้าจออีกครั้ง",

@@ -481,6 +481,49 @@ input()
         self.rpc("scroll", id=self.sid, delta=-1)
         self.wait_for("done")
 
+    def test_frame_tells_when_the_terminal_reads_a_line_without_echo(self):
+        self.spawn(
+            "import getpass; input('name '); getpass.getpass('secret '); input('done ')"
+        )
+        self.assertNotIn("hidden_input", self.wait_for("name")["modes"])
+        self.rpc("claim", id=self.sid)
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertIn("hidden_input", self.wait_for("secret")["modes"])
+        self.rpc("input", id=self.sid, data=[13])
+        self.assertNotIn("hidden_input", self.wait_for("done")["modes"])
+
+    def test_echo_changes_reach_a_waiting_client_without_output(self):
+        self.spawn(
+            "import sys, termios, time\n"
+            "def echo(on):\n"
+            "    tty = termios.tcgetattr(0)\n"
+            "    tty[3] = tty[3] | termios.ECHO if on else tty[3] & ~termios.ECHO\n"
+            "    termios.tcsetattr(0, termios.TCSANOW, tty)\n"
+            "print('Password: ', end='', flush=True); time.sleep(0.5); echo(False)\n"
+            "sys.stdin.readline(); print(flush=True); time.sleep(0.5); echo(True)\n"
+            "time.sleep(30)"
+        )
+        frame = self.wait_for("Password:")
+        self.assertNotIn("hidden_input", frame["modes"])
+
+        def change():
+            for _ in range(4):
+                reply = self.rpc("poll", id=self.sid, after=frame["seq"], wait=1000)
+                if "modes" in reply:
+                    return reply
+            self.fail("The change of echo never arrived.")
+
+        frame = change()
+        self.assertIn("hidden_input", frame["modes"])
+        # Without another change the client keeps waiting.
+        same = self.rpc("poll", id=self.sid, after=frame["seq"], wait=300)
+        self.assertNotIn("modes", same)
+        self.rpc("claim", id=self.sid)
+        self.type_bytes(b"secret\r")
+        while "hidden_input" in frame["modes"]:
+            frame = change()
+        self.assertNotIn("secret", visible(frame))
+
     def test_unclosed_synchronized_update_becomes_visible_without_more_output(self):
         self.spawn(r"""
 import os

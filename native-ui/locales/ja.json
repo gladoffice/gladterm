@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "新しいタブを開きます。ご自身のユーザー権限で実行してもよい、信頼できるアダプターだけを使ってください。",
   "Orchid": "オーキッド",
   "Original prompt": "元のプロンプト",
+  "Password": "パスワード",
   "Out-of-order Codex turn. Check the original terminal.": "Codexのターンの順序が不正です。元の端末を確認してください。",
   "Output changed. Select the text again.": "出力が変わりました。テキストを選択し直してください。",
   "Output changed. Take the screenshot again.": "出力が変わりました。スクリーンショットを撮り直してください。",

@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Abre uma nova aba. Execute somente adaptadores confiáveis: eles usam suas permissões de usuário.",
   "Orchid": "Orquídea",
   "Original prompt": "Prompt original",
+  "Password": "Senha",
   "Out-of-order Codex turn. Check the original terminal.": "As interações do Codex chegaram fora de ordem. Verifique o terminal original.",
   "Output changed. Select the text again.": "A saída mudou. Selecione o texto novamente.",
   "Output changed. Take the screenshot again.": "A saída mudou. Faça a captura de tela novamente.",

@@ -146,6 +146,9 @@ impl Views {
                         let active = branch.name == repo.branch;
                         div()
                             .id(("git-branch", index))
+                            .role(gpui::Role::ListItem)
+                            .aria_label(branch.name.clone())
+                            .aria_selected(active)
                             .w_full()
                             .flex()
                             .items_center()
@@ -283,6 +286,8 @@ impl Views {
                         let (by, summary) = data.commits.get(hash).cloned().unwrap_or_default();
                         div()
                             .id(("blame", index))
+                            .role(gpui::Role::ListItem)
+                            .aria_label(format!("{} {by}: {text}", index + 1))
                             .w_full()
                             .flex()
                             .items_center()

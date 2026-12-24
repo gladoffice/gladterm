@@ -43,6 +43,7 @@ pub(super) fn set_wrap(wrap: bool, cx: &mut App) -> Result<(), String> {
 
 impl Edit {
     pub(super) fn code_area(&self, code: &Entity<Draft>, cx: &Context<Views>) -> Div {
+        code.read(cx).menu.set(self.menu.is_some());
         // Draft handles the click first, keeping a selection or placing the caret.
         div()
             .flex()
@@ -52,7 +53,7 @@ impl Edit {
             .on_mouse_down(MouseButton::Right, cx.listener(Views::open_edit_menu))
             .child(code.clone())
             .when_some(self.menu.as_ref(), |area, menu| {
-                area.child(menu.render(cx, Views::edit_command))
+                area.child(menu.render_focused(Some(&code.read(cx).focus), cx, Views::edit_command))
             })
     }
 }

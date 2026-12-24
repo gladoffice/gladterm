@@ -30,6 +30,7 @@ mod plugins;
 mod project_search;
 mod rules;
 mod spacing;
+mod speech;
 
 mod scrollbar;
 #[path = "../../shared/sixel.rs"]
@@ -54,6 +55,7 @@ use platform::{
     input::{InputMethod, Switch},
     shortcuts::switches_chat,
 };
+use speech::Spoken;
 use std::rc::Rc;
 use tabs::{Action, Tabs};
 use wire::{Access, Foreground, Frame, View};
@@ -145,6 +147,8 @@ struct Client {
     conversation: ChatView,
     notice: String,
     agent: tabs::Memory,
+    /// Only while assistive technology is active.
+    speech: Option<Box<speech::Speech>>,
 }
 
 // GPUI uses one XIM context for this window. A saved Fcitx configuration
@@ -720,6 +724,7 @@ impl Client {
 impl Render for Client {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.update_blink(window, cx);
+        self.update_speech(window, cx);
         let prefs = cx.global::<theme::Preferences>();
         let theme = *prefs.colors();
         let root = div()
@@ -739,9 +744,16 @@ impl Render for Client {
             .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
+        // An open menu claims the focus in place of the element that has it.
+        let draft = self.conversation.editor.read(cx);
+        let menu_focus = window.focused(cx).filter(|focus| {
+            self.menu.is_some()
+                && [&self.focus, &draft.focus, self.conversation.focus()].contains(&focus)
+        });
+        draft.menu.set(menu_focus.as_ref() == Some(&draft.focus));
         let root = if self.in_chat() {
             root.when_some(self.attachments(cx), |root, items| root.child(items))
-                .child(self.render_chat(cx))
+                .child(self.render_chat(menu_focus.as_ref(), cx))
         } else if matches!(self.mode, Mode::Chat(_)) {
             root
         } else {
@@ -765,6 +777,8 @@ impl Render for Client {
             };
             (!state.is_empty()).then(|| {
                 div()
+                    .id("meter")
+                    .when(self.speech.is_some(), |s| s.spoken(state.clone()))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -790,8 +804,9 @@ impl Render for Client {
             None => &self.notice,
         };
         let grip = self.footer_grip(cx);
+        let root = root.children(self.speech.as_ref().and_then(|s| s.announcement()));
         root.when_some(self.menu.as_deref(), |root, menu| {
-            root.child(menu.render(cx))
+            root.child(menu.render(menu_focus.as_ref(), cx))
         })
         .child(
             prefs
@@ -835,6 +850,10 @@ impl Render for Client {
                         .truncate()
                         .when(self.handoff.is_some(), |s| {
                             s.text_color(rgb(theme.ui().warning))
+                        })
+                        .id("status")
+                        .when(self.speech.is_some() && !notice.is_empty(), |s| {
+                            s.spoken(tr(notice).to_owned())
                         })
                         .child(tr(notice).to_owned()),
                 )

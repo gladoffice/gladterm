@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "Öppnar en ny flik. Adaptrar körs med dina användarbehörigheter, så kör bara sådana som du litar på.",
   "Orchid": "Orkidé",
   "Original prompt": "Ursprunglig prompt",
+  "Password": "Lösenord",
   "Out-of-order Codex turn. Check the original terminal.": "Svarsrundorna från Codex kom i fel ordning. Kontrollera den ursprungliga terminalen.",
   "Output changed. Select the text again.": "Utdata har ändrats. Markera texten igen.",
   "Output changed. Take the screenshot again.": "Utmatningen har ändrats. Ta skärmbilden igen.",

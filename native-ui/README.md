@@ -186,15 +186,17 @@ native-ui/tests/run.sh native-ui/tests/accessibility.py
 native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland
 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
 native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland --large-light
+native-ui/tests/run.sh native-ui/tests/screen_reader.py
+native-ui/tests/run.sh native-ui/tests/screen_reader.py --chat
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 ```
 
-The accessibility test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, verifies tab selection and search, opens the command palette and the Plugins page, closes Sessions and Settings with Esc, then pastes two lines containing CJK text into Bash. Only pressing Enter should execute the commands. The Wayland variant runs a native client inside nested Weston. These tests do not establish that a screen reader announces each change or that IME preedit works. The tab title test exercises keyboard and pointer input. The shortcut test uses an isolated Bash alias and test executables to check managed and ordinary launches.
+The accessibility test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, verifies tab selection and search, opens the command palette and the Plugins page, closes Sessions and Settings with Esc, then pastes two lines containing CJK text into Bash. Only pressing Enter should execute the commands. The Wayland variant runs a native client inside nested Weston. The screen reader test reads terminal text, the caret, a selection, a hidden password line and Chat, and checks what the events of new output contain. These tests do not establish that a person can follow a screen reader or that IME preedit works. The tab title test exercises keyboard and pointer input. The shortcut test uses an isolated Bash alias and test executables to check managed and ordinary launches.
 
 For a manual screen reader check, start GNOME Orca in a test desktop. Open a shell, press **Ctrl+Shift+T** and **Ctrl+Tab**, and listen for the changed session title. Click the logo and press **Ctrl+Tab**. Check that the selected settings page is announced and **Esc** returns to the previous pane. Check the active tab at high zoom, with long names and in a narrow window. Run `research/ime/native.sh --on-the-spot chat-send` with the [IME test dependencies](../research/ime/native.md) to check composition and cancellation before sending.
 
-The title bar exposes controls, selected tabs and menu focus through GPUI's AccessKit bridge. Terminal text, Chat content and full keyboard operation across every panel still need dedicated support. Track them in the [release checklist](../TODO.md).
+[speech.rs](src/speech.rs) adds the text of terminals and input fields to GPUI's AccessKit tree. It exists only while assistive technology is active. A pane then keeps the text it last gave out and replaces it when output pauses, or every five seconds while it does not. On Linux it first removes the rows that scrolled away, because AT-SPI describes a change by the shared start and end of two texts. Orca reads text that a terminal inserts. macOS and Windows get an announcement of at most ten lines instead. The service reports `hidden_input` when a terminal reads whole lines without echo.
 
 ### Build and test commands
 

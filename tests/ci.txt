@@ -133,6 +133,8 @@
 9 native-ui/tests/run.sh native-ui/tests/custom_acp.py
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py
 4 native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
+25 native-ui/tests/run.sh native-ui/tests/screen_reader.py
+15 native-ui/tests/run.sh native-ui/tests/screen_reader.py --chat
 3 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 5 native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py
 12 native-ui/tests/run.sh native-ui/tests/daily.py

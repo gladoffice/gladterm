@@ -858,6 +858,7 @@
   "Opens a new tab. Only run adapters you trust with your user permissions.": "将在新标签页中打开。适配器拥有你的全部权限，请仅运行可信的适配器。",
   "Orchid": "兰花",
   "Original prompt": "原始输入",
+  "Password": "密码",
   "Out-of-order Codex turn. Check the original terminal.": "Codex对话轮次错乱。请查看原终端。",
   "Output changed. Select the text again.": "输出已变化。请重新选择文本。",
   "Output changed. Take the screenshot again.": "输出已变化，请重新截图。",

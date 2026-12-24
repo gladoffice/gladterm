@@ -7,9 +7,9 @@ use crate::{
     theme::{Color, Theme},
 };
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored,
-    deferred, div, point, prelude::*, px, rgb,
+    App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle, KeyDownEvent,
+    MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
+    Toggled, Window, anchored, deferred, div, point, prelude::*, px, rgb,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -306,8 +306,12 @@ impl Client {
 }
 
 impl Menu {
-    pub(crate) fn render(&self, cx: &Context<Client>) -> impl IntoElement + use<> {
-        self.actions.render(cx, Client::menu_command)
+    pub(crate) fn render(
+        &self,
+        focus: Option<&FocusHandle>,
+        cx: &Context<Client>,
+    ) -> impl IntoElement + use<> {
+        self.actions.render_focused(focus, cx, Client::menu_command)
     }
 }
 
@@ -429,14 +433,26 @@ impl<C: Clone + 'static> Actions<C> {
         None
     }
 
+    /// A menu at the pointer.
     pub(crate) fn render<T: 'static>(
         &self,
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
+        self.render_focused(None, cx, apply)
+    }
+
+    /// A menu that takes over the keys of `focus`, so that assistive
+    /// technology follows its cursor.
+    pub(crate) fn render_focused<T: 'static>(
+        &self,
+        focus: Option<&FocusHandle>,
+        cx: &Context<T>,
+        apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
+    ) -> impl IntoElement + use<T, C> {
         let submenu = self.opened().map(|(_, menu)| menu.scroll.clone());
         let panel = self
-            .panel("edit-menu", false, cx, apply)
+            .panel("edit-menu", false, focus, cx, apply)
             .on_mouse_down_out(cx.listener(move |v, e: &MouseDownEvent, w, cx| {
                 if !submenu
                     .as_ref()
@@ -467,7 +483,7 @@ impl<C: Clone + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> Stateful<Div> {
-        self.panel("toolbar-menu", true, cx, apply)
+        self.panel("toolbar-menu", true, None, cx, apply)
             .track_scroll(&self.scroll)
     }
 
@@ -475,12 +491,18 @@ impl<C: Clone + 'static> Actions<C> {
         &self,
         id: &'static str,
         wrap: bool,
+        focus: Option<&FocusHandle>,
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let mut panel = popup(cx).id(id).role(Role::Menu).occlude();
         let opened = self.opened();
+        // The row with the cursor lies in the submenu once the keys went there.
+        let inner = opened.is_some_and(|(_, menu)| menu.cursor.is_some());
+        if let Some(focus) = focus.filter(|_| !inner) {
+            panel = panel.track_focus(focus);
+        }
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         for (i, item) in self.items.iter().enumerate() {
             let shortcut = match item.shortcut.as_ref() {
@@ -500,6 +522,11 @@ impl<C: Clone + 'static> Actions<C> {
             .id(("menu-command", i))
             .role(Role::MenuItem)
             .aria_label(item.label.clone())
+            .when(self.cursor == Some(i), |s| s.aria_active_descendant())
+            .when(item.checked, |s| s.aria_toggled(Toggled::True))
+            .when(item.submenu.is_some(), |s| {
+                s.aria_expanded(opened.is_some_and(|(row, _)| row == i))
+            })
             .when(item.danger, |s| s.text_color(rgb(ui.error)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
             .when_some(item.command.clone(), |s, action| {
@@ -545,7 +572,13 @@ impl<C: Clone + 'static> Actions<C> {
                     .children(flyout.map(|menu| {
                         deferred(Flyout {
                             panel: Panel {
-                                panel: menu.panel("submenu", false, cx, apply),
+                                panel: menu.panel(
+                                    "submenu",
+                                    false,
+                                    focus.filter(|_| inner),
+                                    cx,
+                                    apply,
+                                ),
                                 width: px(menu.width),
                                 scroll: menu.scroll.clone(),
                             },

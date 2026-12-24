@@ -258,6 +258,8 @@ pub struct Session {
     replies: Replies,
     seq: Cell<u64>,
     published_seq: Cell<u64>,
+    /// Whether the last frame reported hidden input.
+    hidden: Cell<bool>,
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
@@ -315,6 +317,7 @@ impl Session {
             replies,
             seq: Cell::new(1),
             published_seq: Cell::new(1),
+            hidden: Cell::default(),
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
@@ -834,6 +837,11 @@ impl Session {
         if self.closed.get() {
             return Err(io::Error::other("session closed"));
         }
+        // A program can turn echo off or on without any output. Look while
+        // somebody waits for this screen anyway.
+        if wait > 0 && self.seq.get() == after && self.hides_input() != self.hidden.get() {
+            self.bump();
+        }
         let seq = self.seq.get();
         if seq == after {
             return Ok(None);
@@ -845,13 +853,28 @@ impl Session {
         {
             return Ok(Some(frame));
         }
-        let frame = Rc::new(
-            self.screen
-                .borrow_mut()
-                .frame(seq, self.exit.borrow().clone())?,
-        );
+        let mut frame = self
+            .screen
+            .borrow_mut()
+            .frame(seq, self.exit.borrow().clone())?;
+        self.hidden.set(self.hides_input());
+        if self.hidden.get() {
+            frame.modes.push("hidden_input");
+        }
+        let frame = Rc::new(frame);
         self.latest.replace(Rc::downgrade(&frame));
         Ok(Some(frame))
+    }
+
+    /// Whether the terminal reads a whole line without echo, as for a password.
+    /// Shells and full-screen programs read single keys instead.
+    fn hides_input(&self) -> bool {
+        use termios::LocalModes;
+        self.master()
+            .and_then(|pty| Ok(termios::tcgetattr(pty.get_ref())?))
+            .is_ok_and(|tty| {
+                (tty.local_modes & (LocalModes::ICANON | LocalModes::ECHO)) == LocalModes::ICANON
+            })
     }
 
     // A shell can own the foreground while a background job or script is running.

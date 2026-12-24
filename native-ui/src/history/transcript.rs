@@ -76,7 +76,12 @@ impl Transcript {
         cancelled: &AtomicBool,
         emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
-        self.search_with(query, index::folder(), cancelled, emit)
+        let folder = index_folder(query);
+        let mut report = self.search_with(query, folder.clone(), cancelled, emit)?;
+        if let Some(folder) = folder {
+            index::build_later(folder, std::mem::take(&mut report.unindexed));
+        }
+        Ok(report)
     }
 
     pub(super) fn search_with(
@@ -90,7 +95,7 @@ impl Transcript {
         let mut report = Report::default();
         match self {
             Self::Saved(source) => {
-                let index = index.and_then(|folder| Index::open(folder, None));
+                let index = index.and_then(Index::open);
                 let mut buffer = vec![0; 64 * 1024];
                 let found = scan(
                     source,
@@ -127,6 +132,11 @@ impl Transcript {
         }
         Ok(report)
     }
+}
+
+/// Opening the search with an empty query must not create an index.
+pub(super) fn index_folder(query: &Query) -> Option<PathBuf> {
+    (!query.text.is_empty()).then(index::folder).flatten()
 }
 
 fn saved(

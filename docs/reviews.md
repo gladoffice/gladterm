@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Index of conversations, small alpha.1 changes and restart fixes
+
+| | |
+|---|---|
+| Code read | `43353d7f` and `74b6dc65` for the index, `093cc303` to `fba5eb5d` for the small changes, `093cc303` for the restart fixes |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | CI results, the Windows packaging scripts, the service side of the restart, the rest of the vendored GPUI code, Fcitx5 itself, the Kitty mark table and the benchmark numbers. Nothing was built or run |
+| Findings | No P0, 2 P1, 4 P2, all from reading the code. A transcript with many broken lines could use unbounded memory while it was indexed. With Fcitx5 on Wayland, a program that asked for key releases never got the last one of a held key. A full index could stay unusable after an update, the first results waited for the whole transcript, a same-length edit could go unnoticed, and opening **Find in conversation** already wrote the index. |
+| Outcome | The commit that adds this entry fixes the findings on the index. Broken lines no longer add up, and every record counts toward the limit. Files of other versions are removed, and the most recent transcripts keep their index when space runs out. A search reads new transcripts directly, and a thread indexes them afterwards without being stopped by typing. The indexed part is checked in full before new text is added. Until 256 KB of new text follow, a same-length edit can still go unnoticed, so the guide says to remove the index after redacting a transcript. An empty query leaves the index alone. New tests cover these cases and pass on Linux. The desktop, Windows and macOS runs were still open. The held key was fixed separately, as was `restart.rs`. Nobody has reviewed these fixes again. |
+
 ### 2026-12-24 · Live settings and restart
 
 | | |

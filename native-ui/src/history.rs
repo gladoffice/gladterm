@@ -25,7 +25,8 @@ mod locate;
 pub mod saved;
 mod session;
 mod transcript;
-use index::{Index, Rows};
+use index::Index;
+pub use index::stop_indexing;
 pub use locate::locate;
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Transcript};
@@ -72,6 +73,8 @@ pub struct Hit {
 pub struct Report {
     pub scanned: usize,
     pub skipped: usize,
+    /// Read directly, and worth an index for the next search.
+    unindexed: Vec<Source>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -176,13 +179,18 @@ impl<'a> Target<'a> {
 
     fn search(&self, cancelled: &AtomicBool, emit: impl FnMut(Hit) -> bool) -> Report {
         let (claude, codex) = homes();
-        self.search_roots(
+        let folder = index::folder();
+        let mut report = self.search_roots(
             cancelled,
             emit,
             claude.as_deref(),
             codex.as_deref(),
-            index::folder(),
-        )
+            folder.clone(),
+        );
+        if let Some(folder) = folder {
+            index::build_later(folder, std::mem::take(&mut report.unindexed));
+        }
+        report
     }
 
     fn search_roots(
@@ -198,7 +206,10 @@ impl<'a> Target<'a> {
         if cancelled.load(Ordering::Relaxed) {
             return report;
         }
-        let index = index.and_then(|folder| Index::open(folder, Some(&sources)));
+        let index = index.and_then(Index::open);
+        if let Some(index) = &index {
+            index.clean(&sources);
+        }
         let mut buffer = vec![0; 64 * 1024];
         for source in sources {
             if cancelled.load(Ordering::Relaxed) {
@@ -397,7 +408,7 @@ fn scan(
 ) -> io::Result<bool> {
     let mut file = source.open()?;
     let end = file.metadata()?.len();
-    let mut rows = index.and_then(|index| index.load(source, &mut file));
+    let rows = index.and_then(|index| index.load(source, &mut file));
     let mut wanted = vec![];
     if let Some(rows) = &rows {
         wanted = rows.wanted(target, cancelled);
@@ -429,15 +440,8 @@ fn scan(
             return Ok(true);
         }
     }
-    if let Some(index) = index {
-        let range = |rows: &Option<Rows>| rows.as_ref().map(|rows| rows.range.clone());
-        let known = range(&rows);
-        rows = index.update(source, &mut file, rows, cancelled);
-        if range(&rows) != known {
-            wanted = rows
-                .as_ref()
-                .map_or_else(Vec::new, |rows| rows.wanted(target, cancelled));
-        }
+    if index.is_some() && index::outdated(rows.as_ref(), end) {
+        report.unindexed.push(source.clone());
     }
     let indexed = rows.map_or(0..0, |rows| rows.range);
     let mut pending = false;

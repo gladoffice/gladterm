@@ -49,7 +49,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Let `gladterm tab reopen` [open an older local tab](docs/guide/workspace.md#reopen-a-closed-tab) when the tab closed last belongs to another host. The shortcut still reopens the last tab of any host.
 - [x] Run the [desktop test for hosts](native-ui/tests/hosts.py) in CI with [a private SSH server](tests/ssh_tunnel.py). It covers the SSH connection of a closed and reopened tab.
 - [x] Check color emoji, flags and one-column symbols such as ⏺ and ✻ in the terminal and Chat on macOS. The font order names Apple Color Emoji. Still open: ⚡ in Chat code blocks and the Nerd Font branch icon.
-- [ ] Name the focused launcher icon.
+- [x] Name the [launcher icon that has the keyboard](docs/guide/workspace.md#launch-a-tab-or-split).
 - [ ] Check held Enter on Wayland and macOS. A repeat must never answer a permission question.
 - [ ] Let a screen reader follow the selected answer of a permission question and of a paste review.
 

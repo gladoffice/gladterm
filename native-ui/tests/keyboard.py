@@ -48,6 +48,10 @@ def exercise(api, wid):
     x("key", "ctrl+alt+shift+n")
     keys("Down", "Tab")
     screen().save("native-ui/target/keyboard-launcher.png")
+    # Split left is named below the icons.
+    center = int(x("getwindowgeometry", "--shell", wid).split("WIDTH=")[1].split()[0]) // 2
+    name = screen().crop((center - 20, 148, center + 60, 165))
+    assert len(name.getcolors(2000)) > 5, "the selected icon has no name"
     keys("Escape")
     answers(1, 101)
     x("key", "ctrl+alt+shift+n")

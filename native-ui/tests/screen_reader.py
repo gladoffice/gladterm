@@ -103,6 +103,17 @@ def focused(node):
     return node.get_state_set().contains(Atspi.StateType.FOCUSED)
 
 
+def pressed_by_enter():
+    """The name of the button with the focus."""
+    for node in nodes():
+        try:
+            if node.get_role() == Atspi.Role.BUTTON and focused(node):
+                return node.get_name()
+        except GLib.Error:
+            pass
+    return None
+
+
 def terminal():
     return find(Atspi.Role.TERMINAL)
 
@@ -236,6 +247,17 @@ def menu():
     x("key", "ctrl+u")
 
 
+def launcher():
+    """The reader hears the name of each icon that the keyboard reaches."""
+    x("key", "ctrl+alt+shift+n")
+    for name, key in (("Terminal", "Down"), ("New tab", "Right"), ("Split left", "Up")):
+        wait(f"focus on {name}", lambda name=name: pressed_by_enter() == name)
+        x("key", key)
+    x("key", "Escape")
+    wait("launcher closed", lambda: find(Atspi.Role.BUTTON, "Split left") is None)
+    wait("focus back in the terminal", lambda: focused(terminal()))
+
+
 def hidden_tab():
     send("echo only-in-tab-one")
     node = terminal()
@@ -319,6 +341,7 @@ if __name__ == "__main__":
                     terminals()
                     hidden_input()
                     menu()
+                    launcher()
                     hidden_tab()
     finally:
         Atspi.exit()

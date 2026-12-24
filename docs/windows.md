@@ -196,7 +196,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 
 ### How a package is made
 
-A push to a branch builds x64 only. A manual run of the [workflow](../.github/workflows/windows-package.yml) also builds and tests ARM64. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`.
+A push to a branch builds x64 only. A manual run of the [workflow](../.github/workflows/windows-package.yml) also builds and tests ARM64. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the package of the last successful run on that branch, with its window and session open.
 
 `--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
 
@@ -210,7 +210,7 @@ The installer relies on this behavior.
 
 [preview.yml](../.github/workflows/preview.yml) does not build Windows packages yet. To add them to a release:
 
-1. Add a job like `macos` that calls `windows-package.yml`. The default packages the real programs.
+1. Add a job like `macos` that calls `windows-package.yml` and grant it `actions: read` and `contents: read`. The default packages the real programs.
 2. Add that job to `needs` of `attest` and `publish`. Download the artifacts `gladterm-windows-x86_64` and `gladterm-windows-aarch64` in both.
 3. In `attest`, add `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` to `files`, raise the count from 12 to 16 and add `*.zip *-setup.exe` to the loop that verifies the provenance.
 4. In `publish`, add the four files to `images`, so that they appear with their `.sha256` files. The count of published files follows from the list.

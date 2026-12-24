@@ -22,7 +22,6 @@ LOCAL = Path(os.environ["LOCALAPPDATA"])
 ROAMING = Path(os.environ["APPDATA"])
 APP = LOCAL / "Programs/GladTerm"
 STATE = LOCAL / "gladterm"
-LOGS = (STATE / "crash.log", STATE / "run/desktop.log")
 SHORTCUT = ROAMING / "Microsoft/Windows/Start Menu/Programs/GladTerm.lnk"
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 KINDS = ("Directory", r"Directory\Background", "Drive")
@@ -239,6 +238,50 @@ def test_folder_menu(package):
         assert value(rf"Software\Classes\{kind}\shell\GladTerm") is None
 
 
+def test_previous(package, previous):
+    """Update an earlier build with a window and a session open."""
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    text = '{"close_window":"keep","check_updates":false}'
+    settings.write_text(text)
+    with zipfile.ZipFile(package.archive) as archive:
+        programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
+
+    def is_new():
+        return all((APP / name).read_bytes() == data for name, data in programs.items())
+
+    for sessions in ("keep", "end"):
+        previous.install()
+        assert not is_new()
+        os.startfile(SHORTCUT)
+        wait("the earlier window", desktops, 60)
+        wait("a session", lambda: services() and cli("list"))
+        time.sleep(5)
+        listed = cli("list")
+        if sessions == "end":
+            close_desktop()
+        package.install(f"/SESSIONS={sessions}")
+        assert is_new()
+        assert settings.read_text() == text
+        if sessions == "keep":
+            # The new programs work with the service of the earlier build.
+            assert cli("list") == listed
+            close_desktop()
+            assert cli("list") == listed
+        else:
+            assert not services()
+        os.startfile(SHORTCUT)
+        wait("a window after the update", desktops, 60)
+        wait("a session after the update", lambda: services() and cli("list"))
+        time.sleep(8)
+        picture(PICTURES, f"previous-{sessions}")
+        close_desktop()
+        end()
+    keep_logs()
+    assert package.uninstall("/DELETEDATA") == 0
+    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
+
+
 def test_uninstall(package):
     settings = [STATE / "settings", ROAMING / "gladterm/settings"]
     for file in settings:
@@ -341,9 +384,8 @@ def picture(folder, name):
 
 
 def keep_logs():
-    for log in LOGS:
-        if log.exists():
-            shutil.copy(log, PICTURES)
+    for log in (*STATE.glob("crash.log"), *STATE.glob("run*/desktop.log")):
+        shutil.copy(log, PICTURES / f"{log.parent.name}-{log.name}")
 
 
 def desktops():
@@ -455,6 +497,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="folder with both packages")
     parser.add_argument("pictures", type=Path, help="folder for screenshots")
+    parser.add_argument("--previous", type=Path, help="folder with an earlier package")
     args = parser.parse_args()
     if APP.exists() or STATE.exists():
         parser.error("GladTerm is installed here. Use a disposable computer.")
@@ -472,6 +515,9 @@ if __name__ == "__main__":
         for test in tests:
             print(test.__name__, flush=True)
             test(package)
+        if args.previous:
+            print("test_previous", flush=True)
+            test_previous(package, Package(args.previous.resolve()))
     except BaseException:
         picture(PICTURES, "failure")
         raise

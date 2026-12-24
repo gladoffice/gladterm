@@ -15,7 +15,9 @@ on:
         description: Stand-ins to package, all or desktop. Empty for the real programs
         type: string
 
+# A caller has to grant both.
 permissions:
+  actions: read # The package of an earlier run
   contents: read
 
 concurrency:
@@ -70,7 +72,23 @@ jobs:
       # x64 does not wait for the other CPU and a second runner.
       - name: Install, update and remove GladTerm
         if: matrix.arch == 'x86_64'
-        run: python tests/windows_package.py target/dist pictures
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACEHOLDER: ${{ inputs.placeholder }}
+        run: |
+          previous=()
+          if [[ $GITHUB_REF_TYPE = branch && -z $PLACEHOLDER ]]; then
+            run=$(gh run list --workflow windows-package.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 1 --json databaseId --jq '.[].databaseId')
+            if [[ $run ]] && gh run download "$run" --name gladterm-windows-x86_64 --dir previous; then
+              ls previous
+              previous=(--previous previous)
+            else
+              echo "::warning::No earlier package to update from"
+            fi
+          fi
+          python tests/windows_package.py target/dist pictures "${previous[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
         with:

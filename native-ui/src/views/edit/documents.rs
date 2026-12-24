@@ -255,6 +255,7 @@ impl Views {
                     }
                     Reread::Text(source, inspection) => {
                         edit.document.encoding.set(source.encoding);
+                        edit.document.rewrite.set(false);
                         edit.document.original.replace(Arc::new(source));
                         edit.document.saved_revision.set(0);
                         edit.document.emit(
@@ -621,6 +622,7 @@ impl Views {
         let inspection = data::inspection(&source).map(Arc::new);
         let (inode, details) = (source.inode(), source.details());
         document.original.replace(Arc::new(source));
+        document.rewrite.set(false);
         document.saved_revision.set(revision);
         document.saving.set(false);
         document.emit(Update::Saved(inspection), cx);

@@ -525,6 +525,48 @@ fn utf16_edits_keep_byte_order_line_endings_and_signature() {
 }
 
 #[test]
+fn a_save_never_changes_other_bytes_without_consent() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("notes.txt");
+    for (label, bytes, text, rewritten) in [
+        // Encoders write these characters as 0x80 and 0x81e0.
+        (
+            "GBK",
+            b"\xa2\xe3\n".as_slice(),
+            "€\n",
+            b"\x80\n!".as_slice(),
+        ),
+        ("Shift_JIS", b"\x87\x90\n", "≒\n", b"\x81\xe0\n!"),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let encoding = *Encoding::ALL.iter().find(|e| e.label() == label).unwrap();
+        let source = load_view(root, Some(&path), View::Encoded(encoding))
+            .unwrap()
+            .source
+            .unwrap();
+        assert_eq!(source.text.as_ref().unwrap().to_string(), text);
+        let edited = || Rope::from(format!("{text}!"));
+        let error = save_text(root, &path, &source, edited(), encoding).unwrap_err();
+        assert_eq!(error, rewrite_warning(encoding));
+        assert!(error.contains(label) && error.contains("UTF-8"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        // The saved bytes are the usual ones, so the next save asks nothing.
+        let saved = convert_text(root, &path, &source, edited(), encoding, true).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), rewritten);
+        save_text(root, &path, &saved, edited(), encoding).unwrap();
+
+        fs::write(&path, bytes).unwrap();
+        let source = load_view(root, Some(&path), View::Encoded(encoding))
+            .unwrap()
+            .source
+            .unwrap();
+        save_text(root, &path, &source, edited(), Encoding::UTF8).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), format!("{text}!"));
+    }
+}
+
+#[test]
 fn reopen_legacy_text_convert_to_utf8_and_reject_lossy_saves() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

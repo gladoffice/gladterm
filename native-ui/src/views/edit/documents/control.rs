@@ -3,7 +3,7 @@
 use super::super::{
     Waiting,
     context::set_wrap,
-    find_replace::{Action, Hit, Options, Search},
+    find_replace::{Action, Hit, Options, Refused, Search},
     language,
     segment::Target,
 };
@@ -47,7 +47,7 @@ pub(crate) struct Scan {
     search: Search,
 }
 
-pub(crate) struct Scanned(Scan, Result<Option<Hit>, regex::Error>);
+pub(crate) struct Scanned(Scan, Result<Option<Hit>, Refused>);
 
 /// The first match and the number of matches.
 pub(crate) struct Matches {
@@ -536,7 +536,10 @@ impl Views {
     ) -> Result<Matches> {
         let Scanned(scan, result) = scanned;
         let hit = result
-            .map_err(|e| Failure::usage(format!("Invalid regular expression. {e}")))?
+            .map_err(|refused| match refused {
+                Refused::Pattern(e) => Failure::usage(format!("Invalid regular expression. {e}")),
+                Refused::Group(reason) => Failure::usage(reason),
+            })?
             .ok_or_else(|| failed("No matches."))?;
         let code = self.code_of(focus, cx)?;
         ensure!(
@@ -772,6 +775,7 @@ impl Views {
                 failed("This document is being saved. Try again later.")
             );
             edit.document.encoding.set(encoding);
+            edit.document.rewrite.set(false);
             let document = edit.document.clone();
             document.emit(super::super::shared::Update::Encoding, cx);
             cx.notify();

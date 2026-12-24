@@ -16,6 +16,8 @@ pub(super) struct Document {
     pub(super) original: RefCell<Arc<Source>>,
     pub(super) saved_revision: Cell<u64>,
     pub(super) encoding: Cell<data::Encoding>,
+    /// The user saw the warning and lets the next save change other bytes.
+    pub(super) rewrite: Cell<bool>,
     pub(super) saving: Cell<bool>,
     pub(super) changes: RefCell<super::changes::Changes>,
     owners: RefCell<Vec<EntityId>>,
@@ -43,6 +45,7 @@ impl Document {
         Self {
             encoding: Cell::new(source.encoding),
             original: RefCell::new(Arc::new(source)),
+            rewrite: Cell::new(false),
             saved_revision: Cell::new(0),
             saving: Cell::new(false),
             changes: RefCell::default(),
@@ -62,6 +65,20 @@ impl Drop for Edit {
             .owners
             .borrow_mut()
             .retain(|v| *v != self.owner);
+    }
+}
+
+impl Edit {
+    /// Without edits there is nothing to save, so later ones ask again.
+    fn end_consent(&mut self, cx: &App) {
+        if self.dirty(cx) {
+            return;
+        }
+        self.document.rewrite.set(false);
+        let warning = data::rewrite_warning(self.document.encoding.get());
+        if self.error.as_ref() == Some(&warning) {
+            self.error = None;
+        }
     }
 }
 
@@ -198,6 +215,7 @@ impl Views {
         let revision = edit.buffer.revision(cx);
         if edit.revision != revision {
             edit.revision = revision;
+            edit.end_consent(cx);
             if edit.document.owners.borrow().len() > 1 {
                 edit.document.emit(Update::Edited(edit.buffer.clone()), cx);
             }
@@ -235,6 +253,7 @@ impl Views {
                 }
                 edit.buffer.follow(other, cx);
                 edit.revision = other.revision(cx);
+                edit.end_consent(cx);
                 if edit.dirty(cx) && active {
                     self.show_preview &= self.markdown_file();
                     self.keep_document(cx);

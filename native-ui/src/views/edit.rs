@@ -461,8 +461,9 @@ impl Views {
                 let text = draft.file().clone();
                 revision = draft.revision();
                 let encoding = edit.document.encoding.get();
+                let rewrite = edit.document.rewrite.get();
                 cx.background_spawn(async move {
-                    data::save_text(&root, &path, &original, text, encoding).map(saved)
+                    data::convert_text(&root, &path, &original, text, encoding, rewrite).map(saved)
                 })
             }
             Buffer::Hex(e) => {
@@ -499,6 +500,7 @@ impl Views {
                         let inode = source.inode();
                         let details = source.details();
                         document.original.replace(Arc::new(source));
+                        document.rewrite.set(false);
                         document.saved_revision.set(revision);
                         // The objects of a saved picture are pixels now.
                         let update = if picture {
@@ -605,8 +607,9 @@ impl Views {
                 let text = draft.file().clone();
                 revision = draft.revision();
                 let encoding = document.encoding.get();
+                let rewrite = document.rewrite.get();
                 Box::new(move |folder: &Path, path: &Path| {
-                    data::save_text(folder, path, &original, text, encoding)
+                    data::convert_text(folder, path, &original, text, encoding, rewrite)
                 })
             }
             Buffer::Image(editor) => {
@@ -635,6 +638,9 @@ impl Views {
             let result = job.await;
             // This view can be closed by now while another one has the document.
             document.saving.set(false);
+            // The encoding menu needs this warning after the dialog closes.
+            let warning = data::rewrite_warning(document.encoding.get());
+            let warned = result.as_ref().is_err_and(|error| *error == warning);
             let _ = this.update(cx, |v, cx| {
                 let result = result.map(|(root, path, source)| {
                     let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
@@ -654,7 +660,14 @@ impl Views {
                 cx.notify();
             });
             // Other views of the document can be edited again.
-            cx.update(|cx| document.emit(shared::Update::Encoding, cx));
+            cx.update(|cx| {
+                let update = if warned {
+                    shared::Update::Failed(warning)
+                } else {
+                    shared::Update::Encoding
+                };
+                document.emit(update, cx);
+            });
         })
         .detach();
         Ok(Outcome::Pending)

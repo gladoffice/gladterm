@@ -9,7 +9,7 @@ Press **Ctrl+Alt+F** to open **File**. Choose one folder with **Open folder** or
 3. Choose **Replace all** (**Ctrl+Shift+Enter**) to save. Keep the report open until the operation finishes. Each file is saved separately. If one file fails, other files can still be saved.
 4. Check the saved and skipped files. To revert successful saves, choose **Undo** (**Ctrl+Z**) before leaving the report. Leaving the report releases the original text. Undo skips files edited since the save.
 
-For example, turn on **Regex** (**Alt+R**), find `item_(\d+)` and replace it with `row_$1`. The preview changes `item_17` to `row_17`. Use `$0` for the whole match, `${name}` for a named group and `$$` for a literal dollar sign. With Regex off, replacement text is literal.
+For example, turn on **Regex** (**Alt+R**), find `item_(\d+)` and replace it with `row_$1`. The preview changes `item_17` to `row_17`. Use `$0` for the whole match, `${name}` for a named group and `$$` for a literal dollar sign. If a letter, digit or underscore follows a group, put the number in braces: `${1}_item`, because `$1_item` names a group called `1_item`. GladTerm refuses a reference to a group that the pattern does not have. With Regex off, replacement text is literal.
 
 ## Which files can change?
 

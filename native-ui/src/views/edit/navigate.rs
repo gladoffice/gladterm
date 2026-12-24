@@ -1,6 +1,6 @@
 use super::{
     Buffer, Draft, Edit, UiColors, Views,
-    find_replace::{Action, Hit, MAX_CURSORS, Options, Search},
+    find_replace::{Action, Hit, MAX_CURSORS, Options, Refused, Search},
 };
 use crate::{
     chat_view::TextEdit,
@@ -562,7 +562,7 @@ impl Edit {
     fn finish_search(
         &mut self,
         action: Action,
-        result: Result<Option<Hit>, regex::Error>,
+        result: Result<Option<Hit>, Refused>,
         w: &mut Window,
         cx: &mut Context<Views>,
     ) {
@@ -573,7 +573,8 @@ impl Edit {
             return;
         };
         match result {
-            Err(_) => p.error = Some(tr("Invalid pattern").into()),
+            Err(Refused::Pattern(_)) => p.error = Some(tr("Invalid pattern").into()),
+            Err(Refused::Group(reason)) => p.error = Some(reason),
             Ok(None) => p.error = Some(tr("No matches. Try a shorter search.").into()),
             Ok(Some(hit)) => {
                 p.empty_at = hit.selection.is_empty().then_some(hit.selection.start);

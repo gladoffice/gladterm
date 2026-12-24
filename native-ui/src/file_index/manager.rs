@@ -83,7 +83,7 @@ fn read(dir: &Path) -> io::Result<Policy> {
 fn save(dir: &Path, rules: &Policy) -> io::Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer(&mut tmp, rules)?;
-    tmp.as_file().sync_all()?;
+    files::sync(tmp.as_file())?;
     files::publish(tmp, &dir.join("policy.json"))?;
     Ok(())
 }

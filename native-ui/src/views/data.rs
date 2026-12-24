@@ -652,18 +652,46 @@ pub fn save_text(
     text: Rope,
     encoding: Encoding,
 ) -> Result<Source, String> {
+    convert_text(root, path, original, text, encoding, false)
+}
+
+pub(super) fn rewrite_warning(encoding: Encoding) -> String {
+    msg(
+        "Saving as {} could also change bytes that you did not edit. In the Editor, convert to UTF-8, or to {} to save anyway.",
+        &[&encoding.label(), &encoding.label()],
+    )
+}
+
+/// Save text. Without `rewrite`, refuse to change bytes that nobody edited:
+/// some encodings have several byte sequences for one character.
+pub(super) fn convert_text(
+    root: &Path,
+    path: &Path,
+    original: &Source,
+    text: Rope,
+    encoding: Encoding,
+    rewrite: bool,
+) -> Result<Source, String> {
     if original.page.is_some() && encoding != original.encoding {
         return Err(paged::utf8_required().into());
     }
     let bytes = if encoding.without_bom() == Encoding::UTF8 {
         Vec::new()
     } else {
-        encoding.encode(&text.to_string()).ok_or_else(|| {
+        let bytes = encoding.encode(&text.to_string()).ok_or_else(|| {
             msg(
                 "Cannot save as {} without losing text. Choose UTF-8.",
                 &[&encoding.label()],
             )
-        })?
+        })?;
+        if !rewrite
+            && encoding == original.encoding
+            && let Some(old) = &original.text
+            && encoding.encode(&old.to_string()).as_ref() != Some(&original.bytes)
+        {
+            return Err(rewrite_warning(encoding));
+        }
+        bytes
     };
     persist(
         root,
@@ -715,7 +743,7 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
         let written = source
             .chunks()
             .try_for_each(|chunk| file.write_all(chunk))
-            .and_then(|()| file.sync_all())
+            .and_then(|()| files::sync(&file))
             .and_then(|()| file.info());
         if written.is_err() {
             let _ = fs::remove_file(target);
@@ -776,7 +804,7 @@ fn persist(
             paged::copy(&mut current, temp.as_file_mut(), page.end..page.total)?;
         }
         temp.as_file().set_permissions(metadata.permissions())?;
-        temp.as_file().sync_all()?;
+        files::sync(temp.as_file())?;
         let replacement = temp.as_file().info()?;
 
         // Compare again after staging. An uncooperative writer may still race rename.

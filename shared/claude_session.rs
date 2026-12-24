@@ -21,6 +21,11 @@ pub struct Sessions {
 }
 
 impl Sessions {
+    /// Go on after a checkpoint, which names the conversations left before it.
+    pub fn with_left(left: Vec<String>) -> Self {
+        Self { now: None, left }
+    }
+
     /// None for a conversation that did not follow from the one on screen, such
     /// as that of a second program, whose start has no source.
     pub fn follow(&mut self, row: &Value) -> Option<Row> {

@@ -252,10 +252,7 @@ impl EventLog {
         *self = Self {
             live,
             closed,
-            sessions: claude_session::Sessions {
-                left,
-                ..Default::default()
-            },
+            sessions: claude_session::Sessions::with_left(left),
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
             expected: self.expected,

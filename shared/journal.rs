@@ -250,8 +250,8 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 status = row.get_mut("status").map(Value::take);
                 closed =
                     serde_json::from_value::<Option<_>>(row["closed"].take())?.unwrap_or_default();
-                sessions.left =
-                    serde_json::from_value::<Option<_>>(row["left"].take())?.unwrap_or_default();
+                let left = serde_json::from_value::<Option<_>>(row["left"].take())?;
+                sessions = claude_session::Sessions::with_left(left.unwrap_or_default());
             }
             "checkpoint" | "observer/error" | "observer/changed" => {
                 return Err(Error::other(

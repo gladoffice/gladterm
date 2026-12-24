@@ -1,27 +1,81 @@
 # GladTerm on Windows
 
-The service and the commands of GladTerm run as native programs on 64-bit Windows, on x64 and ARM64. The desktop does too. There is no download yet.
+No GladTerm release includes Windows packages yet. This page describes the packages that the [workflow](../.github/workflows/windows-package.yml) builds and tests. Builds of a branch have `test` and the commit in the filename. They are for testing and never appear in a release.
 
-GladTerm needs Windows 10 version 1809 or later. Automated tests run on GitHub's Windows Server for x64 and Windows 11 for ARM64, with the real PowerShell, cmd and Git Bash. They use stand-ins for Codex, Claude Code and ACP agents.
+GladTerm needs Windows 10 version 1809 or later, or Windows 11, on x64 or ARM64. Automated tests of the service and the packages run on GitHub's Windows Server for x64 and Windows 11 for ARM64. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents. Windows 10 has not been tested.
 
-## Build
+## Choose a package
 
-Install Rust and the Visual Studio Build Tools with the C++ workload. Then build and test from the root.
+| File | Use |
+| --- | --- |
+| `gladterm-VERSION-windows-x86_64-setup.exe` | Installer for Intel and AMD |
+| `gladterm-VERSION-windows-aarch64-setup.exe` | Installer for ARM64, such as Snapdragon |
+| `gladterm-VERSION-windows-*.zip` | Portable folder without an installation |
 
-```powershell
-cargo build --release --locked
-cargo test --release --locked
-python tests/windows/test_service.py
-```
+**Settings → System → About** names your processor under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
 
-The test copies the programs to a temporary folder and keeps all its data there. To try a build beside an installation, set absolute folders of your own for `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`.
-
-The desktop is a project of its own. Build it and put it next to the other programs. Then start `gladterm.exe` or `gladterm-ui.exe`.
+Compare the checksum of the download with the `.sha256` file beside it.
 
 ```powershell
-cargo build --release --locked --manifest-path native-ui/Cargo.toml
-copy native-ui\target\release\gladterm-ui.exe target\release\
+Get-FileHash .\gladterm-*-setup.exe
 ```
+
+## Open an unsigned installer
+
+GladTerm has no code signing certificate yet. Microsoft Defender SmartScreen therefore stops the installer after a download from a browser and shows **Windows protected your PC** with an unknown publisher.
+
+1. Compare the checksum first.
+2. Choose **More info**, then **Run anyway**.
+
+SmartScreen counts downloads of each unsigned file separately, so the warning returns with every version. Your organization can remove **Run anyway**. **Smart App Control** on Windows 11 can block unsigned programs without a way around it. Turning it off affects the whole computer, so do not do that only for GladTerm.
+
+For the ZIP, open **Properties** of the downloaded file, select **Unblock** and extract it afterwards. Otherwise Windows can warn about each program inside. In PowerShell, `Unblock-File` does the same.
+
+## Install
+
+The installer is in English or Chinese and copies GladTerm to `%LOCALAPPDATA%\Programs\GladTerm` for your account. It adds **GladTerm** to the Start menu and offers two options.
+
+- **Add the gladterm command to PATH** is selected. Open a new terminal afterwards.
+- **Add "Open in GladTerm" to the menu of folders** is not selected. On Windows 11 the entry is under **Show more options**.
+
+To use the ZIP, extract its folder to a place you can write to and open `gladterm-start.exe`. `gladterm.exe` is the command line. The portable copy uses the same settings and sessions as an installed one.
+
+## Update
+
+Run the new installer over the old version. If the session service is running, the installer asks what to do.
+
+- **Keep all sessions running** is the default. The installer moves the programs in use aside as `.exe.old-1` and puts the new ones in their place. Running sessions and open windows stay on the old version. To switch the service, end your sessions and run `gladterm stop`. The next update removes the old files.
+- **End all sessions** also ends the programs in them. If a session does not end, no files change.
+- **Cancel** changes nothing.
+
+The installer asks before it replaces a newer version. A silent installation replaces it without a question.
+
+Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself.
+
+For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder.
+
+## Uninstall
+
+Use **Settings → Apps → Installed apps**. If sessions are running, the uninstaller asks before it ends them. It waits until you close open windows. It then asks whether to delete your settings and history too. **No** is the default and keeps them in `%APPDATA%\gladterm` and `%LOCALAPPDATA%\gladterm`. Files that you added to the program folder always stay.
+
+A portable copy has no uninstaller. Stop the service and delete its folder.
+
+## Install without a window
+
+The installer comes from [Inno Setup](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) and accepts its options. These are useful for scripts.
+
+| Option | Effect |
+| --- | --- |
+| `/VERYSILENT /SUPPRESSMSGBOXES` | Ask nothing. Sessions keep running |
+| `/SESSIONS=end` | End all sessions |
+| `/SESSIONS=cancel` | Change nothing while the service runs and exit with code 7 |
+| `/MERGETASKS=folder` | Add the folder menu entry. `!folder` removes it, `!path` leaves PATH alone |
+| `/DIR="D:\GladTerm"` | Install to another folder |
+| `/LOG="setup.log"` | Write a log |
+
+The uninstaller `unins000.exe` accepts `/VERYSILENT /SUPPRESSMSGBOXES`. Without a window it never ends sessions on its own. It changes nothing and exits with an error while GladTerm runs. Add `/SESSIONS=end` to end sessions. Open windows still stop it. `/DELETEDATA` also deletes settings and history.
+
+An update keeps the earlier folder and options.
 
 ## Desktop
 
@@ -57,9 +111,9 @@ A terminal collects all programs that run in it. When you close it, GladTerm end
 
 `gladterm terminal signal` knows `interrupt`, `terminate` and `kill`. Windows has no counterpart of the others.
 
-## Stop or update the service
+## Stop the service
 
-The service keeps your terminals after the last window closes. Windows does not replace programs that run, so end your sessions and stop the service before you update GladTerm.
+The service keeps your terminals after the last window closes. The installer can [update GladTerm](#update) while it runs. End your sessions and stop the service only before you replace files by hand, such as those of the ZIP.
 
 ```powershell
 gladterm list
@@ -75,12 +129,16 @@ gladterm stop
 | Settings, keys, plugins, `startup.lua` | `%APPDATA%\gladterm\` |
 | Control sockets and Chat events | `%LOCALAPPDATA%\gladterm\run\` |
 | The same for a service started as administrator | `%LOCALAPPDATA%\gladterm\run-admin\` |
+| Crashes of the service | `%LOCALAPPDATA%\gladterm\crash.log` |
+| Crashes, errors and warnings of the desktop | `desktop.log` in the directory of the control sockets |
+
+If the service crashes, `crash.log` gets one line with the version, the time, the place in the source code and a fixed message. It never contains text of a terminal, a session or a command line, and it starts again after 64 KB. Windows notes crashes outside of GladTerm's own code in Event Viewer under **Windows Logs → Application**.
 
 Errors and warnings of the desktop go to `desktop.log` in the directory of the control sockets. The file stays on your computer. Paths of your files can appear in it, so read it before you send it to anyone.
 
 The first notification adds the name GladTerm below `HKEY_CURRENT_USER\Software\Classes\AppUserModelId`. Windows needs this to show notifications.
 
-An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. Windows limits socket paths to 107 bytes.
+An absolute `XDG_CONFIG_HOME` or `XDG_RUNTIME_DIR` replaces the first or second directory. `crash.log` is then in `$XDG_RUNTIME_DIR\gladterm\`. Windows limits socket paths to 107 bytes.
 
 The control sockets are Unix sockets, as on the other systems. The directory gives access only to your account, and the sockets inherit this. A service started as administrator has a directory of its own that ordinary programs cannot connect to or change, because its terminals have more rights. It refuses a directory without this protection, and it ignores `startup.lua`, which ordinary programs can change.
 
@@ -95,3 +153,86 @@ npm installs programs such as Claude Code and Codex with a `.cmd` launcher. Glad
 - Command Prompt and Git Bash do not tell GladTerm that a built-in command or a batch file runs. Closing the terminal then gives no warning.
 - The Ghostty engine is not built for Windows.
 - Files cannot list a tar archive with names outside the system code page of the computer, such as Chinese names on an English system. ZIP archives have no such limit.
+
+## Build and test the service
+
+Install Rust and the Visual Studio Build Tools with the C++ workload. Then build and test from the root.
+
+```powershell
+cargo build --release --locked
+cargo test --release --locked
+python tests/windows/test_service.py
+```
+
+To run the desktop from a checkout, build it and put it next to the other programs. Then start `gladterm.exe`.
+
+```powershell
+cargo build --release --locked --manifest-path native-ui/Cargo.toml
+copy native-ui\target\release\gladterm-ui.exe target\release\
+```
+
+The test copies the programs to a temporary folder and keeps all its data there. To try a build beside an installation, set absolute folders of your own for `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`.
+
+## Build the packages
+
+Install Rust, Git for Windows, Python 3.11 or later, [Inno Setup 6.7](https://jrsoftware.org/isdl.php), and the Visual Studio Build Tools with a Windows SDK and the C++ libraries for the target CPU. An x64 computer can build for both CPUs after `rustup target add`.
+
+```powershell
+python scripts\package_windows.py x86_64
+python scripts\package_windows.py --placeholder all x86_64
+```
+
+The packages appear in `target\dist`. `tests\windows_package.py` installs, updates and removes them. It changes your account and PATH, so run it only on a disposable computer.
+
+- [resources.rs](../packaging/windows/resources.rs) gives each program its icon, version and manifest during a normal `cargo build`. The manifest selects UTF-8, per-monitor scaling and long paths. GPUI links its own manifest into the desktop, without UTF-8 and long paths. The package script replaces it.
+- [gladterm.ico](../packaging/windows/gladterm.ico) comes from `assets/gladterm.svg` with the dark center of the macOS icon, in nine sizes from 16 to 256 pixels. `wizard.png` is the same picture for the installer window.
+- [gladterm-start](../packaging/windows/programs/src/start.rs) opens GladTerm without a console window and shows errors in a dialog. Start menu, folder menu and installer use it.
+- [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
+- The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime, has the wrong CPU or names a local folder.
+
+### How a package is made
+
+The [workflow](../.github/workflows/windows-package.yml) runs only on demand and for a release. A manual run builds and tests both CPUs or the one you choose. Without `--release` the filename has `test` and the commit in it, and the installer shows them. Runs for a tag pass `--release`. The x64 test of a branch also updates the last two packages of that branch, with a window and a session open.
+
+`--placeholder all` packages stand-ins in place of every program, `--placeholder desktop` only for the desktop. Both test the installer when a program does not build. Add any further file to `stage` in [package_windows.py](../scripts/package_windows.py). The installer copies the whole folder.
+
+The installer relies on this behavior.
+
+- `gladterm list` prints one session per line and starts with its number. `gladterm close ID` ends it. `gladterm stop` ends an idle service.
+- `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
+- User data is only in the two [folders above](#where-files-are). An uninstallation with `/DELETEDATA` removes both.
+
+### Publish them
+
+[preview.yml](../.github/workflows/preview.yml) does not build Windows packages yet. To add them to a release:
+
+1. Add a job like `macos` that calls `windows-package.yml` and grant it `actions: read` and `contents: read`. The default packages the real programs.
+2. Add that job to `needs` of `attest` and `publish`. Download the artifacts `gladterm-windows-x86_64` and `gladterm-windows-aarch64` in both.
+3. In `attest`, add `*-windows-{x86_64,aarch64}{.zip,-setup.exe}` to `files`, raise the count from 12 to 16 and add `*.zip *-setup.exe` to the loop that verifies the provenance.
+4. In `publish`, add the four files to `images`, so that they appear with their `.sha256` files. The count of published files follows from the list.
+5. Describe Windows and the SmartScreen warning in the release notes.
+
+### WinGet
+
+[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with both installers, and the workflow validates the result.
+
+```powershell
+python scripts\winget.py target\dist manifests
+winget validate --manifest manifests
+```
+
+Nothing is submitted. After a release with Windows installers, a maintainer can propose these files in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under `manifests/g/GladOffice/GladTerm/VERSION/`. WinGet compares the checksum, so publish the release first and never replace its files. Afterwards the update notice can offer `winget upgrade GladOffice.GladTerm`.
+
+### Code signing
+
+A signature names the publisher and lets SmartScreen carry its trust from one version to the next. It does not remove the first warnings. Since 2024 that is also true for EV certificates. The table follows [Microsoft's comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) and the [terms of SignPath Foundation](https://signpath.org/terms.html), read in December 2026.
+
+| Option | Cost | Needs |
+| --- | --- | --- |
+| Azure Artifact Signing | About $10 a month | A paid Azure subscription and an identity check. Open to organizations in the USA, Canada, the EU and the UK, and to individuals in the USA and Canada. Signs from GitHub Actions |
+| OV certificate | $150 to $300 a year | An identity check. The key stays on a hardware token or in a cloud HSM. Only the latter works with GitHub Actions |
+| EV certificate | $400 a year or more | As above, with a stricter check and no advantage in SmartScreen |
+| SignPath Foundation | Free for accepted open source projects | A public code signing policy, multi-factor authentication and an approval of each release. Windows then names SignPath Foundation as the publisher |
+| Microsoft Store | Free as MSIX | A developer account and another package format. An EXE installer in the Store still needs an own certificate |
+
+To add a signature, sign the programs in `stage` before the ZIP and installer are made. Then pass Inno Setup a `SignTool`, so that it also signs the installer and the uninstaller. Use a timestamp, or the signature ends with the certificate.

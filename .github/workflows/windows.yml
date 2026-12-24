@@ -1,7 +1,7 @@
 name: GladTerm Windows
 on:
   push:
-    branches: ['feature/win-*']
+    branches: [main, 'feature/win-*']
     paths:
       - .github/workflows/windows.yml
       - Cargo.*
@@ -32,7 +32,6 @@ defaults:
 
 jobs:
   service:
-    if: github.ref_name != 'feature/win-desktop'
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +43,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
@@ -88,7 +87,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       # A change of the window test alone needs no new programs.
@@ -130,7 +129,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -162,7 +161,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update

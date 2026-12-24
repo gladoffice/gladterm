@@ -73,6 +73,7 @@ Update GladTerm the way you installed it. The [installation guide](../linux-rele
 | Nix profile | Run `nix profile upgrade gladterm` |
 | macOS app | Quit GladTerm and replace it in Applications |
 | Homebrew | Run `brew update && brew upgrade --cask gladterm` |
+| Windows installer or ZIP | [Run the new installer or replace the folder](../windows.md#update) |
 | GladTerm Daily | [Repeat the Daily installation](../daily.md#update-or-remove) |
 | Source checkout | Check out the new release and follow the steps below |
 

@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""Install, update and remove a Windows package like a user or WinGet would.
+
+This changes the account that runs it. Use it only on a disposable computer.
+"""
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import winreg
+import zipfile
+from ctypes import wintypes
+from pathlib import Path
+
+LOCAL = Path(os.environ["LOCALAPPDATA"])
+ROAMING = Path(os.environ["APPDATA"])
+APP = LOCAL / "Programs/GladTerm"
+STATE = LOCAL / "gladterm"
+SHORTCUT = ROAMING / "Microsoft/Windows/Start Menu/Programs/GladTerm.lnk"
+UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+KINDS = ("Directory", r"Directory\Background", "Drive")
+FILES = ("gladterm.exe", "gladtermd.exe", "gladterm-ui.exe", "gladterm-start.exe")
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+
+def wait(what, done, seconds=30):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if value := done():
+            return value
+        time.sleep(0.1)
+    raise SystemExit(f"Still waiting for {what}.")
+
+
+def value(path, name=None):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return winreg.QueryValueEx(key, name)
+    except FileNotFoundError:
+        return None
+
+
+def set_path(text):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, text)
+
+
+def entry():
+    # A new account lacks the key.
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL) as key:
+        for index in range(winreg.QueryInfoKey(key)[0]):
+            name = winreg.EnumKey(key, index)
+            if value(rf"{UNINSTALL}\{name}", "DisplayName") == ("GladTerm", 1):
+                return rf"{UNINSTALL}\{name}"
+
+
+def cli(*arguments, folder=APP):
+    result = subprocess.run(
+        [folder / "gladterm.exe", *arguments],
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        timeout=30,
+        check=True,
+    )
+    return result.stdout
+
+
+def in_use(path):
+    try:
+        path.open("r+b").close()
+    except PermissionError:
+        return True
+    return False
+
+
+def services(folder=APP):
+    return [path for path in folder.glob("gladtermd.exe*") if in_use(path)]
+
+
+def start(folder=APP):
+    """Start the service and a session like a click does, without a window."""
+    program = folder / "gladterm-start.exe"
+    subprocess.run([program, "open", "--detach"], check=True, timeout=30)
+    assert services(folder)
+
+
+def end():
+    for line in cli("list").splitlines():
+        cli("close", line.split()[0])
+    cli("stop")
+    wait("the service to end", lambda: not services())
+
+
+class Package:
+    def __init__(self, folder):
+        (self.archive,) = folder.glob("*.zip")
+        (self.setup,) = folder.glob("*-setup.exe")
+        self.name = self.archive.stem
+        self.version = self.name.split("-windows-")[0].removeprefix("gladterm-")
+        self.log = Path(tempfile.gettempdir()) / "gladterm-setup.log"
+
+    def install(self, *options, code=0):
+        silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={self.log}")
+        result = subprocess.run(
+            [self.setup, *silent, *options], check=False, timeout=300
+        )
+        assert result.returncode == code, (
+            f"{result.returncode}\n{self.log.read_text('utf-8-sig')}"
+        )
+
+    def uninstall(self, *options):
+        silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+        program = APP / "unins000.exe"
+        return subprocess.run(
+            [program, *silent, *options], check=False, timeout=300
+        ).returncode
+
+
+def test_files(package):
+    for file in (package.archive, package.setup):
+        digest, name = Path(f"{file}.sha256").read_text().split()
+        assert name == file.name
+        assert digest == hashlib.sha256(file.read_bytes()).hexdigest()
+    folder = Path(tempfile.mkdtemp()) / "Portable 文件夹"
+    with zipfile.ZipFile(package.archive) as archive:
+        archive.extractall(folder)
+    folder /= package.name
+    for name in ("LICENSE", "NOTICE.md", "SECURITY.md"):
+        assert (folder / "licenses" / name).stat().st_size
+    notices = (folder / "licenses/THIRD-PARTY-LICENSES.txt").read_text("utf-8")
+    assert notices.startswith("GladTerm Windows third-party notices")
+    query = "$i = (Get-Item -LiteralPath $env:PROGRAM).VersionInfo; $i.ProductVersion; $i.FileDescription"
+    for name in FILES:
+        path = folder / name
+        manifest = path.read_bytes()
+        for setting in (b"PerMonitorV2", b">UTF-8<", b"longPathAware"):
+            assert setting in manifest, (name, setting)
+        info = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", query],
+            env={**os.environ, "PROGRAM": str(path)},
+            stdout=subprocess.PIPE,
+            text=True,
+            check=True,
+        ).stdout.split("\n")
+        assert info[0].strip() == package.version and "GladTerm" in info[1], info
+    # The portable copy runs from any folder and changes nothing outside its data.
+    assert "GladTerm" in cli("--version", folder=folder)
+    start(folder)
+    for line in cli("list", folder=folder).splitlines():
+        cli("close", line.split()[0], folder=folder)
+    cli("stop", folder=folder)
+    wait("the portable service to end", lambda: not services(folder))
+    assert entry() is None and not SHORTCUT.exists()
+
+
+def test_install(package):
+    package.install()
+    for name in FILES:
+        assert (APP / name).is_file(), name
+    assert SHORTCUT.is_file()
+    assert value(entry(), "DisplayVersion")[0] == package.version
+    text, kind = value("Environment", "Path")
+    # Variables in PATH must stay variables.
+    assert kind == winreg.REG_EXPAND_SZ
+    assert text == rf"%USERPROFILE%\tools;{APP}", text
+    for item in KINDS:
+        assert value(rf"Software\Classes\{item}\shell\GladTerm") is None
+
+
+def test_update(package):
+    start()
+    listed = cli("list")
+    notice = APP / "licenses/NOTICE.md"
+    notice.write_text("older version")
+    package.install("/SESSIONS=cancel", code=7)
+    assert notice.read_text() == "older version"
+    assert services() == [APP / "gladtermd.exe"]
+
+    # WinGet passes no choice, so sessions stay.
+    package.install()
+    assert notice.read_text("utf-8") != "older version"
+    assert services() == [APP / "gladtermd.exe.old-1"]
+    assert (APP / "gladtermd.exe").is_file()
+    assert cli("list") == listed
+    package.install()
+    assert services() == [APP / "gladtermd.exe.old-1"]
+    assert cli("list") == listed
+    assert value("Environment", "Path")[0].count("GladTerm") == 1
+
+    end()
+    mine = APP / "mine.old-1"
+    mine.write_text("mine")
+    package.install()
+    assert list(APP.glob("*.old-*")) == [mine]
+
+    start()
+    package.install("/SESSIONS=end")
+    assert not services()
+    assert list(APP.glob("*.old-*")) == [mine]
+    mine.unlink()
+    package.install("/SESSIONS=unknown", code=1)
+
+    # A program of Windows stands in for a newer version.
+    program = APP / "gladterm.exe"
+    shutil.copy(Path(os.environ["WINDIR"]) / "System32/cmd.exe", program)
+    newer = program.read_bytes()
+    with subprocess.Popen([package.setup, "/LANG=en"]) as setup:
+        press("Setup", "No")
+        assert setup.wait(30) != 0
+    assert program.read_bytes() == newer
+    package.install()
+    assert program.read_bytes() != newer
+
+
+def test_folder_menu(package):
+    # Do not ask when the test closes a window.
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    settings.write_text('{"close_window":"keep","check_updates":false}')
+    package.install("/MERGETASKS=folder,!path")
+    assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
+    folder = Path(tempfile.mkdtemp()) / "A folder 文件夹"
+    folder.mkdir()
+    for kind, target in zip(KINDS, (folder, folder, Path("C:\\")), strict=True):
+        key = rf"Software\Classes\{kind}\shell\GladTerm"
+        assert value(key)[0]
+        command = value(rf"{key}\command")[0].replace("%V", str(target))
+        subprocess.run(command, check=True, timeout=30)
+        if PLACEHOLDER:
+            arguments = (STATE / "placeholder-arguments").read_text("utf-8")
+            opened = arguments.split("\n")
+            assert opened[:2] == ["open", "--cd"] and len(opened) == 3, opened
+            assert Path(opened[2]).samefile(target)
+        else:
+            listed = json.loads(cli("list", "--json"))["sessions"]
+            assert any(Path(s["directory"]).samefile(target) for s in listed), listed
+    if DESKTOP:
+        wait("three windows", lambda: len(desktops()) == 3, 60)
+        time.sleep(5)
+        picture(PICTURES, "folder-menu")
+    close_desktop()
+    end()
+    keep_logs()
+    package.install("/MERGETASKS=!folder,path")
+    for kind in KINDS:
+        assert value(rf"Software\Classes\{kind}\shell\GladTerm") is None
+
+
+def test_previous(package, previous):
+    """Update an earlier build with a window and a session open."""
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    text = '{"close_window":"keep","check_updates":false}'
+    settings.write_text(text)
+    with zipfile.ZipFile(package.archive) as archive:
+        programs = {name: archive.read(f"{package.name}/{name}") for name in FILES}
+
+    def running():
+        # The rest of a line tells whether a window shows the session.
+        return [line.split()[:3] for line in cli("list").splitlines()]
+
+    def is_new():
+        return all((APP / name).read_bytes() == data for name, data in programs.items())
+
+    for sessions in ("keep", "end"):
+        previous.install()
+        assert not is_new()
+        os.startfile(SHORTCUT)
+        wait("the earlier window", desktops, 60)
+        wait("a session", lambda: services() and cli("list"))
+        time.sleep(5)
+        listed = running()
+        if sessions == "end":
+            close_desktop()
+        package.install(f"/SESSIONS={sessions}")
+        assert is_new()
+        assert settings.read_text() == text
+        if sessions == "keep":
+            # The new programs work with the service of the earlier build.
+            assert running() == listed
+            close_desktop()
+            assert running() == listed
+        else:
+            assert not services()
+        os.startfile(SHORTCUT)
+        wait("a window after the update", desktops, 60)
+        wait("a session after the update", lambda: services() and cli("list"))
+        time.sleep(8)
+        picture(PICTURES, f"{previous.name.split('-')[-1]}-{sessions}")
+        close_desktop()
+        end()
+    keep_logs()
+    assert package.uninstall("/DELETEDATA") == 0
+    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
+
+
+def test_uninstall(package):
+    settings = [STATE / "settings", ROAMING / "gladterm/settings"]
+    for file in settings:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("mine")
+    mine = [APP / "mine.old-1", APP / "mine.txt"]
+    for file in mine:
+        file.write_text("mine")
+    start()
+    assert package.uninstall() != 0
+    assert services() and entry() and SHORTCUT.exists()
+    assert package.uninstall("/SESSIONS=end") == 0
+    wait("the uninstaller", lambda: not (APP / "unins000.exe").exists())
+    assert not services()
+    assert sorted(APP.iterdir()) == mine
+    assert entry() is None and not SHORTCUT.exists()
+    assert value("Environment", "Path")[0] == r"%USERPROFILE%\tools"
+    assert all(file.read_text() == "mine" for file in settings)
+    for file in mine:
+        file.unlink()
+
+    package.install()
+    assert package.uninstall("/DELETEDATA") == 0
+    # The uninstaller returns before its copy in the temporary folder ends.
+    folders = [APP, *(file.parent for file in settings)]
+    wait("the uninstaller", lambda: not any(folder.exists() for folder in folders))
+
+
+def windows():
+    """Visible windows of any program, with their title and class."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def add(window, _):
+        if user32.IsWindowVisible(window):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(add, 0)
+    return found
+
+
+def label(window):
+    text = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(window, text, 512)
+    return text.value
+
+
+def is_question(window):
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(window, name, 64)
+    # The class of dialogs of Windows. The progress has another one.
+    return name.value == "#32770" and "Uninstall" in label(window)
+
+
+def children(window):
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def add(child, _):
+        if user32.IsWindowVisible(child):
+            found.append(child)
+        return True
+
+    user32.EnumChildWindows(window, add, 0)
+    return found
+
+
+def press(title, *names):
+    """Click the first of these buttons and return the texts beside it."""
+
+    def find():
+        for window in windows():
+            if title not in label(window):
+                continue
+            controls = children(window)
+            for name in names:
+                for control in controls:
+                    if label(control).replace("&", "") == name:
+                        return control, [label(c) for c in controls]
+        return None
+
+    control, texts = wait(f"{names} in {title}", find)
+    user32.PostMessageW(control, 0xF5, 0, 0)  # BM_CLICK
+    time.sleep(1)
+    return texts
+
+
+def picture(folder, name):
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+        "$b = [Windows.Forms.SystemInformation]::VirtualScreen;"
+        "$p = New-Object Drawing.Bitmap $b.Width, $b.Height;"
+        "$g = [Drawing.Graphics]::FromImage($p);"
+        "$g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size);"
+        "$p.Save($env:PICTURE)"
+    )
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command", script],
+        env={**os.environ, "PICTURE": str(folder / f"{name}.png")},
+        check=True,
+    )
+
+
+def keep_logs():
+    for log in (*STATE.glob("crash.log"), *STATE.glob("run*/desktop.log")):
+        shutil.copy(log, PICTURES / f"{log.parent.name}-{log.name}")
+
+
+def desktops():
+    """Windows of the desktop, by the program that owns them."""
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    found = []
+    for window in windows():
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        process = kernel32.OpenProcess(0x1000, False, pid)
+        if not process:
+            continue
+        name = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        kernel32.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size))
+        kernel32.CloseHandle(process)
+        # An update renames the file of a program that runs.
+        if Path(name.value).name.startswith("gladterm-ui.exe"):
+            found.append(window)
+    return found
+
+
+def close_desktop():
+    def closed():
+        for window in desktops():
+            user32.PostMessageW(window, 0x10, 0, 0)  # WM_CLOSE
+        time.sleep(1)
+        return not desktops()
+
+    wait("the windows to close", closed)
+    programs = list(APP.glob("gladterm-ui.exe*"))
+    wait("the desktop to end", lambda: not any(map(in_use, programs)))
+
+
+def test_desktop(package):
+    settings = ROAMING / "gladterm/settings.json"
+    settings.parent.mkdir(exist_ok=True)
+    settings.write_text('{"close_window":"keep","check_updates":false}')
+    package.install()
+    os.startfile(SHORTCUT)
+    wait("a window from the Start menu", desktops, 60)
+    wait("a session", lambda: services() and cli("list"))
+    time.sleep(8)
+    picture(PICTURES, "desktop")
+    session = cli("list").split()[0]
+
+    # Both the window and the session survive an update.
+    window = desktops()
+    package.install()
+    assert desktops() == window
+    assert services() == [APP / "gladtermd.exe.old-1"]
+    assert cli("list").split()[0] == session
+    picture(PICTURES, "desktop-updated")
+    assert package.uninstall() != 0
+    assert desktops() == window
+
+    # The new window works with the service of the old version.
+    close_desktop()
+    assert cli("list").split()[0] == session
+    os.startfile(SHORTCUT)
+    wait("a new window", desktops, 60)
+    time.sleep(8)
+    picture(PICTURES, "desktop-reopened")
+    close_desktop()
+    end()
+    assert package.uninstall("/DELETEDATA") == 0
+    wait("the uninstaller", lambda: not APP.exists() and not settings.exists())
+
+
+def test_window(package):
+    package.install()
+    start()
+    for language, title, forward, cancel in (
+        ("en", "Setup", ("Next >", "Next"), "Cancel"),
+        ("zhcn", "安装", ("下一步(N) >", "下一步(N)"), "取消"),
+        ("zhtw", "安裝", ("下一步(N) >", "下一步(N)"), "取消"),
+    ):
+        with subprocess.Popen([package.setup, f"/LANG={language}"]) as setup:
+            press(title, *forward)
+            picture(PICTURES, f"setup-{language}")
+            press(title, cancel)
+            # Windows asks in its own language whether to leave.
+            press(title, "Yes")
+            setup.wait(30)
+        assert services() == [APP / "gladtermd.exe"]
+    with subprocess.Popen([APP / "unins000.exe"]):
+        press("Uninstall", "Yes")
+        picture(PICTURES, "uninstall-en")
+        dialog = wait(
+            "the question about sessions",
+            lambda: next((w for w in windows() if is_question(w)), None),
+        )
+        user32.PostMessageW(dialog, 0x10, 0, 0)  # WM_CLOSE cancels.
+    time.sleep(3)
+    assert services() == [APP / "gladtermd.exe"] and entry()
+    assert package.uninstall("/SESSIONS=end", "/DELETEDATA") == 0
+    wait("the uninstaller", lambda: not APP.exists())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="folder with both packages")
+    parser.add_argument("pictures", type=Path, help="folder for screenshots")
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="folders with earlier packages",
+    )
+    args = parser.parse_args()
+    if APP.exists() or STATE.exists():
+        parser.error("GladTerm is installed here. Use a disposable computer.")
+    args.pictures.mkdir(parents=True, exist_ok=True)
+    package = Package(args.folder.resolve())
+    PLACEHOLDER = "-placeholder" in package.name
+    DESKTOP = not PLACEHOLDER and "-without-desktop" not in package.name
+    set_path(r"%USERPROFILE%\tools")
+    PICTURES = args.pictures.resolve()
+    tests = [test_files, test_install, test_update, test_folder_menu, test_uninstall]
+    if DESKTOP:
+        tests.insert(1, test_desktop)
+    tests.append(test_window)
+    try:
+        for test in tests:
+            print(test.__name__, flush=True)
+            test(package)
+        for folder in args.previous:
+            previous = Package(folder.resolve())
+            print("test_previous", previous.name, flush=True)
+            test_previous(package, previous)
+    except BaseException:
+        picture(PICTURES, "failure")
+        raise
+    finally:
+        keep_logs()
+    print(f"Checked {package.name}")

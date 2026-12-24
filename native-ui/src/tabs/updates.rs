@@ -131,6 +131,16 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
                 .into(),
             None,
         ),
+        Install::WindowsSetup => (
+            tr("Download the new installer from the release page and run it. Your sessions can keep running.")
+                .into(),
+            None,
+        ),
+        Install::WindowsZip => (
+            tr("End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.")
+                .into(),
+            None,
+        ),
         Install::Source => (
             tr("Update your checkout to this release and build it again.").into(),
             None,

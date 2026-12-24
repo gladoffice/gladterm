@@ -1580,6 +1580,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Завантажте пакет {} зі сторінки випуску, а потім виконайте цю команду в тій самій теці.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Завантажте новий AppImage зі сторінки випуску й використовуйте його замість старого.",
   "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Завантажте нову програму зі сторінки випуску, завершіть GladTerm і замініть його в теці «Програми».",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Завантажте новий інсталятор зі сторінки випуску та запустіть його. Ваші сеанси можуть працювати далі.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Завершіть сеанси, а потім замініть теку GladTerm текою з нового ZIP-архіву зі сторінки випуску.",
   "Update your checkout to this release and build it again.": "Оновіть робочу копію до цього випуску й зберіть її знову.",
   "Follow the update instructions for your installation.": "Дотримуйтеся інструкції з оновлення для вашого способу встановлення.",
   "Apply or cancel the crop or resize first.": "Спочатку застосуйте або скасуйте обрізання чи зміну розміру.",

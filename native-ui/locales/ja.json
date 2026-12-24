@@ -1580,6 +1580,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "リリースページから{}パッケージをダウンロードし、同じフォルダーで次のコマンドを実行してください。",
   "Download the new AppImage from the release page and use it instead of the old one.": "リリースページから新しいAppImageをダウンロードし、古いファイルの代わりに使用してください。",
   "Download the new app from the release page, quit GladTerm and replace it in Applications.": "リリースページから新しいアプリをダウンロードし、GladTermを終了してから「アプリケーション」内のGladTermを置き換えてください。",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "リリースページから新しいインストーラーをダウンロードして実行してください。セッションは実行したままでかまいません。",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "セッションを終了してから、GladTermのフォルダーをリリースページの新しいZIPアーカイブ内のフォルダーに置き換えてください。",
   "Update your checkout to this release and build it again.": "チェックアウトをこのリリースに更新し、もう一度ビルドしてください。",
   "Follow the update instructions for your installation.": "お使いのインストール方法に合った更新手順に従ってください。",
   "Apply or cancel the crop or resize first.": "先に切り抜きまたはサイズ変更を適用するかキャンセルしてください。",

@@ -1580,6 +1580,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Töltse le a(z) {} csomagot a kiadás oldaláról, majd futtassa ezt a parancsot ugyanabban a mappában.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Töltse le az új AppImage fájlt a kiadás oldaláról, és használja a régi helyett.",
   "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Töltse le az új alkalmazást a kiadás oldaláról, lépjen ki a GladTermből, és cserélje le az Alkalmazások mappában.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Töltse le az új telepítőt a kiadás oldaláról, és futtassa. A munkamenetei tovább futhatnak.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Fejezze be a munkameneteit, majd cserélje le a GladTerm mappáját a kiadás oldaláról letöltött új ZIP-archívumban lévőre.",
   "Update your checkout to this release and build it again.": "Frissítse a forráskód másolatát erre a kiadásra, és fordítsa le újra.",
   "Follow the update instructions for your installation.": "Kövesse a telepítési módjához tartozó frissítési útmutatót.",
   "Apply or cancel the crop or resize first.": "Előbb alkalmazza vagy vonja vissza a körülvágást vagy az átméretezést.",

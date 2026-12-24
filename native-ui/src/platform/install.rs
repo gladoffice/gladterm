@@ -13,6 +13,8 @@ pub enum Install {
     AppImage,
     Nix,
     MacApp,
+    WindowsSetup,
+    WindowsZip,
     /// The macOS application or the AppImage installed with a Homebrew Cask.
     Homebrew,
     Source,
@@ -66,6 +68,11 @@ impl Install {
             .is_some_and(|p| p.ends_with("gladterm/appimage"))
         {
             or_homebrew(Self::AppImage)
+        } else if exists(&dir.join("unins000.exe")) {
+            // Inno Setup puts its uninstaller beside the programs.
+            Self::WindowsSetup
+        } else if exists(&dir.join("gladterm-start.exe")) {
+            Self::WindowsZip
         } else if dir.ends_with("native-ui/target/release")
             // An extracted archive has the same folders without the sources.
             && dir.ancestors().nth(2).is_some_and(|ui| exists(&ui.join("Cargo.toml")))
@@ -126,6 +133,16 @@ mod tests {
                 checkout,
                 "/src/gladterm/native-ui/Cargo.toml",
                 Install::Source,
+            ),
+            (
+                "/Programs/GladTerm",
+                "/Programs/GladTerm/unins000.exe",
+                Install::WindowsSetup,
+            ),
+            (
+                "/tools/gladterm",
+                "/tools/gladterm/gladterm-start.exe",
+                Install::WindowsZip,
             ),
             (checkout, "", Install::Other),
             ("/opt/gladterm", "", Install::Other),

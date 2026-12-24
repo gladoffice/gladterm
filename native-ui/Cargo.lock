@@ -1863,7 +1863,6 @@ dependencies = [
  "core-text",
  "crop",
  "dispatch2",
- "embed-resource",
  "emojis",
  "encoding_rs",
  "foreign-types",

@@ -1580,6 +1580,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "Laadi väljalaske lehelt alla {}-pakett ja käivita see käsk samas kaustas.",
   "Download the new AppImage from the release page and use it instead of the old one.": "Laadi väljalaske lehelt alla uus AppImage ja kasuta seda vana asemel.",
   "Download the new app from the release page, quit GladTerm and replace it in Applications.": "Laadi väljalaske lehelt alla uus rakendus, lõpeta GladTerm ja asenda see kaustas Rakendused.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "Laadi väljalaske lehelt alla uus paigaldaja ja käivita see. Sinu seansid võivad edasi töötada.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Lõpeta oma seansid ja asenda seejärel GladTermi kaust väljalaske lehelt pärit uue ZIP-arhiivi kaustaga.",
   "Update your checkout to this release and build it again.": "Uuenda oma lähtekoodi koopia sellele väljalaskele ja ehita see uuesti.",
   "Follow the update instructions for your installation.": "Järgi oma paigaldusviisi uuendamise juhiseid.",
   "Apply or cancel the crop or resize first.": "Esmalt rakenda kärpimine või suuruse muutmine või loobu sellest.",

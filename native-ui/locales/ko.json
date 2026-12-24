@@ -1580,6 +1580,8 @@
   "Download the {} package from the release page, then run this command in the same folder.": "릴리스 페이지에서 {} 패키지를 다운로드한 다음 같은 폴더에서 다음 명령을 실행하세요.",
   "Download the new AppImage from the release page and use it instead of the old one.": "릴리스 페이지에서 새 AppImage를 다운로드하여 이전 파일 대신 사용하세요.",
   "Download the new app from the release page, quit GladTerm and replace it in Applications.": "릴리스 페이지에서 새 앱을 다운로드하고 GladTerm을 종료한 다음 응용 프로그램 폴더의 GladTerm을 교체하세요.",
+  "Download the new installer from the release page and run it. Your sessions can keep running.": "릴리스 페이지에서 새 설치 프로그램을 다운로드하여 실행하세요. 세션은 계속 실행해도 됩니다.",
+  "End your sessions, then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "세션을 종료한 다음 GladTerm 폴더를 릴리스 페이지의 새 ZIP 압축 파일에 있는 폴더로 교체하세요.",
   "Update your checkout to this release and build it again.": "체크아웃을 이 릴리스로 업데이트한 다음 다시 빌드하세요.",
   "Follow the update instructions for your installation.": "설치 방식에 맞는 업데이트 안내를 따르세요.",
   "Apply or cancel the crop or resize first.": "먼저 자르기 또는 크기 조정을 적용하거나 취소하세요.",

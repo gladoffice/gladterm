@@ -423,8 +423,9 @@ impl Views {
             .position(|(_, item)| Some(&item.path) == self.selection.as_ref());
         if (plain || shift) && !self.tree.is_empty() {
             let index = self.step_to(key, selected);
-            if let Some(index) = index {
+            if let Some(mut index) = index {
                 if shift {
+                    index = self.range_end(index, selected);
                     self.extend_selection(index, true, false, cx);
                 } else {
                     self.multi.clear();

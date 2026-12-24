@@ -58,6 +58,20 @@ impl Client {
 }
 
 impl Action {
+    /// Whether it means a tab by its position, which another change can shift.
+    pub fn names_position(&self) -> bool {
+        matches!(
+            self,
+            Self::RenameTab(_)
+                | Self::MoveTab(..)
+                | Self::ColorTab(..)
+                | Self::DuplicateTab(_)
+                | Self::Close(
+                    Close::Tab(_) | Close::EndTab(_) | Close::Others(_) | Close::Right(_)
+                )
+        )
+    }
+
     /// Holding a key may move through tabs and panes or resize one. It must not
     /// open or close several.
     pub fn repeats(&self) -> bool {

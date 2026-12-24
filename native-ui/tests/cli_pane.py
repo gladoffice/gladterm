@@ -1,11 +1,17 @@
 """gladterm pane in a real window."""
 
 import json
+import os
+import socket
+import socketserver
 import subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
+from shutil import copyfileobj
+from threading import Event, Thread
 
-from cli import APP, BASH, DENIED, FAILED, MISSING, USAGE, Agent, main, rules
+from cli import APP, BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import wait, x
 
 
@@ -318,6 +324,87 @@ def dialog(cli, first, second):
     cli.text("pane", "close", "--keep", "--pane", pane)
 
 
+class SlowEnd(socketserver.StreamRequestHandler):
+    """The real service, but it ends a session only when the test says so."""
+
+    def handle(self):
+        with socket.socket(socket.AF_UNIX) as upstream:
+            upstream.connect(self.server.service)
+
+            def answer():
+                with suppress(OSError), upstream.makefile("rb", buffering=0) as replies:
+                    copyfileobj(replies, self.wfile)
+                    self.connection.shutdown(socket.SHUT_RDWR)
+
+            Thread(target=answer, daemon=True).start()
+            with suppress(OSError):
+                for request in self.rfile:
+                    if json.loads(request)["op"] == "close":
+                        self.server.asked.set()
+                        # The window gives up after four seconds.
+                        self.server.go.wait(3.5)
+                    upstream.sendall(request)
+                upstream.shutdown(socket.SHUT_RDWR)
+
+
+def waiting(cli, first):
+    """What opens while a session ends must not stay for another tab."""
+    path = HOME / f"gladterm-{os.getuid()}/control"
+    service = path.with_name("service")
+    rename = "GladTerm · Rename tab"
+
+    def close_during(pane, open_it):
+        relay.asked.clear()
+        relay.go.clear()
+        x("windowfocus", "--sync", cli.wid)
+        command = [APP, "pane", "close", "--end", "--force", "--pane", str(pane)]
+        with sp.Popen(command, stderr=sp.PIPE, text=True) as closing:
+            try:
+                assert relay.asked.wait(10)
+                open_it()
+                # The menu or dialog is really there, and the pane too.
+                cli.fails(FAILED, "tab", "focus", "--pane", first)
+                assert pane in panes(cli)
+            finally:
+                relay.go.set()
+            _, error = closing.communicate(timeout=30)
+        assert closing.returncode == 0, error
+        assert pane not in panes(cli)
+        # This needs a window without a menu or dialog.
+        assert cli.json("tab", "focus", "--pane", first)["pane"] == first
+        assert x("getwindowname", cli.wid) != rename and cli.active() == first
+
+    def rename_tab():
+        x("key", "ctrl+shift+r")
+        wait("dialog", lambda: x("getwindowname", cli.wid) == rename)
+
+    def tab_menu():
+        x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
+        x("sleep", 0.3)
+
+    # Open connections stay with the service. New ones go through the relay.
+    path.rename(service)
+    try:
+        with socketserver.ThreadingUnixStreamServer(str(path), SlowEnd) as relay:
+            relay.daemon_threads = True
+            relay.service = str(service)
+            relay.asked, relay.go = Event(), Event()
+            thread = Thread(target=relay.serve_forever)
+            thread.start()
+            try:
+                # The last tab, which is the visible one, and then the first.
+                made = cli.json("tab", "new", "--focus", "--", *BASH)
+                close_during(made["pane"], rename_tab)
+                made = cli.json("tab", "new", "--position", 1, "--", *BASH)
+                assert made["tab"] == 1
+                close_during(made["pane"], tab_menu)
+            finally:
+                relay.shutdown()
+                thread.join()
+    finally:
+        service.rename(path)
+
+
 def windows(cli, first, second):
     session = panes(cli)[second]["session"]
     moved = cli.json("pane", "move", "--pane", second, "--new-window")
@@ -354,6 +441,7 @@ def exercise(cli):
     tools(cli, first)
     agents(cli, first)
     dialog(cli, first, second)
+    waiting(cli, first)
     windows(cli, first, second)
 
 

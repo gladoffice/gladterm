@@ -80,6 +80,8 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
 - **Edit settings files with any program.** All windows apply changes of `settings.json`, `keys.json`, `acp.json` and color themes at once. A file with an error keeps the values in use and [shows the place](guide/configuration.md#changes-from-other-programs).
 - **Restart after an update.** From this version on, **Settings → About** and the commands `gladterm restart window` and `gladterm restart service` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you. See [what stays](guide/README.md#restart-after-an-update).
+- **Window shortcuts work in every tool.** New tabs, the command palette, Help and others no longer stop while Files, Editor, Git or Inbox has the keyboard. **Ctrl+Shift+W** closes the tool that you are in.
+- **Broken settings no longer keep GladTerm closed.** From this version on, a window opens with its defaults and says what is wrong. The file stays as it is until you save. Settings of a newer version are kept.
 - **Unplug a monitor safely.** On GNOME with Wayland, a maximized window no longer returns to a monitor that is gone when you restore its size.
 - **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
 - **Smaller fixes.** Open Chats take over a new interface language, buttons no longer stay highlighted when the pointer leaves the window, and **Esc** cancels a slow reload of the session list.
@@ -96,6 +98,8 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Chat stays ready.** After **Esc** or a failed turn in Codex, Chat accepts your next message. Chat also shows errors, plans, reviews and the start of a compaction.
 - **Chat follows Claude Code.** After `/resume` or `/clear`, Chat shows the new conversation and keeps your draft. A message that you sent just before never goes to the new one.
 - **Fewer interruptions in Chat.** Unusual text from Claude Code or an ACP agent no longer ends Chat, and it accepts messages after a very short first turn in Codex.
+- **See what you approve.** The request of an ACP agent shows the whole command with its line breaks. Invisible characters show as codes, and a request that is too long to show can only be rejected. After you answer in the original prompt, late keys cannot change or send your draft.
+- **Keep your place in Chat.** The position and the selection stay when you change tabs, and **Send** goes to the end. Chat shows the last 400 rows of a long conversation, with a button that searches for earlier messages.
 - **Folders that do not answer.** A dead network folder no longer freezes other terminals. Restored windows no longer attach to unrelated sessions of a new service.
 
 ### Command line for people and agents
@@ -120,6 +124,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 
 - **Open files with GladTerm.** The file manager [offers GladTerm](guide/workspace.md#open-files-with-gladterm) for text files on Linux and macOS and, after the Windows installer, for every file. It never makes itself the default. Files open in Editor in the window that you used last. `gladterm edit FILE...` does the same in a shell. On macOS and Windows, nobody has tried this on a real computer yet.
 - **See a whole commit.** A commit in the Git history now shows its ID, parents, author, committer, dates and message above the patch. The list shows the time to the minute.
+- **Keep a commit message.** Closing Git, its tab or the window, and resetting the layout, no longer drop a message that you have not committed.
 - **See which project you are in.** The address row of Files and Git names the computer, the folder and the branch. Click the computer or press **Alt+P** to [change the project of both](guide/workspace.md#change-the-project-of-files-and-git).
 - **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.
 - **Moving by drag asks first.** The question shows the names, the old folder and the new one. Afterwards, a note offers **Undo**. Drop on the address bar or an empty place to move to the root folder. Standard folders such as Documents have [extra protection](guide/workspace.md#browse-local-folders).

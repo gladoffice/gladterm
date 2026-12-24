@@ -32,7 +32,7 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview. For Windows 11 on x64, there is a new preview with an unsigned installer. See [GladTerm on Windows](../windows.md).
+To use a published Linux build, choose the [website installer](../linux-release.md#install-with-the-website-script), [Nix](../linux-release.md#run-or-install-with-nix) or a [distribution package](../linux-release.md#install-a-system-package). On a Mac, follow [GladTerm on macOS](../macos.md) to install the early preview. For Windows 11, there is a new preview with an unsigned installer. See [GladTerm on Windows](../windows.md).
 
 To build GladTerm, use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. Install upstream OpenCC with `pipx install OpenCC==1.4.1` and make sure `opencc` is on PATH when regenerating Traditional Chinese. On Ubuntu, common build and font packages include the following.
 

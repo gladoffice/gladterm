@@ -104,9 +104,7 @@ jobs:
       MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
       MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
 
-  # ARM64 packages have not passed their installation test yet. To release them,
-  # remove the line with arch and follow docs/windows.md. The jobs below use the
-  # packages that this job made.
+  # The jobs below use the packages for x64 and ARM64 that this job made.
   windows:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     permissions:
@@ -114,7 +112,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/windows-package.yml
     with:
-      arch: x86_64
       release: true
 
   # A release has all packages or does not appear. If a macOS or Windows runner

@@ -2,7 +2,7 @@
 
 This preview is for testing. Keep another terminal available. Before installing a release package, [verify the build provenance](linux-release.md#verify-the-download). Before upgrading, save your work and read the [upgrade and rollback instructions](linux-release.md#upgrade-without-interrupting-work). Installing new files leaves the running daemon and its sessions on their original version.
 
-The first alpha is made for Linux first, on x64 and ARM64. The same release has early previews for [macOS](#first-macos-preview) and [Windows 11 on x64](#first-windows-preview) with much less testing.
+The first alpha is made for Linux first, on x64 and ARM64. The same release has early previews for [macOS](#first-macos-preview) and [Windows 11 on x64 and ARM64](#first-windows-preview) with much less testing.
 
 The first section lists what is new in alpha.1, the first public alpha. The sections after it cover the dev.4 to dev.8 previews, with instructions updated for the current version.
 
@@ -90,7 +90,7 @@ The release has a disk image for Intel and one for Apple silicon, for macOS 11 o
 
 ### First Windows preview
 
-The release has an installer and a portable ZIP for Windows 11 on x64. Both contain the desktop, the background service and the command line. Read [GladTerm on Windows](windows.md) before you install it.
+The release has an installer and a portable ZIP for Windows 11, each for x64 and ARM64. Both contain the desktop, the background service and the command line. Read [GladTerm on Windows](windows.md) before you install it.
 
 - **It is not signed.** Microsoft Defender SmartScreen warns about an unknown publisher until you [choose to run it](windows.md#open-an-unsigned-installer). Smart App Control can block it completely.
 - **It is new and hardly tried on real computers.** Automated tests ran only on GitHub's Windows Server, without a graphics card.
@@ -213,7 +213,7 @@ For `opencode` and other recognized ACP programs, click **Chat** to start a sepa
 - The status of agents without events was tested with recorded Claude Code and Codex prompts and written screens for the others. No agent was tested live.
 - The [command line](cli.md) is new and its options can still change before a stable release. Names in `--json` can also change.
 - The macOS application has only an ad hoc signature. Apple has not notarized it. Automated tests ran only on GitHub's Intel Macs with macOS 15 and used stand-ins for the agent programs. One person tried it on macOS 11. macOS 12 to 14 are untested. The Apple silicon version was built but has never been run. The window test covers typing, pasting, tabs, splits, a second window, switching to Chat, Files, Search, Settings, Editor, picture editing and quitting. It does not cover a conversation with a real agent, input methods, SSH hosts, pairing or screenshots. **Scroll select** and GladTerm Daily are not available on macOS. The [macOS guide](macos.md#limitations) lists more limits.
-- The Windows application is unsigned. Automated tests ran only on GitHub's Windows Server for x64 and used stand-ins for the agent programs. They do not cover Windows 10, screen readers, SSH hosts or a conversation with a real agent. Do not use remote hosts on a computer that others use at the same time. The [Windows guide](windows.md#limitations) lists more limits.
+- The Windows application is unsigned. Automated tests ran only on GitHub's Windows Server for x64 and Windows 11 for ARM64 and used stand-ins for the agent programs. They do not cover Windows 10, screen readers, SSH hosts or a conversation with a real agent. Do not use remote hosts on a computer that others use at the same time. The [Windows guide](windows.md#limitations) lists more limits.
 - Versions through dev.8 have no update check, so they cannot tell you about alpha.1 or later releases. Check the [releases page](https://github.com/gladoffice/gladterm/releases) and update them by hand.
 - Existing aliases or functions take precedence. Codex supports [interactive options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass automatic shell integration. Without startup events, Chat can show recent messages from a matching Claude transcript or only the visible terminal screen. Missing reply fragments can leave gaps. Check the original program before resending.
 - In the dev.4 through dev.6 desktop builds, **End sessions** in the close dialog requires a daemon from dev.4 or later. If an older daemon is still running, choose **Keep running** and end individual sessions in **Sessions**. Newer desktop builds can also end sessions on an older daemon.

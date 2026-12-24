@@ -1,19 +1,17 @@
 # GladTerm on Windows
 
-GladTerm for Windows is a new, unsigned preview. [Releases](https://github.com/gladoffice/gladterm/releases) after 1.0.0-alpha.0.dev.8 include an installer and a portable ZIP for x64. It has hardly been tried on real computers, so keep another terminal at hand.
+GladTerm for Windows is a new, unsigned preview. [Releases](https://github.com/gladoffice/gladterm/releases) after 1.0.0-alpha.0.dev.8 include an installer and a portable ZIP for x64 and ARM64. It has hardly been tried on real computers, so keep another terminal at hand.
 
-GladTerm is made for Windows 11. The installer also accepts Windows 10 version 1809 or later, which has not been tested. Automated tests of the service, the window and the packages run on GitHub's Windows Server for x64, which draws without a graphics card. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents.
-
-There is no ARM64 package yet. The service and the window pass their tests on Windows 11 for ARM64. The ARM64 installer still has to.
+GladTerm is made for Windows 11. The installer also accepts Windows 10 version 1809 or later, which has not been tested. Automated tests of the service, the window and the packages run on GitHub's Windows Server for x64 and on Windows 11 for ARM64, both without a graphics card. The service tests use the real PowerShell, cmd and Git Bash and stand-ins for Codex, Claude Code and ACP agents.
 
 ## Choose a package
 
 | File | Use |
 | --- | --- |
-| `gladterm-VERSION-windows-x86_64-setup.exe` | Installer |
-| `gladterm-VERSION-windows-x86_64.zip` | Portable folder without an installation |
+| `gladterm-VERSION-windows-CPU-setup.exe` | Installer |
+| `gladterm-VERSION-windows-CPU.zip` | Portable folder without an installation |
 
-Both are for x64 processors from Intel and AMD. **Settings → System → About** names yours under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
+Choose `x86_64` for x64 processors from Intel and AMD or `aarch64` for ARM64, such as Snapdragon. **Settings → System → About** names yours under **System type**. Neither package needs administrator rights or the Visual C++ runtime.
 
 Compare the checksum of the download with the `.sha256` file beside it.
 
@@ -234,16 +232,13 @@ The installer relies on this behavior.
 
 ### Publish them
 
-The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and tests the x64 packages for a release and in a manual run on `main`. They need the same checksums and build provenance as the others. If they fail, nothing is published for any system.
+The job `windows` in [preview.yml](../.github/workflows/preview.yml) builds and tests the x64 and ARM64 packages for a release and in a manual run on `main`. They need the same checksums and build provenance as the others. If they fail, nothing is published for any system.
 
-To add ARM64 after its installation test has passed:
-
-1. Remove `arch: x86_64` from the job `windows`. The default builds and tests both CPUs and validates the WinGet manifests. Signing, publishing and the text on the release page follow the packages of that job.
-2. Add the packages to the [release notes](alpha-notes.md), the READMEs, the website and this guide.
+Signing, publishing and the text on the release page follow the packages of that job. To leave out ARM64, give the job `arch: x86_64` and correct the [release notes](alpha-notes.md), the READMEs, the website and this guide.
 
 ### WinGet
 
-[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. A release with only x64 does not, so run the second command yourself.
+[packaging/winget](../packaging/winget) has the manifest templates. `scripts/winget.py` fills in the version, checksums and links for a folder with the installers or their `.sha256` files. It leaves out ARM64 if there is no such installer. A manual run of the package workflow for both CPUs validates the result. So does a release.
 
 ```powershell
 python scripts\winget.py target\dist manifests

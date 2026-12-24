@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [Website](https://gladterm.com/) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x64 and ARM64, macOS and Windows x64 previews · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x64 and ARM64, macOS and Windows previews · `v1.0.0-alpha.0.dev.8` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable terminal built with Rust and GPUI. It is made for Linux first, with early previews for macOS and Windows. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -22,7 +22,7 @@ With [Nix flakes](docs/linux-release.md#run-or-install-with-nix), use `nix run g
 
 **On a Mac?** The release also has an early, unsigned preview for macOS 11 or later. Only macOS 11 and 15 on Intel were tested, and the Apple silicon version has never been run. Follow [GladTerm on macOS](docs/macos.md) to check and open it.
 
-**On Windows 11?** There is a new preview for x64 with an installer and a portable ZIP. It has hardly been tried on real computers. The installer is not signed, so SmartScreen warns about an unknown publisher. Follow [GladTerm on Windows](docs/windows.md) to check and open it, and read what is missing.
+**On Windows 11?** There is a new preview for x64 and ARM64 with an installer and a portable ZIP. It has hardly been tried on real computers. The installer is not signed, so SmartScreen warns about an unknown publisher. Follow [GladTerm on Windows](docs/windows.md) to check and open it, and read what is missing.
 
 **Using dev.3?** Choose the **tar.gz** archive. The dev.3 deb and rpm packages prevent regular users from launching GladTerm. See the [upgrade and rollback guide](docs/linux-release.md#install-a-system-package).
 

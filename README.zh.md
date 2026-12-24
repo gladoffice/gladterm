@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://gladterm.com/) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux x64 / ARM64，macOS和Windows x64预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x64 / ARM64，macOS和Windows预览·`v1.0.0-alpha.0.dev.8`预览开发版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程终端，以Linux为主，另有macOS和Windows的早期预览版。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
@@ -22,7 +22,7 @@ curl -fsSL https://gladterm.com/install.sh | sh
 
 **使用Mac？**发布页面还提供未签名的macOS早期预览版，需要macOS 11或更高版本。目前只在搭载Intel处理器的macOS 11和15上测试过，Apple芯片版本从未实际运行。请按[macOS指南](docs/macos.md)校验并打开。
 
-**使用Windows 11？**新推出的x64预览版提供安装程序和便携版ZIP，几乎没有在真实电脑上试用过。安装程序未签名，SmartScreen会提示发布者未知。请按[Windows指南](docs/windows.md)校验并打开，并了解尚缺的功能。
+**使用Windows 11？**新推出的预览版支持x64和ARM64，提供安装程序和便携版ZIP，几乎没有在真实电脑上试用过。安装程序未签名，SmartScreen会提示发布者未知。请按[Windows指南](docs/windows.md)校验并打开，并了解尚缺的功能。
 
 **使用dev.3时请选择tar.gz。**该版本的deb和rpm包会导致普通用户无法启动GladTerm。详见[升级和回退指南](docs/linux-release.md#install-a-system-package)。
 

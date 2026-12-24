@@ -751,7 +751,8 @@ fn parse(text: &str, fonts: Option<Arc<usvg::fontdb::Database>>) -> Result<usvg:
     usvg::Tree::from_str(text, &options).map_err(|_| Failure::Invalid)
 }
 
-/// Draw an SVG at the scale chosen for its own size.
+/// Draw an SVG at the scale chosen for its own size, or at half of it if that
+/// takes too much. A large shadow on a sharp screen needs hundreds of MB.
 pub(super) fn draw(
     text: &str,
     fonts: Option<Arc<usvg::fontdb::Database>>,
@@ -760,10 +761,16 @@ pub(super) fn draw(
     let tree = parse(text, fonts)?;
     let size = tree.size();
     let scale = scale(size);
-    let output = size.scale_by(scale).ok_or(Failure::Invalid)?.to_int_size();
-    let (w, h) = (output.width(), output.height());
-    let transform = usvg::Transform::from_scale(scale, scale);
-    let pixmap = crate::svg::draw(&tree, transform, (w, h)).ok_or(Failure::TooLarge)?;
+    size.scale_by(scale).ok_or(Failure::Invalid)?;
+    let pixmap = [scale, scale / 2.]
+        .into_iter()
+        .find_map(|scale| {
+            let output = size.scale_by(scale)?.to_int_size();
+            let transform = usvg::Transform::from_scale(scale, scale);
+            crate::svg::draw(&tree, transform, (output.width(), output.height()))
+        })
+        .ok_or(Failure::TooLarge)?;
+    let (w, h) = (pixmap.width(), pixmap.height());
     let pixels = RgbaImage::from_raw(w, h, pixmap.take_demultiplied()).ok_or(Failure::Invalid)?;
     Ok((Frame::new(pixels), size))
 }

@@ -12,6 +12,8 @@ const MEMORY: u64 = 256 * 1024 * 1024;
 /// Simple operations on one pixel. This is a rough estimate of the time and
 /// ends drawings that would take minutes.
 const WORK: u64 = 8 << 30;
+/// Icons are checked while a list is drawn.
+pub const ICON_WORK: u64 = WORK / 64;
 /// What a node takes, whatever its size.
 const NODE: u64 = 1024;
 
@@ -21,7 +23,7 @@ type Fits = Option<()>;
 
 /// Draw onto a new canvas, or return nothing if this takes too much.
 pub fn draw(tree: &usvg::Tree, transform: Transform, canvas: Canvas) -> Option<Pixmap> {
-    if !fits(tree, transform, canvas) {
+    if !fits(tree, transform, canvas, WORK) {
         return None;
     }
     let mut pixmap = Pixmap::new(canvas.0, canvas.1)?;
@@ -29,10 +31,10 @@ pub fn draw(tree: &usvg::Tree, transform: Transform, canvas: Canvas) -> Option<P
     Some(pixmap)
 }
 
-pub fn fits(tree: &usvg::Tree, transform: Transform, canvas: Canvas) -> bool {
+pub fn fits(tree: &usvg::Tree, transform: Transform, canvas: Canvas, work: u64) -> bool {
     let mut left = Budget {
         memory: MEMORY,
-        work: WORK,
+        work,
     };
     left.tree(tree, transform, canvas).is_some()
 }
@@ -338,6 +340,7 @@ mod tests {
             &tree.unwrap(),
             Transform::from_scale(scale, scale),
             (side, side),
+            WORK,
         )
     }
 

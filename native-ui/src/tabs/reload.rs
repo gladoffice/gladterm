@@ -38,6 +38,17 @@ fn folders() -> HashSet<PathBuf> {
         .collect()
 }
 
+/// Whether nothing would report the return of a folder that is gone.
+fn missing(watched: &HashSet<PathBuf>) -> bool {
+    let dangling = |config: PathBuf| {
+        FILES.iter().any(|name| {
+            let path = config.join(name);
+            path.is_symlink() && !path.exists()
+        })
+    };
+    watched.is_empty() || config_dir().is_ok_and(dangling)
+}
+
 /// Which version of a file this is: number, size and time of the last change.
 type Stamp = (u64, u64, i64, i64);
 
@@ -69,13 +80,17 @@ pub(crate) fn watch_settings(cx: &mut App) {
         let mut known = cx.background_spawn(async { stamps() }).await;
         let mut shown = None;
         loop {
-            let next = cx.background_spawn(async { folders() }).await;
+            let (next, missing) = cx
+                .background_spawn(async {
+                    let next = folders();
+                    let missing = missing(&next);
+                    (next, missing)
+                })
+                .await;
             if watched.as_ref() != Some(&next) {
                 let _ = paths.try_send(next.clone());
                 watched = Some(next);
             }
-            // Nothing reports the return of a folder that is gone.
-            let missing = watched.as_ref().is_some_and(HashSet::is_empty);
             let changed = async { changes.recv().await.is_ok() };
             let later = async {
                 if !missing {

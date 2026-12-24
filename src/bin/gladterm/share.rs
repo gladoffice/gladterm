@@ -53,7 +53,7 @@ fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Strea
         let mut wait = Duration::from_millis(20);
         // Every handshake holds the invitation until its end.
         if Arc::strong_count(&invitation) <= HANDSHAKES {
-            use io::ErrorKind::{ConnectionAborted, WouldBlock};
+            use io::ErrorKind::{ConnectionAborted, ConnectionReset, WouldBlock};
             match listener.accept() {
                 Ok((tcp, addr)) => {
                     wait = Duration::ZERO;
@@ -67,7 +67,8 @@ fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Strea
                         });
                     }
                 }
-                Err(e) if matches!(e.kind(), ConnectionAborted | WouldBlock) => {}
+                // Windows reports a peer that left before this as a reset.
+                Err(e) if matches!(e.kind(), ConnectionAborted | ConnectionReset | WouldBlock) => {}
                 Err(e) => return Err(e),
             }
         }

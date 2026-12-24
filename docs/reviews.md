@@ -26,6 +26,16 @@ git diff 5c1f26fe -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2026-12-24 · Limits for pictures and pairing, and fixes of two reviews
+
+| | |
+|---|---|
+| Code read | `7f7bc9be`, `c5e0d20d`, `81297204`, `e82af7ee`, `c1b9881b` and `febac6e2` with the surrounding code, the layer, mask, clip and image code of resvg 0.49, and the links and facts in `238137a5` |
+| Models | One Claude Opus 5.6 reviewer |
+| Not reviewed | `pair/src/tunnel.rs`, the phone apps, the pairing panel of the desktop, the SVG parser, most filter code of resvg, how GPUI loads images, the rest of `gnome.py` and translations beyond their facts. Nothing was built or run |
+| Findings | No P0 or P1, 4 P2, all from reading the code. The check of an icon can stall the interface for a crafted theme or the first icon with text. A Markdown picture with a large shadow can go over the memory limit on a screen with a scale of 200%. Live settings stay off after the folder of a linked file returns. On Windows, a connection that is reset early can end pairing. |
+| Outcome | The commit after this review gives icons a much smaller limit and reads the fonts for them in the background, draws a refused picture at half the scale, looks for the linked folder every five seconds and ignores the reset connection. These fixes were not reviewed. Pairing accepts only the first device that proves the key, and the fixes in `e82af7ee` hold. |
+
 ### 2026-12-24 · Guide command, restored windows, Windows release and alpha.1 texts
 
 | | |

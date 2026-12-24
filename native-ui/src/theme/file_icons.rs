@@ -62,6 +62,10 @@ impl Set {
             let end = starts.get(i + 1).map_or(text.len(), |next| next.0);
             (starts[i].1, end)
         });
+        if text.contains("<text") {
+            // Read the fonts before the first icon with text is drawn.
+            std::thread::spawn(crate::views::system_fonts);
+        }
         Some(Self { name, text, ranges })
     }
 
@@ -229,7 +233,8 @@ fn is_light(document: &roxmltree::Document, has_text: bool) -> bool {
         let scale = (longest * 2.).clamp(512., 8192.) / longest;
         let side = |side: f32| (side * scale).ceil() as u32;
         let canvas = (side(size.width()), side(size.height()));
-        crate::svg::fits(&tree, usvg::Transform::from_scale(scale, scale), canvas)
+        let transform = usvg::Transform::from_scale(scale, scale);
+        crate::svg::fits(&tree, transform, canvas, crate::svg::ICON_WORK)
     })
 }
 

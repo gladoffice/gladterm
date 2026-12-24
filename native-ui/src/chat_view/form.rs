@@ -5,10 +5,11 @@ use super::Draft;
 use crate::{
     Client, Foreground, Mode, Projection,
     chat::{
+        Harness,
         answer::{self, CHANGED, Goal},
-        form::{self, Choice, Form, Kind},
+        form::{self, Choice, Form, Kind, TextRows},
     },
-    i18n::tr,
+    i18n::{msg, tr},
     platform::transcript::{self, Dialog},
     speech::Spoken,
     theme::{Theme, UiColors},
@@ -43,7 +44,7 @@ struct Plan {
     path: PathBuf,
     text: String,
     view: Entity<MarkdownPreview>,
-    _events: Subscription,
+    _events: [Subscription; 2],
 }
 
 pub(crate) struct FormView {
@@ -63,6 +64,9 @@ pub(crate) struct FormView {
     confirming: bool,
     /// The original prompt has to be used for this page.
     failed: bool,
+    /// The dialog on screen is this page and can be read.
+    present: bool,
+    rows: TextRows,
     /// Tells pages apart. A press on one must not click the next.
     page: usize,
 }
@@ -75,6 +79,19 @@ impl Picks {
             text: typed.map_or_else(String::new, |o| o.label.clone()),
             touched: false,
         }
+    }
+
+    /// The answer as the submit page lists it.
+    fn answer(&self, form: &Form) -> String {
+        let last = form.options.len() - 1;
+        let chosen = (0..=last).filter(|&i| self.checked[i]).map(|i| {
+            if i == last {
+                self.text.trim()
+            } else {
+                form.options[i].label.as_str()
+            }
+        });
+        chosen.collect::<Vec<_>>().join(", ")
     }
 
     fn chosen(&self) -> Option<usize> {
@@ -94,8 +111,9 @@ impl FormView {
             Some(at) => self.kept.remove(at).1,
             None => Picks::of(&form),
         };
-        self.row = self.picks.chosen().unwrap_or(0);
+        self.row = form.start(self.picks.chosen());
         self.form = form;
+        self.present = true;
         self.failed = false;
         self.confirming = false;
         self.plan = None;
@@ -150,8 +168,18 @@ impl FormView {
         }
     }
 
+    /// A question whose choices here differ from the answer that Submit sends.
+    fn unsent(&self) -> Option<&str> {
+        let (form, _) = self.kept.iter().find(|(form, picks)| {
+            let answer = picks.answer(form);
+            let sent = self.form.answers.get(form.tab);
+            !answer.is_empty() && sent.is_none_or(|(_, sent)| !form::same_text(sent, &answer))
+        })?;
+        Some(&form.tabs[form.tab].label)
+    }
+
     fn ready(&self) -> bool {
-        !self.failed && (self.form.kind != Kind::Plan || self.plan.is_some())
+        self.present && !self.failed && (self.form.kind != Kind::Plan || self.plan.is_some())
     }
 }
 
@@ -200,22 +228,36 @@ impl Client {
 
     pub(crate) fn form_composing(&self, cx: &App) -> bool {
         let shown = self.chat.as_ref().and_then(|chat| chat.form.as_ref());
-        shown.is_some_and(|view| view.text.read(cx).composing())
+        self.form_visible() && shown.is_some_and(|view| view.text.read(cx).composing())
     }
 
     /// Follow the dialog after a new frame or a new state of the session.
     pub(crate) fn sync_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let next = self.read_form();
+        let mut next = self.read_form();
+        let gone = next.is_none() && self.form_gone();
         let Some(chat) = self.chat.as_mut() else {
             return;
         };
+        if let (Some(view), Some(form)) = (chat.form.as_deref_mut(), &next)
+            && !view.rows.admit(form)
+        {
+            next = None;
+        }
         match (chat.form.as_deref_mut(), next) {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.
             (Some(view), None) if view.sending.is_some() => {}
-            (Some(_), None) => self.close_form(w, cx),
+            (Some(_), None) if gone => self.close_form(w, cx),
+            // Another view is open or the dialog cannot be read right now. The
+            // choices wait for the same page.
+            (Some(view), None) => {
+                if std::mem::take(&mut view.present) {
+                    self.blur_form(w, cx);
+                    cx.notify();
+                }
+            }
             (Some(view), Some(form)) if view.form.same_page(&form) => {
-                if view.form != form {
+                if !std::mem::replace(&mut view.present, true) || view.form != form {
                     if !view.picks.touched {
                         view.picks = Picks::of(&form);
                         view.fill(cx);
@@ -225,7 +267,7 @@ impl Client {
                 }
             }
             (Some(view), Some(form)) => {
-                if view.form.tabs.len() != form.tabs.len() {
+                if !view.form.same_dialog(&form) {
                     view.kept.clear();
                     view.picks.touched = false;
                 }
@@ -234,6 +276,10 @@ impl Client {
                 cx.notify();
             }
             (None, Some(form)) => {
+                let mut rows = TextRows::default();
+                if !rows.admit(&form) {
+                    return;
+                }
                 let text = cx.new(|cx| Draft::field(tr("Type your answer"), "", cx));
                 let typing = cx.observe(&text, |client, text, cx| {
                     let text = text.read(cx).text().to_owned();
@@ -262,6 +308,8 @@ impl Client {
                     sending: None,
                     confirming: false,
                     failed: false,
+                    present: true,
+                    rows,
                     page: 0,
                     form: form.clone(),
                 };
@@ -273,15 +321,42 @@ impl Client {
         }
     }
 
+    /// The dialog that the form shows has ended. While another view is open
+    /// only the screen can tell. A screen that cannot be read proves nothing.
+    fn form_gone(&self) -> bool {
+        let Some(chat) = &self.chat else { return true };
+        let Some(view) = &chat.form else { return true };
+        self.frame.exit.is_some()
+            || Harness::Claude.accepts_prompt(&self.frame)
+            || self.in_chat() && self.native_target().is_some() && !chat.state.permission
+            || !self.in_chat()
+                && form::parse(&self.frame).is_some_and(|form| !view.form.same_dialog(&form))
+    }
+
     fn close_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.chat.as_mut().and_then(|chat| chat.form.take()) else {
-            return;
-        };
-        // Keys still on their way were meant for the form, not for a draft.
-        if view.focus.contains_focused(w, cx) {
-            w.focus(&self.conversation.focus().clone(), cx);
+        self.blur_form(w, cx);
+        if let Some(chat) = self.chat.as_mut() {
+            chat.form = None;
         }
         cx.notify();
+    }
+
+    /// Keys still on their way were meant for the form, not for a draft.
+    fn blur_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.form()
+            && view.focus.contains_focused(w, cx)
+        {
+            w.focus(&self.conversation.focus().clone(), cx);
+        }
+    }
+
+    /// End a send whose page was hidden or moved. Its task belongs to the
+    /// window, and no key may follow while nobody can see the form.
+    pub(crate) fn stop_form(&mut self) {
+        if let Some(view) = self.form() {
+            view.sending = None;
+            view.confirming = false;
+        }
     }
 
     /// Load the plan of exactly this session. Without it the original prompt
@@ -312,11 +387,12 @@ impl Client {
                     MarkdownEvent::External(path) => client.status(path.display().to_string(), cx),
                     MarkdownEvent::Failed(error) => client.status(error.clone(), cx),
                 });
+                let resized = cx.observe(&preview, |_, _, cx| cx.notify());
                 this.form().unwrap().plan = Some(Plan {
                     path,
                     text,
                     view: preview,
-                    _events: events,
+                    _events: [events, resized],
                 });
                 cx.notify();
             });
@@ -358,6 +434,15 @@ impl Client {
 
     fn confirm_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.form() else { return };
+        if view.form.kind == Kind::Submit
+            && let Some(name) = view.unsent()
+        {
+            let message = msg(
+                "Your answer to “{}” was not sent. Confirm it first.",
+                &[&name],
+            );
+            return self.status(message, cx);
+        }
         match view.goal() {
             Ok(goal) => self.answer_form(goal, w, cx),
             Err(message) => self.status(message, cx),
@@ -440,7 +525,10 @@ impl Client {
                     chat.answered = Some(task);
                 }
             }
-            Err(error) => self.status(error, cx),
+            Err(error) => {
+                self.blur_form(w, cx);
+                self.status(error, cx)
+            }
         }
         self.sync_form(w, cx);
         cx.notify();
@@ -573,9 +661,13 @@ impl Client {
                 s.child(self.form_tabs(view, ui, cx))
             })
             .when_some(view.plan.as_ref(), |s, plan| {
+                let limit = px((room * 0.36).clamp(90., 420.));
+                // The border takes a pixel on both sides.
+                let height = plan.view.read(cx).height();
+                let height = height.map_or(limit, |height| (height + px(2.)).min(limit));
                 s.child(
                     div()
-                        .h(px((room * 0.36).clamp(90., 420.)))
+                        .h(height)
                         .rounded_md()
                         .border_1()
                         .border_color(rgb(ui.border))
@@ -678,8 +770,7 @@ impl Client {
         let several = view.form.kind == Kind::Multiple;
         let checked = view.picks.checked[i];
         let own = view.form.text_row() == Some(i);
-        // Claude writes this name in capitals because nothing asks again.
-        let warns = label.contains("BYPASS PERMISSIONS");
+        let warns = view.form.options[i].warns();
         let mark = if several {
             crate::icons::checkbox(checked, ui)
         } else {
@@ -788,9 +879,10 @@ impl Client {
             Kind::Submit => "Submit",
             Kind::Multiple if view.form.finish == "Submit" => "Submit",
             _ if !view.form.tabs.is_empty() => "Next",
+            Kind::Plan if view.picks.checked.last() == Some(&true) => "Send feedback",
             _ => "Confirm",
         };
-        let own = view.form.kind == Kind::Plan
+        let own = view.form.approves_with_text()
             && view.picks.checked.last() == Some(&true)
             && !view.picks.text.trim().is_empty();
         div()

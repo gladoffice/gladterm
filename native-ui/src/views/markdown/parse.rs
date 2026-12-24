@@ -410,6 +410,22 @@ fn options() -> Options {
         | Options::ENABLE_GFM
 }
 
+/// Whether the document leaves out or changes a part of its source: HTML, front
+/// matter and definitions, which also serve as comments.
+pub(super) fn conceals(source: &str) -> bool {
+    let parser = pulldown_cmark::Parser::new_ext(source, options());
+    let defines = parser.reference_definitions().iter().next().is_some();
+    defines
+        || parser.into_iter().any(|event| {
+            matches!(
+                event,
+                Event::Html(_)
+                    | Event::InlineHtml(_)
+                    | Event::Start(Tag::MetadataBlock(_) | Tag::FootnoteDefinition(_))
+            )
+        })
+}
+
 /// Returns nothing once the document is no longer wanted.
 pub(super) fn parse(source: &str, wanted: &dyn Fn() -> bool) -> Option<Document> {
     let mut builder = Builder {
@@ -1411,3 +1427,20 @@ fn mail(text: &str, from: usize, at: usize) -> Option<Range<usize>> {
 }
 
 mod elements;
+
+#[test]
+fn a_source_with_parts_that_do_not_show_is_noticed() {
+    assert!(!conceals(
+        "# Plan\n\n1. `<b>` and a < b\n\n```html\n<!-- code -->\n```\n"
+    ));
+    for source in [
+        "A <!-- b --> c",
+        "<script>x</script>\n",
+        "a <b>c</b>",
+        "---\nname: x\n---\n# Plan",
+        "Plan\n\n[//]: # (hidden)\n",
+        "Plan\n\n[^1]: hidden\n",
+    ] {
+        assert!(conceals(source), "{source}");
+    }
+}

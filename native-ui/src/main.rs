@@ -207,6 +207,7 @@ impl Client {
         if let Some(chat) = &mut self.chat {
             chat.reset_original();
         }
+        self.stop_form();
         self.conversation.reset(cx);
         self.grid.reset();
         if self.can_focus_input(window, cx) {

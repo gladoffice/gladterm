@@ -12,14 +12,19 @@ from chat_recovery import ordinary_service
 from crash import window
 from flow import (
     CHAT_X,
+    at_rest,
     chat_active,
     click,
     count,
+    screen,
     terminal_active,
     terminal_selected,
     wait,
     x,
 )
+
+# Where a form can be above the composer.
+FORM = (20, 120, 920, 700)
 
 # Draws the dialogs of Claude Code 2.1.358 and reacts to the keys that their
 # footers name. Everything it receives and answers goes to a file.
@@ -35,7 +40,7 @@ MANY = {"title": "工具", "question": "平时用哪些工具？", "several": Tr
 PLAN = {"question": "Would you like to proceed?", "plan": True, "options": [
     ("Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session", ""),
     ("Yes, manually approve edits", "")]}
-DIALOGS = {"one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE]}
+DIALOGS = {"one": [ONE], "many": [MANY], "tabs": [ONE, MANY], "plan": [PLAN], "stuck": [ONE], "typed": [ONE]}
 
 
 class Dialog:
@@ -45,6 +50,8 @@ class Dialog:
         self.checked = [set() for _ in self.pages]
         self.text = ["" for _ in self.pages]
         self.answers = [None for _ in self.pages]
+        if name == "typed":
+            self.text, self.row = ["Soup"], 2
         self.done = None
 
     @property
@@ -272,7 +279,7 @@ def exercise(api):
 
     def form():
         """Only a form has a large area of this color above the composer."""
-        return count(classic.PANEL, (20, 120, 920, 700)) > 30000
+        return count(classic.PANEL, FORM) > 30000
 
     def ask(name, waiting="input needed"):
         (work / "dialog").write_text(name)
@@ -280,6 +287,15 @@ def exercise(api):
         report("waiting", waiting)
         wait(f"form of {name}", form)
         x("key", "Tab")
+
+    def step(key, *presses):
+        """Go to another page and wait until the form shows it."""
+        page, sent = screen().crop(FORM).tobytes(), len(notes("key"))
+        x("key", *presses)
+        wait("key in the program", lambda: notes("key")[sent:][-1:] == [key])
+        wait("next page", lambda: form() and screen().crop(FORM).tobytes() != page)
+        # The form takes no keys while it checks the last one.
+        at_rest(FORM)
 
     def done(answer):
         count_before = len(answers)
@@ -312,6 +328,15 @@ def exercise(api):
         done(["Rice"])
         assert notes("key") == ["\x1b[B", "\r"]
 
+        # A choice waits while Terminal shows the same dialog.
+        ask("one")
+        x("key", "2", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "F6")
+        wait("the form again", form)
+        x("key", "Tab", "Return")
+        done(["Rice"])
+
         # Digits only change the form. Typed text checks its own box.
         ask("many")
         x("key", "1", "3", "4")
@@ -331,17 +356,30 @@ def exercise(api):
 
         # Each question takes its own confirmation, and one can be revised.
         ask("tabs")
-        x("key", "1", "Return")
-        wait("second question", lambda: notes("key")[-1] == "\r")
-        wait("its form", form)
-        x("key", "Left")
-        wait("back at the first question", lambda: notes("key")[-1] == "\x1b[D")
-        wait("the first form", form)
-        x("sleep", "0.5", "key", "2", "Return")
-        wait("changed answer", lambda: notes("key")[-1] == "\r")
-        x("sleep", "0.5", "key", "2", "Return")
-        x("sleep", "1.5", "key", "Return")
-        done(["Rice", "编辑器"])
+        step("\r", "1", "Return")
+        step("\x1b[D", "Left")
+        step("\r", "2", "Return")
+        step("\r", "2", "Return")
+        # Submit refuses while another tab has a choice that was not sent.
+        step("\x1b[D", "Left")
+        step("\x1b[C", "3", "Right")
+        before = len(notes("key"))
+        x("key", "Return")
+        at_rest()
+        assert len(notes("key")) == before
+        step("\x1b[D", "Left")
+        step("\r", "Return")
+        x("key", "Return")
+        done(["Rice", "编辑器, 终端"])
+
+        # The keyboard starts below the choice that drops all prompts.
+        ask("plan", "permission prompt")
+        before = len(notes("key"))
+        x("key", "Return")
+        assert len(notes("key")) == before
+        x("key", "Return")
+        done(["Yes, manually approve edits"])
+        assert notes("key")[before:] == ["\x1b[B", "\r"]
 
         # Nothing is chosen in advance. Escape cancels in the program.
         ask("plan", "permission prompt")
@@ -361,6 +399,15 @@ def exercise(api):
         x("key", "2", "Return")
         wait("original prompt instead", lambda: not form())
         assert notes("key")[before:] == ["\x1b[B"]
+        os.kill(pid, 12)
+        report("idle")
+
+        # Text from before the form could be another choice.
+        (work / "dialog").write_text("typed")
+        os.kill(pid, 10)
+        report("waiting", "input needed")
+        x("sleep", "1.5")
+        assert not form()
         os.kill(pid, 12)
         report("idle")
 

@@ -1,6 +1,6 @@
 //! Turn an answer from Chat into single keys for the dialog on screen. Each
 //! step names what must be visible before the next key can be sent.
-use super::form::{Form, Kind, TELL_CLAUDE, TYPE_ELSE};
+use super::form::{Form, Kind, TELL_CLAUDE, TYPE_ELSE, same_text};
 
 const UP: &[u8] = b"\x1b[A";
 const DOWN: &[u8] = b"\x1b[B";
@@ -45,12 +45,6 @@ pub struct Step {
     pub then: Then,
 }
 
-/// Rows can wrap typed text at any character.
-fn same_text(a: &str, b: &str) -> bool {
-    let letters = |text: &'_ str| -> String { text.split_whitespace().collect() };
-    letters(a) == letters(b)
-}
-
 fn same_state(a: &Form, b: &Form) -> bool {
     a.same_page(b)
         && a.cursor == b.cursor
@@ -91,7 +85,7 @@ pub fn next(form: &Form, goal: &Goal) -> Result<Option<Step>, &'static str> {
         }
         Goal::Text(text) => write(form, text)?.unwrap_or_else(|| leave(ENTER)),
         Goal::Approve(text) => {
-            if form.kind != Kind::Plan {
+            if !form.approves_with_text() {
                 return Err(CHANGED);
             }
             write(form, text)?.unwrap_or_else(|| leave(SHIFT_TAB))
@@ -235,7 +229,10 @@ mod tests {
             play(form(SINGLE), &Goal::Text(text())),
             ["^[B", "^[B", "Use tabs", "\r"]
         );
-        let keys = play(form(PLAN), &Goal::Approve(text()));
+        let approve = Goal::Approve(text());
+        assert_eq!(next(&form(PLAN), &approve), Err(CHANGED));
+        let safe = PLAN.replace("BYPASS PERMISSIONS", "auto mode");
+        let keys = play(form(&safe), &approve);
         assert_eq!(keys, ["^[B", "^[B", "Use tabs", "^[Z"]);
         let mut other = form(PLAN);
         other.typed = true;

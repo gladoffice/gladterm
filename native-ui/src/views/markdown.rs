@@ -58,6 +58,8 @@ pub(crate) struct Preview {
     open: Vec<bool>,
     list: ListState,
     width: Pixels,
+    /// The height of the whole document, while all of it is on screen.
+    height: Option<Pixels>,
     rendered: Range<usize>,
     /// The place to return to, as an offset in the source.
     start: usize,
@@ -124,6 +126,7 @@ impl Preview {
             open: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             width: px(0.),
+            height: None,
             rendered: 0..0,
             start,
             geometry: Rc::default(),
@@ -144,8 +147,15 @@ impl Preview {
         preview
     }
 
-    /// Show text that nobody edits here, such as the plan of an agent.
+    /// Show text that nobody edits here, such as the plan of an agent. The
+    /// source itself appears if the preview would leave out a part of it.
     pub(crate) fn document(path: &Path, text: &str, cx: &mut Context<Self>) -> Self {
+        let source = parse::conceals(text).then(|| {
+            let runs = text.split(|c| c != '`').map(str::len);
+            let fence = "`".repeat(runs.max().unwrap_or(0).max(2) + 1);
+            format!("{fence}markdown\n{text}\n{fence}\n")
+        });
+        let text = source.as_deref().unwrap_or(text);
         let root = path.parent().unwrap_or(path).to_owned();
         let source = Arc::new(Source::blank());
         let text = (crop::Rope::from(text), 0);
@@ -605,6 +615,23 @@ impl Preview {
         }
     }
 
+    pub(crate) fn height(&self) -> Option<Pixels> {
+        self.height
+    }
+
+    /// Report a new height after this frame. While drawing, a notice is lost.
+    fn measure(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let last = self.visible.len().checked_sub(1);
+        let height = last.and_then(|last| {
+            let end = self.list.bounds_for_item(last)?.bottom();
+            Some(end - self.list.bounds_for_item(0)?.top())
+        });
+        if self.height != height {
+            self.height = height;
+            cx.on_next_frame(w, |_, _, cx| cx.notify());
+        }
+    }
+
     /// Repaint when the next picture of a visible animation is due.
     fn animate(&mut self, cx: &Context<Self>) {
         self.alarm = (self.wake.take()).map(|delay| animation::wake(delay, cx));
@@ -679,10 +706,11 @@ impl Render for Preview {
             // After the list has asked for what it shows.
             .child(
                 canvas(
-                    move |_, _, cx| {
+                    move |_, w, cx| {
                         entity.update(cx, |this, cx| {
                             this.draw(cx);
                             this.animate(cx);
+                            this.measure(w, cx);
                         });
                     },
                     |_, (), _, _| {},

@@ -246,6 +246,7 @@ impl Tabs {
             page.update(cx, |p, cx| {
                 p.tabs = tabs;
                 p.highlight(None, cx); // The old window's search ends with the move.
+                p.stop_form();
                 p._window_observers = Client::observe_window(w, cx);
                 p.listener = Client::listen(p.updates.clone(), w, cx);
             });

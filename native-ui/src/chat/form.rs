@@ -34,6 +34,13 @@ pub struct Choice {
     pub checked: bool,
 }
 
+impl Choice {
+    /// Claude writes this name in capitals because nothing asks again.
+    pub fn warns(&self) -> bool {
+        self.label.contains("BYPASS PERMISSIONS")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form {
     pub kind: Kind,
@@ -66,22 +73,64 @@ impl Form {
 
     /// Whether both show the same page, whatever is chosen on it.
     pub fn same_page(&self, other: &Self) -> bool {
-        let labels = |form: &Self| {
-            let fixed = form.text_row().unwrap_or(form.options.len());
-            let options = form.options[..fixed].iter();
-            options
-                .map(|o| (o.label.clone(), o.detail.clone()))
-                .collect::<Vec<_>>()
-        };
+        let fixed = |form: &Self| form.text_row().unwrap_or(form.options.len());
+        // Another width wraps the same words at other places.
+        let mut options = self.options[..fixed(self)].iter().zip(&other.options);
+        let mut answers = self.answers.iter().zip(&other.answers);
         self.kind == other.kind
             && self.title == other.title
             && self.tab == other.tab
             && self.tabs.len() == other.tabs.len()
-            && self.question == other.question
-            && self.answers == other.answers
+            && same_text(&self.question, &other.question)
+            && self.answers.len() == other.answers.len()
+            && answers.all(|(a, b)| a.0 == b.0 && same_text(&a.1, &b.1))
             && self.file == other.file
             && self.options.len() == other.options.len()
-            && labels(self) == labels(other)
+            && options
+                .all(|(a, b)| same_text(&a.label, &b.label) && same_text(&a.detail, &b.detail))
+    }
+
+    /// Whether both belong to one dialog, maybe on different tabs.
+    pub fn same_dialog(&self, other: &Self) -> bool {
+        let labels =
+            |form: &Self| -> Vec<_> { form.tabs.iter().map(|t| t.label.clone()).collect() };
+        self.same_page(other) || !self.tabs.is_empty() && labels(self) == labels(other)
+    }
+
+    /// Whether Shift+Tab can be offered. Nobody knows which permissions it
+    /// leaves behind when the dialog could also switch them off.
+    pub fn approves_with_text(&self) -> bool {
+        self.kind == Kind::Plan && !self.options.iter().any(Choice::warns)
+    }
+
+    /// The row where the keyboard starts: the chosen one, but never a warning.
+    pub fn start(&self, chosen: Option<usize>) -> usize {
+        let harmless = || self.options.iter().position(|o| !o.warns());
+        chosen.or_else(harmless).unwrap_or(0)
+    }
+}
+
+/// Compare words without the places where the terminal wrapped them.
+pub fn same_text(a: &str, b: &str) -> bool {
+    let letters = |text: &str| -> String { text.split_whitespace().collect() };
+    letters(a) == letters(b)
+}
+
+/// The pages whose last row was seen before anybody typed there. Only then is
+/// it certain that this row takes text and is not another choice.
+#[derive(Default)]
+pub struct TextRows(Vec<Form>);
+
+impl TextRows {
+    pub fn admit(&mut self, form: &Form) -> bool {
+        if self.0.first().is_some_and(|old| !old.same_dialog(form)) {
+            self.0.clear();
+        }
+        let known = self.0.iter().any(|old| old.same_page(form));
+        if !known && !form.typed && form.text_row().is_some() {
+            self.0.push(form.clone());
+        }
+        known || !form.typed
     }
 }
 
@@ -176,27 +225,42 @@ pub fn parse(f: &Frame) -> Option<Form> {
     if f.exit.is_some() || f.offset != 0 {
         return None;
     }
-    let lines: Vec<_> = f.lines.iter().map(|runs| Line::new(runs)).collect();
-    let last = lines.iter().rposition(|line| !line.blank())?;
-    let foot = lines[..last].iter().rposition(Line::blank)? + 1;
-    let indent = lines[foot].indent;
-    if lines[foot..=last].iter().any(|line| line.indent != indent) {
-        return None;
-    }
+    // Most screens end here, so look at the footer before anything else.
+    let blank = |runs: &std::sync::Arc<[Run]>| runs.iter().all(|run| run.1.trim().is_empty());
+    let last = f.lines.iter().rposition(|runs| !blank(runs))?;
+    let foot = f.lines[..last].iter().rposition(blank)? + 1;
     let mut footer = String::new();
-    for line in &lines[foot..=last] {
+    let mut indent = None;
+    for runs in &f.lines[foot..=last] {
+        let line = Line::new(runs);
+        if *indent.get_or_insert(line.indent) != line.indent {
+            return None;
+        }
         join(&mut footer, line.body());
     }
-    let above = &lines[..foot - 1];
+    let hints = match indent? {
+        2 => Hints::Ask(Footer::ask(&footer)?),
+        3 => Hints::Plan(plan_file(&footer)?),
+        _ => return None,
+    };
+    let above: Vec<_> = f.lines[..foot - 1]
+        .iter()
+        .map(|runs| Line::new(runs))
+        .collect();
     let divider = above.iter().rposition(|line| {
         line.text.trim_start().chars().all(|c| c == '─') && line.end > f.cols / 2
     })?;
     let body = &above[divider + 1..];
-    match (lines[divider].indent, indent) {
-        (0, 2) if lines[divider].end + 1 >= f.cols => ask(body, &Footer::ask(&footer)?, f.cols),
-        (2, 3) => plan(body, &footer, f.cols),
+    match (above[divider].indent, hints) {
+        (0, Hints::Ask(footer)) if above[divider].end + 1 >= f.cols => ask(body, &footer, f.cols),
+        (2, Hints::Plan(file)) => plan(body, file, f.cols),
         _ => None,
     }
+}
+
+enum Hints {
+    Ask(Footer),
+    Plan(String),
 }
 
 #[derive(Default)]
@@ -295,14 +359,19 @@ fn ask(body: &[Line], footer: &Footer, cols: usize) -> Option<Form> {
 /// Two spaces or more separate the tabs. Only the current one is inverse.
 fn tabs(head: &Line) -> Option<(Vec<Tab>, usize)> {
     let normal = head.runs.iter().find(|run| !run.1.trim().is_empty())?.3;
-    let marked: Vec<_> = head
-        .runs
-        .iter()
-        .filter(|run| run.3 != normal && !run.1.trim().is_empty())
-        .collect();
-    let [current] = marked[..] else {
-        return None;
-    };
+    // The service sends every wide character and symbol as a run of its own.
+    let mut current: Option<(std::ops::Range<usize>, String)> = None;
+    for run in head.runs.iter().filter(|run| run.3 != normal) {
+        match &mut current {
+            None => current = Some((run.0..run.0 + run.5, run.1.to_string())),
+            Some((columns, text)) if columns.end == run.0 => {
+                columns.end += run.5;
+                text.push_str(&run.1);
+            }
+            Some(_) => return None,
+        }
+    }
+    let (columns, marked) = current?;
     let mut tabs = Vec::new();
     let mut found = None;
     let mut column = head.indent + 3;
@@ -310,8 +379,8 @@ fn tabs(head: &Line) -> Option<(Vec<Tab>, usize)> {
         let label = part.trim();
         if !label.is_empty() {
             let start = column + part.width() - part.trim_start().width();
-            if (current.0..current.0 + current.5).contains(&start) {
-                if current.1.trim() != label {
+            if columns.contains(&start) {
+                if marked.trim() != label {
                     return None;
                 }
                 found = Some(tabs.len());
@@ -462,8 +531,13 @@ fn choices(form: &mut Form, rows: &[Line], toggles: bool, cols: usize) -> Option
         let mut checked = item.checked == Some(true);
         let mut label = item.label;
         // The answer that was chosen before has a tick in a color of its own.
+        let mut drawn = rows[at]
+            .runs
+            .iter()
+            .rev()
+            .filter(|run| !run.1.trim().is_empty());
         if !boxes
-            && let [.., before, tick] = rows[at].runs
+            && let (Some(tick), Some(before)) = (drawn.next(), drawn.next())
             && tick.1.trim() == TICK
             && before.2 != tick.2
         {
@@ -560,19 +634,20 @@ fn one_arrow(list: &[(Item, &[Line])]) -> Option<usize> {
     arrows.next().is_none().then_some(at)
 }
 
-fn plan(body: &[Line], footer: &str, cols: usize) -> Option<Form> {
+/// The footer of a plan approval names its file.
+fn plan_file(footer: &str) -> Option<String> {
     let mut parts = footer.split(" · ");
     let (edit, path, cancel) = (parts.next()?, parts.next()?, parts.next()?);
-    if !edit.starts_with("ctrl+g to edit in ")
-        || cancel != "esc to cancel"
-        || parts.next().is_some()
-    {
-        return None;
-    }
     let file = path.rsplit(['/', '\\']).next()?;
-    if !file.ends_with(".md") || file.contains(char::is_whitespace) {
-        return None;
-    }
+    let known = edit.starts_with("ctrl+g to edit in ")
+        && cancel == "esc to cancel"
+        && parts.next().is_none()
+        && file.ends_with(".md")
+        && !file.contains(char::is_whitespace);
+    known.then(|| file.to_owned())
+}
+
+fn plan(body: &[Line], file: String, cols: usize) -> Option<Form> {
     let gap = body.iter().position(Line::blank)?;
     let (question, rows) = (&body[..gap], &body[gap + 1..]);
     if question.is_empty() || question.iter().any(|line| line.indent != 3) {
@@ -612,7 +687,7 @@ fn plan(body: &[Line], footer: &str, cols: usize) -> Option<Form> {
         typed,
         finish: String::new(),
         answers: Vec::new(),
-        file: file.to_owned(),
+        file,
         approve,
         switches: false,
     })
@@ -637,18 +712,16 @@ pub(super) mod tests {
                     Some('>') => (0x4eba65, 0x111111),
                     _ => (0xffeeee, 0x111111),
                 };
-                if !part.is_empty() {
-                    let width = part.width();
-                    runs.push(Run(
-                        column,
-                        part.to_owned().into(),
-                        fg,
-                        bg,
-                        0,
-                        width,
-                        [None; 2],
-                    ));
+                // Like the service, keep only ASCII together in one run.
+                let mut rest = part;
+                while let Some(first) = rest.chars().next() {
+                    let ascii = rest.find(|c: char| !c.is_ascii()).unwrap_or(rest.len());
+                    let (piece, after) = rest.split_at(ascii.max(first.len_utf8()));
+                    let width = piece.width();
+                    let text = piece.to_owned().into();
+                    runs.push(Run(column, text, fg, bg, 0, width, [None; 2]));
                     column += width;
+                    rest = after;
                 }
             }
             runs
@@ -799,6 +872,16 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_tab_with_wide_letters_is_one_tab() {
+        let text = TABS.replace("{ Color ✔ }  Parts ", " Color ✔  { 颜色 ✔ }");
+        let form = form(&text);
+        assert_eq!((form.tab, form.tabs[1].label.as_str()), (1, "颜色"));
+        assert!(form.tabs[1].answered && form.options[1].checked);
+        let two = text.replace(" Submit", "{ Submit }");
+        refused(&two);
+    }
+
+    #[test]
     fn the_last_page_lists_the_answers() {
         let form = form(SUBMIT);
         assert_eq!((form.kind, form.tab), (Kind::Submit, 2));
@@ -857,6 +940,41 @@ pub(super) mod tests {
         // The label reaches the edge, so the next row could belong to it.
         let long = text.replace("1. Rice", "1. Rice from the big");
         assert_eq!(parse(&frame(32, &long)), None);
+    }
+
+    #[test]
+    fn typed_text_needs_a_row_that_was_empty_before() {
+        let empty = form(SINGLE);
+        let typed = form(&SINGLE.replace("Type something else", "Soup"));
+        assert!(!TextRows::default().admit(&typed));
+        let mut rows = TextRows::default();
+        assert!(rows.admit(&empty) && rows.admit(&typed));
+        // Another dialog starts again.
+        assert!(!rows.admit(&form(&TABS.replace("Type something else", "Red"))));
+        assert!(!rows.admit(&typed));
+    }
+
+    #[test]
+    fn a_plan_that_can_drop_all_prompts_is_handled_with_care() {
+        let plan = form(PLAN);
+        assert_eq!((plan.start(None), plan.start(Some(2))), (1, 2));
+        assert!(!plan.approves_with_text());
+        let safe = form(&PLAN.replace("BYPASS PERMISSIONS", "auto mode"));
+        assert!(safe.approves_with_text() && safe.start(None) == 0);
+        assert!(!form(SINGLE).approves_with_text());
+    }
+
+    #[test]
+    fn another_width_or_choice_leaves_the_page_the_same() {
+        let wide = SINGLE.replace("今天吃什么？", "What would you like to eat today?");
+        let narrow = wide
+            .replace("like to eat", "like to\n  │ eat")
+            .replace("enter to select", "enter to\n  select");
+        let narrow = parse(&frame(44, &narrow)).unwrap();
+        assert!(form(&wide).same_page(&narrow));
+        let (first, last) = (form(TABS), form(SUBMIT));
+        assert!(first.same_dialog(&last) && !first.same_page(&last));
+        assert!(!first.same_dialog(&form(SINGLE)));
     }
 
     #[test]

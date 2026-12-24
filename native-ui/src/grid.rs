@@ -446,6 +446,21 @@ impl Grid {
     }
 }
 
+/// The first row of the original prompt that a panel of `rows` shows. A dialog
+/// can end far above the bottom of the screen, so follow its last row.
+fn crop_top(f: &Frame, rows: usize, dialog: bool) -> usize {
+    let cursor = f.cursor.map(|(_, y)| y.saturating_sub(1));
+    let content = f
+        .lines
+        .iter()
+        .rposition(|runs| runs.iter().any(|run| !run.1.trim().is_empty()));
+    let end = match content {
+        Some(last) if dialog => last + 1,
+        _ => f.rows,
+    };
+    end.saturating_sub(rows).min(cursor.unwrap_or(usize::MAX))
+}
+
 impl Client {
     fn local_position(&self, position: Point<Pixels>) -> Point<Pixels> {
         if self.in_chat() {
@@ -522,6 +537,7 @@ impl Client {
             .in_chat()
             .then(|| self.chat.as_ref().unwrap().original.origin.clone());
         let preview = self.in_chat() && !self.original_active();
+        let dialog = self.chat.as_ref().is_some_and(|c| c.state.permission);
         let page = cx.weak_entity();
         // The text of a cropped prompt gets its place while it is painted.
         let locate = self.speech.as_ref().map(|speech| speech.locate());
@@ -540,8 +556,8 @@ impl Client {
                     let m = grid.metrics;
                     let rows = ((f32::from(bounds.size.height) / m.ch).round() as usize).max(1);
                     let cols = ((f32::from(bounds.size.width) / m.cw) as usize).max(1);
-                    let (x, y) = frame.cursor.unwrap_or((0, frame.rows.saturating_sub(1)));
-                    let top = frame.rows.saturating_sub(rows).min(y.saturating_sub(1));
+                    let (x, _) = frame.cursor.unwrap_or_default();
+                    let top = crop_top(&frame, rows, dialog);
                     let left = x.saturating_sub(cols.saturating_sub(1));
                     bounds.origin -= m.offset(left, top);
                     origin.set(bounds.origin);

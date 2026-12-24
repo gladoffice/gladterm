@@ -1674,5 +1674,7 @@
   "Type your answer first.": "请先输入回答。",
   "Your answers": "你的回答",
   "Waiting for your answer": "正在等待你的回答",
-  "Answer the question above first.": "请先回答上方的问题。"
+  "Answer the question above first.": "请先回答上方的问题。",
+  "Your answer to “{}” was not sent. Confirm it first.": "你对“{}”的回答尚未发送。请先确认。",
+  "Send feedback": "发送意见"
 }

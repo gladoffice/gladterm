@@ -56,6 +56,13 @@ impl Mark {
     }
 }
 
+impl Client {
+    /// The agent that runs here without Chat.
+    fn terminal_agent(&self) -> Option<&'static str> {
+        self.launched.or(self.recognized)
+    }
+}
+
 impl Header<'_> {
     pub(super) fn base_title(&self) -> String {
         match self {
@@ -64,7 +71,7 @@ impl Header<'_> {
                 let name = match &page.chat {
                     Some(chat) => &chat.harness.title,
                     None => page
-                        .launched
+                        .terminal_agent()
                         .and_then(launcher::terminal::title)
                         .unwrap_or("PTY"),
                 };
@@ -93,7 +100,7 @@ impl Header<'_> {
     pub(super) fn mark(&self) -> Mark {
         match self {
             Self::Tool(item, _) => Mark::Tool((*item).clone()),
-            Self::Terminal(page) => match (&page.chat, page.launched) {
+            Self::Terminal(page) => match (&page.chat, page.terminal_agent()) {
                 (Some(chat), _) => Mark::Chat(chat.harness.detector.clone()),
                 (None, Some(program)) => Mark::Agent(program),
                 (None, None) => Mark::Terminal,

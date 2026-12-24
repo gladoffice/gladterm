@@ -60,6 +60,10 @@ pub fn resolve(reader: &str) -> Option<(&'static str, &'static str)> {
     PROGRAMS.iter().copied().find(|(id, _)| *id == program)
 }
 
+pub fn program(name: &str) -> Option<&'static str> {
+    Some(PROGRAMS[place(name)?.0].0)
+}
+
 pub fn title(program: &str) -> Option<&'static str> {
     Some(place(program)?.1)
 }

@@ -544,9 +544,9 @@ impl Tabs {
             let next_activity = child.live_activity();
             if activity != next_activity {
                 activity = next_activity;
-                if tabs.sync_activity(cx) {
-                    cx.notify();
-                }
+                tabs.sync_activity(cx);
+                // The tab shows it as well.
+                cx.notify();
             }
             if state != next {
                 state = next;
@@ -1296,6 +1296,7 @@ impl Client {
             chat: None,
             acp_offer: None,
             launched,
+            recognized: None,
             menu: None,
             feed: None,
             mode: if restore_chat {

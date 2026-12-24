@@ -147,6 +147,8 @@ struct Client {
     acp_offer: Option<(String, Option<String>)>,
     /// Names the tab of an agent that runs without events.
     launched: Option<&'static str>,
+    /// The agent that the service sees in this terminal right now.
+    recognized: Option<&'static str>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,

@@ -239,9 +239,27 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
           **Linux x64 and ARM64** · **macOS and Windows $windows early previews** · $tag ($stage)
 
-          GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
+          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first. This is an early version, so keep another terminal installed.
 
-          Read [what changed and known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) before upgrading. Choose **one** package. The source archives do not include binaries.
+          New in this version:
+
+          - Claude Code, Codex and other agents can continue their conversations after a restart.
+          - Commands control windows, terminals, files and agents. GladTerm asks you before an agent uses most of them.
+          - Pictures appear in the terminal, also inside tmux.
+          - Files has icons and details, and Editor can crop and annotate pictures.
+          - Themes come in from VS Code, iTerm2, Kitty and other apps.
+
+          Before you upgrade, copy your settings, because older versions cannot read the new ones. Open windows and the service keep the old version until you restart them. Restarting the service ends every terminal. How to upgrade, what behaves differently and how to go back:
+          https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md#before-you-upgrade
+
+          All changes and known limits:
+          https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md
+
+          On Linux, this command installs GladTerm for your account. It gets the new version a few minutes after the release:
+
+              curl -fsSL https://gladterm.com/install.sh | sh
+
+          Or choose **one** package. The source archives do not include binaries.
 
           Run **uname -m** to identify your machine. Use **x86_64** (DEB **amd64**) for x64, or **aarch64** (DEB **arm64**) for ARM64.
 

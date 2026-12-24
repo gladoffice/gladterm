@@ -1610,7 +1610,7 @@
   "New pane menu": "Menu de novo painel",
   "Choose what to open and where.": "Escolha o que abrir e onde.",
   "Go to permission question": "Ir para a pergunta de permissão",
-  "Answer an agent with the keyboard. Deny is selected first.": "Responda a um agente pelo teclado. A recusa vem selecionada primeiro.",
+  "Answer an agent with the keyboard. Deny is selected first.": "Responda a um agente pelo teclado. “Negar” vem selecionado primeiro.",
   "No agent is asking for permission.": "Nenhum agente está pedindo permissão.",
   "Add key": "Adicionar tecla",
   "Mark prompts and commands in Bash and Zsh": "Marcar prompts e comandos no Bash e no Zsh",

@@ -1628,7 +1628,7 @@
   "This ends every terminal of the local service, also those that other windows or devices use. Then the layout returns and shells start again in their folders.": "Tím se ukončí všechny terminály místní služby, i ty, které používají jiná okna nebo zařízení. Poté se vrátí rozvržení a shelly se znovu spustí ve svých složkách.",
   "Saved agent conversations continue when you open their tabs.": "Uložené konverzace agentů pokračují, když otevřete jejich karty.",
   "Restarting…": "Restartování…",
-  "Close the plugin views first. A restart does not bring them back.": "Nejprve zavřete zobrazení pluginů. Restart je neobnoví.",
+  "Close the plugin views first. A restart does not bring them back.": "Nejprve zavřete zobrazení doplňků. Restart je neobnoví.",
   "The service already is the installed version. A restart does not change it.": "Služba už je nainstalovaná verze. Restart ji nezmění.",
   "Another program runs now. Check the list again.": "Nyní běží další program. Zkontrolujte seznam znovu.",
   "This copy of GladTerm always starts the same version. Close its windows, then open the new version and restart the service there if needed.": "Tato kopie GladTerm vždy spouští stejnou verzi. Zavřete její okna, otevřete novou verzi a v případě potřeby tam restartujte službu."

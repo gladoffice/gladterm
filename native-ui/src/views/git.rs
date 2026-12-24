@@ -57,24 +57,36 @@ pub(super) fn row_height(font: f32) -> f32 {
     (font + 6.).max(21.)
 }
 
-/// The background of an added or removed line in a patch.
-pub(super) fn line_background(text: &str, light: bool) -> Option<u32> {
-    if text.starts_with('+') && !text.starts_with("+++") {
-        Some(if light { 0xe0f6ea } else { 0x142d2c })
+const ADDED: Color = Color(0x3fb950);
+const REMOVED: Color = Color(0xf85149);
+
+/// The background of an added or removed line in a patch on this one.
+pub(super) fn line_background(text: &str, base: Color) -> Option<u32> {
+    let (light, tint) = if text.starts_with('+') && !text.starts_with("+++") {
+        (0xe0f6ea, ADDED)
     } else if text.starts_with('-') && !text.starts_with("---") {
-        Some(if light { 0xffe6eb } else { 0x35222c })
+        (0xffe6eb, REMOVED)
     } else {
-        None
-    }
+        return None;
+    };
+    Some(if base.is_light() {
+        light
+    } else {
+        base.mix(tint, 20).0
+    })
 }
 
 /// The background of the characters that differ within a line.
-pub(super) fn changed_background(text: &str, light: bool) -> u32 {
-    match (light, text.starts_with('+')) {
-        (false, true) => 0x285742,
-        (false, false) => 0x69333d,
-        (true, true) => 0xb9e8ca,
-        (true, false) => 0xffc7cf,
+pub(super) fn changed_background(text: &str, base: Color) -> u32 {
+    let (light, tint) = if text.starts_with('+') {
+        (0xb9e8ca, ADDED)
+    } else {
+        (0xffc7cf, REMOVED)
+    };
+    if base.is_light() {
+        light
+    } else {
+        base.mix(tint, 40).0
     }
 }
 

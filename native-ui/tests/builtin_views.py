@@ -12,6 +12,9 @@ from crash import title, window
 from editor import check_draft, clipboard, keys
 from flow import ROOT, Desktop, capture, click, count, screen, wait, x
 
+ADDED = classic.mix(classic.BACKGROUND, (63, 185, 80), 20)
+REMOVED = classic.mix(classic.BACKGROUND, (248, 81, 73), 20)
+
 
 def text_at(bounds):
     # Text has a light foreground. An unpainted or empty row is dark.
@@ -68,7 +71,7 @@ def added_row():
     # Locate an actual green '+' line in the rendered patch, not the header.
     image = screen()
     return next(
-        (y + 8 for y in range(678, 835) if image.getpixel((4, y)) == (20, 45, 44)),
+        (y + 8 for y in range(678, 835) if image.getpixel((4, y)) == ADDED),
         None,
     )
 
@@ -273,8 +276,8 @@ class BuiltinViews(ProjectDesktop):
                     (
                         y + 8
                         for y in range(678, 835)
-                        if image.getpixel((4, y)) == (53, 34, 44)
-                        and image.getpixel((640, y)) == (20, 45, 44)
+                        if image.getpixel((4, y)) == REMOVED
+                        and image.getpixel((640, y)) == ADDED
                     ),
                     None,
                 )

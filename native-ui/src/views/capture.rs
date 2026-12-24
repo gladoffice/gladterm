@@ -660,7 +660,7 @@ impl Diff {
                 if let Some(changed) = changed {
                     // A changed line has one color.
                     let ink = spans[0].ink;
-                    let background = Some(git::changed_background(&row.text, light));
+                    let background = Some(git::changed_background(&row.text, Color(ui.field)));
                     spans = [
                         (0..changed.start, None),
                         (changed.clone(), background),
@@ -678,7 +678,7 @@ impl Diff {
                 DiffRow {
                     text: row.text.clone(),
                     spans,
-                    background: git::line_background(&row.text, light),
+                    background: git::line_background(&row.text, Color(ui.field)),
                 }
             })
             .collect();
@@ -1018,11 +1018,11 @@ mod tests {
         let prefs = Preferences::default();
         let dir = tempfile::tempdir().unwrap();
         let place = Place::Folder(dir.path().to_str().unwrap().into());
-        let light = Color(prefs.colors().ui().field).is_light();
+        let base = Color(prefs.colors().ui().field);
         let row = |text: &str| DiffRow {
             text: text.into(),
             spans: vec![],
-            background: git::line_background(text, light),
+            background: git::line_background(text, base),
         };
         let diff = |split| Diff {
             style: style(&prefs),
@@ -1037,7 +1037,7 @@ mod tests {
         let height = git::row_height(prefs.editor_size.into()) as u32;
         assert_eq!(unified.height(), 3 * height + 2 * MARGIN);
         assert_eq!(split.height(), 2 * height + 2 * MARGIN);
-        let background = |text| color(git::line_background(text, light).unwrap());
+        let background = |text| color(git::line_background(text, base).unwrap());
         let y = MARGIN + height;
         assert_eq!(*unified.get_pixel(1, y), background("-"));
         assert_eq!(*unified.get_pixel(1, y + height), background("+"));

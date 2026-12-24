@@ -557,7 +557,7 @@ impl Views {
             if row.text.starts_with("@@ ") {
                 item = item.children(self.hunk_button(index, ui, cx));
             }
-            if let Some(color) = git::line_background(&row.text, light) {
+            if let Some(color) = git::line_background(&row.text, Color(ui.field)) {
                 item = item.bg(rgb(color));
             }
         }
@@ -568,7 +568,7 @@ impl Views {
             .as_ref()
             .and_then(|patch| patch.highlights[index].clone())
         {
-            let bg = git::changed_background(&row.text, light);
+            let bg = git::changed_background(&row.text, Color(ui.field));
             let ink = row.spans[0].1;
             item = item.text_color(colors.syntax.paint(ink, light));
             StyledText::new(row.text.clone()).with_highlights([(

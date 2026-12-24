@@ -93,6 +93,36 @@ impl simplecss::Element for Styled<'_, '_> {
     }
 }
 
+/// The style sheets of a document, unless they take much memory to read or much
+/// time to match. usvg reads and matches them in the same way.
+pub fn styles<'a>(document: &'a roxmltree::Document) -> Option<StyleSheet<'a>> {
+    let texts: Vec<_> = (document.descendants())
+        .filter(|node| node.tag_name().name() == "style")
+        .flat_map(|node| node.children())
+        .filter_map(|child| child.text())
+        .collect();
+    // Each selector of a list gets a copy of all declarations. This takes every
+    // selector with every declaration, so it is never too low.
+    let count =
+        |signs: &[char]| -> usize { (texts.iter()).map(|text| text.matches(signs).count()).sum() };
+    if count(&[',', '{']).saturating_mul(count(&[':'])) > 1 << 20 {
+        return None;
+    }
+    let mut sheet = StyleSheet::new();
+    for text in texts {
+        sheet.parse_more(text);
+    }
+    let elements = document.descendants().filter(|n| n.is_element()).count();
+    let short = |rule: &Rule| {
+        let selector = rule.selector.to_string();
+        // Each space that is left tries all elements around the last one.
+        let inside = selector.replace(" > ", ">").replace(" + ", "+");
+        selector.len() <= 256 && inside.matches(' ').count() <= 2
+    };
+    (sheet.rules.len().saturating_mul(elements) <= 1 << 18 && sheet.rules.iter().all(short))
+        .then_some(sheet)
+}
+
 impl Extent {
     /// usvg calls itself for each level of a document and for each element that
     /// another one names, so a deep one overflows the stack of the thread.
@@ -138,21 +168,14 @@ impl Extent {
             return false;
         }
 
-        let mut sheet = StyleSheet::new();
-        if self.strict {
-            for node in nodes.iter().filter(|n| n.tag_name().name() == "style") {
-                for text in node.children().filter_map(|child| child.text()) {
-                    sheet.parse_more(text);
-                }
-            }
-            // Selectors with many parts take long to match.
-            let long = |rule: &Rule| rule.selector.to_string().matches(' ').count() > 6;
-            if nodes.len().saturating_mul(sheet.rules.len()) > 1 << 22
-                || sheet.rules.iter().any(long)
-            {
-                return false;
-            }
-        }
+        let sheet = if self.strict {
+            styles(document)
+        } else {
+            Some(StyleSheet::new())
+        };
+        let Some(sheet) = sheet else {
+            return false;
+        };
 
         // Each element with a group that it names, in the order of the document.
         let mut names: Vec<(usize, usize)> = Vec::new();
@@ -729,6 +752,139 @@ mod tests {
         )));
         let selector = "g ".repeat(20);
         assert!(!holds(&format!("<style>{selector}{{fill:red}}</style>")));
+    }
+
+    #[test]
+    fn style_sheets_that_grow_are_refused_before_they_are_read() {
+        let light = |sheet: &str, elements: usize| {
+            let body = "<path class='cls-1'/>".repeat(elements);
+            let document = format!("<svg><defs><style>{sheet}</style></defs>{body}</svg>");
+            styles(&roxmltree::Document::parse(&document).unwrap()).is_some()
+        };
+        // A logo of Illustrator with many colors.
+        let logo: String = (0..60)
+            .map(|i| format!(".cls-{i},.cls-{}{{fill:#123456;stroke-width:0;}}", i + 60))
+            .collect();
+        assert!(light(&logo, 1000));
+        assert!(!light(&logo, 5000));
+        let list = "a,".repeat(10_000) + "a{" + &"b:c;".repeat(10_000) + "}";
+        let start = std::time::Instant::now();
+        assert!(!light(&list, 1));
+        assert!(!light(
+            &list.replace("a,", "a&#44;").replace("b:", "b&#58;"),
+            1
+        ));
+        assert!(!light("x * * * * * *{a:b}", 1));
+        assert!(!light(&format!("{}{{a:b}}", ["a"; 200].join("+")), 1));
+        assert!(start.elapsed().as_secs() < 5);
+        assert!(light("svg g>.a path+path{a:b}", 1));
+        // A space in a value cannot hide the others.
+        assert!(!light("a[b=' > '] c d e{a:b}", 1));
+        assert!(!light("a[b=' > + > + '] c d e{a:b}", 1));
+    }
+
+    /// The largest number of parts that an icon can have.
+    fn deepest(kind: &str) -> String {
+        let make = |count: usize| {
+            let shape = "<rect width='8' height='8'/>";
+            let body = match kind {
+                "group" => "<g opacity='.9'>".repeat(count) + shape + &"</g>".repeat(count),
+                "tspan" => {
+                    let (open, close) = ("<tspan>".repeat(count), "</tspan>".repeat(count));
+                    format!("<text y='8'>{open}a{close}</text>")
+                }
+                _ => {
+                    let part = |i: usize| {
+                        let to = i + 1;
+                        match kind {
+                            "use" => format!("<g id='a{i}'><use href='#a{to}'/></g>"),
+                            "clip" => format!(
+                                "<clipPath id='a{i}'><rect width='8' height='8' \
+                                 clip-path='url(#a{to})'/></clipPath>"
+                            ),
+                            "mask" => format!(
+                                "<mask id='a{i}'><rect width='8' height='8' fill='white' \
+                                 mask='url(#a{to})'/></mask>"
+                            ),
+                            "pattern" => format!(
+                                "<pattern id='a{i}' width='1' height='1'>\
+                                 <rect width='8' height='8' fill='url(#a{to})'/></pattern>"
+                            ),
+                            "marker" => format!(
+                                "<marker id='a{i}' markerWidth='8' markerHeight='8'>\
+                                 <path d='M0 0h8v8' marker-start='url(#a{to})'/></marker>"
+                            ),
+                            "text" => format!(
+                                "<pattern id='a{i}' width='1' height='1'>\
+                                 <text y='8' fill='url(#a{to})'>a</text></pattern>"
+                            ),
+                            _ => unreachable!(),
+                        }
+                    };
+                    let parts: String = (0..count).map(part).collect();
+                    let last = match kind {
+                        "use" => format!("<rect id='a{count}' width='8' height='8'/>"),
+                        "clip" => format!("<clipPath id='a{count}'>{shape}</clipPath>"),
+                        "mask" => format!("<mask id='a{count}'>{shape}</mask>"),
+                        "marker" => format!("<marker id='a{count}'>{shape}</marker>"),
+                        _ => format!("<linearGradient id='a{count}'><stop/></linearGradient>"),
+                    };
+                    let first = match kind {
+                        "use" => "<use href='#a0'/>",
+                        "clip" => "<rect width='8' height='8' clip-path='url(#a0)'/>",
+                        "mask" => "<rect width='8' height='8' mask='url(#a0)'/>",
+                        "marker" => "<path d='M0 0h8v8' marker-start='url(#a0)'/>",
+                        "text" => "<text y='8' fill='url(#a0)'>a</text>",
+                        _ => "<rect width='8' height='8' fill='url(#a0)'/>",
+                    };
+                    format!("<defs>{parts}{last}</defs>{first}")
+                }
+            };
+            format!("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>{body}</svg>")
+        };
+        let holds = |text: &String| ICON.holds(&roxmltree::Document::parse(text).unwrap());
+        let count = (1..100).take_while(|count| holds(&make(*count))).count();
+        assert!((5..99).contains(&count), "{kind}: {count}");
+        make(count)
+    }
+
+    /// An overflow ends the process, so `the_deepest_icons_fit_a_small_stack`
+    /// runs this in one of its own.
+    #[test]
+    #[ignore = "needs the kind of an icon"]
+    fn draw_the_deepest_icon() {
+        let text = deepest(&std::env::var("GLADTERM_TEST_ICON").unwrap());
+        let options = usvg::Options {
+            fontdb: crate::views::system_fonts(),
+            ..Default::default()
+        };
+        let work = move || {
+            let tree = usvg::Tree::from_str(&text, &options).unwrap();
+            draw(&tree, Transform::from_scale(4., 4.), (32, 32));
+        };
+        // Threads on macOS have this much. Code without optimization needs more.
+        let stack = if cfg!(debug_assertions) { 2048 } else { 512 };
+        let thread = std::thread::Builder::new().stack_size(stack * 1024);
+        thread.spawn(work).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn the_deepest_icons_fit_a_small_stack() {
+        let failed: Vec<_> = [
+            "group", "use", "clip", "mask", "pattern", "marker", "tspan", "text",
+        ]
+        .into_iter()
+        .filter(|kind| {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["svg::tests::draw_the_deepest_icon", "--exact", "--ignored"])
+                .env("GLADTERM_TEST_ICON", kind)
+                .output()
+                .unwrap();
+            let ran = String::from_utf8_lossy(&output.stdout).contains("1 passed");
+            !(output.status.success() && ran)
+        })
+        .collect();
+        assert!(failed.is_empty(), "{failed:?}");
     }
 
     #[test]

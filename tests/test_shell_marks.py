@@ -175,9 +175,10 @@ class Zsh(Shell):
 
     def test_a_lost_hook_ends_the_marks_instead_of_starting_commands(self):
         self.zsh("PS1='P> '\n", b"P> \x1b]133;B\a")
-        self.run_line("PS1='Q> ' precmd_functions=()", b"Q> ")
-        self.assertIn(b"X", MARK.findall(self.run_line("print one", b"\none")))
-        self.assertNotIn(b"C", MARK.findall(self.run_line("print two", b"\ntwo")))
+        # The output follows the mark directly.
+        self.run_line("PS1='Q> ' precmd_functions=()", b"\x1b[JQ> ")
+        self.assertEqual(MARK.findall(self.run_line("print one", b"\aone")), [b"X"])
+        self.assertEqual(MARK.findall(self.run_line("print two", b"\atwo")), [b"X"])
 
     def test_other_programs_do_not_inherit_marks_or_the_key(self):
         end = b"P> \x1b]133;B\a"

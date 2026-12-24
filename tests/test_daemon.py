@@ -449,6 +449,7 @@ print(repr(result))
         argv = ["/bin/bash", "--norc", "--noprofile", "-i"]
         self.sid = self.rpc("spawn", argv=argv, cols=80, rows=8)["id"]
         self.addCleanup(self.rpc, "close", id=self.sid)
+        self.wait_for("$")
         owner = Connection(self.path)
         self.addCleanup(owner.close)
         owner.call("claim", id=self.sid)

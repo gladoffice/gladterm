@@ -220,6 +220,10 @@ impl Filters {
         self.group.map(|column| column.key(e).1)
     }
 
+    pub(super) fn by_directory(&self) -> bool {
+        self.group == Some(Column::Directory)
+    }
+
     pub(super) fn reverse(&mut self) {
         self.reversed = !self.reversed;
     }

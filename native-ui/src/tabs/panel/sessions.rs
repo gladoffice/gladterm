@@ -783,7 +783,8 @@ impl Tabs {
                     .render(narrow, cx),
                 Item::Heading { title, count } => {
                     let folded = picker.folded.contains(title);
-                    session_heading(index, title.clone(), *count, folded, cx)
+                    let path = picker.filters.by_directory();
+                    session_heading(index, title.clone(), *count, folded, path, cx)
                 }
             }
         }))
@@ -888,6 +889,7 @@ fn session_heading(
     title: String,
     count: usize,
     folded: bool,
+    path: bool,
     cx: &Context<Tabs>,
 ) -> gpui::Stateful<Div> {
     let ui = Theme::get(cx).ui();
@@ -909,7 +911,11 @@ fn session_heading(
         } else {
             crate::icon!("chevron-down", 14.)
         })
-        .child(div().min_w_0().truncate().child(title.clone()))
+        .child(if path {
+            crate::tabs::toolbar::path_end(title.clone())
+        } else {
+            div().min_w_0().truncate().child(title.clone())
+        })
         .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
         .on_click(cx.listener(move |tabs, _, w, cx| {
             if let Some(Sessions { picker, list, .. }) = &mut tabs.sessions.view {

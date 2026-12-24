@@ -118,6 +118,16 @@ pub(crate) fn tip(
     move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
+/// A path in one line. The end of a long path matters most.
+pub(super) fn path_end(path: String) -> Div {
+    div()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis_start()
+        .child(path)
+}
+
 /// A square icon button after the tabs.
 pub(super) fn strip_button(id: &'static str, label: &'static str, cx: &gpui::App) -> Stateful<Div> {
     let theme = Theme::get(cx);

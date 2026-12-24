@@ -548,18 +548,13 @@ impl Search {
     }
 }
 
-/// Name the project of a result. The end of a long path matters most.
+/// Name the project of a result.
 pub(super) fn project(path: Option<&Path>, cx: &Context<SearchWindow>) -> Option<Div> {
     Some(
-        div()
-            .min_w_0()
+        crate::tabs::toolbar::path_end(path?.display().to_string())
             .flex_1()
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis_start()
             .text_right()
-            .text_color(rgb(Theme::get(cx).ui().muted))
-            .child(path?.display().to_string()),
+            .text_color(rgb(Theme::get(cx).ui().muted)),
     )
 }
 

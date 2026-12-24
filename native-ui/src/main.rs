@@ -124,7 +124,7 @@ struct Client {
     updates: async_channel::Receiver<Result<wire::Frame, String>>,
     listener: Task<()>,
     active: bool,
-    program_watch: Option<gpui::Task<()>>,
+    program_watch: Option<tabs::ProgramWatch>,
     area: Option<tabs::layout::Rect>,
     focus: FocusHandle,
     ime: InputMethod,
@@ -203,6 +203,7 @@ impl Client {
             self.unconfirmed = false;
         }
         self.mode = mode;
+        self.program_activity();
         if let Some(chat) = &mut self.chat {
             chat.reset_original();
         }
@@ -409,6 +410,7 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        self.program_activity();
         if self.active && frame.terminal.copies != self.frame.terminal.copies {
             self.grid.copied_at = Some(std::time::Instant::now());
             self.accept_copy(window, cx);

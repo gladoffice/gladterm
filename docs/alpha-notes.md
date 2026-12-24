@@ -120,7 +120,7 @@ dev.8 also ignores shortcuts with several keys. The conversations that Claude Co
 - **Filter saved conversations.** **AI conversations** lists the newest messages of all agents first and [filters them](agents.md#search-saved-claude-code-and-codex-messages) by agent, sender, time and session ID.
 - **Search saved conversations faster.** After the first search, **AI conversations** reads a [private local index](agents.md#the-local-index-of-conversations) and only the new parts of transcripts. The index holds the text of your prompts and replies and never leaves the computer.
 - Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
-- Links in Chat end where Chinese, Japanese or Korean text begins, so `改TODO.md吧` links only `TODO.md`. Put a path or URL with such characters in backticks, or only its first part becomes a link.
+- Links in Chat end where Chinese, Japanese or Korean text begins, so `改TODO.md吧` links only `TODO.md`. Put a path or URL with such characters in backticks, or only its first part becomes a link. A click on an archive such as `backup.zip` selects it in Files.
 - **Shift+click** selects from the last click to the pointer. A selection stays while a reply grows below it. Copying text from several messages starts each one with its speaker.
 
 ### Files and Editor

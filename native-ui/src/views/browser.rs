@@ -5,7 +5,7 @@ use super::multi::Batch;
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
 use crate::context_menu::{Actions, matches_shortcut};
-use crate::platform::shortcuts::HIDDEN;
+use crate::platform::shortcuts::{HIDDEN, VIEW};
 use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
 #[derive(Clone)]
@@ -383,6 +383,12 @@ impl Views {
         }
         if matches_shortcut(e, "Ctrl+F") {
             self.open_filter(w, cx);
+            return true;
+        }
+        if matches_shortcut(e, VIEW) {
+            if !e.is_held {
+                self.look_menu(self.below_bar(), cx);
+            }
             return true;
         }
         for (keys, step) in [

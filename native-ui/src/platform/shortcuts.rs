@@ -31,6 +31,9 @@ const CHANGED: &[(&str, &str)] = &[
 pub const HIDDEN: &str = if MAC { FINDER_HIDDEN } else { "Ctrl+H" };
 const FINDER_HIDDEN: &str = "Cmd+Shift+.";
 
+/// The menu of the view button in Files, with the order of its entries.
+pub const VIEW: &str = "Alt+V";
+
 /// Keys that the system or every application uses.
 pub const SYSTEM: &[&str] = &[
     "cmd-h",
@@ -64,8 +67,8 @@ pub const EDITOR: &str = "Ctrl+Z Ctrl+Shift+Z Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+S
      Ctrl+H Ctrl+D Ctrl+L Ctrl+Shift+L Ctrl+Shift+C Ctrl+Alt+Enter Alt+Enter Alt+C Alt+W Alt+R \
      Alt+L Alt+H Alt+M Alt+Z";
 pub const FILES: &str = "Ctrl+Enter Ctrl+N Ctrl+Shift+N Ctrl+X Ctrl+C Ctrl+V Ctrl+A Ctrl+L Ctrl+M \
-     Ctrl+D Ctrl+F Alt+Enter Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Delete \
-     Alt+Left Alt+Right Alt+Up";
+     Ctrl+D Ctrl+F Alt+Enter Ctrl+Shift+C Ctrl+Alt+C Alt+C Alt+R Alt+T Alt+H Alt+M Alt+V \
+     Delete Alt+Left Alt+Right Alt+Up";
 pub const SESSIONS: &str = "Ctrl+F Ctrl+A Alt+A Alt+Delete";
 
 /// Whether this key is one of a list such as `EDITOR`.

@@ -9,7 +9,12 @@ use super::{
     thumbnails::Thumbnails,
     *,
 };
-use crate::{context_menu::Actions, platform::shortcuts::HIDDEN, theme::pane_text};
+use crate::{
+    context_menu::Actions,
+    i18n::shortcut,
+    platform::shortcuts::{HIDDEN, VIEW, words},
+    theme::pane_text,
+};
 use gpui::{DragMoveEvent, ObjectFit, Point, ScrollStrategy, Window, img};
 use std::{
     ops::Range,
@@ -743,7 +748,7 @@ impl Views {
         cx.notify();
     }
 
-    fn look_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn look_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         use browser::Action;
         let mut actions = Actions::new(position, vec![]);
         for mode in Mode::ALL {
@@ -792,8 +797,10 @@ impl Views {
     /// The button of the current view mode.
     pub(super) fn look_button(&self, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let button = browser::tool_icon("Change the view", self.look.mode.icon(), ui)
+            .aria_keyshortcuts(words(shortcut(VIEW)))
             .when(self.menu.is_none(), |s| {
-                s.tooltip(tip(tr("Change the view")))
+                let label = tr("Change the view");
+                s.tooltip(tip(format!("{label}   {}", shortcut(VIEW))))
             });
         button.on_mouse_down(
             MouseButton::Left,

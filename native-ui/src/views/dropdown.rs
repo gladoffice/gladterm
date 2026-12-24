@@ -37,6 +37,11 @@ impl Views {
         self.dropdown.bar.get().size.width
     }
 
+    /// Where a menu opened with the keyboard starts.
+    pub(super) fn below_bar(&self) -> gpui::Point<Pixels> {
+        self.dropdown.bar.get().bottom_left() + point(px(0.), px(4.))
+    }
+
     /// Add the button as the last control of `bar`.
     pub(super) fn menu_button(&self, bar: Div, ui: UiColors, cx: &Context<Self>) -> Div {
         let bounds = self.dropdown.bar.clone();

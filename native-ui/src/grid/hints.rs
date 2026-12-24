@@ -127,7 +127,12 @@ impl Client {
                     let path = location.resolve(&cwd, chat).map_err(|error| {
                         msg("Cannot preview {}. {}", &[&location.path.display(), &error])
                     })?;
-                    Ok::<_, String>(if chat {
+                    let archive = chat
+                        && location.path.to_str().is_some_and(crate::worker::archive)
+                        && path.is_file();
+                    Ok::<_, String>(if archive {
+                        Action::ChatArchive(path)
+                    } else if chat {
                         Action::ChatPath(path, location.line, location.column)
                     } else {
                         Action::OpenLocation(path, location.line, location.column)

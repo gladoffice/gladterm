@@ -17,7 +17,7 @@ from tests.test_acp import RPC
 URL = "https://example.test/help?q=1#ref"
 REFERENCE = "src/main.rs:2:5"
 CODE = "let test = 123;"
-REPLY = f"{URL}\n\n{REFERENCE}\n\n./src/\n\n```rust\n{CODE}\n```"
+REPLY = f"{URL}\n\n{REFERENCE}\n\n./src/\n\n```rust\n{CODE}\n```\n\nbackup.zip"
 
 
 def agent(reply):
@@ -43,6 +43,7 @@ def exercise():
     source = project / "src/main.rs"
     source.parent.mkdir(parents=True)
     source.write_text("fn main() {\n    let x = 1;\n}\n")
+    (project / "backup.zip").write_bytes(b"not listed")
     # Record the system browser handoff without starting a browser.
     opener = home / "xdg-open"
     opener.write_text('#!/bin/sh\necho "$1" > "$HOME/browser"\n')
@@ -100,6 +101,22 @@ def exercise():
             "file selected", lambda: count(classic.SELECTED, (3, 167, 248, 188)) > 2500
         )
         copy_path(0, source)
+        # An archive is selected in Files. Editor has no Alt+C for names.
+        image = screen()
+        underline = []
+        for y in range(header[-1], 610):
+            for x in range(255, 600):
+                red, _, blue = image.getpixel((x, y))
+                if blue > 180 and blue - red > 80:
+                    underline.append((x, y))
+        x, y = underline[-1]
+        click(x - 10, y - 5)
+
+        def archive_selected():
+            keys("alt+c")
+            return clipboard() == "backup.zip"
+
+        wait("archive selected in Files", archive_selected)
 
 
 if __name__ == "__main__":

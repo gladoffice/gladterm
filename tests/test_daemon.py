@@ -46,15 +46,15 @@ class DaemonTests(unittest.TestCase):
                 raise RuntimeError("gladtermd did not start")
             time.sleep(0.01)
 
-    def connect(self):
+    def connect(self, limit=3):
         client = socket.socket(socket.AF_UNIX)
-        client.settimeout(3)
+        client.settimeout(limit)
         client.connect(self.path)
         return client
 
-    def rpc(self, op, **fields):
+    def rpc(self, op, limit=3, **fields):
         # Disconnect between requests. The daemon must keep the PTY and parser.
-        with self.connect() as client, client.makefile("rb") as stream:
+        with self.connect(limit) as client, client.makefile("rb") as stream:
             client.sendall(request(op, **fields))
             return json.loads(stream.readline())
 
@@ -72,7 +72,8 @@ class DaemonTests(unittest.TestCase):
         seq = 0
         last = ""
         while time.monotonic() < deadline:
-            frame = self.rpc("poll", id=self.sid, after=seq, wait=200)
+            # The first screen of a busy terminal comes when it is whole.
+            frame = self.rpc("poll", limit=seconds, id=self.sid, after=seq, wait=200)
             self.assertNotIn("error", frame)
             if "lines" not in frame:
                 continue

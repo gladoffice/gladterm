@@ -683,17 +683,30 @@ impl Views {
         if doc.truncated {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
-        pane.child(list)
-            .children(crate::scrollbar::vertical(&page.scroll, cx))
-            .child(
-                footer
-                    .when_some(doc.patch.as_ref(), |footer, patch| {
-                        footer
-                            .child(self.diff_toggle(ui, cx))
-                            .child(self.changed_files_button(patch, ui, cx))
-                    })
-                    .child(div().truncate().child(status)),
-            )
+        let details = doc.patch.as_ref().filter(|patch| !patch.message.is_empty());
+        pane.children(details.map(|patch| {
+            div()
+                .id("git-details")
+                .flex_none()
+                .max_h(gpui::relative(0.4))
+                .overflow_y_scroll()
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(rgb(ui.border))
+                .child(git::details(&patch.message, ui))
+        }))
+        .child(list)
+        .children(crate::scrollbar::vertical(&page.scroll, cx))
+        .child(
+            footer
+                .when_some(doc.patch.as_ref(), |footer, patch| {
+                    footer
+                        .child(self.diff_toggle(ui, cx))
+                        .child(self.changed_files_button(patch, ui, cx))
+                })
+                .child(div().truncate().child(status)),
+        )
     }
 
     pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {

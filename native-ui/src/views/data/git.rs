@@ -291,7 +291,8 @@ fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<
             "--no-color",
             "--decorate=full",
             "--encoding=UTF-8",
-            "--format=%H%x00%P%x00%cs%x00%an%x00%D%x00%s",
+            "--date=format-local:%Y-%m-%d %H:%M",
+            "--format=%H%x00%P%x00%cd%x00%an%x00%D%x00%s",
             "--branches",
             "--remotes",
             "--tags",
@@ -334,7 +335,9 @@ fn history_page(root: &Path, file: Option<&Path>, mut cursor: Cursor) -> Result<
         };
         if !full_id(id)
             || !parents.split_ascii_whitespace().all(full_id)
-            || !date.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            || !date
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b"-: ".contains(&b))
         {
             return Err(tr("Invalid commit ID or date returned by Git.").into());
         }
@@ -413,6 +416,27 @@ fn check_filters(cmd: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
+/// What the pane shows above the patch of a commit.
+const DETAILS: &str = "--format=Commit: %H%nParents: %P%nAuthor: %an <%ae>%nAuthor Date: %ad%n\
+    Committer: %cn <%ce>%nCommitter Date: %cd%n%n%B%x00";
+
+/// Rewrite the end of a date from Git, such as `+0200`, to `UTC+2`.
+fn utc(date: &str) -> String {
+    let Some((time, zone)) = date
+        .rsplit_once(' ')
+        .filter(|(_, zone)| zone.len() == 5 && zone.is_ascii())
+    else {
+        return date.to_owned();
+    };
+    let (sign, hours, minutes) = (&zone[..1], &zone[1..3], &zone[3..]);
+    let hours = hours.strip_prefix('0').unwrap_or(hours);
+    match (hours, minutes) {
+        ("0", "00") => format!("{time} UTC"),
+        (_, "00") => format!("{time} UTC{sign}{hours}"),
+        _ => format!("{time} UTC{sign}{hours}:{minutes}"),
+    }
+}
+
 pub(super) fn diff(
     root: &Path,
     file: Option<&Path>,
@@ -425,7 +449,8 @@ pub(super) fn diff(
         }
         cmd.args([
             "show",
-            "--format=%H  %cs  %an%n%B%x00",
+            "--date=format:%Y-%m-%d %H:%M:%S %z",
+            DETAILS,
             "--encoding=UTF-8",
             "--no-show-signature",
             "--no-notes",
@@ -497,10 +522,21 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     let mut clipped = truncated;
     let changes = if commit {
         let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
+        let mut fields = true;
         patch.message = message
             .trim_end()
             .lines()
-            .map(|line| display(line, &mut clipped))
+            // The first commit has no parents.
+            .filter(|line| *line != "Parents: ")
+            .map(|line| {
+                fields &= !line.is_empty();
+                match line.split_once(" Date: ") {
+                    Some((who @ ("Author" | "Committer"), date)) if fields => {
+                        format!("{who} Date: {}", utc(date))
+                    }
+                    _ => display(line, &mut clipped),
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n");
         rest.trim_start_matches(['\0', '\n'])
@@ -668,4 +704,19 @@ fn split_view_pairs_edits_and_highlights_whole_graphemes() {
         &patch.rows[3].text[model.highlights[3].clone().unwrap()],
         "a\u{301}"
     );
+}
+
+#[test]
+fn commit_dates_name_their_time_zone() {
+    let cases = [
+        ("+0200", " UTC+2"),
+        ("-1130", " UTC-11:30"),
+        ("+0000", " UTC"),
+        ("-0030", " UTC-0:30"),
+    ];
+    for (zone, shown) in cases {
+        let time = "1970-01-01 00:00:00";
+        assert_eq!(utc(&format!("{time} {zone}")), format!("{time}{shown}"));
+    }
+    assert_eq!(utc(""), "");
 }

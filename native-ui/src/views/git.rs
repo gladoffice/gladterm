@@ -397,8 +397,7 @@ impl Views {
                     .child(label),
             );
         }
-        let height =
-            (crate::theme::pane_text(cx) + crate::theme::terminal_text(cx) + px(14.)).max(px(52.));
+        let height = (2. * crate::theme::pane_text(cx) + px(14.)).max(px(52.));
         let tip_text = format!("{}\n{}\n{}", row.text, row.metadata, node.refs)
             .trim_end()
             .to_owned();
@@ -434,15 +433,7 @@ impl Views {
                     .child(
                         subject.child(div().flex_1().min_w_0().truncate().child(row.text.clone())),
                     )
-                    .child(
-                        div()
-                            .truncate()
-                            .font(crate::fonts::Face::Terminal.current(cx))
-                            .text_size(crate::theme::terminal_text(cx))
-                            .line_height(crate::theme::terminal_text(cx) + px(5.))
-                            .text_color(rgb(ui.muted))
-                            .child(metadata),
-                    ),
+                    .child(div().truncate().text_color(rgb(ui.muted)).child(metadata)),
             )
             .on_click(cx.listener(move |views, _, _, cx| {
                 views.git_panel.selected = Some(commit.clone());
@@ -571,12 +562,7 @@ impl Views {
             .px_2()
             .py_1();
         if !patch.message.is_empty() {
-            content = content.child(
-                div()
-                    .whitespace_normal()
-                    .mb_2()
-                    .child(patch.message.clone()),
-            );
+            content = content.child(details(&patch.message, ui).mb_2());
         }
         for change in &patch.files {
             let line = if self.git_panel.split {
@@ -658,6 +644,40 @@ impl Views {
         }
         pane.child(content).child(footer)
     }
+}
+
+/// The fields and the message of a commit. A click copies the value of a
+/// field or a line of the message.
+pub(super) fn details(message: &str, ui: UiColors) -> Div {
+    let mut fields = true;
+    div()
+        .flex()
+        .flex_col()
+        .children(message.lines().enumerate().map(|(index, line)| {
+            fields &= !line.is_empty();
+            let field = line.split_once(": ").filter(|_| fields);
+            let value = field.map_or(line, |(_, value)| value).to_owned();
+            let text = StyledText::new(if line.is_empty() { " " } else { line }.to_owned());
+            div()
+                .id(("git-detail", index))
+                .w_full()
+                .whitespace_normal()
+                .child(match field {
+                    Some((label, _)) => text
+                        .with_highlights([(0..label.len() + 1, Hsla::from(rgb(ui.muted)).into())]),
+                    None => text,
+                })
+                .when(!line.is_empty(), |row| {
+                    row.cursor_pointer()
+                        .rounded_sm()
+                        .hover(move |s| s.bg(rgb(ui.hover)))
+                        .tooltip(tip(tr("Copy")))
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()))
+                        })
+                })
+        }))
 }
 
 fn reference(refs: &str) -> Option<(String, usize)> {

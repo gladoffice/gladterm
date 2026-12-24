@@ -21,6 +21,13 @@ def text_at(bounds):
     return screen().crop(bounds).getextrema()[1][1] > 120
 
 
+def committed_row():
+    """The details of a commit take a part of this low pane. Scroll the patch."""
+    x("mousemove", 450, 820, "click", "--repeat", 5, 5)
+    x("mousemove", 450, 470)  # Keep the hover color off the patch.
+    return added_row()
+
+
 def open_row(x, row):
     """Open a file from Files and go to Editor. A click alone stays in Files."""
     click(x, file_row(row))
@@ -260,7 +267,7 @@ class BuiltinViews(ProjectDesktop):
                 ),
             )
             click(96, 709)
-            wait("first-parent diff", added_row)
+            wait("first-parent diff", committed_row)
             click(65, 852)  # File changes
             wait(
                 "commit message instead of patch",
@@ -354,7 +361,7 @@ class BuiltinViews(ProjectDesktop):
                 "just two file commits", lambda: not text_at(third) and text_at(second)
             )
             click(96, 709)
-            y = wait("committed patch", added_row)
+            y = wait("committed patch", committed_row)
             capture_view("builtin-diff")
             copy_row(52, y, "+fn committed() {}")
             click(95, 658)  # Worktree
@@ -371,7 +378,7 @@ class BuiltinViews(ProjectDesktop):
                 "file commits restored", lambda: not text_at(third) and text_at(second)
             )
             click(96, 762)
-            copy_row(52, wait("initial patch", added_row), "+fn initial() {}")
+            copy_row(52, wait("initial patch", committed_row), "+fn initial() {}")
 
 
 if __name__ == "__main__":

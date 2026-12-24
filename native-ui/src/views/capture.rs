@@ -71,9 +71,9 @@ impl Views {
                 }
                 if let git::Mode::Commit(id) = &self.git {
                     title.push_str(&id[..8]);
-                    // The first line holds the hash, date and author.
+                    // An empty line separates the fields from the message.
                     let message = &page.doc.patch.as_ref()?.message;
-                    if let Some(subject) = message.lines().nth(1) {
+                    if let Some(subject) = message.lines().skip_while(|l| !l.is_empty()).nth(1) {
                         title.push(' ');
                         title.push_str(subject);
                     }

@@ -941,7 +941,14 @@ fn hidden_directions_show_in_a_diff_and_copy_as_they_are() {
     assert_eq!(row.text, "+if (admin⇄) // שלום");
     assert_eq!(row.copy_text(), format!("+{line}"));
     let patch = doc.patch.unwrap();
-    assert!(patch.message.contains("Fix⇄ it") && patch.message.ends_with("مرحبا⇄"));
+    let fields: Vec<_> = patch.message.lines().collect();
+    let id = history[0].commit.as_ref().unwrap();
+    assert_eq!(fields[0], format!("Commit: {id}"));
+    // The first commit names no parents.
+    assert!(fields[1].starts_with("Author: ") && fields[1].ends_with('>'));
+    assert!(fields[2].starts_with("Author Date: ") && fields[2].contains(" UTC"));
+    assert!(fields[4].starts_with("Committer Date: ") && fields[4].contains(" UTC"));
+    assert_eq!(fields[5..], ["", "Fix⇄ it", "", "مرحبا⇄"]);
     assert_eq!(patch.files[0].path, "photo⇄gpj.sh");
     let file = patch.files[0].path_in_project.as_deref();
     assert_eq!(file, Some(root.join(name).as_path()));

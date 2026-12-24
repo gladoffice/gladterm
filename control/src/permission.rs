@@ -189,11 +189,18 @@ impl Policy {
     /// Read the settings of this profile. A file that cannot be read may hold
     /// stricter rules than the defaults, so refuse then.
     pub fn load(config: &Path) -> Self {
-        let bytes = match std::fs::read(config.join("settings.json")) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+        let path = config.join("settings.json");
+        let bytes = match std::fs::read(&path) {
+            // A link whose file is missing says that there are settings.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+                return Self::default();
+            }
             bytes => bytes.unwrap_or_default(),
         };
-        serde_json::from_slice(&bytes).unwrap_or(Self {
+        // Serde would also read the rules from a list.
+        let object = bytes.trim_ascii_start().starts_with(b"{");
+        let policy = object.then(|| serde_json::from_slice(&bytes).ok());
+        policy.flatten().unwrap_or(Self {
             layout: Rule::Deny,
             read: Rule::Deny,
             input: Rule::Deny,
@@ -386,7 +393,8 @@ mod tests {
         std::fs::write(&file, r#"{"agent_read":"yes"}"#).unwrap();
         let policy = Policy::load(dir.path());
         assert_eq!((policy.read, policy.layout), (Rule::Deny, Rule::Allow));
-        for broken in ["{", "[]", ""] {
+        let twice = r#"{"agent_read":"deny","agent_read":"allow"}"#;
+        for broken in ["{", "[]", r#"["allow","allow"]"#, "", twice] {
             std::fs::write(&file, broken).unwrap();
             let policy = Policy::load(dir.path());
             for level in [Level::Layout, Level::Read, Level::Input, Level::Manage] {
@@ -403,5 +411,11 @@ mod tests {
         assert_eq!(policy.saved.len(), 1);
         std::fs::write(&file, r#"{"agent_manage":"deny","agent_permissions":7}"#).unwrap();
         assert_eq!(Policy::load(dir.path()).manage, Rule::Deny);
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(dir.path().join("missing"), &file).unwrap();
+            assert_eq!(Policy::load(dir.path()).layout, Rule::Deny);
+        }
     }
 }

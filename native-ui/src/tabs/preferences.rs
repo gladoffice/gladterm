@@ -334,7 +334,7 @@ fn merge_saved(
             }
         )+};
     }
-    remembered!(editor_wrap close_tab close_window agent_permissions files);
+    remembered!(editor_wrap close_tab close_window agent_permissions files kept);
     // A save can fail after writing these options. Allow another attempt.
     let mut written = options.clone();
     written.paint = disk.paint;
@@ -402,6 +402,7 @@ impl Editor {
         for (id, _) in page.section().fields() {
             for key in id.spec().value.split_whitespace() {
                 current[key] = defaults[key].clone();
+                self.options.choose(key, false);
             }
         }
         let paint = self.options.paint;
@@ -512,6 +513,18 @@ impl Editor {
         })
     }
 
+    /// Any choice counts, also the value that was already shown.
+    fn chosen(&mut self, control: Control) {
+        // This one only selects the text whose font to edit.
+        if control != Control::Face
+            && let Some(field) = catalog::CATALOG.fields.get(&control)
+        {
+            for key in field.value.split_whitespace() {
+                self.options.choose(key, false);
+            }
+        }
+    }
+
     fn pick(
         &mut self,
         control: Control,
@@ -519,6 +532,7 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) {
+        self.chosen(control);
         match control {
             Control::Language => self.options.language = Language::ALL[i],
             Control::UseSchemeBackground => self.options.use_scheme_background = i == 1,
@@ -561,6 +575,7 @@ impl Editor {
     }
 
     fn adjust(&mut self, control: Control, up: bool) {
+        self.chosen(control);
         if let Some((value, range, step)) = control.level(&mut self.options) {
             *value = if up {
                 value.saturating_add(step).min(*range.end())
@@ -1677,14 +1692,25 @@ impl Editor {
                 let id = self.icon_library.list().nth(index).unwrap().0;
                 self.select_icons(id);
             }
-            Menu::Closing(Control::CloseTab) => self.options.close_tab = ClosePolicy::ALL[index],
-            Menu::Closing(_) => self.options.close_window = ClosePolicy::ALL[index],
+            Menu::Closing(c) => {
+                self.chosen(c);
+                let policy = if c == Control::CloseTab {
+                    &mut self.options.close_tab
+                } else {
+                    &mut self.options.close_window
+                };
+                *policy = ClosePolicy::ALL[index];
+            }
             Menu::Rule(c) => {
+                self.chosen(c);
                 if let Some(rule) = self.options.rule_mut(c) {
                     *rule = Rule::ALL[index];
                 }
             }
-            Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
+            Menu::Cursor => {
+                self.chosen(Control::CursorShape);
+                self.options.cursor_shape = CursorShape::ALL[index];
+            }
             Menu::Color => {
                 self.preview = self.layer.preview(index);
                 self.choose(index, w, cx);
@@ -2247,6 +2273,12 @@ mod tests {
         options.close_tab = ClosePolicy::End;
         let merged = save(&options, &disk, &disk).unwrap();
         assert!(merged.close_tab == ClosePolicy::End);
+        // The file has an entry that this version does not know.
+        let newer = Preferences::parse(br#"{"future": 1}"#, "settings.json");
+        let mut newer_disk = opened.clone();
+        newer_disk.kept = newer.unwrap().0.kept;
+        let merged = save(&options, &newer_disk, &newer_disk).unwrap();
+        assert!(merged.kept == newer_disk.kept);
         // Another program chose a different value for the same option.
         assert!(save(&options, &disk, &opened).is_none());
 

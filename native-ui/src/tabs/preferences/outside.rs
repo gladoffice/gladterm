@@ -24,10 +24,12 @@ pub(in crate::tabs) fn changed(old: &Preferences, new: &Preferences) -> Vec<Stri
 impl Tabs {
     /// Change settings by their names in settings.json. `fonts` also requires
     /// installed fonts, like the font fields. The file editor does not.
+    /// `agent` tells who asks.
     pub(in crate::tabs) fn set_preferences(
         &mut self,
         changes: Map<String, Value>,
         fonts: bool,
+        agent: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<[Preferences; 2]> {
@@ -35,10 +37,12 @@ impl Tabs {
         self.change_saved(w, cx, |saved: &mut Saved| {
             let old = saved.options.clone();
             let mut all = values(&old);
+            let names: Vec<_> = changes.keys().cloned().collect();
             all.extend(changes);
             let mut new: Preferences = serde_json::from_value(all.into())?;
             new.paint = old.paint;
             new.kept = old.kept.clone();
+            names.iter().for_each(|name| new.choose(name, agent));
             source::select_themes(&mut new, &old, &saved.library)?;
             if new.file_icons != old.file_icons {
                 saved.icons.get(&new.file_icons)?;

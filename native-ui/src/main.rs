@@ -979,11 +979,14 @@ fn run() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let mut preferences = theme::Preferences::start()?;
+    let (mut preferences, error) = theme::Preferences::start();
+    if let Some(error) = &error {
+        eprintln!("{error}");
+    }
     i18n::set_language(preferences.language);
     // Repeat the check in the user's language to explain any default colors.
     let theme_error = preferences.load_themes();
-    let notice = theme_error.or_else(|| preferences.kept_notice());
+    let notices = [error, preferences.kept_notice(), theme_error];
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(
@@ -1034,8 +1037,8 @@ fn run() -> Result<()> {
             eprintln!("Cannot load bundled fonts: {e}");
         }
         cx.set_global(preferences);
-        if let Some(message) = notice {
-            cx.set_global(theme::LoadNotice(message));
+        for message in notices.iter().flatten() {
+            theme::LoadNotice::add(message, cx);
         }
         views::icons::Icons::install(cx);
         #[cfg(target_os = "macos")]

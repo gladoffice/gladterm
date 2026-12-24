@@ -691,7 +691,8 @@ impl Tabs {
         if agent {
             check_protected(&outside::values(&Preferences::load()?), &values)?;
         }
-        self.set_preferences(values, fonts, w, cx).map(changes)
+        self.set_preferences(values, fonts, agent, w, cx)
+            .map(changes)
     }
 }
 

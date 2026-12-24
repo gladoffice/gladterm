@@ -79,10 +79,9 @@ impl Editor {
         self.composing(cx)
             || self.source.is_some()
             || self.looks_edited(cx)
-            || self
-                .opened
-                .as_ref()
-                .is_ok_and(|opened| !difference(opened, &self.options).is_empty())
+            || self.opened.as_ref().is_ok_and(|opened| {
+                opened.kept != self.options.kept || !difference(opened, &self.options).is_empty()
+            })
             || self.acp.as_ref().is_some_and(|form| form.edited(cx))
     }
 
@@ -150,7 +149,7 @@ impl Tabs {
                 || LOOK.iter().any(|key| settings.contains_key(*key)),
             settings,
         };
-        if !change.look && change.settings.is_empty() {
+        if !change.look && change.settings.is_empty() && before.kept == saved.options.kept {
             return Ok(result);
         }
         let open = cx

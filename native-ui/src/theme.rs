@@ -656,6 +656,14 @@ impl Preferences {
         ))
     }
 
+    /// A choice replaces what is kept aside for this setting. An agent cannot
+    /// drop a rule for agents that way.
+    pub fn choose(&mut self, key: &str, agent: bool) {
+        if !(agent && key.starts_with("agent_")) {
+            self.kept.0.remove(key);
+        }
+    }
+
     /// The content of settings.json.
     pub fn to_json(&self) -> serde_json::Result<String> {
         if self.kept.0.is_empty() {
@@ -794,6 +802,21 @@ mod tests {
             error.contains("font_siz") && !error.contains("depth"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn choosing_the_default_replaces_a_value_that_does_not_fit() {
+        let text = br#"{"wheel_lines": 900, "agent_read": "never", "future": 1}"#;
+        let (mut settings, _) = Preferences::parse(text, "settings.json").unwrap();
+        let saved = |settings: &Preferences| -> Value {
+            serde_json::from_str(&settings.to_json().unwrap()).unwrap()
+        };
+        settings.choose("wheel_lines", true);
+        settings.choose("agent_read", true);
+        let now = saved(&settings);
+        assert!(now["wheel_lines"] == 3 && now["agent_read"] == "never" && now["future"] == 1);
+        settings.choose("agent_read", false);
+        assert_eq!(saved(&settings)["agent_read"], "deny");
     }
 
     #[test]

@@ -402,6 +402,7 @@ impl Editor {
         for (id, _) in page.section().fields() {
             for key in id.spec().value.split_whitespace() {
                 current[key] = defaults[key].clone();
+                self.options.choose(key, false);
             }
         }
         let paint = self.options.paint;
@@ -512,6 +513,18 @@ impl Editor {
         })
     }
 
+    /// Any choice counts, also the value that was already shown.
+    fn chosen(&mut self, control: Control) {
+        // This one only selects the text whose font to edit.
+        if control != Control::Face
+            && let Some(field) = catalog::CATALOG.fields.get(&control)
+        {
+            for key in field.value.split_whitespace() {
+                self.options.choose(key, false);
+            }
+        }
+    }
+
     fn pick(
         &mut self,
         control: Control,
@@ -519,6 +532,7 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) {
+        self.chosen(control);
         match control {
             Control::Language => self.options.language = Language::ALL[i],
             Control::UseSchemeBackground => self.options.use_scheme_background = i == 1,
@@ -561,6 +575,7 @@ impl Editor {
     }
 
     fn adjust(&mut self, control: Control, up: bool) {
+        self.chosen(control);
         if let Some((value, range, step)) = control.level(&mut self.options) {
             *value = if up {
                 value.saturating_add(step).min(*range.end())
@@ -1661,14 +1676,25 @@ impl Editor {
                 let id = self.icon_library.list().nth(index).unwrap().0;
                 self.select_icons(id);
             }
-            Menu::Closing(Control::CloseTab) => self.options.close_tab = ClosePolicy::ALL[index],
-            Menu::Closing(_) => self.options.close_window = ClosePolicy::ALL[index],
+            Menu::Closing(c) => {
+                self.chosen(c);
+                let policy = if c == Control::CloseTab {
+                    &mut self.options.close_tab
+                } else {
+                    &mut self.options.close_window
+                };
+                *policy = ClosePolicy::ALL[index];
+            }
             Menu::Rule(c) => {
+                self.chosen(c);
                 if let Some(rule) = self.options.rule_mut(c) {
                     *rule = Rule::ALL[index];
                 }
             }
-            Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
+            Menu::Cursor => {
+                self.chosen(Control::CursorShape);
+                self.options.cursor_shape = CursorShape::ALL[index];
+            }
             Menu::Color => {
                 self.preview = self.layer.preview(index);
                 self.choose(index, w, cx);

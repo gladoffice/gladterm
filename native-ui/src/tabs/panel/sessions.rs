@@ -791,26 +791,32 @@ impl Tabs {
         } else {
             format!("PID {}", entry.pid)
         };
-        let directory = filter::directory(entry);
-        let mut details = vec![];
-        if let Some(program) = program {
-            details.push(program);
-        }
-        details.push(&state);
-        if let Some(name) = &entry.workspace {
-            details.push(name);
-        }
-        details.push(&directory);
-        let details = details.join("  ·  ");
-        let (label, subtitle, description) = if let Some(name) = &entry.name {
-            (
-                name.clone(),
-                format!("{}  ·  {details}", entry.id),
-                format!("{session}  ·  {details}"),
-            )
-        } else {
-            (entry.id.to_string(), details.clone(), details)
+        let mark = entry
+            .agent
+            .as_deref()
+            .and_then(|name| crate::icons::agent_mark(name, 18.))
+            .or_else(|| chat.map(|c| c.harness.mark(18.)));
+        let workspace = entry.workspace.as_deref();
+        let join = |parts: &[Option<&str>]| {
+            let parts: Vec<_> = parts.iter().copied().flatten().collect();
+            parts.join("  ·  ")
         };
+        let subtitle = join(&[Some(filter::folder(entry)), Some(&state), workspace]);
+        let directory = filter::directory(entry);
+        let description = join(&[
+            entry.name.is_some().then_some(session.as_str()),
+            program,
+            Some(&directory),
+            Some(&state),
+            workspace,
+        ]);
+        let id = entry.id.to_string();
+        // A logo already names the program.
+        let note = join(&[
+            entry.name.is_some().then_some(id.as_str()),
+            program.filter(|_| mark.is_none()),
+        ]);
+        let label = entry.name.clone().unwrap_or(id);
         let action = match tab {
             Some(t) if Some(t) == self.current => "Current",
             Some(_) => "Switch",
@@ -828,16 +834,13 @@ impl Tabs {
             id: entry.id,
             title: title.to_owned(),
             label,
+            note,
             subtitle,
             description,
             action,
             status,
             color,
-            mark: entry
-                .agent
-                .as_deref()
-                .and_then(|name| crate::icons::agent_mark(name, 18.))
-                .or_else(|| chat.map(|c| c.harness.mark(18.))),
+            mark: mark.zip(program.map(str::to_owned)),
             named: entry.name.is_some(),
             finished: entry.exit.is_some(),
             can_end: self.can_end(tab, entry, &list.instance, cx),
@@ -895,12 +898,14 @@ struct SessionRow {
     id: u64,
     title: String,
     label: String,
+    /// The number of a named session and a program without a logo.
+    note: String,
     subtitle: String,
     description: String,
     action: &'static str,
     status: &'static str,
     color: u32,
-    mark: Option<Div>,
+    mark: Option<(Div, String)>,
     named: bool,
     finished: bool,
     can_end: bool,
@@ -924,6 +929,7 @@ impl SessionRow {
             id,
             title,
             label,
+            note,
             subtitle,
             description,
             action,
@@ -990,7 +996,13 @@ impl SessionRow {
                         }
                     })),
             )
-            .children(mark)
+            .children(mark.map(|(mark, program)| {
+                div()
+                    .id(("session-program", id))
+                    .flex_none()
+                    .child(mark)
+                    .tooltip(tip(program))
+            }))
             .child(
                 div()
                     .id(("session-name", id))
@@ -1012,36 +1024,37 @@ impl SessionRow {
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .child(label),
                             )
-                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
                             .child(
                                 div()
                                     .min_w_0()
+                                    .flex_1()
                                     .truncate()
-                                    .text_color(rgb(color))
-                                    .child(status),
-                            ),
+                                    .text_color(rgb(ui.muted))
+                                    .when(!narrow, |s| s.child(note)),
+                            )
+                            .child(crate::icon!("circle-fill", 7.).text_color(rgb(color)))
+                            .child(div().flex_none().text_color(rgb(color)).child(status)),
                     )
                     .child(
                         div()
-                            .truncate()
-                            .text_size(crate::theme::pane_text(cx))
-                            .text_color(rgb(ui.muted))
-                            .when(narrow, |s| {
-                                s.text_color(rgb(if draft || warning {
-                                    ui.warning
-                                } else {
-                                    ui.link
-                                }))
-                            })
-                            .child(if narrow {
-                                if draft {
-                                    format!("{} · {}", tr(action), tr("Draft"))
-                                } else {
-                                    tr(action).to_owned()
-                                }
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_color(rgb(if !narrow {
+                                ui.muted
+                            } else if draft || warning {
+                                ui.warning
                             } else {
+                                ui.link
+                            }))
+                            .when(!narrow, |s| s.child(crate::icon!("folder", 14.)))
+                            .child(div().min_w_0().truncate().child(if !narrow {
                                 subtitle
-                            }),
+                            } else if draft {
+                                format!("{} · {}", tr(action), tr("Draft"))
+                            } else {
+                                tr(action).to_owned()
+                            })),
                     ),
             )
             .when(!narrow, |row| {

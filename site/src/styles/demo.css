@@ -398,11 +398,37 @@
   .sessions button {
     padding: 0.5em;
     gap: 0.6em;
-    height: 3em;
+    height: auto;
+    text-align: left;
+  }
+  .sessions button > span:last-child {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5em;
+
+    span {
+      flex: 0 0 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.35em;
+      color: var(--muted);
+    }
   }
   .sessions button small {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
     margin-left: auto;
     color: var(--accent);
+
+    &::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
   }
   .tree button[aria-current='true'],
   &[data-session='agent'] .sessions [data-session='agent'],

@@ -274,12 +274,25 @@ const previews = [
           </div>
           <div class="sessions" hidden>
             <button data-session="agent">
-              <Claude />1 <span>Claude Code</span>
-              <small>{t('Ready')}</small>
+              <span title="Claude Code">
+                <Claude />
+              </span>
+              <span>
+                <b>1</b>
+                <small>{t('Ready')}</small>
+                <span>
+                  <Icon icon={Folder} size={14} /> atlas · PID 4127
+                </span>
+              </span>
             </button>
             <button data-session="bash">
-              <Icon icon={Terminal} />2 <span>Bash</span>
-              <small>{t('Open')}</small>
+              <span>
+                <b>2</b> bash
+                <small>{t('Open')}</small>
+                <span>
+                  <Icon icon={Folder} size={14} /> atlas · PID 4163
+                </span>
+              </span>
             </button>
           </div>
           <div class="git" hidden>

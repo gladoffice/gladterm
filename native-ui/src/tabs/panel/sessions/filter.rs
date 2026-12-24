@@ -100,6 +100,21 @@ pub(super) fn directory(entry: &Entry) -> String {
     }
 }
 
+/// The last part of the launch directory. The host can run another system.
+pub(super) fn folder(entry: &Entry) -> &str {
+    let Some(path) = &entry.directory else {
+        return tr("Directory unknown");
+    };
+    let separators: &[char] = if path.starts_with('/') {
+        &['/']
+    } else {
+        &['/', '\\']
+    };
+    path.rsplit(separators)
+        .find(|part| !part.is_empty())
+        .unwrap_or(path)
+}
+
 fn kind(agent: bool) -> &'static str {
     if agent { tr("Agents") } else { tr("Terminals") }
 }
@@ -334,6 +349,22 @@ mod tests {
             controlled: id == 1,
             state,
         })
+    }
+
+    #[test]
+    fn rows_show_the_last_folder_of_any_host() {
+        let [mut entry, ..] = entries();
+        for (path, name) in [
+            ("/home/sam/imezh", "imezh"),
+            ("/home/sam/项目/", "项目"),
+            ("/", "/"),
+            (r"/srv/a\b", r"a\b"),
+            (r"C:\Users\sam\web", "web"),
+            (r"C:\", "C:"),
+        ] {
+            entry.directory = Some(path.into());
+            assert_eq!(folder(&entry), name);
+        }
     }
 
     #[test]

@@ -16,6 +16,8 @@ pub(super) struct Document {
     pub(super) original: RefCell<Arc<Source>>,
     pub(super) saved_revision: Cell<u64>,
     pub(super) encoding: Cell<data::Encoding>,
+    /// The user chose the encoding for the next save, so all bytes may change.
+    pub(super) rewrite: Cell<bool>,
     pub(super) saving: Cell<bool>,
     pub(super) changes: RefCell<super::changes::Changes>,
     owners: RefCell<Vec<EntityId>>,
@@ -43,6 +45,7 @@ impl Document {
         Self {
             encoding: Cell::new(source.encoding),
             original: RefCell::new(Arc::new(source)),
+            rewrite: Cell::new(false),
             saved_revision: Cell::new(0),
             saving: Cell::new(false),
             changes: RefCell::default(),

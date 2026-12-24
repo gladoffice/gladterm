@@ -88,6 +88,7 @@ impl Edit {
                             }
                         } else {
                             edit.document.encoding.set(encoding);
+                            edit.document.rewrite.set(true);
                             edit.document.emit(super::shared::Update::Encoding, cx);
                             edit.error = None;
                         }

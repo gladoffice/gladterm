@@ -772,6 +772,7 @@ impl Views {
                 failed("This document is being saved. Try again later.")
             );
             edit.document.encoding.set(encoding);
+            edit.document.rewrite.set(false);
             let document = edit.document.clone();
             document.emit(super::super::shared::Update::Encoding, cx);
             cx.notify();

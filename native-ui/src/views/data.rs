@@ -652,18 +652,42 @@ pub fn save_text(
     text: Rope,
     encoding: Encoding,
 ) -> Result<Source, String> {
+    convert_text(root, path, original, text, encoding, false)
+}
+
+/// Save text. Without `rewrite`, refuse to change bytes that nobody edited:
+/// some encodings have several byte sequences for one character.
+pub(super) fn convert_text(
+    root: &Path,
+    path: &Path,
+    original: &Source,
+    text: Rope,
+    encoding: Encoding,
+    rewrite: bool,
+) -> Result<Source, String> {
     if original.page.is_some() && encoding != original.encoding {
         return Err(paged::utf8_required().into());
     }
     let bytes = if encoding.without_bom() == Encoding::UTF8 {
         Vec::new()
     } else {
-        encoding.encode(&text.to_string()).ok_or_else(|| {
+        let bytes = encoding.encode(&text.to_string()).ok_or_else(|| {
             msg(
                 "Cannot save as {} without losing text. Choose UTF-8.",
                 &[&encoding.label()],
             )
-        })?
+        })?;
+        if !rewrite
+            && encoding == original.encoding
+            && let Some(old) = &original.text
+            && encoding.encode(&old.to_string()).as_ref() != Some(&original.bytes)
+        {
+            return Err(msg(
+                "Saving as {} could also change bytes that you did not edit. In the Editor, convert to UTF-8, or to {} to save anyway.",
+                &[&encoding.label(), &encoding.label()],
+            ));
+        }
+        bytes
     };
     persist(
         root,

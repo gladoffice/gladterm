@@ -461,8 +461,9 @@ impl Views {
                 let text = draft.file().clone();
                 revision = draft.revision();
                 let encoding = edit.document.encoding.get();
+                let rewrite = edit.document.rewrite.get();
                 cx.background_spawn(async move {
-                    data::save_text(&root, &path, &original, text, encoding).map(saved)
+                    data::convert_text(&root, &path, &original, text, encoding, rewrite).map(saved)
                 })
             }
             Buffer::Hex(e) => {
@@ -499,6 +500,7 @@ impl Views {
                         let inode = source.inode();
                         let details = source.details();
                         document.original.replace(Arc::new(source));
+                        document.rewrite.set(false);
                         document.saved_revision.set(revision);
                         // The objects of a saved picture are pixels now.
                         let update = if picture {
@@ -605,8 +607,9 @@ impl Views {
                 let text = draft.file().clone();
                 revision = draft.revision();
                 let encoding = document.encoding.get();
+                let rewrite = document.rewrite.get();
                 Box::new(move |folder: &Path, path: &Path| {
-                    data::save_text(folder, path, &original, text, encoding)
+                    data::convert_text(folder, path, &original, text, encoding, rewrite)
                 })
             }
             Buffer::Image(editor) => {

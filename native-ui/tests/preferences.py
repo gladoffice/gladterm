@@ -366,6 +366,9 @@ def exercise(api):
         x("key", "ctrl+comma")
         child = title(wid, "Settings")
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
+        # The last section scrolls into view above Reset all.
+        x("key", "ctrl+0", "ctrl+Tab", "ctrl+Tab")
+        wait("last section", lambda: count((69, 57, 94), (8, 75, 160, 355)) > 800)
         x("key", "ctrl+3", "ctrl+c")
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"

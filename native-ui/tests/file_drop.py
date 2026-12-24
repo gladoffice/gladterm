@@ -43,8 +43,11 @@ exec cat >> received
 """
 
 
-def carry(uris, at, *, back=False, name=None):
-    """Drag to a place and release there, or outside the window again."""
+def carry(uris, at, *, back=False, name=None, clear=None):
+    """Drag to a place and release there, or outside the window again.
+
+    With `clear`, this part of the window has no highlight before the release.
+    """
     URIS.write_bytes("".join(f"{uri}\r\n" for uri in uris).encode())
     x("mousemove", 1300, 400, "mousedown", 1, "sleep", 0.1)
     for left in (1290, 1270, 1240, 1000):
@@ -56,6 +59,8 @@ def carry(uris, at, *, back=False, name=None):
         wait(name, lambda: count(ACCENT, (0, 0, 940, 866)) > 1000)
         sleep(0.3)
         screen().save(ROOT / f"native-ui/target/{name}.png")
+        if clear:
+            assert count(ACCENT, clear) < 50, name
     if back:
         x("mousemove", 1000, 500, "sleep", 0.2, "mousemove", 1300, 400, "sleep", 0.2)
     x("mouseup", 1)
@@ -65,6 +70,7 @@ def carry(uris, at, *, back=False, name=None):
 
 def exercise(cli):
     (WORK / "folder").mkdir(parents=True)
+    (WORK / "other").mkdir()
     first, second, third = (WORK / n for n in ("a b.txt", "c.txt", "d.md"))
     # A name like a remote path stays a local file.
     remote = WORK / "user@host.example:etc"
@@ -92,8 +98,29 @@ def exercise(cli):
     def unsaved(path):
         return any(d["path"] == str(path) and d["unsaved"] for d in documents())
 
-    def current():
-        return next((d["path"] for d in documents() if d["current"]), None)
+    def shown(path):
+        """The visible Editor with this file in front."""
+        return next(
+            (
+                d["view"]
+                for d in documents()
+                if d["current"] and d["visible"] and d["path"] == str(path)
+            ),
+            None,
+        )
+
+    def held(view):
+        return [d["path"] for d in documents() if d["view"] == view]
+
+    def views(kind, *args):
+        found = cli.json("dock", "list", *args)["views"]
+        return {v["view"]: v for v in found if v["name"].startswith(f"{kind}:")}
+
+    def tabs():
+        return cli.json("tab", "list")["tabs"]
+
+    def active():
+        return next(tab for tab in tabs() if tab["active"])
 
     x("mousemove", 1300, 400)
     sleep(0.3)
@@ -113,48 +140,105 @@ def exercise(cli):
     (HOME / "plain").touch()
     sleep(0.4)
 
-    # A file on a terminal. The keyboard goes to its document.
-    carry([first.as_uri()], (300, 400))
-    wait("file from the terminal", lambda: current() == str(first))
+    # The left edge of a terminal. The keyboard goes to the document.
+    carry([first.as_uri()], (60, 420), name="drop-edge", clear=(480, 300, 930, 850))
+    left = wait("file beside the terminal", lambda: shown(first))
+    (editor,) = views("editor").values()
+    assert editor["place"] == "tab" and editor["stack"] == [f"editor:{left}"], editor
+    assert len(active()["panes"]) == 2, active()
+    pane = next(p for p in active()["panes"] if p != editor["pane"])
     x("key", "ctrl+End")
     x("type", "unsaved")
     wait("unsaved text", lambda: unsaved(first))
 
-    # On that Editor, and the open file again on the terminal.
-    # The way there crosses its text and must not select any of it.
-    carry([second.as_uri()], (650, 150), name="drop-editor")
-    wait("file on the Editor", lambda: current() == str(second))
-    assert unsaved(first)
+    # The center of that Editor. The way there crosses its text and must not
+    # select any of it.
+    carry([second.as_uri()], (233, 480), name="drop-editor", clear=(480, 300, 930, 850))
+    wait("file on the Editor", lambda: shown(second) == left)
+    assert held(left) == [str(first), str(second)] and unsaved(first)
     selected = [d["selected"] for d in documents() if d["path"] == str(first)]
     assert selected == [0], selected
-    cli.json("editor", "show", second, "--focus")
-    carry([first.as_uri()], (200, 400))
-    wait("open document in front", lambda: current() == str(first))
-    assert unsaved(first)
+
+    # The center of the terminal stacks a second Editor, which shares the edits.
+    carry([first.as_uri()], (706, 470), name="drop-center", clear=(5, 300, 460, 850))
+    stacked = wait("file over the terminal", lambda: shown(first))
+    assert stacked != left
+    stack = views("editor")[stacked]["stack"]
+    assert stack == [str(pane), f"editor:{stacked}"], stack
+    wait(
+        "shared edits",
+        lambda: (
+            [d["unsaved"] for d in documents() if d["path"] == str(first)]
+            == [True, True]
+        ),
+    )
     assert first.read_text() == "text of a b.txt\n"
 
-    # Two files, one of them with a name like a remote path.
-    carry([third.as_uri(), remote.as_uri()], (200, 400))
-    wait("two files", lambda: opened(first, second, third, remote))
+    # New tab, with two files. One has a name like a remote path.
+    assert [tab["active"] for tab in tabs()] == [False, True]
+    carry([third.as_uri(), remote.as_uri()], (399, 26), name="drop-new-tab")
+    view = wait("new tab", lambda: shown(remote))
+    assert held(view) == [str(third), str(remote)]
+    assert [tab["active"] for tab in tabs()] == [False, False, True]
 
-    # A folder with a file. Files shows the folder, Editor the file.
-    carry([(WORK / "folder").as_uri(), second.as_uri()], (200, 400))
-    wait("folder and file", lambda: current() == str(second))
+    # New window, with a file and a folder.
+    carry(
+        [(WORK / "other").as_uri(), second.as_uri()], (641, 26), name="drop-new-window"
+    )
+
+    def another():
+        found = [w["window"] for w in cli.json("window", "list")["windows"]]
+        return next((number for number in found if number != cli.window), None)
+
+    window = ("--window", wait("new window", another))
+    wait("Editor in the new window", lambda: views("editor", *window))
+    wait(
+        "folder in the new window",
+        lambda: (
+            [v["path"] for v in views("files", *window).values()]
+            == [str(WORK / "other")]
+        ),
+    )
+    (editor,) = views("editor", *window).values()
+    assert editor["path"] == str(second) and editor["place"] == "tab", editor
+    cli.text("window", "close", *window)
+    wait("closed window", lambda: another() is None)
+    assert len(tabs()) == 3 and not views("files")
+
+    # Between the first two tabs.
+    carry([second.as_uri()], (205, 28))
+    wait("tab between the others", lambda: len(tabs()) == 4 and shown(second))
+    assert active()["tab"] == 2, tabs()
+
+    # The right edge of an Editor, with a folder.
+    carry(
+        [(WORK / "folder").as_uri()],
+        (880, 480),
+        name="drop-folder",
+        clear=(5, 300, 460, 850),
+    )
 
     def folders():
         return [v["folder"] for v in cli.json("file", "views")["views"]]
 
     wait("folder in Files", lambda: folders() == [str(WORK / "folder")])
+    (files,) = views("files").values()
+    assert files["place"] == "tab" and files["stack"] == [files["name"]], files
+    assert files["tab"] == 2 and len(active()["panes"]) == 2
     sleep(0.5)
 
     # An entry of Files on the Editor opens there and does not move.
-    drag(142, file_row(0), 750, 500)
-    wait("entry on the Editor", lambda: current() == str(inside))
+    drag(615, file_row(0), 233, 480)
+    wait("entry on the Editor", lambda: shown(inside))
     assert inside.exists()
 
-    carry([(WORK / "folder").as_uri()], (400, 400), back=True, name="drop-folder")
+    # A folder with a file. The open Files shows the folder, Editor the file.
+    carry([(WORK / "other").as_uri(), second.as_uri()], (233, 480))
+    wait("folder and file", lambda: folders() == [str(WORK / "other")])
+    assert shown(second) and len(active()["panes"]) == 2
+
     # More than 4 KiB of names, and more files than open at once.
-    carry([path.as_uri() + "?" + "x" * 200 for path in many], (400, 400))
+    carry([path.as_uri() + "?" + "x" * 200 for path in many], (233, 480))
     wait("the first files", lambda: opened(*many[:20]))
     assert not opened(many[20])
     screen().save(ROOT / "native-ui/target/drop-many.png")
@@ -162,6 +246,7 @@ def exercise(cli):
     assert received.read_bytes() == before, received.read_bytes()
     assert {p.name for p in WORK.iterdir()} == {
         "folder",
+        "other",
         *(p.name for p in (first, second, third, remote, *many)),
     }
     cli.json("editor", "revert", first, "--discard")
@@ -183,4 +268,4 @@ if __name__ == "__main__":
             main(checked)
         finally:
             source.terminate()
-    print("Files and folders opened from a real drag. The terminal received nothing.")
+    print("Files and folders opened where a real drag ended. The terminal got nothing.")

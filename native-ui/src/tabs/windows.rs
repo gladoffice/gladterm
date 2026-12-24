@@ -1,17 +1,22 @@
 //! Open a desktop before moving its contents. A failed window creation
 //! leaves the source layout and all live connections untouched.
 use super::{
-    Client, Group, Panel, Placement, Tabs, control::Launch, docks::Item, pane_drag::Source,
-    settings_window::centered,
+    Client, Group, Panel, Placement, Tabs, control::Launch, cross_window::Landing, docks::Item,
+    pane_drag::Source, settings_window::centered,
 };
 use crate::views::Kind;
 use gpui::{Context, Task, Window, WindowBounds, WindowHandle, prelude::*};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 pub(super) enum Open {
     Program(Option<String>, Launch),
     Tool(Item),
     Move(Source, bool),
+    /// Folders and files.
+    Paths((Vec<PathBuf>, Vec<PathBuf>)),
 }
 
 /// A new window. `pane` is the selected pane of what moved there.
@@ -48,7 +53,7 @@ impl Tabs {
         self.open_desktop(Open::Move(source, whole), w, cx);
     }
 
-    fn open_desktop(&mut self, action: Open, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_desktop(&mut self, action: Open, w: &mut Window, cx: &mut Context<Self>) {
         self.close_launcher(w, cx);
         cx.notify();
         if !self.can_move_view(cx) {
@@ -122,6 +127,7 @@ impl Tabs {
                         dest.docks.initial_folder = follow;
                         dest.launch_tool(item, None, w, cx);
                     }
+                    Open::Paths(sorted) => dest.open_sorted(sorted, Landing::Tab(0), w, cx),
                     Open::Move(src, whole) => {
                         pane = dest.receive_group(owner, src, whole, w, cx);
                         if pane.is_none() {

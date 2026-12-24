@@ -7,12 +7,13 @@ use crate::{
     i18n::{msg, tr},
     platform::window::{NATIVE_BUTTONS, NATIVE_BUTTONS_WIDTH, layout_button, zoom},
     theme::{Color, Theme, ui_text},
+    views::Batch,
 };
 use gladterm_control::{Action as Cmd, commands::tab::TabColor};
 use gpui::{
-    AccessibleAction, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels,
-    Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window, div, point, prelude::*,
-    px, rgb, rgba,
+    AccessibleAction, Context, Div, ExternalPaths, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, Pixels, Point, ResizeEdge, Role, ScrollHandle, SharedString, Stateful, Window,
+    div, point, prelude::*, px, rgb, rgba,
 };
 
 pub(super) struct TabDrag(pub(super) u64);
@@ -544,7 +545,8 @@ impl Tabs {
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
-        let moving = super::pane_drag::moving(window, cx);
+        let moving =
+            super::pane_drag::moving(window, cx) || cx.has_active_drag() && self.incoming.is_some();
         let accent = theme.accent;
         let on_accent = theme.ui().on_accent;
         let mut row = div()
@@ -644,16 +646,22 @@ impl Tabs {
                         .drag_over::<Source>(move |s, _, _, _| {
                             s.bg(rgb(accent.0)).text_color(rgb(on_accent))
                         })
+                        .drag_over::<ExternalPaths>(move |s, _, _, _| {
+                            s.bg(rgb(accent.0)).text_color(rgb(on_accent))
+                        })
+                        .drag_over::<Batch>(move |s, _, _, _| {
+                            s.bg(rgb(accent.0)).text_color(rgb(on_accent))
+                        })
                         .child(div().truncate().child(tr(label)))
                 };
-                s.child(target("new-tab-drop", "New tab").on_drop(cx.listener(
-                    |tabs, drag: &TabDrag, w, cx| {
-                        cx.stop_propagation();
-                        tabs.drop_tab(drag, tabs.groups.len(), w, cx);
-                    },
-                )))
+                let new_tab = Self::take_files_at(target("new-tab-drop", "New tab"), false, cx);
+                let new_window = target("new-window-drop", "New window");
+                s.child(new_tab.on_drop(cx.listener(|tabs, drag: &TabDrag, w, cx| {
+                    cx.stop_propagation();
+                    tabs.drop_tab(drag, tabs.groups.len(), w, cx);
+                })))
                 .child(
-                    target("new-window-drop", "New window")
+                    Self::take_files_at(new_window, true, cx)
                         .on_drop(cx.listener(|tabs, drag: &TabDrag, w, cx| {
                             cx.stop_propagation();
                             tabs.detach_window(Source::View(drag.0), true, w, cx);

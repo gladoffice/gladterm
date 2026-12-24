@@ -291,7 +291,12 @@ impl Tabs {
         if self.dialog.is_some()
             || matches!(
                 self.panel,
-                Some(Panel::CheckingClose { .. } | Panel::ChooseClose(_) | Panel::Unsaved(_))
+                Some(
+                    Panel::CheckingClose { .. }
+                        | Panel::ChooseClose(_)
+                        | Panel::Unsaved(_)
+                        | Panel::DiscardWindow(_)
+                )
             )
         {
             return false;

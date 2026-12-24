@@ -180,6 +180,8 @@ def asks_for_a_commit_message(cli, shown):
     click(75, 706)
     here = ("--window", cli.window)
     assert "Commit message" in cli.fails(FAILED, "restart", "window", *here)
+    reset = cli.fails(FAILED, "layout", "reset", "--yes", *here)
+    assert "Commit message" in reset
     close_window(cli.wid)
     wait("question of the window", lambda: text_at((311, 394, 612, 477)))
     keys("Escape")

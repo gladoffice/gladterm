@@ -261,6 +261,12 @@ impl Docks {
                 !views.editor_protected(cx),
                 tr("Save or discard your edits first.")
             );
+            anyhow::ensure!(
+                views.commit_message(cx).is_none(),
+                "{} · {}",
+                tr("Commit message"),
+                tr("Save or discard your edits first.")
+            );
         }
         Ok(())
     }

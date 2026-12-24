@@ -313,9 +313,40 @@ fn remember(log: &Path, hook: &Hook) {
     }
 }
 
-fn record(path: &Path, input: impl Read) -> Result<()> {
+/// Claude can cut a text inside a character, which leaves half of a UTF-16
+/// pair. Replace such halves, because no Rust string can hold them.
+fn mend(json: &[u8]) -> Vec<u8> {
+    let unit = |at: usize| {
+        let digits = json.get(at..at + 6)?.strip_prefix(b"\\u")?;
+        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    };
+    let mut out = Vec::with_capacity(json.len());
+    let mut at = 0;
+    while at < json.len() {
+        let len = match unit(at) {
+            Some(0xd800..0xdc00) if matches!(unit(at + 6), Some(0xdc00..0xe000)) => 12,
+            Some(0xd800..0xe000) => {
+                out.extend_from_slice(b"\\ufffd");
+                at += 6;
+                continue;
+            }
+            // Step over an escaped backslash as a whole.
+            _ if json[at] == b'\\' => 2,
+            _ => 1,
+        };
+        let end = (at + len).min(json.len());
+        out.extend_from_slice(&json[at..end]);
+        at = end;
+    }
+    out
+}
+
+fn record(path: &Path, mut input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
-    let hook = serde_json::from_reader::<_, Hook>(input);
+    let mut json = Vec::new();
+    input.read_to_end(&mut json)?;
+    let hook =
+        serde_json::from_slice::<Hook>(&json).or_else(|_| serde_json::from_slice(&mend(&json)));
     if let Ok(hook) = &hook
         && hook.agent_id.as_deref().is_none_or(str::is_empty)
     {
@@ -789,6 +820,22 @@ mod tests {
             .collect::<Vec<_>>();
         ids.sort();
         assert_eq!(ids, (0..16).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn half_a_character_does_not_end_the_feed() {
+        let log = tempfile::NamedTempFile::new().unwrap();
+        let text = r"\ud83d a \ude00 \ud83d\ude00 \\ud83d \ud83d\ud83d\ude00 \ud83d";
+        let hook = format!(
+            r#"{{"session_id":"one","hook_event_name":"MessageDisplay","message_id":"m",
+            "index":0,"delta":"{text}","final":true,"last_assistant_message":"\udc00"}}"#
+        );
+        record(log.path(), hook.as_bytes()).unwrap();
+        let row: Value = serde_json::from_slice(&fs::read(log.path()).unwrap()).unwrap();
+        assert_eq!(
+            row["delta"],
+            "\u{fffd} a \u{fffd} 😀 \\ud83d \u{fffd}😀 \u{fffd}"
+        );
     }
 
     #[test]

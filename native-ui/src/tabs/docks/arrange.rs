@@ -132,7 +132,9 @@ impl Tabs {
     /// The tool that has the keyboard, in any of its fields. `render_tool` names
     /// each tool in the tree that GPUI searches for the focus.
     pub(in crate::tabs) fn focused_tool(&self, w: &Window, cx: &App) -> Option<Item> {
-        let path = w.context_stack();
+        // GPUI panics if it searches a window before the first frame.
+        let drawn = w.focused(cx).is_some_and(|focus| focus.is_rendered(w));
+        let path = drawn.then(|| w.context_stack()).unwrap_or_default();
         self.items()
             .find(|item| {
                 let name = item.name();

@@ -204,7 +204,7 @@ impl Extent {
                     }
                 }
             }
-            names.extend(links.into_iter().map(|group| (from, *group)));
+            names.extend(links.into_iter().map(|group: &usize| (from, *group)));
             let outer = parents[from].map(|parent| inherited[parent].clone());
             let outer = outer.unwrap_or_default();
             let all = if own.is_empty() {

@@ -3,9 +3,28 @@ use super::{
     Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile,
     search_window::Request,
 };
+use crate::platform::{
+    input::types_character,
+    shortcuts::{EDITOR, FILES, SESSIONS, listed},
+};
 use crate::views::{Kind, Mode as LookMode, Views};
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, Entity, KeyDownEvent, Keystroke, Modifiers, Window};
+
+/// Programs use scrolling and arrow keys too, and a custom shortcut can be one of
+/// theirs. Any other unavailable shortcut explains itself. Terminals drop Shift
+/// from Ctrl+Shift+Z, so it would suspend the program.
+fn shared(cmd: Cmd, k: &Keystroke) -> bool {
+    cmd.is_grid()
+        || cmd.is_editor()
+        || matches!(
+            k.key.as_str(),
+            "pageup" | "pagedown" | "left" | "right" | "up" | "down"
+        )
+        || !k.modifiers.shift
+            && k.key != "tab"
+            && !matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode)
+}
 
 impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
@@ -27,19 +46,7 @@ impl Client {
         {
             return None;
         }
-        // Programs use scrolling and arrow keys too, and a custom shortcut can be
-        // one of theirs. Any other unavailable shortcut explains itself. Terminals
-        // drop Shift from Ctrl+Shift+Z, so it would suspend the program.
-        let shared = cmd.is_grid()
-            || cmd.is_editor()
-            || matches!(
-                k.key.as_str(),
-                "pageup" | "pagedown" | "left" | "right" | "up" | "down"
-            )
-            || !m.shift
-                && k.key != "tab"
-                && !matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode);
-        (!shared || tabs.unavailable(cmd, Some(self)).is_none()).then_some(Action::Run(cmd))
+        (!shared(cmd, k) || tabs.unavailable(cmd, Some(self)).is_none()).then_some(Action::Run(cmd))
     }
 
     pub fn unavailable(&self, action: &Action, cx: &App) -> Option<&'static str> {
@@ -89,6 +96,8 @@ impl Tabs {
         None
     }
 
+    /// Run a shortcut of the window unless a terminal has the keyboard. That one
+    /// first finishes a composition of its own, see `Client::key`.
     pub(super) fn tool_key(
         &mut self,
         e: &KeyDownEvent,
@@ -100,22 +109,16 @@ impl Tabs {
             || self.panel.is_some()
             || self.view_menu.is_some()
             || !w.is_window_active()
-            || e.prefer_character_input
+            || types_character(e, cx)
+            || self.tool_composing(cx)
+            || self
+                .active_page()
+                .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx))
         {
             return false;
         }
-        if self.docks.panes.iter().any(|(i, p)| {
-            matches!(i, Item::Builtin(Kind::Git, _)) && p.view.read(cx).git_input_focused(w, cx)
-        }) {
-            return false;
-        }
-        if self.tool_composing(cx) {
-            return false;
-        }
-        // A fixed tool can own focus even with a terminal selected behind it.
-        // Leave PTY input and document editing keys with their own handlers.
-        let dock = self.groups.is_empty() || self.active_page().is_some();
-        if !dock && let Some(i) = self.tab_shortcut(k, cx) {
+        if let Some(i) = self.tab_shortcut(k, cx) {
+            self.close_launcher(w, cx);
             self.select_view(self.groups[i].selected, w, cx);
             return true;
         }
@@ -124,65 +127,54 @@ impl Tabs {
         };
         if cmd.is_editor() {
             return self
-                .focused_views(w, cx)
+                .focused_views(w)
                 .is_some_and(|v| v.update(cx, |v, cx| v.fold_key(cmd, e.is_held, w, cx)));
         }
-        if dock
-            && (!matches!(
-                cmd,
-                Cmd::Search
-                    | Cmd::FileSearch
-                    | Cmd::HistorySearch
-                    | Cmd::Files
-                    | Cmd::Editor
-                    | Cmd::Git
-                    | Cmd::Sessions
-                    | Cmd::NewWindow
-                    | Cmd::Settings
-                    | Cmd::Tools
-                    | Cmd::ScreenshotArea
-                    | Cmd::ScreenshotAll
-                    | Cmd::ScreenshotScroll
-                    | Cmd::PickColor
-                    | Cmd::ReopenTab
-                    | Cmd::TabMenu
-                    | Cmd::PaneMenu
-            ) || self
-                .active_page()
-                .is_some_and(|(_, page)| page.read(cx).focus.contains_focused(w, cx)))
+        let tool = self.focused_tool(w);
+        // Text size, scrollback and the clipboard belong to the focused terminal.
+        if cmd.is_grid()
+            || tool
+                .as_ref()
+                .is_some_and(|t| self.own_key(t, cmd, k, w, cx))
         {
             return false;
         }
-        // Sessions opens new shells on the host shown in its picker.
-        if matches!(cmd, Cmd::Sessions | Cmd::NewTab)
-            && self.sessions.view.is_some()
-            && self.sessions.focus.contains_focused(w, cx)
+        let closes = tool.is_some() && matches!(cmd, Cmd::ClosePane | Cmd::Detach);
+        if !closes
+            && self.command_unavailable(cmd, cx).is_some()
+            && (tool.is_none() || shared(cmd, k))
         {
-            return false;
-        }
-        // Editor and Files keep their own keys even when they occupy a split.
-        let redo = k.key == "z" && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift();
-        let command = cfg!(target_os = "macos") && k.modifiers == Modifiers::command();
-        let shown = self
-            .groups
-            .get(self.group)
-            .and_then(|g| self.tools.get(&g.selected));
-        if match shown {
-            Some(Item::Builtin(Kind::Editor, _)) => redo || command && k.key == "d",
-            Some(Item::Builtin(Kind::Files, _)) => {
-                command && matches!(k.key.as_str(), "d" | "[" | "]")
-            }
-            _ => false,
-        } {
-            return false;
-        }
-        if self.command_unavailable(cmd, cx).is_some() {
             return false;
         }
         if !e.is_held || Action::Run(cmd).repeats() {
+            self.close_launcher(w, cx);
             self.command(cmd, w, cx);
         }
         true
+    }
+
+    /// Whether a tool uses this key itself, so that it wins over the window.
+    fn own_key(&self, tool: &Item, cmd: Cmd, k: &Keystroke, w: &Window, cx: &App) -> bool {
+        let (keys, typing) = match tool {
+            Item::Sessions(_) => {
+                // It opens new shells on the host shown in its picker.
+                if self.sessions.view.is_some() && matches!(cmd, Cmd::Sessions | Cmd::NewTab) {
+                    return true;
+                }
+                (SESSIONS, self.sessions.searching(w, cx))
+            }
+            Item::Builtin(kind, _) => {
+                let keys = match kind {
+                    Kind::Editor => EDITOR,
+                    Kind::Files => FILES,
+                    Kind::Git => "",
+                };
+                let pane = self.docks.panes.get(tool);
+                (keys, pane.is_some_and(|p| p.view.read(cx).writing(w, cx)))
+            }
+            _ => return false,
+        };
+        k.modifiers.secondary(cx) && listed(k, keys) || typing && listed(k, "Ctrl+Shift+Z")
     }
 
     pub(super) fn launch_at(
@@ -317,6 +309,12 @@ impl Tabs {
     }
 
     pub(super) fn command(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
+        // The tool with the keyboard closes, never the terminal behind it.
+        if matches!(cmd, Cmd::ClosePane | Cmd::Detach)
+            && let Some(tool) = self.focused_tool(w)
+        {
+            return self.close_item(&tool, w, cx);
+        }
         if let Err(reason) = self.run_command(cmd, w, cx) {
             if let Some((_, page)) = self.active_page() {
                 page.update(cx, |p, cx| p.status(reason, cx));

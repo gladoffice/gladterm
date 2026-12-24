@@ -724,10 +724,8 @@ impl Tabs {
     }
 
     pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
-        self.sessions.composing(cx)
-            || self.docks.panes.values().any(|p| {
-                p.view.read(cx).address_composing(cx) || p.view.read(cx).editor_composing(cx)
-            })
+        let mut panes = self.docks.panes.values();
+        self.sessions.composing(cx) || panes.any(|p| p.view.read(cx).composing(cx))
     }
 
     pub(super) fn default_sidebar(&mut self, launcher: Option<&gpui::App>) -> bool {
@@ -873,6 +871,16 @@ impl Tabs {
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, key, rect, cx))
             })
+    }
+
+    /// Close a tool wherever it is, and ask about unsaved text first.
+    pub(super) fn close_item(&mut self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(side) = self.docks.edge(item) {
+            let i = self.docks.slots[side as usize].index(item) as usize;
+            self.change_dock(Change::Close(side, i), w, cx);
+        } else if let Some(key) = self.tool_id(item) {
+            self.request_close(Close::Pane(key), w, cx);
+        }
     }
 
     fn close_tool(
@@ -1077,17 +1085,23 @@ impl Tabs {
             ),
         };
         let clicked = item.clone();
-        root.when(
-            matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
-            |root| root.track_focus(&self.docks.panes[item].focus),
-        )
-        .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
-            tabs.activate_tool(&clicked, cx);
-            if let Item::Builtin(Kind::Files, _) = clicked {
-                w.focus(&tabs.docks.panes[&clicked].focus, cx);
-            }
-        }))
-        .child(body)
+        let mut context = gpui::KeyContext::default();
+        context.add(item.name());
+        root.key_context(context)
+            .when(matches!(item, Item::Inbox), |root| {
+                root.track_focus(&self.inbox_focus)
+            })
+            .when(
+                matches!(item, Item::Builtin(Kind::Files | Kind::Git, _)),
+                |root| root.track_focus(&self.docks.panes[item].focus),
+            )
+            .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
+                tabs.activate_tool(&clicked, cx);
+                if let Item::Builtin(Kind::Files, _) = clicked {
+                    w.focus(&tabs.docks.panes[&clicked].focus, cx);
+                }
+            }))
+            .child(body)
     }
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
@@ -1102,13 +1116,17 @@ impl Tabs {
         self.activate_tool(item, cx);
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
-            Item::Builtin(Kind::Files, _) => w.focus(&self.docks.panes[item].focus, cx),
+            Item::Inbox => w.focus(&self.inbox_focus, cx),
+            Item::Builtin(Kind::Files | Kind::Git, _) => {
+                w.focus(&self.docks.panes[item].focus, cx);
+            }
             Item::Builtin(Kind::Editor, _) => {
                 if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
                     w.focus(&focus, cx);
                 }
             }
             _ if self.tool_id(item).is_some() => w.focus(&self.panel_focus, cx),
+            // A docked Lua view has only buttons.
             _ => {}
         }
     }

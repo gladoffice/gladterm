@@ -229,7 +229,7 @@ impl Tabs {
             );
         }
         let (item, pane) = self.reveal_view(Kind::Editor, view, order, w, cx)?;
-        let behind = !order.focus && self.focused_views(w, cx).as_ref() == Some(&pane);
+        let behind = !order.focus && self.focused_views(w).as_ref() == Some(&pane);
         let path = file.path.clone();
         let jumps = file.location.is_some();
         let focus = pane.update(cx, |v, cx| v.open_document(file, behind, cx))?;

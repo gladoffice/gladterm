@@ -257,6 +257,14 @@ impl Views {
             || matches!(self.page.as_ref(), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
     }
 
+    /// Whether any field of this view has unfinished text of an input method.
+    pub(crate) fn composing(&self, cx: &App) -> bool {
+        self.address_composing(cx)
+            || self.editor_composing(cx)
+            || self.message_composing(cx)
+            || matches!(self.page.as_ref(), Some(Load::Ready(super::Page::Editor(edit))) if edit.field_composing(cx))
+    }
+
     pub(super) fn file_address_key(
         &mut self,
         event: &KeyDownEvent,

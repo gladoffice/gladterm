@@ -613,16 +613,6 @@ impl Render for Tabs {
                 }
                 if e.keystroke.key == "escape" && (open || cx.stop_active_drag(w)) {
                     cx.stop_propagation();
-                } else if tabs.groups.is_empty()
-                    && (tabs.panel_focus.is_focused(w)
-                        || (tabs.sessions.view.is_none() && tabs.sessions.focus.is_focused(w)))
-                    && w.is_window_active()
-                    && !e.is_held
-                    && let Some(cmd) = tabs.keys.lookup(&e.keystroke)
-                    && tabs.command_unavailable(cmd, cx).is_none()
-                {
-                    tabs.command(cmd, w, cx);
-                    cx.stop_propagation();
                 }
             }))
             .capture_any_mouse_down(cx.listener(Self::pointer));

@@ -174,7 +174,7 @@ impl Tabs {
             }
             InWindow::Pin { view, side } => {
                 let item = self.view_named(&view)?;
-                let keeps = self.focused_tool(w, cx).is_some();
+                let keeps = self.focused_tool(w).is_some();
                 self.check_typing(&item, keeps, order.focus, w, cx)?;
                 self.quietly(order.focus, w, cx, |tabs, w, cx| {
                     tabs.pin_view(&item, side.map(Into::into), w, cx)
@@ -305,8 +305,7 @@ impl Tabs {
         }
         let own = self.tool_id(item);
         let selected = self.groups.get(self.group).map(|group| group.selected);
-        let typed =
-            own.is_some() && own == selected || self.focused_tool(w, cx).as_ref() == Some(item);
+        let typed = own.is_some() && own == selected || self.focused_tool(w).as_ref() == Some(item);
         // Without another pane nothing else can get the text.
         let alone = match own {
             Some(pane) => self.groups.len() == 1 && self.single_tab(pane),
@@ -357,7 +356,7 @@ impl Tabs {
             .map(|name| self.view_named(name))
             .transpose()?;
         // Files, Editor and Sessions take their keyboard focus along.
-        let keeps = self.focused_tool(w, cx).is_some();
+        let keeps = self.focused_tool(w).is_some();
         self.check_typing(item, keeps, goal.focus, w, cx)?;
         self.put_view(item, Spot::Dock(side, target, split), goal.position, w, cx)
     }

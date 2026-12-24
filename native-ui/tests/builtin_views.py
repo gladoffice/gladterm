@@ -205,6 +205,7 @@ class BuiltinViews(ProjectDesktop):
                 "selected Inbox tab in the themed dock",
                 lambda: count((69, 57, 94), (48, 52, 99, 86)) > 900,
             )
+            click(380, 380)
 
     def test_file_tree_highlight_refresh_and_hex(self):
         with self.project_window():
@@ -303,6 +304,7 @@ class BuiltinViews(ProjectDesktop):
             )
             copy_row(52, y, "-fn base() {}")
             copy_row(550, y, "+fn topic() {}")
+            click(380, 380)
 
     def test_hidden_directions_show_in_editor_and_diff_and_copy_unchanged(self):
         hidden = "if (user \u202e\u2066) { // \u05e9\u05dc\u05d5\u05dd"
@@ -390,6 +392,7 @@ class BuiltinViews(ProjectDesktop):
             )
             click(96, 762)
             copy_row(52, wait("initial patch", committed_row), "+fn initial() {}")
+            click(380, 380)
 
 
 if __name__ == "__main__":

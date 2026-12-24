@@ -23,7 +23,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Move a tab or pane to a separate window | Drag it to [**New window**](#move-work-to-another-window) in the title bar |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
-| Close the selected view | **Ctrl+Shift+W** closes a terminal view or a tool. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
+| Close the selected view | **Ctrl+Shift+W** closes the terminal view or tool with the keyboard focus. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
 | Close a whole tab | Middle-click the tab or click **×** on the tab |
 
 Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.
@@ -120,7 +120,7 @@ A closed SSH tab connects to its host again. If a tab cannot open, for example b
 
 Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
 
-| View | Shortcut from Terminal |
+| View | Shortcut |
 |---|---|
 | [Sessions](#sessions-and-inbox) | **Ctrl+Shift+O** |
 | [Files](#browse-local-folders) | **Ctrl+Shift+B** |
@@ -128,7 +128,9 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 | [Git](#inspect-git-changes) | **Ctrl+Shift+G** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
-If a shortcut is in use by the editor or another view, click the terminal first.
+These shortcuts move the keyboard to the view. **Ctrl+Shift+M** also hides a visible Inbox. **Esc** in Files, Git or Inbox returns to the terminal.
+
+The shortcuts of the window work from every view. A view keeps the keys that it uses itself, such as **Ctrl+Shift+N** for a new folder in Files. Click the terminal first to use the window shortcut for such a key.
 
 ### Split a pinned dock
 

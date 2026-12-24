@@ -157,6 +157,12 @@ impl SessionState {
             .is_some_and(|s| s.picker.composing(cx) || s.parked.values().any(|p| p.composing(cx)))
     }
 
+    /// Whether the search field of the list has the focus.
+    pub fn searching(&self, w: &Window, cx: &gpui::App) -> bool {
+        let view = self.view.as_ref();
+        view.is_some_and(|s| s.picker.search.read(cx).focus.is_focused(w))
+    }
+
     pub fn activate(&mut self, id: u64, cx: &mut Context<Tabs>) {
         let Some(s) = &mut self.view else { return };
         if s.active == Some(id) {
@@ -234,7 +240,7 @@ impl Tabs {
         self.show(w, cx);
         if let Some(previous) = previous.filter(|focus| focus.is_rendered(w)) {
             w.focus(&previous, cx);
-            if let Some(item) = self.focused_tool(w, cx) {
+            if let Some(item) = self.focused_tool(w) {
                 self.activate_tool(&item, cx);
             }
             if self.sessions.focus.contains_focused(w, cx) {
@@ -248,7 +254,7 @@ impl Tabs {
         self.close_launcher(window, cx);
         if self.panel.is_none() {
             // The terminal gets the keyboard back without this.
-            let docked = self.focused_tool(window, cx).is_some();
+            let docked = self.focused_tool(window).is_some();
             self.panel_return = window.focused(cx).filter(|_| docked);
             self.drag = None;
             if let Some((_, page)) = self.active_page() {

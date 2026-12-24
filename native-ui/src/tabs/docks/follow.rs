@@ -1,9 +1,7 @@
 //! Follow a local PTY by service instance and session number, independently of its tabs.
 use super::{Item, Kind, Panel, Tabs, Views, tr};
 use crate::{
-    Client, Foreground, Mode,
-    context_menu::matches_shortcut,
-    grid, platform,
+    Client, Foreground, Mode, grid, platform,
     views::{
         Follow,
         project::{Choice, Link},
@@ -275,6 +273,12 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let key = &e.keystroke.key;
+        let leaves = key == "escape" && !cx.has_active_drag();
+        if leaves && self.inbox_focus.is_focused(w) {
+            self.show(w, cx);
+            return true;
+        }
         let Some((item, views)) = self.docks.panes.iter().find_map(|(item, p)| {
             (matches!(item, Item::Builtin(Kind::Files | Kind::Git, _))
                 && p.focus.contains_focused(w, cx))
@@ -282,7 +286,6 @@ impl Tabs {
         }) else {
             return false;
         };
-        let key = &e.keystroke.key;
         if views.update(cx, |v, cx| v.files_menu_key(e, w, cx)) {
             w.prevent_default();
             return true;
@@ -295,32 +298,12 @@ impl Tabs {
                 views.update(cx, |v, cx| v.focus_address(w, cx));
                 return true;
             }
-            return false;
-        }
-        if !e.prefer_character_input
-            && !views.read(cx).address_composing(cx)
-            && let Some(i) = self.tab_shortcut(&e.keystroke, cx)
-        {
-            self.choose_action(self.group_action(i), w, cx);
-            return true;
-        }
-        // macOS reports Shift and a bracket as one character.
-        let shift = e.keystroke.modifiers.shift || matches!(key.as_str(), "{" | "}");
-        if shift
-            && e.keystroke.modifiers.secondary(cx)
-            && !views.read(cx).address_composing(cx)
-            && let Some(cmd) = self.keys.lookup(&e.keystroke)
-            && !cmd.is_grid()
-            && !cmd.is_editor()
-            // The key of New folder.
-            && !(cmd == gladterm_control::Action::NewWindow && matches_shortcut(e, "Ctrl+Shift+N"))
-        {
-            if (!e.is_held || super::super::Action::Run(cmd).repeats())
-                && let Err(error) = self.run_command(cmd, w, cx)
-            {
-                self.present(Panel::ViewError(error.into()), w, cx);
+            // A field keeps this key.
+            if leaves && self.docks.panes[item].focus.is_focused(w) {
+                self.show(w, cx);
+                return true;
             }
-            return true;
+            return false;
         }
         if views.read(cx).writing(w, cx) {
             return false;

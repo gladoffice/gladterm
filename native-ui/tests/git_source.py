@@ -351,7 +351,7 @@ class SourceControl(ProjectDesktop):
             click(380, 380)
 
     def test_preview_unstage_and_commit(self):
-        with self.project_window():
+        with self.project_window() as wid:
             self.open_list()
             capture("source-control")
             click(65, 767)
@@ -375,7 +375,13 @@ class SourceControl(ProjectDesktop):
             )
             wait("staged file", lambda: text_at((90, 734, 116, 749)))
             click(75, 706)
-            x("type", "Keep this change")
+            x("type", "Keep this")
+            # The palette opens from the message, which then goes on.
+            x("key", "ctrl+shift+p")
+            title(wid, "Command palette")
+            x("key", "Escape")
+            title(wid, f"Session {self.sid}")
+            x("type", " change")
             box = (8, 728, 200, 750)  # The heading below the message.
             heading = screen().crop(box)
             x("key", "Return")

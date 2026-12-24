@@ -118,9 +118,9 @@ impl Views {
         }
     }
 
-    /// Keys belong to a text field above the tree.
+    /// Whether keys belong to a text field of Files or Git.
     pub(crate) fn writing(&self, w: &Window, cx: &App) -> bool {
-        self.address_focused(w, cx) || self.filter_focused(w, cx)
+        self.address_focused(w, cx) || self.filter_focused(w, cx) || self.message_focused(w, cx)
     }
 
     fn filter_focused(&self, w: &Window, cx: &App) -> bool {

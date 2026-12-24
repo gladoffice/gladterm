@@ -117,14 +117,15 @@ impl Views {
         self.relocate_root(root.to_owned(), cx);
     }
 
-    pub(crate) fn git_input_focused(&self, w: &Window, cx: &App) -> bool {
-        self.address_focused(w, cx)
-            || self.git_panel.source_open()
-                && self
-                    .git_panel
-                    .draft
-                    .as_ref()
-                    .is_some_and(|f| f.read(cx).focus.is_focused(w))
+    pub(in crate::views) fn message_focused(&self, w: &Window, cx: &App) -> bool {
+        let draft = self.git_panel.draft.as_ref();
+        self.git_panel.source_open()
+            && draft.is_some_and(|draft| draft.read(cx).focus.is_focused(w))
+    }
+
+    pub(in crate::views) fn message_composing(&self, cx: &App) -> bool {
+        let draft = self.git_panel.draft.as_ref();
+        draft.is_some_and(|draft| draft.read(cx).canceling_composition())
     }
 
     pub(super) fn open_source(&mut self, cx: &mut Context<Self>) {

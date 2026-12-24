@@ -164,7 +164,7 @@ def exercise():
                 file.write(json.dumps(row) + "\n")
             keys("ctrl+a")
             paste("needle")
-            copied_result("needle")
+            copied_result("…iller" + " filler" * 6 + " needle")
             keys("Return")
             copied_result(f"User: {text}")
             wait("match on screen", lambda: count(classic.ACCENT, RESULTS) > 60)

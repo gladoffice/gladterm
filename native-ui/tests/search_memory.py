@@ -48,6 +48,8 @@ def exercise():
 
     with serve() as (_, api):
         shell(api)
+        # With one session there is nothing between it and all of them.
+        shell(api)
         with window(1) as wid:
             title(wid, "Session 1")
             search(wid, "ctrl+alt+f", "File")

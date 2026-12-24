@@ -81,6 +81,10 @@ fn first_peer(listener: TcpListener, invitation: Invitation) -> io::Result<Strea
                     && let Ok(copy) = tcp.try_clone()
                 {
                     if guests.len() == HANDSHAKES {
+                        // The one to end may have just shown the key.
+                        if let Ok(stream) = proven.try_recv() {
+                            return Ok(stream);
+                        }
                         let ips: Vec<_> = guests.iter().map(|guest| guest.ip).collect();
                         let guest = guests.remove(crowding(&ips));
                         let _ = guest.tcp.shutdown(Shutdown::Both);
